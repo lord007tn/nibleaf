@@ -14,7 +14,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-rc.3",
     "@nibleaf/tsconfig": "workspace:*",
-    "cf": "1.0.0-rc.4",
+    "cf": "1.0.0-rc.6",
     "typescript": "^7.0.2",
     "vite": "8.3.8",
     "vitest": "^5.1.1"
