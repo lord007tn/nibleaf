@@ -21,14 +21,14 @@
     "@nibleaf/logger": "workspace:*",
     "@nibleaf/usage": "workspace:*",
     "@t3-oss/env-core": "^0.13.11",
-    "bullmq": "^6.7.8",
-    "ioredis": "^6.0.0",
+    "bullmq": "^6.7.10",
+    "ioredis": "^6.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nibleaf/tsconfig": "workspace:*",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }

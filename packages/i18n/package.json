@@ -42,13 +42,13 @@
     "react": "^19.3.1"
   },
   "devDependencies": {
-    "@inlang/plugin-m-function-matcher": "2.4.3",
-    "@inlang/plugin-message-format": "4.6.0",
+    "@inlang/plugin-m-function-matcher": "2.4.4",
+    "@inlang/plugin-message-format": "4.6.2",
     "@nibleaf/tsconfig": "workspace:*",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
     "react": "^19.3.1",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
