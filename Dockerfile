@@ -21,7 +21,7 @@ FROM base AS build-tools
 ENV PNPM_HOME=/pnpm
 ENV PNPM_STORE_DIR=/pnpm/store
 ENV PATH=$PNPM_HOME:$PATH
-RUN npm install --global pnpm@10.34.9
+RUN npm install --global pnpm@12.26.0
 
 FROM build-tools AS build
 ARG MARKETING_GITHUB_STARS=0
