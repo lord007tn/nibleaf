@@ -183,7 +183,7 @@ for (const { command: service, workspace, file } of [
     const directory = await mkdtemp(join(tmpdir(), 'nibleaf-service-signals-'));
     const serviceDirectory = join(directory, workspace);
     await mkdir(dirname(join(serviceDirectory, file)), { recursive: true });
-    await writeFile(join(directory, 'package.json'), JSON.stringify({ private: true, packageManager: 'pnpm@10.30.3' }));
+    await writeFile(join(directory, 'package.json'), JSON.stringify({ private: true, packageManager: 'pnpm@12.26.0' }));
     await writeFile(join(directory, 'pnpm-workspace.yaml'), 'packages:\n  - apps/*\n');
     await writeFile(join(serviceDirectory, 'package.json'), JSON.stringify({ name: `@nibleaf/${service}`, type: 'module' }));
     await symlink(modules, join(directory, 'node_modules'), 'dir');
