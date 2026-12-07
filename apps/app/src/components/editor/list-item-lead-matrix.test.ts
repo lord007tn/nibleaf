@@ -7,7 +7,7 @@ import { Editor } from '@tiptap/core';
 import { undoDepth } from '@tiptap/pm/history';
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { AllSelection } from '@tiptap/pm/state';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { textChange } from './__fixtures__/list-item-leads';
 import { markdownToEmit } from './editor-change-origin';
 
@@ -186,9 +186,15 @@ const LEAD_EDITS: Record<string, Edit> = {
   type: (editor, positions) => typed(editor, positions),
   typeLast: (editor, positions) => typed(editor, positions, -1),
   typeThenEnter: (editor, positions) => {
-    typed(editor, positions);
-    editor.commands.setTextSelection((positions[0] as number) + 2);
-    key(editor, 'Enter');
+    // Model consecutive keystrokes so a slow runner cannot split the undo group.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      typed(editor, positions);
+      editor.commands.setTextSelection((positions[0] as number) + 2);
+      key(editor, 'Enter');
+    } finally {
+      clock.mockRestore();
+    }
   },
   enter: press('Enter'),
   enterLast: press('Enter', -1),
