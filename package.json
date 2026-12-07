@@ -77,7 +77,7 @@
     "react-doctor": "0.9.23",
     "turbo": "2.11.14",
     "typescript": "^7.0.2",
-    "ultracite": "7.10.7",
+    "ultracite": "8.3.2",
     "vitest": "^5.1.1"
   }
 }
