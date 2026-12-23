@@ -382,9 +382,16 @@ describe('footnotes', () => {
       ['a link title', 'Read [this](/x "Keys.[^1]") too.'],
       ['an image description', 'See ![Keys.[^1]](/x.png)'],
       ['the address of a link', 'Read [this](/x[^1]) too.'],
+      ['an address after a space', 'Read [this]( /x[^1]) too.'],
+      ['an address after a line break', 'Read [this](\n/x[^1]) too.'],
+      ['an address in angle brackets', 'Read [this](<../x y[^1]>) too.'],
       ['a bare address', 'Read https://example.com/keys[^1] too.'],
+      ['an address that is no link', 'Read this](https://example.com)[^1] too.'],
+      ['a label with a space, which is no call,', 'Read [^1 ] and [ ^1] too.'],
+      ['the opening line of a fence', '```sh Keys.[^1]\nls\n```'],
       ['a comment', 'See <!-- Keys.[^1] --> this.'],
       ['an attribute', 'See <Tooltip tip="Keys.[^1]">this</Tooltip>.'],
+      ['an attribute with a tag end in it', 'See <strong title="a > b [^1]">this</strong>.'],
       ['an HTML block', '<div>\nKeys.[^1]\n</div>'],
       ['a table cell past the last column', '| a |\n| - |\n| b | Keys.[^1] |'],
       ['a footnote that calls itself', '[^2]: Other.[^1]'],
@@ -393,6 +400,20 @@ describe('footnotes', () => {
       edit();
       const { markdown } = emitPreservingSource(editor, loaded);
       expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
+    });
+
+    it.each([
+      ['further into a paragraph', 'Keys expire\n    [^1]: soon.'],
+      ['in a quote', '> Keys expire\n>     [^1]: soon.'],
+      ['in a quote in a quote', '> > Keys expire\n> >     [^1]: soon.'],
+      ['in a list', '- Keys expire\n      [^1]: soon.'],
+      ['in a quote in a list', '- > Keys expire\n  >     [^1]: soon.'],
+      ['in a list in a quote', '> - Keys expire\n>       [^1]: soon.'],
+      ['after a number that opens no list', 'Keys expire\n2. [^1]: soon.'],
+    ])('and it looks like a footnote itself, %s, the footnote stays on the published page', (_case, call) => {
+      const loaded = load(`# Limits\n\nUse _short_ names.\n\n${call}\n\n[^1]: After ninety days.\n`);
+      edit();
+      expect(lostReaderWords([asBefore(loaded)], emitPreservingSource(editor, loaded).markdown)).toEqual([]);
     });
   });
 
@@ -418,12 +439,6 @@ describe('footnotes', () => {
     expect(rewritten).toEqual([]);
     expect(lostLines(source.replace(block, ''), markdown)).toEqual([]);
     expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
-  });
-
-  it('one whose only call looks like a footnote itself, further into a paragraph, stays when that is edited', () => {
-    const loaded = load('Use _short_ names.\n\nKeys expire\n    [^1]: soon.\n\n[^1]: After ninety days.\n');
-    type('Keys', ' always');
-    expect(lostReaderWords([asBefore(loaded)], emitPreservingSource(editor, loaded).markdown)).toEqual([]);
   });
 
   it('two in one paragraph are both written as text when one is no longer called', () => {
@@ -537,6 +552,8 @@ describe('link definitions, which the visual editor never shows', () => {
     ['a tilde fence', '~~~\n[p]\n~~~'],
     ['indented code', '    [p]'],
     ['a double-backtick span', 'Write `` [p] `` for it.'],
+    ['an attribute', 'See <strong title="a > b [p]">this</strong>.'],
+    ['a second definition, right under a heading,', '# Plans\n[p]: https://internal.example/old'],
   ])('go although %s names them', (_case, block) => {
     const loaded = load(`Use _short_ names.\n\nSee [the plan][p].\n\n${block}\n\n[p]: https://internal.example/plan\n`);
     remove('the plan');
@@ -550,6 +567,16 @@ describe('link definitions, which the visual editor never shows', () => {
     const loaded = load(`Use _short_ names.\n\n${use}\n\n[p]: https://internal.example/plan\n`);
     remove('Read');
     expect(emitPreservingSource(editor, loaded).markdown).not.toContain('internal.example');
+  });
+
+  it.each([
+    ['in both blocks', '  [key: string]: string;', '  [key: string]: number;', 'const keys'],
+    ['in one, and used in the edited text', '  [id]: 1,', '  other: 2,', 'Read'],
+  ])('are not the lines of code that look like one: %s', (_case, first, second, edited) => {
+    const source = `Use _short_ names.\n\nRead \`rows[id]\` first.\n\n\`\`\`ts\nconst keys = {\n${first}\n};\n\`\`\`\n\n\`\`\`ts\nconst locks = {\n${second}\n};\n\`\`\`\n`;
+    const loaded = load(source);
+    type(edited, 'x');
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: source.replace(edited, `${edited}x`), rewritten: [] });
   });
 
   it('go when their label is code', () => {

@@ -11,9 +11,9 @@ import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-edito
 /*
  * The seeded corpus (#612) with link definitions, footnotes and setext headings, edited
  * as a writer would, saved with the source of the untouched blocks (source-splice.ts): it
- * must read, block for block, as the page the serializer writes, or be that page. Its fences and containers are broken on purpose,
- * so some pages cannot be kept. The numbers that fall back are exact: a change to either is
- * looked at, and pinned again when it is meant.
+ * must read as the page the serializer writes, or be that page. Its fences and containers
+ * are broken on purpose, so some pages cannot be kept. The numbers that fall back are exact:
+ * a change to one is looked at, and pinned again when it is meant.
  *
  * The published reader reads footnotes and the editor does not, so its parser is asked too:
  * no word of the serializer's page is hidden from readers, no text turns up after a footnote,
@@ -22,12 +22,23 @@ import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-edito
 
 const editor = new Editor({ element: document.createElement('div'), extensions: buildEditorExtensions() });
 afterAll(() => editor.destroy());
-const { parser } = (editor.storage as unknown as { markdown: { parser: { parse(source: string): string } } }).markdown;
+const { parser, serializer } = (
+  editor.storage as unknown as { markdown: { parser: { parse(source: string): string }; serializer: { serialize(doc: PMNode): string } } }
+).markdown;
 const FALLBACKS = 50;
 /** Pages where a footnote the editor reads as a link was written as one: always saved as before. */
 const FOOTNOTE_FALLBACKS = 46;
 /** Pages where a definition may have lost its last use, or a footnote its second paragraph. */
 const UNSURE_FALLBACKS = 42;
+/** Of all those, the pages with no footnote and no link definition. */
+const ORDINARY_FALLBACKS = 0;
+/**
+ * Kept pages that do not read back as the serializer's page does, which itself does not read
+ * back as the editor's. The edited block is written the same in both: `x\~~_y_z~~` (447) and
+ * `**Aw**ords` (763), whose marks are then text. Another block differs, and the kept source
+ * is the one that reads as the editor has it.
+ */
+const READ_OTHERWISE = [447, 763];
 const LINK_LIKE_FOOTNOTE = /\[\^[^\]]+\]\(/;
 
 /** The labels readers follow and define, footnotes' starting with `^`, and the text right after a footnote's marker. */
@@ -51,11 +62,14 @@ it('every page reads as the one saved before, and few fall back to it', () => {
   const read = (markdown: string) => createDocument(parser.parse(markdown), editor.schema);
   /** Every character the page shows, in order: what a save must never lose. */
   const text = (doc: PMNode) => doc.textContent.replace(/\s+/g, '');
-  const failures: number[] = [];
+  /** Pages that do not read as the serializer's page, and blocks no page has at that place. */
+  const otherwise: number[] = [];
+  const strangers: string[] = [];
   let kept = 0;
   let fellBack = 0;
   let footnotes = 0;
   let unsure = 0;
+  let ordinary = 0;
   for (const { index, source, edits } of serializerCorpus(undefined, undefined, { references: true })) {
     seedMarkdown(editor, source);
     const loaded = { source, serialized: getMarkdown(editor), doc: editor.state.doc };
@@ -67,11 +81,12 @@ it('every page reads as the one saved before, and few fall back to it', () => {
     const tried = parse.mock.calls[0]?.[0];
     parse.mockRestore();
     if (markdown === before) {
-      if (tried !== undefined && tried !== before) fellBack += 1;
-      else if (tried === undefined && before !== source && source.trimEnd() !== loaded.serialized.trimEnd()) {
-        if (LINK_LIKE_FOOTNOTE.test(before)) footnotes += 1;
-        else unsure += 1;
-      }
+      const isRejected = tried !== undefined && tried !== before;
+      const isSkipped = tried === undefined && before !== source && source.trimEnd() !== loaded.serialized.trimEnd();
+      if (isRejected) fellBack += 1;
+      else if (isSkipped && LINK_LIKE_FOOTNOTE.test(before)) footnotes += 1;
+      else if (isSkipped) unsure += 1;
+      if ((isRejected || isSkipped) && readerLabels(source).defined.size === 0) ordinary += 1;
       continue;
     }
     kept += 1;
@@ -87,14 +102,26 @@ it('every page reads as the one saved before, and few fall back to it', () => {
       `page ${index}`,
     ).toEqual([]);
     const now = read(markdown);
-    // All the text in the editor. Some edited blocks do not read back as they are, whoever writes
-    // them: then block for block what the editor holds or what the serializer's page reads as.
+    // All the text in the editor. The serializer's own page loses some when it is read back
+    // on a few of these pages; then losing the same is no worse.
     if (text(now) === text(editor.state.doc)) continue;
     const then = read(before);
-    const known = new Set([...editor.state.doc.children, ...then.children].map(text));
-    if (now.childCount !== then.childCount || now.children.some((block) => !known.has(text(block)))) failures.push(index);
+    if (serializer.serialize(now) !== serializer.serialize(then)) otherwise.push(index);
+    // Block for block too, each at its place: what the editor holds, or what that page reads as.
+    if (now.childCount !== then.childCount) strangers.push(`page ${index}: ${now.childCount} blocks, not ${then.childCount}`);
+    const held = editor.state.doc.children.map(text).filter((block) => block !== '');
+    const shown = now.children.map(text).filter((block) => block !== '');
+    const reread = then.children.map(text).filter((block) => block !== '');
+    for (const [at, block] of shown.entries())
+      if (block !== reread[at] && (block !== held[at] || held.length !== shown.length)) strangers.push(`page ${index}, block ${at}: ${block}`);
   }
-  expect(failures).toEqual([]);
   expect(kept).toBeGreaterThan(400);
-  expect({ fellBack, footnotes, unsure }).toEqual({ fellBack: FALLBACKS, footnotes: FOOTNOTE_FALLBACKS, unsure: UNSURE_FALLBACKS });
+  expect({ otherwise, strangers, fellBack, footnotes, unsure, ordinary }).toEqual({
+    otherwise: READ_OTHERWISE,
+    strangers: [],
+    fellBack: FALLBACKS,
+    footnotes: FOOTNOTE_FALLBACKS,
+    unsure: UNSURE_FALLBACKS,
+    ordinary: ORDINARY_FALLBACKS,
+  });
 }, 180_000);
