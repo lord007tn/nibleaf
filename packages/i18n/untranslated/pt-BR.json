@@ -62,7 +62,8 @@
     "people_site",
     "dashboard_col_status",
     "editor_history_bytes",
-    "overview_col_status"
+    "overview_col_status",
+    "serverstatus_service_worker_name"
   ],
   "pending": []
 }

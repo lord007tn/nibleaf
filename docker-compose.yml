@@ -66,6 +66,8 @@ x-service-env: &service-env
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-change-me-in-production-32chars-minimum}
   BETTER_AUTH_URL: ${APP_URL:-http://localhost:4310}
   DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
+  # Set to false on servers without internet access.
+  RELEASE_CHECK_ENABLED: ${RELEASE_CHECK_ENABLED:-true}
   TRUSTED_ORIGINS: ${APP_URL:-http://localhost:4310}
   CORS_ALLOWED_ORIGINS: ${APP_URL:-http://localhost:4310}
   MCP_ENABLED: ${MCP_ENABLED:-false}

@@ -71,6 +71,12 @@ case "$cmd" in
     cd apps/server
     exec node --import tsx src/scripts/reindex-search.ts "$@"
     ;;
+  grant-admin)
+    require_prod_secret
+    shift
+    cd apps/server
+    exec node --import tsx src/scripts/grant-admin.ts "$@"
+    ;;
   search-alias-switch)
     shift
     cd packages/qdrant

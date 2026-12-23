@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('./client', () => ({ getS3Client: () => ({ send: mocks.send }), getBucket: () => 'synthetic-bucket' }));
 vi.mock('@nibleaf/logger', () => ({ logger: { info: vi.fn() } }));
 
-import { ensureBucket } from './index';
+import { checkBucket, ensureBucket } from './index';
 
 const missingBucket = () => new S3ServiceException({ name: 'NotFound', $fault: 'client', $metadata: { httpStatusCode: 404 } });
 
@@ -58,5 +58,27 @@ describe('bucket bootstrap failure propagation', () => {
     await expect(ensureBucket()).rejects.toBe(failure);
     expect(mocks.send).toHaveBeenCalledTimes(1);
     expect(mocks.send.mock.calls[0]?.[0].constructor.name).toBe('HeadBucketCommand');
+  });
+});
+
+describe('checkBucket', () => {
+  const failure = (httpStatusCode: number) => new S3ServiceException({ name: 'Failure', $fault: 'client', $metadata: { httpStatusCode } });
+
+  it.each([
+    [null, 'ok'],
+    [failure(404), 'missing'],
+    [failure(401), 'denied'],
+    [failure(403), 'denied'],
+  ] as const)('reads %s as %s and never creates the bucket', async (error, expected) => {
+    mocks.send.mockReset();
+    if (error) mocks.send.mockRejectedValue(error);
+    else mocks.send.mockResolvedValue({});
+    expect(await checkBucket()).toBe(expected);
+    expect(mocks.send.mock.calls.map(([command]) => command.constructor.name)).toEqual(['HeadBucketCommand']);
+  });
+
+  it('rejects when storage cannot be reached', async () => {
+    mocks.send.mockReset().mockRejectedValue(failure(503));
+    await expect(checkBucket()).rejects.toMatchObject({ $metadata: { httpStatusCode: 503 } });
   });
 });

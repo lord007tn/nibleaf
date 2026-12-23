@@ -36,6 +36,9 @@ export const envExtras = createEnv({
       .string()
       .optional()
       .transform((value) => value === 'true' || value === '1'),
+    /** Let Server status ask GitHub whether a newer release exists. Turn off for
+     *  servers without internet access. */
+    RELEASE_CHECK_ENABLED: z.stringbool().default(true),
     /** Optional GTM container ID for the instance's public marketing pages.
      *  It is deliberately public and takes precedence over MARKETING_GA4_ID. */
     MARKETING_GTM_ID: z

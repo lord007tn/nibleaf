@@ -118,7 +118,9 @@
     "nav_site",
     "shortcuts_editor_page",
     "settings_integrations_group_notifications",
-    "settings_exports_formats"
+    "settings_exports_formats",
+    "serverstatus_services",
+    "serverstatus_service_worker_name"
   ],
   "pending": []
 }

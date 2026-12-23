@@ -74,6 +74,8 @@ x-service-env: &service-env
   # first owner registers to close registration. Email-code sign-in needs
   # POSTMARK_API_KEY or SMTP_URL; Google sign-in requires its own credentials.
   DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
+  # Set to false on servers without internet access.
+  RELEASE_CHECK_ENABLED: ${RELEASE_CHECK_ENABLED:-true}
   MARKETING_GTM_ID: ${MARKETING_GTM_ID:-}
   MARKETING_GA4_ID: ${MARKETING_GA4_ID:-}
   TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-${APP_URL:-}}
