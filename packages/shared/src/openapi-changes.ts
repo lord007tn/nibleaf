@@ -25,26 +25,39 @@ const MAX_SERVERS = 10;
 const MAX_NAME_LENGTH = 200;
 /** Edges followed, over all names, to find the operations that used plain words. */
 const MAX_ANCHOR_STEPS = 1_000_000;
-/** Headers HTTP itself defines: pages write them whether or not a spec lists them. */
-const STANDARD_HEADERS = new Set([
-  'accept',
-  'accept-encoding',
-  'accept-language',
-  'authorization',
-  'cache-control',
-  'connection',
-  'content-encoding',
-  'content-length',
-  'content-type',
-  'cookie',
-  'date',
-  'host',
-  'location',
-  'origin',
-  'set-cookie',
-  'user-agent',
-]);
+/** Request and response headers from the IANA HTTP field name registry: pages
+ *  write them whether or not a spec lists them. In lower case. */
+const STANDARD_HEADERS = new Set(
+  `accept accept-ch accept-charset accept-datetime accept-encoding accept-language accept-patch accept-post accept-ranges
+  access-control-allow-credentials access-control-allow-headers access-control-allow-methods access-control-allow-origin
+  access-control-expose-headers access-control-max-age access-control-request-headers access-control-request-method
+  age allow alt-svc alt-used authentication-info authorization
+  cache-control cache-status cdn-cache-control clear-site-data close connection content-digest content-disposition
+  content-encoding content-language content-length content-location content-range content-security-policy
+  content-security-policy-report-only content-type cookie cross-origin-embedder-policy cross-origin-opener-policy
+  cross-origin-resource-policy
+  dav date deprecation depth destination dpop dpop-nonce early-data etag expect expires forwarded from host
+  if if-match if-modified-since if-none-match if-range if-schedule-tag-match if-unmodified-since keep-alive
+  last-modified link location lock-token max-forwards memento-datetime mime-version nel origin overwrite
+  permissions-policy pragma prefer preference-applied priority proxy-authenticate proxy-authentication-info
+  proxy-authorization proxy-status range referer referrer-policy refresh reporting-endpoints repr-digest retry-after
+  sec-fetch-dest sec-fetch-mode sec-fetch-site sec-fetch-user sec-gpc sec-purpose sec-websocket-accept
+  sec-websocket-extensions sec-websocket-key sec-websocket-protocol sec-websocket-version server server-timing
+  set-cookie signature signature-input slug sourcemap status-uri strict-transport-security sunset te timeout
+  timing-allow-origin traceparent tracestate trailer transfer-encoding upgrade upgrade-insecure-requests user-agent
+  vary via want-content-digest want-repr-digest www-authenticate x-content-type-options x-frame-options`.split(/\s+/),
+);
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'] as const;
+
+/** A type in parts, so each language joins them in its own words. */
+const apiTypeSchema = z.object({
+  /** `integer`, or several when any of them may be sent. */
+  names: z.array(z.string()),
+  format: z.string().optional(),
+  /** An array of these. */
+  list: z.boolean().optional(),
+});
+export type ApiType = z.infer<typeof apiTypeSchema>;
 
 const apiChangeSchema = z.object({
   /** Identifies the change across saves: a dismissal names it. */
@@ -62,10 +75,12 @@ const apiChangeSchema = z.object({
   header: z.boolean().optional(),
   /** A plain word (`source`): it counts only in code, on a page that shows one of `anchors`. */
   plain: z.boolean().optional(),
+  /** A plain word that was only ever an enum value: it counts only where it is written as a value. */
+  value: z.boolean().optional(),
   /** Paths of the operations that used a plain word. */
   anchors: z.array(z.string()).optional(),
-  from: z.string().optional(),
-  to: z.string().optional(),
+  from: apiTypeSchema.optional(),
+  to: apiTypeSchema.optional(),
   /** The likely new name. */
   suggestion: z.string().optional(),
 });
@@ -102,7 +117,7 @@ type NameKind = 'parameter' | 'header' | 'property' | 'enum' | 'operationId' | '
 interface NameUse {
   kind: NameKind;
   node: string;
-  type?: string;
+  type?: ApiType;
 }
 
 interface Operation {
@@ -170,9 +185,9 @@ const resolvePointer = (document: Json, reference: string): unknown => {
 /** A type or format as documents write them. Anything longer or stranger is not kept or shown. */
 const isTypeWord = (value: unknown): value is string => typeof value === 'string' && /^[\w.-]{1,40}$/.test(value);
 
-/** `integer(int64)`, `array of string`, or undefined when the schema doesn't say.
+/** `integer` as `int64`, a list of `string`, or undefined when the schema doesn't say.
  *  `null` is left out, so 3.0's `nullable` equals 3.1's `[string, null]`. */
-const typeOf = (document: Json, schema: unknown, depth = 0): string | undefined => {
+const typeOf = (document: Json, schema: unknown, depth = 0): ApiType | undefined => {
   let value = schema;
   if (isObject(value) && typeof value.$ref === 'string') value = resolvePointer(document, value.$ref);
   if (!isObject(value)) return undefined;
@@ -180,18 +195,19 @@ const typeOf = (document: Json, schema: unknown, depth = 0): string | undefined 
   if (types.length === 0) return undefined;
   if (types.length === 1 && types[0] === 'array') {
     const item = depth === 0 ? typeOf(document, value.items, 1) : undefined;
-    return item ? `array of ${item}` : undefined;
+    return item && { ...item, list: true };
   }
-  const type = [...new Set(types)].sort().join(' or ');
-  return isTypeWord(value.format) ? `${type} (${value.format})` : type;
+  return { names: [...new Set(types)].sort(), ...(isTypeWord(value.format) ? { format: value.format } : {}) };
 };
 
+/** The database keeps no field order, so types compare and hash by this. */
+const typeKey = (type: ApiType | undefined): string | null => (type ? JSON.stringify([type.list ?? false, type.names, type.format ?? null]) : null);
+
 /** Adding or removing only a format doesn't make a page wrong. */
-const sameType = (left: string, right: string): boolean => {
-  if (left === right) return true;
-  const bare = (type: string) => type.replaceAll(/ \([\w.-]*\)/g, '');
-  return bare(left) === bare(right) && !(left.includes('(') && right.includes('('));
-};
+const sameType = (left: ApiType, right: ApiType | undefined): boolean =>
+  right !== undefined &&
+  typeKey({ ...left, format: undefined }) === typeKey({ ...right, format: undefined }) &&
+  (left.format === right.format || !(left.format && right.format));
 
 const addServers = (index: DocumentIndex, servers: unknown): void => {
   for (const { url } of objects(servers)) {
@@ -228,7 +244,7 @@ function indexDocument(document: Json): DocumentIndex | null {
     index.presentLower.add(name.toLowerCase());
     return true;
   };
-  const use = (name: unknown, kind: NameKind, node: string, type?: string) => {
+  const use = (name: unknown, kind: NameKind, node: string, type?: ApiType) => {
     if (typeof name !== 'string' || !mark(name)) return;
     const uses = index.names.get(name) ?? [];
     uses.push({ kind, node, ...(type ? { type } : {}) });
@@ -410,7 +426,7 @@ function indexDocument(document: Json): DocumentIndex | null {
 
 const changeKey = ({ change, kind, name, from, to }: Omit<ApiChange, 'key'>): string =>
   createHash('sha256')
-    .update(JSON.stringify([change, kind, name, from ?? null, to ?? null]))
+    .update(JSON.stringify([change, kind, name, typeKey(from), typeKey(to)]))
     .digest('hex')
     .slice(0, 32);
 const withKey = (change: Omit<ApiChange, 'key'>): ApiChange => ({ ...change, key: changeKey(change) });
@@ -436,10 +452,10 @@ const isPresent = (index: DocumentIndex, name: string, header: boolean | undefin
   header ? index.presentLower.has(name.toLowerCase()) : index.present.has(name);
 
 /** The one type every parameter and property with this name has, or undefined. */
-const soleType = (uses: readonly NameUse[] | undefined): string | undefined => {
+const soleType = (uses: readonly NameUse[] | undefined): ApiType | undefined => {
   const typed = uses?.filter(({ kind }) => kind === 'parameter' || kind === 'property' || kind === 'header') ?? [];
   const type = typed[0]?.type;
-  return type && typed.every((use) => use.type === type) ? type : undefined;
+  return type && typed.every((use) => typeKey(use.type) === typeKey(type)) ? type : undefined;
 };
 
 const isEnumOnly = (uses: readonly NameUse[]): boolean => uses.every(({ kind }) => kind === 'enum');
@@ -449,7 +465,7 @@ const isPlain = (name: string, uses: readonly NameUse[]): boolean => !isDistinct
 /** A name's likely successor: the only name added where it was the only one
  *  removed, with the same type. Two places that disagree suggest nothing. */
 function renamed(before: DocumentIndex, after: DocumentIndex, removed: ReadonlySet<string>): Map<string, string> {
-  type Side = { names: Map<string, string | undefined> };
+  type Side = { names: Map<string, ApiType | undefined> };
   const group = (index: DocumentIndex, wanted: (name: string) => boolean): Map<string, Side> => {
     const groups = new Map<string, Side>();
     for (const [name, uses] of index.names) {
@@ -475,7 +491,7 @@ function renamed(before: DocumentIndex, after: DocumentIndex, removed: ReadonlyS
     const candidates = added.get(node)?.names;
     const [name, type] = [...names][0] ?? [];
     const [next, nextType] = [...(candidates ?? [])][0] ?? [];
-    if (name && names.size === 1 && candidates?.size === 1 && type && type === nextType) suggest(name, next);
+    if (name && names.size === 1 && candidates?.size === 1 && type && typeKey(type) === typeKey(nextType)) suggest(name, next);
     else for (const other of names.keys()) unclear.add(other);
   }
   for (const [key, operation] of before.operations) {
@@ -533,7 +549,7 @@ function diff(before: DocumentIndex, after: DocumentIndex, bases: readonly strin
       ...(header ? { header } : {}),
       ...(isRemoved ? { change: 'removed' as const } : { change: 'type' as const, from, to }),
     };
-    if (isPlain(name, uses)) plain.push({ ...change, plain: true });
+    if (isPlain(name, uses)) plain.push({ ...change, plain: true, ...(isEnumOnly(uses) ? { value: true } : {}) });
     else distinctive.push(change);
   }
   const suggestions = renamed(before, after, removed);
@@ -567,7 +583,7 @@ function carry(previous: readonly ApiChange[], after: DocumentIndex, bases: read
     if (!(present && change.from && change.to)) return [];
     const to = soleType(after.names.get(change.name));
     if (!to || sameType(change.from, to)) return [];
-    return [to === change.to ? change : withKey({ ...change, to })];
+    return [typeKey(to) === typeKey(change.to) ? change : withKey({ ...change, to })];
   });
 }
 
@@ -599,7 +615,7 @@ export function updateApiChanges(input: {
   // comparison would report the way back as news.
   const undone = new Set(
     (previous?.changes ?? []).flatMap(({ change, name, from }) =>
-      change === 'type' && from && sameType(from, soleType(after.names.get(name)) ?? '') ? [name] : [],
+      change === 'type' && from && sameType(from, soleType(after.names.get(name))) ? [name] : [],
     ),
   );
   const byKey = new Map<string, ApiChange>();

@@ -12,7 +12,11 @@
  *   one, so Arabic, Chinese or Hindi text may touch it (`الـcharge_id`).
  * - A name that can only come from an API (`charge_id`) counts anywhere. A
  *   plain word (`source`) counts only in code, and only on a page that also
- *   shows an endpoint that used it.
+ *   shows an endpoint that used it. A word that was only ever a value (`csv`)
+ *   counts only where it is written as one: `"csv"`, `format=csv`.
+ * - A path ends at the first character no address holds unencoded: any
+ *   punctuation, symbol or direction mark outside ASCII, and text in another
+ *   script that touches it (`/refunds،`, `/refunds接口`).
  * - A path counts in code or right after an HTTP method, when it is complete
  *   and no current path fits it better.
  * - Comments and the addresses of links and images are never read.
@@ -30,11 +34,19 @@ export interface TextZone {
 
 interface ApiMention {
   change: ApiChange;
-  /** What to look for on the page: the name as written, or the path, after its method when the page names one. */
+  /** What to look for on the page: the name as written, a value in quotes, or the path, after its method when the page names one. */
   text: string;
 }
 
-const WORD = /[A-Za-z0-9_$]/;
+/** Invisible characters that text may hold inside a word: joiners, break hints and direction marks. */
+const INVISIBLE = '\\u00ad\\u061c\\u200b-\\u200f\\u2060\\ufeff';
+/** Embeddings and isolates, which open and close around text. */
+const DIRECTION = '\\u202a-\\u202e\\u2066-\\u2069';
+/** Accented Latin letters go on with a Latin word; other scripts don't. */
+const LATIN = '\\p{Script=Latin}\\u0300-\\u036f';
+const WORD = new RegExp(`[A-Za-z0-9_$${LATIN}]`, 'u');
+const INVISIBLE_TEXT = new RegExp(`[${INVISIBLE}]`, 'g');
+const BREAK_IN_WORD = new RegExp(`^[${INVISIBLE}]$`);
 const MAX_PATH_LENGTH = 2000;
 const MAX_SEGMENTS = 30;
 
@@ -148,13 +160,16 @@ export function readZones(markdown: string): TextZone[] {
 /* Names                                                                     */
 /* ------------------------------------------------------------------------ */
 
+/** Where a name counts: anywhere, only as a name in code, or only as a value in code. */
+type NameUse = 'anywhere' | 'name' | 'value';
+
 interface NameEntry<T> {
   value: T;
   /** The text to find, and where its first run of word characters starts in it. */
   text: string;
   offset: number;
   anyCase: boolean;
-  plain: boolean;
+  use: NameUse;
   /** Written with Markdown escapes (`charge\_id`), which only prose has. */
   escaped: boolean;
 }
@@ -163,7 +178,7 @@ interface NameEntry<T> {
 class NameIndex<T> {
   private readonly byRun = new Map<string, Array<NameEntry<T>>>();
 
-  add(name: string, value: T, options: { anyCase: boolean; plain: boolean }): void {
+  add(name: string, value: T, options: { anyCase: boolean; use: NameUse }): void {
     this.put({ text: name, value, offset: 0, escaped: false, ...options });
     if (name.includes('_')) this.put({ text: name.replaceAll('_', '\\_'), value, offset: 0, escaped: true, ...options });
   }
@@ -179,7 +194,7 @@ class NameIndex<T> {
   }
 
   /** Every place a name stands alone in the zones, in order. */
-  *find(text: string, zones: readonly TextZone[]): Generator<{ value: T; plain: boolean; start: number; end: number }> {
+  *find(text: string, zones: readonly TextZone[]): Generator<{ value: T; start: number; end: number }> {
     if (this.byRun.size === 0) return;
     for (const zone of zones) {
       const part = text.slice(zone.start, zone.end);
@@ -193,8 +208,9 @@ class NameIndex<T> {
             const written = text.slice(start, end);
             if (entry.anyCase ? written.toLowerCase() !== entry.text.toLowerCase() : written !== entry.text) continue;
             if (!standsAlone(text, start, end, entry.text.includes('-'))) continue;
-            if (entry.plain && !isNameInCode(text, start, end, zone)) continue;
-            yield { value: entry.value, plain: entry.plain, start, end };
+            if (entry.use === 'name' && !isNameInCode(text, start, end, zone)) continue;
+            if (entry.use === 'value' && !isValueInCode(text, start, end, zone)) continue;
+            yield { value: entry.value, start, end };
           }
         }
       }
@@ -205,22 +221,49 @@ class NameIndex<T> {
 /** Not part of a longer name. A hyphen continues only a name that has one
  *  (`X-Idempotency-Key` is not `Idempotency-Key`). */
 const standsAlone = (text: string, start: number, end: number, hyphenated: boolean): boolean => {
-  const continues = (char: string) => WORD.test(char) || (hyphenated && char === '-');
-  return !continues(text.charAt(start - 1)) && !continues(text.charAt(end));
+  const continues = (at: number, step: 1 | -1) => {
+    let next = at;
+    for (let skipped = 0; skipped < 4 && BREAK_IN_WORD.test(text.charAt(next)); skipped += 1) next += step;
+    const char = text.charAt(next);
+    return WORD.test(char) || (hyphenated && char === '-');
+  };
+  return !continues(start - 1, -1) && !continues(end, 1);
 };
+
+const SPAN_START = new RegExp(`^[\\s"'${INVISIBLE}${DIRECTION}]*$`);
+const SPAN_END = new RegExp(`^[\\s"':=${INVISIBLE}${DIRECTION}]*$`);
+const isWholeSpan = (text: string, start: number, end: number, zone: TextZone): boolean =>
+  zone.kind === 'span' &&
+  start - zone.start <= 3 &&
+  zone.end - end <= 4 &&
+  SPAN_START.test(text.slice(zone.start, start)) &&
+  SPAN_END.test(text.slice(end, zone.end));
 
 /** Whether a plain word is used as a name in code: all of an inline code span,
  *  a quoted string, a key, or a part of a path or query (`.source`, `&source`). */
 function isNameInCode(text: string, start: number, end: number, zone: TextZone): boolean {
   if (zone.kind === 'prose') return false;
-  if (zone.kind === 'span') {
-    if (start - zone.start > 3 || zone.end - end > 4) return false;
-    return /^[\s"']*$/.test(text.slice(zone.start, start)) && /^[\s"':=]*$/.test(text.slice(end, zone.end));
-  }
+  if (zone.kind === 'span') return isWholeSpan(text, start, end, zone);
   const before = start > zone.start ? text.charAt(start - 1) : '';
   const after = text.slice(end, Math.min(end + 4, zone.end));
   if ((before === '"' || before === "'") && after.startsWith(before)) return true;
-  return before === '.' || before === '?' || before === '&' || /^[ \t]*[:=]/.test(after);
+  // `https://` is an address, not a key.
+  return before === '.' || before === '?' || before === '&' || /^[ \t]*[:=](?!\/\/)/.test(after);
+}
+
+/** Whether a word is written as a value: all of an inline code span, a quoted
+ *  string that isn't a key, or what is assigned (`format=csv`). Never a file
+ *  extension (`report.csv`) or the scheme of an address (`https://`). */
+function isValueInCode(text: string, start: number, end: number, zone: TextZone): boolean {
+  if (zone.kind === 'prose') return false;
+  if (isWholeSpan(text, start, end, zone)) return true;
+  const before = text.slice(Math.max(zone.start, start - 10), start);
+  const after = text.slice(end, Math.min(end + 6, zone.end));
+  const quote = before.at(-1);
+  if (quote === '"' || quote === "'") {
+    return after.startsWith(quote) && (!/^.[ \t]*:/.test(after) || /\bcase[ \t]{1,4}.$/.test(before));
+  }
+  return /[:=][ \t]{0,4}$/.test(before) && !/^(?:[.:]?[\w/\\-]|[ \t]*[:=])/.test(after);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -229,16 +272,30 @@ function isNameInCode(text: string, start: number, end: number, zone: TextZone):
 
 interface PathRun {
   start: number;
-  /** The path as written, without its host, query or closing punctuation. */
+  end: number;
+  /** The path as written, without its host, query, closing punctuation or Markdown escapes. */
   text: string;
   segments: string[];
   host?: string;
   method: string | undefined;
 }
 
-const CHUNK = /[^\s"'`,;|()\\]+/g;
+/** What a path may be part of. Outside ASCII only letters, digits and invisible characters: the rest ends it. */
+const CHUNK_PART = `[^\\s"'\`,;|()\\\\\\u0080-\\u{10ffff}]|[\\p{L}\\p{M}\\p{N}${INVISIBLE}]`;
+const CODE_CHUNK = new RegExp(`(?:${CHUNK_PART})+`, 'gu');
+/** Prose writes `_`, `{` and others after a backslash. */
+const PROSE_CHUNK = new RegExp(`(?:${CHUNK_PART}|\\\\[!-/:-@\\[-\`{-~])+`, 'gu');
+/** Parameters may be named in any script. */
+const PARAMETER = '\\{[^{}/]{0,200}\\}|<[^<>/]{0,200}>|\\[[^\\[\\]/]{0,200}\\]';
+/** Segments in Latin letters end where another script starts; one that starts in another script is read whole. */
+const PATH_START = new RegExp(
+  `^(?:/(?:(?![!-~${LATIN}])[\\p{L}\\p{N}](?:${PARAMETER}|[!-.0-~\\p{L}\\p{M}\\p{N}])*|(?:${PARAMETER}|[!-.0-~${LATIN}])*))+`,
+  'u',
+);
+/** Something invisible, and then more of the same path. */
+const BROKEN_PATH = new RegExp(`^[${INVISIBLE}]+[\\w/{$:%-]`);
 const METHOD_NAMES = 'GET|PUT|POST|DELETE|OPTIONS|HEAD|PATCH|TRACE|QUERY';
-const METHOD_BEFORE_PATH = new RegExp(`\\b(?:${METHOD_NAMES})[ \\t]{1,4}(?=/|https?://)`, 'g');
+const METHOD_BEFORE_PATH = new RegExp(`\\b(?:${METHOD_NAMES})[ \\t\\u00a0\\u202f${INVISIBLE}${DIRECTION}]{1,8}(?=[/“„«‘「『《（]|https?://)`, 'g');
 const METHOD_WORD = new RegExp(`\\b(?:${METHOD_NAMES})\\b`, 'g');
 const CLIENT_CALL = /\.(get|put|post|delete|options|head|patch|trace)\s{0,4}\(\s{0,40}[a-z]?["'`]?$/i;
 /** What may stand right before a path: nothing, a placeholder, a key, or a variable for the server. */
@@ -261,26 +318,34 @@ function methodBefore(text: string, zone: TextZone, at: number): string | undefi
   return undefined;
 }
 
-function readPath(chunk: string): Pick<PathRun, 'start' | 'text' | 'segments' | 'host'> | null {
+/** The path in a chunk of text, given the character after it. Null when there is none, or only a part of one can be read. */
+function readPath(chunk: string, next: string): Omit<PathRun, 'method'> | null {
   const scheme = /https?:\/\//i.exec(chunk);
   let start = scheme ? scheme.index + scheme[0].length : 0;
   const slash = chunk.indexOf('/', start);
   if (slash === -1) return null;
-  const before = chunk.slice(start, slash);
+  const before = chunk.slice(start, slash).replace(INVISIBLE_TEXT, '');
   let host: string | undefined;
   if (scheme || BARE_HOST.test(before)) host = before;
   else if (!BEFORE_PATH.test(before)) return null;
   start = slash;
-  let text = chunk.slice(start, start + MAX_PATH_LENGTH);
-  text = text.slice(0, text.search(/[?#]|<\/|$/)).replace(/[.,:!*]{1,20}$/, '');
+  const rest = chunk.slice(start, start + MAX_PATH_LENGTH);
+  let text = PATH_START.exec(rest)?.[0] ?? '';
+  if (BROKEN_PATH.test(rest.slice(text.length))) return null;
+  text = text.slice(0, text.search(/\\?[?#]|<\/|$/));
+  // `/charges/…` is a longer path with its end left out.
+  if (/\/(?:\\?\.){2,}$/.test(text) || (next === '…' && rest.endsWith('/'))) return null;
+  text = text.replace(/(?:\\?[.,:!*]){1,20}$/, '');
   // A closing bracket that nothing in its segment opens belongs to the text around the path.
   for (const [open, close] of ['{}', '[]', '<>'] as const) {
     if (text.endsWith(close as string) && !text.slice(text.lastIndexOf('/')).includes(open as string)) text = text.slice(0, -1);
   }
   text = text.replace(/\/$/, '');
+  const end = start + text.length;
+  text = text.replaceAll(/\\(?=[!-/:-@[-`{-~])/g, '');
   const segments = text.slice(1).split('/');
   if (!text || segments.length > MAX_SEGMENTS || segments.includes('')) return null;
-  return { start, text, segments, ...(host ? { host } : {}) };
+  return { start, end, text, segments, ...(host ? { host } : {}) };
 }
 
 /** Every path in the zones, in order. */
@@ -288,19 +353,20 @@ function* pathRuns(text: string, zones: readonly TextZone[]): Generator<PathRun>
   for (const zone of zones) {
     const part = text.slice(zone.start, zone.end);
     const starts = zone.kind === 'prose' ? [...part.matchAll(METHOD_BEFORE_PATH)].map((match) => match.index + match[0].length) : [0];
+    const chunk = zone.kind === 'prose' ? PROSE_CHUNK : CODE_CHUNK;
     for (const from of starts) {
-      CHUNK.lastIndex = from;
-      for (let match = CHUNK.exec(part); match; match = zone.kind === 'prose' ? null : CHUNK.exec(part)) {
-        const resume = CHUNK.lastIndex;
+      chunk.lastIndex = from;
+      for (let match = chunk.exec(part); match; match = zone.kind === 'prose' ? null : chunk.exec(part)) {
+        const resume = chunk.lastIndex;
         const chunkEnd = match.index + match[0].length;
-        const path = match[0].includes('/') ? readPath(match[0]) : null;
+        const path = match[0].includes('/') ? readPath(match[0], part.charAt(chunkEnd)) : null;
         // `'/charges/' + id` is a longer path than what is written.
         const continued = match[0].endsWith('/') && /^["'`][ \t]{0,4}\+/.test(part.slice(chunkEnd, chunkEnd + 8));
         if (path && !continued) {
           const at = zone.start + match.index;
-          yield { ...path, start: at + path.start, method: methodBefore(text, zone, at) };
+          yield { ...path, start: at + path.start, end: at + path.end, method: methodBefore(text, zone, at) };
         }
-        CHUNK.lastIndex = resume;
+        chunk.lastIndex = resume;
       }
     }
   }
@@ -407,7 +473,7 @@ function compile(stored: StoredApiChanges): CompiledChanges {
       if (change.path) addTemplate(templates, change.path).removed.push(change);
       continue;
     }
-    names.add(change.name, change, { anyCase: change.header === true, plain: change.plain === true });
+    names.add(change.name, change, { anyCase: change.header === true, use: change.plain ? (change.value ? 'value' : 'name') : 'anywhere' });
     if (change.plain) anchors.set(change, new Set((change.anchors ?? []).map((path) => addTemplate(templates, path).shape)));
   }
   const families = stored.hosts.map(hostFamily);
@@ -453,10 +519,11 @@ export function findApiMentions(markdown: string, stored: StoredApiChanges): Api
       if (change && !mentions.has(change)) mentions.set(change, run.method ? `${run.method} ${run.text}` : run.text);
     }
   }
-  for (const { value: change, plain, start, end } of index.names.find(markdown, zones)) {
+  for (const { value: change, start, end } of index.names.find(markdown, zones)) {
     if (mentions.has(change)) continue;
-    if (plain && ![...(index.anchors.get(change) ?? [])].some((shape) => shown.has(shape))) continue;
-    mentions.set(change, markdown.slice(start, end).replaceAll('\\_', '_'));
+    if (change.plain && ![...(index.anchors.get(change) ?? [])].some((shape) => shown.has(shape))) continue;
+    const written = markdown.slice(start, end).replaceAll('\\_', '_');
+    mentions.set(change, change.value ? `"${written}"` : written);
   }
   return stored.changes.flatMap((change) => {
     const text = mentions.get(change);
@@ -472,11 +539,10 @@ export function findTargetRanges(text: string, target: string, zones: readonly T
   const operation = /^(?:([A-Z]+) )?(\/.*)$/.exec(target);
   if (operation) {
     const [, method, path] = operation;
-    return [...pathRuns(text, zones)]
-      .filter((run) => run.text === path && (!method || run.method === method))
-      .map((run) => [run.start, run.start + run.text.length]);
+    return [...pathRuns(text, zones)].filter((run) => run.text === path && (!method || run.method === method)).map((run) => [run.start, run.end]);
   }
+  const value = /^"(.+)"$/.exec(target)?.[1];
   const names = new NameIndex<null>();
-  names.add(target, null, { anyCase: false, plain: !isDistinctiveName(target) });
+  names.add(value ?? target, null, { anyCase: false, use: value ? 'value' : isDistinctiveName(target) ? 'anywhere' : 'name' });
   return [...names.find(text, zones)].map(({ start, end }) => [start, end]);
 }

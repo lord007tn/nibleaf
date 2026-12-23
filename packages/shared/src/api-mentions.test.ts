@@ -50,6 +50,9 @@ describe('names nobody writes by accident', () => {
       expect(texts(page, [name('charge_id')]), page).toEqual([]);
     expect(texts('X-Idempotency-Key and Idempotency-Key-Old', [name('Idempotency-Key')])).toEqual([]);
     expect(texts('Charge_ID', [name('charge_id')])).toEqual([]);
+    // An accented letter, or an invisible break inside the word, goes on with it.
+    for (const page of ['montant_dû', 'montant_du\u0302', 'montant_d\u200b_total', 'émontant_d'])
+      expect(texts(page, [name('montant_d')]), page).toEqual([]);
   });
 
   it('finds an identifier that Arabic, Chinese, Hindi or Cyrillic text touches', () => {
@@ -61,6 +64,11 @@ describe('names nobody writes by accident', () => {
       'полеcharge_idздесь',
       '\u2067charge_id\u2069',
       '\u200fcharge_id\u200f',
+      'charge_id\u200cको',
+      'charge_id\u200dকে',
+      '٣charge_id٤',
+      'charge_id。',
+      'charge_id۔',
     ]) {
       expect(texts(page, [name('charge_id')]), page).toEqual(['charge_id']);
     }
@@ -131,6 +139,7 @@ describe('plain words', () => {
     expect(texts('يعيد `GET /charges/ch_1` الحقل `source` والحالة.', [source])).toEqual(['source']);
     expect(texts('يعيد `GET /charges/ch_1` الحقل source والحالة.', [source])).toEqual([]);
     expect(texts('الحقل `source` والحالة.', [source])).toEqual([]);
+    expect(texts('يعيد `GET /charges/ch_1` الحقل `\u2068source\u2069`، ثم', [source])).toEqual(['source']);
   });
 });
 
@@ -210,6 +219,142 @@ describe('operations', () => {
   it('ignores file paths, tags and media types in code', () => {
     const paths = [operation('GET', '/json'), operation('GET', '/index.ts'), operation('GET', '/div')];
     expect(texts(fence('application/json src/index.ts ./index.ts </div>'), paths)).toEqual([]);
+  });
+});
+
+describe('where a path ends', () => {
+  const removed = [operation('POST', '/refunds'), operation('GET', '/charges/{id}')];
+  const live = { livePaths: ['/charges/search'] };
+  /** What the 12 interface languages write right after a word, and direction marks. */
+  const AFTER = {
+    arabic: ['،', '؛', '؟', '٪', '…', '»'],
+    urdu: ['۔', '،', '؛', '؟', '‘', '’'],
+    'hindi and bengali': ['।', '॥', '”', '—'],
+    chinese: ['。', '，', '、', '；', '：', '？', '！', '）', '」', '』', '》', '】', '……', '——', '\u3000'],
+    european: ['.', ',', ';', ':', '!', '?', ')', '’', '”', '“', '»', '«', '–', '—', '…', '\u00a0', '\u00a0!', '\u202f?', ' ¿'],
+    'direction marks': ['\u200e', '\u200f', '\u061c', '\u202c', '\u2069', '\u200f،', '\u2069۔'],
+    symbols: ['→', '✓', '​'],
+  };
+  /** Marks and quotes that open before what they close. */
+  const AROUND = [
+    '\u2068|\u2069',
+    '\u2066|\u2069',
+    '\u202a|\u202c',
+    '\u200e|\u200e',
+    '\u200f|\u200f',
+    '«|»',
+    '„|“',
+    '“|”',
+    '（|）',
+    '「|」',
+    '《|》',
+    '‘|’',
+  ];
+  const sentences = (written: string) => [`${written} ثم أعد المحاولة`, `استدعِ ${written} ثم أعد المحاولة`, `استدعِ ${written}`, `请调用${written}`];
+
+  it.each(Object.entries(AFTER))('ends it at %s punctuation, at the start, middle and end of a sentence', (_, endings) => {
+    for (const end of endings) {
+      for (const page of sentences(`POST /refunds${end}`)) expect(texts(page, removed, live), JSON.stringify(page)).toEqual(['POST /refunds']);
+      // A working endpoint must not be read as `/charges/{id}`.
+      for (const page of sentences(`GET /charges/search${end}`)) expect(texts(page, removed, live), JSON.stringify(page)).toEqual([]);
+      for (const page of sentences(`GET /charges/ch_1${end}`))
+        expect(texts(page, removed, live), JSON.stringify(page)).toEqual(['GET /charges/ch_1']);
+    }
+  });
+
+  it('reads one between marks or quotes, around the request or the path alone, in prose and in code', () => {
+    for (const pair of AROUND) {
+      const [before, after] = pair.split('|');
+      for (const written of [`${before}POST /refunds${after}`, `POST ${before}/refunds${after}`]) {
+        for (const page of [...sentences(written), fence(`# استدعِ ${written} ثم`)])
+          expect(texts(page, removed, live), JSON.stringify(page)).toEqual(['POST /refunds']);
+      }
+      for (const page of sentences(`GET ${before}/charges/search${after}`)) expect(texts(page, removed, live), JSON.stringify(page)).toEqual([]);
+    }
+  });
+
+  it('ends it where text in another script touches it, but reads names written in that script', () => {
+    for (const page of ['请求POST /refunds接口', 'भेजें POST /refundsको', 'استدعِ POST /refundsثم'])
+      expect(texts(page, removed, live), page).toEqual(['POST /refunds']);
+    expect(texts('请求GET /charges/search接口', removed, live)).toEqual([]);
+    for (const path of ['/charges/{معرّف}', '/charges/{标识}', '/charges/<идентификатор>', '/charges/معرّف', '/charges/١٢٣', '/charges/idé'])
+      expect(texts(`استدعِ GET ${path}، ثم`, removed, live), path).toEqual([`GET ${path}`]);
+    const own = [operation('GET', '/клиенты/{id}'), operation('GET', '/café')];
+    expect(texts('GET /клиенты/7. GET /café.', own)).toEqual(['GET /клиенты/7', 'GET /café']);
+  });
+
+  it('never takes the first part of a longer path for a shorter one', () => {
+    const short = [operation('GET', '/charges')];
+    for (const path of [
+      '/charges/\u200bsearch',
+      '/charges\u200b/search',
+      '/charges/\u200esearch',
+      '/charges/…',
+      '/charges/...',
+      '/charges/\\{id\\}',
+      '/charges\\_old',
+      '/charges/搜索',
+    ])
+      expect(texts(`Call GET ${path} now.`, short), JSON.stringify(path)).toEqual([]);
+  });
+
+  it('reads Markdown escapes in prose as the path, and finds the same place again', () => {
+    const page = 'استدعِ POST /v1/line\\_items/\\{id\\}، ثم';
+    expect(texts(page, [operation('POST', '/v1/line_items/{id}')])).toEqual(['POST /v1/line_items/{id}']);
+    expect(findTargetRanges(page, 'POST /v1/line_items/{id}').map(([start, end]) => page.slice(start, end))).toEqual(['/v1/line\\_items/\\{id\\}']);
+  });
+
+  it('gives the editor the same place whatever follows the path', () => {
+    for (const end of Object.values(AFTER).flat()) {
+      const text = `استدعِ POST /refunds${end} ثم`;
+      expect(
+        findTargetRanges(text, 'POST /refunds').map(([from, to]) => text.slice(from, to)),
+        JSON.stringify(end),
+      ).toEqual(['/refunds']);
+    }
+  });
+});
+
+describe('values', () => {
+  const value = (text: string) => name(text, { plain: true, value: true, anchors: ['/reports/{id}'] });
+  const endpoint = '`GET /reports/{id}`';
+
+  it('ignores a file extension and the scheme of an address', () => {
+    expect(texts(fence('curl https://api.acme.com/reports/1 -o report.csv'), [value('csv'), value('https'), value('http')])).toEqual([]);
+    for (const code of [
+      'webhook = https://x.test/a',
+      'url: https://x.test/a',
+      '"https://x.test"',
+      'file: csv.gz',
+      'export.csv = 1',
+      '{"csv": 1}',
+      'csv: 1',
+    ])
+      expect(texts(`${endpoint}\n\n${fence(code)}`, [value('csv'), value('https')]), code).toEqual([]);
+  });
+
+  it('finds one written as a value of its own', () => {
+    for (const code of [
+      '`csv`',
+      '`"csv"`',
+      '`format=csv`',
+      fence('{ "format": "csv" }'),
+      fence('format: csv'),
+      fence('/reports/1?format=csv&page=2'),
+      fence("case 'csv':"),
+    ])
+      expect(texts(`${endpoint}\n\n${code}`, [value('csv')]), code).toEqual(['"csv"']);
+    expect(texts(`${endpoint}\n\n${fence('protocol: https')}`, [value('https')])).toEqual(['"https"']);
+    expect(texts('يعيد `GET /reports/7` القيمة `csv`، ثم', [value('csv')])).toEqual(['"csv"']);
+  });
+
+  it('takes the editor to the value only', () => {
+    const code = fence('curl /reports/1?format=csv -o report.csv');
+    expect(findTargetRanges(code, '"csv"')).toEqual([[code.indexOf('csv'), code.indexOf('csv') + 3]]);
+  });
+
+  it('never reads the scheme of an address as a field either', () => {
+    expect(texts(`${endpoint}\n\n${fence('curl https://x.test')}`, [word('https', '/reports/{id}')])).toEqual([]);
   });
 });
 

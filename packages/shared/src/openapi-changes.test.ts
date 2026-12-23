@@ -113,6 +113,65 @@ describe('removed names', () => {
     expect(compare(before, after).changes).toMatchObject([{ name: 'source', plain: true, anchors: ['/charges/{id}'] }]);
   });
 
+  it('never reports a standard request or response header, in any case', () => {
+    const listed = [
+      'Retry-After',
+      'content-disposition',
+      'WWW-Authenticate',
+      'Last-Modified',
+      'ETag',
+      'If-Match',
+      'IF-NONE-MATCH',
+      'If-Modified-Since',
+    ];
+    const more = [
+      'If-Unmodified-Since',
+      'If-Range',
+      'Range',
+      'Content-Range',
+      'Accept-Ranges',
+      'Accept-Charset',
+      'Vary',
+      'Allow',
+      'Expires',
+      'Age',
+      'Pragma',
+    ];
+    const others = [
+      'Link',
+      'Prefer',
+      'Strict-Transport-Security',
+      'Access-Control-Allow-Origin',
+      'Proxy-Authorization',
+      'Referer',
+      'Transfer-Encoding',
+    ];
+    const all = [...listed, ...more, ...others];
+    const before = spec({
+      '/a': {
+        get: {
+          parameters: all.map((name) => ({ name, in: 'header', schema: string })),
+          responses: { 429: { description: 'Wait', headers: Object.fromEntries([...all, 'X-Rate-Left'].map((name) => [name, { schema: string }])) } },
+        },
+      },
+    });
+    expect(names(compare(before, spec({ '/a': { get: { responses: ok } } })))).toEqual(['removed X-Rate-Left']);
+  });
+
+  it('says when a plain word was only ever a value', () => {
+    const paths = { '/a': { get: { responses: returns('Charge') } } };
+    const before = spec(paths, charge({ format: { type: 'string', enum: ['csv', 'source'] }, source: string }));
+    expect(
+      compare(before, spec(paths, charge({})))
+        .changes.map(({ name, value }) => [name, value])
+        .sort(),
+    ).toEqual([
+      ['csv', true],
+      ['format', undefined],
+      ['source', undefined],
+    ]);
+  });
+
   it('treats a camel case value as a plain word, and a property as distinctive', () => {
     const paths = { '/a': { get: { responses: returns('Charge') } } };
     const before = spec(paths, charge({ os: { type: 'string', enum: ['macOS'] }, lineItems: string }));
@@ -154,9 +213,11 @@ describe('changed types', () => {
   const change = (from: Json, to: Json) => compare(spec({}, charge({ total_due: from })), spec({}, charge({ total_due: to }))).changes;
 
   it('reports a type that changed everywhere', () => {
-    expect(change(string, { type: 'integer' })).toMatchObject([{ change: 'type', name: 'total_due', from: 'string', to: 'integer' }]);
+    expect(change(string, { type: 'integer' })).toMatchObject([
+      { change: 'type', name: 'total_due', from: { names: ['string'] }, to: { names: ['integer'] } },
+    ]);
     expect(change({ type: 'array', items: string }, { type: 'array', items: { type: 'integer' } })).toMatchObject([
-      { from: 'array of string', to: 'array of integer' },
+      { from: { names: ['string'], list: true }, to: { names: ['integer'], list: true } },
     ]);
   });
 
@@ -172,7 +233,7 @@ describe('changed types', () => {
     expect(change({ type: 'string', format: hostile }, { type: 'string', format: `${hostile}x` })).toEqual([]);
     expect(change({ type: hostile }, string)).toEqual([]);
     expect(change({ type: 'string', format: hostile }, { type: 'integer', format: 'int64' })).toMatchObject([
-      { from: 'string', to: 'integer (int64)' },
+      { from: { names: ['string'] }, to: { names: ['integer'], format: 'int64' } },
     ]);
     expect(performance.now() - started).toBeLessThan(2000);
   });
@@ -212,11 +273,22 @@ describe('the list across saves', () => {
     const typed = (type: string) => doc({ total_due: { type } });
     const first = compare(typed('string'), typed('integer'));
     const second = compare(typed('integer'), typed('boolean'), first);
-    expect(second.changes).toMatchObject([{ change: 'type', from: 'string', to: 'boolean' }]);
+    expect(second.changes).toMatchObject([{ change: 'type', from: { names: ['string'] }, to: { names: ['boolean'] } }]);
     expect(second.changes).toHaveLength(1);
     expect(second.changes[0]?.key).not.toBe(first.changes[0]?.key);
     expect(names(compare(typed('integer'), typed('string'), first))).toEqual([]);
     expect(names(compare(typed('integer'), doc({}), first))).toEqual(['removed total_due']);
+  });
+
+  it('gives a type change the same key after the database reorders its fields', () => {
+    const typed = (type: Json) => doc({ total_due: type });
+    const [before, middle, after] = [{ type: 'array', items: { type: 'integer', format: 'int32' } }, string, { type: ['integer', 'boolean'] }];
+    const first = compare(typed(before), typed(middle));
+    const reordered = JSON.parse(JSON.stringify(first), (_, value) =>
+      value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).reverse()) : value,
+    );
+    const stored = readApiChanges(reordered, 'next');
+    expect(compare(typed(middle), typed(after), stored ?? undefined).changes[0]?.key).toBe(compare(typed(before), typed(after)).changes[0]?.key);
   });
 
   it('forgets a suggestion that is itself removed', () => {
