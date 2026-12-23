@@ -9,7 +9,7 @@ const ok = { 200: { description: 'ok' }, ...errorResponses };
 const created = { 201: { description: 'created' }, ...errorResponses };
 const tags = ['change-proposals'];
 const key = () => getContextUserOrThrow().id;
-// Viewers write here, and a detail read loads the live version: both are bounded per person.
+// Viewers write here, and a read can load the live version: both are bounded per person.
 const writes = rateLimit({ windowMs: 60_000, max: 20, key });
 const reads = rateLimit({ windowMs: 60_000, max: 60, key });
 const member = [isAuthenticated, requireProjectMember()] as const;
@@ -19,7 +19,7 @@ const editor = [isAuthenticated, requireProjectRole(MemberRole.MEMBER)] as const
  *  further limited to the author, and deciding to the named approver, in
  *  `@/actions/change-proposals`. */
 export default {
-  list: createRouteConfig({ guard: [...member], tags, description: 'List change proposals, newest first.', responses: ok }),
+  list: createRouteConfig({ guard: [...member, reads], tags, description: 'List change proposals, newest first.', responses: ok }),
   base: createRouteConfig({ guard: [...member, reads], tags, description: 'The published text a new proposal starts from.', responses: ok }),
   get: createRouteConfig({ guard: [...member, reads], tags, description: 'One proposal, its diff and what blocks it.', responses: ok }),
   create: createRouteConfig({ guard: [...member, writes], tags, description: 'Propose a change to a published page.', responses: created }),

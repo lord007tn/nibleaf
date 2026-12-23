@@ -86,7 +86,7 @@ export interface PendingChanges {
   checks: PublishCheck[];
 }
 
-interface DeploymentDiffLine {
+export interface DeploymentDiffLine {
   type: 'added' | 'removed' | 'unchanged';
   text: string;
   oldLine: number | null;
@@ -549,8 +549,8 @@ const publishBoundExceeded = (error: unknown): boolean => {
  *
  *  `work` that also writes a page (approving a change proposal) asks for
  *  `NO KEY UPDATE`, the lock structural page writes take, and then locks its
- *  page row: the same project-then-page order, and no other publish can read
- *  the drafts or create its row in between. */
+ *  page row: the same project-then-page order. Every publish and rollback of an
+ *  existing site creates its row through here, so none can do it in between. */
 export const withPublishLock = <T>(
   projectId: string,
   work: (tx: Prisma.TransactionClient) => Promise<T>,
@@ -599,9 +599,6 @@ async function retryVersionConflicts<T>(create: () => Promise<T>): Promise<T> {
     }
   }
 }
-
-const createWithNextVersion = <T>(projectId: string, build: (version: number) => Promise<T>): Promise<T> =>
-  retryVersionConflicts(async () => build(await nextDeploymentVersion(prisma, projectId)));
 
 /** A redirect target as the router compares it: normalized path and query,
  *  without the fragment (it lands on the same page). */
@@ -805,11 +802,13 @@ export const rollbackDeployment = async (organizationId: string, projectId: stri
   if (target.status !== 'READY' || !target.snapshot) {
     throw badRequest('Only a published deployment with a snapshot can be rolled back to.', { id: deploymentId });
   }
-  const deployment = await createWithNextVersion(projectId, (version) =>
-    prisma.deployment.create({
+  // Under the project lock, so an approval (which publishes from the version live
+  // when it started) either comes first or sees this row and is refused.
+  const deployment = await withPublishLock(projectId, async (tx) =>
+    tx.deployment.create({
       data: {
         projectId,
-        version,
+        version: await nextDeploymentVersion(tx, projectId),
         status: 'PENDING',
         snapshot: target.snapshot as Prisma.InputJsonValue,
         assetReferenceIndex: target.assetReferenceIndex ?? Prisma.DbNull,

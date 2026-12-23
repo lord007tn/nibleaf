@@ -7,7 +7,8 @@ interface Hunk {
   lines: string[];
 }
 
-const hunksOf = (base: string[], changed: string[]): Hunk[] => {
+/** Where `changed` differs from `base`, in order. */
+export const hunksOf = (base: string[], changed: string[]): Hunk[] => {
   const hunks: Hunk[] = [];
   let at = 0;
   let open: Hunk | null = null;

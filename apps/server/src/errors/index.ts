@@ -32,6 +32,7 @@ export type ErrorCode =
   | 'mcp:publish_in_progress'
   | 'publish:busy'
   | 'proposal:page_not_live'
+  | 'proposal:page_deleted'
   | 'proposal:revision_changed'
   | 'proposal:closed'
   | 'proposal:live_changed'
@@ -138,6 +139,7 @@ const ERROR_STATUS = {
   // A publish gave up waiting for a concurrent change (the project lock); retry shortly.
   'publish:busy': 409,
   'proposal:page_not_live': 409,
+  'proposal:page_deleted': 409,
   'proposal:revision_changed': 409,
   'proposal:closed': 409,
   'proposal:live_changed': 409,

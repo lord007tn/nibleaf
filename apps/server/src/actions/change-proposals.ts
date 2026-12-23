@@ -2,12 +2,22 @@ import { type Deployment, type Prisma, prisma } from '@nibleaf/database';
 import { pageDiffLimit } from '@nibleaf/shared/page-history';
 import { canAdminister, canEdit } from '@nibleaf/shared/rbac';
 import { type RedirectValidationIssue, summarizeRedirectIssues, validateSnapshotRedirects } from '@nibleaf/shared/redirects';
-import type { SiteSnapshot, SnapshotPage } from '@nibleaf/shared/site';
+import { publicLanguages, type SiteSnapshot, type SnapshotPage } from '@nibleaf/shared/site';
 import type { ApproveChangeProposalBody, CreateChangeProposalBody, ReturnChangeProposalBody, UpdateChangeProposalBody } from '@nibleaf/validators';
 import { AppError, badRequest, type ErrorCode, forbidden, notFound } from '@/errors';
 import { activeSiteRole } from '@/lib/access';
 import { snapshotPage } from '@/lib/page-history';
-import { livePage, mergeProposal, type ProposalText, proposalBase, proposalSnapshot, publishedText, sameText } from '@/lib/proposal-snapshot';
+import {
+  carriesChange,
+  livePage,
+  mergeProposal,
+  type ProposalText,
+  proposalBase,
+  proposalSnapshot,
+  publishedText,
+  sameText,
+  variableLines,
+} from '@/lib/proposal-snapshot';
 import { collectPublishChecks, type PublishCheck } from '@/lib/publish-checks';
 import { reviewedSnapshotDigest } from '@/lib/reviewed-snapshot';
 import {
@@ -55,11 +65,13 @@ export interface ProposalActor {
 
 type ProposalRow = Prisma.ChangeProposalGetPayload<{ include: { deployment: typeof publishOf } }>;
 type ProposalState = 'open' | 'returned' | 'publishing' | 'published' | 'publish_failed' | 'withdrawn';
-type ProposalBlocker = 'page_not_live' | 'live_changed' | 'draft_conflict' | 'publish_in_progress' | 'checks';
+type ProposalBlocker = 'page_not_live' | 'page_deleted' | 'live_changed' | 'draft_conflict' | 'publish_in_progress' | 'checks';
 
 const refuse = (code: Extract<ErrorCode, `proposal:${string}`>, message: string, details?: Record<string, unknown>) =>
   new AppError({ code, message, details });
 const pageNotLive = () => refuse('proposal:page_not_live', 'This page is not published.');
+const pageDeleted = () => refuse('proposal:page_deleted', 'This page was deleted. Readers can open it until the next publish.');
+const noChanges = () => refuse('proposal:no_changes', 'Change something on the page first.');
 const closed = () => refuse('proposal:closed', 'This proposal is no longer open.');
 const revisionChanged = () => refuse('proposal:revision_changed', 'This proposal changed since you opened it. Review it again.');
 const liveChanged = () => refuse('proposal:live_changed', 'The published page changed after this was proposed.');
@@ -94,7 +106,9 @@ const newestLive = async (projectId: string): Promise<LiveVersion | null> => {
 const draftText = (projectId: string, pageId: string) =>
   prisma.page.findFirst({ where: { id: pageId, projectId, kind: 'PAGE' }, select: { title: true, description: true, content: true } });
 
-/** An approver must see the whole change, so text over the diff limit is refused. */
+/** An approver must see the whole change, so text over the diff limit is refused.
+ *  Check text as it was sent before `publishedText`: variables can make a small
+ *  request enormous. */
 const assertReviewable = (...texts: string[]) => {
   if (texts.some((text) => pageDiffLimit(text) !== null)) {
     throw new AppError({ code: 'page:too_large', message: 'This page is too long to review as a proposal.' });
@@ -152,6 +166,19 @@ const notify = async (
 /** A notification never fails the action that caused it. */
 const notifyQuietly = (...args: Parameters<typeof notify>) => notify(...args).catch(() => undefined);
 
+/** Failed proposals whose change is live anyway: the next full publish carried it. */
+const publishedLater = async (projectId: string, ids: string[]): Promise<Set<string>> => {
+  const live = ids.length > 0 ? await newestLive(projectId) : null;
+  if (!live) return new Set();
+  const rows = await prisma.changeProposal.findMany({ where: { projectId, id: { in: ids } }, include: { deployment: publishOf } });
+  return new Set(
+    rows.flatMap((row) => {
+      const page = livePage(live.snapshot, row.pageId);
+      return page && carriesChange(live.snapshot, page, baseOf(row), proposed(row)) ? [row.id] : [];
+    }),
+  );
+};
+
 export const listChangeProposals = async (projectId: string, filter: { status: 'open' | 'closed'; cursor?: string }) => {
   const rows = await prisma.changeProposal.findMany({
     where: { projectId, status: filter.status === 'open' ? { in: EDITABLE } : { notIn: EDITABLE } },
@@ -160,7 +187,12 @@ export const listChangeProposals = async (projectId: string, filter: { status: '
     ...(filter.cursor ? { cursor: { id: filter.cursor }, skip: 1 } : {}),
     select: { id: true, title: true, status: true, author: person, reviewer: person, deployment: publishOf },
   });
-  const items = rows.slice(0, PAGE_SIZE).map(({ status, deployment, ...row }) => ({ ...row, state: stateOf({ status, deployment }) }));
+  const listed = rows.slice(0, PAGE_SIZE).map(({ status, deployment, ...row }) => ({ ...row, state: stateOf({ status, deployment }) }));
+  const later = await publishedLater(
+    projectId,
+    listed.filter(({ state }) => state === 'publish_failed').map(({ id }) => id),
+  );
+  const items = listed.map((row) => (later.has(row.id) ? { ...row, state: 'published' as const } : row));
   return { items, nextCursor: rows.length > PAGE_SIZE ? (items.at(-1)?.id ?? null) : null };
 };
 
@@ -172,10 +204,12 @@ const directionOf = (live: SiteSnapshot | undefined, languageCode: string) =>
 export const getProposalBase = async (projectId: string, pageId: string) => {
   const live = await newestLive(projectId);
   const page = live && livePage(live.snapshot, pageId);
-  const draft = page && (await draftText(projectId, pageId));
-  if (!draft) throw pageNotLive();
+  if (!page) throw pageNotLive();
+  const draft = await draftText(projectId, pageId);
+  if (!draft) throw pageDeleted();
+  assertReviewable(page.content);
   const base = proposalBase(live.snapshot, page, draft);
-  assertReviewable(base.content, page.content);
+  assertReviewable(base.content);
   return {
     pageId,
     path: page.path,
@@ -188,13 +222,17 @@ export const getProposalBase = async (projectId: string, pageId: string) => {
 export const createChangeProposal = async (projectId: string, actor: ProposalActor, body: CreateChangeProposalBody) => {
   const live = await newestLive(projectId);
   const page = live && livePage(live.snapshot, body.pageId);
-  if (!(page && (await draftText(projectId, body.pageId)))) throw pageNotLive();
+  if (!page) throw pageNotLive();
+  if (!(await draftText(projectId, body.pageId))) throw pageDeleted();
   const text: ProposalText = { title: body.title, description: body.description || null, content: body.content };
+  assertReviewable(page.content, body.base.content, text.content);
   // The author's starting text is only ever another way to write what is live
   // (with or without its variables), so it can't misstate what changes.
   if (!sameText(publishedText(live.snapshot, body.base), page)) throw liveChanged();
-  assertReviewable(body.base.content, text.content, publishedText(live.snapshot, text).content);
-  if (sameText(text, body.base)) throw refuse('proposal:no_changes', 'Change something on the page first.');
+  const after = publishedText(live.snapshot, text);
+  assertReviewable(after.content);
+  // Swapping words for a variable with that value looks like no change to the approver.
+  if (sameText(after, page)) throw noChanges();
   await assertCanBeApprover(projectId, body.reviewerId, actor.id);
   if ((await prisma.changeProposal.count({ where: { projectId, authorId: actor.id, status: { in: EDITABLE } } })) >= OPEN_LIMIT) {
     throw refuse('proposal:too_many_open', 'You have too many open proposals on this site.', { limit: OPEN_LIMIT });
@@ -228,9 +266,12 @@ export const updateChangeProposal = async (projectId: string, id: string, actor:
   const before = await findProposal(projectId, id);
   if (before.authorId !== actor.id) throw forbidden('Only the author can edit this proposal.');
   if (!EDITABLE.includes(before.status)) throw closed();
+  assertReviewable(text.content);
   const live = await newestLive(projectId);
-  assertReviewable(text.content, ...(live ? [publishedText(live.snapshot, text).content] : []));
-  if (sameText(text, baseOf(before))) throw refuse('proposal:no_changes', 'Change something on the page first.');
+  const shown = (value: ProposalText) => (live ? publishedText(live.snapshot, value) : value);
+  const after = shown(text);
+  assertReviewable(after.content);
+  if (sameText(after, shown(baseOf(before)))) throw noChanges();
   await assertCanBeApprover(projectId, body.reviewerId, actor.id);
   await prisma.$transaction(async (tx) => {
     const row = await lockProposal(tx, projectId, id);
@@ -327,19 +368,23 @@ export const getChangeProposal = async (projectId: string, id: string, actor: Pr
       },
     }),
   ]);
-  const state = stateOf(row);
+  const own = stateOf(row);
   const isApprover = row.reviewerId === actor.id && row.authorId !== actor.id && canEdit(actor.role);
   const editable = EDITABLE.includes(row.status);
-  const pending = editable || state === 'publish_failed';
 
   // Only a proposal that can still be published is compared with the live site.
-  const live = pending ? await newestLive(projectId) : null;
+  const live = editable || own === 'publish_failed' ? await newestLive(projectId) : null;
   const page = live && livePage(live.snapshot, row.pageId);
-  const scope = page && scopeOf(live.snapshot, page, row);
+  // The change is in the draft after a failed publish, so a later one carried it.
+  const later = own === 'publish_failed' && live !== null && page !== null && carriesChange(live.snapshot, page, baseOf(row), proposed(row));
+  const state = later ? 'published' : own;
+  const pending = editable || state === 'publish_failed';
+  const scope = pending && live && page ? scopeOf(live.snapshot, page, row) : null;
   const draft = scope && (await draftText(projectId, row.pageId));
   let blocker: ProposalBlocker | null = null;
   if (pending) {
-    if (!draft) blocker = 'page_not_live';
+    if (!scope) blocker = 'page_not_live';
+    else if (!draft) blocker = 'page_deleted';
     else if (!scope.liveMatches) blocker = 'live_changed';
     else if (!mergeProposal(baseOf(row), draft, proposed(row))) blocker = 'draft_conflict';
     else if (await prisma.deployment.findFirst({ where: { projectId, ...unsettledPublish }, select: { id: true } })) blocker = 'publish_in_progress';
@@ -375,12 +420,19 @@ export const getChangeProposal = async (projectId: string, id: string, actor: Pr
     note: row.note,
     author: people?.author ?? null,
     reviewer: people?.reviewer ?? null,
-    deployment: row.deployment ? { id: row.deployment.id, version: row.deployment.version } : null,
+    deployment: row.deployment && !later ? { id: row.deployment.id, version: row.deployment.version } : null,
     /** The proposed text as written, for the author's form. */
     text: proposed(row),
     before: { title: before.title, description: before.description },
     after: { title: after.title, description: after.description },
     diff: diffBetween(shownPage, before, after),
+    /** What the diff can't show: the lines, as written, where the variables differ. */
+    variableLines: live ? variableLines(live.snapshot, baseOf(row), proposed(row)) : [],
+    /** The page's documentation version, when the site has several. */
+    version:
+      live && live.snapshot.project.versions.length > 1
+        ? (live.snapshot.project.versions.find(({ id }) => id === page?.versionId)?.name ?? null)
+        : null,
     scopeHash: scope ? scope.scopeHash : null,
     blocker,
     checks: (blocker === 'checks' && scope ? scope.checks : []) as PublishCheck[],
@@ -409,7 +461,7 @@ const assertApprovable = async (db: Prisma.TransactionClient, row: ProposalRow, 
 const mergeIntoDraft = async (tx: Prisma.TransactionClient, row: ProposalRow, userId: string) => {
   await tx.$queryRaw`SELECT 1 FROM "page" WHERE id = ${row.pageId} AND "projectId" = ${row.projectId} FOR NO KEY UPDATE`;
   const draft = await tx.page.findFirst({ where: { id: row.pageId, projectId: row.projectId, kind: 'PAGE' } });
-  if (!draft) throw pageNotLive();
+  if (!draft) throw pageDeleted();
   const merged = mergeProposal(baseOf(row), draft, proposed(row));
   if (!merged) throw refuse('proposal:draft_conflict', "The page's draft has different edits to the same lines.");
   // A retry finds the change already there.
@@ -451,7 +503,10 @@ export const approveChangeProposal = async (
     throw badRequest(summarizeRedirectIssues(scope.redirectIssues), { redirectIssues: scope.redirectIssues });
   }
   if (scope.checks.length > 0) throw badRequest('Fix the broken links on the site before publishing.', { reason: 'publish_checks' });
-  const author = reviewed.authorId ? await prisma.user.findUnique({ where: { id: reviewed.authorId }, select: { name: true } }) : null;
+  // Readers see this in the public changelog: only what the page itself shows
+  // them, never a person, and nothing for a page they don't get to see.
+  const isPublic = !page.hidden && publicLanguages(live.snapshot.project.languages).some(({ code }) => code === page.languageCode);
+  const commitMessage = isPublic ? publishedText(live.snapshot, proposed(reviewed)).title.slice(0, 300) : null;
 
   const deployment: Deployment = await withPublishLock(
     projectId,
@@ -460,7 +515,11 @@ export const approveChangeProposal = async (
       // The same revision holds the same text, so `scope` is still this proposal's.
       await assertApprovable(tx, row, actor.id, body);
       if (await tx.deployment.findFirst({ where: { projectId, ...unsettledPublish }, select: { id: true } })) {
-        throw new AppError({ code: 'publish:busy', message: 'Another publish is running. Try again in a moment.' });
+        throw new AppError({
+          code: 'publish:busy',
+          message: 'Another publish is running. Try again in a moment.',
+          details: { reason: 'publish_running' },
+        });
       }
       const newest = await tx.deployment.findFirst({ where: { projectId, status: 'READY' }, orderBy: { version: 'desc' }, select: { id: true } });
       if (newest?.id !== live.id) throw revisionChanged();
@@ -472,7 +531,7 @@ export const approveChangeProposal = async (
           status: 'PENDING',
           approvedSnapshot: scope.snapshot as unknown as Prisma.InputJsonValue,
           createdById: actor.id,
-          commitMessage: (author ? `${row.title} (${author.name})` : row.title).slice(0, 300),
+          commitMessage,
         },
       });
       await tx.changeProposal.update({

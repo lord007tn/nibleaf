@@ -1,6 +1,7 @@
 import { pageDiffLimit } from '@nibleaf/shared/page-history';
 import { interpolateVariables, type SiteSnapshot, type SnapshotPage, variablesFromConfig } from '@nibleaf/shared/site';
-import { mergeLines } from './merge-lines';
+import type { DeploymentDiffLine } from '@/actions/deployments';
+import { hunksOf, mergeLines } from './merge-lines';
 
 /** The fields a proposal can change, as an author writes them (with `{{ variables }}`). */
 export interface ProposalText {
@@ -34,7 +35,7 @@ export const publishedText = (live: SiteSnapshot, text: ProposalText): ProposalT
  * Decided for the whole page, so the base is one consistent copy.
  */
 export const proposalBase = (live: SiteSnapshot, page: SnapshotPage, draft: ProposalText): ProposalText => {
-  const { title, description, content } = sameText(publishedText(live, draft), page) ? draft : page;
+  const { title, description, content } = !pageDiffLimit(draft.content) && sameText(publishedText(live, draft), page) ? draft : page;
   return { title, description, content };
 };
 
@@ -67,4 +68,46 @@ export const mergeProposal = (base: ProposalText, draft: ProposalText, proposed:
   const description = mergeValue(base.description || null, draft.description || null, proposed.description || null);
   const content = mergeLines(base.content, draft.content, proposed.content);
   return title && description && content !== null ? { title: title.value, description: description.value, content } : null;
+};
+
+/** Whether the live page already has the proposal's change, with or without
+ *  other edits elsewhere on it. */
+export const carriesChange = (live: SiteSnapshot, page: SnapshotPage, base: ProposalText, proposed: ProposalText): boolean => {
+  const merged = mergeProposal(publishedText(live, base), page, publishedText(live, proposed));
+  return merged !== null && sameText(merged, page);
+};
+
+/**
+ * The changed lines, as written, whose variables differ. A diff of what readers
+ * see hides these ("Acme" and `{{product}}` look the same), and approving still
+ * puts them in the shared draft. A name that is no variable of the live version
+ * shows as it is in that diff already.
+ */
+export const variableLines = (live: SiteSnapshot, base: ProposalText, proposed: ProposalText): DeploymentDiffLine[] => {
+  const variables = variablesFromConfig(live.project.config);
+  const used = (text: string) =>
+    [...text.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)]
+      .map(([, key = '']) => key)
+      .filter((key) => Object.hasOwn(variables, key))
+      .join();
+  const field = (before: string, after: string): DeploymentDiffLine[] =>
+    used(before) === used(after)
+      ? []
+      : [
+          ...(before ? [{ type: 'removed' as const, text: before, oldLine: null, newLine: null }] : []),
+          ...(after ? [{ type: 'added' as const, text: after, oldLine: null, newLine: null }] : []),
+        ];
+  const before = base.content.split('\n');
+  let shift = 0;
+  const content = hunksOf(before, proposed.content.split('\n')).flatMap(({ start, end, lines }): DeploymentDiffLine[] => {
+    const first = start + shift + 1;
+    shift += lines.length - (end - start);
+    const removed = before.slice(start, end);
+    if (used(removed.join('\n')) === used(lines.join('\n'))) return [];
+    return [
+      ...removed.map((text, index) => ({ type: 'removed' as const, text, oldLine: start + index + 1, newLine: null })),
+      ...lines.map((text, index) => ({ type: 'added' as const, text, oldLine: null, newLine: first + index })),
+    ];
+  });
+  return [...field(base.title, proposed.title), ...field(base.description ?? '', proposed.description ?? ''), ...content];
 };

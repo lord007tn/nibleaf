@@ -287,6 +287,15 @@ describe('change proposals', () => {
     expect(db.deployment.at(-1)?.commitMessage ?? null).toBeNull();
   });
 
+  it('does not put the title of a page in a language that is off in the publish message', async () => {
+    const [english, arabic] = liveNow().project.languages;
+    Object.assign(english as object, { isDefault: false, enabled: false });
+    Object.assign(arabic as object, { isDefault: true });
+    await approve(await propose());
+    expect(db.deployment).toHaveLength(2);
+    expect(db.deployment.at(-1)?.commitMessage ?? null).toBeNull();
+  });
+
   it("adds the fix to a draft with other edits, keeping them and the draft's history", async () => {
     draft('guide').content = CONTENT.replace('The end.', 'Unfinished ending.');
     const id = await propose();
