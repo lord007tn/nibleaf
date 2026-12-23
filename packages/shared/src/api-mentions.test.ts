@@ -298,6 +298,16 @@ describe('where a path ends', () => {
       expect(texts(`Call GET ${path} now.`, short), JSON.stringify(path)).toEqual([]);
   });
 
+  it.each([
+    ['two in one sentence', 'Call GET\u200b/charges now, or DELETE\u200e/refunds.', ['/charges', '/refunds']],
+    ['one straight after another', 'GET\u200b/orders\u200bDELETE\u200b/refunds', ['/refunds']],
+    ['one after an address', 'GET\u200bhttps://api.example.com/orders\u200bDELETE\u200b/refunds', ['/refunds']],
+    ['one after a path with an escape', 'GET /line\\_items\u200bDELETE\u200b/refunds', ['/refunds']],
+    ['three in a row', 'GET\u200b/orders\u200eGET\u200b/charges\u200fDELETE\u061c/refunds', ['/refunds']],
+  ])('reads every path a method names: %s', (_, text, expected) => {
+    for (const path of expected) expect(findTargetRanges(text, path).map(([start, end]) => text.slice(start, end))).toEqual([path]);
+  });
+
   it('reads Markdown escapes in prose as the path, and finds the same place again', () => {
     const page = 'استدعِ POST /v1/line\\_items/\\{id\\}، ثم';
     expect(texts(page, [operation('POST', '/v1/line_items/{id}')])).toEqual(['POST /v1/line_items/{id}']);

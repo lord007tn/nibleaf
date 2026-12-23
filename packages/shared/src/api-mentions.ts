@@ -296,6 +296,7 @@ const PATH_START = new RegExp(
 const BROKEN_PATH = new RegExp(`^[${INVISIBLE}]+[\\w/{$:%-]`);
 const METHOD_NAMES = 'GET|PUT|POST|DELETE|OPTIONS|HEAD|PATCH|TRACE|QUERY';
 const METHOD_BEFORE_PATH = new RegExp(`\\b(?:${METHOD_NAMES})[ \\t\\u00a0\\u202f${INVISIBLE}${DIRECTION}]{1,8}(?=[/“„«‘「『《（]|https?://)`, 'g');
+const SCHEME = /https?:\/\//gi;
 const METHOD_WORD = new RegExp(`\\b(?:${METHOD_NAMES})\\b`, 'g');
 const CLIENT_CALL = /\.(get|put|post|delete|options|head|patch|trace)\s{0,4}\(\s{0,40}[a-z]?["'`]?$/i;
 /** What may stand right before a path: nothing, a placeholder, a key, or a variable for the server. */
@@ -318,15 +319,15 @@ function methodBefore(text: string, zone: TextZone, at: number): string | undefi
   return undefined;
 }
 
-/** The path in a chunk of text, given the character after it. Null when there is none, or only a part of one can be read. */
-function readPath(chunk: string, next: string): Omit<PathRun, 'method'> | null {
-  const scheme = /https?:\/\//i.exec(chunk);
-  let start = scheme ? scheme.index + scheme[0].length : 0;
+/** The path in a chunk of text, given where its `https://` ends (0 without one) and the character after the chunk.
+ *  Null when there is none, or only a part of one can be read. */
+function readPath(chunk: string, schemeEnd: number, next: string): Omit<PathRun, 'method'> | null {
+  let start = schemeEnd;
   const slash = chunk.indexOf('/', start);
   if (slash === -1) return null;
   const before = chunk.slice(start, slash).replace(INVISIBLE_TEXT, '');
   let host: string | undefined;
-  if (scheme || BARE_HOST.test(before)) host = before;
+  if (schemeEnd || BARE_HOST.test(before)) host = before;
   else if (!BEFORE_PATH.test(before)) return null;
   start = slash;
   const rest = chunk.slice(start, start + MAX_PATH_LENGTH);
@@ -348,25 +349,49 @@ function readPath(chunk: string, next: string): Omit<PathRun, 'method'> | null {
   return { start, end, text, segments, ...(host ? { host } : {}) };
 }
 
+/** Finds the first `https://` at or after a position. Positions only grow, so the text is searched once. */
+function schemesOf(text: string): (from: number) => { start: number; end: number } {
+  let found = { start: -1, end: -1 };
+  return (from) => {
+    if (found.start < from) {
+      SCHEME.lastIndex = from;
+      const match = SCHEME.exec(text);
+      found = match ? { start: match.index, end: SCHEME.lastIndex } : { start: Number.POSITIVE_INFINITY, end: 0 };
+    }
+    return found;
+  };
+}
+
 /** Every path in the zones, in order. */
 function* pathRuns(text: string, zones: readonly TextZone[]): Generator<PathRun> {
   for (const zone of zones) {
     const part = text.slice(zone.start, zone.end);
-    const starts = zone.kind === 'prose' ? [...part.matchAll(METHOD_BEFORE_PATH)].map((match) => match.index + match[0].length) : [0];
-    const chunk = zone.kind === 'prose' ? PROSE_CHUNK : CODE_CHUNK;
-    for (const from of starts) {
-      chunk.lastIndex = from;
-      for (let match = chunk.exec(part); match; match = zone.kind === 'prose' ? null : chunk.exec(part)) {
-        const resume = chunk.lastIndex;
-        const chunkEnd = match.index + match[0].length;
-        const path = match[0].includes('/') ? readPath(match[0], part.charAt(chunkEnd)) : null;
+    const prose = zone.kind === 'prose';
+    const starts = prose ? [...part.matchAll(METHOD_BEFORE_PATH)].map((match) => match.index + match[0].length) : [0];
+    const chunks = prose ? PROSE_CHUNK : CODE_CHUNK;
+    const schemeFrom = schemesOf(part);
+    let chunkEnd = 0;
+    for (const start of starts) {
+      for (let from = start; ; from = chunkEnd) {
+        // An invisible character may stand before a path and inside a chunk, so
+        // a chunk can hold many starts. They share its end: it is read once.
+        if (from >= chunkEnd) {
+          chunks.lastIndex = from;
+          const match = chunks.exec(part);
+          if (!match) break;
+          from = match.index;
+          chunkEnd = chunks.lastIndex;
+        }
+        const chunk = part.slice(from, chunkEnd);
+        const scheme = schemeFrom(from);
+        const path = chunk.includes('/') ? readPath(chunk, scheme.start < chunkEnd ? scheme.end - from : 0, part.charAt(chunkEnd)) : null;
         // `'/charges/' + id` is a longer path than what is written.
-        const continued = match[0].endsWith('/') && /^["'`][ \t]{0,4}\+/.test(part.slice(chunkEnd, chunkEnd + 8));
+        const continued = chunk.endsWith('/') && /^["'`][ \t]{0,4}\+/.test(part.slice(chunkEnd, chunkEnd + 8));
         if (path && !continued) {
-          const at = zone.start + match.index;
+          const at = zone.start + from;
           yield { ...path, start: at + path.start, end: at + path.end, method: methodBefore(text, zone, at) };
         }
-        chunk.lastIndex = resume;
+        if (prose) break;
       }
     }
   }

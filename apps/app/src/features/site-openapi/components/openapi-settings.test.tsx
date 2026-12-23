@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
-  changes: undefined as undefined | { checks: Array<{ code: string; pageId: string }>; intentionalApiMentions?: unknown[] },
+  changes: undefined as undefined | { checks: Array<{ code: string; pageId: string }> },
 }));
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError, success: mocks.toastSuccess } }));
 vi.mock('@nibleaf/i18n/react', () => ({
@@ -413,12 +413,6 @@ describe('pages that mention outdated API names', () => {
     mocks.changes = { checks: [{ code: 'missing-alt', pageId: 'c' }] };
     await render();
     expect(container.textContent).not.toContain('settings.openapi.mentions');
-  });
-
-  it('offers no way to touch the marks here', async () => {
-    mocks.changes = { checks: [], intentionalApiMentions: [mention('a')] };
-    await render();
-    expect(container.textContent).not.toContain('entional');
   });
 
   it('calls the reference what the menu calls it', async () => {

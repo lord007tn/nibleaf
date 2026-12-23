@@ -34,7 +34,22 @@ const spec = (count: number, prefix: string) => ({
   },
 });
 
-const changes = updateApiChanges({ before: spec(200, 'old'), after: spec(200, 'new'), contentHash: 'next' }) as StoredApiChanges;
+const named = (codes: number[]) =>
+  codes.map((code) => [`U+${code.toString(16).padStart(4, '0').toUpperCase()}`, String.fromCodePoint(code)] as const);
+/** May stand between a method and its path, and inside a chunk of text. */
+const JOINERS = named([0x00_ad, 0x20_0b, 0x20_0c, 0x20_0d, 0x20_0e, 0x20_0f, 0x06_1c, 0x20_60, 0xfe_ff]);
+/** May stand between a method and its path, and end a chunk. */
+const DIRECTION_MARKS = named([0x20_2a, 0x20_2b, 0x20_2c, 0x20_2d, 0x20_2e, 0x20_66, 0x20_67, 0x20_68, 0x20_69]);
+
+const compared = updateApiChanges({ before: spec(200, 'old'), after: spec(200, 'new'), contentHash: 'next' }) as StoredApiChanges;
+const changes: StoredApiChanges = {
+  ...compared,
+  changes: [
+    ...compared.changes,
+    { key: 'header', change: 'removed', kind: 'name', name: 'X-Old-Key', header: true },
+    { key: 'value', change: 'removed', kind: 'name', name: 'oldvalue', plain: true, value: true, anchors: ['/old/1/{id}'] },
+  ],
+};
 
 describe.runIf(growthTestsEnabled)('API change comparison and page search', () => {
   it('compares documents in time linear in their size', () => {
@@ -55,6 +70,24 @@ describe.runIf(growthTestsEnabled)('API change comparison and page search', () =
     ['unclosed attributes', 'href="a '],
     ['methods without paths', 'GET GET '],
     ['slashes', '/'],
+    ['methods joined by invisible characters', 'GET\u200b/'],
+    ['methods joined by left-to-right marks', 'GET\u200e/'],
+    ...JOINERS.map(([name, char]) => [`methods and paths joined by ${name}`, `GET${char}/old/1${char}`]),
+    ...DIRECTION_MARKS.map(([name, char]) => [`methods and paths joined by ${name}`, `GET${char}/old/1${char}`]),
+    ['methods joined by several invisible characters', `GET${'\u200b\u200e'.repeat(4)}/`],
+    ['addresses joined by invisible characters', 'GET\u200bhttps://x.test/old/1\u200b'],
+    ['accented letters in joined paths', 'GET\u200b/é/e\u0301'],
+    ['another script in joined paths', 'GET\u200b/طلب/订单'],
+    ['Markdown escapes in joined paths', 'GET\u200b/old\\_1/\\{id\\}'],
+    ['parameters in joined paths', 'GET\u200b/{معرف}/<id>/[id]'],
+    ['non-Latin punctuation between joined paths', 'GET\u200b/old،؛؟。、「」।۔'],
+    ['non-Latin punctuation between segments', '/old،/1؛/2。/3、/4।/5۔'],
+    ['accented letters', 'é/e\u0301'],
+    ['Markdown escapes', '\\_\\{\\/'],
+    ['invisible characters', '\u200b\u200e'],
+    ['names joined by invisible characters', 'old_field_1\u200b'],
+    ['header names joined by hyphens', 'X-Old-Key-'],
+    ['values in code', '`oldvalue` `"oldvalue"` `=oldvalue:` '],
   ])(
     'reads a page in time linear in its length: %s',
     (_, block) => {
@@ -64,4 +97,10 @@ describe.runIf(growthTestsEnabled)('API change comparison and page search', () =
     },
     120_000,
   );
+
+  it('reads code with invisible characters in time linear in its length', () => {
+    const page = (size: number) => `\`\`\`\n${'GET\u200b/old\\_1\u200e"oldvalue"=oldvalue:é'.repeat(Math.ceil(size / 35))}\n\`\`\``;
+    const [small, large] = growthMs((markdown: string) => findApiMentions(markdown, changes), page(20_000), page(80_000), { budgetMs: 20_000 });
+    expect(large).toBeLessThanOrEqual(linearGrowthLimit(small));
+  }, 120_000);
 });
