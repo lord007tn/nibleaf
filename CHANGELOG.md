@@ -53,6 +53,8 @@ the canonical path without guessing from draft content.
   comments, page history and page access, unless **Replace the current draft
   with this repository** is on. An ordinary re-import used to delete and
   recreate every page.
+- A GitBook, Mintlify or Ghost import that runs out of time while saving asks you
+  to try again shortly, instead of showing a general error.
 - The first account's starter site gets the address `documentation` instead of
   the reserved `docs`, so its General settings save on a fresh install. Sites
   that already have a reserved address keep it: the API judges reservation only
