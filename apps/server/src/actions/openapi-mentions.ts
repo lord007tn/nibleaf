@@ -33,11 +33,11 @@ export const dismissMentions = async (organizationId: string, projectId: string,
   return { count };
 };
 
-/** Show mentions again: these, or all of the site's. */
-export const restoreMentions = async (organizationId: string, projectId: string, items?: MentionItems) => {
+/** Remove the mark from these mentions, so everyone sees them again. */
+export const restoreMentions = async (organizationId: string, projectId: string, items: MentionItems) => {
   await assertProjectInOrg(organizationId, projectId);
   const { count } = await prisma.openApiMentionDismissal.deleteMany({
-    where: { projectId, ...(items ? { OR: items.map(({ pageId, changeKey }) => ({ pageId, changeKey })) } : {}) },
+    where: { projectId, OR: items.map(({ pageId, changeKey }) => ({ pageId, changeKey })) },
   });
   return { count };
 };

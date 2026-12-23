@@ -116,8 +116,11 @@ describe('marking API mentions as intentional', () => {
     expect(mocks.dismissMentions).toHaveBeenCalledWith('org', 'project', [item]);
     expect((await send('restore', { items: [item] })).status).toBe(200);
     expect(mocks.restoreMentions).toHaveBeenLastCalledWith('org', 'project', [item]);
-    expect((await send('restore', {})).status).toBe(200);
-    expect(mocks.restoreMentions).toHaveBeenLastCalledWith('org', 'project', undefined);
+  });
+
+  it('never removes marks it was not given', async () => {
+    for (const body of [{}, { items: [] }]) expect((await send('restore', body)).status).toBe(422);
+    expect(mocks.restoreMentions).not.toHaveBeenCalled();
   });
 
   it('refuses a Viewer, a signed-out caller and someone from outside the site', async () => {

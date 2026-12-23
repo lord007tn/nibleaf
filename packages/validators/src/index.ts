@@ -620,7 +620,8 @@ export const upsertOpenApiBody = z
   .strict();
 export type UpsertOpenApiBody = z.infer<typeof upsertOpenApiBody>;
 
-/** Page mentions of a removed or changed API name, marked as intentional. */
+/** Page mentions of a removed or changed API name, to mark as intentional or to
+ *  remove the mark from. Always named one by one: nothing covers a whole site. */
 export const apiMentionsBody = z
   .object({
     items: z
@@ -630,8 +631,6 @@ export const apiMentionsBody = z
   })
   .strict();
 export type ApiMentionsBody = z.infer<typeof apiMentionsBody>;
-/** Without items, every mention of the site. */
-export const restoreApiMentionsBody = apiMentionsBody.partial();
 
 // ─── Languages ───────────────────────────────────────────────────────────────
 

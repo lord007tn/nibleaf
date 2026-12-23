@@ -4,7 +4,8 @@ import type { StoredApiChanges } from '@nibleaf/shared/openapi-changes';
 import { publicLanguages, type SiteSnapshot } from '@nibleaf/shared/site';
 import type { PublishCheck } from './publish-checks';
 
-/** At most this many mentions in one answer, beside the other checks' own limit. */
+/** At most this many mentions to review, and as many marked ones, in one
+ *  answer, beside the other checks' own limit. */
 const MAX_MENTIONS = 200;
 const MAX_PER_PAGE = 10;
 /** Page text searched for the first time in one answer (about a second). A
@@ -25,19 +26,20 @@ export const mentionKey = (pageId: string, changeKey: string): string => `${page
  * Pages that mention a name or endpoint the API reference removed or changed,
  * in every published language. Always a warning. Only the default docs version:
  * a site has one API reference, and older versions describe the older API.
+ * Mentions the team marked as intentional are listed apart.
  */
 export function collectApiMentionChecks(
   snapshot: SiteSnapshot,
   stored: StoredApiChanges,
   dismissed: ReadonlySet<string>,
-): { checks: PublishCheck[]; dismissed: number } {
+): { checks: PublishCheck[]; intentional: PublishCheck[] } {
   const served = new Set(publicLanguages(snapshot.project.languages).map((language) => language.code));
   const version = snapshot.project.versions.find((candidate) => candidate.isDefault)?.id;
   const list = createHash('sha1')
     .update(JSON.stringify([stored.contentHash, stored.changes.map(({ key }) => key)]))
     .digest('base64');
   const checks: PublishCheck[] = [];
-  let hidden = 0;
+  const intentional: PublishCheck[] = [];
   let unread = MAX_NEW_CHARACTERS;
   for (const page of snapshot.pages) {
     if (page.kind !== 'PAGE' || page.hidden || page.versionId !== version || !served.has(page.languageCode)) continue;
@@ -57,13 +59,11 @@ export function collectApiMentionChecks(
     for (const { index, text } of mentions) {
       const change = stored.changes[index];
       if (!change) continue;
-      if (dismissed.has(mentionKey(page.id, change.key))) {
-        hidden += 1;
-        continue;
-      }
-      if (shown >= MAX_PER_PAGE || checks.length >= MAX_MENTIONS) continue;
-      shown += 1;
-      checks.push({
+      const marked = dismissed.has(mentionKey(page.id, change.key));
+      // A marked mention takes no place on its page: it would hide one to review.
+      if (marked ? intentional.length >= MAX_MENTIONS : shown >= MAX_PER_PAGE || checks.length >= MAX_MENTIONS) continue;
+      if (!marked) shown += 1;
+      (marked ? intentional : checks).push({
         code: 'api-mention',
         severity: 'warning',
         pageId: page.id,
@@ -83,5 +83,5 @@ export function collectApiMentionChecks(
       });
     }
   }
-  return { checks, dismissed: hidden };
+  return { checks, intentional };
 }

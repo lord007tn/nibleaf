@@ -1,6 +1,7 @@
 import { createJob, QueueNames } from '@nibleaf/bullmq';
 import type { PublishDeploymentJobData } from '@nibleaf/bullmq/jobs/publish';
 import { type Deployment, deliveryPlanSelect, loadDefaultDeliveryPlan, Prisma, prisma } from '@nibleaf/database';
+import { logger } from '@nibleaf/logger';
 import { projectAddonRowsForDelivery } from '@nibleaf/shared/addons';
 import { readApiChanges, type StoredApiChanges } from '@nibleaf/shared/openapi-changes';
 import {
@@ -87,8 +88,8 @@ export interface PendingChanges {
   /** Quality checks for the same snapshot. Warnings leave publishing allowed;
    *  an `error` is something the publish worker would reject. */
   checks: PublishCheck[];
-  /** Outdated API mentions on these pages that the team marked as intentional. */
-  apiMentionsDismissed: number;
+  /** Outdated API mentions the team marked as intentional. Not in `checks`: nothing to fix. */
+  intentionalApiMentions: PublishCheck[];
 }
 
 interface DeploymentDiffLine {
@@ -413,9 +414,22 @@ export const getDeploymentDiff = async (projectId: string, id: string) => {
   return { deployment: stripSnapshot(deployment), previousDeployment: previousDeployment ? stripSnapshot(previousDeployment) : null, changes };
 };
 
-/** Pages that mention what an API spec change removed. Costs nothing without such a change. */
-const getApiMentionChecks = async (projectId: string, snapshot: SiteSnapshot, changes: StoredApiChanges | null | undefined) =>
-  changes?.changes.length ? collectApiMentionChecks(snapshot, changes, await getDismissedMentions(projectId)) : { checks: [], dismissed: 0 };
+/** Pages that mention what an API spec change removed. Costs nothing without
+ *  such a change. Advice only: Publish needs the answer this is part of, so a
+ *  failure here is logged and leaves the advice out instead of failing it. */
+const getApiMentionChecks = async (
+  projectId: string,
+  snapshot: SiteSnapshot,
+  changes: StoredApiChanges | null | undefined,
+): Promise<ReturnType<typeof collectApiMentionChecks>> => {
+  if (!changes?.changes.length) return { checks: [], intentional: [] };
+  try {
+    return collectApiMentionChecks(snapshot, changes, await getDismissedMentions(projectId));
+  } catch (error) {
+    logger.warn({ err: error, projectId }, 'Could not list the pages that mention outdated API names');
+    return { checks: [], intentional: [] };
+  }
+};
 
 /**
  * Diff every current docs version against the last published snapshot, so the
@@ -447,7 +461,7 @@ export const getPendingChanges = async (projectId: string, draft?: CurrentDraft)
       changes: [...current.map((p) => pageSummary(p, 'added')), ...(firstSpecChange ? [firstSpecChange] : [])],
       redirectIssues: validation.issues,
       checks,
-      apiMentionsDismissed: apiMentions.dismissed,
+      intentionalApiMentions: apiMentions.intentional,
     };
   }
 
@@ -498,7 +512,7 @@ export const getPendingChanges = async (projectId: string, draft?: CurrentDraft)
     changes,
     redirectIssues: validation.issues,
     checks,
-    apiMentionsDismissed: apiMentions.dismissed,
+    intentionalApiMentions: apiMentions.intentional,
   };
 };
 

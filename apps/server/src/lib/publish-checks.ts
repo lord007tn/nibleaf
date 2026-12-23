@@ -3,6 +3,7 @@ import { editor_newgroup } from '@nibleaf/i18n/messages/editor_newgroup';
 import { editor_untitled } from '@nibleaf/i18n/messages/editor_untitled';
 import { site_importblog } from '@nibleaf/i18n/messages/site_importblog';
 import { hasTextOutsideComments } from '@nibleaf/shared/markup-scan';
+import type { ApiChange } from '@nibleaf/shared/openapi-changes';
 import { formatMarkdownParseOverflow } from '@nibleaf/shared/page-limits';
 import type { PublishCheckCode } from '@nibleaf/shared/publish-check-codes';
 import { brokenLinkCheckEnabledForSnapshot, findBrokenInternalLinks, snapshotContentFacts } from '@nibleaf/shared/publish-checks';
@@ -39,7 +40,7 @@ export interface PublishCheck {
   /** Why a link is broken, when it isn't a missing page: too long to serve. */
   reason?: 'path-too-long';
   /** `api-mention` only: what the API reference removed or changed. */
-  apiChange?: { key: string; name: string; change: 'removed' | 'type'; from?: string; to?: string; suggestion?: string };
+  apiChange?: Pick<ApiChange, 'key' | 'name' | 'change' | 'from' | 'to' | 'suggestion'>;
 }
 
 /** An over-long link is shown by its start, never in full. */

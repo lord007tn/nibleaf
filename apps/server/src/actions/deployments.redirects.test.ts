@@ -46,6 +46,7 @@ vi.mock('@nibleaf/database', () => {
 });
 
 import { Prisma } from '@nibleaf/database';
+import { logger } from '@nibleaf/logger';
 import { reviewedSnapshotDigest } from '@/lib/reviewed-snapshot';
 import { createDeployment, getCurrentDraft, getCurrentSnapshot, getPendingChanges, rollbackDeployment } from './deployments';
 
@@ -485,7 +486,7 @@ describe('pages that mention outdated API names', () => {
     const { snapshot } = await getCurrentDraft('project-1');
     mocks.deploymentFindFirst.mockResolvedValue(when === 'after' ? { version: 1, completedAt: new Date(), snapshot } : null);
     const without = await getPendingChanges('project-1');
-    expect(without).toMatchObject({ apiMentionsDismissed: 0 });
+    expect(without).toMatchObject({ intentionalApiMentions: [] });
     // Without a change list there is nothing to look up.
     expect(mocks.dismissalFindMany).not.toHaveBeenCalled();
 
@@ -494,9 +495,31 @@ describe('pages that mention outdated API names', () => {
     expect(pending.checks.filter(({ code }) => code === 'api-mention')).toEqual([
       expect.objectContaining({ pageId: 'page-1', severity: 'warning', detail: 'domain_id', apiChange: expect.objectContaining({ key: 'k1' }) }),
     ]);
-    expect(pending.apiMentionsDismissed).toBe(1);
+    // The marked one is listed apart, so it is neither a warning nor lost.
+    expect(pending.intentionalApiMentions).toEqual([
+      expect.objectContaining({ code: 'api-mention', pageId: 'page-1', detail: 'folder_id', apiChange: expect.objectContaining({ key: 'k2' }) }),
+    ]);
     // Advisory: the reviewed content, and so the publish, is the same with or without them.
     expect(pending.reviewedStateHash).toBe(without.reviewedStateHash);
+  });
+
+  it.each(['before', 'after'])('keeps the publish check working %s the first publish when the mentions cannot be read', async (when) => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    mocks.projectFindUnique.mockResolvedValue(withSpec(list));
+    const { snapshot } = await getCurrentDraft('project-1');
+    mocks.deploymentFindFirst.mockResolvedValue(when === 'after' ? { version: 1, completedAt: new Date(), snapshot } : null);
+    mocks.pageFindMany.mockResolvedValue([{ ...page, content: 'Send `domain_id`. ![](/missing-alt.png)' }]);
+    const failure = new Error('relation "open_api_mention_dismissals" does not exist');
+    mocks.dismissalFindMany.mockRejectedValue(failure);
+
+    const pending = await getPendingChanges('project-1');
+    // The other checks and the change list are all there; only the advice is missing.
+    expect(pending.checks.map(({ code }) => code)).toContain('missing-alt');
+    expect(pending.checks.some(({ code }) => code === 'api-mention')).toBe(false);
+    expect(pending.intentionalApiMentions).toEqual([]);
+    expect(pending.changes).toContainEqual(expect.objectContaining({ id: 'page-1' }));
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ err: failure, projectId: 'project-1' }), expect.any(String));
+    warn.mockRestore();
   });
 
   it('ignores a list written for another version of the document', async () => {

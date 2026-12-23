@@ -1,4 +1,4 @@
-import { apiMentionsBody, restoreApiMentionsBody, upsertOpenApiBody } from '@nibleaf/validators';
+import { apiMentionsBody, upsertOpenApiBody } from '@nibleaf/validators';
 import { Hono } from 'hono';
 import { deleteOpenApiDocument, getOpenApiDocument, syncOpenApiDocument, upsertOpenApiDocument } from '@/actions/openapi';
 import { dismissMentions, restoreMentions } from '@/actions/openapi-mentions';
@@ -23,7 +23,7 @@ const app = new Hono<HonoEnv>()
     const data = await dismissMentions(getContextOrganizationIdOrThrow(), ctx.req.param('projectId') ?? '', ctx.req.valid('json').items);
     return ctx.json({ data }, 200);
   })
-  .post('/mentions/restore', ...openApiRoutes.mentions, validator('json', restoreApiMentionsBody), async (ctx) => {
+  .post('/mentions/restore', ...openApiRoutes.mentions, validator('json', apiMentionsBody), async (ctx) => {
     const data = await restoreMentions(getContextOrganizationIdOrThrow(), ctx.req.param('projectId') ?? '', ctx.req.valid('json').items);
     return ctx.json({ data }, 200);
   })

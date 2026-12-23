@@ -89,13 +89,26 @@ describe.skipIf(process.env.OPENAPI_MENTIONS_POSTGRES !== '1')('outdated API men
     expect(await mentions.dismissMentions(organizationId, id, [item])).toEqual({ count: 0 });
     const marked = await found(id);
     expect(marked.mentions.map(({ pageId }) => pageId)).toEqual([pages[1]]);
-    expect(marked.apiMentionsDismissed).toBe(1);
+    expect(marked.intentionalApiMentions.map(({ pageId }) => pageId)).toEqual([pages[0]]);
     // Neither the list nor a mark is part of what gets published.
     expect(marked.reviewedStateHash).toBe(before.reviewedStateHash);
     expect(JSON.stringify(await deployments.getCurrentSnapshot(id))).not.toContain(item.changeKey);
 
     expect(await mentions.restoreMentions(organizationId, id, [item])).toEqual({ count: 1 });
     expect((await found(id)).mentions).toHaveLength(2);
+  });
+
+  it("removes one mark and keeps the rest of the team's", async () => {
+    const { id, pages } = await site();
+    await save(id, ['charge_id']);
+    await save(id, []);
+    const changeKey = (await changes(id))[0]?.key as string;
+    const items = pages.map((pageId) => ({ pageId, changeKey }));
+    await mentions.dismissMentions(organizationId, id, items);
+    expect(await mentions.restoreMentions(organizationId, id, items.slice(0, 1))).toEqual({ count: 1 });
+    const after = await found(id);
+    expect(after.mentions.map(({ pageId }) => pageId)).toEqual([pages[0]]);
+    expect(after.intentionalApiMentions.map(({ pageId }) => pageId)).toEqual([pages[1]]);
   });
 
   it("refuses another site's page or change, and restores only its own", async () => {
@@ -117,8 +130,9 @@ describe.skipIf(process.env.OPENAPI_MENTIONS_POSTGRES !== '1')('outdated API men
     ).rejects.toThrow();
 
     await mentions.dismissMentions(organizationId, theirs.id, [{ pageId: theirs.pages[0] as string, changeKey: shared }]);
-    await mentions.restoreMentions(organizationId, mine.id);
-    expect((await found(theirs.id)).apiMentionsDismissed).toBe(1);
+    const item = { pageId: theirs.pages[0] as string, changeKey: shared };
+    expect(await mentions.restoreMentions(organizationId, mine.id, [item])).toEqual({ count: 0 });
+    expect((await found(theirs.id)).intentionalApiMentions).toHaveLength(1);
   });
 
   it('forgets a mark once the name is back', async () => {

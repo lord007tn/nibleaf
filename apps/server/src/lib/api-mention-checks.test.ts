@@ -78,10 +78,10 @@ describe('API mention checks', () => {
       page('charge_id', { languageCode: 'fr' }),
       page('charge_id', { versionId: 'v0' }),
     ];
-    expect(collectApiMentionChecks(snapshot(pages), stored('charge_id'), none)).toEqual({ checks: [], dismissed: 0 });
+    expect(collectApiMentionChecks(snapshot(pages), stored('charge_id'), none)).toEqual({ checks: [], intentional: [] });
   });
 
-  it('leaves out and counts a mention marked as intentional, on its page and for its change only', () => {
+  it('lists a mention marked as intentional apart, on its page and for its change only', () => {
     const [first, second] = [page('charge_id and order_id'), page('charge_id')];
     const result = collectApiMentionChecks(
       snapshot([first, second]),
@@ -92,7 +92,7 @@ describe('API mention checks', () => {
       [first.id, 'order_id'],
       [second.id, 'charge_id'],
     ]);
-    expect(result.dismissed).toBe(1);
+    expect(result.intentional).toMatchObject([{ code: 'api-mention', pageId: first.id, detail: 'charge_id', apiChange: { key: 'key-charge_id' } }]);
   });
 
   it('reads an edited page again, and a new change list', () => {
@@ -108,6 +108,16 @@ describe('API mention checks', () => {
     const { checks } = collectApiMentionChecks(snapshot(pages), stored(...names), none);
     expect(checks).toHaveLength(200);
     expect(checks.filter(({ pageId }) => pageId === pages[0]?.id)).toHaveLength(10);
+  });
+
+  it('lists every marked mention of a page, up to 200 of a site, beside the ones to review', () => {
+    const names = Array.from({ length: 12 }, (_, index) => `marked_${index}`);
+    const pages = Array.from({ length: 20 }, (_, index) => page(`${names.join(' ')} open_name ${index}`));
+    const marked = new Set(pages.flatMap(({ id }) => names.map((name) => mentionKey(id, `key-${name}`))));
+    const { checks, intentional } = collectApiMentionChecks(snapshot(pages), stored(...names, 'open_name'), marked);
+    expect(intentional.filter(({ pageId }) => pageId === pages[0]?.id)).toHaveLength(12);
+    expect(intentional).toHaveLength(200);
+    expect(checks.map(({ detail }) => detail)).toEqual(pages.map(() => 'open_name'));
   });
 
   it('reads a very large site over several answers', () => {
