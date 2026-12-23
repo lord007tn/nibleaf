@@ -4799,6 +4799,39 @@
   "newsite_starter_faq_content": "## Common questions\n\nAnswer a real question in a few sentences.\n\n- Explain where to find account settings.\n- Tell readers how to contact your team.\n",
   "newsite_addresslatinhint": "Site addresses use Latin letters. Choose one that reads well, e.g. help-center.",
   "newsite_addressunavailable": "This address is reserved or unavailable. Choose another address.",
+  "publish_checks_apimention": "Outdated API mentions",
+  "publish_checks_apimentionhint": "These pages mention names that the API reference removed or changed.",
+  "publish_checks_apiremoved": "No longer in the API reference",
+  "publish_checks_apitypechanged": "Type changed from {from} to {to}",
+  "publish_checks_apisuggestion": "Possibly renamed to {name}",
+  "publish_checks_intentional": "Mark as intentional",
+  "publish_checks_intentionalfor": "Mark {name} on “{title}” as intentional",
+  "publish_checks_intentionalall": "Mark all as intentional",
+  "publish_checks_intentionalallconfirm": "This hides them for everyone on this site.",
+  "publish_checks_intentionaldone": "Marked as intentional",
+  "publish_checks_intentionalerror": "Could not save. Try again.",
+  "editor_fix_label_apimention": "Outdated API mention",
+  "settings_openapi_mentions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} page mentions API names that were removed or changed",
+        "form=*": "{count} pages mention API names that were removed or changed"
+      }
+    }
+  ],
+  "settings_openapi_reviewmentions": "Review pages",
+  "settings_openapi_restorementions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Show {count} mention marked as intentional",
+        "form=*": "Show {count} mentions marked as intentional"
+      }
+    }
+  ],
   "publish_checks_title": "Checks",
   "publish_checks_errorcount": [
     {

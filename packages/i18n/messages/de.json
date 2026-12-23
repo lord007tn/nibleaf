@@ -4799,6 +4799,39 @@
   "newsite_starter_faq_content": "## Typische Fragen\n\nBeantworten Sie eine echte Frage in wenigen Sätzen.\n\n- Erklären Sie, wo die Kontoeinstellungen zu finden sind.\n- Sagen Sie den Lesern, wie sie Ihr Team erreichen.\n",
   "newsite_addresslatinhint": "Website-Adressen verwenden lateinische Buchstaben. Wählen Sie eine gut lesbare Adresse, z. B. help-center.",
   "newsite_addressunavailable": "Diese Adresse ist reserviert oder nicht verfügbar. Wählen Sie eine andere Adresse.",
+  "publish_checks_apimention": "Veraltete API-Erwähnungen",
+  "publish_checks_apimentionhint": "Diese Seiten erwähnen Namen, die in der API-Referenz entfernt oder geändert wurden.",
+  "publish_checks_apiremoved": "Nicht mehr in der API-Referenz",
+  "publish_checks_apitypechanged": "Typ von {from} in {to} geändert",
+  "publish_checks_apisuggestion": "Möglicherweise umbenannt in {name}",
+  "publish_checks_intentional": "Als beabsichtigt markieren",
+  "publish_checks_intentionalfor": "{name} auf „{title}“ als beabsichtigt markieren",
+  "publish_checks_intentionalall": "Alle als beabsichtigt markieren",
+  "publish_checks_intentionalallconfirm": "Dadurch werden sie für alle auf dieser Website ausgeblendet.",
+  "publish_checks_intentionaldone": "Als beabsichtigt markiert",
+  "publish_checks_intentionalerror": "Speichern nicht möglich. Versuchen Sie es erneut.",
+  "editor_fix_label_apimention": "Veraltete API-Erwähnung",
+  "settings_openapi_mentions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} Seite erwähnt entfernte oder geänderte API-Namen",
+        "form=*": "{count} Seiten erwähnen entfernte oder geänderte API-Namen"
+      }
+    }
+  ],
+  "settings_openapi_reviewmentions": "Seiten prüfen",
+  "settings_openapi_restorementions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} als beabsichtigt markierte Erwähnung anzeigen",
+        "form=*": "{count} als beabsichtigt markierte Erwähnungen anzeigen"
+      }
+    }
+  ],
   "publish_checks_title": "Prüfungen",
   "publish_checks_errorcount": [
     {

@@ -434,6 +434,12 @@ jobs:
           DATA_INTEGRITY_POSTGRES: "1"
         run: pnpm --filter @nibleaf/server exec vitest run src/actions/data-integrity.postgres.test.ts src/actions/git/git-sync.postgres.test.ts src/actions/git/workflow.connect.postgres.test.ts src/mcp/placement.postgres.test.ts --maxWorkers=1
 
+      - name: Verify outdated API mentions (concurrent spec saves, site isolation)
+        env:
+          POSTGRES_URL: postgresql://nibleaf:nibleaf@127.0.0.1:5432/nibleaf
+          OPENAPI_MENTIONS_POSTGRES: "1"
+        run: pnpm --filter @nibleaf/server exec vitest run src/actions/openapi-mentions.postgres.test.ts --maxWorkers=1
+
       - name: Verify page Trash (restore races, schema drift, erasure)
         env:
           POSTGRES_URL: postgresql://nibleaf:nibleaf@127.0.0.1:5432/nibleaf

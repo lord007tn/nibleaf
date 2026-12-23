@@ -4731,6 +4731,37 @@
   "newsite_starter_faq_content": "## Pertanyaan yang sering diajukan\n\nJawab pertanyaan nyata dalam beberapa kalimat.\n\n- Jelaskan lokasi pengaturan akun.\n- Beri tahu cara menghubungi tim Anda.\n",
   "newsite_addresslatinhint": "Alamat situs menggunakan huruf Latin. Pilih alamat yang mudah dibaca, misalnya help-center.",
   "newsite_addressunavailable": "Alamat ini dicadangkan atau tidak tersedia. Pilih alamat lain.",
+  "publish_checks_apimention": "Penyebutan API yang usang",
+  "publish_checks_apimentionhint": "Halaman ini menyebut nama yang dihapus atau diubah di referensi API.",
+  "publish_checks_apiremoved": "Tidak ada lagi di referensi API",
+  "publish_checks_apitypechanged": "Tipe berubah dari {from} menjadi {to}",
+  "publish_checks_apisuggestion": "Mungkin berganti nama menjadi {name}",
+  "publish_checks_intentional": "Tandai sebagai disengaja",
+  "publish_checks_intentionalfor": "Tandai {name} di “{title}” sebagai disengaja",
+  "publish_checks_intentionalall": "Tandai semua sebagai disengaja",
+  "publish_checks_intentionalallconfirm": "Ini menyembunyikannya untuk semua orang di situs ini.",
+  "publish_checks_intentionaldone": "Ditandai sebagai disengaja",
+  "publish_checks_intentionalerror": "Tidak dapat menyimpan. Coba lagi.",
+  "editor_fix_label_apimention": "Penyebutan API yang usang",
+  "settings_openapi_mentions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} halaman menyebut nama API yang dihapus atau diubah"
+      }
+    }
+  ],
+  "settings_openapi_reviewmentions": "Tinjau halaman",
+  "settings_openapi_restorementions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "Tampilkan {count} penyebutan yang ditandai sebagai disengaja"
+      }
+    }
+  ],
   "publish_checks_title": "Pemeriksaan",
   "publish_checks_errorcount": [
     {

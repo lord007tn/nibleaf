@@ -4826,6 +4826,43 @@
   "newsite_starter_faq_content": "## Распространённые вопросы\n\nОтветьте на реальный вопрос в нескольких предложениях.\n\n- Объясните, где найти настройки аккаунта.\n- Расскажите, как связаться с вашей командой.\n",
   "newsite_addresslatinhint": "В адресах сайтов используются латинские буквы. Выберите удобный для чтения адрес, например help-center.",
   "newsite_addressunavailable": "Этот адрес зарезервирован или недоступен. Выберите другой адрес.",
+  "publish_checks_apimention": "Устаревшие упоминания API",
+  "publish_checks_apimentionhint": "На этих страницах упоминаются имена, которые удалены или изменены в справочнике API.",
+  "publish_checks_apiremoved": "Больше нет в справочнике API",
+  "publish_checks_apitypechanged": "Тип изменён с {from} на {to}",
+  "publish_checks_apisuggestion": "Возможно, новое имя — {name}",
+  "publish_checks_intentional": "Отметить как намеренное",
+  "publish_checks_intentionalfor": "Отметить {name} на странице «{title}» как намеренное",
+  "publish_checks_intentionalall": "Отметить все как намеренные",
+  "publish_checks_intentionalallconfirm": "Они будут скрыты для всех на этом сайте.",
+  "publish_checks_intentionaldone": "Отмечено как намеренное",
+  "publish_checks_intentionalerror": "Не удалось сохранить. Повторите попытку.",
+  "editor_fix_label_apimention": "Устаревшее упоминание API",
+  "settings_openapi_mentions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} страница упоминает удалённые или изменённые имена API",
+        "form=few": "{count} страницы упоминают удалённые или изменённые имена API",
+        "form=many": "{count} страниц упоминают удалённые или изменённые имена API",
+        "form=*": "{count} страницы упоминают удалённые или изменённые имена API"
+      }
+    }
+  ],
+  "settings_openapi_reviewmentions": "Проверить страницы",
+  "settings_openapi_restorementions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Показать {count} упоминание, отмеченное как намеренное",
+        "form=few": "Показать {count} упоминания, отмеченные как намеренные",
+        "form=many": "Показать {count} упоминаний, отмеченных как намеренные",
+        "form=*": "Показать {count} упоминания, отмеченных как намеренные"
+      }
+    }
+  ],
   "publish_checks_title": "Проверки",
   "publish_checks_errorcount": [
     {

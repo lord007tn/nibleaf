@@ -4799,6 +4799,39 @@
   "newsite_starter_faq_content": "## Dudas habituales\n\nResponde una pregunta real en pocas frases.\n\n- Explica dónde encontrar los ajustes de la cuenta.\n- Indica cómo contactar con tu equipo.\n",
   "newsite_addresslatinhint": "Las direcciones de los sitios usan letras latinas. Elige una que sea fácil de leer, por ejemplo, help-center.",
   "newsite_addressunavailable": "Esta dirección está reservada o no está disponible. Elige otra dirección.",
+  "publish_checks_apimention": "Menciones de API desactualizadas",
+  "publish_checks_apimentionhint": "Estas páginas mencionan nombres que se eliminaron o cambiaron en la referencia de API.",
+  "publish_checks_apiremoved": "Ya no está en la referencia de API",
+  "publish_checks_apitypechanged": "El tipo cambió de {from} a {to}",
+  "publish_checks_apisuggestion": "Posiblemente ahora se llama {name}",
+  "publish_checks_intentional": "Marcar como intencional",
+  "publish_checks_intentionalfor": "Marcar {name} en “{title}” como intencional",
+  "publish_checks_intentionalall": "Marcar todo como intencional",
+  "publish_checks_intentionalallconfirm": "Esto las oculta para todas las personas de este sitio.",
+  "publish_checks_intentionaldone": "Marcado como intencional",
+  "publish_checks_intentionalerror": "No se pudo guardar. Inténtalo de nuevo.",
+  "editor_fix_label_apimention": "Mención de API desactualizada",
+  "settings_openapi_mentions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} página menciona nombres de API eliminados o cambiados",
+        "form=*": "{count} páginas mencionan nombres de API eliminados o cambiados"
+      }
+    }
+  ],
+  "settings_openapi_reviewmentions": "Revisar páginas",
+  "settings_openapi_restorementions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Mostrar {count} mención marcada como intencional",
+        "form=*": "Mostrar {count} menciones marcadas como intencionales"
+      }
+    }
+  ],
   "publish_checks_title": "Comprobaciones",
   "publish_checks_errorcount": [
     {

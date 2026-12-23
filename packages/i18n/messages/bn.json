@@ -4733,6 +4733,39 @@
   "newsite_starter_faq_content": "## সাধারণ প্রশ্ন\n\nএকটি বাস্তব প্রশ্নের উত্তর কয়েকটি বাক্যে দিন।\n\n- অ্যাকাউন্ট সেটিংস কোথায় আছে তা জানান।\n- দলের সঙ্গে যোগাযোগের উপায় পাঠকদের জানান।\n",
   "newsite_addresslatinhint": "সাইটের ঠিকানায় লাতিন অক্ষর ব্যবহার করা হয়। সহজে পড়া যায় এমন একটি ঠিকানা বেছে নিন, যেমন help-center।",
   "newsite_addressunavailable": "এই ঠিকানাটি সংরক্ষিত বা অনুপলব্ধ। অন্য একটি ঠিকানা বেছে নিন।",
+  "publish_checks_apimention": "পুরোনো API উল্লেখ",
+  "publish_checks_apimentionhint": "এই পৃষ্ঠাগুলোতে এমন নাম আছে যা API রেফারেন্স থেকে সরানো বা বদলানো হয়েছে।",
+  "publish_checks_apiremoved": "API রেফারেন্সে আর নেই",
+  "publish_checks_apitypechanged": "ধরন {from} থেকে {to} হয়েছে",
+  "publish_checks_apisuggestion": "সম্ভবত নতুন নাম {name}",
+  "publish_checks_intentional": "ইচ্ছাকৃত হিসেবে চিহ্নিত করুন",
+  "publish_checks_intentionalfor": "“{title}” পৃষ্ঠায় {name} ইচ্ছাকৃত হিসেবে চিহ্নিত করুন",
+  "publish_checks_intentionalall": "সবগুলো ইচ্ছাকৃত হিসেবে চিহ্নিত করুন",
+  "publish_checks_intentionalallconfirm": "এতে এই সাইটের সবার জন্য এগুলো লুকানো হবে।",
+  "publish_checks_intentionaldone": "ইচ্ছাকৃত হিসেবে চিহ্নিত হয়েছে",
+  "publish_checks_intentionalerror": "সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।",
+  "editor_fix_label_apimention": "পুরোনো API উল্লেখ",
+  "settings_openapi_mentions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count}টি পৃষ্ঠায় সরানো বা বদলানো API নামের উল্লেখ আছে",
+        "form=*": "{count}টি পৃষ্ঠায় সরানো বা বদলানো API নামের উল্লেখ আছে"
+      }
+    }
+  ],
+  "settings_openapi_reviewmentions": "পৃষ্ঠাগুলো পর্যালোচনা করুন",
+  "settings_openapi_restorementions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "ইচ্ছাকৃত হিসেবে চিহ্নিত {count}টি উল্লেখ দেখান",
+        "form=*": "ইচ্ছাকৃত হিসেবে চিহ্নিত {count}টি উল্লেখ দেখান"
+      }
+    }
+  ],
   "publish_checks_title": "যাচাই",
   "publish_checks_errorcount": [
     {

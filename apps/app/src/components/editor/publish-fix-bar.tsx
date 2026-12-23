@@ -219,7 +219,8 @@ export function PublishFixBar({
   useEffect(() => {
     if (!focusEditSource.current || state.phase === 'pending') return;
     focusEditSource.current = false;
-    if (state.phase === 'found' && state.inside) editSourceRef.current?.focus();
+    // Without the button (the place is in the page's own text) there is nothing to focus here.
+    if (state.phase === 'unplaced' || (state.phase === 'found' && state.inside)) editSourceRef.current?.focus();
   }, [state]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: arrival runs once, when the bar mounts for its page.
@@ -398,7 +399,11 @@ export function PublishFixBar({
       <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-1" data-testid="publish-fix-actions">
         {/* On a narrow bar (under 36rem, a phone) the buttons stay on one row (#668): Edit as Markdown shows its short
             name, and Previous and Next their arrows. The full names are what assistive technology reads, at every width. */}
-        {((state.phase === 'found' && state.inside) || (state.phase === 'limit' && state.overflow.line > 0)) && onEditSource ? (
+        {((state.phase === 'found' && state.inside) ||
+          (state.phase === 'limit' && state.overflow.line > 0) ||
+          // A name in a component's attribute can only be changed there.
+          (state.phase === 'unplaced' && code === 'api-mention')) &&
+        onEditSource ? (
           <Button ref={editSourceRef} className="cursor-pointer" onClick={() => openSource(state)} size="sm" variant="secondary">
             <span aria-hidden className="@xl/fix:hidden" data-testid="publish-fix-short">
               {t('editor.mode.markdown')}

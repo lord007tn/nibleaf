@@ -4845,6 +4845,47 @@
   "newsite_starter_faq_content": "## أسئلة متكررة\n\nأجب عن سؤال حقيقي في بضع جمل.\n\n- اشرح أين توجد إعدادات الحساب.\n- أخبر القراء بكيفية التواصل مع فريقك.\n",
   "newsite_addresslatinhint": "تستخدم عناوين المواقع الحروف اللاتينية. اختر عنواناً واضحاً وسهل القراءة، مثل help-center.",
   "newsite_addressunavailable": "هذا العنوان محجوز أو غير متاح. اختر عنواناً آخر.",
+  "publish_checks_apimention": "إشارات قديمة إلى API",
+  "publish_checks_apimentionhint": "تذكر هذه الصفحات أسماء أُزيلت من مرجع API أو تغيّرت فيه.",
+  "publish_checks_apiremoved": "لم يعد موجودًا في مرجع API",
+  "publish_checks_apitypechanged": "تغيّر النوع من {from} إلى {to}",
+  "publish_checks_apisuggestion": "ربما أصبح اسمه {name}",
+  "publish_checks_intentional": "وضع علامة «مقصود»",
+  "publish_checks_intentionalfor": "وضع علامة «مقصود» على {name} في «{title}»",
+  "publish_checks_intentionalall": "وضع علامة «مقصود» على الكل",
+  "publish_checks_intentionalallconfirm": "سيؤدي هذا إلى إخفائها عن جميع أعضاء هذا الموقع.",
+  "publish_checks_intentionaldone": "وُضعت علامة «مقصود»",
+  "publish_checks_intentionalerror": "تعذّر الحفظ. حاول مرة أخرى.",
+  "editor_fix_label_apimention": "إشارة قديمة إلى API",
+  "settings_openapi_mentions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لا توجد صفحات تذكر أسماء API أُزيلت أو تغيّرت",
+        "form=one": "صفحة واحدة تذكر أسماء API أُزيلت أو تغيّرت",
+        "form=two": "صفحتان تذكران أسماء API أُزيلت أو تغيّرت",
+        "form=few": "{count} صفحات تذكر أسماء API أُزيلت أو تغيّرت",
+        "form=many": "{count} صفحة تذكر أسماء API أُزيلت أو تغيّرت",
+        "form=*": "{count} صفحة تذكر أسماء API أُزيلت أو تغيّرت"
+      }
+    }
+  ],
+  "settings_openapi_reviewmentions": "مراجعة الصفحات",
+  "settings_openapi_restorementions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لا توجد إشارات عليها علامة «مقصود»",
+        "form=one": "إظهار إشارة واحدة عليها علامة «مقصود»",
+        "form=two": "إظهار إشارتين عليهما علامة «مقصود»",
+        "form=few": "إظهار {count} إشارات عليها علامة «مقصود»",
+        "form=many": "إظهار {count} إشارة عليها علامة «مقصود»",
+        "form=*": "إظهار {count} إشارة عليها علامة «مقصود»"
+      }
+    }
+  ],
   "publish_checks_title": "الفحوصات",
   "publish_checks_errorcount": [
     {

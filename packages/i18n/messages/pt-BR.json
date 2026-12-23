@@ -4800,6 +4800,39 @@
   "newsite_starter_faq_content": "## Dúvidas comuns\n\nResponda a uma pergunta real em poucas frases.\n\n- Explique onde encontrar as configurações da conta.\n- Diga como entrar em contato com sua equipe.\n",
   "newsite_addresslatinhint": "Os endereços dos sites usam letras latinas. Escolha um endereço fácil de ler, por exemplo, help-center.",
   "newsite_addressunavailable": "Este endereço está reservado ou indisponível. Escolha outro endereço.",
+  "publish_checks_apimention": "Menções desatualizadas à API",
+  "publish_checks_apimentionhint": "Estas páginas mencionam nomes que foram removidos ou alterados na referência da API.",
+  "publish_checks_apiremoved": "Não está mais na referência da API",
+  "publish_checks_apitypechanged": "Tipo alterado de {from} para {to}",
+  "publish_checks_apisuggestion": "Possivelmente renomeado para {name}",
+  "publish_checks_intentional": "Marcar como intencional",
+  "publish_checks_intentionalfor": "Marcar {name} em “{title}” como intencional",
+  "publish_checks_intentionalall": "Marcar tudo como intencional",
+  "publish_checks_intentionalallconfirm": "Isso as oculta para todas as pessoas deste site.",
+  "publish_checks_intentionaldone": "Marcado como intencional",
+  "publish_checks_intentionalerror": "Não foi possível salvar. Tente novamente.",
+  "editor_fix_label_apimention": "Menção desatualizada à API",
+  "settings_openapi_mentions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} página menciona nomes da API removidos ou alterados",
+        "form=*": "{count} páginas mencionam nomes da API removidos ou alterados"
+      }
+    }
+  ],
+  "settings_openapi_reviewmentions": "Revisar páginas",
+  "settings_openapi_restorementions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Mostrar {count} menção marcada como intencional",
+        "form=*": "Mostrar {count} menções marcadas como intencionais"
+      }
+    }
+  ],
   "publish_checks_title": "Verificações",
   "publish_checks_errorcount": [
     {

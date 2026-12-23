@@ -15,6 +15,7 @@ import type { PublishCheck } from '@/hooks/api/types';
 import { useFormatters } from '@/lib/format';
 import { languageName } from '@/lib/language-name';
 import { markdownLimitMessage } from '@/lib/markdown-limit-message';
+import { ApiMentionDetails, MarkIntentional } from './api-mentions';
 
 type CheckCode = PublishCheck['code'];
 
@@ -34,6 +35,7 @@ const CHECK_META: Record<CheckCode, { title: MessageKey; hint: MessageKey; order
   'video-poster-hidden': { title: 'publish.checks.videoPosterHidden', hint: 'publish.checks.videoPosterHiddenHint', order: 8 },
   'duplicate-title': { title: 'publish.checks.duplicateTitle', hint: 'publish.checks.duplicateTitleHint', order: 9 },
   'stray-characters': { title: 'publish.checks.strayCharacters', hint: 'publish.checks.strayCharactersHint', order: 10 },
+  'api-mention': { title: 'publish.checks.apiMention', hint: 'publish.checks.apiMentionHint', order: 10.5 },
   'unreadable-slug': { title: 'publish.checks.unreadableSlug', hint: 'publish.checks.unreadableSlugHint', order: 11 },
   'home-untranslated': { title: 'publish.checks.homeUntranslated', hint: 'publish.checks.homeUntranslatedHint', order: 12 },
   'blog-root-group': { title: 'publish.checks.blogRootGroup', hint: 'publish.checks.blogRootGroupHint', order: 13 },
@@ -52,7 +54,12 @@ interface CheckRow {
   details: string[];
   /** Details that are links too long to serve. */
   tooLong: string[];
+  /** An outdated API mention: one row per page and change. */
+  apiChange?: PublishCheck['apiChange'];
 }
+
+/** From this many outdated API mentions on, one button marks them all. */
+const MARK_ALL_FROM = 5;
 
 interface CheckGroup {
   code: CheckCode;
@@ -67,7 +74,11 @@ const groupChecks = (checks: readonly PublishCheck[]): CheckGroup[] => {
     const group = groups.get(key) ?? { code: check.code, severity: check.severity, rows: [] };
     groups.set(key, group);
     const locatable = isLocatablePublishCheck(check.code);
-    const row = group.rows.find((candidate) => candidate.pageId === check.pageId && (!locatable || candidate.details[0] === check.detail));
+    const row = group.rows.find(
+      (candidate) =>
+        candidate.pageId === check.pageId &&
+        (!locatable || (candidate.details[0] === check.detail && candidate.apiChange?.key === check.apiChange?.key)),
+    );
     if (row) {
       if (check.detail && !row.details.includes(check.detail)) row.details.push(check.detail);
       if (check.reason === 'path-too-long' && !row.tooLong.includes(check.detail)) row.tooLong.push(check.detail);
@@ -80,6 +91,7 @@ const groupChecks = (checks: readonly PublishCheck[]): CheckGroup[] => {
         languageCode: check.languageCode,
         details: check.detail ? [check.detail] : [],
         tooLong: check.reason === 'path-too-long' ? [check.detail] : [],
+        apiChange: check.apiChange,
       });
     }
   }
@@ -197,6 +209,7 @@ function CheckGroupSection({
   const locatable = isLocatablePublishCheck(group.code);
   const meta = CHECK_META[group.code];
   const rowsId = `${headingId}-rows`;
+  const mentions = group.rows.flatMap(({ pageId, apiChange }) => (apiChange ? [{ pageId, changeKey: apiChange.key }] : []));
   return (
     <div data-check-group={group.code}>
       <div className="flex flex-col gap-1 px-4 pt-3 pb-1 sm:px-5">
@@ -223,6 +236,13 @@ function CheckGroupSection({
           </Button>
         </div>
         <p className="text-muted-foreground text-xs">{t(meta.hint)}</p>
+        {open && mentions.length >= MARK_ALL_FROM ? (
+          <div className="py-1">
+            <MarkIntentional confirmFirst mentions={mentions} projectId={projectId}>
+              {t('publish.checks.intentionalAll')}
+            </MarkIntentional>
+          </div>
+        ) : null}
       </div>
       <DataList aria-labelledby={headingId} hidden={!open} id={rowsId}>
         {group.rows.map((row) => {
@@ -234,7 +254,7 @@ function CheckGroupSection({
           // (and language and version), so neither two problems on one page nor
           // two pages with the same title share a name.
           const where = multiLang && row.languageCode ? `/${row.path} · ${row.languageCode}` : `/${row.path}`;
-          const problem = [t(meta.title), locatable ? evidence : undefined, where, version].filter(Boolean).join(' · ');
+          const problem = [t(meta.title), row.apiChange?.name ?? (locatable ? evidence : undefined), where, version].filter(Boolean).join(' · ');
           return (
             <DataListItem
               badges={
@@ -242,8 +262,14 @@ function CheckGroupSection({
                   <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground text-xs uppercase">{row.languageCode}</span>
                 ) : null
               }
-              description={<CheckDetails code={group.code} details={row.details} tooLong={row.tooLong} />}
-              key={`${row.pageId}:${locatable ? evidence : ''}`}
+              description={
+                row.apiChange ? (
+                  <ApiMentionDetails change={row.apiChange} />
+                ) : (
+                  <CheckDetails code={group.code} details={row.details} tooLong={row.tooLong} />
+                )
+              }
+              key={`${row.pageId}:${row.apiChange?.key ?? (locatable ? evidence : '')}`}
               meta={
                 <span className="break-all font-mono" dir="ltr">
                   /{row.path}
@@ -251,34 +277,46 @@ function CheckGroupSection({
               }
               title={<bdi>{title}</bdi>}
               trailing={
-                <Button
-                  aria-label={t('publish.checks.fixProblem', { title, problem })}
-                  className="min-h-9"
-                  nativeButton={false}
-                  onClick={onFix}
-                  render={
-                    <Link
-                      params={{ projectId }}
-                      search={publishFixSearch(
-                        group.code,
-                        row.pageId,
-                        evidence ? { detail: evidence, truncated: row.tooLong.includes(evidence) } : undefined,
-                      )}
-                      to="/app/projects/$projectId/editor"
-                    />
-                  }
-                  size="sm"
-                  variant="outline"
-                >
-                  <PenLine aria-hidden />
-                  {t('publish.checks.fix')}
-                  {version && (
-                    <bdi className="max-w-36 truncate font-normal" title={version}>
-                      {version}
-                    </bdi>
-                  )}
-                </Button>
+                <>
+                  <Button
+                    aria-label={t('publish.checks.fixProblem', { title, problem })}
+                    className="min-h-9"
+                    nativeButton={false}
+                    onClick={onFix}
+                    render={
+                      <Link
+                        params={{ projectId }}
+                        search={publishFixSearch(
+                          group.code,
+                          row.pageId,
+                          evidence ? { detail: evidence, truncated: row.tooLong.includes(evidence) } : undefined,
+                        )}
+                        to="/app/projects/$projectId/editor"
+                      />
+                    }
+                    size="sm"
+                    variant="outline"
+                  >
+                    <PenLine aria-hidden />
+                    {t('publish.checks.fix')}
+                    {version && (
+                      <bdi className="max-w-36 truncate font-normal" title={version}>
+                        {version}
+                      </bdi>
+                    )}
+                  </Button>
+                  {row.apiChange ? (
+                    <MarkIntentional
+                      label={t('publish.checks.intentionalFor', { name: isolate(row.apiChange.name), title: isolate(`${title} (${where})`) })}
+                      mentions={[{ pageId: row.pageId, changeKey: row.apiChange.key }]}
+                      projectId={projectId}
+                    >
+                      {t('publish.checks.intentional')}
+                    </MarkIntentional>
+                  ) : null}
+                </>
               }
+              trailingLayout={row.apiChange ? 'stack' : 'inline'}
             />
           );
         })}

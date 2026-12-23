@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigDirtyProvider } from '@/components/project-settings/shared';
@@ -16,11 +16,29 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
+  changes: undefined as undefined | { checks: Array<{ code: string; pageId: string }>; apiMentionsDismissed?: number },
+  mark: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError, success: mocks.toastSuccess } }));
-vi.mock('@nibleaf/i18n/react', () => ({ useT: () => (key: string) => key, translateFn: (key: string) => key }));
+vi.mock('@nibleaf/i18n/react', () => ({
+  useT: () => (key: string, variables?: { count?: string }) => (variables?.count ? `${key} ${variables.count}` : key),
+  useLocale: () => ({ locale: 'en' }),
+  translateFn: (key: string) => key,
+}));
 vi.mock('@nibleaf/design-system/components/ui/confirm', () => ({ useConfirm: () => mocks.confirm }));
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ params, search, children, to: _to, ...props }: { params: { projectId: string }; search: object; children: ReactNode; to: string }) => (
+    <a
+      {...props}
+      href={`/app/projects/${params.projectId}/editor?${new URLSearchParams(Object.entries(search).map(([key, value]) => [key, String(value)]))}`}
+    >
+      {children}
+    </a>
+  ),
+}));
+vi.mock('@/hooks/api/api-mentions', () => ({ useMarkApiMentions: () => ({ mutateAsync: mocks.mark, isPending: false }) }));
 vi.mock('@/hooks/api', () => ({
+  usePendingChanges: () => ({ data: mocks.changes }),
   useOpenApiConfiguration: () => ({ data: mocks.data, isPending: false, isError: false, isFetching: false, refetch: vi.fn() }),
   useUpsertOpenApi: () => ({ mutateAsync: mocks.upsert, isPending: false }),
   useSyncOpenApi: () => ({ mutateAsync: mocks.sync, isPending: false }),
@@ -61,6 +79,7 @@ const refetch = (next: OpenApiConfiguration | null) => {
 
 beforeEach(() => {
   mocks.data = saved;
+  mocks.changes = undefined;
   queryClient = new QueryClient();
   container = document.createElement('div');
   document.body.append(container);
@@ -378,4 +397,36 @@ describe('OpenApiSettings draft', () => {
       expect(dirty.size).toBe(1);
     },
   );
+});
+
+describe('pages that mention outdated API names', () => {
+  const mention = (pageId: string) => ({ code: 'api-mention', pageId });
+
+  it('counts each page once and links to the publish panel', async () => {
+    mocks.changes = { checks: [mention('a'), mention('a'), mention('b'), { code: 'missing-alt', pageId: 'c' }], apiMentionsDismissed: 0 };
+    await render();
+    expect(container.textContent).toContain('settings.openapi.mentions 2');
+    expect(container.querySelector('a')?.getAttribute('href')).toBe('/app/projects/site-1/editor?publish=true');
+    expect(container.textContent).not.toContain('settings.openapi.restoreMentions');
+  });
+
+  it('shows nothing while the checks are unknown, or when there is nothing to review', async () => {
+    await render();
+    expect(container.textContent).not.toContain('settings.openapi.mentions');
+    // An older server sends no count.
+    mocks.changes = { checks: [{ code: 'missing-alt', pageId: 'c' }] };
+    await render();
+    expect(container.textContent).not.toMatch(/settings\.openapi\.(mentions|restoreMentions)/);
+  });
+
+  it('shows the marked mentions again, and says so when that fails', async () => {
+    mocks.changes = { checks: [], apiMentionsDismissed: 3 };
+    await render();
+    await click('settings.openapi.restoreMentions 3');
+    expect(mocks.mark).toHaveBeenCalledExactlyOnceWith({ intentional: false });
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    mocks.mark.mockRejectedValueOnce(new Error('offline'));
+    await click('settings.openapi.restoreMentions 3');
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith('publish.checks.intentionalError');
+  });
 });

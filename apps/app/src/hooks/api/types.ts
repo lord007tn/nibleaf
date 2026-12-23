@@ -264,6 +264,8 @@ export interface PublishCheck {
   detail: string;
   /** Why a link is broken when it isn't a missing page: too long to serve. */
   reason?: 'path-too-long';
+  /** `api-mention` only: what the API reference removed or changed. */
+  apiChange?: { key: string; name: string; change: 'removed' | 'type'; from?: string; to?: string; suggestion?: string };
 }
 
 interface DeploymentDiffLine {

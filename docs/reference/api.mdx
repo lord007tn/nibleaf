@@ -3,8 +3,8 @@ title: 'Nibleaf API and OpenAPI reference'
 description: 'Find the self-hosted server specification, understand browser-session authentication, and separate Nibleaf APIs from published customer API references.'
 audience: 'developers integrating with or extending Nibleaf'
 content_type: 'reference'
-last_reviewed: '2026-11-07'
-verified_against: 'apps/server/src/index.ts, apps/server/src/actions/openapi.ts, apps/server/src/modules, and apps/app/src/components/site/openapi-reference-view.tsx'
+last_reviewed: '2026-12-23'
+verified_against: 'apps/server/src/index.ts, apps/server/src/actions/openapi.ts, packages/shared/src/openapi-changes.ts, packages/shared/src/api-mentions.ts, apps/server/src/modules, and apps/app/src/components/site/openapi-reference-view.tsx'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'reference/api'
@@ -91,6 +91,31 @@ credentials, unsafe redirects, and DNS rebinding.
 Publish after saving or refreshing the specification. The validated document
 is frozen into that immutable deployment, so an older deployment or rollback
 retains its own specification revision.
+
+### Pages that mention removed API names
+
+When you save or refresh the document, Nibleaf compares it with the one it
+replaces and records what was removed: operations, parameters, and fields, plus
+fields and parameters whose type changed. The **Publish** dialog then lists the
+draft pages, in every language, that still mention one of them. The first
+comparison needs a previous document, so nothing is listed for a new reference.
+
+| Compared | Not reported |
+| --- | --- |
+| Operations, by method and path. A renamed path parameter is the same path. | Descriptions, examples, status codes, enum values, and required flags. |
+| Parameters, headers, and request and response fields that no longer appear anywhere in the document. | A name that another operation or schema still uses, and standard HTTP headers. |
+| The type of a field or parameter, when it changed the same way everywhere. | Common words such as `name` or `status`, unless the page also shows their operation or schema. |
+
+Matching is exact and case-sensitive. Paths on another host, links, and comments
+are ignored. If a removed name returns in a later document, its mentions
+disappear from the list.
+
+Editors can mark a mention as intentional. That applies to one page and one
+change, for everyone on the site, and can be undone. A different change on the
+same page is still listed.
+
+The list keeps up to 500 changes and shows up to 200 mentions, 10 for each page.
+A document with more than 200,000 objects is saved without a comparison.
 
 The published reference uses Scalar. Try-it requests go directly from the
 reader's browser to the described API; Nibleaf does not proxy requests, inject

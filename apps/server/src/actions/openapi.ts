@@ -4,6 +4,8 @@ import { once } from 'node:events';
 import type { IncomingMessage } from 'node:http';
 import type { LookupFunction } from 'node:net';
 import { type Prisma, prisma } from '@nibleaf/database';
+import { logger } from '@nibleaf/logger';
+import { readApiChanges, type StoredApiChanges, updateApiChanges } from '@nibleaf/shared/openapi-changes';
 import type { GitConfig, OpenApiSourceInput, UpsertOpenApiBody } from '@nibleaf/validators';
 import { bundle, type LoaderPlugin } from '@scalar/json-magic/bundle';
 import { validate } from '@scalar/openapi-parser';
@@ -18,6 +20,8 @@ export const MAX_OPENAPI_BYTES = 5_000_000;
 const MAX_REDIRECTS = 3;
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_EXTERNAL_DOCUMENTS = 20;
+/** Comparing two documents of the largest size and writing one takes a few seconds. */
+const SAVE_TIMEOUT_MS = 30_000;
 
 type OpenApiObject = Record<string, unknown>;
 
@@ -349,6 +353,23 @@ export const getOpenApiDocument = async (organizationId: string, projectId: stri
   return row ? openApiRecordView(row) : null;
 };
 
+/** The API names pages may still mention once `document` replaces `replaced`.
+ *  It only advises, so a document that can't be compared is saved without it. */
+const changesAfter = (
+  projectId: string,
+  replaced: { document: unknown; contentHash: string; changes?: unknown },
+  document: OpenApiObject,
+  contentHash: string,
+): StoredApiChanges | null => {
+  try {
+    const previous = readApiChanges(replaced.changes, replaced.contentHash);
+    return updateApiChanges({ before: replaced.document, after: document, contentHash, previous });
+  } catch (error) {
+    logger.warn({ err: error, projectId }, 'Could not compare the OpenAPI document with the one it replaces');
+    return null;
+  }
+};
+
 export const upsertOpenApiDocument = async (organizationId: string, projectId: string, body: UpsertOpenApiBody) => {
   await assertProjectInOrg(organizationId, projectId);
   if (['changelog', 'robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt'].includes(body.path)) {
@@ -376,28 +397,38 @@ export const upsertOpenApiDocument = async (organizationId: string, projectId: s
     : (existing?.sourceType as 'UPLOAD' | 'URL' | 'REPOSITORY');
   const sourceUrl = body.source ? (body.source.type === 'url' ? body.source.url : null) : (existing?.sourceUrl ?? null);
   const sourcePath = body.source ? (body.source.type === 'repository' ? body.source.path : null) : (existing?.sourcePath ?? null);
-  const row = await prisma.openApiDocument.upsert({
-    where: { projectId },
-    create: {
-      projectId,
-      title: body.title,
-      path: body.path,
-      sourceType,
-      sourceUrl,
-      sourcePath,
-      document: document as Prisma.InputJsonValue,
-      contentHash,
+  const values = {
+    title: body.title,
+    path: body.path,
+    sourceType,
+    sourceUrl,
+    sourcePath,
+    document: document as Prisma.InputJsonValue,
+    contentHash,
+  };
+  const row = await prisma.$transaction(
+    async (tx) => {
+      // Two saves at once each compare with what the other stored, so no removal is lost.
+      await tx.$queryRaw`SELECT id FROM openapi_document WHERE "projectId" = ${projectId} FOR UPDATE`;
+      const replaced = await tx.openApiDocument.findUnique({ where: { projectId } });
+      const changes =
+        body.source && replaced && replaced.contentHash !== contentHash ? changesAfter(projectId, replaced, document, contentHash) : null;
+      const saved = await tx.openApiDocument.upsert({
+        where: { projectId },
+        create: { projectId, ...values },
+        // Without a source only the name and address change, whatever document is stored by now.
+        update: body.source
+          ? { ...values, ...(changes ? { changes: changes as unknown as Prisma.InputJsonValue } : {}) }
+          : { title: body.title, path: body.path },
+      });
+      // A name that comes back and is removed again is a new mention to look at.
+      if (changes && replaced?.changes) {
+        await tx.openApiMentionDismissal.deleteMany({ where: { projectId, changeKey: { notIn: changes.changes.map(({ key }) => key) } } });
+      }
+      return saved;
     },
-    update: {
-      title: body.title,
-      path: body.path,
-      sourceType,
-      sourceUrl,
-      sourcePath,
-      document: document as Prisma.InputJsonValue,
-      contentHash,
-    },
-  });
+    { timeout: SAVE_TIMEOUT_MS },
+  );
   return openApiRecordView(row);
 };
 

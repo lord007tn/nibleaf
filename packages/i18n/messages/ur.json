@@ -4790,6 +4790,39 @@
   "newsite_starter_faq_content": "## عام سوالات\n\nکسی حقیقی سوال کا جواب چند جملوں میں دیں۔\n\n- بتائیں کہ اکاؤنٹ کی ترتیبات کہاں ملتی ہیں۔\n- قارئین کو اپنی ٹیم سے رابطے کا طریقہ بتائیں۔\n",
   "newsite_addresslatinhint": "سائٹ کے پتوں میں لاطینی حروف استعمال ہوتے ہیں۔ آسانی سے پڑھا جانے والا پتہ منتخب کریں، مثلاً help-center۔",
   "newsite_addressunavailable": "یہ پتہ محفوظ ہے یا دستیاب نہیں ہے۔ کوئی دوسرا پتہ منتخب کریں۔",
+  "publish_checks_apimention": "API کے پرانے حوالے",
+  "publish_checks_apimentionhint": "ان صفحات میں ایسے نام ہیں جو API حوالہ سے ہٹائے یا بدلے جا چکے ہیں۔",
+  "publish_checks_apiremoved": "اب API حوالہ میں موجود نہیں",
+  "publish_checks_apitypechanged": "قسم {from} سے {to} ہو گئی",
+  "publish_checks_apisuggestion": "شاید نیا نام {name} ہے",
+  "publish_checks_intentional": "دانستہ کے طور پر نشان زد کریں",
+  "publish_checks_intentionalfor": "“{title}” پر {name} کو دانستہ کے طور پر نشان زد کریں",
+  "publish_checks_intentionalall": "سب کو دانستہ کے طور پر نشان زد کریں",
+  "publish_checks_intentionalallconfirm": "اس سے یہ اس سائٹ کے تمام افراد کے لیے چھپ جائیں گے۔",
+  "publish_checks_intentionaldone": "دانستہ کے طور پر نشان زد ہو گیا",
+  "publish_checks_intentionalerror": "محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
+  "editor_fix_label_apimention": "API کا پرانا حوالہ",
+  "settings_openapi_mentions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} صفحے میں ہٹائے یا بدلے گئے API ناموں کا ذکر ہے",
+        "form=*": "{count} صفحات میں ہٹائے یا بدلے گئے API ناموں کا ذکر ہے"
+      }
+    }
+  ],
+  "settings_openapi_reviewmentions": "صفحات کا جائزہ لیں",
+  "settings_openapi_restorementions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "دانستہ کے طور پر نشان زد {count} حوالہ دکھائیں",
+        "form=*": "دانستہ کے طور پر نشان زد {count} حوالے دکھائیں"
+      }
+    }
+  ],
   "publish_checks_title": "جانچ",
   "publish_checks_errorcount": [
     {

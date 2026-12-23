@@ -4799,6 +4799,39 @@
   "newsite_starter_faq_content": "## Questions courantes\n\nRépondez à une vraie question en quelques phrases.\n\n- Expliquez où trouver les paramètres du compte.\n- Indiquez comment contacter votre équipe.\n",
   "newsite_addresslatinhint": "Les adresses des sites utilisent des lettres latines. Choisissez une adresse facile à lire, par exemple help-center.",
   "newsite_addressunavailable": "Cette adresse est réservée ou indisponible. Choisissez une autre adresse.",
+  "publish_checks_apimention": "Mentions d’API obsolètes",
+  "publish_checks_apimentionhint": "Ces pages mentionnent des noms supprimés ou modifiés dans la référence API.",
+  "publish_checks_apiremoved": "Ne figure plus dans la référence API",
+  "publish_checks_apitypechanged": "Type modifié de {from} à {to}",
+  "publish_checks_apisuggestion": "Peut-être renommé en {name}",
+  "publish_checks_intentional": "Marquer comme intentionnel",
+  "publish_checks_intentionalfor": "Marquer {name} sur « {title} » comme intentionnel",
+  "publish_checks_intentionalall": "Tout marquer comme intentionnel",
+  "publish_checks_intentionalallconfirm": "Elles seront masquées pour toutes les personnes de ce site.",
+  "publish_checks_intentionaldone": "Marqué comme intentionnel",
+  "publish_checks_intentionalerror": "Enregistrement impossible. Réessayez.",
+  "editor_fix_label_apimention": "Mention d’API obsolète",
+  "settings_openapi_mentions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} page mentionne des noms d’API supprimés ou modifiés",
+        "form=*": "{count} pages mentionnent des noms d’API supprimés ou modifiés"
+      }
+    }
+  ],
+  "settings_openapi_reviewmentions": "Vérifier les pages",
+  "settings_openapi_restorementions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Afficher {count} mention marquée comme intentionnelle",
+        "form=*": "Afficher {count} mentions marquées comme intentionnelles"
+      }
+    }
+  ],
   "publish_checks_title": "Vérifications",
   "publish_checks_errorcount": [
     {

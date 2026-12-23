@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   deploymentFindFirst: vi.fn(),
   deploymentUpdateMany: vi.fn(),
   platformEventCreate: vi.fn(),
+  dismissalFindMany: vi.fn(),
   transactionOptions: vi.fn(),
 }));
 
@@ -26,6 +27,7 @@ vi.mock('@nibleaf/database', () => {
       updateMany: mocks.deploymentUpdateMany,
     },
     platformEvent: { create: mocks.platformEventCreate },
+    openApiMentionDismissal: { findMany: mocks.dismissalFindMany },
     // The publish input is read under the project lock (covered in PostgreSQL
     // by deployments.address-adoption.postgres.test.ts); here it is a no-op.
     $queryRaw: async () => [],
@@ -448,5 +450,58 @@ describe('pending and overview starter content contract', () => {
     expect((await getPendingChanges('project-1')).hasRealContent).toBe(true);
     expect(mocks.projectFindUnique).toHaveBeenCalledTimes(1);
     expect(mocks.pageFindMany).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('pages that mention outdated API names', () => {
+  const change = (key: string, name: string) => ({ key, change: 'removed', kind: 'name', name });
+  const withSpec = (changes: unknown) =>
+    Object.assign(project([]), {
+      openApiDocument: {
+        document: { openapi: '3.1.0', info: { title: 'API', version: '1' }, paths: {} },
+        title: 'API',
+        path: 'api',
+        contentHash: 'h1',
+        changes,
+      },
+    });
+  const list = {
+    version: 1,
+    contentHash: 'h1',
+    changes: [change('k1', 'domain_id'), change('k2', 'folder_id')],
+    livePaths: [],
+    basePaths: [],
+    hosts: [],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.pageFindMany.mockResolvedValue([{ ...page, content: 'Send `domain_id` and `folder_id`.' }]);
+    mocks.dismissalFindMany.mockResolvedValue([{ pageId: 'page-1', changeKey: 'k2' }]);
+  });
+
+  it.each(['before', 'after'])('lists them %s the first publish, without what the team marked as intentional', async (when) => {
+    mocks.projectFindUnique.mockResolvedValue(withSpec(null));
+    const { snapshot } = await getCurrentDraft('project-1');
+    mocks.deploymentFindFirst.mockResolvedValue(when === 'after' ? { version: 1, completedAt: new Date(), snapshot } : null);
+    const without = await getPendingChanges('project-1');
+    expect(without).toMatchObject({ apiMentionsDismissed: 0 });
+    // Without a change list there is nothing to look up.
+    expect(mocks.dismissalFindMany).not.toHaveBeenCalled();
+
+    mocks.projectFindUnique.mockResolvedValue(withSpec(list));
+    const pending = await getPendingChanges('project-1');
+    expect(pending.checks.filter(({ code }) => code === 'api-mention')).toEqual([
+      expect.objectContaining({ pageId: 'page-1', severity: 'warning', detail: 'domain_id', apiChange: expect.objectContaining({ key: 'k1' }) }),
+    ]);
+    expect(pending.apiMentionsDismissed).toBe(1);
+    // Advisory: the reviewed content, and so the publish, is the same with or without them.
+    expect(pending.reviewedStateHash).toBe(without.reviewedStateHash);
+  });
+
+  it('ignores a list written for another version of the document', async () => {
+    mocks.projectFindUnique.mockResolvedValue(withSpec({ ...list, contentHash: 'older' }));
+    mocks.deploymentFindFirst.mockResolvedValue(null);
+    expect((await getPendingChanges('project-1')).checks.some(({ code }) => code === 'api-mention')).toBe(false);
   });
 });

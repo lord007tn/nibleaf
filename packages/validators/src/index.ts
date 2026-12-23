@@ -620,6 +620,19 @@ export const upsertOpenApiBody = z
   .strict();
 export type UpsertOpenApiBody = z.infer<typeof upsertOpenApiBody>;
 
+/** Page mentions of a removed or changed API name, marked as intentional. */
+export const apiMentionsBody = z
+  .object({
+    items: z
+      .array(z.object({ pageId: z.string().min(1).max(100), changeKey: z.string().regex(/^[a-f0-9]{32}$/) }).strict())
+      .min(1)
+      .max(200),
+  })
+  .strict();
+export type ApiMentionsBody = z.infer<typeof apiMentionsBody>;
+/** Without items, every mention of the site. */
+export const restoreApiMentionsBody = apiMentionsBody.partial();
+
 // ─── Languages ───────────────────────────────────────────────────────────────
 
 export const textDirectionEnum = z.enum(['LTR', 'RTL']);
