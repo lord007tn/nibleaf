@@ -5,6 +5,11 @@ allowed website frame the panel and refuses every other one, that the script
 works under the Content Security Policy our docs tell a product to use, and that
 the panel opens in Arabic on the correct side.
 
+It also checks the guard that keeps a panel to its own site when the router
+changes pages (history entries, Back, a preloaded page). Each way runs twice on
+the same build: as built, where the browser must refuse the page, and with the
+guard switched off in the frame, where the page must appear.
+
 The script serves two small product pages: `localhost:4320`, which the mock site
 `preview-help` allows, and `localhost:4321`, which it doesn't.
 

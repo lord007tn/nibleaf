@@ -157,6 +157,138 @@ try {
       }
     });
 
+    // The root route's guard (lib/help-panel-guard.ts), without a redirect rule's
+    // own document load to help it. Each way runs twice on the same build: as
+    // built, and with the guard switched off in the frame, where the other page
+    // must appear. So a pass can't come from steps that never reach that page.
+    const SIGN_IN = { href: '/sign-in', shows: 'input[type="email"]' };
+    const DASHBOARD = { href: '/app', shows: SIGN_IN.shows }; // Signed out, the dashboard itself leads to sign-in.
+    const OTHER_SITE = { href: '/sites/preview-harbor', shows: '[data-theme-region="sidebar"]' }; // The panel has none.
+
+    /** A product page with its panel open, the panel's frame, and what that frame asks the server for from now on. */
+    const openPanel = async () => {
+      const { context, page } = await open(ALLOWED);
+      await page.locator('nibleaf-help .launcher').click();
+      await ready(page);
+      await docs(page).locator('article h1').waitFor();
+      const frame = page.frames().find((candidate) => candidate.parentFrame());
+      assert.ok(frame, 'no frame');
+      const documents = [];
+      const failed = [];
+      const isFrameDocument = (request) => request.isNavigationRequest() && request.frame() === frame;
+      page.on('request', (request) => isFrameDocument(request) && documents.push(new URL(request.url()).pathname));
+      page.on('requestfailed', (request) => isFrameDocument(request) && failed.push(request.failure()?.errorText));
+      // Lost as soon as the frame loads another document.
+      const site = await frame.evaluate(() => {
+        window.panelDocument = true;
+        return window.__TSR_ROUTER__.options.context.panelSite;
+      });
+      assert.equal(site, 'preview-help', 'the document doesn’t know whose panel it is');
+      return { context, page, frame, documents, failed };
+    };
+    const settled = (frame) => frame.waitForFunction(() => window.__TSR_ROUTER__.state.status === 'idle');
+
+    const staysOut = async (way, { href, shows }, go) => {
+      const guarded = await openPanel();
+      await go(guarded.frame, href);
+      const deadline = Date.now() + 20_000;
+      const refusedFrame = () => guarded.frame.url().startsWith('chrome-error:') && guarded.failed.length > 0;
+      while (!refusedFrame() && Date.now() < deadline) await guarded.page.waitForTimeout(100);
+      const outcome = `${way} ${href}: frame at ${guarded.frame.url()}, asked for ${guarded.documents}, failed with ${guarded.failed}`;
+      assert.ok(refusedFrame(), outcome);
+      assert.equal(guarded.documents[0], href, outcome);
+      // Refused by the page's own headers, not by a server that is down.
+      assert.deepEqual(guarded.failed, ['net::ERR_BLOCKED_BY_RESPONSE'], outcome);
+      await guarded.context.close();
+
+      const unguarded = await openPanel();
+      await unguarded.frame.evaluate(() => {
+        window.__TSR_ROUTER__.options.context.panelSite = undefined;
+      });
+      await go(unguarded.frame, href);
+      await unguarded.frame
+        .locator(shows)
+        .first()
+        .waitFor({ state: 'attached', timeout: 20_000 })
+        .catch(() => assert.fail(`${way} ${href}, guard off: never appeared, frame at ${unguarded.frame.url()}`));
+      assert.equal(await unguarded.frame.evaluate(() => window.panelDocument), true, `${way} ${href}, guard off: loaded a document`);
+      assert.deepEqual(unguarded.documents, [], `${way} ${href}, guard off`);
+      await unguarded.context.close();
+    };
+
+    await scenario('a history entry written for sign-in loads as a document, and is refused', async () => {
+      await staysOut('pushState', SIGN_IN, (frame, href) => frame.evaluate((to) => history.pushState({}, '', to), href));
+      // The browser's own pushState, which the router doesn't hear, then popstate.
+      await staysOut('pushState and popstate', SIGN_IN, (frame, href) =>
+        frame.evaluate((to) => {
+          History.prototype.pushState.call(history, {}, '', to);
+          window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+        }, href),
+      );
+    });
+
+    await scenario('Back to the dashboard or another site loads as a document, and is refused', async () => {
+      for (const target of [DASHBOARD, OTHER_SITE]) {
+        await staysOut('Back to', target, async (frame, href) => {
+          // The other page's entry, unheard by the router, then the panel's page again on top of it.
+          await frame.evaluate((to) => {
+            const own = location.href;
+            const index = history.state?.__TSR_index ?? 0;
+            History.prototype.pushState.call(history, { __TSR_index: index + 1, __TSR_key: 'other', key: 'other' }, '', to);
+            history.pushState({ __TSR_index: index + 2, __TSR_key: 'own', key: 'own' }, '', own);
+          }, href);
+          await settled(frame);
+          await frame.locator('article h1').waitFor();
+          await frame.evaluate(() => history.back());
+        });
+      }
+    });
+
+    await scenario('sign-in or another site, preloaded and then opened, loads as a document, and is refused', async () => {
+      for (const target of [SIGN_IN, OTHER_SITE]) {
+        await staysOut('preload, then open', target, async (frame, href) => {
+          // No `embed`: the router would otherwise carry the panel's own over.
+          const preloaded = await frame.evaluate(async (to) => {
+            const matches = await window.__TSR_ROUTER__.preloadRoute({ to, search: { embed: undefined } });
+            return matches?.at(-1)?.pathname ?? null;
+          }, href);
+          assert.ok(preloaded?.startsWith(href), `preloaded ${preloaded}, not ${href}`);
+          // Preloading alone changes nothing in the panel.
+          assert.equal(await frame.evaluate(() => window.panelDocument), true);
+          assert.equal(await frame.locator('article h1').isVisible(), true);
+          await frame.evaluate((to) => {
+            void window.__TSR_ROUTER__.navigate({ to, search: { embed: undefined } });
+          }, href);
+        });
+      }
+    });
+
+    await scenario('the panel’s own pages still open inside it, by link, Back and history entry', async () => {
+      const { context, page, frame, documents } = await openPanel();
+      const heading = frame.locator('article h1');
+      const first = await heading.innerText();
+      const shows = async (expected) => {
+        const deadline = Date.now() + 20_000;
+        const matches = async () => (await heading.count()) === 1 && ((await heading.innerText()) === first) === (expected === 'first');
+        while (!(await matches()) && Date.now() < deadline) await page.waitForTimeout(100);
+        assert.ok(await matches(), `not the ${expected} page: ${frame.url()}`);
+        const { pathname, searchParams } = new URL(frame.url());
+        assert.match(pathname, /^\/sites\/preview-help(\/|$)/);
+        assert.equal(searchParams.get('embed'), 'panel');
+      };
+      await frame.locator('a[rel="next"]').click();
+      await shows('next');
+      const next = frame.url();
+      await frame.evaluate(() => history.back());
+      await shows('first');
+      await frame.evaluate((to) => history.pushState({}, '', to), next);
+      await shows('next');
+      assert.equal(await frame.evaluate(() => window.panelDocument), true, 'loaded another document');
+      assert.deepEqual(documents, []);
+      assert.equal(await panel(page).getAttribute('data-state'), 'ready');
+      await context.close();
+    });
+
     await scenario('a website nobody listed gets a link, never the docs', async () => {
       const { context, page } = await open(REFUSED);
       await page.locator('nibleaf-help .launcher').click();
