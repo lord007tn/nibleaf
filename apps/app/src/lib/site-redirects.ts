@@ -35,8 +35,11 @@ export async function redirectIfConfigured(projectId: string, path: string, lang
     return;
   }
   // External targets, including the final target of an internal chain, redirect verbatim.
+  // Always as a document: the router would otherwise open an address on this
+  // origin (sign-in, the dashboard, another site) inside the page that is open,
+  // and its own response headers would never apply.
   if (/^https?:\/\//i.test(to)) {
-    throw redirect({ href: to, statusCode: 308 });
+    throw redirect({ href: to, statusCode: 308, reloadDocument: true });
   }
   let href: string;
   try {
