@@ -84,15 +84,16 @@ export default function ProposalPage() {
 function EditProposal({ projectId, proposal }: { projectId: string; proposal: Proposal }) {
   const members = useProjectMembers(projectId);
   const update = useUpdateProposal(projectId, proposal.id);
-  // The revision this text came from: a newer one was not read by the author.
-  const [revision] = useState(proposal.revision);
+  // What the author opened. A newer revision was not read by them, and the
+  // server knows the page's direction only while the proposal is open.
+  const [{ revision, direction }] = useState(proposal);
   if (members.isError && !members.data) return <QueryErrorState onRetry={() => void members.refetch()} retrying={members.isFetching} />;
   if (!members.data) return <ProposalFormSkeleton />;
   return (
     <ProposalForm
       approvers={approversFor(members.data.members, proposal.author?.id)}
       cancel={<Link params={{ projectId, proposalId: proposal.id }} to="/app/projects/$projectId/proposals/$proposalId" />}
-      direction={proposal.direction}
+      direction={direction}
       initial={proposal.text}
       initialReviewerId={proposal.reviewer?.id}
       languageCode={proposal.diff.languageCode}

@@ -48,8 +48,8 @@ vi.mock('@/hooks/api', () => ({
 }));
 vi.mock('@/components/project/publish-checks', () => ({ PublishChecks: () => <div data-testid="publish-checks" /> }));
 vi.mock('./proposal-form', () => ({
-  ProposalForm: ({ initial, onSend }: { initial: { content: string }; onSend: (values: object) => void }) => (
-    <button data-testid="form" onClick={() => onSend({ content: 'new', reviewerId: 'mona' })} type="button">
+  ProposalForm: ({ initial, direction, onSend }: { initial: { content: string }; direction: string; onSend: (values: object) => void }) => (
+    <button data-direction={direction} data-testid="form" onClick={() => onSend({ content: 'new', reviewerId: 'mona' })} type="button">
       {initial.content}
     </button>
   ),
@@ -264,10 +264,11 @@ describe('Proposal', () => {
     expect(host.querySelector('textarea')?.value).toBe('');
   });
 
-  it('keeps the edit form, on the revision it opened with, when the proposal closes meanwhile', async () => {
+  it('keeps the edit form, with the revision and direction it opened with, when the proposal closes meanwhile', async () => {
     mocks.search.value = { edit: true };
-    await show(proposal({ can: author, revision: 2 }));
+    await show(proposal({ can: author, revision: 2, direction: 'RTL' }));
     await show(proposal({ can: none, state: 'published', revision: 3 }));
+    expect(host.querySelector<HTMLElement>('[data-testid="form"]')?.dataset.direction).toBe('RTL');
     await click('Refunds take 3 days.');
     expect(mocks.update).toHaveBeenCalledWith({ expectedRevision: 2, content: 'new', reviewerId: 'mona' });
   });
