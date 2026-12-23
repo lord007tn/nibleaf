@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./arabic": "./src/arabic.ts",
+    "./keyword": "./src/keyword.ts",
     ".": {
       "types": "./dist/index.d.mts",
       "node": "./dist/index.mjs"
