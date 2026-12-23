@@ -29,6 +29,7 @@ export type SiteAction =
       type:
         | 'site.settings.manage'
         | 'site.content.edit'
+        | 'site.content.propose'
         | 'site.members.manage'
         | 'site.domain.manage'
         | 'site.delete'
@@ -61,6 +62,9 @@ export function decide(access: SiteAccess, action: SiteAction): Decision {
       return permission(canAdminister(access.role), 'settings.permissions.title');
     case 'site.content.edit':
       return permission(canEdit(access.role), 'access.viewOnly.action');
+    case 'site.content.propose':
+      // modules/app/change-proposals/routes.ts: anyone on the site may propose a change.
+      return permission(canView(access.role), 'access.reason.notMember');
     case 'site.member.remove':
     case 'site.member.changeRole': {
       // The website Team page offers both; actions/members.ts removeMember and

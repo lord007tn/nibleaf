@@ -26,6 +26,13 @@ the canonical path without guessing from draft content.
 
 ### Added
 
+- **Propose a change to one published page.** Anyone on a site can now propose a
+  correction to a published page and name an Editor to approve it. This is the
+  first thing Viewers can write: proposals, and comments on them. **Approve and
+  publish** publishes that page only and leaves everyone's unpublished changes as
+  drafts. Nobody can approve their own proposal, Owners included. "Publish
+  anyway" on a failed publish is now refused once a newer publish is live or
+  running, because it would put the older version back.
 - **Check search questions before publishing.** Editors can save up to 50 questions
   readers ask, each with the page or section that answers it. The Publish panel shows
   where each one lands in keyword search, on the live site and in the draft, and what

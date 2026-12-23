@@ -25,6 +25,7 @@ import {
   ChevronRight,
   Code2,
   Eye,
+  FileDiff,
   FolderPlus,
   History,
   Keyboard,
@@ -111,6 +112,8 @@ import { aiAssistPageId, useAiAssistSession } from '@/components/editor/use-ai-a
 import { useDeletePageFlow } from '@/components/editor/use-delete-page';
 import { useMediaQuery } from '@/components/editor/use-media-query';
 import { AccessUnknownBanner, ViewOnlyBadge, ViewOnlyBanner } from '@/components/project/view-only-notice';
+import { useSiteAccess } from '@/features/site-access/api/hooks';
+import { decide } from '@/features/site-access/model/access';
 import type { Deployment, Language, Page, PageNode } from '@/hooks/api';
 import {
   addressMayFollowTitle,
@@ -229,6 +232,7 @@ function EditorPage() {
   // Viewers read the site here: the canvas is read-only and write controls are
   // disabled or absent. While the role is unknown nothing can be typed either,
   // so a Viewer never writes a draft the server would refuse to save.
+  const siteAccess = useSiteAccess(projectId);
   const editAccess = resolveProjectEditAccess(currentMember?.role, permissionsPending, membersError && !memberData);
   const canEditContent = editAccess === 'edit';
   const viewOnly = editAccess === 'viewOnly';
@@ -374,6 +378,9 @@ function EditorPage() {
   // pending-changes answer arrives, including right after a publish went live.
   const siteNeverPublished = pendingChanges?.hasBaseline === false;
   const pageState = page ? pagePublishState(page.id, pendingChanges) : null;
+  // A proposal changes what readers see now, so the page has to be published.
+  const canProposePage =
+    page?.kind === 'PAGE' && !pageNeverPublished(page.id, pendingChanges) && decide(siteAccess, { type: 'site.content.propose' }).kind === 'allowed';
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [requestedRailTab, setRailTab] = useState<'comments' | 'ai'>('comments');
@@ -657,6 +664,8 @@ function EditorPage() {
     (id: string) => void navigate({ to: '/app/projects/$projectId/editor', params: { projectId }, search: { page: id } }),
     [navigate, projectId],
   );
+  const proposeChange = (pageId: string) =>
+    void navigate({ to: '/app/projects/$projectId/proposals/new', params: { projectId }, search: { pageId } });
   const aiAssistSession = useAiAssistSession({
     projectId,
     pageId: aiAssistPageId({ switching, activeId, loadedPageId: page?.id, syncedPageId: synced?.id }),
@@ -1954,6 +1963,11 @@ function EditorPage() {
                   <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => setHistoryForId(page.id) })}>
                     <History /> {t('editor.history.title')}
                   </DropdownMenuItem>
+                  {canProposePage ? (
+                    <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => proposeChange(page.id) })}>
+                      <FileDiff /> {t('proposals.propose')}
+                    </DropdownMenuItem>
+                  ) : null}
                   {canEditContent ? (
                     <DropdownMenuItem onClick={() => setShortcutsOpen(true)}>
                       <Keyboard />
@@ -1999,7 +2013,22 @@ function EditorPage() {
           </DropdownMenu>
         </div>
       </header>
-      {viewOnly ? <ViewOnlyBanner /> : null}
+      {viewOnly ? (
+        <ViewOnlyBanner
+          action={
+            page && canProposePage ? (
+              <Button
+                nativeButton={false}
+                render={<Link params={{ projectId }} search={{ pageId: page.id }} to="/app/projects/$projectId/proposals/new" />}
+                size="sm"
+                variant="outline"
+              >
+                {t('proposals.propose')}
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : null}
       {editAccess === 'unknown' ? <AccessUnknownBanner onRetry={() => void retryMembers()} retrying={membersFetching} /> : null}
       {siteNeverPublished && view === 'content' ? (
         <NeverPublishedBanner />
@@ -2567,6 +2596,11 @@ function EditorPage() {
                     <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => setHistoryForId(page.id) })}>
                       <History /> {t('editor.history.title')}
                     </DropdownMenuItem>
+                    {canProposePage ? (
+                      <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => proposeChange(page.id) })}>
+                        <FileDiff /> {t('proposals.propose')}
+                      </DropdownMenuItem>
+                    ) : null}
                     <DropdownMenuItem onClick={() => setShortcutsOpen(true)}>
                       <Keyboard />
                       <span className="flex-1">{t('shortcuts.title')}</span>

@@ -164,6 +164,10 @@ export const listChangeProposals = async (projectId: string, filter: { status: '
   return { items, nextCursor: rows.length > PAGE_SIZE ? (items.at(-1)?.id ?? null) : null };
 };
 
+/** Which way the page reads, for the author's editor. */
+const directionOf = (live: SiteSnapshot | undefined, languageCode: string) =>
+  live?.project.languages.find((language) => language.code === languageCode)?.direction ?? 'LTR';
+
 /** The published page a new proposal starts from. */
 export const getProposalBase = async (projectId: string, pageId: string) => {
   const live = await newestLive(projectId);
@@ -176,7 +180,7 @@ export const getProposalBase = async (projectId: string, pageId: string) => {
     pageId,
     path: page.path,
     languageCode: page.languageCode,
-    direction: live.snapshot.project.languages.find((language) => language.code === page.languageCode)?.direction ?? 'LTR',
+    direction: directionOf(live.snapshot, page.languageCode),
     ...base,
   };
 };
@@ -365,6 +369,7 @@ export const getChangeProposal = async (projectId: string, id: string, actor: Pr
   return {
     id: row.id,
     pageId: row.pageId,
+    direction: directionOf(live?.snapshot, row.languageCode),
     state,
     revision: row.revision,
     note: row.note,

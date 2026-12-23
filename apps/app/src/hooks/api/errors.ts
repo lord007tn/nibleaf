@@ -23,6 +23,15 @@ const API_ERROR_MESSAGE_KEYS = new Map<string, MessageKey>([
   ['branch:baseline_missing', 'error.branchBaselineMissing'],
   ['promote_raced', 'error.promoteRaced'],
   ['branch:promote_blocked', 'error.promoteBlocked'],
+  ['proposal:page_not_live', 'proposals.notPublished'],
+  ['proposal:revision_changed', 'proposals.changed'],
+  ['proposal:closed', 'proposals.error.closed'],
+  ['proposal:live_changed', 'proposals.error.liveChanged'],
+  ['proposal:draft_conflict', 'proposals.draftConflict'],
+  ['proposal:too_many_open', 'proposals.error.tooManyOpen'],
+  ['proposal:reviewer_invalid', 'proposals.error.approverInvalid'],
+  ['proposal:no_changes', 'proposals.error.noChanges'],
+  ['proposal:not_reviewer', 'proposals.error.notApprover'],
 ]);
 
 /**
