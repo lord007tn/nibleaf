@@ -6,6 +6,7 @@ describe('import preview messages', () => {
   it.each(INTERFACE_LOCALES)('keeps every value in $code', ({ code }) => {
     const values = {
       'settings.import.rehearsal.counts': { added: 'v1', changed: 'v2', same: 'v3', language: 'v4' },
+      'settings.import.rehearsal.countsFirst': { added: 'v1', language: 'v2' },
       'settings.import.rehearsal.editedOn': { date: 'v1' },
       'settings.import.rehearsal.comments': { count: 'v1' },
       'settings.import.rehearsal.overLimit': { limit: 'v1' },

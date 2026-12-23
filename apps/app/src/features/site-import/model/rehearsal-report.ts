@@ -60,6 +60,9 @@ const SKIPPED_NOTES = {
 
 export const rehearsalCounts = (report: ImportRehearsal, { t, number, language }: RehearsalWording): string => {
   const count = (status: ImportRehearsal['pages'][number]['status']) => number(report.pages.filter((page) => page.status === status).length);
+  // A first import has nothing to compare with: its other counts could only be zero.
+  if (report.pages.every((page) => page.status === 'new'))
+    return t('settings.import.rehearsal.countsFirst', { added: count('new'), language: language(report.target.language) });
   return t('settings.import.rehearsal.counts', {
     added: count('new'),
     changed: count('changed'),
@@ -80,11 +83,9 @@ export const rehearsalSections = (report: ImportRehearsal, { t, number, dateTime
   const lost = report.pages.filter((page) => page.editedAt);
   // A page the site has already keeps its address.
   const moved = report.pages.filter((page) => page.status === 'new' && page.path !== page.plannedPath);
-  // A page is listed once: not again under New or Changed.
-  const listed = new Set([...lost, ...moved]);
-  const others = (status: 'new' | 'changed') => report.pages.filter((page) => page.status === status && !listed.has(page));
+  // Every new or changed page, also those listed for their edits or address, so each list is as long as its count at the top.
   const pagesSection = (id: 'new' | 'changed', title: string): RehearsalSection => {
-    const pages = others(id);
+    const pages = report.pages.filter((page) => page.status === id);
     return { id, title, urgent: false, rows: pages.map(({ title, path }) => ({ title, code: path, notes: [] })), total: pages.length };
   };
   const sections: RehearsalSection[] = [

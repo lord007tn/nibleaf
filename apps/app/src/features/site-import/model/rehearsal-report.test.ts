@@ -94,13 +94,17 @@ describe('import preview sections', () => {
     expect(rehearsalCounts(FULL, wording())).toBe('New: 2. Changed: 2. Unchanged: 1. Language: EN.');
   });
 
-  it('lists each new or changed page once, and no unchanged one', () => {
+  it('gives a first import only the counts it can have', () => {
+    expect(rehearsalCounts(report({ pages: [page(), page({ path: '/b' })] }), wording())).toBe('New: 2. Language: EN.');
+  });
+
+  it('lists as many new and changed pages as it counts, and no unchanged one', () => {
     const sections = rehearsalSections(FULL, wording());
     const titles = (section: string) => sections.find(({ id }) => id === section)?.rows.map(({ title }) => title);
     expect(titles('edits')).toEqual(['Intro']);
-    expect(titles('new')).toEqual(['Usage']);
+    expect(titles('new')).toEqual(['Setup', 'Usage']);
     // It took its other address in an earlier import, so nothing moves now.
-    expect(titles('changed')).toEqual(['Limits']);
+    expect(titles('changed')).toEqual(['Intro', 'Limits']);
     expect(sections.find(({ id }) => id === 'addresses')?.rows).toEqual([{ title: 'Setup', code: '/setup', to: '/setup-2', notes: [] }]);
   });
 
@@ -149,12 +153,14 @@ describe('import preview as Markdown', () => {
 
       - Old \`/old\` (AR, Comments: 3)
 
-      ## New pages (1)
+      ## New pages (2)
 
+      - Setup \`/setup-2\`
       - Usage \`/usage\`
 
-      ## Changed pages (1)
+      ## Changed pages (2)
 
+      - Intro \`/intro\`
       - Limits \`/limits-2\`
 
       ## Addresses that change (1)
