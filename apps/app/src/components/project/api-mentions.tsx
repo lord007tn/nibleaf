@@ -13,7 +13,7 @@ interface Mention {
 }
 
 /** Keeps a name's own direction inside a translated sentence. */
-export const isolate = (value: string) => `\u2068${value}\u2069`;
+const isolate = (value: string) => `\u2068${value}\u2069`;
 
 /** The outdated name, and what happened to it. */
 export function ApiMentionDetails({ change }: { change: ApiChange }) {
@@ -71,8 +71,8 @@ export function MarkIntentional({
       return;
     if (!(await save(true))) return;
     toast.success(t('publish.checks.intentionalDone'), { action: { label: t('editor.toolbar.undo'), onClick: () => void save(false) } });
-    // The button left with its row: keep keyboard users in the list they were working through.
-    if (document.activeElement === document.body) group?.querySelector<HTMLElement>('button')?.focus();
+    // The button left with its row, so focus fell back to the panel or the page: return it to the list.
+    if (group && document.activeElement?.contains(group)) group.querySelector<HTMLElement>('button')?.focus();
   };
   return (
     <Button
