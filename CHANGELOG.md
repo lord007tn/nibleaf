@@ -28,9 +28,10 @@ the canonical path without guessing from draft content.
 
 - **The visual editor keeps the Markdown of blocks you don't edit.** One edit used
   to rewrite `_italic_`, `*` lists, padded tables, setext headings and reference
-  links across the whole page. Now only the edited blocks change. When the
-  original can't be kept (a page over 64 KB, mixed line endings), the page is
-  saved as before and a notice shows what else changed.
+  links across the whole page. Now only the edited blocks change, and a link
+  definition goes with the last text that used it. When the original can't be
+  kept (a page over 64 KB, mixed line endings), the page is saved as before and
+  a notice shows what else changed.
 - **Live sites list navigation in the author's order.** The reader used to put
   every group ahead of the pages beside it, so a site's sidebar and its home
   page could differ from the editor's page tree. Groups and pages now keep the

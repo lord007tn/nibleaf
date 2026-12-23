@@ -72,8 +72,40 @@ const WORDS = [
 ];
 const LANGUAGES = ['js', 'ts', 'bash', 'md', 'python', ''];
 
-export function serializerCorpus(seed = SERIALIZER_CORPUS_SEED, size = SERIALIZER_CORPUS_SIZE): CorpusCase[] {
+/**
+ * Blocks whose meaning is on another line, for the source guard (source-splice.ts): link
+ * definitions, used and unused, footnotes and setext headings. Labels are the page's own.
+ */
+function referenceBlocks(next: () => number): string[] {
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T;
+  const blocks: string[] = [];
+  for (let label = 1; label <= 1 + Math.floor(next() * 3); label++) {
+    const text = pick(['the page', 'دليل', 'snake_case', '_words_']);
+    blocks.push(
+      ...pick([
+        [`See [${text}][r${label}] first.`, `[r${label}]: https://example.com/r${label}`],
+        [`See [r${label}] and [${text}][R${label}].`, `[r${label}]: /r${label} "A title"`],
+        [`![${text}][r${label}]`, `[r${label}]: </r ${label}.png>`],
+        [`Keys expire.[^${label}]`, `[^${label}]: After ninety ${text}.`],
+        [`Keys expire.[^${label}]`, `[^${label}]: See [${text}](/guide), ${text}.\n\n    ${text} again.`],
+        [`See the spec.[^${label}]`, `[^${label}]: https://example.com/spec-${label}`],
+        [`See the spec.[^n${label}] And more.[^n${label}]`, `[^n${label}]: Soon`],
+        [`[r${label}]: /unused\n[//]: # (a comment)`],
+        [`A ${text} title\n===`],
+        [`A ${text} section\n---`],
+      ]),
+    );
+  }
+  return blocks;
+}
+
+/**
+ * `references` adds `referenceBlocks` to each page, from a random stream of their own: the
+ * recorded pages and edits stay as they are without it.
+ */
+export function serializerCorpus(seed = SERIALIZER_CORPUS_SEED, size = SERIALIZER_CORPUS_SIZE, { references = false } = {}): CorpusCase[] {
   const next = random(seed);
+  const nextReference = random(seed ^ 0x5_0c_e5);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T;
   const chance = (p: number) => next() < p;
   const words = (count: number) => Array.from({ length: count }, () => pick(WORDS)).join(' ');
@@ -158,6 +190,15 @@ export function serializerCorpus(seed = SERIALIZER_CORPUS_SEED, size = SERIALIZE
   const cases: CorpusCase[] = [];
   for (let index = 0; index < size; index++) {
     const blocks = Array.from({ length: 1 + Math.floor(next() * 8) }, () => block(0));
+    if (references) {
+      const added = referenceBlocks(nextReference);
+      // In order, so that a definition can be far from what uses it.
+      let at = 0;
+      for (const block of added) {
+        at += Math.floor(nextReference() * (blocks.length - at + 1));
+        blocks.splice(at++, 0, block);
+      }
+    }
     const source = blocks.join(pick(['\n\n', '\n\n', '\n\n\n'])) + pick(['', '\n', '\n\n']);
     const edits: CorpusEdit[] = [];
     // About a third of the pages are saved as loaded; the rest get one to three edits.

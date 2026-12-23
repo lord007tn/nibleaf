@@ -2687,7 +2687,8 @@ function EditorPage() {
               </div>
               <SourceRewriteNotice
                 key={page.id}
-                parts={canEditContent && effectiveMode !== 'markdown' ? sourceRewrite : []}
+                // While a save is failing, nothing was changed yet.
+                parts={canEditContent && effectiveMode !== 'markdown' && status !== 'error' && status !== 'offline' ? sourceRewrite : []}
                 onOpenHistory={() => void runAfterSavingDraft({ action: () => setHistoryForId(page.id) })}
                 onEditSource={() => {
                   if (commentMode) toggleCommentMode();

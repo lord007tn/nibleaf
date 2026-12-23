@@ -17,12 +17,16 @@ import type { SerializedBlocks } from './markdown-output';
  *   from, or several blocks together where the lines between them cannot be told apart;
  * - a group is kept when its blocks are the ones that were loaded, still next to each
  *   other, and still written the way they were at load;
- * - lines the editor has no block for (link definitions) are always kept.
+ * - lines the editor has no block for (link definitions) are kept, until the writer
+ *   removes the last thing that used one: they cannot see it, so it goes too.
  *
  * How the lines were paired with the blocks is a guess, so the result is never trusted:
  * it is read back, and must read as the page the serializer wrote. When it does not, or
  * anything here throws, the serializer's page is saved, exactly as before. Text is never
  * at stake, only its formatting.
+ *
+ * That reading is the editor's. The published reader also has footnotes, which the editor
+ * reads as text or as links: see `readsOtherwise` and `settleDefinitions`.
  *
  * A page the serializer writes back as it was takes none of this work.
  */
@@ -63,10 +67,21 @@ interface SourceGroup {
   count: number;
 }
 
+/** A `[label]: …` line: a link definition or a footnote, and the lines up to the next one. */
+interface Definition {
+  group: number;
+  label: string;
+  from: number;
+  to: number;
+}
+
 interface GroupedSource {
   lines: readonly string[];
   blocks: readonly WrittenBlock[];
   groups: readonly SourceGroup[];
+  definitions: readonly Definition[];
+  /** By group, the labels its links, images and footnote calls use. */
+  uses: ReadonlyArray<ReadonlySet<string>>;
 }
 
 interface MarkdownStorage {
@@ -82,12 +97,39 @@ export const SPLICE_MAX_BYTES = 64 * 1024;
 const NOTHING_REWRITTEN: readonly RewrittenPart[] = [];
 const LIST_MARKER = /^\s*(?:[-*+]|\d+[.)])\s/;
 const LINK_DEFINITION = /^ {0,3}\[[^\]]+\]:/;
+const FOOTNOTE = /^ {0,3}\[\^[^\]\s]+\]:/;
+/** What looks like a definition, written as the text the editor reads it as. */
+const WRITTEN_AS_TEXT = /^\s*\\\[/;
+/** A link definition on one line: an address, and a title or nothing after it. */
+const WHOLE_DEFINITION = /^ {0,3}\[[^\]]+\]:[ \t]*(?:<[^<>]*>|\S+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/;
+/** A definition's label, also in a quote or a list item. */
+const DEFINED_LABEL = /^(?:[ \t]|>|[-*+][ \t]|\d+[.)][ \t])*\[((?:\\.|[^\\[\]])+)\]:/;
+/** `[label]`, `[text][label]`, `![alt][label]` and `[^label]`, but not `[text](address)`. */
+const REFERENCE = /\\.|\[((?:\\.|[^\\[\]])+)\](?!\(|\[[^\]])/gs;
+const CODE = /`[^`]*`/g;
+const FOOTNOTE_LABEL = /\[\^((?:\\.|[^\\[\]\s])+)\]:/g;
+const LINK_LIKE_FOOTNOTE = /\[\^((?:\\.|[^\\[\]\s])+)\]\(/g;
+const INDENTED = /^(?: {4}| {0,3}\t)/;
 
 const isBlank = (line: string | undefined): boolean => line === undefined || line.trim() === '';
 const lineBreaks = (text: string): number => text.split('\n').length - 1;
 
 /** What a line says, without its Markdown: the same for `* _a_` and `- *a*`, `| a   |` and `| a |`. */
 const lineKey = (line: string): string => line.replace(/^\s*\d+[.)]\s/, '').replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Labels are the same whatever their case and spaces. */
+const labelKey = (label: string): string => label.trim().replace(/\s+/g, ' ').toLowerCase().toUpperCase();
+
+function labelsUsed(text: string): Set<string> {
+  const used = new Set<string>();
+  const uses = text
+    .split('\n')
+    .map((line) => line.replace(DEFINED_LABEL, ''))
+    .join('\n')
+    .replace(CODE, ' ');
+  for (const [, label] of uses.matchAll(REFERENCE)) if (label !== undefined) used.add(labelKey(label));
+  return used;
+}
 
 const joinBlocks = (blocks: readonly WrittenBlock[]): string =>
   blocks.map(({ lead, text }, index) => (index === 0 ? text : `${lead}${text}`)).join('');
@@ -189,8 +231,10 @@ function groupSource(source: string, blocks: readonly WrittenBlock[]): GroupedSo
     starts.push(allWritten.length);
     for (const line of own) allWritten.push(line);
   }
-  // A block starts at the source line that says what its first line says.
-  const match = matchLines(lines.map(lineKey), allWritten.map(lineKey));
+  // A block starts at the source line that says what its first line says. `![a](/b)` says
+  // what `[a]: /b` does, but was read from `![a]`.
+  const openingKey = (line: string) => (WHOLE_DEFINITION.test(line) ? line : lineKey(line));
+  const match = matchLines(lines.map(openingKey), allWritten.map(openingKey));
   const anchors: Array<{ block: number; line: number }> = [];
   for (const [block, start] of starts.entries()) {
     const line = match[start] ?? -1;
@@ -205,11 +249,20 @@ function groupSource(source: string, blocks: readonly WrittenBlock[]): GroupedSo
     const next = anchors[index + 1];
     const until = next?.block ?? blocks.length;
     const ownLines = new Set(written.slice(anchor.block, until).flat());
+    let textKeys: Set<string> | undefined;
+    /** Whether the editor has no block for a chunk that opens like a definition. It reads some
+     *  as text: a footnote, unless that is one word or an address, and `[a]: </b c.png>`. */
+    const isDefinition = (opening: string) => {
+      if (!LINK_DEFINITION.test(opening) || ownLines.has(opening)) return false;
+      if (FOOTNOTE.test(opening) && !WHOLE_DEFINITION.test(opening)) return false;
+      textKeys ??= new Set([...ownLines].filter((line) => WRITTEN_AS_TEXT.test(line)).map(lineKey));
+      return !textKeys.has(lineKey(opening));
+    };
     const chunks: Array<[number, number]> = [];
     const sourceOnly: Array<[number, number]> = [];
     for (const chunk of chunksOf(lines, anchor.line, next?.line ?? lines.length)) {
       const opening = lines[chunk[0]] ?? '';
-      const isSourceOnly = until === anchor.block || (LINK_DEFINITION.test(opening) && !ownLines.has(opening));
+      const isSourceOnly = until === anchor.block || isDefinition(opening);
       (isSourceOnly ? sourceOnly : chunks).push(chunk);
     }
     const own = pairChunks(lines, chunks, written, anchor.block, until);
@@ -219,7 +272,19 @@ function groupSource(source: string, blocks: readonly WrittenBlock[]): GroupedSo
     }
     groups.push(...own.sort((left, right) => left.from - right.from));
   }
-  return { lines, blocks, groups };
+  const definitions: Definition[] = [];
+  for (const [index, group] of groups.entries()) {
+    for (let line = group.from; line < group.to; line++) {
+      const label = DEFINED_LABEL.exec(lines[line] ?? '')?.[1];
+      const previous = definitions.at(-1);
+      if (label !== undefined) definitions.push({ group: index, label: labelKey(label), from: line, to: line + 1 });
+      else if (previous?.group === index) previous.to = line + 1;
+    }
+  }
+  const uses = groups.map(({ from, to, count }) =>
+    count > 0 && definitions.length > 0 ? labelsUsed(lines.slice(from, to).join('\n')) : new Set<string>(),
+  );
+  return { lines, blocks, groups, definitions, uses };
 }
 
 /** For each current block, the loaded block it is, or -1. Blocks only ever match in order. */
@@ -289,10 +354,89 @@ function compareGroups({ blocks, groups }: GroupedSource, current: readonly Writ
   return { kept, untouched };
 }
 
+interface SettledDefinitions {
+  kept: ReadonlyMap<number, number>;
+  /** By source-only group, the text of it still to write; none when it all goes. */
+  sourceOnly: ReadonlyMap<number, string>;
+}
+
+/**
+ * A definition the page used goes with the last thing that used it: the serializer writes
+ * a link with its address, and the editor never shows the definition. One in a kept block
+ * takes the block with it: a footnote nothing calls any more is not shown to readers at
+ * all, so it is written as the text the editor shows. A definition nothing used stays.
+ */
+function settleDefinitions(source: GroupedSource, comparison: Comparison, current: readonly WrittenBlock[]): SettledDefinitions {
+  const { lines, groups, definitions, uses } = source;
+  const kept = new Map(comparison.kept);
+  const gone = new Set<number>();
+  if (definitions.length > 0) {
+    const byLabel = new Map<string, Definition[]>();
+    for (const definition of definitions) {
+      const same = byLabel.get(definition.label);
+      if (same) same.push(definition);
+      else byLabel.set(definition.label, [definition]);
+    }
+    const usedAtLoad = new Set(uses.flatMap((labels) => [...labels]));
+    const users = new Map<string, number>();
+    const count = (labels: ReadonlySet<string>, by: number) => {
+      for (const label of labels) users.set(label, (users.get(label) ?? 0) + by);
+    };
+    const keptBlocks = new Set<number>();
+    for (const [index, first] of kept) {
+      count(uses[index] ?? new Set(), 1);
+      for (let block = first; block < first + (groups[index]?.count ?? 0); block++) keptBlocks.add(block);
+    }
+    // Markup the editor writes as it found it can still use one.
+    for (const [index, { text }] of current.entries()) if (!keptBlocks.has(index)) count(labelsUsed(text), 1);
+    const unused = (label: string) => usedAtLoad.has(label) && (users.get(label) ?? 0) <= 0;
+    const labels = [...byLabel.keys()].filter(unused);
+    for (const label of labels)
+      for (const { group, from, to } of byLabel.get(label) ?? []) {
+        if (groups[group]?.count === 0) for (let line = from; line < to; line++) gone.add(line);
+        if (!kept.delete(group)) continue;
+        count(uses[group] ?? new Set(), -1);
+        for (const used of uses[group] ?? []) if (unused(used) && byLabel.has(used)) labels.push(used);
+      }
+  }
+  const sourceOnly = new Map<number, string>();
+  for (const [index, { from, to, count }] of groups.entries()) {
+    if (count > 0) continue;
+    const text = lines
+      .slice(from, to)
+      .filter((_line, offset) => !gone.has(from + offset))
+      .join('\n');
+    if (text !== '') sourceOnly.set(index, text);
+  }
+  return { kept, sourceOnly };
+}
+
+/**
+ * Whether published readers may be shown another page than the one the editor reads. They
+ * have footnotes, and the editor does not:
+ * - `[^1]: /spec` makes `[^1]` a link to the editor, and once its paragraph is written
+ *   again, `[^1](/spec)` shows readers a footnote and then "(/spec)";
+ * - a footnote takes in the indented block after it, code to the editor, when the block
+ *   that was between them is gone (`joined`).
+ */
+function readsOtherwise({ lines }: GroupedSource, spliced: string, joined: boolean): boolean {
+  if (joined && lines.some((line) => FOOTNOTE.test(line))) return true;
+  const footnotes = new Set<string>();
+  for (const line of lines) for (const [, label] of line.matchAll(FOOTNOTE_LABEL)) footnotes.add(labelKey(label ?? ''));
+  if (footnotes.size === 0) return false;
+  for (const [, label] of spliced.matchAll(LINK_LIKE_FOOTNOTE)) if (footnotes.has(labelKey(label ?? ''))) return true;
+  return false;
+}
+
 const sourceText = ({ lines }: GroupedSource, { from, to }: SourceGroup): string => lines.slice(from, to).join('\n');
 
-/** The page with the source of every kept group, and the serializer's text for the rest. LF. */
-function splice(source: GroupedSource, current: readonly WrittenBlock[], kept: ReadonlyMap<number, number>): string {
+/** The page with the source of every kept group, and the serializer's text for the rest (LF);
+ *  and whether an indented block now follows a kept one it did not follow. */
+function splice(
+  source: GroupedSource,
+  current: readonly WrittenBlock[],
+  { kept, sourceOnly }: SettledDefinitions,
+): { page: string; joined: boolean } {
   const { lines, groups } = source;
   const items: Array<{ text: string; lead: string; group?: number }> = [];
   let nextGroup = 0;
@@ -300,8 +444,9 @@ function splice(source: GroupedSource, current: readonly WrittenBlock[], kept: R
   const writeSourceOnly = (until?: number) => {
     for (; nextGroup < (until ?? groups.length); nextGroup++) {
       const group = groups[nextGroup];
-      if (group?.count === 0) items.push({ text: sourceText(source, group), lead: '\n\n', group: nextGroup });
-      else if (until === undefined) return;
+      const text = sourceOnly.get(nextGroup);
+      if (text !== undefined) items.push({ text, lead: '\n\n', group: nextGroup });
+      if (group?.count !== 0 && until === undefined) return;
     }
   };
   const groupAt = new Map([...kept].map(([group, block]) => [block, group]));
@@ -329,6 +474,7 @@ function splice(source: GroupedSource, current: readonly WrittenBlock[], kept: R
       .map((line) => `${line}\n`)
       .join('')}`;
   let markdown = '';
+  let joined = false;
   for (const [index, item] of items.entries()) {
     const previous = items[index - 1];
     if (!previous) {
@@ -338,6 +484,7 @@ function splice(source: GroupedSource, current: readonly WrittenBlock[], kept: R
     if (previous.group !== undefined && item.group === previous.group + 1) {
       markdown += gap(groups[previous.group]?.to ?? 0, groups[item.group]?.from ?? 0);
     } else {
+      joined ||= previous.group !== undefined && item.group !== undefined && INDENTED.test(item.text);
       // A block keeps the blank lines it had on the side of an edit, when they still separate it.
       const before = previous.group ?? (item.group === undefined ? undefined : item.group - 1);
       const own = before === undefined ? undefined : groups[before];
@@ -352,20 +499,26 @@ function splice(source: GroupedSource, current: readonly WrittenBlock[], kept: R
   // An edited block that ends in line breaks of its own already ends the page.
   const trail = items.at(-1)?.group === undefined ? (current.at(-1)?.trail ?? '') : '';
   const closing = trail || (end < lines.length ? `\n${lines.slice(end).join('\n')}` : '');
-  return `${opening.join('')}${markdown}${closing}`;
+  return { page: `${opening.join('')}${markdown}${closing}`, joined };
 }
 
 /** Untouched groups the serializer's page writes differently, and source-only ones it leaves out. */
-function rewrittenParts(source: GroupedSource, { kept, untouched }: Comparison, spliced: boolean): RewrittenPart[] {
+function rewrittenParts(
+  source: GroupedSource,
+  { untouched }: Comparison,
+  { kept, sourceOnly }: SettledDefinitions,
+  spliced: boolean,
+): RewrittenPart[] {
   const parts: RewrittenPart[] = [];
   for (const [index, group] of source.groups.entries()) {
     if (spliced && (group.count === 0 || kept.has(index))) continue;
-    const before = sourceText(source, group);
-    const after = untouched.get(index);
     if (group.count === 0) {
-      parts.push({ before, after: '' });
+      const left = sourceOnly.get(index);
+      if (left !== undefined) parts.push({ before: left, after: '' });
       continue;
     }
+    const before = sourceText(source, group);
+    const after = untouched.get(index);
     // A group the writer edited all of is theirs, as is one that is gone. So is one run of
     // lines they edited part of: a paragraph the editor splits around its image.
     if (after === undefined || (!after.all && chunksOf(source.lines, group.from, group.to).length === 1)) continue;
@@ -414,22 +567,23 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
     const saved = storage.serializeBlocks(doc);
     const current = writtenBlocks(doc, saved);
     const comparison = compareGroups(groups, current);
+    const settled = settleDefinitions(groups, comparison, current);
     const endings = readLineEndings(source);
     const oneEnding = !endings || endings.endings.every((ending) => ending === endings.dominant);
-    if (oneEnding && !exceedsUtf8Bytes(source, SPLICE_MAX_BYTES)) {
-      const spliced = splice(groups, current, comparison.kept);
+    if (oneEnding && !exceedsUtf8Bytes(source, SPLICE_MAX_BYTES) && !exceedsUtf8Bytes(saved.markdown, SPLICE_MAX_BYTES)) {
+      const { page: spliced, joined } = splice(groups, current, settled);
       const reread = (text: string) => {
         const again = createDocument(storage.parser.parse(text), schema);
         return writtenBlocks(again, storage.serializeBlocks(again));
       };
-      if (readsAs(reread(spliced), current, () => reread(saved.markdown))) {
+      if (!readsOtherwise(groups, spliced, joined) && readsAs(reread(spliced), current, () => reread(saved.markdown))) {
         return {
           markdown: endings ? spliced.replaceAll('\n', endings.dominant) : spliced,
-          rewritten: rewrittenParts(groups, comparison, true),
+          rewritten: rewrittenParts(groups, comparison, settled, true),
         };
       }
     }
-    return { markdown, rewritten: rewrittenParts(groups, comparison, false) };
+    return { markdown, rewritten: rewrittenParts(groups, comparison, settled, false) };
   } catch {
     // The save matters more than its formatting.
     return asWritten;

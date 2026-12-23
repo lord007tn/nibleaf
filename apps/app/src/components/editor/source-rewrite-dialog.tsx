@@ -67,11 +67,12 @@ export default function SourceRewriteDialog({
   );
 }
 
-/** Markdown source reads left to right in every language; each line keeps its own direction, as in History. */
+/** Markdown source reads left to right in every language; each line keeps its own direction, as in History.
+ *  A part too large to compare shows nothing: its original can still be copied. */
 function PartDiff({ part: { before, after } }: { part: RewrittenPart }) {
   const t = useT();
   const diff = diffPageLines(before, after);
-  if (diff.status === 'too-large') return <p className="text-muted-foreground text-sm">{t('editor.history.tooLarge')}</p>;
+  if (diff.status === 'too-large') return null;
   // A part the save left out has no saved lines, not an empty one.
   const lines = after === '' ? diff.lines.filter(({ kind }) => kind !== 'added') : diff.lines;
   return (

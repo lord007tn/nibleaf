@@ -101,6 +101,26 @@ describe('source rewrite notice', () => {
     expect(dialog()?.textContent).not.toContain('editor.sourceRewrite.more');
   });
 
+  it('offers only the original of a part too large to compare', async () => {
+    const before = Array.from({ length: 3000 }, (_, line) => `* ${line}`).join('\n');
+    await render([{ before, after: before.replaceAll('*', '-') }]);
+    await review();
+    expect(dialog()?.querySelector('[dir="ltr"]')).toBeNull();
+    expect(dialog()?.textContent).not.toContain('editor.history.tooLarge');
+    await click('editor.sourceRewrite.copy');
+    expect(writeText).toHaveBeenCalledWith(before);
+  });
+
+  it('closes without a review, for later saves too', async () => {
+    await render(PARTS);
+    const close = host.querySelector<HTMLButtonElement>('button[aria-label="editor.fix.dismiss"]');
+    await act(async () => close?.click());
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('');
+    await render([{ before: '_a_', after: '*a*' }]);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('');
+    expect(dialog()).toBeNull();
+  });
+
   it('"Keep changes" closes the review and hides the notice, for later saves too', async () => {
     await render(PARTS);
     await review();

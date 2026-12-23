@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { STARTER_FAQ_CONTENT, STARTER_GETTING_STARTED_CONTENT } from '@nibleaf/auth/starter-content';
+import { readerBlocks, readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { createDocument, Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -49,6 +50,23 @@ const lostLines = (source: string, saved: string): string[] => {
     left.set(line, count - 1);
     return count <= 0;
   });
+};
+const LINK_DEFINITION = /^\[([^\]]+)\]: /;
+/** `source` without the link definitions `saved` leaves out, which nothing there may still use. */
+const withoutUnused = (source: string, saved: string): string => {
+  const left = new Set(saved.split(LINE));
+  const used = new Set(
+    [...readerNodes(readerTree(saved))].flatMap((node) => ('identifier' in node && node.type !== 'definition' ? [node.identifier] : [])),
+  );
+  return source
+    .split(/(?<=\n)/)
+    .filter((line) => {
+      const label = LINK_DEFINITION.exec(line)?.[1];
+      if (label === undefined || left.has(line.trimEnd())) return true;
+      expect(used).not.toContain(label.toLowerCase());
+      return false;
+    })
+    .join('');
 };
 /** Runs of lines with no blank line in them. */
 const paragraphs = (text: string) => text.split(/(?:\r?\n[ \t]*){2,}/).filter((run) => run.trim() !== '');
@@ -111,7 +129,7 @@ describe('one edit, one block', () => {
         if (!target) throw new Error('The page changed between loads');
         editor.view.dispatch(editor.state.tr.insertText('x', target[at]));
         const { markdown, rewritten } = emitPreservingSource(editor, loaded);
-        const changed = changedSource(source, markdown);
+        const changed = changedSource(withoutUnused(source, markdown), markdown);
         const context = `block ${target.index} (${target.node.type.name}), ${at}: ${changed}`;
         expect(changed, context).not.toBe('');
         // Nothing outside the block: at most the runs of lines it was written with.
@@ -126,16 +144,23 @@ describe('one edit, one block', () => {
   });
 });
 
-describe('what an edit keeps', () => {
-  const type = (text: string, typed: string) => {
-    let at = -1;
-    editor.state.doc.descendants((node, position) => {
-      if (node.isText && at < 0 && node.text?.includes(text)) at = position + (node.text.indexOf(text) + text.length);
-    });
-    if (at < 0) throw new Error(`No ${text}`);
-    editor.view.dispatch(editor.state.tr.insertText(typed, at));
-  };
+/** Types `typed` right after `text`. */
+const type = (text: string, typed: string) => {
+  let at = -1;
+  editor.state.doc.descendants((node, position) => {
+    if (node.isText && at < 0 && node.text?.includes(text)) at = position + (node.text.indexOf(text) + text.length);
+  });
+  if (at < 0) throw new Error(`No ${text}`);
+  editor.view.dispatch(editor.state.tr.insertText(typed, at));
+};
+/** Deletes the top-level block that says `text`. */
+const remove = (text: string) => {
+  editor.state.doc.forEach((node, offset) => {
+    if (node.textContent.includes(text)) editor.view.dispatch(editor.state.tr.delete(offset, offset + node.nodeSize));
+  });
+};
 
+describe('what an edit keeps', () => {
   it('writes the whole page as it was, with only the edited paragraph changed', () => {
     const source = page('Prettier');
     const loaded = load(source);
@@ -148,10 +173,13 @@ describe('what an edit keeps', () => {
     const loaded = load(source);
     type('Tokens expire', ' quickly');
     expect(emitPreservingSource(editor, loaded).markdown).toBe(
-      source.replace(
-        'Tokens expire after an hour. The [OAuth guide][oauth]',
-        'Tokens expire quickly after an hour. The [OAuth guide](https://oauth.example.test/guide)',
-      ),
+      source
+        .replace(
+          'Tokens expire after an hour. The [OAuth guide][oauth]',
+          'Tokens expire quickly after an hour. The [OAuth guide](https://oauth.example.test/guide)',
+          // Nothing else used its definition.
+        )
+        .replace(/^\[oauth\]: .*\n/m, ''),
     );
   });
 
@@ -236,7 +264,7 @@ describe('structural edits', () => {
       expect(rewritten, name).toEqual([]);
       // At most the lines of the one block it touched.
       const longest = Math.max(...loaded.doc.children.map((node) => node.textContent.split(LINE).length + node.childCount * 2));
-      expect(lostLines(source, markdown).length, `${name}\n${markdown}`).toBeLessThanOrEqual(longest);
+      expect(lostLines(withoutUnused(source, markdown), markdown).length, `${name}\n${markdown}`).toBeLessThanOrEqual(longest);
       editor.commands.undo();
       expect(emitPreservingSource(editor, loaded).markdown, name).toBe(source);
     }
@@ -247,8 +275,7 @@ describe('structural edits', () => {
     const loaded = load(source);
     editor.view.dispatch(editor.state.tr.join(startOf(2)));
     const { markdown } = emitPreservingSource(editor, loaded);
-    expect(lostLines(source, markdown)).toHaveLength(3);
-    expect(markdown).toContain('[tokens]: /concepts/tokens');
+    expect(lostLines(withoutUnused(source, markdown), markdown)).toHaveLength(3);
   });
 
   it('a list typed right after a kept `*` list does not join it', () => {
@@ -271,6 +298,141 @@ describe('structural edits', () => {
     const loaded = load(page('reference links'));
     editor.commands.clearContent();
     expect(emitPreservingSource(editor, loaded).markdown).toBe('');
+  });
+});
+
+/*
+ * The editor has no footnotes: it reads `[^1]: Some text` as a paragraph, and `[^1]: /spec`
+ * as a link definition. The published reader has them (remark-gfm), so these check what its
+ * parser makes of the saved page too.
+ */
+describe('footnotes', () => {
+  /** Text readers see right after a footnote's marker that is the address of a link. */
+  const strayText = (markdown: string) => {
+    const nodes = [...readerNodes(readerTree(markdown))];
+    return nodes.filter((node, index) => node.type === 'text' && node.value.startsWith('(') && nodes[index - 1]?.type === 'footnoteReference');
+  };
+  const SOURCE = '# Limits\n\nUse _short_ names.\n\nKeys expire.[^1]\n\n[^1]: After ninety days.\n';
+
+  it('are kept when another block is edited', () => {
+    const loaded = load(SOURCE);
+    type('Limits', 'x');
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: SOURCE.replace('Limits', 'Limitsx'), rewritten: [] });
+  });
+
+  it('are kept with a reference link in their text', () => {
+    const source = `${SOURCE.replace('After ninety days.', 'After [ninety days][d], or sooner.')}\n[d]: /days\n`;
+    const loaded = load(source);
+    type('Limits', 'x');
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: source.replace('Limits', 'Limitsx'), rewritten: [] });
+  });
+
+  it('an edited one is written as before, and only it', () => {
+    const loaded = load(SOURCE);
+    type('ninety days', ' or so');
+    expect(emitPreservingSource(editor, loaded)).toEqual({
+      markdown: SOURCE.replace('[^1]: After ninety days', '\\[^1\\]: After ninety days or so'),
+      rewritten: [],
+    });
+  });
+
+  // The edited paragraph no longer calls it, and readers are not shown a footnote nothing calls.
+  it.each([
+    ['edited', () => type('Keys expire', ' soon'), 'Keys expire soon.\\[^1\\]\n\n'],
+    ['removed', () => remove('Keys expire'), ''],
+  ])('one whose call was %s stays on the published page', (_name, edit, call) => {
+    const loaded = load(SOURCE);
+    edit();
+    const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+    expect(markdown).toBe(`# Limits\n\nUse _short_ names.\n\n${call}\\[^1\\]: After ninety days.\n`);
+    expect(rewritten).toEqual([{ before: '[^1]: After ninety days.', after: '\\[^1\\]: After ninety days.' }]);
+    expect(readerBlocks(markdown).at(-1)).toBe(readerBlocks(asBefore(loaded)).at(-1));
+  });
+
+  describe.each([
+    ['an address', 'https://example.com/spec'],
+    ['one word', 'Soon'],
+  ])('%s, which the editor reads as a link', (_name, text) => {
+    const source = `Use _short_ names.\n\nSee the spec.[^1]\n\nAnd again.[^1]\n\n[^1]: ${text}\n`;
+
+    it('is kept when neither it nor its call is edited', () => {
+      const loaded = load(source);
+      type('short', 'er');
+      const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+      expect(rewritten).toEqual([]);
+      expect(readerBlocks(markdown).slice(1)).toEqual(readerBlocks(source).slice(1));
+    });
+
+    it.each([
+      ['called twice', source],
+      ['called once', source.replace('And again.[^1]\n\n', '')],
+      ['called in another case', source.replace('And again.[^1]', 'And [^N].').replace('spec.[^1]', 'spec.[^n]').replace('[^1]:', '[^n]:')],
+    ])('puts no stray text on the published page when a call is edited: %s', (_case, called) => {
+      const loaded = load(called);
+      type('See the spec', ' now');
+      const { markdown } = emitPreservingSource(editor, loaded);
+      expect(strayText(markdown)).toEqual([]);
+      expect(markdown).toBe(asBefore(loaded));
+    });
+  });
+
+  it('do not take in the indented code that was not next to them', () => {
+    const source = `${SOURCE}\nThen run:\n\n    pnpm install\n`;
+    const loaded = load(source);
+    remove('Then run');
+    const { markdown } = emitPreservingSource(editor, loaded);
+    expect(markdown).toBe(asBefore(loaded));
+    expect(readerTree(markdown).children.at(-1)?.type).toBe('code');
+  });
+});
+
+describe('link definitions, which the visual editor never shows', () => {
+  const SOURCE = 'See [the plan][p].\n\n[p]: https://internal.example/plan\n';
+
+  it('go with everything that used them: select all, then type', () => {
+    const loaded = load(SOURCE);
+    editor.chain().selectAll().insertContent('New.').run();
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: 'New.\n', rewritten: [] });
+  });
+
+  it('go with the only paragraph that used them, one by one', () => {
+    const source = 'Use _short_ names.\n\nSee [the plan][P].\n\n![][i]\n\n[o]: /other\n[p]: https://internal.example/plan\n[i]: /i.png\n\nSee [o].\n';
+    const loaded = load(source);
+    remove('the plan');
+    editor.state.doc.forEach((node, offset) => {
+      if (node.type.name.toLowerCase().includes('image')) editor.view.dispatch(editor.state.tr.delete(offset, offset + node.nodeSize));
+    });
+    expect(emitPreservingSource(editor, loaded).markdown).toBe('Use _short_ names.\n\n[o]: /other\n\nSee [o].\n');
+  });
+
+  it('stay while another paragraph uses them', () => {
+    const source = SOURCE.replace('\n\n', '\n\nAlso [read it][p].\n\n');
+    const loaded = load(source);
+    remove('See');
+    expect(emitPreservingSource(editor, loaded).markdown).toBe('Also [read it][p].\n\n[p]: https://internal.example/plan\n');
+  });
+
+  it('stay when nothing used them', () => {
+    const source = 'Use _short_ names.\n\n[//]: # (Reviewed in May)\n\nThe end.\n';
+    const loaded = load(source);
+    type('The end', ' now');
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('The end', 'The end now'));
+  });
+
+  it('go from a quote nobody edited, which is then written as before', () => {
+    const source = 'See [the plan][p].\n\n> Some _words_.\n>\n> [p]: https://internal.example/plan\n\nUse _short_ names.\n';
+    const loaded = load(source);
+    remove('the plan');
+    const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+    expect(markdown).toBe('> Some *words*.\n\nUse _short_ names.\n');
+    expect(rewritten).toHaveLength(1);
+  });
+
+  it('one the editor reads as text is kept, and an image is not taken for its definition', () => {
+    const source = 'Use _short_ names.\n\n![Plan]\n\n[plan]: /plan.png\n\n![Map][m]\n\n[m]: </our map.png>\n';
+    const loaded = load(source);
+    type('Use', ' only');
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: source.replace('Use _short_', 'Use only *short*'), rewritten: [] });
   });
 });
 
@@ -310,6 +472,14 @@ describe('when the source cannot be kept, the page is saved as before', () => {
 
   it('over the size limit', () => {
     const loaded = edit(`${SOURCE}\n${'word '.repeat(SPLICE_MAX_BYTES / 5)}end.\n`);
+    const parse = vi.spyOn(parser, 'parse');
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: asBefore(loaded), rewritten: REWRITTEN });
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it('grown over the size limit since it was loaded', () => {
+    const loaded = edit(SOURCE);
+    editor.view.dispatch(editor.state.tr.insertText('word '.repeat(SPLICE_MAX_BYTES / 5 + 1), 2));
     const parse = vi.spyOn(parser, 'parse');
     expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: asBefore(loaded), rewritten: REWRITTEN });
     expect(parse).not.toHaveBeenCalled();
