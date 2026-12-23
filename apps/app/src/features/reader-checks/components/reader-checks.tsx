@@ -210,7 +210,7 @@ function ReadersNote({ text }: { text: string }) {
       >
         <Info aria-hidden className="size-3.5" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 max-w-[calc(100vw-2rem)] p-3">
+      <PopoverContent align="start" aria-label={t('publish.questions.title')} className="w-64 max-w-[calc(100vw-2rem)] p-3">
         <PopoverDescription className="text-xs">{text}</PopoverDescription>
       </PopoverContent>
     </Popover>

@@ -357,7 +357,8 @@ describe('what the panel shows', () => {
     await render();
     expect(document.body.textContent).not.toContain(`publish.questions.${note}`);
     await click(button('analytics.metric.about publish.questions.title'));
-    expect(document.body.textContent).toContain(`publish.questions.${note}`);
+    const popup = [...document.querySelectorAll('[role="dialog"]')].find((dialog) => dialog.textContent === `publish.questions.${note}`);
+    expect(popup && computeAccessibleName(popup)).toBe('publish.questions.title');
   });
 
   it('has nothing to explain on a public site, and says when a site is too large', async () => {
