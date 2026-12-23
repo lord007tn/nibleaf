@@ -27,11 +27,11 @@ const { parser, serializer } = (
 ).markdown;
 const FALLBACKS = 50;
 /** Pages where a footnote the editor reads as a link was written as one: always saved as before. */
-const FOOTNOTE_FALLBACKS = 46;
+const FOOTNOTE_FALLBACKS = 47;
 /** Pages where a definition may have lost its last use, or a footnote its second paragraph. */
 const UNSURE_FALLBACKS = 42;
 /** Of all those, the pages with no footnote and no link definition. */
-const ORDINARY_FALLBACKS = 9;
+const ORDINARY_FALLBACKS = 8;
 /**
  * Kept pages that do not read back as the serializer's page does, which itself does not read
  * back as the editor's. The edited block is written the same in both: `x\~~_y_z~~` (447) and
