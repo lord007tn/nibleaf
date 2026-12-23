@@ -2176,6 +2176,7 @@
   "overview_publishfailed_publishing": "Veröffentlichung…",
   "overview_publishfailed_queued": "Veröffentlichung gestartet.",
   "overview_publishfailed_error": "Konnte nicht veröffentlicht werden.",
+  "overview_live_finishsetup": "Domain-Einrichtung abschließen",
   "overview_live_loaderror": "Es konnte nicht geprüft werden, ob Ihre Website veröffentlicht ist.",
   "overview_publishfailed_unknown": "Beim Veröffentlichen ist ein Fehler aufgetreten. Veröffentlichen Sie erneut aus dem Editor. Wenn es weiterhin fehlschlägt, wenden Sie sich mit den technischen Details an den Support.",
   "overview_publishfailed_technicaldetails": "Technische Details",
@@ -4888,7 +4889,8 @@
   "overview_nudge_stepdone": "Erledigt: {step}",
   "overview_attention_title": "Handlungsbedarf",
   "overview_attention_empty": "Nichts erfordert Ihre Aufmerksamkeit.",
-  "overview_attention_once": "Einmal gemeldet",
+  "overview_attention_onereader": "Möglicherweise von einer einzelnen Person",
+  "overview_attention_domainnotconnected": "Domain noch nicht verbunden",
   "overview_attention_partial": "Einige Leseraktivitäten konnten nicht geprüft werden.",
   "overview_attention_zeroresults": [
     {
@@ -4949,6 +4951,7 @@
   "overview_attention_dismiss": "30 Tage lang ausblenden",
   "overview_attention_dismissed": "Für 30 Tage ausgeblendet",
   "overview_attention_dismissfailed": "Ausblenden fehlgeschlagen. Versuchen Sie es erneut.",
+  "overview_attention_dismisslimit": "Ihr Team hat das Limit für ausgeblendete Probleme erreicht. Jedes Problem bleibt 30 Tage lang ausgeblendet.",
   "overview_attention_undofailed": "Rückgängigmachen fehlgeschlagen. Versuchen Sie es erneut.",
   "overview_attention_showmore": "Mehr anzeigen",
   "overview_attention_copied": "„{term}“ kopiert. Fügen Sie den Begriff auf der Seite ein.",

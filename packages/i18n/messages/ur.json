@@ -2167,6 +2167,7 @@
   "overview_publishfailed_publishing": "شائع ہو رہا ہے…",
   "overview_publishfailed_queued": "اشاعت شروع ہو گئی۔",
   "overview_publishfailed_error": "شائع نہیں ہو سکا۔",
+  "overview_live_finishsetup": "ڈومین سیٹ اپ مکمل کریں",
   "overview_live_loaderror": "یہ جانچا نہیں جا سکا کہ آپ کی سائٹ شائع ہے یا نہیں۔",
   "overview_publishfailed_unknown": "اشاعت کے دوران کچھ غلط ہو گیا۔ ایڈیٹر سے دوبارہ شائع کریں۔ اگر بار بار ناکام ہو تو تکنیکی تفصیلات کے ساتھ سپورٹ سے رابطہ کریں۔",
   "overview_publishfailed_technicaldetails": "تکنیکی تفصیلات",
@@ -4879,7 +4880,8 @@
   "overview_nudge_stepdone": "مکمل: {step}",
   "overview_attention_title": "توجہ درکار ہے",
   "overview_attention_empty": "کسی چیز پر توجہ درکار نہیں۔",
-  "overview_attention_once": "ایک بار اطلاع ملی",
+  "overview_attention_onereader": "ممکن ہے ایک ہی قاری کی طرف سے",
+  "overview_attention_domainnotconnected": "ڈومین ابھی منسلک نہیں ہوا",
   "overview_attention_partial": "قارئین کی کچھ سرگرمی جانچی نہیں جا سکی۔",
   "overview_attention_zeroresults": [
     {
@@ -4940,6 +4942,7 @@
   "overview_attention_dismiss": "30 دن کے لیے ہٹائیں",
   "overview_attention_dismissed": "30 دن کے لیے ہٹا دیا گیا",
   "overview_attention_dismissfailed": "ہٹایا نہیں جا سکا۔ دوبارہ کوشش کریں۔",
+  "overview_attention_dismisslimit": "آپ کی ٹیم ہٹائے گئے مسائل کی حد تک پہنچ گئی ہے۔ ہر مسئلہ 30 دن تک ہٹا رہتا ہے۔",
   "overview_attention_undofailed": "واپس نہیں لایا جا سکا۔ دوبارہ کوشش کریں۔",
   "overview_attention_showmore": "مزید دکھائیں",
   "overview_attention_copied": "“{term}” کاپی ہو گیا۔ اسے صفحے میں شامل کریں۔",

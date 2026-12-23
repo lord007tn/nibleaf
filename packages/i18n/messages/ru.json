@@ -2192,6 +2192,7 @@
   "overview_publishfailed_publishing": "Публикация…",
   "overview_publishfailed_queued": "Публикация началась.",
   "overview_publishfailed_error": "Не удалось опубликовать.",
+  "overview_live_finishsetup": "Завершить настройку домена",
   "overview_live_loaderror": "Не удалось проверить, опубликован ли сайт.",
   "overview_publishfailed_unknown": "При публикации что-то пошло не так. Опубликуйте снова из редактора. Если ошибка повторяется, обратитесь в поддержку и приложите технические подробности.",
   "overview_publishfailed_technicaldetails": "Технические подробности",
@@ -4919,7 +4920,8 @@
   "overview_nudge_stepdone": "Готово: {step}",
   "overview_attention_title": "Требует внимания",
   "overview_attention_empty": "Ничто не требует внимания.",
-  "overview_attention_once": "Сообщили один раз",
+  "overview_attention_onereader": "Возможно, от одного читателя",
+  "overview_attention_domainnotconnected": "Домен ещё не подключён",
   "overview_attention_partial": "Не удалось проверить часть действий читателей.",
   "overview_attention_zeroresults": [
     {
@@ -4990,6 +4992,7 @@
   "overview_attention_dismiss": "Скрыть на 30 дней",
   "overview_attention_dismissed": "Скрыто на 30 дней",
   "overview_attention_dismissfailed": "Не удалось скрыть. Повторите попытку.",
+  "overview_attention_dismisslimit": "Ваша команда достигла лимита скрытых проблем. Каждая проблема скрывается на 30 дней.",
   "overview_attention_undofailed": "Не удалось отменить. Повторите попытку.",
   "overview_attention_showmore": "Показать ещё",
   "overview_attention_copied": "Скопировано: «{term}». Добавьте это на страницу.",

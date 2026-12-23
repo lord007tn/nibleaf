@@ -57,6 +57,8 @@ export interface SiteOverview<D extends OverviewDeployment> {
   showFirstPublishNudge: boolean;
   /** The custom domain that opens the docs (DNS and HTTPS both work); otherwise the default address is used. */
   liveDomain: string | undefined;
+  /** The custom domain still being set up (or broken) while none is live; null when there is none, undefined when that isn't known. */
+  connectingDomain: string | null | undefined;
 }
 
 export function siteOverview<D extends OverviewDeployment>(input: SiteOverviewInput<D>): SiteOverview<D> {
@@ -67,6 +69,7 @@ export function siteOverview<D extends OverviewDeployment>(input: SiteOverviewIn
   // "Never published" only once the site itself says so; until then it's unknown.
   const neverPublished = !live && project?.readyPublishes === 0;
 
+  const liveDomain = pickLiveDomain(domains ?? [])?.domain;
   const latestDeployment = deployments?.[0];
   const failedDeployment = latestDeployment?.status === 'FAILED' ? latestDeployment : undefined;
 
@@ -80,6 +83,7 @@ export function siteOverview<D extends OverviewDeployment>(input: SiteOverviewIn
     showFirstPublishNudge: deployments !== undefined && neverPublished && !failedDeployment && !input.viewOnly,
     // Only a domain whose DNS and HTTPS both work opens the docs; one still connecting
     // (or broken) would greet the owner with a browser error, so link the default address.
-    liveDomain: pickLiveDomain(domains ?? [])?.domain,
+    liveDomain,
+    connectingDomain: domains && (liveDomain ? null : (domains[0]?.domain ?? null)),
   };
 }

@@ -2113,6 +2113,7 @@
   "overview_publishfailed_publishing": "प्रकाशित हो रही है…",
   "overview_publishfailed_queued": "प्रकाशन शुरू हुआ।",
   "overview_publishfailed_error": "प्रकाशित नहीं हो सका।",
+  "overview_live_finishsetup": "डोमेन सेटअप पूरा करें",
   "overview_live_loaderror": "यह नहीं जाँचा जा सका कि आपकी साइट प्रकाशित है या नहीं।",
   "overview_publishfailed_unknown": "प्रकाशित करते समय कुछ गड़बड़ हुई। एडिटर से फिर से प्रकाशित करें। अगर बार-बार विफल हो, तो तकनीकी विवरण के साथ सहायता टीम से संपर्क करें।",
   "overview_publishfailed_technicaldetails": "तकनीकी विवरण",
@@ -4823,7 +4824,8 @@
   "overview_nudge_stepdone": "पूरा: {step}",
   "overview_attention_title": "ध्यान देने की ज़रूरत है",
   "overview_attention_empty": "किसी चीज़ पर ध्यान देने की ज़रूरत नहीं है।",
-  "overview_attention_once": "एक बार रिपोर्ट हुआ",
+  "overview_attention_onereader": "शायद एक ही पाठक से",
+  "overview_attention_domainnotconnected": "डोमेन अभी कनेक्ट नहीं हुआ है",
   "overview_attention_partial": "पाठकों की कुछ गतिविधि जाँची नहीं जा सकी।",
   "overview_attention_zeroresults": [
     {
@@ -4884,6 +4886,7 @@
   "overview_attention_dismiss": "30 दिनों के लिए हटाएँ",
   "overview_attention_dismissed": "30 दिनों के लिए हटाया गया",
   "overview_attention_dismissfailed": "हटाया नहीं जा सका। फिर से कोशिश करें।",
+  "overview_attention_dismisslimit": "आपकी टीम हटाई गई समस्याओं की सीमा तक पहुँच गई है। हर समस्या 30 दिनों तक हटी रहती है।",
   "overview_attention_undofailed": "पूर्ववत नहीं किया जा सका। फिर से कोशिश करें।",
   "overview_attention_showmore": "और दिखाएँ",
   "overview_attention_copied": "“{term}” कॉपी हुआ। इसे पेज में जोड़ें।",

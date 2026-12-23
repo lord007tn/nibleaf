@@ -2237,6 +2237,7 @@
   "overview_publishfailed_publishing": "Publishing…",
   "overview_publishfailed_queued": "Publish started.",
   "overview_publishfailed_error": "Could not publish.",
+  "overview_live_finishsetup": "Finish domain setup",
   "overview_live_loaderror": "Couldn't check whether your site is published.",
   "overview_publishfailed_unknown": "Something went wrong while publishing. Publish again from the editor. If it keeps failing, contact support and include the technical details.",
   "overview_publishfailed_technicaldetails": "Technical details",
@@ -4888,7 +4889,8 @@
   "overview_nudge_stepdone": "Done: {step}",
   "overview_attention_title": "Needs attention",
   "overview_attention_empty": "Nothing needs attention.",
-  "overview_attention_once": "Reported once",
+  "overview_attention_onereader": "Possibly from one reader",
+  "overview_attention_domainnotconnected": "Domain not connected yet",
   "overview_attention_partial": "Some reader activity couldn't be checked.",
   "overview_attention_zeroresults": [
     {
@@ -4949,6 +4951,7 @@
   "overview_attention_dismiss": "Dismiss for 30 days",
   "overview_attention_dismissed": "Dismissed for 30 days",
   "overview_attention_dismissfailed": "Couldn't dismiss it. Try again.",
+  "overview_attention_dismisslimit": "Your team has reached the limit for dismissed problems. Each dismissal ends after 30 days.",
   "overview_attention_undofailed": "Couldn't undo it. Try again.",
   "overview_attention_showmore": "Show more",
   "overview_attention_copied": "“{term}” copied. Add it to the page.",

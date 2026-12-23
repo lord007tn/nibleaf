@@ -93,7 +93,11 @@ vi.mock('@/hooks/api/analytics/query-options', () => ({
     queryKey: ['analytics', 'project', projectId, range, timezone],
   }),
 }));
-vi.mock('@/hooks/api/query-options', () => ({ domainsQueryOptions: vi.fn(), projectMembersQueryOptions: vi.fn() }));
+vi.mock('@/hooks/api/query-options', () => ({
+  domainsQueryOptions: vi.fn(),
+  projectMembersQueryOptions: vi.fn(),
+  projectQueryOptions: (projectId: string) => ({ queryKey: ['project', projectId] }),
+}));
 vi.mock('@/integrations/tanstack-query/query-client', () => ({ prefetchRouteData: vi.fn() }));
 vi.mock('@/components/analytics/views-area-chart', () => ({
   ViewsAreaChart: (props: { unavailable?: boolean }) => {
@@ -180,12 +184,29 @@ describe('site overview first load', () => {
     expect(container.querySelector('ol a[href="/settings?section=domain"]')).not.toBeNull();
   });
 
+  const load = async (project: { readyPublishes: number } | Error) => {
+    const queryClient = { ensureQueryData: vi.fn(async () => (project instanceof Error ? Promise.reject(project) : project)) };
+    await act(async () =>
+      (Route.options.loader as (context: { context: { queryClient: unknown }; params: { projectId: string } }) => void)({
+        context: { queryClient },
+        params: { projectId: 'project-1' },
+      }),
+    );
+    expect(queryClient.ensureQueryData).toHaveBeenCalledWith({ queryKey: ['project', 'project-1'] });
+    return queryClient;
+  };
+
+  it.each([
+    ['a site that was never published', { readyPublishes: 0 }],
+    ['a site that did not load', new Error('offline')],
+  ])('does not prefetch reader problems for %s', async (_label, project) => {
+    const queryClient = await load(project);
+    expect(prefetchRouteData).toHaveBeenCalledWith(queryClient, { queryKey: ['analytics', 'project', 'project-1', '30d', 'Asia/Riyadh'] });
+    expect(prefetchRouteData).not.toHaveBeenCalledWith(queryClient, { queryKey: ['reader-problems', 'project-1'] });
+  });
+
   it('prefetches the reader problems and the page views the overview opens with, in the loader', async () => {
-    const queryClient = {};
-    (Route.options.loader as (context: { context: { queryClient: unknown }; params: { projectId: string } }) => void)({
-      context: { queryClient },
-      params: { projectId: 'project-1' },
-    });
+    const queryClient = await load({ readyPublishes: 1 });
     expect(prefetchRouteData).toHaveBeenCalledWith(queryClient, { queryKey: ['analytics', 'project', 'project-1', '30d', 'Asia/Riyadh'] });
     expect(prefetchRouteData).toHaveBeenCalledWith(queryClient, { queryKey: ['reader-problems', 'project-1'] });
     await act(async () => root.render(<SiteOverviewPage />));
@@ -506,6 +527,17 @@ describe('site overview when something fails or is still connecting', () => {
         'localhost:3000/sites/project-1',
         'overview.viewAnalytics',
       ]);
+    });
+
+    it('tells an Admin of a live site that its domain is not connected yet', async () => {
+      Object.assign(queries, {
+        members: loaded({ members: [{ role: 'admin', user: { id: 'viewer' } }] }),
+        domains: loaded([domain({ sslStatus: 'PROVISIONING' })]),
+        session: viewer,
+      });
+      await act(async () => root.render(<SiteOverviewPage />));
+      expect(container.querySelector('li a[href="/settings?section=domain"]')?.textContent).toContain('docs.example.com');
+      expect(container.querySelector('h1')?.parentElement?.textContent).toContain('localhost:3000/sites/project-1');
     });
 
     it('is the traffic chart on a live site with nothing to fix', async () => {

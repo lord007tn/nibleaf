@@ -2,7 +2,7 @@ import { useT } from '@nibleaf/i18n/react';
 import type { ReaderProblem, ReaderProblemsResult } from '@nibleaf/validators';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { friendlyErrorMessage } from '@/hooks/api';
-import { mutateData } from '@/hooks/api/client-helpers';
+import { ApiResponseError, mutateData } from '@/hooks/api/client-helpers';
 import { queryKeys } from '@/hooks/api/query-keys';
 import { api } from '@/services/api';
 import { readerProblemsQueryOptions } from './query-options';
@@ -52,7 +52,13 @@ export function useDismissReaderProblem(projectId: string, onDismissed: (problem
       setProblems((problems) => (problems.some(({ id }) => id === problem.id) ? problems : problems.toSpliced(context.index, 0, problem)));
     },
     onSettled: refresh,
-    meta: { errorMessage: (error) => friendlyErrorMessage(t, error, 'overview.attention.dismissFailed') },
+    meta: {
+      errorMessage: (error) =>
+        // The one conflict here is the limit on dismissals, which trying again doesn't change.
+        error instanceof ApiResponseError && error.status === 409
+          ? t('overview.attention.dismissLimit')
+          : friendlyErrorMessage(t, error, 'overview.attention.dismissFailed'),
+    },
   });
 }
 

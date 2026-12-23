@@ -2112,6 +2112,7 @@
   "overview_publishfailed_publishing": "Penerbitan…",
   "overview_publishfailed_queued": "Publikasi dimulai.",
   "overview_publishfailed_error": "Tidak dapat diterbitkan.",
+  "overview_live_finishsetup": "Selesaikan penyiapan domain",
   "overview_live_loaderror": "Tidak dapat memeriksa apakah situs Anda sudah diterbitkan.",
   "overview_publishfailed_unknown": "Terjadi kesalahan saat menerbitkan. Terbitkan lagi dari editor. Jika terus gagal, hubungi dukungan dan sertakan detail teknisnya.",
   "overview_publishfailed_technicaldetails": "Detail teknis",
@@ -4818,7 +4819,8 @@
   "overview_nudge_stepdone": "Selesai: {step}",
   "overview_attention_title": "Perlu perhatian",
   "overview_attention_empty": "Tidak ada yang perlu diperhatikan.",
-  "overview_attention_once": "Dilaporkan sekali",
+  "overview_attention_onereader": "Mungkin dari satu pembaca",
+  "overview_attention_domainnotconnected": "Domain belum terhubung",
   "overview_attention_partial": "Sebagian aktivitas pembaca tidak dapat diperiksa.",
   "overview_attention_zeroresults": [
     {
@@ -4874,6 +4876,7 @@
   "overview_attention_dismiss": "Singkirkan selama 30 hari",
   "overview_attention_dismissed": "Disingkirkan selama 30 hari",
   "overview_attention_dismissfailed": "Tidak dapat menyingkirkannya. Coba lagi.",
+  "overview_attention_dismisslimit": "Tim Anda telah mencapai batas masalah yang disingkirkan. Setiap masalah disingkirkan selama 30 hari.",
   "overview_attention_undofailed": "Tidak dapat mengurungkannya. Coba lagi.",
   "overview_attention_showmore": "Tampilkan lebih banyak",
   "overview_attention_copied": "“{term}” disalin. Tambahkan ke halaman.",

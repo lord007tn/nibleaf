@@ -2112,6 +2112,7 @@
   "overview_publishfailed_publishing": "প্রকাশ করা হচ্ছে...",
   "overview_publishfailed_queued": "প্রকাশ করা শুরু হল।",
   "overview_publishfailed_error": "প্রকাশ করতে পারেনি।",
+  "overview_live_finishsetup": "ডোমেইন সেটআপ শেষ করুন",
   "overview_live_loaderror": "আপনার সাইট প্রকাশিত কিনা যাচাই করা যায়নি।",
   "overview_publishfailed_unknown": "প্রকাশের সময় কিছু একটা সমস্যা হয়েছে। এডিটর থেকে আবার প্রকাশ করুন। বারবার ব্যর্থ হলে প্রযুক্তিগত বিবরণসহ সাপোর্টে যোগাযোগ করুন।",
   "overview_publishfailed_technicaldetails": "প্রযুক্তিগত বিবরণ",
@@ -4822,7 +4823,8 @@
   "overview_nudge_stepdone": "সম্পন্ন: {step}",
   "overview_attention_title": "মনোযোগ প্রয়োজন",
   "overview_attention_empty": "কোনো কিছুতে মনোযোগ দেওয়ার প্রয়োজন নেই।",
-  "overview_attention_once": "একবার জানানো হয়েছে",
+  "overview_attention_onereader": "সম্ভবত একজন পাঠকের কাছ থেকে",
+  "overview_attention_domainnotconnected": "ডোমেইন এখনও সংযুক্ত হয়নি",
   "overview_attention_partial": "পাঠকদের কিছু কার্যকলাপ যাচাই করা যায়নি।",
   "overview_attention_zeroresults": [
     {
@@ -4883,6 +4885,7 @@
   "overview_attention_dismiss": "৩০ দিনের জন্য সরিয়ে রাখুন",
   "overview_attention_dismissed": "৩০ দিনের জন্য সরিয়ে রাখা হয়েছে",
   "overview_attention_dismissfailed": "সরিয়ে রাখা যায়নি। আবার চেষ্টা করুন।",
+  "overview_attention_dismisslimit": "আপনার দল সরিয়ে রাখা সমস্যার সীমায় পৌঁছে গেছে। প্রতিটি সমস্যা ৩০ দিন পর্যন্ত সরানো থাকে।",
   "overview_attention_undofailed": "ফিরিয়ে আনা যায়নি। আবার চেষ্টা করুন।",
   "overview_attention_showmore": "আরও দেখুন",
   "overview_attention_copied": "“{term}” কপি হয়েছে। এটি পৃষ্ঠায় যোগ করুন।",

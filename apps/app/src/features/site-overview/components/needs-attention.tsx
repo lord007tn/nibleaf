@@ -42,19 +42,25 @@ const ConversationLink = ({ projectId, conversation, ...props }: LinkProps & { c
 const ROW = 'flex min-w-0 flex-1 items-center gap-3 rounded-md py-3 text-start -ms-3 ps-3 pe-3';
 const ROW_ACTION = cn(ROW, 'cursor-pointer outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50');
 
+/** Kept without a menu too, so every row ends at the same place. */
+const MENU_SPACE = 'w-8 shrink-0 pointer-coarse:w-10';
+
 /**
- * What readers couldn't find or didn't find helpful, as rows that each open
- * their next step. Viewers can only look closer. Dismissing hides a problem
+ * A custom domain that isn't connected yet, then what readers couldn't find or
+ * didn't find helpful, as rows that each open their next step. Viewers can only look closer. Dismissing hides a problem
  * from the whole team, with Undo.
  */
 export function NeedsAttention({
   projectId,
   problems,
+  connectingDomain,
   viewOnly,
   onDismissing,
 }: {
   projectId: string;
   problems: ReaderProblem[];
+  /** Only for someone who can finish its setup. */
+  connectingDomain: string | undefined;
   viewOnly: boolean;
   /** A row is about to leave with the menu button that has focus. */
   onDismissing: () => void;
@@ -77,15 +83,17 @@ export function NeedsAttention({
   const { repeated, once, more } = attentionRows(problems, expanded);
 
   const showMore = () => {
-    const shown = repeated.length + once.length;
+    const actionable = () => list.current?.querySelectorAll<HTMLElement>('[data-attention-row]') ?? [];
+    const shown = actionable().length;
     flushSync(() => setExpanded(true));
     // The button is gone: go on from the first row it revealed.
-    list.current?.querySelectorAll<HTMLElement>('[data-attention-row]')[shown]?.focus();
+    actionable()[shown]?.focus();
   };
   const copyTerm = async (problem: ReaderProblem) => {
     const term = missingTerm(problem);
     if (term !== null && (await copyToClipboard(term))) toast.success(t('overview.attention.copied', { term: isolate(term) }));
   };
+  const leading = repeated.length > 0 || connectingDomain !== undefined;
   const severalLanguages = (languages?.length ?? 0) > 1;
 
   const row = (problem: ReaderProblem) => (
@@ -110,15 +118,16 @@ export function NeedsAttention({
       <h2 className="font-semibold text-lg" id={headingId}>
         {t('overview.attention.title')}
       </h2>
-      {repeated.length > 0 ? (
+      {leading ? (
         <DataList aria-labelledby={headingId} className="mt-2">
+          {connectingDomain === undefined ? null : <DomainRow domain={connectingDomain} projectId={projectId} />}
           {repeated.map(row)}
         </DataList>
       ) : null}
       {once.length > 0 ? (
         <>
-          <h3 className={cn('font-semibold text-sm', repeated.length > 0 ? 'mt-8' : 'mt-4')} id={onceId}>
-            {t('overview.attention.once')}
+          <h3 className={cn('font-semibold text-sm', leading ? 'mt-8' : 'mt-4')} id={onceId}>
+            {t('overview.attention.oneReader')}
           </h3>
           <DataList aria-labelledby={onceId} className="mt-1">
             {once.map(row)}
@@ -146,6 +155,21 @@ export function NeedsAttention({
   );
 }
 
+/** The live site still opens at its default address until this is finished. */
+function DomainRow({ projectId, domain }: { projectId: string; domain: string }) {
+  const t = useT();
+  return (
+    <li className="flex min-w-0 items-center gap-1">
+      <Link className={ROW_ACTION} data-attention-row="" params={{ projectId }} search={{ section: 'domain' }} to="/app/projects/$projectId/settings">
+        <RowContent label={t('overview.live.finishSetup')} text={domain}>
+          <span>{t('overview.attention.domainNotConnected')}</span>
+        </RowContent>
+      </Link>
+      <div className={MENU_SPACE} />
+    </li>
+  );
+}
+
 function ProblemRow({
   projectId,
   problem,
@@ -167,13 +191,20 @@ function ProblemRow({
   onDismiss: () => void;
 }) {
   const t = useT();
+  const { count } = useFormatters();
   const { step, menu } = attentionActions(problem, viewOnly);
   const { subject } = problem;
 
   const improveLabel = (page: ReaderProblemPage) =>
     // A page row already names its page.
     subject.kind === 'page' ? t('overview.attention.improve') : t('overview.attention.improvePage', { page: isolate(page.title) });
-  const content = (label?: string) => <RowContent label={label} problem={problem} />;
+  const content = (label?: string) => (
+    <RowContent label={label} text={subject.text}>
+      {problem.evidence.map((item) => (
+        <span key={item.type}>{t(EVIDENCE[item.type], count(item.count))}</span>
+      ))}
+    </RowContent>
+  );
   const shared = { className: ROW_ACTION, 'data-attention-row': '', projectId };
 
   let main: ReactNode;
@@ -243,30 +274,23 @@ function ProblemRow({
   return (
     <li className="flex min-w-0 items-center gap-1">
       {main}
-      {/* Kept without a menu too, so every row ends at the same place. */}
-      <div className="w-8 shrink-0 pointer-coarse:w-10">
+      <div className={MENU_SPACE}>
         {items.length > 0 ? <RowActions label={t('editor.pageActions', { title: isolate(subject.text) })}>{items}</RowActions> : null}
       </div>
     </li>
   );
 }
 
-function RowContent({ problem, label }: { problem: ReaderProblem; label?: string }) {
-  const t = useT();
-  const { count } = useFormatters();
+function RowContent({ text, label, children }: { text: string; label?: string; children: ReactNode }) {
   return (
     <>
       <span className="flex min-w-0 flex-1 flex-col gap-x-6 gap-y-1 @2xl/inset:flex-row @2xl/inset:items-center">
         <span className="min-w-0 flex-1">
-          {/* Inline, so it reads in its own direction but starts where the row starts. */}
-          <span className="block break-words font-medium text-base">
-            <span dir="auto">{problem.subject.text}</span>
+          {/* A reader's question can be 500 characters long. The text is inline, so it reads in its own direction but starts where the row starts. */}
+          <span className="line-clamp-3 break-words font-medium text-base">
+            <span dir="auto">{text}</span>
           </span>
-          <span className="mt-0.5 flex flex-wrap gap-x-4 text-muted-foreground text-sm">
-            {problem.evidence.map((item) => (
-              <span key={item.type}>{t(EVIDENCE[item.type], count(item.count))}</span>
-            ))}
-          </span>
+          <span className="mt-0.5 flex flex-wrap gap-x-4 text-muted-foreground text-sm">{children}</span>
         </span>
         {label ? <span className="min-w-0 break-words text-sm @2xl/inset:max-w-2/5 @2xl/inset:text-end">{label}</span> : null}
       </span>

@@ -2112,6 +2112,7 @@
   "overview_publishfailed_publishing": "正在发布…",
   "overview_publishfailed_queued": "已开始发布。",
   "overview_publishfailed_error": "无法发布。",
+  "overview_live_finishsetup": "完成域名设置",
   "overview_live_loaderror": "无法检查你的网站是否已发布。",
   "overview_publishfailed_unknown": "发布时出了点问题。请在编辑器中重新发布。如果一直失败，请联系支持团队并附上技术详情。",
   "overview_publishfailed_technicaldetails": "技术详情",
@@ -4802,7 +4803,8 @@
   "overview_nudge_stepdone": "已完成：{step}",
   "overview_attention_title": "需要关注",
   "overview_attention_empty": "没有需要关注的内容。",
-  "overview_attention_once": "仅反馈一次",
+  "overview_attention_onereader": "可能来自同一位读者",
+  "overview_attention_domainnotconnected": "域名尚未连接",
   "overview_attention_partial": "部分读者活动无法检查。",
   "overview_attention_zeroresults": [
     {
@@ -4858,6 +4860,7 @@
   "overview_attention_dismiss": "忽略 30 天",
   "overview_attention_dismissed": "已忽略 30 天",
   "overview_attention_dismissfailed": "无法忽略。请重试。",
+  "overview_attention_dismisslimit": "您的团队忽略的问题已达上限。每个问题会被忽略 30 天。",
   "overview_attention_undofailed": "无法撤销。请重试。",
   "overview_attention_showmore": "显示更多",
   "overview_attention_copied": "已复制“{term}”。请将其添加到页面。",

@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   copy: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
   analytics: vi.fn(),
-  access: { status: 'admin', edit: 'edit' } as { status: string; edit: string },
+  access: {} as { status: string; edit: string; retrying?: boolean; retry?: () => void },
   pages: { data: [] as unknown[] | undefined, isPending: false, isError: false, isFetching: false, refetch: vi.fn() },
   languages: [] as { id: string; code: string; label: string }[],
 }));
@@ -157,11 +157,14 @@ describe('the overview main region', () => {
   });
 
   const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-  const show = async (live: boolean | undefined = true) => {
+  const show = async (
+    live: boolean | undefined = true,
+    domains: { connectingDomain: string | null | undefined; domainsPending: boolean } = { connectingDomain: null, domainsPending: false },
+  ) => {
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <OverviewMain initialRange="30d" live={live} projectId="site-1" />
+          <OverviewMain {...domains} initialRange="30d" live={live} projectId="site-1" />
         </QueryClientProvider>,
       ),
     );
@@ -320,19 +323,21 @@ describe('the overview main region', () => {
       answer([...['1', '2', '3', '4'].map((id) => search(id)), ...once]);
       await show();
       expect(rows()).toHaveLength(3);
-      expect(container.textContent).not.toContain('Reported once');
+      expect(container.textContent).not.toContain('Possibly from one reader');
       await press(button('Show more', container));
       expect(rows()).toHaveLength(6);
-      expect(container.querySelector('h3')?.textContent).toBe('Reported once');
+      expect(container.querySelector('h3')?.textContent).toBe('Possibly from one reader');
       expect(document.activeElement?.textContent).toContain('term 4');
       expect(button('Show more', container)).toBeUndefined();
     });
 
-    it('lists one-offs under "Reported once" when nothing repeats', async () => {
-      answer([question({ recurring: false })]);
+    it('never says "once" above several votes that may all be one reader', async () => {
+      answer([rated({ recurring: false, evidence: [{ type: 'page_not_helpful', count: 4 }] })]);
       await show();
-      expect(container.querySelector('h3')?.textContent).toBe('Reported once');
+      expect(container.querySelector('h3')?.textContent).toBe('Possibly from one reader');
       expect(rows()).toHaveLength(1);
+      expect(rows()[0]?.textContent).toContain('4 not helpful votes');
+      expect(container.textContent).not.toMatch(/\bonce\b/i);
     });
 
     it('opens the similar page and copies the term a search did not find', async () => {
@@ -412,6 +417,86 @@ describe('the overview main region', () => {
     expect((await openMenu(2)).map((item) => item.textContent)).toEqual(['View conversation']);
   });
 
+  describe('when the role could not be read', () => {
+    const PERMISSIONS = "Couldn't check your permissions.";
+
+    it('offers nothing that changes the site, and unlocks the list once the role is known', async () => {
+      const retry = vi.fn();
+      mocks.access = { status: 'pending', edit: 'unknown', retrying: false, retry };
+      answer([search('a'), question(), rated({ conversationId: 'chat-2' })]);
+      await show();
+      expect(rows()).toHaveLength(3);
+      expect(rows()[0]?.querySelector('a, button')).toBeNull();
+      expect((await openMenu(2)).map((item) => item.textContent)).toEqual(['View conversation']);
+      expect(document.body.textContent).not.toMatch(/Write a page|Improve|Add term|Choose a page|Dismiss/);
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain(PERMISSIONS);
+      await press(button('Try again', container));
+      expect(retry).toHaveBeenCalledOnce();
+      // Asking again keeps the rows on screen, still locked.
+      mocks.access = { status: 'pending', edit: 'pending', retrying: true, retry };
+      await show();
+      expect(rows()).toHaveLength(3);
+      expect(rows()[0]?.querySelector('a, button')).toBeNull();
+      mocks.access = { status: 'notAdmin', edit: 'edit', retrying: false, retry };
+      await show();
+      expect(rows()[0]?.textContent).toContain('Write a page');
+      expect(container.textContent).not.toContain(PERMISSIONS);
+    });
+
+    it('offers the retry with nothing listed too, and folds it into the traffic error', async () => {
+      const retry = vi.fn();
+      mocks.access = { status: 'pending', edit: 'unknown', retrying: false, retry };
+      await show();
+      expect(container.textContent).toContain(PERMISSIONS);
+      mocks.analytics.mockReturnValue({ data: undefined, isPending: false, isError: true, isFetching: false, refetch: vi.fn() });
+      await show();
+      expect(container.textContent).not.toContain(PERMISSIONS);
+      expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+      await press(button('Try again', container));
+      expect(retry).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('a custom domain that is not connected yet', () => {
+    const connecting = { connectingDomain: 'docs.acme.test', domainsPending: false };
+
+    it('leads the list for Admins and opens the domain settings', async () => {
+      answer([...['1', '2', '3', '4'].map((id) => search(id))]);
+      await show(true, connecting);
+      expect(rows()).toHaveLength(4);
+      const link = rows()[0]?.querySelector('a');
+      expect(link?.textContent).toBe('docs.acme.testDomain not connected yetFinish domain setup');
+      expect(link?.getAttribute('href')).toBe('/app/projects/$projectId/settings?section=domain');
+      expect(rows()[0]?.querySelector('button')).toBeNull();
+      await press(button('Show more', container));
+      expect(document.activeElement?.textContent).toContain('term 4');
+    });
+
+    it('is listed on its own when readers ran into nothing', async () => {
+      await show(true, connecting);
+      expect(container.querySelector('h2')?.textContent).toBe('Needs attention');
+      expect(rows()).toHaveLength(1);
+      expect(chart()).toBeNull();
+      expect(container.textContent).not.toContain('Nothing needs attention.');
+    });
+
+    it('is not offered to anyone who cannot finish it, who is not told that all is well either', async () => {
+      mocks.access = { status: 'notAdmin', edit: 'edit' };
+      await show(true, connecting);
+      expect(rows()).toHaveLength(0);
+      expect(chart()).not.toBeNull();
+      expect(container.textContent).not.toContain('Nothing needs attention.');
+    });
+
+    it('waits for the domains, and claims nothing when they could not be read', async () => {
+      await show(true, { connectingDomain: undefined, domainsPending: true });
+      expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+      await show(true, { connectingDomain: undefined, domainsPending: false });
+      expect(chart()).not.toBeNull();
+      expect(container.textContent).not.toContain('Nothing needs attention.');
+    });
+  });
+
   describe('dismissing', () => {
     it('hides the row at once, says so, and brings it back with Undo', async () => {
       answer([search('a'), rated()]);
@@ -443,11 +528,20 @@ describe('the overview main region', () => {
       expect(rows().map((row) => row.querySelector('[dir="auto"]')?.textContent)).toEqual(['term 1', 'term 3']);
       // The refetch never answers here, so what is shown is the rollback itself.
       mocks.list.mockImplementation(() => new Promise(() => undefined));
-      await act(async () => refuse(new Response('{}', { status: 409 })));
+      await act(async () => refuse(new Response('{}', { status: 500 })));
       await settle();
       expect(rows().map((row) => row.querySelector('[dir="auto"]')?.textContent)).toEqual(['term 1', 'term 2', 'term 3']);
       expect(mocks.toast.error).toHaveBeenCalledWith("Couldn't dismiss it. Try again.");
       expect(mocks.toast.success).not.toHaveBeenCalled();
+    });
+
+    it('says the limit is reached, not to try again, when no more can be dismissed', async () => {
+      mocks.dismiss.mockImplementation(async () => new Response('{}', { status: 409 }));
+      answer([search('a')]);
+      await show();
+      await press((await openMenu(0)).find((item) => item.textContent === 'Dismiss for 30 days'));
+      expect(rows()).toHaveLength(1);
+      expect(mocks.toast.error.mock.calls).toEqual([['Your team has reached the limit for dismissed problems. Each dismissal ends after 30 days.']]);
     });
 
     it('swaps to the chart and keeps focus on the region when the last problem goes', async () => {

@@ -2176,6 +2176,7 @@
   "overview_publishfailed_publishing": "Publicando…",
   "overview_publishfailed_queued": "Publicação iniciada.",
   "overview_publishfailed_error": "Não foi possível publicar.",
+  "overview_live_finishsetup": "Concluir configuração do domínio",
   "overview_live_loaderror": "Não foi possível verificar se seu site está publicado.",
   "overview_publishfailed_unknown": "Algo deu errado na publicação. Publique de novo pelo editor. Se continuar falhando, fale com o suporte e inclua os detalhes técnicos.",
   "overview_publishfailed_technicaldetails": "Detalhes técnicos",
@@ -4889,7 +4890,8 @@
   "overview_nudge_stepdone": "Concluído: {step}",
   "overview_attention_title": "Precisa de atenção",
   "overview_attention_empty": "Nada precisa de atenção.",
-  "overview_attention_once": "Relatado uma vez",
+  "overview_attention_onereader": "Possivelmente de um único leitor",
+  "overview_attention_domainnotconnected": "Domínio ainda não conectado",
   "overview_attention_partial": "Não foi possível verificar parte da atividade dos leitores.",
   "overview_attention_zeroresults": [
     {
@@ -4950,6 +4952,7 @@
   "overview_attention_dismiss": "Dispensar por 30 dias",
   "overview_attention_dismissed": "Dispensado por 30 dias",
   "overview_attention_dismissfailed": "Não foi possível dispensar. Tente novamente.",
+  "overview_attention_dismisslimit": "Sua equipe atingiu o limite de problemas dispensados. Cada um fica dispensado por 30 dias.",
   "overview_attention_undofailed": "Não foi possível desfazer. Tente novamente.",
   "overview_attention_showmore": "Mostrar mais",
   "overview_attention_copied": "“{term}” copiado. Adicione à página.",

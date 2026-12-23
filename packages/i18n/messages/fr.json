@@ -2176,6 +2176,7 @@
   "overview_publishfailed_publishing": "Publication…",
   "overview_publishfailed_queued": "Publication commencée.",
   "overview_publishfailed_error": "Impossible de publier.",
+  "overview_live_finishsetup": "Terminer la configuration du domaine",
   "overview_live_loaderror": "Impossible de vérifier si votre site est publié.",
   "overview_publishfailed_unknown": "Une erreur s’est produite lors de la publication. Publiez de nouveau depuis l’éditeur. Si l’échec persiste, contactez l’assistance en joignant les détails techniques.",
   "overview_publishfailed_technicaldetails": "Détails techniques",
@@ -4888,7 +4889,8 @@
   "overview_nudge_stepdone": "Terminé : {step}",
   "overview_attention_title": "À traiter",
   "overview_attention_empty": "Rien à traiter.",
-  "overview_attention_once": "Signalé une fois",
+  "overview_attention_onereader": "Peut-être d'un seul lecteur",
+  "overview_attention_domainnotconnected": "Domaine pas encore connecté",
   "overview_attention_partial": "Une partie de l'activité des lecteurs n'a pas pu être vérifiée.",
   "overview_attention_zeroresults": [
     {
@@ -4949,6 +4951,7 @@
   "overview_attention_dismiss": "Masquer pendant 30 jours",
   "overview_attention_dismissed": "Masqué pendant 30 jours",
   "overview_attention_dismissfailed": "Impossible de masquer cet élément. Réessayez.",
+  "overview_attention_dismisslimit": "Votre équipe a atteint la limite de problèmes masqués. Chacun reste masqué pendant 30 jours.",
   "overview_attention_undofailed": "Impossible d'annuler. Réessayez.",
   "overview_attention_showmore": "Afficher plus",
   "overview_attention_copied": "« {term} » copié. Ajoutez-le à la page.",

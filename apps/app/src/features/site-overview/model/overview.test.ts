@@ -126,9 +126,9 @@ describe('siteOverview: failure and first-publish messages', () => {
 });
 
 describe('siteOverview: address', () => {
-  it('falls back to the default address when no custom domain is live', () => {
+  it('falls back to the default address, naming the domain still connecting, when no custom domain is live', () => {
     const overview = siteOverview(loaded({ domains: [domain('docs.acme.test', { isPrimary: true, ...connecting })] }));
-    expect(overview.liveDomain).toBeUndefined();
+    expect(overview).toMatchObject({ liveDomain: undefined, connectingDomain: 'docs.acme.test' });
   });
 
   it('uses the live primary domain', () => {
@@ -138,18 +138,17 @@ describe('siteOverview: address', () => {
 
   it('prefers any live domain over a primary that is still connecting', () => {
     const overview = siteOverview(loaded({ domains: [domain('new.acme.test', { isPrimary: true, ...connecting }), domain('docs.acme.test')] }));
-    expect(overview.liveDomain).toBe('docs.acme.test');
+    expect(overview).toMatchObject({ liveDomain: 'docs.acme.test', connectingDomain: null });
   });
 
   it('treats DNS that works without HTTPS as still connecting', () => {
     const overview = siteOverview(loaded({ domains: [domain('docs.acme.test', { sslStatus: 'PROVISIONING' })] }));
-    expect(overview.liveDomain).toBeUndefined();
+    expect(overview).toMatchObject({ liveDomain: undefined, connectingDomain: 'docs.acme.test' });
   });
 
-  it('uses the default address when there are no domains, or they are not loaded yet', () => {
-    for (const domains of [[], undefined]) {
-      expect(siteOverview(loaded({ domains })).liveDomain).toBeUndefined();
-    }
+  it('uses the default address when there are no domains, or they are not loaded yet, and tells the two apart', () => {
+    expect(siteOverview(loaded({ domains: [] }))).toMatchObject({ liveDomain: undefined, connectingDomain: null });
+    expect(siteOverview(loaded({ domains: undefined }))).toMatchObject({ liveDomain: undefined, connectingDomain: undefined });
   });
 });
 

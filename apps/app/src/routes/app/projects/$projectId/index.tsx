@@ -3,6 +3,7 @@ import { Button } from '@nibleaf/design-system/components/ui/button';
 import { Skeleton } from '@nibleaf/design-system/components/ui/skeleton';
 import { cn } from '@nibleaf/design-system/lib/utils';
 import { useT } from '@nibleaf/i18n/react';
+import type { QueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { Check, Copy, Eye, FileText, Globe2, Link2Off, PenLine, Rocket, SpellCheck, TriangleAlert, X } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
@@ -27,7 +28,7 @@ import {
   usePublishAnyway,
 } from '@/hooks/api';
 import { analyticsTimezone, projectAnalyticsQueryOptions } from '@/hooks/api/analytics/query-options';
-import { domainsQueryOptions, projectMembersQueryOptions } from '@/hooks/api/query-options';
+import { domainsQueryOptions, projectMembersQueryOptions, projectQueryOptions } from '@/hooks/api/query-options';
 import { useProjectAdminStatus } from '@/hooks/use-project-admin-status';
 import { prefetchRouteData } from '@/integrations/tanstack-query/query-client';
 import { isolate } from '@/lib/bidi';
@@ -40,13 +41,21 @@ import { canonicalSiteBase } from '@/lib/site-seo';
 
 const DEFAULT_ANALYTICS_RANGE: AnalyticsRange = '30d';
 
+/** Only a live site shows them, so this waits for the site (already on its way) to say whether it is. */
+async function prefetchReaderProblems(queryClient: QueryClient, projectId: string) {
+  // Like prefetchRouteData: nothing is prefetched while server rendering, and the page's own query reports a failure.
+  if (typeof window === 'undefined') return;
+  const project = await queryClient.ensureQueryData(projectQueryOptions(projectId)).catch(() => undefined);
+  if ((project?.readyPublishes ?? 0) > 0) prefetchRouteData(queryClient, readerProblemsQueryOptions(projectId));
+}
+
 export const Route = createFileRoute('/app/projects/$projectId/')({
   // The site layout's loader already starts the site, pages and publishes; add
   // what only the overview shows (the person's role, live address, reader problems, traffic).
   loader: ({ context: { queryClient }, params: { projectId } }) => {
     prefetchRouteData(queryClient, projectMembersQueryOptions(projectId));
     prefetchRouteData(queryClient, domainsQueryOptions(projectId));
-    prefetchRouteData(queryClient, readerProblemsQueryOptions(projectId));
+    void prefetchReaderProblems(queryClient, projectId);
     // Most sites have nothing to fix and show their traffic, so it isn't left waiting for that answer.
     prefetchRouteData(queryClient, projectAnalyticsQueryOptions(projectId, DEFAULT_ANALYTICS_RANGE, analyticsTimezone()));
   },
@@ -66,23 +75,24 @@ function SiteOverviewPage() {
   const membersQuery = useProjectMembers(projectId);
   const deploymentsQuery = useDeployments(projectId);
   const { data: deployments, isPending: deploymentsPending } = deploymentsQuery;
-  const { data: domains } = useDomains(projectId);
+  const { data: domains, isPending: domainsPending } = useDomains(projectId);
   // Domain settings are for Admins; while that's unknown, show neither variant.
   const { status: settingsAccess, edit: editAccess } = useProjectAdminStatus(projectId);
   // Viewers read the site: they open the pages to read, and nothing here offers them a publish.
   const viewOnly = editAccess === 'viewOnly';
 
-  const { publishing, membersFailed, deploymentsFailed, latestDeployment, failedDeployment, liveDomain, showFirstPublishNudge } = siteOverview({
-    project,
-    projectPending,
-    members: membersQuery.data,
-    membersError: membersQuery.isError,
-    deployments,
-    deploymentsPending,
-    deploymentsError: deploymentsQuery.isError,
-    domains,
-    viewOnly,
-  });
+  const { publishing, membersFailed, deploymentsFailed, latestDeployment, failedDeployment, liveDomain, connectingDomain, showFirstPublishNudge } =
+    siteOverview({
+      project,
+      projectPending,
+      members: membersQuery.data,
+      membersError: membersQuery.isError,
+      deployments,
+      deploymentsPending,
+      deploymentsError: deploymentsQuery.isError,
+      domains,
+      viewOnly,
+    });
   // The publish dialog uses this same resolver, including its internal URL fallback.
   const liveHref = canonicalSiteBase(projectId, { slug: project?.slug, primaryDomain: liveDomain });
 
@@ -285,6 +295,8 @@ function SiteOverviewPage() {
       ) : (
         <OverviewMain
           className="mt-6"
+          connectingDomain={connectingDomain}
+          domainsPending={domainsPending}
           // Another site starts from its own first rows and range.
           key={projectId}
           initialRange={DEFAULT_ANALYTICS_RANGE}

@@ -2176,6 +2176,7 @@
   "overview_publishfailed_publishing": "Publicando…",
   "overview_publishfailed_queued": "Se inició la publicación.",
   "overview_publishfailed_error": "No se pudo publicar.",
+  "overview_live_finishsetup": "Terminar de configurar el dominio",
   "overview_live_loaderror": "No se pudo comprobar si tu sitio está publicado.",
   "overview_publishfailed_unknown": "Algo salió mal al publicar. Vuelve a publicar desde el editor. Si sigue fallando, contacta con soporte e incluye los detalles técnicos.",
   "overview_publishfailed_technicaldetails": "Detalles técnicos",
@@ -4888,7 +4889,8 @@
   "overview_nudge_stepdone": "Hecho: {step}",
   "overview_attention_title": "Requiere atención",
   "overview_attention_empty": "Nada requiere atención.",
-  "overview_attention_once": "Notificado una vez",
+  "overview_attention_onereader": "Posiblemente de un solo lector",
+  "overview_attention_domainnotconnected": "El dominio aún no está conectado",
   "overview_attention_partial": "No se pudo comprobar parte de la actividad de los lectores.",
   "overview_attention_zeroresults": [
     {
@@ -4949,6 +4951,7 @@
   "overview_attention_dismiss": "Descartar durante 30 días",
   "overview_attention_dismissed": "Descartado durante 30 días",
   "overview_attention_dismissfailed": "No se pudo descartar. Inténtalo de nuevo.",
+  "overview_attention_dismisslimit": "Tu equipo alcanzó el límite de problemas descartados. Cada uno se descarta durante 30 días.",
   "overview_attention_undofailed": "No se pudo deshacer. Inténtalo de nuevo.",
   "overview_attention_showmore": "Mostrar más",
   "overview_attention_copied": "«{term}» copiado. Añádelo a la página.",

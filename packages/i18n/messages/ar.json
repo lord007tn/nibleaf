@@ -2269,6 +2269,7 @@
   "overview_publishfailed_publishing": "جارٍ النشر…",
   "overview_publishfailed_queued": "بدأ النشر.",
   "overview_publishfailed_error": "تعذّر النشر.",
+  "overview_live_finishsetup": "أكمل إعداد النطاق",
   "overview_live_loaderror": "تعذّر التحقق مما إذا كان موقعك منشورًا.",
   "overview_publishfailed_unknown": "حدث خطأ أثناء النشر. انشر مجددًا من المحرر. إن تكرّر الفشل، فتواصل مع الدعم وأرفق التفاصيل التقنية.",
   "overview_publishfailed_technicaldetails": "تفاصيل تقنية",
@@ -4953,7 +4954,8 @@
   "overview_nudge_stepdone": "تم: {step}",
   "overview_attention_title": "يحتاج إلى انتباه",
   "overview_attention_empty": "لا شيء يحتاج إلى انتباه.",
-  "overview_attention_once": "أُبلغ عنه مرة واحدة",
+  "overview_attention_onereader": "ربما من قارئ واحد",
+  "overview_attention_domainnotconnected": "لم يكتمل ربط النطاق بعد",
   "overview_attention_partial": "تعذّر التحقق من بعض نشاط القرّاء.",
   "overview_attention_zeroresults": [
     {
@@ -5034,6 +5036,7 @@
   "overview_attention_dismiss": "إخفاء لمدة 30 يومًا",
   "overview_attention_dismissed": "أُخفي لمدة 30 يومًا",
   "overview_attention_dismissfailed": "تعذّر الإخفاء. حاول مرة أخرى.",
+  "overview_attention_dismisslimit": "بلغ فريقك الحد الأقصى للمشكلات المخفية. ينتهي إخفاء كل مشكلة بعد 30 يومًا.",
   "overview_attention_undofailed": "تعذّر التراجع. حاول مرة أخرى.",
   "overview_attention_showmore": "عرض المزيد",
   "overview_attention_copied": "نُسخت «{term}». أضفها إلى الصفحة.",
