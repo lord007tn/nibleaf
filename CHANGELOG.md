@@ -24,6 +24,13 @@ Owner-side Copy link and saved-conversation links keep the compatibility query
 form when published path metadata is unavailable; the reader redirects them to
 the canonical path without guessing from draft content.
 
+### Added
+
+- **Check search questions before publishing.** Editors can save up to 50 questions
+  readers ask, each with the page or section that answers it. The Publish panel shows
+  where each one lands in keyword search, on the live site and in the draft, and what
+  improved or slipped. The results never block publishing.
+
 ### Changed
 
 - **Live sites list navigation in the author's order.** The reader used to put

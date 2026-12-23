@@ -1,7 +1,7 @@
-import { searchDocs } from '@nibleaf/search';
+import { readerSearchDocs, searchDocs } from '@nibleaf/search';
 import type { SnapshotPage } from '@nibleaf/shared/site';
 import { describe, expect, it, vi } from 'vitest';
-import { estimateIndexBytes, getCachedIndex } from './search-cache';
+import { buildSearchIndex, estimateIndexBytes, getCachedIndex } from './search-cache';
 
 // The real index builder, with a switch to make the next builds fail.
 const builds = vi.hoisted(() => ({ failNext: 0, calls: 0 }));
@@ -101,6 +101,16 @@ describe('authorization-scoped search indexes', () => {
     await getCachedIndex('budget-20', 'deploy:main', 'en', large, null);
     expect(builds.calls).toBe(22);
   }, 60_000);
+
+  it('indexes a draft without touching what published search reads', async () => {
+    const live = [page('guide', 'Rotate the signing keys.')];
+    const published = await getCachedIndex('drafts', 'deploy-1:main', 'en', live, null);
+    const draft = await buildSearchIndex('en', readerSearchDocs([page('guide', 'An unreleased codename.')]));
+    expect((await searchDocs(draft, 'codename', { relevance: 'reader' }))[0]?.id).toBe('guide');
+    const after = await getCachedIndex('drafts', 'deploy-1:main', 'en', live, null);
+    expect(after).toBe(published);
+    expect(await searchDocs(after, 'codename', { relevance: 'reader' })).toEqual([]);
+  });
 
   it('charges the index budget for an empty index', () => {
     expect(estimateIndexBytes([])).toBeGreaterThan(1);
