@@ -49,9 +49,9 @@ export const queryFailedSearchTerms = (scope: InsightsScope, limit: number) =>
     (reader) => readFailedSearchTerms(reader, limit),
     (s) => ({ meta: s.meta, terms: [] }),
   );
-export const queryPageFeedbackVotes = (scope: InsightsScope, limit: number) =>
+export const queryPageFeedbackVotes = (scope: InsightsScope, paths: string[], limit: number) =>
   query(
     scope,
-    (reader) => readPageFeedbackVotes(reader, limit),
+    (reader) => readPageFeedbackVotes(reader, paths, limit),
     (s) => ({ meta: s.meta, pages: [] }),
   );

@@ -328,6 +328,7 @@ integration('insights over real deduplicated facts', () => {
     ) => event({ sessionHash, payload: { name: 'feedback_submitted', path, feedback, target } }, minutesAgo);
     const reader = visit();
     const outsideWindow = 31 * 24 * 60;
+    const paths = ['two-readers', 'one-reader', 'no-consent', 'mostly-helpful', 'only-helpful', 'about-an-answer', 'long-ago', 'by-a-bot'];
 
     beforeAll(async () => {
       await insertAnalyticsEvents([
@@ -352,8 +353,10 @@ integration('insights over real deduplicated facts', () => {
         vote('no-consent', 'not_helpful', null),
         vote('no-consent', 'not_helpful', null),
         vote('no-consent', 'not_helpful', visit()),
-        // More voters than any other page, but most readers found it helpful.
-        ...Array.from({ length: 3 }, () => vote('mostly-helpful', 'not_helpful', visit())),
+        // Exactly 60% helpful: not a problem, however many voted against it.
+        ...Array.from({ length: 4 }, () => vote('mostly-helpful', 'not_helpful', visit())),
+        // Pages this website doesn't have, with more voters than any it does.
+        ...Array.from({ length: 60 }, (_, page) => Array.from({ length: 5 }, () => vote(`made-up-${page}`, 'not_helpful', visit()))).flat(),
         ...Array.from({ length: 6 }, () => vote('mostly-helpful', 'helpful', visit())),
         vote('only-helpful', 'helpful', visit()),
         vote('about-an-answer', 'not_helpful', visit(), 'answer'),
@@ -378,22 +381,32 @@ integration('insights over real deduplicated facts', () => {
       for (const visibility of ['disabled_by_setting', 'private_site'] as const)
         expect((await queryFailedSearchTerms({ ...problemScope, visibility }, 50)).terms).toEqual([]);
       expect((await queryFailedSearchTerms({ ...problemScope, tenantId: 'another-tenant' }, 50)).terms).toEqual([]);
-      expect((await queryPageFeedbackVotes({ ...problemScope, tenantId: 'another-tenant' }, 50)).pages).toEqual([]);
+      expect((await queryPageFeedbackVotes({ ...problemScope, tenantId: 'another-tenant' }, paths, 50)).pages).toEqual([]);
     }, 60_000);
-    it('counts distinct voters per page and puts mostly unhelpful pages first', async () => {
-      const result = await queryPageFeedbackVotes(problemScope, 50);
+    it('counts distinct voters on known pages most readers did not find helpful', async () => {
+      const result = await queryPageFeedbackVotes(problemScope, paths, 50);
       expect(result.pages).toEqual([
         { path: 'no-consent', helpful: 0, notHelpful: 3, voters: 2 },
         { path: 'two-readers', helpful: 0, notHelpful: 2, voters: 2 },
         { path: 'one-reader', helpful: 0, notHelpful: 3, voters: 1 },
-        { path: 'mostly-helpful', helpful: 6, notHelpful: 3, voters: 3 },
       ]);
-      expect((await queryPageFeedbackVotes(problemScope, 2)).pages).toHaveLength(2);
+      // Made-up pages never use up the limit.
+      expect((await queryPageFeedbackVotes(problemScope, paths, 2)).pages.map((row) => row.path)).toEqual(['no-consent', 'two-readers']);
+      expect((await queryPageFeedbackVotes(problemScope, [], 50)).pages).toEqual([]);
+    }, 60_000);
+    it('accepts more page paths than fit in a URL or in one server parameter', async () => {
+      const filler = Array.from({ length: 10_000 }, (_, index) => `دليل/it's-a-long-page-path-${index}`);
+      const result = await queryPageFeedbackVotes(problemScope, [...filler, ...paths], 50);
+      expect(result.meta.availability).toBe('complete');
+      expect(result.pages).toHaveLength(3);
     }, 60_000);
     it('reports a failed read as unavailable', async () => {
       const client = { query: vi.fn().mockRejectedValue(new Error('unavailable')) } as unknown as ReturnType<typeof getClickHouseClient>;
       expect(await queryFailedSearchTerms({ ...problemScope, client }, 50)).toMatchObject({ meta: { availability: 'unavailable' }, terms: [] });
-      expect(await queryPageFeedbackVotes({ ...problemScope, client }, 50)).toMatchObject({ meta: { availability: 'unavailable' }, pages: [] });
+      expect(await queryPageFeedbackVotes({ ...problemScope, client }, paths, 50)).toMatchObject({
+        meta: { availability: 'unavailable' },
+        pages: [],
+      });
     });
   });
 

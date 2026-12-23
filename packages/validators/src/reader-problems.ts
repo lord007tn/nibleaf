@@ -60,18 +60,19 @@ const readerProblemSchema = z
   .strict();
 export type ReaderProblem = z.infer<typeof readerProblemSchema>;
 
-/** Where each kind of evidence stands. Only `unavailable` means it should have
- * been read and could not be, so an empty list then proves nothing. */
+/** Where each kind of evidence stands. With any source `unavailable` (it could
+ * not be read) or `partial` (there is more than was checked), the list is not
+ * complete, and an empty one does not mean nothing needs attention. */
 export const readerProblemsResultSchema = z
   .object({
     problems: z.array(readerProblemSchema).max(10),
     sources: z
       .object({
         /** `private`: search terms are never kept for private sites. `off`: the site does not store them. */
-        search: z.enum(['available', 'off', 'private', 'not_configured', 'unavailable']),
+        search: z.enum(['available', 'partial', 'off', 'private', 'not_configured', 'unavailable']),
         /** `off`: the site stopped saving questions; ones saved earlier are still listed. */
-        questions: z.enum(['available', 'off', 'not_configured', 'unavailable']),
-        feedback: z.enum(['available', 'unavailable']),
+        questions: z.enum(['available', 'partial', 'off', 'not_configured', 'unavailable']),
+        feedback: z.enum(['available', 'partial', 'unavailable']),
       })
       .strict(),
   })

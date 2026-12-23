@@ -130,7 +130,7 @@ export interface FailedSearchTerms {
   }[];
 }
 
-/** Page votes with at least one not helpful, for the website overview. */
+/** Votes on pages most readers did not find helpful, for the website overview. */
 export interface PageFeedbackVotes {
   meta: InsightsMeta;
   pages: { path: string; helpful: number; notHelpful: number; voters: number }[];

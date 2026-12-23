@@ -4,7 +4,6 @@ import {
   feedbackSignals,
   mergeReaderProblems,
   needPageTitles,
-  normalizePagePath,
   type PageRef,
   presentReaderProblems,
   questionSignals,
@@ -118,10 +117,6 @@ describe('repeated problems and one-offs', () => {
     expect(rated({ voters: 1, notHelpful: 4 })).toBe(false);
     expect(rated({ voters: 1, notHelpful: 5 })).toBe(true);
   });
-  it('does not call a page most readers find helpful a repeated problem', () => {
-    expect(rated({ voters: 4, notHelpful: 4, helpful: 6 })).toBe(false);
-    expect(rated({ voters: 4, notHelpful: 4, helpful: 5 })).toBe(true);
-  });
   it('needs two conversations for a question, however often one reader asked', () => {
     expect(run({ questions: [question('a b', { conversations: 1 })] })[0]?.recurring).toBe(false);
     expect(run({ questions: [question('a b', { conversations: 2 })] })[0]?.recurring).toBe(true);
@@ -191,9 +186,4 @@ describe('pages', () => {
     expect(needPageTitles(mergeReaderProblems(searchSignals([search('export')])))).toBe(false);
     expect(needPageTitles(mergeReaderProblems(feedbackSignals([vote('shared')], new Map([['shared', null]]))))).toBe(false);
   });
-});
-
-it('compares paths without outer slashes or percent-encoding', () => {
-  expect(normalizePagePath('/guides/%D8%AF%D9%84%D9%8A%D9%84/')).toBe('guides/دليل');
-  expect(normalizePagePath('100%')).toBe('100%');
 });

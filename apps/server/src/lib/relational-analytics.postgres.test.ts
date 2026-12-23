@@ -84,8 +84,41 @@ describe.skipIf(process.env.ANALYTICS_POSTGRES !== '1')('relational analytics SQ
     });
     const since = new Date(Date.now() - 30 * 86_400_000);
     beforeAll(async () => {
+      for (const projectId of [id, other]) {
+        const language = await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English' } });
+        const branch = await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
+        const page = (path: string, title: string, extra: object = {}) => ({
+          projectId,
+          languageId: language.id,
+          branchId: branch.id,
+          title,
+          slug: path,
+          path,
+          ...extra,
+        });
+        await db.prisma.page.createMany({
+          data: [
+            page('two-readers', 'Two readers'),
+            page('one-reader', 'One reader'),
+            page('no-session', 'Shared'),
+            page('no-session', 'Shared too'),
+            page('mostly-helpful', 'Mostly helpful'),
+            page('only-helpful', 'Only helpful'),
+            page('too-old', 'Too old'),
+            page('a-search', 'A search'),
+            page('a-group', 'A group', { kind: 'GROUP' }),
+            ...(projectId === other ? [page('elsewhere', 'Elsewhere')] : []),
+          ],
+        });
+      }
       await db.prisma.analyticsEvent.createMany({
         data: [
+          // Pages this website doesn't have, with more voters than any it does.
+          ...Array.from({ length: 60 }, (_, index) =>
+            ['a', 'b', 'c', 'd', 'e'].map((session) => vote(`made-up-${index}`, 'not_helpful', session)),
+          ).flat(),
+          ...['a', 'b', 'c'].map((session) => vote('elsewhere', 'not_helpful', session)),
+          ...['a', 'b', 'c'].map((session) => vote('a-group', 'not_helpful', session)),
           vote('two-readers', 'not_helpful', 'one'),
           vote('two-readers', 'not_helpful', 'two'),
           ...Array.from({ length: 3 }, () => vote('one-reader', 'not_helpful', 'one')),
@@ -93,8 +126,8 @@ describe.skipIf(process.env.ANALYTICS_POSTGRES !== '1')('relational analytics SQ
           vote('no-session', 'not_helpful', null),
           vote('no-session', 'not_helpful', null),
           vote('no-session', 'not_helpful', 'one'),
-          // More voters than any other page, but most readers found it helpful.
-          ...['a', 'b', 'c'].map((session) => vote('mostly-helpful', 'not_helpful', session)),
+          // Exactly 60% helpful: not a problem, however many voted against it.
+          ...['a', 'b', 'c', 'd'].map((session) => vote('mostly-helpful', 'not_helpful', session)),
           ...Array.from({ length: 6 }, (_, index) => vote('mostly-helpful', 'helpful', `fan-${index}`)),
           vote('only-helpful', 'helpful', 'one'),
           vote(null, 'not_helpful', 'one'),
@@ -106,38 +139,27 @@ describe.skipIf(process.env.ANALYTICS_POSTGRES !== '1')('relational analytics SQ
     });
     afterAll(() => db.prisma.analyticsEvent.deleteMany({ where: { projectId: { in: [id, other] }, type: 'feedback' } }));
 
-    it('counts votes and distinct voters, mostly unhelpful pages first', async () => {
+    it('counts distinct voters on existing pages most readers did not find helpful', async () => {
       expect(await relationalPageFeedbackVotes(id, since, 50)).toEqual([
         { path: 'no-session', helpful: 0, notHelpful: 3, voters: 2 },
         { path: 'two-readers', helpful: 0, notHelpful: 2, voters: 2 },
         { path: 'one-reader', helpful: 0, notHelpful: 3, voters: 1 },
-        { path: 'mostly-helpful', helpful: 6, notHelpful: 3, voters: 3 },
       ]);
-      expect(await relationalPageFeedbackVotes(id, since, 2)).toHaveLength(2);
+      // Made-up pages never use up the limit.
+      expect((await relationalPageFeedbackVotes(id, since, 2)).map(({ path }) => path)).toEqual(['no-session', 'two-readers']);
     });
 
     it('lists, dismisses and restores a rated page without ClickHouse, one website at a time', async () => {
       vi.stubEnv('ANALYTICS_MODE', 'disabled');
       try {
         const { dismissReaderProblem, listReaderProblems, restoreReaderProblem } = await import('../actions/reader-problems');
-        for (const projectId of [id, other]) {
-          const language = await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English' } });
-          const branch = await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
-          const page = { projectId, languageId: language.id, branchId: branch.id };
-          await db.prisma.page.createMany({
-            data: [
-              { ...page, title: 'Two readers', slug: 'two-readers', path: 'two-readers' },
-              { ...page, title: 'Shared', slug: 'no-session', path: 'no-session' },
-              { ...page, title: 'Shared too', slug: 'no-session', path: 'no-session' },
-            ],
-          });
-        }
         const listed = await listReaderProblems(id, id);
         expect(listed.sources).toEqual({ search: 'not_configured', questions: 'not_configured', feedback: 'available' });
-        // Pages that no longer exist are left out; a shared path names no page.
+        // A path two pages share names neither.
         expect(listed.problems.map(({ subject, pages, pagePath }) => [subject.text, pages.length, pagePath])).toEqual([
           ['no-session', 0, 'no-session'],
           ['Two readers', 1, 'two-readers'],
+          ['One reader', 1, 'one-reader'],
         ]);
         const signals = listed.problems[1]?.signals ?? [];
         await dismissReaderProblem(id, id, signals);
@@ -147,13 +169,13 @@ describe.skipIf(process.env.ANALYTICS_POSTGRES !== '1')('relational analytics SQ
           { projectId: id, kind: 'page', signalKey: signals[0]?.key, expiresAt: expect.any(Date), createdAt: expect.any(Date) },
         ]);
         expect(JSON.stringify(stored)).not.toContain('two-readers');
-        expect((await listReaderProblems(id, id)).problems.map(({ pagePath }) => pagePath)).toEqual(['no-session']);
+        expect((await listReaderProblems(id, id)).problems.map(({ pagePath }) => pagePath)).toEqual(['no-session', 'one-reader']);
         await expect(listReaderProblems(other, id)).rejects.toMatchObject({ status: 404 });
         await expect(dismissReaderProblem(other, id, signals)).rejects.toMatchObject({ status: 404 });
         await restoreReaderProblem(other, other, signals);
-        expect((await listReaderProblems(id, id)).problems).toHaveLength(1);
-        await restoreReaderProblem(id, id, signals);
         expect((await listReaderProblems(id, id)).problems).toHaveLength(2);
+        await restoreReaderProblem(id, id, signals);
+        expect((await listReaderProblems(id, id)).problems).toHaveLength(3);
       } finally {
         vi.unstubAllEnvs();
       }

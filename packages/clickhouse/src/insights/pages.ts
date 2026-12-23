@@ -15,7 +15,7 @@ interface PageMetrics {
   lcp: number | null;
 }
 
-/** A page fewer than this share of votes call helpful needs work. */
+/** A page is rated badly when fewer than this share of its votes are helpful, so more than 40% are not. */
 export const LOW_HELPFULNESS_RATE = 0.6;
 
 /** Evidence thresholds avoid flagging single-visit noise. Exit and engagement

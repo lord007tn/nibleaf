@@ -1,4 +1,3 @@
-import { LOW_HELPFULNESS_RATE } from '@nibleaf/clickhouse';
 import { readerSearchTerms } from '@nibleaf/search';
 import {
   READER_PROBLEM_MAX_SIGNALS,
@@ -69,18 +68,6 @@ const sharedTerms = (left: ReadonlySet<string>, right: ReadonlySet<string>): num
 const evidenceOf = (counts: [ReaderProblemEvidence['type'], number][]): ReaderProblemEvidence[] =>
   counts.filter(([, count]) => count > 0).map(([type, count]) => ({ type, count }));
 
-/** An analytics path and a stored page path in one comparable form: no outer
- * slashes, percent-encoding decoded (as the dashboard's `findPageIdForPath`). */
-export const normalizePagePath = (path: string): string => {
-  let decoded = path;
-  try {
-    decoded = decodeURIComponent(path);
-  } catch {
-    // A stray "%" is part of the path.
-  }
-  return decoded.replace(/^\/+|\/+$/gu, '');
-};
-
 /** Every term here already failed at least twice across two or more visits, so all are repeated problems. */
 export const searchSignals = (rows: { termId: string; term: string; zeroResults: number; noClicks: number }[]): Signal[] =>
   rows.map((row) => ({
@@ -138,9 +125,10 @@ export const questionSignals = (
     terms: topicTerms(row.question),
   }));
 
-/** `pagesByPath` maps a normalized path to its page, or to null when several
- * pages share it (languages, versions): feedback doesn't say which one it was
- * about, so none is offered. A path no page has belongs to a deleted page. */
+/** Rows are pages most readers did not find helpful. `pagesByPath` maps a path to
+ * its page, or to null when several pages share it (languages, versions):
+ * feedback doesn't say which one it was about, so none is offered. A path that
+ * is missing belongs to a page deleted since the votes were read. */
 export const feedbackSignals = (
   rows: { key: string; path: string; helpful: number; notHelpful: number; voters: number }[],
   pagesByPath: ReadonlyMap<string, PageRef | null>,
@@ -154,7 +142,7 @@ export const feedbackSignals = (
         key: row.key,
         text: page?.title ?? row.path,
         language: page?.language ?? null,
-        recurring: row.helpful / (row.helpful + row.notHelpful) < LOW_HELPFULNESS_RATE && (row.voters >= 2 || row.notHelpful >= 5),
+        recurring: row.voters >= 2 || row.notHelpful >= 5,
         count: row.voters,
         votes: row.notHelpful,
         evidence: evidenceOf([['page_not_helpful', row.notHelpful]]),

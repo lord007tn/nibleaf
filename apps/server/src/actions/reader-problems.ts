@@ -17,7 +17,6 @@ import {
   feedbackSignals,
   mergeReaderProblems,
   needPageTitles,
-  normalizePagePath,
   type PageRef,
   presentReaderProblems,
   questionSignals,
@@ -32,10 +31,15 @@ const DAY_MS = 86_400_000;
 /** The evidence window. A dismissal lasts as long, so once it ends everything
  * left to show happened after it. */
 const WINDOW_DAYS = 30;
-/** Signals read per source, on top of the ones the team dismissed. */
+/** Signals considered per source. */
 const SOURCE_LIMIT = 50;
 const TITLE_LIMIT = 5000;
+/** Page paths votes are looked up for. A website with more gets a `partial` feedback source. */
+const PATH_LIMIT = 10_000;
 const MAX_ACTIVE_DISMISSALS = 500;
+/** Rows read per source: enough that dismissed signals can never hide the rest,
+ * plus one to tell that there is more. Fixed, so a dismissal reuses the cache. */
+const READ_LIMIT = SOURCE_LIMIT + MAX_ACTIVE_DISMISSALS + 1;
 
 type Project = Awaited<ReturnType<typeof assertProjectInOrg>>;
 type Sources = ReaderProblemsResult['sources'];
@@ -43,6 +47,10 @@ interface SourceRead<Status, Row> {
   status: Status;
   rows: Row[];
 }
+/** An opaque key for this website only: the same question or path elsewhere gets
+ * another, so stored dismissals can't be matched across websites. */
+const siteKey = (projectId: string, value: string) => createHash('sha256').update(`${projectId}:${value}`).digest('hex');
+
 const pageSelect = { id: true, title: true, language: { select: { code: true } } } as const;
 const pageRef = (page: { id: string; title: string; language: { code: string } }): PageRef => ({
   id: page.id,
@@ -57,35 +65,45 @@ const insightsScope = (project: Project) => ({
   visibility: searchTermsVisibility(project),
 });
 
-const readSearchTerms = async (project: Project, limit: number) => {
+const readSearchTerms = async (project: Project) => {
   const scope = insightsScope(project);
   const skipped = (status: Sources['search']) => ({ status, rows: [] });
   if (!clickHouseReadsEnabled(keys().ANALYTICS_MODE)) return skipped('not_configured');
   if (scope.visibility === 'private_site') return skipped('private');
   if (scope.visibility === 'disabled_by_setting') return skipped('off');
-  const { meta, terms } = await withInsightsCache(scope, JSON.stringify(['FailedSearchTerms', limit]), (input) =>
-    queryFailedSearchTerms(input, limit),
-  );
+  const { meta, terms } = await withInsightsCache(scope, JSON.stringify(['FailedSearchTerms']), (input) => queryFailedSearchTerms(input, READ_LIMIT));
   return meta.availability === 'unavailable' ? skipped('unavailable') : { status: 'available' as const, rows: terms };
 };
 
-const readQuestions = async (project: Project, limit: number) => {
+/** Read every time: the insights cache notices a deleted website but not a
+ * deleted conversation, and a deleted question must not come back from it. */
+const readQuestions = async (project: Project) => {
   if (keys().ANALYTICS_MODE === 'disabled') return { status: 'not_configured' as const, rows: [] };
-  const rows = await queryAiQuestionProblems({ tenantId: project.dataTenantId, projectId: project.id }, limit);
+  const rows = await queryAiQuestionProblems({ tenantId: project.dataTenantId, projectId: project.id }, READ_LIMIT);
   // Questions saved before saving stopped stay listed, as in Reader questions.
   const config = project.config as { search?: { aiConversationCapture?: boolean } } | null;
   const status: Sources['questions'] =
     config?.search?.aiConversationCapture === false ? 'off' : aiConversationCaptureReady() ? 'available' : 'not_configured';
-  return { status, rows };
+  return { status, rows: rows.map((row) => ({ ...row, key: siteKey(project.id, row.key) })) };
 };
 
-const readFeedback = async (project: Project, limit: number) => {
+const readFeedback = async (project: Project) => {
   if (!clickHouseReadsEnabled(keys().ANALYTICS_MODE)) {
     const since = new Date(Date.now() - WINDOW_DAYS * DAY_MS);
-    return { status: 'available' as const, rows: await relationalPageFeedbackVotes(project.id, since, limit) };
+    return { status: 'available' as const, rows: await relationalPageFeedbackVotes(project.id, since, READ_LIMIT) };
   }
-  const { meta, pages } = await queryPageFeedbackVotes(insightsScope(project), limit);
-  return { status: meta.availability === 'unavailable' ? ('unavailable' as const) : ('available' as const), rows: pages };
+  const { meta, pages, morePaths } = await withInsightsCache(insightsScope(project), JSON.stringify(['PageFeedbackVotes']), async (input) => {
+    const known = await prisma.page.groupBy({
+      by: ['path'],
+      where: { projectId: project.id, kind: 'PAGE' },
+      orderBy: { path: 'asc' },
+      take: PATH_LIMIT + 1,
+    });
+    const paths = known.slice(0, PATH_LIMIT).map(({ path }) => path);
+    return { ...(await queryPageFeedbackVotes(input, paths, READ_LIMIT)), morePaths: known.length > PATH_LIMIT };
+  });
+  if (meta.availability === 'unavailable') return { status: 'unavailable' as const, rows: [] };
+  return { status: morePaths ? ('partial' as const) : ('available' as const), rows: pages };
 };
 
 /** One source failing never hides the others, and is never reported as "nothing found". */
@@ -99,55 +117,29 @@ const orUnavailable = async <Status, Row>(source: keyof Sources, read: Promise<S
   }
 };
 
-/** Postgres rejects a NUL byte, which any visitor could put in a path (`%00`). */
-const storablePath = (path: string) => path !== '' && !path.includes('\0');
-
 const pagesByPath = async (projectId: string, paths: string[]): Promise<Map<string, PageRef | null>> => {
   if (paths.length === 0) return new Map();
-  const spellings = [...new Set(paths.flatMap((path) => [path, `/${path}`, encodeURI(path)]))];
   // Counting per path keeps this to one row each, however many languages and versions share it.
   const groups = await prisma.page.groupBy({
     by: ['path'],
-    where: { projectId, kind: 'PAGE', path: { in: spellings } },
+    where: { projectId, kind: 'PAGE', path: { in: paths } },
     _count: { _all: true },
     _min: { id: true },
   });
-  const matches = new Map<string, { count: number; id: string | null }>();
-  for (const group of groups) {
-    const path = normalizePagePath(group.path);
-    matches.set(path, { count: (matches.get(path)?.count ?? 0) + group._count._all, id: group._min.id });
-  }
+  const only = groups.flatMap(({ path, _count, _min }) => (_count._all === 1 && _min.id ? [{ path, id: _min.id }] : []));
   const pages = await pagesById(
     projectId,
-    [...matches.values()].flatMap(({ count, id }) => (count === 1 && id ? [id] : [])),
+    only.map(({ id }) => id),
   );
-  return new Map([...matches].map(([path, { count, id }]) => [path, count === 1 && id ? (pages.get(id) ?? null) : null]));
+  const byPath = new Map<string, PageRef | null>(groups.map(({ path }) => [path, null]));
+  for (const { path, id } of only) byPath.set(path, pages.get(id) ?? null);
+  return byPath;
 };
 
 const pagesById = async (projectId: string, ids: string[]): Promise<Map<string, PageRef>> => {
   if (ids.length === 0) return new Map();
   const pages = await prisma.page.findMany({ where: { projectId, kind: 'PAGE', id: { in: ids } }, select: pageSelect });
   return new Map(pages.map((page) => [page.id, pageRef(page)]));
-};
-
-/** One row per page, whichever way its path was recorded, with an opaque key:
- * dismissals must not store the path. Voters are not added up, because the same
- * person may have voted under both spellings. */
-const votesByPage = (projectId: string, rows: Awaited<ReturnType<typeof readFeedback>>['rows']) => {
-  const votes = new Map<string, { key: string; path: string; helpful: number; notHelpful: number; voters: number }>();
-  for (const row of rows) {
-    const path = normalizePagePath(row.path);
-    if (!storablePath(path)) continue;
-    const seen = votes.get(path);
-    votes.set(path, {
-      key: createHash('sha256').update(`${projectId}:${path}`).digest('hex'),
-      path,
-      helpful: row.helpful + (seen?.helpful ?? 0),
-      notHelpful: row.notHelpful + (seen?.notHelpful ?? 0),
-      voters: Math.max(row.voters, seen?.voters ?? 0),
-    });
-  }
-  return [...votes.values()];
 };
 
 export const listReaderProblems = async (organizationId: string, projectId: string): Promise<ReaderProblemsResult> => {
@@ -158,28 +150,34 @@ export const listReaderProblems = async (organizationId: string, projectId: stri
     take: MAX_ACTIVE_DISMISSALS,
   });
   const dismissed = new Set(dismissals.map(({ kind, signalKey }) => `${kind}:${signalKey}`));
-  // Read past the dismissed signals, or enough of them would hide every other problem.
-  const limitFor = (kind: ReaderProblemKind) => SOURCE_LIMIT + dismissals.filter((row) => row.kind === kind).length;
-  const active = <Row>(kind: ReaderProblemKind, rows: Row[], key: (row: Row) => string) =>
-    rows.filter((row) => !dismissed.has(`${kind}:${key(row)}`)).slice(0, SOURCE_LIMIT);
+  /** What is left of a source without its dismissed signals. Anything past the limit makes it `partial`. */
+  const consider = <Status, Row>(kind: ReaderProblemKind, { status, rows }: SourceRead<Status, Row>, key: (row: Row) => string) => {
+    const active = rows.filter((row) => !dismissed.has(`${kind}:${key(row)}`));
+    return { status: status === 'available' && active.length > SOURCE_LIMIT ? ('partial' as const) : status, rows: active.slice(0, SOURCE_LIMIT) };
+  };
 
-  const [search, questions, feedback] = await Promise.all([
-    orUnavailable('search', readSearchTerms(project, limitFor('search'))),
-    orUnavailable('questions', readQuestions(project, limitFor('question'))),
-    orUnavailable('feedback', readFeedback(project, limitFor('page'))),
+  const [searchRead, questionRead, feedbackRead] = await Promise.all([
+    orUnavailable('search', readSearchTerms(project)),
+    orUnavailable('questions', readQuestions(project)),
+    orUnavailable('feedback', readFeedback(project)),
   ]);
-  const terms = active('search', search.rows, (row) => row.termId);
-  const asked = active('question', questions.rows, (row) => row.key);
-  const votes = active('page', votesByPage(project.id, feedback.rows), (row) => row.key);
+  const search = consider('search', searchRead, (row) => row.termId);
+  const questions = consider('question', questionRead, (row) => row.key);
+  const votes = feedbackRead.rows.map((row) => ({ ...row, key: siteKey(project.id, row.path) }));
+  const feedback = consider('page', { status: feedbackRead.status, rows: votes }, (row) => row.key);
 
   const [cited, rated] = await Promise.all([
-    pagesById(project.id, [...new Set(asked.flatMap((row) => row.citedPageIds))].filter(Boolean)),
+    pagesById(project.id, [...new Set(questions.rows.flatMap((row) => row.citedPageIds))].filter(Boolean)),
     pagesByPath(
       project.id,
-      votes.map((row) => row.path),
+      feedback.rows.map((row) => row.path),
     ),
   ]);
-  const problems = mergeReaderProblems([...searchSignals(terms), ...questionSignals(asked, cited), ...feedbackSignals(votes, rated)]);
+  const problems = mergeReaderProblems([
+    ...searchSignals(search.rows),
+    ...questionSignals(questions.rows, cited),
+    ...feedbackSignals(feedback.rows, rated),
+  ]);
   const titles = needPageTitles(problems)
     ? await prisma.page.findMany({
         where: { projectId: project.id, kind: 'PAGE', branch: { isDefault: true } },

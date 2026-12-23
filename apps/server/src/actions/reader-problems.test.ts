@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   groupPages: vi.fn(),
   writePage: vi.fn(),
   warn: vi.fn(),
+  cache: new Map<string, unknown>(),
   dismissals: [] as Dismissal[],
 }));
 vi.mock('./projects', () => ({ assertProjectInOrg: mocks.project }));
@@ -27,7 +28,11 @@ vi.mock('@nibleaf/logger', () => ({ createLogger: () => ({ warn: mocks.warn }) }
 vi.mock('@nibleaf/clickhouse', async (original) => ({
   ...(await original<object>()),
   keys: () => ({ ANALYTICS_MODE: mocks.mode }),
-  withInsightsCache: (scope: unknown, _key: string, load: (scope: unknown) => unknown) => load(scope),
+  withInsightsCache: async (scope: { projectId: string }, key: string, load: (scope: unknown) => unknown) => {
+    const entry = `${scope.projectId} ${key}`;
+    if (!mocks.cache.has(entry)) mocks.cache.set(entry, await load(scope));
+    return mocks.cache.get(entry);
+  },
   queryFailedSearchTerms: mocks.terms,
   queryAiQuestionProblems: mocks.questions,
   queryPageFeedbackVotes: mocks.votes,
@@ -88,6 +93,7 @@ beforeEach(() => {
   mocks.mode = 'clickhouse';
   mocks.ready = true;
   mocks.dismissals = [];
+  mocks.cache.clear();
   mocks.project.mockResolvedValue(project());
   mocks.terms.mockResolvedValue({ meta, terms: [{ termId: 'a'.repeat(24), term: TERM, visits: 3, zeroResults: 3, noClicks: 0 }] });
   mocks.questions.mockResolvedValue([
@@ -105,9 +111,7 @@ beforeEach(() => {
   const votes = [{ path: PATH, helpful: 0, notHelpful: 2, voters: 2 }];
   mocks.votes.mockResolvedValue({ meta, pages: votes });
   mocks.relationalVotes.mockResolvedValue(votes);
-  mocks.groupPages.mockImplementation(async ({ where }: { where: { path: { in: string[] } } }) =>
-    where.path.in.includes(PATH) ? [{ path: PATH, _count: { _all: 1 }, _min: { id: 'install' } }] : [],
-  );
+  mocks.groupPages.mockResolvedValue([{ path: PATH, _count: { _all: 1 }, _min: { id: 'install' } }]);
   mocks.findPages.mockResolvedValue([PAGE]);
 });
 const list = () => listReaderProblems('org', 'site');
@@ -120,9 +124,9 @@ describe('reading', () => {
     expect(result.sources).toEqual({ search: 'available', questions: 'available', feedback: 'available' });
     expect(mocks.project).toHaveBeenCalledWith('org', 'site');
     const partition = { tenantId: 'original-partition', projectId: 'site' };
-    expect(mocks.terms).toHaveBeenCalledWith(expect.objectContaining({ ...partition, visibility: 'visible' }), 50);
-    expect(mocks.questions).toHaveBeenCalledWith(partition, 50);
-    expect(mocks.votes).toHaveBeenCalledWith(expect.objectContaining(partition), 50);
+    expect(mocks.terms).toHaveBeenCalledWith(expect.objectContaining({ ...partition, visibility: 'visible' }), 551);
+    expect(mocks.questions).toHaveBeenCalledWith(partition, 551);
+    expect(mocks.votes).toHaveBeenCalledWith(expect.objectContaining(partition), [PATH], 551);
     for (const [query] of [...mocks.findPages.mock.calls, ...mocks.groupPages.mock.calls]) {
       expect(query.where).toMatchObject({ projectId: 'site', kind: 'PAGE' });
       expect(JSON.stringify(query.select ?? {})).not.toContain('content');
@@ -148,7 +152,7 @@ describe('reading', () => {
       }),
     ]);
     expect(result.sources).toEqual({ search: 'not_configured', questions: 'not_configured', feedback: 'available' });
-    expect(mocks.relationalVotes).toHaveBeenCalledWith('site', expect.any(Date), 50);
+    expect(mocks.relationalVotes).toHaveBeenCalledWith('site', expect.any(Date), 551);
     for (const query of [mocks.terms, mocks.questions, mocks.votes]) expect(query).not.toHaveBeenCalled();
   });
 });
@@ -218,28 +222,55 @@ describe('search terms follow the existing rules', () => {
   });
 });
 
-describe('page paths', () => {
-  const votes = (...paths: string[]) =>
-    mocks.votes.mockResolvedValue({ meta, pages: paths.map((path) => ({ path, helpful: 0, notHelpful: 2, voters: 2 })) });
+describe('votes', () => {
   const rated = async () => (await list()).problems.find(({ subject }) => subject.kind === 'page');
+  const row = (path: string, voters: number) => ({ path, helpful: 0, notHelpful: voters, voters });
   it('offers no page when languages or versions share the path', async () => {
     mocks.groupPages.mockResolvedValue([{ path: PATH, _count: { _all: 2 }, _min: { id: 'install' } }]);
     expect(await rated()).toMatchObject({ pages: [], pagePath: PATH });
   });
-  it('leaves out a deleted page', async () => {
-    votes('guides/deleted');
-    expect(await rated()).toBeUndefined();
-  });
-  it('counts one page once however its path was recorded, without adding up voters', async () => {
-    votes(PATH, `/${PATH}/`);
-    expect(await rated()).toMatchObject({ evidence: [{ type: 'page_not_helpful', count: 4 }] });
-    mocks.votes.mockResolvedValue({ meta, pages: [PATH, `/${PATH}`].map((path) => ({ path, helpful: 0, notHelpful: 1, voters: 1 })) });
-    expect((await rated())?.recurring).toBe(false);
-  });
-  it('ignores a path PostgreSQL cannot store instead of failing the list', async () => {
-    votes('guides%00install', PATH);
+  it('is not emptied by votes for pages that do not exist', async () => {
+    const stored = [...Array.from({ length: 600 }, (_, index) => row(`made-up-${index}`, 5)), row(PATH, 2)];
+    // As the query does: known paths first, then the limit.
+    mocks.votes.mockImplementation(async (_scope: unknown, paths: string[], limit: number) => ({
+      meta,
+      pages: stored.filter(({ path }) => paths.includes(path)).slice(0, limit),
+    }));
     expect((await rated())?.pagePath).toBe(PATH);
-    expect(JSON.stringify(mocks.groupPages.mock.calls)).not.toContain('\\u0000');
+    expect((await list()).sources.feedback).toBe('available');
+  });
+  it('says the list is incomplete when the website has more pages than it checks', async () => {
+    mocks.groupPages.mockResolvedValue(Array.from({ length: 10_001 }, (_, index) => ({ path: `p${index}`, _count: { _all: 1 }, _min: { id: 'x' } })));
+    mocks.votes.mockResolvedValue({ meta, pages: [] });
+    const result = await list();
+    expect(result.sources.feedback).toBe('partial');
+    expect(mocks.votes.mock.calls[0]?.[1]).toHaveLength(10_000);
+  });
+  it('are read once for repeated visits, and a dismissal still shows at once', async () => {
+    const signals = (await rated())?.signals ?? [];
+    await list();
+    expect(mocks.votes).toHaveBeenCalledOnce();
+    await dismissReaderProblem('org', 'site', signals);
+    expect(await rated()).toBeUndefined();
+    expect(mocks.votes).toHaveBeenCalledOnce();
+  });
+});
+
+describe('more than is considered', () => {
+  const many = (length: number) => Array.from({ length }, (_, index) => index);
+  const key = (index: number, size: number) => index.toString(16).padStart(size, '0');
+  it.each([
+    [50, 'available'],
+    [51, 'partial'],
+  ])('reports %s signals per source as %s', async (length, status) => {
+    mocks.terms.mockResolvedValue({
+      meta,
+      terms: many(length).map((index) => ({ termId: key(index, 24), term: `term${index}`, visits: 2, zeroResults: 2, noClicks: 0 })),
+    });
+    const [asked] = await mocks.questions();
+    mocks.questions.mockResolvedValue(many(length).map((index) => ({ ...asked, key: key(index, 64), question: `question${index}` })));
+    mocks.votes.mockResolvedValue({ meta, pages: many(length).map((index) => ({ path: `p${index}`, helpful: 0, notHelpful: 2, voters: 2 })) });
+    expect((await list()).sources).toEqual({ search: status, questions: status, feedback: status });
   });
 });
 
@@ -283,12 +314,32 @@ describe('dismissing', () => {
     mocks.project.mockResolvedValue(project({ id: 'other-site' }));
     expect(await kinds()).toEqual(['question', 'search', 'page'].sort());
   });
-  it('reads past dismissed signals, so they never hide the rest', async () => {
-    await dismissAll();
-    await list();
-    expect(mocks.terms).toHaveBeenLastCalledWith(expect.anything(), 51);
-    expect(mocks.questions).toHaveBeenLastCalledWith(expect.anything(), 51);
-    expect(mocks.votes).toHaveBeenLastCalledWith(expect.anything(), 51);
+  it('never lets dismissed problems hide the rest', async () => {
+    const terms = Array.from({ length: 60 }, (_, index) => ({
+      termId: index.toString(16).padStart(24, '0'),
+      term: `term${index}`,
+      visits: 2,
+      zeroResults: 100 - index,
+      noClicks: 0,
+    }));
+    mocks.terms.mockResolvedValue({ meta, terms });
+    for (const { termId } of terms.slice(0, 59)) await dismissReaderProblem('org', 'site', [{ kind: 'search', key: termId }]);
+    expect((await list()).problems.filter(({ subject }) => subject.kind === 'search').map(({ subject }) => subject.text)).toEqual(['term59']);
+  });
+  it('gives the same question a different key on each website, and dismisses either', async () => {
+    const questionSignals = async (projectId: string) => {
+      mocks.project.mockResolvedValue(project({ id: projectId }));
+      return (await listReaderProblems('org', projectId)).problems.find(({ subject }) => subject.kind === 'question')?.signals ?? [];
+    };
+    const here = await questionSignals('site');
+    const there = await questionSignals('other-site');
+    expect(here).toHaveLength(1);
+    expect(here[0]?.key).not.toBe(there[0]?.key);
+    // The stored key is the same everywhere, so it must not leave the server.
+    expect([here[0]?.key, there[0]?.key]).not.toContain('b'.repeat(64));
+    await dismissReaderProblem('org', 'other-site', there);
+    expect(await questionSignals('other-site')).toEqual([]);
+    expect(await questionSignals('site')).toEqual(here);
   });
   it('drops expired rows, renews a repeated dismissal and refuses past the limit', async () => {
     const row = (index: number, expiresAt: Date) => ({ projectId: 'site', kind: 'page', signalKey: String(index).padStart(64, '0'), expiresAt });
