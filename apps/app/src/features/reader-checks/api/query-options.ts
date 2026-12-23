@@ -26,6 +26,6 @@ export const readerCheckResultsQueryOptions = (projectId: string, stateHash: str
     staleTime: Number.POSITIVE_INFINITY,
     // After a question is saved, the others keep their results until the new run ends.
     placeholderData: (previous, query) =>
-      previous && query?.queryKey[3] === stateHash ? resultsStillTrue(previous, query.queryKey[4], checks) : undefined,
+      previous && query && query.queryKey[3] === stateHash ? resultsStillTrue(previous, query.queryKey[4], checks) : undefined,
     retry: false,
   });
