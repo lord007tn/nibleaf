@@ -243,7 +243,11 @@ const splitDiffLines = (value: string): string[] => {
   return lines;
 };
 
-const contentDiff = (before: string, after: string): Pick<DeploymentPageDiff, 'additions' | 'deletions' | 'lines' | 'truncated'> => {
+const contentDiff = (
+  before: string,
+  after: string,
+  maxLines = MAX_DIFF_LINES,
+): Pick<DeploymentPageDiff, 'additions' | 'deletions' | 'lines' | 'truncated'> => {
   const lines: DeploymentDiffLine[] = [];
   let oldLine = 1;
   let newLine = 1;
@@ -260,7 +264,7 @@ const contentDiff = (before: string, after: string): Pick<DeploymentPageDiff, 'a
       if (type === 'removed') {
         deletions += 1;
       }
-      if (lines.length < MAX_DIFF_LINES) {
+      if (lines.length < maxLines) {
         lines.push({
           type,
           text,
@@ -311,10 +315,15 @@ const changedFields = (current: SnapshotPage, previous: SnapshotPage): string[] 
   return fields;
 };
 
-const pageSummary = (page: SnapshotPage, status: DeploymentPageDiff['status'], previous?: SnapshotPage): DeploymentPageDiff => {
+export const pageSummary = (
+  page: SnapshotPage,
+  status: DeploymentPageDiff['status'],
+  previous?: SnapshotPage,
+  maxLines?: number,
+): DeploymentPageDiff => {
   const before = previous?.content ?? '';
   const after = status === 'removed' ? '' : page.content;
-  const diff = contentDiff(before, after);
+  const diff = contentDiff(before, after, maxLines);
   return {
     id: page.id,
     title: page.title,
@@ -527,7 +536,7 @@ const publishBoundExceeded = (error: unknown): boolean => {
   return cause?.originalCode === '55P03' || cause?.originalCode === '57014';
 };
 
-/** Run `work` holding the project row FOR SHARE, within publishLockBounds;
+/** Run `work` holding the project row (FOR SHARE by default), within publishLockBounds;
  *  exceeding them is a retryable `publish:busy`. A version conflict (P2002)
  *  runs it again from the start, inside the same overall deadline.
  *
@@ -536,8 +545,17 @@ const publishBoundExceeded = (error: unknown): boolean => {
  *  with them but not with other publishes, saves that do not move a page, or
  *  inserts that reference the project. `work` only reads and inserts a
  *  deployment row, locking no page or deployment row, so a transaction
- *  waiting on this one holds nothing it needs. */
-export const withPublishLock = <T>(projectId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> => {
+ *  waiting on this one holds nothing it needs.
+ *
+ *  `work` that also writes a page (approving a change proposal) asks for
+ *  `NO KEY UPDATE`, the lock structural page writes take, and then locks its
+ *  page row: the same project-then-page order, and no other publish can read
+ *  the drafts or create its row in between. */
+export const withPublishLock = <T>(
+  projectId: string,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+  lock: 'SHARE' | 'NO KEY UPDATE' = 'SHARE',
+): Promise<T> => {
   const { lockTimeoutMs, statementTimeoutMs, poolWaitMs, totalMs } = publishLockBounds;
   const deadline = Date.now() + totalMs;
   return retryVersionConflicts(async () => {
@@ -550,7 +568,8 @@ export const withPublishLock = <T>(projectId: string, work: (tx: Prisma.Transact
           // set_config(…, true) is SET LOCAL with bind parameters: this transaction only.
           await tx.$queryRaw`SELECT set_config('lock_timeout', ${`${within(lockTimeoutMs)}ms`}, true) AS lock_timeout,
             set_config('statement_timeout', ${`${within(statementTimeoutMs)}ms`}, true) AS statement_timeout`;
-          await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR SHARE`;
+          if (lock === 'SHARE') await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR SHARE`;
+          else await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR NO KEY UPDATE`;
           return await work(tx);
         },
         { maxWait: within(poolWaitMs), timeout: remaining },
@@ -653,6 +672,19 @@ const reviewedAddressesStale = async (tx: Prisma.TransactionClient, projectId: s
 const reviewStale = () =>
   new AppError({ code: 'mcp:preview_stale', message: 'Your site changed since you reviewed it. Review the changes again before publishing.' });
 
+/** A publish that has not settled: waiting, building, or failed with an automatic retry ahead. */
+export const unsettledPublish: Prisma.DeploymentWhereInput = {
+  OR: [{ status: { in: ['PENDING', 'BUILDING'] } }, { status: 'FAILED', completedAt: null }],
+};
+
+/** Whether a newer version is live or on its way. Publishing an older failed
+ *  input again would then take that newer content off the site. */
+const supersededBy = async (tx: Prisma.TransactionClient, projectId: string, version: number): Promise<boolean> =>
+  (await tx.deployment.findFirst({
+    where: { projectId, version: { gt: version }, OR: [{ status: 'READY' }, unsettledPublish] },
+    select: { id: true },
+  })) !== null;
+
 /** Dashboard publish options. `skipGrammarChecks` lets the user publish past the
  *  grammar linter after reviewing its findings — broken links still block. */
 export interface PublishDeploymentBody extends CreateDeploymentBody {
@@ -662,7 +694,7 @@ export interface PublishDeploymentBody extends CreateDeploymentBody {
 
 /** A terminal enqueue failure is visible immediately and cannot be activated by
  * a delayed queue acknowledgement. The worker claims PENDING atomically. */
-const enqueuePublish = async (deployment: Deployment, data: PublishDeploymentJobData) => {
+export const enqueuePublish = async (deployment: Deployment, data: PublishDeploymentJobData) => {
   try {
     await createJob(QueueNames.PUBLISH, { name: 'publish-deployment', data }, { jobId: `publish-${deployment.id}` });
   } catch (cause) {
@@ -678,6 +710,15 @@ const enqueuePublish = async (deployment: Deployment, data: PublishDeploymentJob
   return deployment;
 };
 
+/** A site the moderators took down publishes nothing, by any route. */
+export const assertNotTakenDown = (project: { id: string; takedownAt: Date | null }) => {
+  if (project.takedownAt) {
+    throw badRequest('This site has been taken down by the platform moderators and cannot be published. Contact support@nibleaf.com.', {
+      projectId: project.id,
+    });
+  }
+};
+
 /** Create a PENDING deployment and enqueue the publish job for the worker to build. */
 export const createDeployment = async (
   organizationId: string,
@@ -686,23 +727,26 @@ export const createDeployment = async (
   body: PublishDeploymentBody,
   locale?: string,
   approvedSnapshot?: SiteSnapshot,
+  /** The newest publish (null: none) that existed before `approvedSnapshot` was
+   *  read. A publish created since then makes that input stale. */
+  newestVersion?: number | null,
 ) => {
   const project = await assertProjectInOrg(organizationId, projectId);
-  if (project.takedownAt) {
-    throw badRequest('This site has been taken down by the platform moderators and cannot be published. Contact support@nibleaf.com.', { projectId });
-  }
+  assertNotTakenDown(project);
   // Validate before version allocation, then persist this exact input for the
   // worker. It repeats checks against the immutable input rather than new drafts.
   let reviewedInput = approvedSnapshot;
+  let reviewedVersion: number | undefined;
   if (body.reviewedDeploymentId) {
     const reviewed = await prisma.deployment.findFirst({
       where: { id: body.reviewedDeploymentId, projectId, status: 'FAILED' },
-      select: { approvedSnapshot: true },
+      select: { approvedSnapshot: true, version: true },
     });
     if (!reviewed?.approvedSnapshot) {
       throw new AppError({ code: 'mcp:preview_stale', message: 'Review the changes again before publishing.' });
     }
     reviewedInput = reviewed.approvedSnapshot as unknown as SiteSnapshot;
+    reviewedVersion = reviewed.version;
   }
   // The input is read and the PENDING row created under the project lock, in
   // one transaction (withPublishLock: lock order and bounds there). A
@@ -715,6 +759,8 @@ export const createDeployment = async (
   // addresses are re-checked under it instead. Held for the read and the
   // insert only; the worker builds after the commit.
   const deployment = await withPublishLock(projectId, async (tx) => {
+    if (newestVersion !== undefined && (await nextDeploymentVersion(tx, projectId)) !== (newestVersion ?? 0) + 1) throw reviewStale();
+    if (reviewedVersion !== undefined && (await supersededBy(tx, projectId, reviewedVersion))) throw reviewStale();
     if (reviewedInput && (await reviewedAddressesStale(tx, projectId, reviewedInput))) throw reviewStale();
     const redirectValidation = validateSnapshotRedirects(reviewedInput ?? (await getCurrentSnapshot(projectId, tx)));
     if (redirectValidation.issues.length > 0) {
@@ -751,9 +797,7 @@ export const createDeployment = async (
 /** Re-publish a previous READY deployment's snapshot as a new deployment. */
 export const rollbackDeployment = async (organizationId: string, projectId: string, deploymentId: string, userId: string, locale?: string) => {
   const project = await assertProjectInOrg(organizationId, projectId);
-  if (project.takedownAt) {
-    throw badRequest('This site has been taken down by the platform moderators and cannot be published. Contact support@nibleaf.com.', { projectId });
-  }
+  assertNotTakenDown(project);
   const target = await prisma.deployment.findFirst({ where: { id: deploymentId, projectId } });
   if (!target) {
     throw notFound('deployment', { id: deploymentId });
