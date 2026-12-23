@@ -12,6 +12,7 @@ import { parseDocument } from 'yaml';
 import { z } from 'zod';
 import { badRequest, notFound } from '@/errors';
 import { isPrivateIp } from '@/lib/client-ip';
+import { readProjectGitSettings } from './project-settings-storage';
 import { assertProjectInOrg } from './projects';
 
 export const MAX_OPENAPI_BYTES = 5_000_000;
@@ -303,20 +304,12 @@ export const fetchPublicOpenApi = async (value: string, label = 'OpenAPI URL'): 
   throw badRequest(`Could not fetch the ${label.toLowerCase()}.`);
 };
 
-const parseWorkspaceGit = (metadata: string | null): GitConfig => {
-  try {
-    const parsed = metadata ? (JSON.parse(metadata) as Record<string, unknown>) : {};
-    return (parsed.git ?? {}) as GitConfig;
-  } catch {
-    return {};
-  }
-};
-
 const encodePath = (value: string): string => value.split('/').map(encodeURIComponent).join('/');
 
-const repositorySpecUrl = async (organizationId: string, filePath: string): Promise<string> => {
-  const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { metadata: true } });
-  const git = parseWorkspaceGit(org?.metadata ?? null);
+/** The file's address in the repository this site is connected to. Sites can
+ * share an organization, so its metadata never decides which repository is read. */
+const repositorySpecUrl = async (projectId: string, filePath: string): Promise<string> => {
+  const git = (await readProjectGitSettings(projectId)) as GitConfig;
   const branch = git.branch?.trim() || 'main';
   const provider = git.provider ?? 'github';
   if (provider === 'github' && git.repo?.split('/').length === 2) {
@@ -334,9 +327,9 @@ const repositorySpecUrl = async (organizationId: string, filePath: string): Prom
   throw badRequest('Repository-backed OpenAPI currently requires a configured public GitHub or GitLab repository.');
 };
 
-const sourceContent = async (organizationId: string, source: OpenApiSourceInput): Promise<{ content: string; origin?: string }> => {
+const sourceContent = async (projectId: string, source: OpenApiSourceInput): Promise<{ content: string; origin?: string }> => {
   if (source.type === 'upload') return { content: source.content };
-  const origin = source.type === 'url' ? source.url : await repositorySpecUrl(organizationId, source.path);
+  const origin = source.type === 'url' ? source.url : await repositorySpecUrl(projectId, source.path);
   return {
     content: await fetchPublicOpenApi(origin, source.type === 'url' ? 'OpenAPI URL' : 'repository OpenAPI file'),
     origin,
@@ -362,7 +355,7 @@ export const upsertOpenApiDocument = async (organizationId: string, projectId: s
   if (!(body.source || existing)) {
     throw badRequest('Choose an OpenAPI upload, URL, or repository file for the first save.');
   }
-  const sourceDocument = body.source ? await sourceContent(organizationId, body.source) : null;
+  const sourceDocument = body.source ? await sourceContent(projectId, body.source) : null;
   const document = sourceDocument
     ? await parseAndValidateOpenApi(sourceDocument.content, sourceDocument.origin)
     : (existing?.document as OpenApiObject);
