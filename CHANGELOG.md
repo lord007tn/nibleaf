@@ -47,7 +47,7 @@ the canonical path without guessing from draft content.
   `/app/docker-entrypoint.sh search-alias-switch` instead (#389). Published
   v0.2.1 images keep their original operator commands.
 
-- Release acceptance: `pnpm release:acceptance` and a weekly workflow install, upgrade, back up and restore a built image; `release/self-host.json` gains `upgradeFrom`.
+- Release acceptance: `pnpm release:acceptance` and a weekly workflow install, upgrade, back up and restore a built image; `release/self-host.json` gains `upgradeFrom`. The documented restore now waits for Postgres to start.
 
 ### Fixed
 

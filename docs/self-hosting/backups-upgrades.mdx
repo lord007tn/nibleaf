@@ -93,7 +93,7 @@ if docker volume inspect "$RESTORE_STORAGE_VOLUME" >/dev/null 2>&1; then
   echo 'Refusing an existing storage volume; use a fresh isolated target' >&2
   exit 1
 fi
-docker compose up -d postgres dragonfly
+docker compose up -d --wait postgres dragonfly
 test "$(docker compose exec -T postgres psql -U nibleaf -d nibleaf -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")" = 0
 docker compose exec -T postgres pg_restore -U nibleaf -d nibleaf --exit-on-error < "backups/nibleaf-db-$STAMP.dump"
 docker volume create "$RESTORE_STORAGE_VOLUME" >/dev/null
