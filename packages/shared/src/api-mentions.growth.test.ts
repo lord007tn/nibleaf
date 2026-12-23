@@ -1,4 +1,4 @@
-import { growthMs, growthTestsEnabled, linearGrowthLimit } from '@nibleaf/shared/testing/growth';
+import { constantGrowthLimit, growthMs, growthTestsEnabled, linearGrowthLimit } from '@nibleaf/shared/testing/growth';
 import { describe, expect, it } from 'vitest';
 import { findApiMentions } from './api-mentions';
 import { type StoredApiChanges, updateApiChanges } from './openapi-changes';
@@ -51,6 +51,22 @@ const changes: StoredApiChanges = {
   ],
 };
 
+/** Many removed names that share a start, and a page of that start. */
+const SHARED: Array<[string, (index: number) => Partial<StoredApiChanges['changes'][number]> & { name: string }, string]> = [
+  ['header names with one first word', (index) => ({ name: `X-Key-${index}`, header: true }), 'X-'],
+  ['names with one first word', (index) => ({ name: `old.Name_${index}` }), 'old.'],
+  ['names that differ only at the end', (index) => ({ name: `${'a_.'.repeat(60)}${index}` }), 'a_.'],
+  ['names that differ only before the word', (index) => ({ name: `${String.fromCodePoint(0x4e_00 + index)}charge_id` }), 'charge_id '],
+];
+const sharing = (count: number, change: (typeof SHARED)[number][1]): StoredApiChanges => ({
+  version: 1,
+  contentHash: String(count),
+  changes: Array.from({ length: count }, (_, index) => ({ key: String(index), change: 'removed', kind: 'name', ...change(index) })),
+  livePaths: [],
+  basePaths: [],
+  hosts: [],
+});
+
 describe.runIf(growthTestsEnabled)('API change comparison and page search', () => {
   it('compares documents in time linear in their size', () => {
     const pair = (count: number) => ({ before: spec(count, 'old'), after: spec(count, 'new'), contentHash: 'next', length: count });
@@ -93,6 +109,31 @@ describe.runIf(growthTestsEnabled)('API change comparison and page search', () =
     (_, block) => {
       const page = (size: number) => block.repeat(Math.ceil(size / block.length));
       const [small, large] = growthMs((markdown: string) => findApiMentions(markdown, changes), page(20_000), page(80_000), { budgetMs: 20_000 });
+      expect(large).toBeLessThanOrEqual(linearGrowthLimit(small));
+    },
+    120_000,
+  );
+
+  it.each(SHARED)(
+    'takes no longer for more of them: %s',
+    (_, change, block) => {
+      const page = block.repeat(Math.ceil(80_000 / block.length));
+      const list = (count: number) => ({ stored: sharing(count, change), length: count });
+      const [few, many] = growthMs(({ stored }: { stored: StoredApiChanges }) => findApiMentions(page, stored), list(125), list(500), {
+        budgetMs: 20_000,
+        minMs: 12,
+      });
+      expect(many).toBeLessThanOrEqual(constantGrowthLimit(few));
+    },
+    120_000,
+  );
+
+  it.each(SHARED)(
+    'reads a page in time linear in its length: %s',
+    (_, change, block) => {
+      const stored = sharing(500, change);
+      const page = (size: number) => block.repeat(Math.ceil(size / block.length));
+      const [small, large] = growthMs((markdown: string) => findApiMentions(markdown, stored), page(20_000), page(80_000), { budgetMs: 20_000 });
       expect(large).toBeLessThanOrEqual(linearGrowthLimit(small));
     },
     120_000,

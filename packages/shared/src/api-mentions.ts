@@ -4,8 +4,8 @@
  * Browser-safe: the publish checks list the mentions, and the editor finds the
  * same places again with `findTargetRanges`. Exact matching only, with no
  * expression built from a spec's text. Each page is read a fixed number of
- * times, and names are looked up in a map, so the work grows with the page and
- * not with the page times the names.
+ * times, for all names at once, so the work grows with the page and not with
+ * the page times the names.
  *
  * What counts, in short:
  * - A name must stand alone. Only Latin letters, digits, `_` and `$` continue
@@ -49,6 +49,21 @@ const INVISIBLE_TEXT = new RegExp(`[${INVISIBLE}]`, 'g');
 const BREAK_IN_WORD = new RegExp(`^[${INVISIBLE}]$`);
 const MAX_PATH_LENGTH = 2000;
 const MAX_SEGMENTS = 30;
+
+/** Called often while a page is read. It throws to stop the reading. */
+type Tick = () => void;
+const noLimit: Tick = () => undefined;
+/** Calls `tick` once for this many steps (a character, a line, a name). */
+const TICK_EVERY = 4096;
+const everyFew = (tick: Tick, steps = TICK_EVERY): Tick => {
+  let left = steps;
+  return () => {
+    left -= 1;
+    if (left > 0) return;
+    left = steps;
+    tick();
+  };
+};
 
 /** A name nobody writes by accident: `charge_id`, `lineItems`, `Idempotency-Key`. */
 export const isDistinctiveName = (name: string): boolean =>
@@ -104,12 +119,15 @@ const withoutHidden = (zones: readonly TextZone[], hidden: Array<[number, number
 };
 
 /** The parts of a page's Markdown that are read, in order. */
-export function readZones(markdown: string): TextZone[] {
+export function readZones(markdown: string, tick: Tick = noLimit): TextZone[] {
+  const step = everyFew(tick, 256);
   const lines = markdown.split('\n');
   const kinds = markdownLineKinds(lines);
   const zones: TextZone[] = [];
   const hidden: Array<[number, number]> = [];
+  tick();
   removeMdxCommentsOutsideCode(markdown, hidden);
+  tick();
   const commentEnd = forwardIndexOf(markdown, '-->');
   let commentUntil = 0;
 
@@ -130,6 +148,7 @@ export function readZones(markdown: string): TextZone[] {
     const text = markdown.slice(start, end);
     let from = start;
     for (const [open, close] of markdownCodeSpans(text)) {
+      step();
       let ticks = 1;
       while (text[open + ticks] === '`') ticks += 1;
       prose(from, start + open);
@@ -147,6 +166,7 @@ export function readZones(markdown: string): TextZone[] {
     open = undefined;
   };
   lines.forEach((line, index) => {
+    step();
     const code = kinds[index] === 'code';
     if (open && (open.code !== code || !(code || line.trim()))) close(offset);
     if (!open && (code || line.trim())) open = { start: offset, code };
@@ -165,53 +185,127 @@ type NameUse = 'anywhere' | 'name' | 'value';
 
 interface NameEntry<T> {
   value: T;
-  /** The text to find, and where its first run of word characters starts in it. */
   text: string;
-  offset: number;
-  anyCase: boolean;
   use: NameUse;
   /** Written with Markdown escapes (`charge\_id`), which only prose has. */
   escaped: boolean;
 }
 
-/** Names by their first run of word characters, which is how the text is read. */
+interface FinderNode<T> {
+  parent: number;
+  /** The character that leads here from the parent. */
+  code: number;
+  depth: number;
+  /** The names that end here. */
+  names: Array<NameEntry<T>>;
+  /** The node for the longest other start of a name that ends in the same characters. */
+  fallback: number;
+  /** The nearest node along the fallbacks where a name ends, or 0. */
+  shorter: number;
+}
+
+/**
+ * Finds any number of texts in one pass (Aho–Corasick). The texts form a tree
+ * by their first characters, and a character that doesn't continue one text
+ * moves to the longest other start it does continue. So each character of the
+ * page is read once, whatever the names are and however many share a start.
+ */
+class TextFinder<T> {
+  private readonly nodes: Array<FinderNode<T>> = [{ parent: 0, code: 0, depth: 0, names: [], fallback: 0, shorter: 0 }];
+  private readonly edges = new Map<number, number>();
+  private readonly anyCase: boolean;
+  private linked = false;
+
+  constructor(anyCase: boolean) {
+    this.anyCase = anyCase;
+  }
+
+  add(entry: NameEntry<T>): void {
+    let at = 0;
+    for (let index = 0; index < entry.text.length; index += 1) {
+      const code = this.codeAt(entry.text, index);
+      let next = this.edges.get(at * 65_536 + code);
+      if (next === undefined) {
+        next = this.nodes.length;
+        this.nodes.push({ parent: at, code, depth: index + 1, names: [], fallback: 0, shorter: 0 });
+        this.edges.set(at * 65_536 + code, next);
+      }
+      at = next;
+    }
+    this.nodes[at]?.names.push(entry);
+    this.linked = false;
+  }
+
+  /** Every place one of the texts is written between two positions. `step` counts characters and names. */
+  *find(text: string, start: number, end: number, step: Tick): Generator<{ entry: NameEntry<T>; start: number; end: number }> {
+    if (this.nodes.length === 1) return;
+    if (!this.linked) this.link();
+    let at = 0;
+    for (let index = start; index < end; index += 1) {
+      step();
+      at = this.next(at, this.codeAt(text, index));
+      let node = this.nodes[at];
+      if (!node || (node.names.length === 0 && node.shorter === 0)) continue;
+      const ending: Array<FinderNode<T>> = [];
+      for (; node && node.depth > 0; node = this.nodes[node.shorter]) ending.push(node);
+      // Shortest first, so a name comes before its spelling with escapes.
+      for (const { names, depth } of ending.reverse()) {
+        for (const entry of names) {
+          step();
+          yield { entry, start: index + 1 - depth, end: index + 1 };
+        }
+      }
+    }
+  }
+
+  /** Header names are ASCII, so only A to Z have another case. */
+  private codeAt(text: string, index: number): number {
+    const code = text.charCodeAt(index);
+    return this.anyCase && code >= 65 && code <= 90 ? code + 32 : code;
+  }
+
+  private next(from: number, code: number): number {
+    for (let at = from; ; at = this.nodes[at]?.fallback ?? 0) {
+      const next = this.edges.get(at * 65_536 + code);
+      if (next !== undefined) return next;
+      if (at === 0) return 0;
+    }
+  }
+
+  /** Shorter starts first: each fallback is found from the parent's. */
+  private link(): void {
+    for (const node of this.nodes.filter(({ depth }) => depth > 1).sort((left, right) => left.depth - right.depth)) {
+      node.fallback = this.next(this.nodes[node.parent]?.fallback ?? 0, node.code);
+      const fallback = this.nodes[node.fallback];
+      node.shorter = fallback?.names.length ? node.fallback : (fallback?.shorter ?? 0);
+    }
+    this.linked = true;
+  }
+}
+
+/** The names of a change list, and where a page writes them. */
 class NameIndex<T> {
-  private readonly byRun = new Map<string, Array<NameEntry<T>>>();
+  private readonly exact = new TextFinder<T>(false);
+  private readonly anyCase = new TextFinder<T>(true);
 
   add(name: string, value: T, options: { anyCase: boolean; use: NameUse }): void {
-    this.put({ text: name, value, offset: 0, escaped: false, ...options });
-    if (name.includes('_')) this.put({ text: name.replaceAll('_', '\\_'), value, offset: 0, escaped: true, ...options });
+    if (!/[A-Za-z0-9_$]/.test(name)) return;
+    const finder = options.anyCase ? this.anyCase : this.exact;
+    finder.add({ text: name, value, use: options.use, escaped: false });
+    if (name.includes('_')) finder.add({ text: name.replaceAll('_', '\\_'), value, use: options.use, escaped: true });
   }
 
-  private put(entry: NameEntry<T>): void {
-    const run = /[A-Za-z0-9_$]+/.exec(entry.text);
-    if (!run) return;
-    // One map for both: header names are filed, and looked up, in lower case.
-    const key = entry.anyCase ? `~${run[0].toLowerCase()}` : run[0];
-    const list = this.byRun.get(key) ?? [];
-    list.push({ ...entry, offset: run.index });
-    this.byRun.set(key, list);
-  }
-
-  /** Every place a name stands alone in the zones, in order. */
-  *find(text: string, zones: readonly TextZone[]): Generator<{ value: T; start: number; end: number }> {
-    if (this.byRun.size === 0) return;
+  /** Every place a name stands alone in the zones, zone by zone. */
+  *find(text: string, zones: readonly TextZone[], tick: Tick = noLimit): Generator<{ value: T; start: number; end: number }> {
+    const step = everyFew(tick);
     for (const zone of zones) {
-      const part = text.slice(zone.start, zone.end);
-      for (const run of part.matchAll(/[A-Za-z0-9_$]+/g)) {
-        for (const key of [run[0], `~${run[0].toLowerCase()}`]) {
-          for (const entry of this.byRun.get(key) ?? []) {
-            if (entry.escaped && zone.kind !== 'prose') continue;
-            const start = zone.start + run.index - entry.offset;
-            const end = start + entry.text.length;
-            if (start < zone.start || end > zone.end) continue;
-            const written = text.slice(start, end);
-            if (entry.anyCase ? written.toLowerCase() !== entry.text.toLowerCase() : written !== entry.text) continue;
-            if (!standsAlone(text, start, end, entry.text.includes('-'))) continue;
-            if (entry.use === 'name' && !isNameInCode(text, start, end, zone)) continue;
-            if (entry.use === 'value' && !isValueInCode(text, start, end, zone)) continue;
-            yield { value: entry.value, start, end };
-          }
+      for (const finder of [this.exact, this.anyCase]) {
+        for (const { entry, start, end } of finder.find(text, zone.start, zone.end, step)) {
+          if (entry.escaped && zone.kind !== 'prose') continue;
+          if (!standsAlone(text, start, end, entry.text.includes('-'))) continue;
+          if (entry.use === 'name' && !isNameInCode(text, start, end, zone)) continue;
+          if (entry.use === 'value' && !isValueInCode(text, start, end, zone)) continue;
+          yield { value: entry.value, start, end };
         }
       }
     }
@@ -363,16 +457,17 @@ function schemesOf(text: string): (from: number) => { start: number; end: number
 }
 
 /** Every path in the zones, in order. */
-function* pathRuns(text: string, zones: readonly TextZone[]): Generator<PathRun> {
+function* pathRuns(text: string, zones: readonly TextZone[], tick: Tick = noLimit): Generator<PathRun> {
   for (const zone of zones) {
     const part = text.slice(zone.start, zone.end);
     const prose = zone.kind === 'prose';
-    const starts = prose ? [...part.matchAll(METHOD_BEFORE_PATH)].map((match) => match.index + match[0].length) : [0];
+    const requests = prose ? part.matchAll(METHOD_BEFORE_PATH) : [null];
     const chunks = prose ? PROSE_CHUNK : CODE_CHUNK;
     const schemeFrom = schemesOf(part);
     let chunkEnd = 0;
-    for (const start of starts) {
-      for (let from = start; ; from = chunkEnd) {
+    for (const request of requests) {
+      for (let from = request ? request.index + request[0].length : 0; ; from = chunkEnd) {
+        tick();
         // An invisible character may stand before a path and inside a chunk, so
         // a chunk can hold many starts. They share its end: it is read once.
         if (from >= chunkEnd) {
@@ -529,14 +624,18 @@ function templatesFor(run: PathRun, { templates, bases, hosts }: CompiledChanges
   return [...found].filter((template) => !current.some((other) => other !== template && other.literals >= template.literals));
 }
 
-/** Each change the page mentions, once, in the list's order. */
-export function findApiMentions(markdown: string, stored: StoredApiChanges): ApiMention[] {
+/** Each change the page mentions, once, in the list's order. `tick` is called
+ *  every few thousand characters and may throw to stop a page that takes too long. */
+export function findApiMentions(markdown: string, stored: StoredApiChanges, tick: Tick = noLimit): ApiMention[] {
   if (stored.changes.length === 0) return [];
   const index = compile(stored);
-  const zones = readZones(markdown);
+  const zones = readZones(markdown, tick);
+  tick();
   const mentions = new Map<ApiChange, string>();
+  /** Plain words whose endpoint the page doesn't show. */
+  const unrelated = new Set<ApiChange>();
   const shown = new Set<string>();
-  for (const run of pathRuns(markdown, zones)) {
+  for (const run of pathRuns(markdown, zones, tick)) {
     for (const { shape, removed } of templatesFor(run, index)) {
       shown.add(shape);
       // With no method written, a path that is gone altogether is one mention, not one per method.
@@ -544,9 +643,12 @@ export function findApiMentions(markdown: string, stored: StoredApiChanges): Api
       if (change && !mentions.has(change)) mentions.set(change, run.method ? `${run.method} ${run.text}` : run.text);
     }
   }
-  for (const { value: change, start, end } of index.names.find(markdown, zones)) {
-    if (mentions.has(change)) continue;
-    if (change.plain && ![...(index.anchors.get(change) ?? [])].some((shape) => shown.has(shape))) continue;
+  for (const { value: change, start, end } of index.names.find(markdown, zones, tick)) {
+    if (mentions.has(change) || unrelated.has(change)) continue;
+    if (change.plain && ![...(index.anchors.get(change) ?? [])].some((shape) => shown.has(shape))) {
+      unrelated.add(change);
+      continue;
+    }
     const written = markdown.slice(start, end).replaceAll('\\_', '_');
     mentions.set(change, change.value ? `"${written}"` : written);
   }

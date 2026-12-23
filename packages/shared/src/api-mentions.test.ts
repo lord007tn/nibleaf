@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findApiMentions, findTargetRanges, isDistinctiveName } from './api-mentions';
+import { findApiMentions, findTargetRanges, isDistinctiveName, readZones } from './api-mentions';
 import type { ApiChange, StoredApiChanges } from './openapi-changes';
 
 const name = (value: string, rest: Partial<ApiChange> = {}): ApiChange => ({ key: value, change: 'removed', kind: 'name', name: value, ...rest });
@@ -365,6 +365,89 @@ describe('values', () => {
 
   it('never reads the scheme of an address as a field either', () => {
     expect(texts(`${endpoint}\n\n${fence('curl https://x.test')}`, [word('https', '/reports/{id}')])).toEqual([]);
+  });
+});
+
+describe('many names at once', () => {
+  // The rules for a distinctive name and a header, read the slow way: each name on its own, at every place it is written.
+  const LETTER = /[A-Za-z0-9_$\p{Script=Latin}]|[\u0300-\u036f]/u;
+  const HIDDEN = /[\u00ad\u061c\u200b-\u200f\u2060\ufeff]/;
+  const isMentioned = (markdown: string, { name: value, header }: ApiChange): boolean =>
+    readZones(markdown).some((zone) =>
+      (zone.kind === 'prose' ? [value, value.replaceAll('_', '\\_')] : [value]).some((written) => {
+        const [text, wanted] = header ? [markdown.toLowerCase(), written.toLowerCase()] : [markdown, written];
+        for (let at = text.indexOf(wanted, zone.start); at !== -1 && at + wanted.length <= zone.end; at = text.indexOf(wanted, at + 1)) {
+          const beside = (from: number, step: number) => {
+            let next = from;
+            while (Math.abs(next - from) < 4 && HIDDEN.test(text.charAt(next))) next += step;
+            return LETTER.test(text.charAt(next)) || (wanted.includes('-') && text.charAt(next) === '-');
+          };
+          if (!beside(at - 1, -1) && !beside(at + wanted.length, 1)) return true;
+        }
+        return false;
+      }),
+    );
+  /** The same numbers on every run (mulberry32). */
+  const randomFrom = (seed: number) => {
+    let state = seed;
+    return () => {
+      state = (state + 0x6d_2b_79_f5) | 0;
+      let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+      mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
+      return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+    };
+  };
+
+  it('finds in random texts what reading each name alone finds', () => {
+    // Names that start, end or contain each other, or share all but one character.
+    const always = ['a_b', 'a_b.a_b', 'b.a_b', 'a_', '_b', 'a_-b', 'a_b-a_b', '@a_b', '#a_b', 'a_é', 'éa_', 'aB', 'aB.a_b'].map((value) =>
+      name(value),
+    );
+    const headers = ['X-A', 'X-A-B', 'A-B', 'X-A_b'].map((value) => name(value, { header: true }));
+    const words = [word('ab', '/p'), word('b', '/p'), name('csv', { plain: true, value: true, anchors: ['/p'] })];
+    const operations = [operation('GET', '/p'), operation('POST', '/a_b')];
+    const changes = [...always, ...headers, ...words, ...operations];
+    const parts = ['a_b', 'a_', '_b', 'aB', 'ab', 'a', 'b', 'X-A', 'x-a', '-b', '-', '.', '@', '#', 'é', 'e\u0301', 'طلب', '订', '\u200b', '\u2067'];
+    parts.push('a\\_b', 'csv', '"', '`', '=', ':', ' ', ' ', '\n', '\n\n', '\n```\n', 'GET /p', 'POST\u200b/a_b', '](', ')', '<!--', '-->');
+    const random = randomFrom(20_261_223);
+    const alone = changes.map((change) => stored([change]));
+    const all = stored(changes);
+    let mentions = 0;
+    for (let round = 0; round < 3000; round += 1) {
+      const markdown = Array.from({ length: 2 + Math.floor(random() * 14) }, () => parts[Math.floor(random() * parts.length)]).join('');
+      const found = findApiMentions(markdown, all).map(({ change }) => change);
+      mentions += found.length;
+      const distinctive = [...always, ...headers];
+      expect([markdown, found.filter((change) => distinctive.includes(change))]).toEqual([
+        markdown,
+        distinctive.filter((change) => isMentioned(markdown, change)),
+      ]);
+      // Words need their endpoint, which each list on its own still names.
+      expect([markdown, found]).toEqual([markdown, alone.flatMap((list) => findApiMentions(markdown, list).map(({ change }) => change))]);
+    }
+    expect(mentions).toBeGreaterThan(2000);
+  });
+
+  it('asks whether to go on every few thousand characters, in text and in paths, and stops when told', () => {
+    const list = stored([name('charge_id'), operation('GET', '/charges')]);
+    for (const block of ['word ', 'GET /orders ', 'GET\u200b/', '`x` ', 'x_', '- item\n\n']) {
+      let asked = 0;
+      const page = block.repeat(Math.ceil(100_000 / block.length));
+      findApiMentions(page, list, () => {
+        asked += 1;
+      });
+      expect(asked).toBeGreaterThan(20);
+      const limit = asked / 2;
+      asked = 0;
+      const stop = new Error('stop');
+      expect(() =>
+        findApiMentions(page, list, () => {
+          asked += 1;
+          if (asked > limit) throw stop;
+        }),
+      ).toThrow(stop);
+      expect(asked).toBe(Math.floor(limit) + 1);
+    }
   });
 });
 
