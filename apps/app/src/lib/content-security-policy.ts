@@ -4,14 +4,16 @@ import { VIDEO_EMBED_ORIGINS } from '@nibleaf/shared/video-embeds';
  * marketing pages, and published sites. Anonymous marketing passes script hashes;
  * other HTML uses a per-response nonce. Cloudflare injects its
  * analytics beacon after the origin response, so its script host remains an
- * explicit source rather than relying on a nonce it cannot receive. */
-export function contentSecurityPolicy(inlineScripts: string | readonly string[]): string {
+ * explicit source rather than relying on a nonce it cannot receive.
+ * `frameAncestors`: the websites that may show this one response in a frame
+ * (the help panel); none by default. */
+export function contentSecurityPolicy(inlineScripts: string | readonly string[], frameAncestors: readonly string[] = []): string {
   const sources = typeof inlineScripts === 'string' ? `'nonce-${inlineScripts}'` : inlineScripts.join(' ');
   return [
     "default-src 'self'",
     "base-uri 'self'",
     "object-src 'none'",
-    "frame-ancestors 'self'",
+    ["frame-ancestors 'self'", ...frameAncestors].join(' '),
     "form-action 'self'",
     `script-src 'self' ${sources} https://static.cloudflareinsights.com https://www.googletagmanager.com https://plausible.io`,
     "script-src-attr 'none'",

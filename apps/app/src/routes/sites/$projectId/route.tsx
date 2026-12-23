@@ -6,7 +6,7 @@ import { siteT } from '@nibleaf/i18n/site';
 import { analyticsConsentPolicy } from '@nibleaf/shared/analytics-consent';
 import { blockDirection } from '@nibleaf/shared/script-direction';
 import { parseSiteLanguagePath } from '@nibleaf/shared/site-language-prefix';
-import { createFileRoute, Outlet, redirect, useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
+import { createFileRoute, Outlet, redirect, retainSearchParams, useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { BookOpen, ExternalLink, Link2, Moon, Search, Sun } from 'lucide-react';
 import { lazy, type MouseEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readAskSearch } from '@/components/site/ai-chat/ask-search';
@@ -30,7 +30,7 @@ import { VersionSwitcher } from '@/components/site/version-switcher';
 import { getSiteFn } from '@/functions/site';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
 import type { ProjectConfig, SiteShell } from '@/hooks/api/types';
-import { boundedText, readSearch } from '@/lib/search-params';
+import { boundedText, oneOf, readSearch } from '@/lib/search-params';
 import { useSearchShortcutLabel } from '@/lib/shortcut';
 import { publishedSiteLogo } from '@/lib/site-branding';
 import { siteEmoji } from '@/lib/site-emoji';
@@ -44,11 +44,19 @@ import { SiteAnalyticsProvider } from '@/providers/site-analytics-provider';
 
 // Only visitors of a private site need this screen's copy.
 const SitePrivateGate = lazy(() => import('@/components/site/site-private-gate'));
+// Only a product's help panel (`?embed=panel`) shows the reader this way.
+const HelpPanelShell = lazy(() => import('@/components/site/help-panel/help-panel-shell'));
+const HelpPanelUnavailable = lazy(() =>
+  import('@/components/site/help-panel/help-panel-shell').then((module) => ({ default: module.HelpPanelUnavailable })),
+);
 
 export const Route = createFileRoute('/sites/$projectId')({
   component: SiteRoute,
   // The active language lives in the URL so it survives reloads and is shareable.
-  validateSearch: (search) => readSearch(search, { lang: boundedText(1), ask: readAskSearch }),
+  // `embed` and `section` come from a product's help panel (src/embed/help-panel.js).
+  validateSearch: (search) => readSearch(search, { lang: boundedText(1), ask: readAskSearch, embed: oneOf(['panel']), section: boundedText(1, 200) }),
+  // The panel stays a panel from page to page; nothing else in the address does.
+  search: { middlewares: [retainSearchParams(['embed'])] },
   loaderDeps: ({ search }) => ({ lang: search.lang }),
   // The language now lives in the pathname. Refresh the shell on path changes
   // so client navigation resolves the same language/version as SSR.
@@ -149,7 +157,7 @@ function LinkedinIcon({ className }: { className?: string }) {
 
 function SiteChrome() {
   const { projectId } = Route.useParams();
-  const { ask } = Route.useSearch();
+  const { ask, embed } = Route.useSearch();
   const loaderData = Route.useLoaderData();
   const site = loaderData.site;
   const unavailable = 'unavailable' in loaderData ? loaderData.unavailable : undefined;
@@ -347,6 +355,13 @@ function SiteChrome() {
   if (!site) {
     // No shell means no site languages: follow `?lang=` for text and direction.
     const shelllessLocale = resolveLocale(lang) ?? 'en';
+    if (embed === 'panel') {
+      return (
+        <Suspense fallback={<div className="min-h-screen bg-background" />}>
+          <HelpPanelUnavailable lang={shelllessLocale} direction={isRtlLocale(shelllessLocale) ? 'rtl' : 'ltr'} />
+        </Suspense>
+      );
+    }
     if (unavailable === 'private') {
       return (
         <Suspense fallback={<div className="min-h-screen bg-background" />}>
@@ -541,6 +556,42 @@ function SiteChrome() {
       external: Boolean(link.external),
     })),
   ];
+
+  const searchProps = {
+    projectId,
+    open: searchOpen,
+    onOpenChange: setSearchOpen,
+    lang: activeLanguage?.code,
+    defaultLanguage,
+    direction: isRtl ? ('rtl' as const) : ('ltr' as const),
+    version: activeVersionPrefix,
+    placeholder: config?.search?.placeholder,
+    hotkey: searchHotkey,
+    maxResults: config?.search?.maxResults,
+    versions,
+    versionFilterEnabled: config?.search?.versionFilterEnabled !== false,
+    languages,
+    filtersEnabled: config?.search?.filtersEnabled !== false,
+    suggestions: searchSuggestions,
+  };
+
+  if (embed === 'panel') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-background" />}>
+        <HelpPanelShell
+          projectId={projectId}
+          siteName={siteName ?? t('documentation')}
+          announcement={announcement}
+          allowedOrigins={config?.addons?.helpPanel?.allowedOrigins ?? []}
+          analytics={{ path: analyticsPath, language: analyticsLanguage, version: resolvedVersionSlug, config }}
+          theme={{ appearance: siteTheme, css: themeCss, direction: isRtl ? 'rtl' : 'ltr', style: chromeStyle, theme: resolvedTheme }}
+          readerContext={readerContext}
+          headerRef={observeHeader}
+          search={showSearch ? searchProps : undefined}
+        />
+      </Suspense>
+    );
+  }
 
   return (
     <SiteAnalyticsProvider projectId={projectId} path={analyticsPath} language={analyticsLanguage} version={resolvedVersionSlug} config={config}>
@@ -874,30 +925,7 @@ function SiteChrome() {
             }
             overlays={
               <>
-                {showSearch ? (
-                  <ChatSearchBridge>
-                    {(onAskAi) => (
-                      <SiteSearch
-                        onAskAi={onAskAi}
-                        projectId={projectId}
-                        open={searchOpen}
-                        onOpenChange={setSearchOpen}
-                        lang={activeLanguage?.code}
-                        defaultLanguage={defaultLanguage}
-                        direction={isRtl ? 'rtl' : 'ltr'}
-                        version={activeVersionPrefix}
-                        placeholder={config?.search?.placeholder}
-                        hotkey={searchHotkey}
-                        maxResults={config?.search?.maxResults}
-                        versions={versions}
-                        versionFilterEnabled={config?.search?.versionFilterEnabled !== false}
-                        languages={languages}
-                        filtersEnabled={config?.search?.filtersEnabled !== false}
-                        suggestions={searchSuggestions}
-                      />
-                    )}
-                  </ChatSearchBridge>
-                ) : null}
+                {showSearch ? <ChatSearchBridge>{(onAskAi) => <SiteSearch onAskAi={onAskAi} {...searchProps} />}</ChatSearchBridge> : null}
                 <SiteAnalyticsConsent projectId={projectId} config={config} lang={activeLanguage?.code} />
               </>
             }

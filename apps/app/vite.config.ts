@@ -15,6 +15,7 @@ import { bundleAnalysisPlugin } from './scripts/bundle-analysis-plugin.ts';
 import { dashboardCatalogPlugin } from './scripts/dashboard-catalog-plugin.ts';
 import { DASHBOARD_PRELOADS_CACHE_CONTROL, dashboardPreloadPlugin } from './scripts/dashboard-preload-plugin.ts';
 import { readerIconGroups } from './scripts/reader-icons.ts';
+import { frameGuardRules } from './scripts/security-route-rules.ts';
 
 // Baseline browser hardening for every dashboard, marketing, and published-site
 // response. The custom server entry adds the per-response nonce-based CSP to
@@ -32,16 +33,24 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
   'X-Content-Type-Options': 'nosniff',
-  'X-Frame-Options': 'SAMEORIGIN',
 };
 
+/** Rules set further down add to these. Pages aren't here: see frameGuardRules. */
+const FRAME_GUARD_RULES = frameGuardRules(new URL('./public/', import.meta.url), [
+  '/assets/**',
+  '/api/**',
+  '/health',
+  '/dashboard-preloads.json',
+  ...OAUTH_DISCOVERY_PREFIXES.flatMap((prefix) => [prefix, `${prefix}/**`]),
+]);
+
 /** Message files only the published reader's lazily loaded search dialog, article
- * renderer, AI chat panel, private-site screen and page actions import, read from those
+ * renderer, AI chat panel, private-site screen, page actions and help panel import, read from those
  * translators' own imports so the list can't drift (packages/i18n/src/site-search.ts,
- * site-content.ts, site-chat.ts, site-access.ts and site-page-actions.ts). Outside the
+ * site-content.ts, site-chat.ts, site-access.ts, site-page-actions.ts and site-help-panel.ts). Outside the
  * shared public-site-i18n group they load with their own chunks, not every route's. */
 const LAZY_SITE_MESSAGES = new RegExp(
-  `/paraglide/messages/site_(?:${['site-search.ts', 'site-content.ts', 'site-chat.ts', 'site-access.ts', 'site-page-actions.ts']
+  `/paraglide/messages/site_(?:${['site-search.ts', 'site-content.ts', 'site-chat.ts', 'site-access.ts', 'site-page-actions.ts', 'site-help-panel.ts']
     .flatMap((file) =>
       [...readFileSync(new URL(`../../packages/i18n/src/${file}`, import.meta.url), 'utf8').matchAll(/paraglide\/messages\/site_(\w+)\.js/g)].map(
         (match) => match[1],
@@ -184,25 +193,28 @@ export default defineConfig(({ mode }) => {
         handlers: [{ route: '/assets/**', handler: './src/lib/asset-not-found.server.ts' }],
         routeRules: {
           '/**': { headers: SECURITY_HEADERS },
+          ...FRAME_GUARD_RULES,
           // Marks static build output for the custom-domain edge, which shares one
           // cache entry per content-hashed `/assets/*` file across every hostname
           // and requires this marker (apps/custom-domain-edge/src/index.ts).
-          '/assets/**': { headers: { 'x-nibleaf-static-build': '1' } },
+          '/assets/**': { headers: { ...FRAME_GUARD_RULES['/assets/**']?.headers, 'x-nibleaf-static-build': '1' } },
           // Rewritten by every build under the same name (scripts/dashboard-preload-plugin.ts),
           // so it lives outside the immutable, content-hashed `/assets/` and is revalidated.
-          '/dashboard-preloads.json': { headers: { 'cache-control': DASHBOARD_PRELOADS_CACHE_CONTROL } },
+          '/dashboard-preloads.json': {
+            headers: { ...FRAME_GUARD_RULES['/dashboard-preloads.json']?.headers, 'cache-control': DASHBOARD_PRELOADS_CACHE_CONTROL },
+          },
           // Nitro otherwise treats dotted asset keys as app/static paths before
           // the broad API proxy, leaving imported images as published-site 404s.
           '/api/public/assets/**': { proxy: `${apiTarget}/api/public/assets/**` },
           // H3 forwards request.body as a stream, including Content-Length and
           // cookies. Do not buffer PUTs here or impose a global body-size increase:
           // only the authenticated asset upload handler admits up to 50 MiB.
-          '/api/**': { proxy: `${apiTarget}/api/**` },
+          '/api/**': { ...FRAME_GUARD_RULES['/api/**'], proxy: `${apiTarget}/api/**` },
           // MCP clients discover OAuth at the public origin, outside /api.
           ...Object.fromEntries(
             OAUTH_DISCOVERY_PREFIXES.flatMap((prefix) => [
-              [prefix, { proxy: `${apiTarget}${prefix}` }],
-              [`${prefix}/**`, { proxy: `${apiTarget}${prefix}/**` }],
+              [prefix, { ...FRAME_GUARD_RULES[prefix], proxy: `${apiTarget}${prefix}` }],
+              [`${prefix}/**`, { ...FRAME_GUARD_RULES[`${prefix}/**`], proxy: `${apiTarget}${prefix}/**` }],
             ]),
           ),
         },

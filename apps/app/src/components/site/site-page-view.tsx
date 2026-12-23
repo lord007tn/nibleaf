@@ -15,6 +15,7 @@ import { useSiteReader } from '@/components/site/site-reader-context';
 import { MobileTableOfContents, TableOfContents } from '@/components/site/toc';
 import type { ProjectConfig, SitePage } from '@/hooks/api/types';
 import { articleStats } from '@/lib/article-stats';
+import { withoutEmbedParams } from '@/lib/help-panel';
 import { HydrationIsland } from '@/lib/hydration-modules';
 import { articleMarkdownModule } from '@/lib/reader-hydration-modules';
 import { formatUpdated } from '@/lib/reader-text';
@@ -99,7 +100,7 @@ function ReaderActions({
   const [sentiment, setSentiment] = useState<'helpful' | 'not_helpful' | null>(null);
   const [pageUrl, setPageUrl] = useState(() => `/sites/${projectId}/${path}`);
   useEffect(() => {
-    setPageUrl(window.location.href);
+    setPageUrl(withoutEmbedParams(window.location.href));
   }, []);
   const editUrl = addons?.editSuggestions !== false ? applyUrlTemplate(addons?.editUrl, path, pageUrl) : null;
   const issueUrl = addons?.issueLinks !== false ? applyUrlTemplate(addons?.issueUrl, path, pageUrl) : null;

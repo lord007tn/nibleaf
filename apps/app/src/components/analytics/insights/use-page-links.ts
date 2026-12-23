@@ -1,8 +1,7 @@
 import { useQueries } from '@tanstack/react-query';
-import { env } from '@/env';
-import { useBranches, useDomains, usePages, useProject } from '@/hooks/api';
-import { pickLiveDomain } from '@/hooks/api/domain-state';
+import { useBranches, usePages } from '@/hooks/api';
 import { pagesQueryOptions } from '@/hooks/api/query-options';
+import { useSiteRoot } from '@/hooks/use-site-root';
 
 const cleanPath = (path: string) => path.replace(/^\/+|\/+$/g, '');
 
@@ -49,13 +48,9 @@ export function findPageIdForPath(
 }
 
 /**
- * Links from an analytics row to the live page and to the editor, using the
- * same live-site rule as the site overview: a live custom domain, then the
- * free subdomain when one is configured, then the always-working `/sites/:id`.
+ * Links from an analytics row to the live page and to the editor.
  */
 export function usePageLinks(projectId: string) {
-  const { data: project } = useProject(projectId);
-  const { data: domains } = useDomains(projectId);
   const { data: pages } = usePages(projectId);
   // Every other version's pages too: a path is only unambiguous across all of them.
   const { data: branches } = useBranches(projectId);
@@ -64,11 +59,7 @@ export function usePageLinks(projectId: string) {
   });
   const otherVersionsReady = branches !== undefined && otherVersions.every((query) => query.isSuccess);
   const otherVersionPages = otherVersions.flatMap((query) => query.data ?? []);
-  // Only a domain readers can actually open (ownership, DNS and HTTPS), as on the site overview.
-  const primary = domains ? pickLiveDomain(domains) : undefined;
-  const baseDomain = env.VITE_SITE_BASE_DOMAIN?.replace(/^\*\./, '').replace(/\.$/, '') || undefined;
-  const liveDomain = primary?.domain ?? (project && baseDomain ? `${project.slug}.${baseDomain}` : null);
-  const siteRoot = liveDomain ? `https://${liveDomain}` : `/sites/${projectId}`;
+  const siteRoot = useSiteRoot(projectId);
   return {
     liveHref: (path: string) => {
       const encoded = encodePath(path);

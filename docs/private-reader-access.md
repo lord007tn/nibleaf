@@ -28,6 +28,9 @@ Under **Access mode**, choose one option and select **Save access mode**:
 Unpublished draft previews are always limited to the site's team, whatever mode
 you choose.
 
+A [help panel](/product/help-panel) in your product never shows private docs, only
+a link to them.
+
 ## Invite private readers
 
 Choose **Private readers** first. Until you save that mode, the reader controls

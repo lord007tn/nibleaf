@@ -15,6 +15,7 @@
  *   preview-brand       no `theme` config, brand colour #B96A3D (fails AA as text as authored, PUB-006)
  *   preview-consent     "harbor" that asks for analytics consent (native, no third-party
  *                       scripts) and offers Ask AI (the launcher; no answer is ever requested)
+ *   preview-help        "harbor" whose help panel https://app.example.com and http://localhost:4320 may show
  *   preview-unset       "harbor" whose owner never picked light or dark (follows the reader's device)
  *
  * Endpoints (mirroring apps/server/src/modules/public/sites/handlers.ts):
@@ -1119,6 +1120,7 @@ const PROJECTS = {
   'preview-private': { preset: 'harbor', visibility: 'private' },
   'preview-brand': { preset: null, primaryColor: '#B96A3D' },
   'preview-consent': { preset: 'harbor', consent: true, answers: true },
+  'preview-help': { preset: 'harbor', helpPanel: ['https://app.example.com', 'http://localhost:4320'] },
   // No styling.theme: the reader follows the visitor's device (PUB-004).
   'preview-unset': { preset: 'harbor', unsetAppearance: true },
 };
@@ -1291,6 +1293,7 @@ const findPage = (path) => {
 const projectPayload = (id, preset, language) => {
   const languageConfig = LANGUAGE_CONFIG[language.code];
   const config = projectConfig(preset, PROJECTS[id]?.visibility, PROJECTS[id]?.unsetAppearance);
+  if (PROJECTS[id]?.helpPanel) config.addons = { ...config.addons, helpPanel: { allowedOrigins: PROJECTS[id].helpPanel } };
   if (PROJECTS[id]?.primaryColor) {
     config.styling.primaryColor = PROJECTS[id].primaryColor;
   }

@@ -24,6 +24,16 @@ Owner-side Copy link and saved-conversation links keep the compatibility query
 form when published path metadata is unavailable; the reader redirects them to
 the canonical path without guessing from draft content.
 
+### Added
+
+- **Help panel.** A new add-on puts a Help button in your own product that opens
+  your published docs beside it, at the page and section you choose, in the
+  person's language, with search. An Admin lists the websites that may show it
+  under Settings → Add-ons; every other page and website still refuses framing.
+  Private docs show only a link. `X-Frame-Options` is now set by the app server
+  for pages and by the route rules for files and the API proxy: if a proxy of
+  yours adds that header itself, the panel stays blocked.
+
 ### Changed
 
 - **Live sites list navigation in the author's order.** The reader used to put
