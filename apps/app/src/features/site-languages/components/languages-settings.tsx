@@ -120,7 +120,9 @@ export function LanguagesSettings({ project }: { project: Project }) {
 
       {query.isError && !query.data ? null : (
         <SettingsSection footer={<p>{t('settings.languages.hint')}</p>}>
-          {query.isPending ? (
+          {query.isPending || (translations.isPending && translations.failureCount === 0) ? (
+            // One skeleton for both, so the counts don't arrive late and reflow the
+            // rows. A failing status check doesn't hold the languages back.
             <DataListSkeleton loadingLabel={t('common.loading')} withLeading={false} />
           ) : rows.length === 0 ? (
             <DataListEmpty>

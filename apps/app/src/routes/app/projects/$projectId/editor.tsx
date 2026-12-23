@@ -2498,11 +2498,6 @@ function EditorPage() {
                   ) : null}
                 </div>
               ) : null}
-              <TranslationStatusBar
-                canReview={canEditContent}
-                onReview={() => void runAfterSavingDraft({ action: () => setTranslationReviewForId(page.id) })}
-                translation={translation}
-              />
               {/* Editor toolbar: re-expand affordance (when the sidebar is collapsed) + the
               document mode/view controls. */}
               <div className="hidden min-h-12 flex-wrap items-center gap-1 border-border border-b px-2 py-1.5 sm:flex sm:gap-2 sm:px-4 sm:py-0">
@@ -2717,6 +2712,12 @@ function EditorPage() {
                   />
                 )}
               </div>
+              {/* Under the text: it arrives after the page, and must not move what is being written. */}
+              <TranslationStatusBar
+                canReview={canEditContent}
+                onReview={() => void runAfterSavingDraft({ action: () => setTranslationReviewForId(page.id) })}
+                translation={translation}
+              />
             </section>
           ) : (
             <EmptyCanvas

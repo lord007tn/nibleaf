@@ -81,6 +81,7 @@ import {
   readerAccessQueryOptions,
   workspaceSettingsQueryOptions,
 } from '@/hooks/api/query-options';
+import { translationOverviewQueryOptions } from '@/hooks/api/translations';
 import { prefetchRouteData } from '@/integrations/tanstack-query/query-client';
 import { useSession } from '@/services/auth-client';
 
@@ -122,8 +123,11 @@ export const Route = createFileRoute('/app/projects/$projectId/settings')({
     switch (section ?? 'general') {
       case 'general':
       case 'appearance':
+        prefetchRouteData(queryClient, languagesQueryOptions(projectId));
+        break;
       case 'languages':
         prefetchRouteData(queryClient, languagesQueryOptions(projectId));
+        prefetchRouteData(queryClient, translationOverviewQueryOptions(projectId));
         break;
       case 'domain':
         prefetchRouteData(queryClient, domainsQueryOptions(projectId));

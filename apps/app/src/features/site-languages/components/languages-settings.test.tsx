@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   edit: 'edit' as 'edit' | 'viewOnly' | 'pending' | 'unknown',
   query: {} as { data?: unknown[]; isPending: boolean; isError: boolean; isFetching: boolean },
-  overview: {} as { data?: TranslationOverview; isError: boolean; isFetching: boolean },
+  overview: {} as { data?: TranslationOverview; isPending: boolean; isError: boolean; isFetching: boolean; failureCount: number },
   refetchOverview: vi.fn(),
   startTracking: vi.fn(),
   toastSuccess: vi.fn(),
@@ -78,7 +78,13 @@ beforeEach(() => {
   mocks.edit = 'edit';
   // Arabic first: the screen orders the default language first itself.
   mocks.query = { data: [arabic, english], isPending: false, isError: false, isFetching: false };
-  mocks.overview = { data: undefined, isError: false, isFetching: true };
+  mocks.overview = {
+    data: { languages: [{ languageId: 'ar', outdated: 0, unreviewed: 0 }], items: [], total: 0 },
+    isPending: false,
+    isError: false,
+    isFetching: false,
+    failureCount: 0,
+  };
 });
 afterEach(async () => {
   await act(async () => root?.unmount());
@@ -219,7 +225,7 @@ describe('LanguagesSettings', () => {
   describe('translations to review', () => {
     const item = (pageId: string, state: 'outdated' | 'unreviewed', languageId = 'ar') => ({ pageId, languageId, title: `Page ${pageId}`, state });
     const show = (data: TranslationOverview) => {
-      mocks.overview = { data, isError: false, isFetching: false };
+      mocks.overview = { data, isPending: false, isError: false, isFetching: false, failureCount: 0 };
       return render();
     };
     const pageRows = () => [...container.querySelectorAll<HTMLElement>('[data-page-id]')];
@@ -248,10 +254,19 @@ describe('LanguagesSettings', () => {
       expect(languageBadges()).not.toContain('settings.languages.outdated');
     });
 
-    it('is absent while loading and when nothing needs a review', async () => {
+    it('waits with the languages, so no count arrives late and moves a row', async () => {
+      mocks.overview = { data: undefined, isPending: true, isError: false, isFetching: true, failureCount: 0 };
       await render();
+      expect(container.querySelectorAll('[data-slot="data-list-skeleton"]')).toHaveLength(1);
+      expect(rowsShown()).toEqual([]);
       expect(container.textContent).not.toContain('settings.languages.toReview');
-      await act(async () => root.unmount());
+      // It failed and is being retried: the languages don't wait for that.
+      mocks.overview = { ...mocks.overview, failureCount: 1 };
+      await act(async () => root.render(<LanguagesSettings project={project} />));
+      expect(rowsShown()).toEqual(['en', 'ar']);
+    });
+
+    it('is absent when nothing needs a review', async () => {
       await show({ languages: [{ languageId: 'ar', outdated: 0, unreviewed: 0 }], items: [], total: 0 });
       expect(container.textContent).not.toContain('settings.languages.toReview');
     });
@@ -267,7 +282,7 @@ describe('LanguagesSettings', () => {
     });
 
     it('keeps the languages when it fails to load, with its own retry', async () => {
-      mocks.overview = { data: undefined, isError: true, isFetching: false };
+      mocks.overview = { data: undefined, isPending: false, isError: true, isFetching: false, failureCount: 3 };
       await render();
       expect(rowsShown()).toEqual(['en', 'ar']);
       await act(async () => button('error.tryAgain')?.click());

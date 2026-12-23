@@ -3,7 +3,6 @@ import { Callout } from '@nibleaf/design-system/components/ui/callout';
 import { EmptyState } from '@nibleaf/design-system/components/ui/empty-state';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@nibleaf/design-system/components/ui/sheet';
 import { Skeleton } from '@nibleaf/design-system/components/ui/skeleton';
-import { StatusBadge } from '@nibleaf/design-system/components/ui/status-badge';
 import { TooltipButton } from '@nibleaf/design-system/components/ui/tooltip-button';
 import { isRtl, type MessageKey } from '@nibleaf/i18n';
 import { useLocale } from '@nibleaf/i18n/react';
@@ -82,10 +81,7 @@ export default function TranslationReviewPanel({
         side={isRtl(locale) ? 'left' : 'right'}
       >
         <SheetHeader className="pe-14">
-          <div className="flex flex-wrap items-center gap-2">
-            <SheetTitle>{t('editor.translation.review')}</SheetTitle>
-            {translation.state === 'outdated' ? <StatusBadge tone="warning">{t('editor.translation.outdated')}</StatusBadge> : null}
-          </div>
+          <SheetTitle>{t('editor.translation.review')}</SheetTitle>
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-4 pb-6">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

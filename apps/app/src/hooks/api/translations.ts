@@ -9,7 +9,7 @@ import { queryKeys } from './query-keys';
 // answer for its translations, and someone may edit English and open Arabic
 // within the default 30 seconds.
 
-const translationOverviewQueryOptions = (projectId: string) =>
+export const translationOverviewQueryOptions = (projectId: string) =>
   queryOptions({
     queryKey: queryKeys.translations.overview(projectId),
     queryFn: async () =>

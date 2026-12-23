@@ -16,8 +16,7 @@ const PAGE_SIZE = 25;
 
 /**
  * The translations that are out of date, then the ones never reviewed; each row
- * opens its page. Absent until there is one, so the languages above never wait
- * for it and nothing below them moves.
+ * opens its page. Absent until there is one; it is last, so it moves nothing.
  */
 export function TranslationReviewList({
   projectId,
