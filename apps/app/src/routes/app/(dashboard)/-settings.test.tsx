@@ -24,7 +24,9 @@ vi.mock('@/services/api', () => ({
     admin: { 'server-status': { $get: mocks.status }, 'release-check': { $get: mocks.release } },
   },
 }));
-vi.mock('@/components/app/page-header', () => ({ PageHeader: () => null }));
+vi.mock('@/components/app/page-header', () => ({
+  PageHeader: ({ description }: { description?: string }) => <p data-page-description>{description}</p>,
+}));
 vi.mock('@/components/project-settings/shared', () => ({
   ConfigDirtyProvider: ({ children }: { children: unknown }) => children,
   useSettingsDirtyGuard: () => vi.fn(),
@@ -98,6 +100,21 @@ describe('/app/settings, Server status', () => {
     mocks.tab = 'server';
     mocks.switcher = { isPending: true };
     expect(shown(await render())).toBe('checking');
+  });
+
+  it('describes the account on the account’s own pages, and not above the server’s status', async () => {
+    const described = (host: HTMLElement) => host.querySelector('[data-page-description]')?.textContent;
+    mocks.tab = 'server';
+    expect(described(await render())).toBe('account.subtitle');
+    await act(async () => root?.unmount());
+    mocks.switcher = { data: undefined, isPending: true };
+    expect(described(await render())).toBe('');
+    await act(async () => root?.unmount());
+    mocks.switcher = { data: { platformAdmin: true }, isPending: false };
+    expect(described(await render())).toBe('');
+    await act(async () => root?.unmount());
+    mocks.tab = 'notifications';
+    expect(described(await render())).toBe('account.subtitle');
   });
 
   it('requests the status for a server admin only, and on this tab only', async () => {

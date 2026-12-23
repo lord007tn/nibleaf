@@ -5103,7 +5103,7 @@
   "serverstatus_title": "Server status",
   "serverstatus_loaderror": "Couldn't check the server.",
   "serverstatus_unreleased": "Unreleased build",
-  "serverstatus_revision": "Revision",
+  "serverstatus_revision": "Commit",
   "serverstatus_update_current": "No newer release is available.",
   "serverstatus_update_available": "{version} is available.",
   "serverstatus_update_availablestep": "{version} is available. Upgrade to {first} first.",

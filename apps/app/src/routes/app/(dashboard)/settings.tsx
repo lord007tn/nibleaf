@@ -63,7 +63,8 @@ function WorkspaceSettingsPage() {
   return (
     <ConfigDirtyProvider report={reportDirty}>
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-7">
-        <PageHeader description={t('account.subtitle')} title={t('account.title')} />
+        {/* The description is about the person's own account; server status is not. */}
+        <PageHeader description={search.tab === 'server' && tab !== 'account' ? undefined : t('account.subtitle')} title={t('account.title')} />
 
         <div className="flex min-w-0 flex-col gap-6 sm:flex-row sm:gap-8">
           <div className="sm:hidden">

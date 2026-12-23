@@ -77,6 +77,15 @@ describe('ServerStatusTab', () => {
     expect(rows(host)[1]).toContain('Up to date');
   });
 
+  it('keeps the gap before a provider’s name on the page’s side, and calls the commit a commit', async () => {
+    const host = await render();
+    const provider = [...host.querySelectorAll('bdi')].find((name) => name.textContent === 'PostgreSQL');
+    // A margin on the `bdi` itself follows the Latin name's direction: in Arabic it lands on the far side.
+    expect(provider?.className).toBe('');
+    expect(provider?.parentElement?.className).toContain('ms-2');
+    expect(host.querySelector('code')?.parentElement?.textContent).toBe('Commit abc1234');
+  });
+
   it('gives a badge to a problem and to nothing else', async () => {
     const host = await render();
     expect([...host.querySelectorAll('[data-slot="status-badge"]')].map((badge) => badge.textContent)).toEqual(['Not responding']);

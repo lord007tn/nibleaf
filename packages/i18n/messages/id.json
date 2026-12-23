@@ -5032,7 +5032,7 @@
   "serverstatus_title": "Status server",
   "serverstatus_loaderror": "Server tidak dapat diperiksa.",
   "serverstatus_unreleased": "Build belum dirilis",
-  "serverstatus_revision": "Revisi",
+  "serverstatus_revision": "Komit",
   "serverstatus_update_current": "Tidak ada rilis yang lebih baru.",
   "serverstatus_update_available": "{version} tersedia.",
   "serverstatus_update_availablestep": "{version} tersedia. Tingkatkan ke {first} terlebih dahulu.",

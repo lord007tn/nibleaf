@@ -5037,7 +5037,7 @@
   "serverstatus_title": "সার্ভারের অবস্থা",
   "serverstatus_loaderror": "সার্ভার পরীক্ষা করা যায়নি।",
   "serverstatus_unreleased": "অপ্রকাশিত বিল্ড",
-  "serverstatus_revision": "রিভিশন",
+  "serverstatus_revision": "কমিট",
   "serverstatus_update_current": "নতুন কোনো রিলিজ নেই।",
   "serverstatus_update_available": "{version} পাওয়া যাচ্ছে।",
   "serverstatus_update_availablestep": "{version} পাওয়া যাচ্ছে। আগে {first}-এ আপগ্রেড করুন।",

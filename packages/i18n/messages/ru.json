@@ -5136,7 +5136,7 @@
   "serverstatus_title": "Состояние сервера",
   "serverstatus_loaderror": "Не удалось проверить сервер.",
   "serverstatus_unreleased": "Невыпущенная сборка",
-  "serverstatus_revision": "Ревизия",
+  "serverstatus_revision": "Коммит",
   "serverstatus_update_current": "Более новых версий нет.",
   "serverstatus_update_available": "Доступна версия {version}.",
   "serverstatus_update_availablestep": "Доступна версия {version}. Сначала обновитесь до {first}.",

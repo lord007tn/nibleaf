@@ -120,7 +120,8 @@
     "settings_integrations_group_notifications",
     "settings_exports_formats",
     "serverstatus_services",
-    "serverstatus_service_worker_name"
+    "serverstatus_service_worker_name",
+    "serverstatus_revision"
   ],
   "pending": []
 }

@@ -5038,7 +5038,7 @@
   "serverstatus_title": "सर्वर की स्थिति",
   "serverstatus_loaderror": "सर्वर की जाँच नहीं हो सकी।",
   "serverstatus_unreleased": "अप्रकाशित बिल्ड",
-  "serverstatus_revision": "रिवीज़न",
+  "serverstatus_revision": "कमिट",
   "serverstatus_update_current": "कोई नई रिलीज़ उपलब्ध नहीं है।",
   "serverstatus_update_available": "{version} उपलब्ध है।",
   "serverstatus_update_availablestep": "{version} उपलब्ध है। पहले {first} पर अपग्रेड करें।",

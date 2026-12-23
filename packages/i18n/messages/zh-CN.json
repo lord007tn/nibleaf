@@ -5016,7 +5016,7 @@
   "serverstatus_title": "服务器状态",
   "serverstatus_loaderror": "无法检查服务器。",
   "serverstatus_unreleased": "未发布的构建",
-  "serverstatus_revision": "修订版本",
+  "serverstatus_revision": "提交",
   "serverstatus_update_current": "没有更新的版本。",
   "serverstatus_update_available": "{version} 已可用。",
   "serverstatus_update_availablestep": "{version} 已可用。请先升级到 {first}。",

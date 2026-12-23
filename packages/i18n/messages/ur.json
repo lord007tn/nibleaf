@@ -5094,7 +5094,7 @@
   "serverstatus_title": "سرور کی حالت",
   "serverstatus_loaderror": "سرور کی جانچ نہیں ہو سکی۔",
   "serverstatus_unreleased": "غیر جاری شدہ بلڈ",
-  "serverstatus_revision": "ریویژن",
+  "serverstatus_revision": "کمٹ",
   "serverstatus_update_current": "کوئی نئی ریلیز دستیاب نہیں ہے۔",
   "serverstatus_update_available": "{version} دستیاب ہے۔",
   "serverstatus_update_availablestep": "{version} دستیاب ہے۔ پہلے {first} پر اپ گریڈ کریں۔",

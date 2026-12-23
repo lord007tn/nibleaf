@@ -223,7 +223,12 @@ function ServiceRow({ service }: { service: Service }) {
             {t(name)}
             <span className="sr-only"> {t('serverStatus.guide')}</span>
           </a>
-          {service.provider ? <bdi className="ms-2 font-normal text-muted-foreground">{PROVIDERS[service.provider]}</bdi> : null}
+          {service.provider ? (
+            // The gap follows the page's direction, not the name's, and the name moves to the next line whole.
+            <span className="ms-2 inline-block font-normal text-muted-foreground">
+              <bdi>{PROVIDERS[service.provider]}</bdi>
+            </span>
+          ) : null}
         </>
       }
       trailing={
