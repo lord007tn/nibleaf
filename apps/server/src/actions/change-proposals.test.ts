@@ -22,6 +22,12 @@ const db = vi.hoisted(() => ({
   /** Runs once, just before the next transaction: something that got there first. */
   before: null as (() => void) | null,
 }));
+const expand = vi.hoisted(() => vi.fn());
+vi.mock('@nibleaf/shared/site', async (original) => {
+  const actual = await original<typeof import('@nibleaf/shared/site')>();
+  expand.mockImplementation(actual.interpolateVariables);
+  return { ...actual, interpolateVariables: expand };
+});
 
 vi.mock('@nibleaf/bullmq', () => ({ createJob: vi.fn(async () => undefined), QueueNames: { PUBLISH: 'publish' } }));
 vi.mock('@/lib/access', () => ({
@@ -201,6 +207,17 @@ const expectNothingWritten = (id: string, before: { draft: unknown; publishes: n
   expect(draft('guide')).toEqual(before.draft);
   expect(proposalRow(id).status).not.toBe('APPROVED');
 };
+/** The live version, changed in place. */
+const liveNow = () => (db.deployment[0] as Row).snapshot as SiteSnapshot;
+const setVariables = (variables: { key: string; value: string }[]) => Object.assign(liveNow().project.config as object, { variables });
+/** The approved publish failed for good. */
+const failPublish = (deploymentId: string) =>
+  Object.assign(db.deployment.find((row) => row.id === deploymentId) as Row, { status: 'FAILED', completedAt: new Date() });
+const goLive = (version: number, content: string) => {
+  const snapshot = live();
+  Object.assign(snapshot.pages[0] as object, { content });
+  db.deployment.push({ id: `live-${version}`, projectId: 'site', version, status: 'READY', completedAt: new Date(), snapshot });
+};
 const stateNow = () => ({ draft: structuredClone(draft('guide')), publishes: db.deployment.length });
 
 beforeEach(() => {
@@ -247,11 +264,27 @@ describe('change proposals', () => {
     expect(sent.pages.slice(1)).toEqual(expected.pages.slice(1));
     expect(sent.pages[0]).toEqual({ ...expected.pages[0], content: FIXED, updatedAt: expect.any(String) });
     expect(JSON.stringify(sent)).not.toMatch(/UNPUBLISHED|Draft name|مسودة/);
-    expect(publish).toMatchObject({ version: 2, status: 'PENDING', createdById: 'editor', commitMessage: 'Title guide (Name viewer)' });
+    expect(publish).toMatchObject({ version: 2, status: 'PENDING', createdById: 'editor', commitMessage: 'Title guide' });
     // The other drafts are left alone.
     expect(draft('other').content).toBe('UNPUBLISHED other');
     expect(draft('dalil').content).toBe('مسودة غير منشورة');
     expect(proposalRow(id)).toMatchObject({ status: 'APPROVED', approvedById: 'editor', deploymentId: publish.id });
+  });
+
+  // Every reader of the site can open the changelog, which lists publish messages.
+  it('names the publish after the page as readers see it, and never after a person', async () => {
+    setVariables([{ key: 'product', value: 'Acme' }]);
+    const text = { title: 'Install {{product}}', description: null, content: CONTENT };
+    const { id } = await createChangeProposal('site', actor('viewer'), { pageId: 'guide', base, ...text, reviewerId: 'editor' });
+    await approve(id);
+    expect(db.deployment.at(-1)?.commitMessage).toBe('Install Acme');
+    expect(JSON.stringify(db.deployment.at(-1))).not.toMatch(/Name (viewer|editor)/);
+  });
+
+  it('does not put the title of a page hidden from readers in the publish message', async () => {
+    Object.assign(liveNow().pages[0] as object, { hidden: true });
+    await approve(await propose());
+    expect(db.deployment.at(-1)?.commitMessage ?? null).toBeNull();
   });
 
   it("adds the fix to a draft with other edits, keeping them and the draft's history", async () => {
@@ -364,7 +397,8 @@ describe('change proposals', () => {
     db.deployment.push({ id: 'running', projectId: 'site', version: 2, ...publish });
     expect(await getChangeProposal('site', id, actor('editor'))).toMatchObject({ blocker: 'publish_in_progress' });
     const before = stateNow();
-    await expect(approve(id)).rejects.toMatchObject({ code: 'publish:busy' });
+    // Named, so the approver is not told that the proposal changed.
+    await expect(approve(id)).rejects.toMatchObject({ code: 'publish:busy', details: { reason: 'publish_running' } });
     expectNothingWritten(id, before);
   });
 
@@ -390,6 +424,71 @@ describe('change proposals', () => {
     expect(db.history).toHaveLength(1);
   });
 
+  it('is published once a later full publish carried its change, with or without other edits', async () => {
+    const id = await propose();
+    const { deploymentId } = await approve(id);
+    failPublish(deploymentId);
+    const states = async () => [
+      (await getChangeProposal('site', id, actor('editor'))).state,
+      (await listChangeProposals('site', { status: 'closed' })).items[0]?.state,
+    ];
+    expect(await states()).toEqual(['publish_failed', 'publish_failed']);
+    goLive(3, FIXED);
+    expect(await states()).toEqual(['published', 'published']);
+    // Not in the publish that failed.
+    expect(await getChangeProposal('site', id, actor('editor'))).toMatchObject({ deployment: null, blocker: null, can: { approve: false } });
+    goLive(4, FIXED.replace('The end.', 'A better ending.'));
+    expect(await states()).toEqual(['published', 'published']);
+    // Someone rewrote the line: the change is not live.
+    goLive(5, CONTENT.replace('teh', 'your'));
+    expect(await states()).toEqual(['publish_failed', 'publish_failed']);
+  });
+
+  it('names the documentation version only when the site has several', async () => {
+    const id = await propose();
+    expect((await getChangeProposal('site', id, actor('editor'))).version).toBeNull();
+    liveNow().project.versions = [
+      { id: 'main', name: 'v2', slug: 'v2', isDefault: true },
+      { id: 'old', name: 'v1', slug: 'v1', isDefault: false },
+    ];
+    expect((await getChangeProposal('site', id, actor('editor'))).version).toBe('v2');
+    Object.assign(liveNow().pages[0] as object, { versionId: 'old' });
+    expect((await getChangeProposal('site', id, actor('editor'))).version).toBe('v1');
+  });
+
+  it('refuses a change readers would not see, and shows the approver a variable that hides behind one they would', async () => {
+    setVariables([{ key: 'verb', value: 'Open' }]);
+    const send = (content: string) =>
+      createChangeProposal('site', actor('viewer'), { pageId: 'guide', base, title: base.title, description: null, content, reviewerId: 'editor' });
+    const hidden = CONTENT.replace('Open', '{{verb}}');
+    await expect(send(hidden)).rejects.toMatchObject({ code: 'proposal:no_changes' });
+    const plain = await send(FIXED);
+    expect((await getChangeProposal('site', plain.id, actor('editor'))).variableLines).toEqual([]);
+    const edit = { expectedRevision: 1, title: base.title, description: null, reviewerId: 'editor' };
+    await expect(updateChangeProposal('site', plain.id, actor('viewer'), { ...edit, content: hidden })).rejects.toMatchObject({
+      code: 'proposal:no_changes',
+    });
+    await updateChangeProposal('site', plain.id, actor('viewer'), { ...edit, content: hidden.replace('teh', 'the') });
+    const shown = await getChangeProposal('site', plain.id, actor('editor'));
+    expect(shown.diff.lines.filter(({ type }) => type === 'added').map(({ text }) => text)).toEqual(['Open the settings.']);
+    expect(shown.variableLines).toEqual([
+      { type: 'removed', text: 'Open teh settings.', oldLine: 3, newLine: null },
+      { type: 'added', text: '{{verb}} the settings.', oldLine: null, newLine: 3 },
+    ]);
+  });
+
+  it('says that a page was deleted while readers can still open it', async () => {
+    const id = await propose();
+    const body = await review(id);
+    db.page = db.page.filter((page) => page.id !== 'guide');
+    expect(await getChangeProposal('site', id, actor('editor'))).toMatchObject({ blocker: 'page_deleted' });
+    await expect(approve(id, 'editor', body)).rejects.toMatchObject({ code: 'proposal:page_deleted', status: 409 });
+    await expect(getProposalBase('site', 'guide')).rejects.toMatchObject({ code: 'proposal:page_deleted' });
+    await expect(propose()).rejects.toMatchObject({ code: 'proposal:page_deleted' });
+    liveNow().pages = liveNow().pages.filter((page) => page.id !== 'guide');
+    expect(await getChangeProposal('site', id, actor('editor'))).toMatchObject({ blocker: 'page_not_live' });
+  });
+
   it('keeps a proposal on its own site', async () => {
     const id = await propose();
     db.roles.set('editor:site-2', 'member');
@@ -408,7 +507,7 @@ describe('change proposals', () => {
     expect((await getProposalBase('site', 'other')).content).toBe('Live other');
     await expect(getProposalBase('site', 'missing')).rejects.toMatchObject({ code: 'proposal:page_not_live' });
     db.page = db.page.filter((page) => page.id !== 'other');
-    await expect(getProposalBase('site', 'other')).rejects.toMatchObject({ code: 'proposal:page_not_live' });
+    await expect(getProposalBase('site', 'other')).rejects.toMatchObject({ code: 'proposal:page_deleted' });
   });
 
   it('refuses a made-up starting text, an unchanged page and one too long to review', async () => {
@@ -418,6 +517,30 @@ describe('change proposals', () => {
     await expect(create({ content: CONTENT })).rejects.toMatchObject({ code: 'proposal:no_changes' });
     await expect(create({ content: 'x\n'.repeat(2001) })).rejects.toMatchObject({ code: 'page:too_large' });
     expect(db.changeProposal).toEqual([]);
+  });
+
+  // A Viewer can send this: replacing the variables first would let a small request build a huge text.
+  it('checks the size of the text as written before replacing its variables, then as readers see it', async () => {
+    const id = await propose();
+    const written = '{{a}}'.repeat(30_000);
+    const body = { pageId: 'guide', base, title: 'Title guide', description: null, content: FIXED, reviewerId: 'editor' };
+    const edit = { expectedRevision: 1, title: 'Title guide', description: null, reviewerId: 'editor' };
+    setVariables([{ key: 'a', value: 'x'.repeat(500) }]);
+    expand.mockClear();
+    const tooLarge = { code: 'page:too_large' };
+    await expect(createChangeProposal('site', actor('viewer'), { ...body, content: written })).rejects.toMatchObject(tooLarge);
+    await expect(createChangeProposal('site', actor('viewer'), { ...body, base: { ...base, content: written } })).rejects.toMatchObject(tooLarge);
+    await expect(updateChangeProposal('site', id, actor('viewer'), { ...edit, content: written })).rejects.toMatchObject(tooLarge);
+    expect(expand).not.toHaveBeenCalled();
+    // Short as written, too long once published.
+    const short = '{{a}}'.repeat(300);
+    await expect(createChangeProposal('site', actor('viewer'), { ...body, content: short })).rejects.toMatchObject(tooLarge);
+    await expect(updateChangeProposal('site', id, actor('viewer'), { ...edit, content: short })).rejects.toMatchObject(tooLarge);
+    // And a live page that is too long to compare.
+    Object.assign(liveNow().pages[0] as object, { content: 'x\n'.repeat(2001) });
+    expand.mockClear();
+    await expect(createChangeProposal('site', actor('viewer'), body)).rejects.toMatchObject(tooLarge);
+    expect(expand).not.toHaveBeenCalled();
   });
 
   it('caps the open proposals of one person', async () => {

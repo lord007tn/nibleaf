@@ -1,7 +1,7 @@
 import { PAGE_DIFF_MAX_BYTES } from '@nibleaf/shared/page-history';
 import type { SiteSnapshot, SnapshotPage } from '@nibleaf/shared/site';
 import { describe, expect, it } from 'vitest';
-import { livePage, mergeProposal, proposalBase, proposalSnapshot, publishedText } from './proposal-snapshot';
+import { carriesChange, livePage, mergeProposal, proposalBase, proposalSnapshot, publishedText, variableLines } from './proposal-snapshot';
 import { reviewedSnapshotDigest } from './reviewed-snapshot';
 
 const page = (id: string, content: string, extra: Partial<SnapshotPage> = {}): SnapshotPage => ({
@@ -93,6 +93,36 @@ describe('proposalBase', () => {
     ]) {
       expect(proposalBase(live(), published, draft)).toEqual({ title: 'Title a', description: null, content: 'Install 2.0' });
     }
+  });
+});
+
+describe('carriesChange', () => {
+  const base = { title: 'Title a', description: null, content: 'Install {{version}}\n\nOpen teh app' };
+  const proposed = { ...base, content: 'Install {{version}}\n\nOpen the app' };
+  const carries = (extra: Partial<SnapshotPage>) => carriesChange(live(), page('a', 'Install 2.0\n\nOpen the app', extra), base, proposed);
+
+  it('finds the change in the live page, also beside later edits', () => {
+    expect(carries({})).toBe(true);
+    expect(carries({ title: 'Renamed later', content: 'Install 2.0 today\n\nOpen the app' })).toBe(true);
+    expect(carries({ content: 'Install 2.0\n\nOpen teh app' })).toBe(false);
+    expect(carries({ content: 'Install 2.0\n\nLaunch the app' })).toBe(false);
+  });
+});
+
+describe('variableLines', () => {
+  const base = { title: 'About 2.0', description: null, content: 'Use {{version}}\n\nRelease 2.0\n\nEnd' };
+
+  it('shows the lines as written where a variable was added, removed or swapped, and nothing else', () => {
+    expect(variableLines(live(), base, { ...base, content: base.content.replace('End', 'The end of {{unknown}}') })).toEqual([]);
+    expect(variableLines(live(), base, { ...base, title: 'About {{version}}', content: 'Use 2.0\nToday\n\nRelease {{ version }}\n\nEnd' })).toEqual([
+      { type: 'removed', text: 'About 2.0', oldLine: null, newLine: null },
+      { type: 'added', text: 'About {{version}}', oldLine: null, newLine: null },
+      { type: 'removed', text: 'Use {{version}}', oldLine: 1, newLine: null },
+      { type: 'added', text: 'Use 2.0', oldLine: null, newLine: 1 },
+      { type: 'added', text: 'Today', oldLine: null, newLine: 2 },
+      { type: 'removed', text: 'Release 2.0', oldLine: 3, newLine: null },
+      { type: 'added', text: 'Release {{ version }}', oldLine: null, newLine: 4 },
+    ]);
   });
 });
 

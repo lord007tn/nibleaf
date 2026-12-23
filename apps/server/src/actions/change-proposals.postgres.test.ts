@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { MemberRole } from '@nibleaf/shared/constants';
 import type { SiteSnapshot } from '@nibleaf/shared/site';
+import { Hono } from 'hono';
+import { contextStorage } from 'hono/context-storage';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@nibleaf/bullmq', () => ({ createJob: vi.fn(async () => undefined), QueueNames: { PUBLISH: 'publish', SEARCH: 'search' } }));
@@ -33,6 +35,8 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
   let db: typeof import('@nibleaf/database');
   let proposals: typeof import('./change-proposals');
   let deployments: typeof import('./deployments');
+  let pages: typeof import('./pages');
+  let publicSites: typeof import('./sites');
   let worker: {
     handlePublishJobs: (job: {
       data: { deploymentId: string; projectId: string; auto: false; skipGrammarChecks?: boolean };
@@ -48,6 +52,8 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     db = await import('@nibleaf/database');
     proposals = await import('./change-proposals');
     deployments = await import('./deployments');
+    pages = await import('./pages');
+    publicSites = await import('./sites');
     // Resolve at runtime: server declaration builds must not emit worker declarations beside its sources.
     worker = await import(new URL('../../../worker/src/processors/publish.ts', import.meta.url).href);
   }, 120_000);
@@ -117,12 +123,16 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
   };
   type Site = Awaited<ReturnType<typeof site>>;
 
-  const propose = async (s: Site, change: { content?: string; by?: keyof Site['team']; reviewer?: keyof Site['team'] } = {}) => {
-    const { title, description, content } = await proposals.getProposalBase(s.id, s.guide.id);
+  const propose = async (
+    s: Site,
+    change: { page?: 'guide' | 'other'; title?: string; content?: string; by?: keyof Site['team']; reviewer?: keyof Site['team'] } = {},
+  ) => {
+    const pageId = s[change.page ?? 'guide'].id;
+    const { title, description, content } = await proposals.getProposalBase(s.id, pageId);
     const created = await proposals.createChangeProposal(s.id, s.team[change.by ?? 'viewer'], {
-      pageId: s.guide.id,
+      pageId,
       base: { title, description, content },
-      title,
+      title: change.title ?? title,
       description,
       content: change.content ?? content.replace('teh', 'the'),
       reviewerId: s.team[change.reviewer ?? 'editor'].id,
@@ -138,6 +148,23 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     proposals.approveChangeProposal(s.id, s.id, id, s.team[by], body ?? (await review(s, id)));
   const draftOf = (pageId: string) => db.prisma.page.findUniqueOrThrow({ where: { id: pageId } });
   const publishes = (s: Site) => db.prisma.deployment.count({ where: { projectId: s.id } });
+  /** Until another session waits for a lock with a statement like this one. */
+  const untilWaiting = async (statement: string) => {
+    for (const deadline = Date.now() + 5000; Date.now() < deadline; ) {
+      const [row] = await db.prisma.$queryRaw<Array<{ waiting: number }>>`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE ${statement}`;
+      if ((row?.waiting ?? 0) > 0) return true;
+    }
+    return false;
+  };
+  /** The changelog as someone signed out reads it. */
+  const changelog = async (siteId: string) => {
+    const app = new Hono();
+    app.use(contextStorage());
+    app.get('/', async (ctx) => ctx.json(await publicSites.getSiteChangelog(siteId)));
+    return (await (await app.request('/')).json()) as Array<{ version: number; title: string }>;
+  };
 
   it('puts one page live, without any other page, language, setting or navigation change', async () => {
     const s = await site();
@@ -226,6 +253,15 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     expect((await draftOf(s.guide.id)).content).toBe(CONTENT);
   }, 60_000);
 
+  it('shows readers the published title in the changelog, and nobody who proposed or approved it', async () => {
+    const s = await site();
+    const { deploymentId } = await approve(s, await propose(s, { title: 'Install {{product}}' }));
+    await build(s.id, deploymentId);
+    const entries = await changelog(s.id);
+    expect(entries[0]).toMatchObject({ version: 2, title: 'Install Acme' });
+    expect(JSON.stringify(entries)).not.toMatch(/viewer|editor|owner|\{\{/);
+  }, 60_000);
+
   it('refuses an edit made between reading and approving, without creating a publish', async () => {
     const s = await site();
     const id = await propose(s);
@@ -275,18 +311,168 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     let full: Promise<{ id: string }> | undefined;
     hooks.beforeMerge = async () => {
       full = deployments.createDeployment(s.id, s.id, s.team.owner.id, {});
-      // Until it waits for the project row this approval holds.
-      for (;;) {
-        const [row] = await db.prisma.$queryRaw<Array<{ waiting: number }>>`
-          SELECT count(*)::int AS waiting FROM pg_stat_activity
-          WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM "project"%FOR SHARE%'`;
-        if ((row?.waiting ?? 0) > 0) return;
-      }
+      // It waits for the project row this approval holds.
+      expect(await untilWaiting('%FROM "project"%FOR SHARE%')).toBe(true);
     };
     const { version } = await approve(s, id);
     const next = await db.prisma.deployment.findUniqueOrThrow({ where: { id: (await full)?.id ?? '' } });
     expect(next.version).toBe(version + 1);
     expect(JSON.stringify(next.approvedSnapshot)).toContain('Open the settings.');
+  }, 60_000);
+
+  // Both used to report success, and the approval put the content just rolled back live again.
+  it('makes a rollback that starts during an approval wait for it, so the rollback is what ends up live', async () => {
+    const s = await site();
+    await db.prisma.page.update({ where: { id: s.other.id }, data: { content: 'Bad other' } });
+    await publishAll(s.id, s.team.owner.id);
+    const id = await propose(s);
+    let rollback: ReturnType<typeof deployments.rollbackDeployment> | undefined;
+    let waited = false;
+    hooks.beforeMerge = async () => {
+      rollback = deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id);
+      waited = await untilWaiting('%FROM "project"%FOR SHARE%');
+    };
+    const approved = await approve(s, id);
+    const restored = await rollback;
+    expect(waited).toBe(true);
+    expect(restored?.version).toBe(approved.version + 1);
+    await build(s.id, approved.deploymentId);
+    await build(s.id, restored?.id ?? '');
+    const newest = await deployments.getLatestReadyDeployment(s.id);
+    expect(newest?.id).toBe(restored?.id);
+    expect((await snapshotOf(newest?.id ?? '')).pages.map(({ content }) => content)).toContain('Live other');
+  }, 60_000);
+
+  it('refuses an approval while a rollback is on its way', async () => {
+    const s = await site();
+    const id = await propose(s);
+    const body = await review(s, id);
+    await deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id);
+    await expect(approve(s, id, 'editor', body)).rejects.toMatchObject({ code: 'publish:busy' });
+    expect((await draftOf(s.guide.id)).content).toBe(CONTENT);
+  }, 60_000);
+
+  it('rolls back as before without a proposal: the next version, the same content, beside another publish', async () => {
+    const s = await site();
+    await db.prisma.page.update({ where: { id: s.other.id }, data: { content: 'Newer other' } });
+    await publishAll(s.id, s.team.owner.id);
+    // A publish holds the project row in the mode a rollback asks for, so neither waits.
+    const restored = await db.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${s.id} FOR SHARE`;
+      return deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id);
+    });
+    expect(restored).toMatchObject({ version: 3, status: 'PENDING', commitMessage: 'Rollback to v1', createdById: s.team.owner.id });
+    await build(s.id, restored.id);
+    expect((await snapshotOf(restored.id)).pages).toEqual((await snapshotOf(s.liveId)).pages);
+    // Two at once still get two versions.
+    const both = await Promise.all([1, 2].map(() => deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id)));
+    expect(both.map(({ version }) => version).toSorted()).toEqual([4, 5]);
+  }, 60_000);
+
+  it('gives a rollback the answer a publish gets when a page move holds the site too long', async () => {
+    const s = await site();
+    const { lockTimeoutMs } = deployments.publishLockBounds;
+    deployments.publishLockBounds.lockTimeoutMs = 200;
+    try {
+      await db.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${s.id} FOR NO KEY UPDATE`;
+        for (const start of [
+          () => deployments.createDeployment(s.id, s.id, s.team.owner.id, {}),
+          () => deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id),
+        ])
+          await expect(start()).rejects.toMatchObject({ code: 'publish:busy' });
+      });
+    } finally {
+      deployments.publishLockBounds.lockTimeoutMs = lockTimeoutMs;
+    }
+    expect(await publishes(s)).toBe(1);
+  }, 60_000);
+
+  it('never drops one of two fixes approved at once on different pages', async () => {
+    const s = await site();
+    const ids = [await propose(s), await propose(s, { page: 'other', content: 'Fixed other' })];
+    const bodies = await Promise.all(ids.map((id) => review(s, id)));
+    const results = await Promise.allSettled(ids.map((id, index) => approve(s, id, 'editor', bodies[index])));
+    const lost = results.findIndex(({ status }) => status === 'rejected');
+    const [won] = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(['publish:busy', 'proposal:revision_changed']).toContain((results[lost] as PromiseRejectedResult).reason.code);
+    await build(s.id, won?.deploymentId ?? '');
+    // What the second approver read no longer holds, so they review again.
+    await expect(approve(s, ids[lost] ?? '', 'editor', bodies[lost])).rejects.toMatchObject({ code: 'proposal:revision_changed' });
+    const second = await approve(s, ids[lost] ?? '');
+    await build(s.id, second.deploymentId);
+    expect((await snapshotOf(second.deploymentId)).pages.map(({ content }) => content)).toEqual(expect.arrayContaining([LIVE_FIXED, 'Fixed other']));
+  }, 60_000);
+
+  it('never drops one of two fixes approved at once on the same page', async () => {
+    const s = await site();
+    const ending = CONTENT.replace('The end.', 'Goodbye.');
+    const ids = [await propose(s), await propose(s, { content: ending })];
+    const bodies = await Promise.all(ids.map((id) => review(s, id)));
+    const results = await Promise.allSettled(ids.map((id, index) => approve(s, id, 'editor', bodies[index])));
+    const lost = results.findIndex(({ status }) => status === 'rejected');
+    const [won] = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(['publish:busy', 'proposal:revision_changed']).toContain((results[lost] as PromiseRejectedResult).reason.code);
+    await build(s.id, won?.deploymentId ?? '');
+    // Its page changed under it, so the author proposes again from the current page.
+    await expect(approve(s, ids[lost] ?? '', 'editor', bodies[lost])).rejects.toMatchObject({ code: 'proposal:live_changed' });
+    const current = (await proposals.getProposalBase(s.id, s.guide.id)).content;
+    const again = await propose(s, { content: lost === 0 ? current.replace('teh', 'the') : current.replace('The end.', 'Goodbye.') });
+    const second = await approve(s, again);
+    await build(s.id, second.deploymentId);
+    const published = (await snapshotOf(second.deploymentId)).pages.find((page) => page.id === s.guide.id);
+    expect(published?.content).toBe(LIVE_FIXED.replace('The end.', 'Goodbye.'));
+  }, 60_000);
+
+  it('makes someone who withdraws or edits during an approval wait, and then refuses them', async () => {
+    const s = await site();
+    const id = await propose(s);
+    let withdrawn: Promise<unknown> | undefined;
+    let waited = false;
+    hooks.beforeMerge = async () => {
+      withdrawn = proposals.withdrawChangeProposal(s.id, id, s.team.viewer).then(
+        () => 'withdrawn',
+        (error: { code?: string }) => error.code,
+      );
+      waited = await untilWaiting('%FROM "change_proposal"%FOR UPDATE%');
+    };
+    await approve(s, id);
+    expect(await withdrawn).toBe('proposal:closed');
+    expect(waited).toBe(true);
+    expect((await db.prisma.changeProposal.findUniqueOrThrow({ where: { id } })).status).toBe('APPROVED');
+  }, 60_000);
+
+  it('makes a save of the same page during an approval wait, and then asks its writer to review', async () => {
+    const s = await site();
+    const id = await propose(s);
+    const { updatedAt } = await draftOf(s.guide.id);
+    let saved: Promise<unknown> | undefined;
+    let waited = false;
+    hooks.beforeMerge = async () => {
+      const body = { content: `${CONTENT}\n\nTyped meanwhile.`, expectedUpdatedAt: updatedAt.toISOString() };
+      saved = pages.updatePage(s.id, s.guide.id, body, s.team.owner.id).then(
+        () => 'saved',
+        (error: { code?: string }) => error.code,
+      );
+      waited = await untilWaiting('%FROM "page"%FOR NO KEY UPDATE%');
+    };
+    await approve(s, id);
+    expect(await saved).toBe('page:revision_conflict');
+    expect(waited).toBe(true);
+    expect((await draftOf(s.guide.id)).content).toBe(FIXED);
+  }, 60_000);
+
+  it('is published once a full publish carries the change its own publish failed to', async () => {
+    const s = await site();
+    const id = await propose(s);
+    const { deploymentId } = await approve(s, id);
+    await db.prisma.deployment.update({ where: { id: deploymentId }, data: { status: 'FAILED', completedAt: new Date() } });
+    expect((await proposals.getChangeProposal(s.id, id, s.team.viewer)).state).toBe('publish_failed');
+    await publishAll(s.id, s.team.owner.id);
+    expect(await proposals.getChangeProposal(s.id, id, s.team.viewer)).toMatchObject({ state: 'published', deployment: null, blocker: null });
+    expect((await proposals.listChangeProposals(s.id, { status: 'closed' })).items).toMatchObject([{ id, state: 'published' }]);
   }, 60_000);
 
   it('can be tried again after its publish failed, changing the draft only once', async () => {
