@@ -188,7 +188,6 @@
   "settings_exports": "রপ্তানি",
   "settings_git": "গিট",
   "settings_openapi": "API রেফারেন্স",
-  "settings_openapi_title": "OpenAPI রেফারেন্স",
   "settings_openapi_description": "একটি OpenAPI 3.x নথি থেকে একটি ইন্টারেক্টিভ Scalar API রেফারেন্স প্রকাশ করুন।",
   "settings_openapi_configured": "খসড়া রেফারেন্স কনফিগার করা হয়েছে",
   "settings_openapi_publishhint": "এই রিভিশনটি লাইভ করতে সাইটটি প্রকাশ করুন",
@@ -214,11 +213,11 @@
   "settings_openapi_sync": "রিফ্রেশ উৎস",
   "settings_openapi_saved": "OpenAPI নথি যাচাই করা হয়েছে এবং সংরক্ষিত হয়েছে৷",
   "settings_openapi_synced": "OpenAPI উৎস রিফ্রেশ করা হয়েছে",
-  "settings_openapi_deleted": "OpenAPI রেফারেন্স ভবিষ্যতের প্রকাশনা থেকে সরানো হয়েছে",
+  "settings_openapi_deleted": "API রেফারেন্স ভবিষ্যতের প্রকাশনা থেকে সরানো হয়েছে",
   "settings_openapi_filetoolarge": "OpenAPI ফাইলগুলি অবশ্যই 5 MB বা ছোট হতে হবে৷",
   "settings_openapi_saveerror": "OpenAPI নথি সংরক্ষণ করা যায়নি৷",
   "settings_openapi_syncerror": "OpenAPI উৎস রিফ্রেশ করা যায়নি।",
-  "settings_openapi_deleteerror": "OpenAPI রেফারেন্স সরানো যায়নি।",
+  "settings_openapi_deleteerror": "API রেফারেন্স সরানো যায়নি।",
   "settings_openapi_deleteconfirm": "ভবিষ্যতের প্রকাশনা থেকে এই API রেফারেন্সটি সরাতে চান? আপনি আবার প্রকাশ না করা পর্যন্ত বর্তমান লাইভ স্থাপনা অপরিবর্তিত থাকবে।",
   "settings_openapi_edit": "কনফিগারেশন সম্পাদনা করুন",
   "settings_openapi_emptytitle": "একটি ইন্টারেক্টিভ API রেফারেন্স প্রকাশ করুন",
@@ -4734,16 +4733,28 @@
   "newsite_addresslatinhint": "সাইটের ঠিকানায় লাতিন অক্ষর ব্যবহার করা হয়। সহজে পড়া যায় এমন একটি ঠিকানা বেছে নিন, যেমন help-center।",
   "newsite_addressunavailable": "এই ঠিকানাটি সংরক্ষিত বা অনুপলব্ধ। অন্য একটি ঠিকানা বেছে নিন।",
   "publish_checks_apimention": "পুরোনো API উল্লেখ",
-  "publish_checks_apimentionhint": "এই পৃষ্ঠাগুলোতে এমন নাম আছে যা API রেফারেন্স থেকে সরানো বা বদলানো হয়েছে।",
   "publish_checks_apiremoved": "API রেফারেন্সে আর নেই",
   "publish_checks_apitypechanged": "ধরন {from} থেকে {to} হয়েছে",
+  "publish_checks_apitypearray": "{type}-এর অ্যারে",
   "publish_checks_apisuggestion": "সম্ভবত নতুন নাম {name}",
   "publish_checks_intentional": "ইচ্ছাকৃত হিসেবে চিহ্নিত করুন",
   "publish_checks_intentionalfor": "“{title}” পৃষ্ঠায় {name} ইচ্ছাকৃত হিসেবে চিহ্নিত করুন",
-  "publish_checks_intentionalall": "সবগুলো ইচ্ছাকৃত হিসেবে চিহ্নিত করুন",
+  "publish_checks_intentionalall": "সবগুলো ইচ্ছাকৃত হিসেবে চিহ্নিত করুন ({count})",
   "publish_checks_intentionalallconfirm": "এতে এই সাইটের সবার জন্য এগুলো লুকানো হবে।",
   "publish_checks_intentionaldone": "ইচ্ছাকৃত হিসেবে চিহ্নিত হয়েছে",
   "publish_checks_intentionalerror": "সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।",
+  "publish_checks_intentionalcount": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "ইচ্ছাকৃত হিসেবে চিহ্নিত {count}টি উল্লেখ",
+        "form=*": "ইচ্ছাকৃত হিসেবে চিহ্নিত {count}টি উল্লেখ"
+      }
+    }
+  ],
+  "publish_checks_intentionalremove": "চিহ্ন সরান",
+  "publish_checks_intentionalremovefor": "“{title}” পৃষ্ঠায় {name} থেকে চিহ্ন সরান",
   "editor_fix_label_apimention": "পুরোনো API উল্লেখ",
   "settings_openapi_mentions": [
     {
@@ -4756,16 +4767,6 @@
     }
   ],
   "settings_openapi_reviewmentions": "পৃষ্ঠাগুলো পর্যালোচনা করুন",
-  "settings_openapi_restorementions": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "ইচ্ছাকৃত হিসেবে চিহ্নিত {count}টি উল্লেখ দেখান",
-        "form=*": "ইচ্ছাকৃত হিসেবে চিহ্নিত {count}টি উল্লেখ দেখান"
-      }
-    }
-  ],
   "publish_checks_title": "যাচাই",
   "publish_checks_errorcount": [
     {

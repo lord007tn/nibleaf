@@ -234,7 +234,6 @@
   "settings_exports": "التصدير",
   "settings_git": "Git",
   "settings_openapi": "مرجع API",
-  "settings_openapi_title": "مرجع OpenAPI",
   "settings_openapi_description": "انشر مرجع API تفاعليًا باستخدام Scalar من مستند OpenAPI 3.x.",
   "settings_openapi_configured": "تم إعداد مسودة المرجع",
   "settings_openapi_publishhint": "انشر الموقع لإظهار هذه المراجعة",
@@ -260,11 +259,11 @@
   "settings_openapi_sync": "تحديث المصدر",
   "settings_openapi_saved": "تم التحقق من مستند OpenAPI وحفظه",
   "settings_openapi_synced": "تم تحديث مصدر OpenAPI",
-  "settings_openapi_deleted": "تمت إزالة مرجع OpenAPI من عمليات النشر القادمة",
+  "settings_openapi_deleted": "تمت إزالة مرجع API من عمليات النشر القادمة",
   "settings_openapi_filetoolarge": "يجب ألا يتجاوز ملف OpenAPI حجم 5 م.ب.",
   "settings_openapi_saveerror": "تعذر حفظ مستند OpenAPI.",
   "settings_openapi_syncerror": "تعذر تحديث مصدر OpenAPI.",
-  "settings_openapi_deleteerror": "تعذرت إزالة مرجع OpenAPI.",
+  "settings_openapi_deleteerror": "تعذرت إزالة مرجع API.",
   "settings_openapi_deleteconfirm": "هل تريد إزالة مرجع API هذا من عمليات النشر القادمة؟ سيبقى النشر الحالي دون تغيير حتى تنشر مجددًا.",
   "settings_openapi_edit": "تعديل الإعداد",
   "settings_openapi_emptytitle": "انشر مرجع API تفاعليًا",
@@ -4846,16 +4845,32 @@
   "newsite_addresslatinhint": "تستخدم عناوين المواقع الحروف اللاتينية. اختر عنواناً واضحاً وسهل القراءة، مثل help-center.",
   "newsite_addressunavailable": "هذا العنوان محجوز أو غير متاح. اختر عنواناً آخر.",
   "publish_checks_apimention": "إشارات قديمة إلى API",
-  "publish_checks_apimentionhint": "تذكر هذه الصفحات أسماء أُزيلت من مرجع API أو تغيّرت فيه.",
   "publish_checks_apiremoved": "لم يعد موجودًا في مرجع API",
   "publish_checks_apitypechanged": "تغيّر النوع من {from} إلى {to}",
+  "publish_checks_apitypearray": "مصفوفة من {type}",
   "publish_checks_apisuggestion": "ربما أصبح اسمه {name}",
   "publish_checks_intentional": "وضع علامة «مقصود»",
   "publish_checks_intentionalfor": "وضع علامة «مقصود» على {name} في «{title}»",
-  "publish_checks_intentionalall": "وضع علامة «مقصود» على الكل",
+  "publish_checks_intentionalall": "وضع علامة «مقصود» على الكل ({count})",
   "publish_checks_intentionalallconfirm": "سيؤدي هذا إلى إخفائها عن جميع أعضاء هذا الموقع.",
   "publish_checks_intentionaldone": "وُضعت علامة «مقصود»",
   "publish_checks_intentionalerror": "تعذّر الحفظ. حاول مرة أخرى.",
+  "publish_checks_intentionalcount": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لا توجد إشارات عليها علامة «مقصود»",
+        "form=one": "إشارة واحدة عليها علامة «مقصود»",
+        "form=two": "إشارتان عليهما علامة «مقصود»",
+        "form=few": "{count} إشارات عليها علامة «مقصود»",
+        "form=many": "{count} إشارة عليها علامة «مقصود»",
+        "form=*": "{count} إشارة عليها علامة «مقصود»"
+      }
+    }
+  ],
+  "publish_checks_intentionalremove": "إزالة العلامة",
+  "publish_checks_intentionalremovefor": "إزالة العلامة عن {name} في «{title}»",
   "editor_fix_label_apimention": "إشارة قديمة إلى API",
   "settings_openapi_mentions": [
     {
@@ -4872,20 +4887,6 @@
     }
   ],
   "settings_openapi_reviewmentions": "مراجعة الصفحات",
-  "settings_openapi_restorementions": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=zero": "لا توجد إشارات عليها علامة «مقصود»",
-        "form=one": "إظهار إشارة واحدة عليها علامة «مقصود»",
-        "form=two": "إظهار إشارتين عليهما علامة «مقصود»",
-        "form=few": "إظهار {count} إشارات عليها علامة «مقصود»",
-        "form=many": "إظهار {count} إشارة عليها علامة «مقصود»",
-        "form=*": "إظهار {count} إشارة عليها علامة «مقصود»"
-      }
-    }
-  ],
   "publish_checks_title": "الفحوصات",
   "publish_checks_errorcount": [
     {

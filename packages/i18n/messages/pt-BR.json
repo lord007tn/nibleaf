@@ -197,7 +197,6 @@
   "settings_exports": "Exportações",
   "settings_git": "Git",
   "settings_openapi": "Referência da API",
-  "settings_openapi_title": "Referência OpenAPI",
   "settings_openapi_description": "Publique uma referência interativa Scalar API de um documento OpenAPI 3.x.",
   "settings_openapi_configured": "Referência de rascunho configurada",
   "settings_openapi_publishhint": "Publique o site para ativar esta revisão",
@@ -223,11 +222,11 @@
   "settings_openapi_sync": "Atualizar fonte",
   "settings_openapi_saved": "OpenAPI documento validado e salvo",
   "settings_openapi_synced": "OpenAPI fonte atualizada",
-  "settings_openapi_deleted": "Referência OpenAPI removida de publicações futuras",
+  "settings_openapi_deleted": "Referência da API removida de publicações futuras",
   "settings_openapi_filetoolarge": "Os arquivos OpenAPI devem ter 5 MB ou menos.",
   "settings_openapi_saveerror": "Não foi possível salvar o documento OpenAPI.",
   "settings_openapi_syncerror": "Não foi possível atualizar a origem OpenAPI.",
-  "settings_openapi_deleteerror": "Não foi possível remover a referência OpenAPI.",
+  "settings_openapi_deleteerror": "Não foi possível remover a referência da API.",
   "settings_openapi_deleteconfirm": "Remover esta referência API de publicações futuras? A implantação ativa atual permanece inalterada até você publicar novamente.",
   "settings_openapi_edit": "Editar configuração",
   "settings_openapi_emptytitle": "Publique uma referência interativa API",
@@ -4801,16 +4800,28 @@
   "newsite_addresslatinhint": "Os endereços dos sites usam letras latinas. Escolha um endereço fácil de ler, por exemplo, help-center.",
   "newsite_addressunavailable": "Este endereço está reservado ou indisponível. Escolha outro endereço.",
   "publish_checks_apimention": "Menções desatualizadas à API",
-  "publish_checks_apimentionhint": "Estas páginas mencionam nomes que foram removidos ou alterados na referência da API.",
   "publish_checks_apiremoved": "Não está mais na referência da API",
   "publish_checks_apitypechanged": "Tipo alterado de {from} para {to}",
+  "publish_checks_apitypearray": "array de {type}",
   "publish_checks_apisuggestion": "Possivelmente renomeado para {name}",
   "publish_checks_intentional": "Marcar como intencional",
   "publish_checks_intentionalfor": "Marcar {name} em “{title}” como intencional",
-  "publish_checks_intentionalall": "Marcar tudo como intencional",
+  "publish_checks_intentionalall": "Marcar tudo como intencional ({count})",
   "publish_checks_intentionalallconfirm": "Isso as oculta para todas as pessoas deste site.",
   "publish_checks_intentionaldone": "Marcado como intencional",
   "publish_checks_intentionalerror": "Não foi possível salvar. Tente novamente.",
+  "publish_checks_intentionalcount": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} menção marcada como intencional",
+        "form=*": "{count} menções marcadas como intencionais"
+      }
+    }
+  ],
+  "publish_checks_intentionalremove": "Remover marcação",
+  "publish_checks_intentionalremovefor": "Remover marcação de {name} em “{title}”",
   "editor_fix_label_apimention": "Menção desatualizada à API",
   "settings_openapi_mentions": [
     {
@@ -4823,16 +4834,6 @@
     }
   ],
   "settings_openapi_reviewmentions": "Revisar páginas",
-  "settings_openapi_restorementions": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "Mostrar {count} menção marcada como intencional",
-        "form=*": "Mostrar {count} menções marcadas como intencionais"
-      }
-    }
-  ],
   "publish_checks_title": "Verificações",
   "publish_checks_errorcount": [
     {

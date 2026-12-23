@@ -527,6 +527,7 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
               {preflightFailed ? null : (
                 <PublishChecks
                   checks={checks}
+                  intentional={pending?.intentionalApiMentions}
                   loading={loadingChanges}
                   onFix={() => handleOpenChange(false)}
                   projectId={project.id}

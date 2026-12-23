@@ -197,7 +197,6 @@
   "settings_exports": "برآمدات",
   "settings_git": "گٹ",
   "settings_openapi": "API حوالہ",
-  "settings_openapi_title": "OpenAPI حوالہ",
   "settings_openapi_description": "ایک OpenAPI 3.x دستاویز سے ایک انٹرایکٹو Scalar API حوالہ شائع کریں۔",
   "settings_openapi_configured": "مسودہ حوالہ ترتیب دیا گیا",
   "settings_openapi_publishhint": "اس نظرثانی کو لائیو بنانے کے لیے سائٹ کو شائع کریں",
@@ -223,11 +222,11 @@
   "settings_openapi_sync": "ماخذ کو ریفریش کریں",
   "settings_openapi_saved": "OpenAPI دستاویز کی توثیق اور محفوظ کی گئی",
   "settings_openapi_synced": "OpenAPI ذریعہ تازہ کیا گیا",
-  "settings_openapi_deleted": "OpenAPI حوالہ مستقبل کی اشاعتوں سے ہٹا دیا گیا",
+  "settings_openapi_deleted": "API حوالہ مستقبل کی اشاعتوں سے ہٹا دیا گیا",
   "settings_openapi_filetoolarge": "OpenAPI فائلیں 5 MB یا اس سے چھوٹی ہونی چاہئیں۔",
   "settings_openapi_saveerror": "OpenAPI دستاویز کو محفوظ نہیں کیا جا سکا۔",
   "settings_openapi_syncerror": "OpenAPI ذریعہ کو ریفریش نہیں کیا جا سکا۔",
-  "settings_openapi_deleteerror": "OpenAPI حوالہ ہٹایا نہیں جا سکا۔",
+  "settings_openapi_deleteerror": "API حوالہ ہٹایا نہیں جا سکا۔",
   "settings_openapi_deleteconfirm": "اس API حوالہ کو مستقبل کی اشاعتوں سے ہٹائیں؟ موجودہ لائیو تعیناتی اس وقت تک برقرار رہے گی جب تک کہ آپ دوبارہ شائع نہ کریں۔",
   "settings_openapi_edit": "ترتیب میں ترمیم کریں",
   "settings_openapi_emptytitle": "ایک متعامل API حوالہ شائع کریں",
@@ -4791,16 +4790,28 @@
   "newsite_addresslatinhint": "سائٹ کے پتوں میں لاطینی حروف استعمال ہوتے ہیں۔ آسانی سے پڑھا جانے والا پتہ منتخب کریں، مثلاً help-center۔",
   "newsite_addressunavailable": "یہ پتہ محفوظ ہے یا دستیاب نہیں ہے۔ کوئی دوسرا پتہ منتخب کریں۔",
   "publish_checks_apimention": "API کے پرانے حوالے",
-  "publish_checks_apimentionhint": "ان صفحات میں ایسے نام ہیں جو API حوالہ سے ہٹائے یا بدلے جا چکے ہیں۔",
   "publish_checks_apiremoved": "اب API حوالہ میں موجود نہیں",
   "publish_checks_apitypechanged": "قسم {from} سے {to} ہو گئی",
+  "publish_checks_apitypearray": "{type} کی فہرست",
   "publish_checks_apisuggestion": "شاید نیا نام {name} ہے",
   "publish_checks_intentional": "دانستہ کے طور پر نشان زد کریں",
   "publish_checks_intentionalfor": "“{title}” پر {name} کو دانستہ کے طور پر نشان زد کریں",
-  "publish_checks_intentionalall": "سب کو دانستہ کے طور پر نشان زد کریں",
+  "publish_checks_intentionalall": "سب کو دانستہ کے طور پر نشان زد کریں ({count})",
   "publish_checks_intentionalallconfirm": "اس سے یہ اس سائٹ کے تمام افراد کے لیے چھپ جائیں گے۔",
   "publish_checks_intentionaldone": "دانستہ کے طور پر نشان زد ہو گیا",
   "publish_checks_intentionalerror": "محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
+  "publish_checks_intentionalcount": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "دانستہ کے طور پر نشان زد {count} حوالہ",
+        "form=*": "دانستہ کے طور پر نشان زد {count} حوالے"
+      }
+    }
+  ],
+  "publish_checks_intentionalremove": "نشان ہٹائیں",
+  "publish_checks_intentionalremovefor": "“{title}” پر {name} سے نشان ہٹائیں",
   "editor_fix_label_apimention": "API کا پرانا حوالہ",
   "settings_openapi_mentions": [
     {
@@ -4813,16 +4824,6 @@
     }
   ],
   "settings_openapi_reviewmentions": "صفحات کا جائزہ لیں",
-  "settings_openapi_restorementions": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "دانستہ کے طور پر نشان زد {count} حوالہ دکھائیں",
-        "form=*": "دانستہ کے طور پر نشان زد {count} حوالے دکھائیں"
-      }
-    }
-  ],
   "publish_checks_title": "جانچ",
   "publish_checks_errorcount": [
     {

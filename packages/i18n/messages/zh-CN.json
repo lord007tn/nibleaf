@@ -188,7 +188,6 @@
   "settings_exports": "导出",
   "settings_git": "Git",
   "settings_openapi": "API 参考",
-  "settings_openapi_title": "OpenAPI 参考",
   "settings_openapi_description": "从 OpenAPI 3.x 文档发布交互式 Scalar API 引用。",
   "settings_openapi_configured": "已配置草稿参考",
   "settings_openapi_publishhint": "发布网站以使此修订生效",
@@ -214,11 +213,11 @@
   "settings_openapi_sync": "刷新源",
   "settings_openapi_saved": "OpenAPI 文档已验证并保存",
   "settings_openapi_synced": "OpenAPI 源已刷新",
-  "settings_openapi_deleted": "OpenAPI 参考从未来的发布中删除",
+  "settings_openapi_deleted": "API 参考已从未来的发布中移除",
   "settings_openapi_filetoolarge": "OpenAPI 文件必须为 5 MB 或更小。",
   "settings_openapi_saveerror": "无法保存 OpenAPI 文档。",
   "settings_openapi_syncerror": "无法刷新 OpenAPI 源。",
-  "settings_openapi_deleteerror": "无法删除 OpenAPI 引用。",
+  "settings_openapi_deleteerror": "无法移除 API 参考。",
   "settings_openapi_deleteconfirm": "从未来的发布中删除此 API 引用吗？当前的实时部署保持不变，直到你再次发布。",
   "settings_openapi_edit": "编辑配置",
   "settings_openapi_emptytitle": "发布交互式 API 参考",
@@ -4716,16 +4715,25 @@
   "newsite_addresslatinhint": "网站地址使用拉丁字母。请选择易于阅读的地址，例如 help-center。",
   "newsite_addressunavailable": "此地址已保留或不可用。请选择其他地址。",
   "publish_checks_apimention": "过时的 API 提及",
-  "publish_checks_apimentionhint": "这些页面提到了 API 参考中已移除或更改的名称。",
   "publish_checks_apiremoved": "已不在 API 参考中",
   "publish_checks_apitypechanged": "类型已从 {from} 更改为 {to}",
+  "publish_checks_apitypearray": "{type} 数组",
   "publish_checks_apisuggestion": "可能已重命名为 {name}",
   "publish_checks_intentional": "标记为有意保留",
   "publish_checks_intentionalfor": "将“{title}”中的 {name} 标记为有意保留",
-  "publish_checks_intentionalall": "全部标记为有意保留",
+  "publish_checks_intentionalall": "全部标记为有意保留 ({count})",
   "publish_checks_intentionalallconfirm": "这会对此网站的所有人隐藏这些提及。",
   "publish_checks_intentionaldone": "已标记为有意保留",
   "publish_checks_intentionalerror": "无法保存。请重试。",
+  "publish_checks_intentionalcount": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": { "form=*": "{count} 处提及已标记为有意保留" }
+    }
+  ],
+  "publish_checks_intentionalremove": "取消标记",
+  "publish_checks_intentionalremovefor": "取消标记“{title}”中的 {name}",
   "editor_fix_label_apimention": "过时的 API 提及",
   "settings_openapi_mentions": [
     {
@@ -4735,13 +4743,6 @@
     }
   ],
   "settings_openapi_reviewmentions": "查看页面",
-  "settings_openapi_restorementions": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": { "form=*": "显示 {count} 处标记为有意保留的提及" }
-    }
-  ],
   "publish_checks_title": "检查",
   "publish_checks_errorcount": [
     {

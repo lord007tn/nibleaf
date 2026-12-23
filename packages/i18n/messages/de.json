@@ -196,8 +196,7 @@
   "settings_notifications": "Benachrichtigungen",
   "settings_exports": "Exporte",
   "settings_git": "Git",
-  "settings_openapi": "API Referenz",
-  "settings_openapi_title": "OpenAPI Referenz",
+  "settings_openapi": "API-Referenz",
   "settings_openapi_description": "Veröffentlichen Sie eine interaktive Scalar API-Referenz aus einem OpenAPI 3.x-Dokument.",
   "settings_openapi_configured": "Entwurfsreferenz konfiguriert",
   "settings_openapi_publishhint": "Veröffentlichen Sie die Website, um diese Überarbeitung live zu schalten",
@@ -223,11 +222,11 @@
   "settings_openapi_sync": "Quelle aktualisieren",
   "settings_openapi_saved": "OpenAPI Dokument validiert und gespeichert",
   "settings_openapi_synced": "OpenAPI Quelle aktualisiert",
-  "settings_openapi_deleted": "OpenAPI-Referenz aus zukünftigen Veröffentlichungen entfernt",
+  "settings_openapi_deleted": "API-Referenz aus zukünftigen Veröffentlichungen entfernt",
   "settings_openapi_filetoolarge": "OpenAPI-Dateien dürfen maximal 5 MB groß sein.",
   "settings_openapi_saveerror": "Das Dokument OpenAPI konnte nicht gespeichert werden.",
   "settings_openapi_syncerror": "Die Quelle OpenAPI konnte nicht aktualisiert werden.",
-  "settings_openapi_deleteerror": "Der Verweis OpenAPI konnte nicht entfernt werden.",
+  "settings_openapi_deleteerror": "Die API-Referenz konnte nicht entfernt werden.",
   "settings_openapi_deleteconfirm": "Diese API-Referenz aus zukünftigen Veröffentlichungen entfernen? Die aktuelle Live-Bereitstellung bleibt unverändert, bis Sie sie erneut veröffentlichen.",
   "settings_openapi_edit": "Konfiguration bearbeiten",
   "settings_openapi_emptytitle": "Veröffentlichen Sie eine interaktive API-Referenz",
@@ -4800,16 +4799,28 @@
   "newsite_addresslatinhint": "Website-Adressen verwenden lateinische Buchstaben. Wählen Sie eine gut lesbare Adresse, z. B. help-center.",
   "newsite_addressunavailable": "Diese Adresse ist reserviert oder nicht verfügbar. Wählen Sie eine andere Adresse.",
   "publish_checks_apimention": "Veraltete API-Erwähnungen",
-  "publish_checks_apimentionhint": "Diese Seiten erwähnen Namen, die in der API-Referenz entfernt oder geändert wurden.",
   "publish_checks_apiremoved": "Nicht mehr in der API-Referenz",
   "publish_checks_apitypechanged": "Typ von {from} in {to} geändert",
+  "publish_checks_apitypearray": "Array aus {type}",
   "publish_checks_apisuggestion": "Möglicherweise umbenannt in {name}",
   "publish_checks_intentional": "Als beabsichtigt markieren",
   "publish_checks_intentionalfor": "{name} auf „{title}“ als beabsichtigt markieren",
-  "publish_checks_intentionalall": "Alle als beabsichtigt markieren",
+  "publish_checks_intentionalall": "Alle als beabsichtigt markieren ({count})",
   "publish_checks_intentionalallconfirm": "Dadurch werden sie für alle auf dieser Website ausgeblendet.",
   "publish_checks_intentionaldone": "Als beabsichtigt markiert",
   "publish_checks_intentionalerror": "Speichern nicht möglich. Versuchen Sie es erneut.",
+  "publish_checks_intentionalcount": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} als beabsichtigt markierte Erwähnung",
+        "form=*": "{count} als beabsichtigt markierte Erwähnungen"
+      }
+    }
+  ],
+  "publish_checks_intentionalremove": "Markierung entfernen",
+  "publish_checks_intentionalremovefor": "Markierung entfernen: {name} auf „{title}“",
   "editor_fix_label_apimention": "Veraltete API-Erwähnung",
   "settings_openapi_mentions": [
     {
@@ -4822,16 +4833,6 @@
     }
   ],
   "settings_openapi_reviewmentions": "Seiten prüfen",
-  "settings_openapi_restorementions": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "{count} als beabsichtigt markierte Erwähnung anzeigen",
-        "form=*": "{count} als beabsichtigt markierte Erwähnungen anzeigen"
-      }
-    }
-  ],
   "publish_checks_title": "Prüfungen",
   "publish_checks_errorcount": [
     {

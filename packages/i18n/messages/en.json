@@ -230,7 +230,6 @@
   "settings_exports": "Exports",
   "settings_git": "Git",
   "settings_openapi": "API Reference",
-  "settings_openapi_title": "OpenAPI reference",
   "settings_openapi_description": "Publish an interactive Scalar API reference from an OpenAPI 3.x document.",
   "settings_openapi_configured": "Draft reference configured",
   "settings_openapi_publishhint": "Publish the site to make this revision live",
@@ -256,11 +255,11 @@
   "settings_openapi_sync": "Refresh source",
   "settings_openapi_saved": "OpenAPI document validated and saved",
   "settings_openapi_synced": "OpenAPI source refreshed",
-  "settings_openapi_deleted": "OpenAPI reference removed from future publishes",
+  "settings_openapi_deleted": "API reference removed from future publishes",
   "settings_openapi_filetoolarge": "OpenAPI files must be 5 MB or smaller.",
   "settings_openapi_saveerror": "Could not save the OpenAPI document.",
   "settings_openapi_syncerror": "Could not refresh the OpenAPI source.",
-  "settings_openapi_deleteerror": "Could not remove the OpenAPI reference.",
+  "settings_openapi_deleteerror": "Could not remove the API reference.",
   "settings_openapi_deleteconfirm": "Remove this API reference from future publishes? The current live deployment stays unchanged until you publish again.",
   "settings_openapi_edit": "Edit configuration",
   "settings_openapi_emptytitle": "Publish an interactive API reference",
@@ -4800,16 +4799,28 @@
   "newsite_addresslatinhint": "Site addresses use Latin letters. Choose one that reads well, e.g. help-center.",
   "newsite_addressunavailable": "This address is reserved or unavailable. Choose another address.",
   "publish_checks_apimention": "Outdated API mentions",
-  "publish_checks_apimentionhint": "These pages mention names that the API reference removed or changed.",
   "publish_checks_apiremoved": "No longer in the API reference",
   "publish_checks_apitypechanged": "Type changed from {from} to {to}",
+  "publish_checks_apitypearray": "array of {type}",
   "publish_checks_apisuggestion": "Possibly renamed to {name}",
   "publish_checks_intentional": "Mark as intentional",
   "publish_checks_intentionalfor": "Mark {name} on “{title}” as intentional",
-  "publish_checks_intentionalall": "Mark all as intentional",
+  "publish_checks_intentionalall": "Mark all as intentional ({count})",
   "publish_checks_intentionalallconfirm": "This hides them for everyone on this site.",
   "publish_checks_intentionaldone": "Marked as intentional",
   "publish_checks_intentionalerror": "Could not save. Try again.",
+  "publish_checks_intentionalcount": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} mention marked as intentional",
+        "form=*": "{count} mentions marked as intentional"
+      }
+    }
+  ],
+  "publish_checks_intentionalremove": "Remove mark",
+  "publish_checks_intentionalremovefor": "Remove mark from {name} on “{title}”",
   "editor_fix_label_apimention": "Outdated API mention",
   "settings_openapi_mentions": [
     {
@@ -4822,16 +4833,6 @@
     }
   ],
   "settings_openapi_reviewmentions": "Review pages",
-  "settings_openapi_restorementions": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "Show {count} mention marked as intentional",
-        "form=*": "Show {count} mentions marked as intentional"
-      }
-    }
-  ],
   "publish_checks_title": "Checks",
   "publish_checks_errorcount": [
     {

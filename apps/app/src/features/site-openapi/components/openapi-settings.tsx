@@ -130,7 +130,7 @@ function OpenApiForm({ projectId, current }: { projectId: string; current: OpenA
   return (
     <div>
       <DirtyStateReporter dirty={draft.isDirty} />
-      <PageHeader className="mb-8" description={t('settings.openapi.description')} title={t('settings.openapi.title')} />
+      <PageHeader className="mb-8" description={t('settings.openapi.description')} title={t('settings.openapi')} />
 
       {current && !editing ? (
         <Alert className="mb-6">

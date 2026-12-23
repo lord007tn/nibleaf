@@ -16,8 +16,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
-  changes: undefined as undefined | { checks: Array<{ code: string; pageId: string }>; apiMentionsDismissed?: number },
-  mark: vi.fn(),
+  changes: undefined as undefined | { checks: Array<{ code: string; pageId: string }>; intentionalApiMentions?: unknown[] },
 }));
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError, success: mocks.toastSuccess } }));
 vi.mock('@nibleaf/i18n/react', () => ({
@@ -36,7 +35,6 @@ vi.mock('@tanstack/react-router', () => ({
     </a>
   ),
 }));
-vi.mock('@/hooks/api/api-mentions', () => ({ useMarkApiMentions: () => ({ mutateAsync: mocks.mark, isPending: false }) }));
 vi.mock('@/hooks/api', () => ({
   usePendingChanges: () => ({ data: mocks.changes }),
   useOpenApiConfiguration: () => ({ data: mocks.data, isPending: false, isError: false, isFetching: false, refetch: vi.fn() }),
@@ -403,30 +401,28 @@ describe('pages that mention outdated API names', () => {
   const mention = (pageId: string) => ({ code: 'api-mention', pageId });
 
   it('counts each page once and links to the publish panel', async () => {
-    mocks.changes = { checks: [mention('a'), mention('a'), mention('b'), { code: 'missing-alt', pageId: 'c' }], apiMentionsDismissed: 0 };
+    mocks.changes = { checks: [mention('a'), mention('a'), mention('b'), { code: 'missing-alt', pageId: 'c' }] };
     await render();
     expect(container.textContent).toContain('settings.openapi.mentions 2');
     expect(container.querySelector('a')?.getAttribute('href')).toBe('/app/projects/site-1/editor?publish=true');
-    expect(container.textContent).not.toContain('settings.openapi.restoreMentions');
   });
 
   it('shows nothing while the checks are unknown, or when there is nothing to review', async () => {
     await render();
     expect(container.textContent).not.toContain('settings.openapi.mentions');
-    // An older server sends no count.
     mocks.changes = { checks: [{ code: 'missing-alt', pageId: 'c' }] };
     await render();
-    expect(container.textContent).not.toMatch(/settings\.openapi\.(mentions|restoreMentions)/);
+    expect(container.textContent).not.toContain('settings.openapi.mentions');
   });
 
-  it('shows the marked mentions again, and says so when that fails', async () => {
-    mocks.changes = { checks: [], apiMentionsDismissed: 3 };
+  it('offers no way to touch the marks here', async () => {
+    mocks.changes = { checks: [], intentionalApiMentions: [mention('a')] };
     await render();
-    await click('settings.openapi.restoreMentions 3');
-    expect(mocks.mark).toHaveBeenCalledExactlyOnceWith({ intentional: false });
-    expect(mocks.toastError).not.toHaveBeenCalled();
-    mocks.mark.mockRejectedValueOnce(new Error('offline'));
-    await click('settings.openapi.restoreMentions 3');
-    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith('publish.checks.intentionalError');
+    expect(container.textContent).not.toContain('entional');
+  });
+
+  it('calls the reference what the menu calls it', async () => {
+    await render();
+    expect(container.querySelector('h1, h2')?.textContent).toBe('settings.openapi');
   });
 });

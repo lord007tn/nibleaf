@@ -2,6 +2,7 @@ import type { ReaderText } from '@/lib/reader-text';
 // UI-facing shapes for API responses. Dates arrive as ISO strings over JSON.
 
 import type { AddonAvailabilityState, AddonGroup, AddonId } from '@nibleaf/shared/addons';
+import type { ApiType } from '@nibleaf/shared/openapi-changes';
 import type { PublishCheckCode } from '@nibleaf/shared/publish-check-codes';
 import type { LanguageConfig, PageConfig, ProjectConfig, PublicGitSettings } from '@nibleaf/validators';
 
@@ -265,7 +266,7 @@ export interface PublishCheck {
   /** Why a link is broken when it isn't a missing page: too long to serve. */
   reason?: 'path-too-long';
   /** `api-mention` only: what the API reference removed or changed. */
-  apiChange?: { key: string; name: string; change: 'removed' | 'type'; from?: string; to?: string; suggestion?: string };
+  apiChange?: { key: string; name: string; change: 'removed' | 'type'; from?: ApiType; to?: ApiType; suggestion?: string };
 }
 
 interface DeploymentDiffLine {
