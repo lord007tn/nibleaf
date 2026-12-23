@@ -4,7 +4,7 @@ description: 'أضف إلى منتجك زر مساعدة يفتح الصفحة �
 audience: 'مشرفو المواقع ومطوّرو المنتجات'
 content_type: 'how-to'
 last_reviewed: '2026-12-23'
-verified_against: 'apps/app/src/embed/help-panel.js, apps/app/src/lib/help-panel-script.server.ts, apps/app/src/lib/help-panel-request.server.ts, apps/app/src/server.ts, apps/app/src/features/addons/components/help-panel-form.tsx, packages/shared/src/help-panel.ts, and packages/shared/src/addons.ts'
+verified_against: 'apps/app/src/embed/help-panel.js, apps/app/src/lib/help-panel-script.server.ts, apps/app/src/lib/help-panel-request.server.ts, apps/app/src/server.ts, apps/app/src/components/site/help-panel/use-panel-access.ts, apps/app/src/features/addons/components/help-panel-form.tsx, packages/shared/src/help-panel.ts, and packages/shared/src/addons.ts'
 lang: 'ar'
 dir: 'rtl'
 translation_key: 'product/help-panel'
@@ -96,7 +96,11 @@ NibleafHelp.close();
   ولا يشغّل أي من الطرفين ما يتلقاه ولا يدرجه.
 - **اللوحة وحدها تُعرض في إطار.** لا تعرضها المتصفحات إلا في المواقع التي سمحت
   بها. أما بقية صفحات وثائقك، واللوحة في أي موقع آخر، فتظل ترفض الفتح داخل إطار.
-  ويسري إيقاف الإضافة أو إزالة موقع عند تحميل اللوحة في المرة التالية.
+- **يستغرق إيقافها حتى 75 ثانية.** بعد إيقاف الإضافة أو إزالة موقع أو جعل وثائقك
+  خاصة، قد تُفتح اللوحة مدة تصل إلى 15 ثانية. أما اللوحة المفتوحة من قبل فتتحقق
+  مرة كل دقيقة وكلما فُتحت صفحة أخرى، لذلك قد تواصل عرض وثائقك حتى 75 ثانية، ثم
+  لا يبقى إلا رابط **فتح الوثائق**. وإذا تعذّر عليها الوصول إلى وثائقك، كأن ينقطع
+  الاتصال، تبقى الصفحة على الشاشة إلى أن يعود.
 - **لا تعرض شيئًا جديدًا.** تعرض اللوحة ما يستطيع أي زائر قراءته في وثائقك.
 - **المواقع المسموح بها علنية.** يستطيع أي شخص رؤية القائمة في ردود وثائقك. لا
   تضف مضيفًا يجب أن يبقى اسمه سرًا.

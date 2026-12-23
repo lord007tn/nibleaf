@@ -4,7 +4,7 @@ description: 'Add a Help button to your own product that opens the right page of
 audience: 'site admins and product developers'
 content_type: 'how-to'
 last_reviewed: '2026-12-23'
-verified_against: 'apps/app/src/embed/help-panel.js, apps/app/src/lib/help-panel-script.server.ts, apps/app/src/lib/help-panel-request.server.ts, apps/app/src/server.ts, apps/app/src/features/addons/components/help-panel-form.tsx, packages/shared/src/help-panel.ts, and packages/shared/src/addons.ts'
+verified_against: 'apps/app/src/embed/help-panel.js, apps/app/src/lib/help-panel-script.server.ts, apps/app/src/lib/help-panel-request.server.ts, apps/app/src/server.ts, apps/app/src/components/site/help-panel/use-panel-access.ts, apps/app/src/features/addons/components/help-panel-form.tsx, packages/shared/src/help-panel.ts, and packages/shared/src/addons.ts'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'product/help-panel'
@@ -102,8 +102,13 @@ Read this before you add the script to a product that handles sensitive data.
   anything it receives.
 - **Only the panel can be framed.** Browsers show the panel only in the websites
   you allowed. Your other docs pages, and the panel in any other website, still
-  refuse to open in a frame. Turning the add-on off, or removing a website,
-  applies the next time the panel loads.
+  refuse to open in a frame.
+- **Turning it off takes up to 75 seconds.** After you turn the add-on off,
+  remove a website or make your docs private, a panel can still open for up to 15
+  seconds. A panel that is already open checks once a minute and whenever someone
+  opens another page, so it can keep showing your docs for up to 75 seconds. Then
+  only an **Open docs** link is left. A panel that can't reach your docs, for
+  example without a connection, keeps the page on screen until it can.
 - **It shows nothing new.** The panel shows what any visitor can already read on
   your docs.
 - **Allowed websites are public.** Anyone can see the list in your docs'
