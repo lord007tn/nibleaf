@@ -7,6 +7,8 @@ import { keys } from './keys';
 import { readerRelevanceFloor, readerRelevanceScore, readerSearchFields, readerSearchTerms, readerTypoRelevanceScore } from './reader-relevance';
 import { foldSearchText, oramaTokenizerConfig } from './tokenizer';
 
+export * from './reader-results';
+
 // Orama ships a built-in tokenizer (word splitter + optional stemmer) per
 // language. We map a project language CODE (BCP-47 primary subtag) to the Orama
 // language so non-Latin scripts — Arabic above all — are tokenized correctly.
@@ -225,11 +227,14 @@ function toSearchHit(
   };
 }
 
+/** The longest reader query. A longer one returns no results, so callers should refuse it first. */
+export const READER_QUERY_MAX_LENGTH = 200;
+
 /** Full-text + fuzzy search over a doc index, title/heading-boosted, with snippets. */
 export const searchDocs = async (db: DocIndex, term: string, options: SearchOptions = {}): Promise<SearchHit[]> => {
   // Match the public route's q bound before touching the tokenizer. Internal
   // callers cannot accidentally send an oversized reader query into Orama.
-  if (options.relevance === 'reader' && term.length > 200) return [];
+  if (options.relevance === 'reader' && term.length > READER_QUERY_MAX_LENGTH) return [];
   const rawQuery = term.trim();
   const language = indexLanguages.get(db) ?? 'english';
   const arabic = language === 'arabic';

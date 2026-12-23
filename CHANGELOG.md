@@ -46,6 +46,8 @@ the canonical path without guessing from draft content.
   operators with `/app/docker-entrypoint.sh search-reindex-all` and
   `/app/docker-entrypoint.sh search-alias-switch` instead (#389). Published
   v0.2.1 images keep their original operator commands.
+- Share the reader search steps (searchable pages, language merge, matched section)
+  from `@nibleaf/search`. Public search results do not change.
 
 ### Fixed
 
