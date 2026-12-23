@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  assertListedChecksum,
+  composeOverride,
+  createRecorder,
+  createRedactor,
+  documentedRestoreCommands,
+  environmentFile,
+  generateSecrets,
+  parseAcceptanceArgs,
+  randomPng,
+} from './release-acceptance.mjs';
+
+const image = 'ghcr.io/lord007tn/nibleaf:v0.3.0';
+
+test('arguments: defaults, pnpm separator and explicit values', () => {
+  assert.deepEqual(parseAcceptanceArgs(['--', '--image', image], 'v0.2.1'), {
+    image,
+    from: 'v0.2.1',
+    scenario: 'all',
+    revision: undefined,
+    output: undefined,
+  });
+  const revision = 'a'.repeat(40);
+  assert.deepEqual(
+    parseAcceptanceArgs(['--image', image, '--from', 'v0.3.0-rc.1', '--scenario', 'upgrade', '--revision', revision, '--output', 'r.json'], 'v0.2.1'),
+    { image, from: 'v0.3.0-rc.1', scenario: 'upgrade', revision, output: 'r.json' },
+  );
+});
+
+test('arguments: refuses anything it cannot run', () => {
+  for (const [argv, message] of [
+    [[], /--image/],
+    [['--image', '-v'], /image/],
+    [['--image', 'nibleaf: bad\nservices:'], /--image/],
+    [['--image', image, '--from', 'latest'], /--from/],
+    [['--image', image, '--from', '../v0.2.1'], /--from/],
+    [['--image', image, '--scenario', 'restore'], /--scenario/],
+    [['--image', image, '--revision', 'abc123'], /--revision/],
+    [['--image', image, '--publish'], /publish/],
+  ])
+    assert.throws(() => parseAcceptanceArgs(argv, 'v0.2.1'), message);
+});
+
+test('override: candidate runs the given image and every port stays on loopback', () => {
+  const { services } = JSON.parse(composeOverride({ image }));
+  assert.deepEqual(
+    Object.keys(services)
+      .filter((name) => services[name].image === image)
+      .sort(),
+    ['app', 'migrate', 'server', 'worker'],
+  );
+  assert.match(services.mailpit.image, /^axllent\/mailpit:v/);
+  const ports = Object.values(services).flatMap((service) => service.ports ?? []);
+  assert.equal(ports.length, 3);
+  for (const port of ports) assert.match(port, /^127\.0\.0\.1:\d+:\d+$/);
+});
+
+test('override: the previous release keeps the image its own Compose file names', () => {
+  const { services } = JSON.parse(composeOverride());
+  assert.deepEqual(Object.keys(services).sort(), ['mailpit', 'maxio', 'server']);
+  assert.equal(services.server.image, undefined);
+});
+
+test('environment: sets everything the production Compose file requires', async () => {
+  const text = environmentFile('v0.2.1', generateSecrets());
+  const keys = new Set([...text.matchAll(/^(\w+)=.+$/gm)].map((match) => match[1]));
+  for (const path of ['docker-compose.prod.yml', 'release/published/docker-compose.yml']) {
+    const compose = await readFile(path, 'utf8');
+    for (const [, name] of compose.matchAll(/\$\{(\w+):\?/g)) assert.ok(keys.has(name), `${path} requires ${name}`);
+  }
+  assert.match(text, /^NIBLEAF_VERSION=v0\.2\.1$/m);
+});
+
+test('receipt: records each step, keeps going after a failed check and stops at a failed step', async () => {
+  let clock = 0;
+  const now = () => {
+    clock += 5;
+    return clock;
+  };
+  const recorder = createRecorder({ redact: createRedactor(), now });
+  const scenario = recorder.scenario('fresh install');
+  assert.equal(await scenario.step('start', () => 'value'), 'value');
+  await scenario.check('search', () => {
+    throw new Error('no results');
+  });
+  await scenario.check('download', () => undefined);
+  await assert.rejects(
+    scenario.step('publish', () => Promise.reject(new Error('worker stopped'))),
+    /^Error: fresh install stopped at: publish$/,
+  );
+  recorder.skip('backup and restore', 'the upgrade did not finish');
+  assert.deepEqual(recorder.receipt({ image: { ref: image } }), {
+    schemaVersion: 1,
+    status: 'failed',
+    image: { ref: image },
+    scenarios: [
+      {
+        name: 'fresh install',
+        status: 'failed',
+        steps: [
+          { name: 'start', status: 'passed', durationMs: 5 },
+          { name: 'search', status: 'failed', durationMs: 5, error: 'no results' },
+          { name: 'download', status: 'passed', durationMs: 5 },
+          { name: 'publish', status: 'failed', durationMs: 5, error: 'worker stopped' },
+        ],
+      },
+      { name: 'backup and restore', status: 'skipped', reason: 'the upgrade did not finish', steps: [] },
+    ],
+  });
+});
+
+test('receipt: passes only when every scenario ran and passed', async () => {
+  const recorder = createRecorder({ redact: createRedactor() });
+  assert.equal(recorder.receipt({}).status, 'failed', 'an empty run proves nothing');
+  await recorder.scenario('fresh install').step('start', () => undefined);
+  assert.equal(recorder.receipt({}).status, 'passed');
+  recorder.skip('backup and restore', 'not reached');
+  assert.equal(recorder.receipt({}).status, 'failed');
+});
+
+test('no secret reaches failure output, the log or the receipt', async () => {
+  const secrets = generateSecrets();
+  const redact = createRedactor(Object.values(secrets));
+  const session = 'tokentokentoken.c2lnbmF0dXJl';
+  redact.add('482913', session, undefined, '', 'true');
+  const lines = [];
+  const recorder = createRecorder({ redact, log: (line) => lines.push(line) });
+  const leaks = [
+    ...Object.entries(secrets).map(([key, value]) => `${key}=${value}`),
+    `postgresql://nibleaf:${secrets.POSTGRES_PASSWORD}@postgres:5432/nibleaf`,
+    'redis://user:an-unknown-password@dragonfly:6379',
+    `cookie: better-auth.session_token=${session}; Path=/`,
+    'cookie: better-auth.session_token=never-registered.abc; Path=/',
+    'PUT /api/app/projects/p1/assets/upload/one-use-token answered 400',
+    'http://127.0.0.1/x?X-Amz-Credential=AKIA123&X-Amz-Signature=deadbeef',
+    'Your code is 482913',
+  ].join('\n');
+  await assert.rejects(
+    recorder.scenario('fresh install').step('start', () => {
+      throw Object.assign(new Error(leaks), { stderr: leaks, env: secrets });
+    }),
+    (error) => {
+      assert.equal(error.cause, undefined);
+      assert.deepEqual(Object.keys(error), []);
+      return true;
+    },
+  );
+  const output = `${lines.join('\n')}\n${JSON.stringify(recorder.receipt({}))}`;
+  for (const secret of [
+    ...Object.values(secrets),
+    session,
+    'an-unknown-password',
+    'never-registered',
+    'one-use-token',
+    'AKIA123',
+    'deadbeef',
+    '482913',
+  ])
+    assert.ok(!output.includes(secret), `leaked ${secret}`);
+  // Still useful for diagnosis.
+  assert.match(output, /postgres:5432\/nibleaf/);
+  assert.equal(redact('ready: true'), 'ready: true');
+});
+
+test('secrets differ on every run and are safe in .env and connection URLs', () => {
+  const [first, second] = [generateSecrets(), generateSecrets()];
+  for (const [key, value] of Object.entries(first)) {
+    assert.notEqual(value, second[key]);
+    assert.match(value, /^[\w-]{16,}$/, key);
+  }
+});
+
+test('the restore step runs the commands of the operator guide', async () => {
+  const commands = documentedRestoreCommands(await readFile('docs/self-hosting/backups-upgrades.mdx', 'utf8'));
+  assert.match(commands, /^set -eu$/m);
+  assert.match(commands, /pg_restore [^\n]*--exit-on-error < "backups\/nibleaf-db-\$STAMP\.dump"/);
+  assert.match(commands, /nibleaf-storage-\$STAMP\.tar\.gz/);
+  assert.throws(() => documentedRestoreCommands('## Test a restore\n\nNo commands.\n'), /found 0/);
+});
+
+test('a downloaded release file must match its published checksum', () => {
+  const digest = createHash('sha256').update('services: {}\n').digest('hex');
+  const checksums = `${'0'.repeat(64)}  nibleaf-install.sh\n${digest}  docker-compose.yml\n`;
+  assert.doesNotThrow(() => assertListedChecksum(checksums, 'docker-compose.yml', 'services: {}\n'));
+  assert.throws(() => assertListedChecksum(checksums, 'docker-compose.yml', 'services: { changed: {} }\n'), /does not match SHA256SUMS/);
+  assert.throws(() => assertListedChecksum('', 'docker-compose.yml', ''), /does not list/);
+});
+
+test('uploads are distinct, valid PNG files', () => {
+  const png = randomPng();
+  assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.equal(png.readUInt32BE(16), 16);
+  assert.ok(!png.equals(randomPng()));
+});
+
+test('command line: a bad argument stops before Docker', () => {
+  const script = fileURLToPath(new URL('./release-acceptance.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script, '--image', image, '--scenario', 'nope'], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: '' },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /--scenario must be one of/);
+});
