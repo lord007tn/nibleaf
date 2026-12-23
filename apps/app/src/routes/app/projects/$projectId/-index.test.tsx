@@ -518,7 +518,7 @@ describe('site overview when something fails or is still connecting', () => {
     it('never lists problems, nor asks for them, before the first publish', async () => {
       readerProblems.mockReturnValue(loaded({ problems: [problem], sources }));
       const members = loaded({ members: [{ role: 'admin', user: { id: 'viewer' } }] });
-      Object.assign(queries, { project: neverPublishedSite, deployments: loaded([]), members });
+      Object.assign(queries, { project: neverPublishedSite, deployments: loaded([]), members, session: viewer });
       await act(async () => root.render(<SiteOverviewPage />));
       expect(readerProblems.mock.calls.every(([enabled]) => enabled === false)).toBe(true);
       expect(container.textContent).not.toContain('overview.attention');
