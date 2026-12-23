@@ -91,15 +91,15 @@ describe('search question routes', () => {
     expect(mocks.actions.results).not.toHaveBeenCalled();
   });
 
-  it('keeps results out of every cache and stops one person after 20 runs a minute', async () => {
-    mocks.userId = 'busy';
-    const first = await send('GET', '/results');
+  it('keeps results out of every cache and stops a site after 6 runs a minute, whoever asks', async () => {
+    const first = await send('GET', '/results?draft=draft-hash');
     expect(first.headers.get('cache-control')).toBe('private, no-store');
-    for (let run = 1; run < 20; run += 1) expect((await send('GET', '/results')).status).toBe(200);
-    expect((await send('GET', '/results')).status).toBe(429);
-    expect(mocks.actions.results).toHaveBeenCalledTimes(20);
+    expect(mocks.actions.results).toHaveBeenCalledWith('project', 'draft-hash');
+    for (let run = 1; run < 6; run += 1) expect((await send('GET', '/results')).status).toBe(200);
     mocks.userId = 'colleague';
-    expect((await send('GET', '/results')).status).toBe(200);
+    expect((await send('GET', '/results')).status).toBe(429);
+    expect(mocks.actions.results).toHaveBeenCalledTimes(6);
+    expect((await app.request('/projects/other/reader-checks/results')).status).toBe(200);
   });
 
   it('answers the two conflicts so the app can tell them apart', async () => {

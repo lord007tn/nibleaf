@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
   queryRaw: vi.fn(),
   currentSnapshot: vi.fn(),
   getContext: vi.fn(),
-  env: {} as { SEARCH_RUNTIME?: string },
 }));
 
 vi.mock('@nibleaf/database', () => {
@@ -32,7 +31,7 @@ vi.mock('@nibleaf/database', () => {
   };
 });
 vi.mock('hono/context-storage', () => ({ getContext: mocks.getContext }));
-vi.mock('@/env', () => ({ env: mocks.env }));
+vi.mock('@/env', () => ({ env: {} }));
 vi.mock('@nibleaf/storage', () => ({ getObjectStream: vi.fn() }));
 vi.mock('@/actions/importers/ghost-assets', () => ({ fetchPublicImage: vi.fn() }));
 vi.mock('@/lib/ai-search/quota', () => ({ consumeAnswerQuota: vi.fn(), recordAnswerServed: vi.fn(async () => undefined) }));
@@ -147,7 +146,6 @@ beforeEach(() => {
   languagesEnabled = { en: true, ar: true };
   accessMode = 'PUBLIC';
   takedownAt = null;
-  mocks.env.SEARCH_RUNTIME = 'shadow';
   mocks.getContext.mockImplementation(() => {
     throw new Error('A check must not read the request');
   });
@@ -175,7 +173,7 @@ beforeEach(() => {
 describe('getReaderCheckResults', () => {
   it('shows what two renamed headings change, in English and Arabic', async () => {
     const run = await results();
-    expect(run).toMatchObject({ hasLiveVersion: true, accessMode: 'PUBLIC', keywordOnly: false });
+    expect(run).toMatchObject({ hasLiveVersion: true, accessMode: 'PUBLIC' });
     expect(run.results).toEqual([
       expect.objectContaining({
         id: 'en',
@@ -301,10 +299,84 @@ describe('getReaderCheckResults', () => {
     expect(mocks.deploymentFindFirst).not.toHaveBeenCalled();
   });
 
-  it('names who the results are for, and when readers also get other results', async () => {
+  it('names who the results are for', async () => {
     accessMode = 'READERS';
-    mocks.env.SEARCH_RUNTIME = 'hybrid';
-    expect(await results()).toMatchObject({ accessMode: 'READERS', keywordOnly: true });
+    expect(await results()).toMatchObject({ accessMode: 'READERS' });
+  });
+});
+
+describe('runs at the same time', () => {
+  /** Draft reads that wait to be answered, in the order they were asked for. */
+  const held: Array<{ projectId: string; release: () => void }> = [];
+  const read = (count: number) => vi.waitFor(() => expect(held).toHaveLength(count));
+  /** Long enough for anything not waiting its turn to have started. */
+  const idle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  beforeEach(() => {
+    held.length = 0;
+    mocks.currentSnapshot.mockImplementation(
+      (projectId: string) =>
+        new Promise((resolve) => held.push({ projectId, release: () => resolve(site([filler, renamedEnglish, renamedArabic])) })),
+    );
+  });
+
+  it('shares one run between requests for the same site, draft and questions', async () => {
+    const first = getReaderCheckResults('project-1', 'draft-1');
+    await read(1);
+    // Asked for while the first is under way, as separate HTTP requests are.
+    const others = Array.from({ length: 4 }, () => getReaderCheckResults('project-1', 'draft-1'));
+    await idle();
+    expect(mocks.currentSnapshot).toHaveBeenCalledOnce();
+    held[0]?.release();
+    const [one, ...rest] = await Promise.all([first, ...others]);
+    expect(one).toMatchObject({ status: 'ready' });
+    for (const other of rest) expect(other).toBe(one);
+    expect(mocks.currentSnapshot).toHaveBeenCalledOnce();
+    // Nothing is kept once it is done: the next request runs again.
+    const next = getReaderCheckResults('project-1', 'draft-1');
+    await read(2);
+    held[1]?.release();
+    await next;
+  });
+
+  it.each([
+    ['the draft', () => undefined, 'draft-2'],
+    ['a question', () => mocks.checks.findMany.mockResolvedValue([{ ...english, question: 'export my docs' }]), 'draft-1'],
+    ['the live version', () => publish([filler, renamedEnglish, arabicExportPage]), 'draft-1'],
+  ])('starts a new run when %s changed after the first began, once the first is done', async (_name, change, draft) => {
+    const first = getReaderCheckResults('project-1', 'draft-1');
+    await read(1);
+    change();
+    const second = getReaderCheckResults('project-1', draft);
+    await idle();
+    expect(held).toHaveLength(1);
+    held[0]?.release();
+    await first;
+    await read(2);
+    held[1]?.release();
+    expect(await second).not.toBe(await first);
+  });
+
+  it('runs two sites one after the other, and goes on after a failure', async () => {
+    const first = getReaderCheckResults('project-1', 'draft-1');
+    await read(1);
+    const second = getReaderCheckResults('project-2', 'draft-1');
+    await idle();
+    expect(held.map((entry) => entry.projectId)).toEqual(['project-1']);
+    held[0]?.release();
+    await first;
+    await read(2);
+    expect(held[1]?.projectId).toBe('project-2');
+    mocks.currentSnapshot.mockRejectedValueOnce(new Error('offline'));
+    const broken = expect(getReaderCheckResults('project-1', 'draft-2')).rejects.toThrow('offline');
+    const last = getReaderCheckResults('project-1', 'draft-3');
+    await idle();
+    held[1]?.release();
+    await second;
+    await broken;
+    await read(3);
+    held[2]?.release();
+    expect(await last).toMatchObject({ status: 'ready' });
   });
 });
 

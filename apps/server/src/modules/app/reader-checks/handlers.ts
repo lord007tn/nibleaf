@@ -1,4 +1,4 @@
-import { createReaderCheckBody, updateReaderCheckBody } from '@nibleaf/validators';
+import { createReaderCheckBody, readerCheckResultsQuery, updateReaderCheckBody } from '@nibleaf/validators';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { assertProjectInOrg } from '@/actions/projects';
@@ -16,9 +16,9 @@ const siteId = async (value: string | undefined): Promise<string> => {
 
 const app = new Hono<HonoEnv>()
   .get('/', ...routes.list, async (ctx) => ctx.json({ data: await listReaderChecks(await siteId(ctx.req.param('projectId'))) }, 200))
-  .get('/results', ...routes.results, async (ctx) => {
+  .get('/results', ...routes.results, validator('query', readerCheckResultsQuery), async (ctx) => {
     ctx.header('Cache-Control', 'private, no-store');
-    return ctx.json({ data: await getReaderCheckResults(await siteId(ctx.req.param('projectId'))) }, 200);
+    return ctx.json({ data: await getReaderCheckResults(await siteId(ctx.req.param('projectId')), ctx.req.valid('query').draft) }, 200);
   })
   .post('/', ...routes.create, validator('json', createReaderCheckBody), async (ctx) =>
     ctx.json({ data: await createReaderCheck(await siteId(ctx.req.param('projectId')), ctx.req.valid('json')) }, 201),
