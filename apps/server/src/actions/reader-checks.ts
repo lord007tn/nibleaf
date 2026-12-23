@@ -20,9 +20,10 @@ import { getCurrentSnapshot } from './deployments';
 import { getPublishedForChecks } from './sites';
 
 /** The largest draft indexes one run may build, by the search cache's own
- *  estimate (about 6.5 million characters). Building is synchronous work in the
- *  API process, so a larger site gets an answer without results. */
-const MAX_DRAFT_INDEX_BYTES = 64 * 1024 * 1024;
+ *  estimate: about 3.2 million characters. That took about two seconds to build
+ *  and one to search 50 questions twice, measured on a laptop with our own docs'
+ *  text. Building is work in the API process, so a larger site gets no results. */
+const MAX_DRAFT_INDEX_BYTES = 32 * 1024 * 1024;
 
 const checkSelect = { id: true, question: true, languageCode: true, targets: true } as const;
 const targetsSchema = readerCheckTargetSchema.array();
