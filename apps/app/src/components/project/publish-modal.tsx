@@ -12,6 +12,7 @@ import { Link } from '@tanstack/react-router';
 import { ArrowLeft, FileText, type LucideIcon, Minus, Pencil, Plus, Rocket, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { ReaderChecks } from '@/features/reader-checks/components/reader-checks';
 import { friendlyErrorMessage, useBranches, useDomains, usePendingChanges, usePublish } from '@/hooks/api';
 import { pickLiveDomain } from '@/hooks/api/domain-state';
 import type { Deployment, PendingChange, Project, PublishCheck } from '@/hooks/api/types';
@@ -319,6 +320,11 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
 
   // Saving the draft, re-checking and sending the publish read as one action.
   const publishing = preparing || publish.isPending;
+  const site = {
+    slug: project.slug,
+    // Only a domain readers can open (ownership, DNS and HTTPS).
+    primaryDomain: domains.data ? pickLiveDomain(domains.data)?.domain : undefined,
+  };
   const changeKey = useCallback((change: PendingChange) => `${change.id}:${change.status}`, []);
   const selectedChange = sorted.find((change) => changeKey(change) === selectedKey) ?? sorted[0] ?? null;
 
@@ -453,11 +459,7 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
                   {/* A web address reads left to right in every language (otherwise Arabic
                       shows "…/docs.example.com" with the scheme clipped). */}
                   <div className="truncate text-start font-mono text-muted-foreground text-xs" dir="ltr">
-                    {canonicalSiteBase(project.id, {
-                      slug: project.slug,
-                      // Only a domain readers can open (ownership, DNS and HTTPS).
-                      primaryDomain: domains.data ? pickLiveDomain(domains.data)?.domain : undefined,
-                    })}
+                    {canonicalSiteBase(project.id, site)}
                   </div>
                 </div>
                 {neverPublished ? (
@@ -529,6 +531,17 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
                   onFix={() => handleOpenChange(false)}
                   projectId={project.id}
                   versionNames={versionNames}
+                />
+              )}
+
+              {/* Advisory: its results never reach publishBlockedReason. */}
+              {preflightFailed ? null : (
+                <ReaderChecks
+                  onNavigate={() => handleOpenChange(false)}
+                  project={project}
+                  ready={!checkingChanges}
+                  site={site}
+                  stateHash={pending?.reviewedStateHash}
                 />
               )}
 

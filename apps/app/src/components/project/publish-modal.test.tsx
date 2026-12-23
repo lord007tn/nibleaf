@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { computeAccessibleDescription, computeAccessibleName, getRole, isInaccessible } from 'dom-accessibility-api';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -83,6 +84,34 @@ vi.mock('@/hooks/api', () => ({
     refetch: refreshPreflight,
   }),
 }));
+// Search questions have their own tests and need a query client; one test below mounts them for real.
+const readerChecks = vi.hoisted(() => ({ real: false, props: vi.fn(), run: vi.fn() }));
+vi.mock('@/features/reader-checks/api/query-options', () => ({
+  readerChecksQueryOptions: () => ({
+    queryKey: ['checks'],
+    queryFn: async () => [{ id: 'check-1', question: 'How do I export?', languageCode: 'en', targets: [{ pageId: 'page-a' }] }],
+  }),
+  readerCheckResultsQueryOptions: (_projectId: string, stateHash: string) => ({
+    queryKey: ['results', stateHash],
+    queryFn: readerChecks.run,
+    retry: false,
+  }),
+}));
+vi.mock('@/services/api', () => ({ api: {} }));
+vi.mock('@/hooks/api/query-options', () => ({
+  pagesQueryOptions: () => ({ queryKey: ['pages'], queryFn: async () => [{ id: 'page-a', kind: 'PAGE', title: 'Getting started', path: 'start' }] }),
+  languagesQueryOptions: () => ({ queryKey: ['languages'], queryFn: async () => [{ code: 'en', label: 'English', isDefault: true }] }),
+  pageQueryOptions: vi.fn(),
+}));
+vi.mock('@/features/reader-checks/components/reader-checks', async (importOriginal) => {
+  const { ReaderChecks } = await importOriginal<typeof import('@/features/reader-checks/components/reader-checks')>();
+  return {
+    ReaderChecks: (props: Parameters<typeof ReaderChecks>[0]) => {
+      readerChecks.props(props);
+      return readerChecks.real ? <ReaderChecks {...props} /> : null;
+    },
+  };
+});
 vi.mock('@/lib/first-publish-activation', () => ({ readFirstPublishAttribution: () => null }));
 
 const project = { id: 'project-a', name: 'Docs' } as Project;
@@ -92,6 +121,7 @@ describe('publish draft barrier', () => {
   let root: ReturnType<typeof createRoot>;
   beforeEach(() => {
     vi.clearAllMocks();
+    readerChecks.real = false;
     preflight.isFetching = false;
     preflight.issues = [];
     preflight.checks = [];
@@ -248,6 +278,54 @@ describe('publish draft barrier', () => {
     expect(isUnavailable(publish)).toBe(false);
     await act(async () => publish.click());
     expect(mutate).toHaveBeenCalledOnce();
+  });
+
+  const slipped = {
+    status: 'ready',
+    hasLiveVersion: true,
+    accessMode: 'PUBLIC',
+    keywordOnly: false,
+    results: [
+      {
+        id: 'check-1',
+        change: 'slipped',
+        problem: null,
+        renamedSection: null,
+        live: { level: 3, rank: 1, lands: null },
+        draft: { level: 0, rank: null, lands: null },
+      },
+    ],
+  };
+  it.each([
+    ['still running', () => new Promise(() => undefined), 'publish.questions.running'],
+    ['failed', () => Promise.reject(new Error('offline')), 'publish.questions.failed'],
+    ['worse than live', async () => slipped, 'publish.questions.slipped'],
+    ['too much to check', async () => ({ status: 'too-large' }), 'publish.questions.tooLarge'],
+  ])('publishes whatever the search questions say: %s', async (_name, run, text) => {
+    readerChecks.real = true;
+    readerChecks.run.mockImplementation(run);
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />
+        </QueryClientProvider>,
+      ),
+    );
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="reader-checks"]')?.textContent).toContain(text));
+    const publish = publishButton();
+    expect(publish?.disabled).toBe(false);
+    await act(async () => publish?.click());
+    expect(mutate).toHaveBeenCalledOnce();
+  });
+
+  it('checks search questions against the reviewed draft, once the draft is settled', async () => {
+    const show = () => act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
+    preflight.isFetching = true;
+    await show();
+    expect(readerChecks.props).toHaveBeenLastCalledWith(expect.objectContaining({ ready: false }));
+    preflight.isFetching = false;
+    await show();
+    expect(readerChecks.props).toHaveBeenLastCalledWith(expect.objectContaining({ ready: true, stateHash: 'reviewed-hash', project }));
   });
 
   it('disables publishing with the reason while a check error remains', async () => {
