@@ -51,6 +51,8 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- Site settings → Add-ons stays usable in a tab opened before a deploy that adds
+  an add-on: the page leaves out an add-on it doesn't know until it is reloaded.
 - Search on a published site finds the right page when an Arabic question names an English product term, such as `كيف اضبط webhook`.
 - The first account's starter site gets the address `documentation` instead of
   the reserved `docs`, so its General settings save on a fresh install. Sites
