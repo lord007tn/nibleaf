@@ -49,6 +49,8 @@ the canonical path without guessing from draft content.
 - Share the reader search steps (searchable pages, language merge, matched section)
   from `@nibleaf/search`. Public search results do not change.
 
+- Release acceptance: `pnpm release:acceptance` and a weekly workflow install, upgrade, back up and restore a built image; `release/self-host.json` gains `upgradeFrom`. The documented restore now waits for Postgres to start and begins with a separate directory and Compose project, so it cannot stop the live site.
+
 ### Fixed
 
 - Site settings → Add-ons stays usable in a tab opened before a deploy that adds
