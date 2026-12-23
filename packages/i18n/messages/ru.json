@@ -5132,5 +5132,59 @@
   "settings_appearance_preview_mode": "Цветовой режим предпросмотра",
   "settings_seo_description": "Как ваш сайт выглядит в результатах поиска и при публикации ссылок на его страницы.",
   "settings_redirects_empty": "Перенаправлений пока нет",
-  "settings_variables_empty": "Переменных пока нет"
+  "settings_variables_empty": "Переменных пока нет",
+  "settings_languages_outdated": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} устарела",
+        "form=few": "{count} устарели",
+        "form=many": "{count} устарели",
+        "form=*": "{count} устарели"
+      }
+    }
+  ],
+  "settings_languages_starttracking": "Отслеживать с сегодняшнего дня",
+  "settings_languages_starttracking_title": "Отслеживать {label} с сегодняшнего дня?",
+  "settings_languages_starttracking_description": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Nibleaf будет считать, что {count} страница соответствует исходной в её сегодняшнем виде, и покажет её как устаревшую, когда исходная изменится. Проверенной она при этом не отмечается.",
+        "form=few": "Nibleaf будет считать, что {count} страницы соответствуют исходным в их сегодняшнем виде, и покажет их как устаревшие, когда исходные изменятся. Проверенными они при этом не отмечаются.",
+        "form=many": "Nibleaf будет считать, что {count} страниц соответствуют исходным в их сегодняшнем виде, и покажет их как устаревшие, когда исходные изменятся. Проверенными они при этом не отмечаются.",
+        "form=*": "Nibleaf будет считать, что {count} страницы соответствуют исходным в их сегодняшнем виде, и покажет их как устаревшие, когда исходные изменятся. Проверенными они при этом не отмечаются."
+      }
+    }
+  ],
+  "settings_languages_toreview": "Переводы для проверки",
+  "settings_languages_toreview_shown": "Показаны первые {shown} из {total}",
+  "settings_languages_showmore": "Показать ещё",
+  "editor_translation_outdated": "Устарел",
+  "editor_translation_outdatedbar": "Этот перевод устарел: исходная страница ({language}) изменилась.",
+  "editor_translation_unreviewedbar": "Этот перевод ещё не сверяли с исходной страницей ({language}).",
+  "editor_translation_seechanges": "Посмотреть изменения",
+  "editor_translation_review": "Проверить перевод",
+  "editor_translation_opensource": "Открыть исходную страницу ({language})",
+  "editor_translation_reviewedby": "Проверено: {name}, {date}",
+  "editor_translation_reviewedon": "Проверено {date}",
+  "editor_translation_intentionalby": "Отмечено как намеренное отличие: {name}, {date}",
+  "editor_translation_intentionalon": "Отмечено как намеренное отличие, {date}",
+  "editor_translation_trackedsince": "Отслеживается с {date}. Ещё не проверено.",
+  "editor_translation_check": "Что проверить",
+  "editor_translation_numbers": "Числа",
+  "editor_translation_labels": "Текст полужирным",
+  "editor_translation_code": "Код",
+  "editor_translation_links": "Ссылки",
+  "editor_translation_more": "Ещё {count}",
+  "editor_translation_changes": "Изменения на исходной странице ({language})",
+  "editor_translation_nobaseline": "Нет предыдущей версии для сравнения. Прочитайте обе страницы, затем отметьте этот перевод.",
+  "editor_translation_unchanged": "Исходная страница ({language}) не изменилась.",
+  "editor_translation_sourcechanged": "Исходная страница ({language}) снова изменилась. Проверьте последние изменения, затем отметьте этот перевод.",
+  "editor_translation_viewonly": "Чтобы проверить перевод, нужен доступ к редактированию.",
+  "editor_translation_markreviewed": "Отметить как проверенный",
+  "editor_translation_markintentional": "Отметить как намеренно отличающийся",
+  "editor_translation_intentionalhint": "Для перевода, который не должен совпадать с исходной страницей. Он снова станет устаревшим, если исходная страница ({language}) изменится."
 }

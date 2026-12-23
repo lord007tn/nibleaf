@@ -20,6 +20,7 @@ import {
   recordLanded,
 } from './branch-fork';
 import { recomputeProjectPaths } from './pages';
+import { copyTranslationReviews, foldTranslationReviews } from './translation-reviews';
 
 /** The fork baseline is promote's bookkeeping and can be large; API responses
  *  and ordinary lookups leave it out. Only the promote read loads it. */
@@ -225,6 +226,12 @@ export const createBranch = async (projectId: string, body: CreateBranchBody) =>
           });
         }
       }
+      // The copies have the same text, so their translations are as reviewed as the originals'.
+      await copyTranslationReviews(
+        tx,
+        projectId,
+        [...idMap].map(([from, to]) => ({ from, to })),
+      );
       // Only the copies are hashed now; the source's hashes came with its read.
       const copies = await tx.$queryRaw<{ id: string; hash: string; configHash: string }[]>(
         Prisma.sql`SELECT "id", ${pageContentHash()} AS "hash", md5(coalesce("config"::text, '')) AS "configHash"
@@ -578,6 +585,12 @@ export const mergeBranch = async (
             }
           }
         }
+        // Translation reviews made in the version follow its pages too.
+        await foldTranslationReviews(
+          tx,
+          projectId,
+          plan.consumed.map((c) => ({ from: c.copyId, to: c.mainId })),
+        );
         await deleteLocked(tx, projectId, toDelete);
         await rescopeImportIdentities(
           tx,

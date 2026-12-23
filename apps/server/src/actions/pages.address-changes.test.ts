@@ -21,7 +21,7 @@ vi.mock('mdast-util-from-markdown', async (original) => {
   };
 });
 vi.mock('@nibleaf/database', () => ({
-  Prisma: { JsonNull: null },
+  Prisma: { JsonNull: null, sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values }) },
   prisma: { page: database.page, project: database.project, language: database.language, $transaction: database.transaction },
 }));
 vi.mock('./platform-events', () => ({ logFirstContentEdit: vi.fn() }));

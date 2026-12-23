@@ -5034,5 +5034,55 @@
   "settings_appearance_preview_mode": "पूर्वावलोकन का रंग मोड",
   "settings_seo_description": "खोज परिणामों में और पेज शेयर होने पर आपकी साइट कैसी दिखती है।",
   "settings_redirects_empty": "अभी कोई रीडायरेक्ट नहीं",
-  "settings_variables_empty": "अभी कोई वेरिएबल नहीं"
+  "settings_variables_empty": "अभी कोई वेरिएबल नहीं",
+  "settings_languages_outdated": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} पुराना",
+        "form=*": "{count} पुराने"
+      }
+    }
+  ],
+  "settings_languages_starttracking": "आज से ट्रैक करना शुरू करें",
+  "settings_languages_starttracking_title": "{label} को आज से ट्रैक करना शुरू करें?",
+  "settings_languages_starttracking_description": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Nibleaf {count} पेज को आज के स्रोत से मेल खाता मानेगा और स्रोत बदलने पर उसे पुराना दिखाएगा। इससे वह समीक्षित के रूप में चिह्नित नहीं होता।",
+        "form=*": "Nibleaf {count} पेजों को आज के स्रोत से मेल खाता मानेगा और स्रोत बदलने पर उन्हें पुराना दिखाएगा। इससे वे समीक्षित के रूप में चिह्नित नहीं होते।"
+      }
+    }
+  ],
+  "settings_languages_toreview": "समीक्षा के लिए अनुवाद",
+  "settings_languages_toreview_shown": "{total} में से पहले {shown} दिखाए जा रहे हैं",
+  "settings_languages_showmore": "और दिखाएं",
+  "editor_translation_outdated": "पुराना",
+  "editor_translation_outdatedbar": "यह अनुवाद पुराना है: स्रोत पेज ({language}) बदल गया है।",
+  "editor_translation_unreviewedbar": "इस अनुवाद की स्रोत पेज ({language}) से मिलाकर समीक्षा नहीं हुई है।",
+  "editor_translation_seechanges": "देखें क्या बदला",
+  "editor_translation_review": "अनुवाद की समीक्षा करें",
+  "editor_translation_opensource": "स्रोत पेज ({language}) खोलें",
+  "editor_translation_reviewedby": "{name} ने समीक्षा की, {date}",
+  "editor_translation_reviewedon": "समीक्षा की गई, {date}",
+  "editor_translation_intentionalby": "{name} ने जानबूझकर अलग के रूप में चिह्नित किया, {date}",
+  "editor_translation_intentionalon": "जानबूझकर अलग के रूप में चिह्नित, {date}",
+  "editor_translation_trackedsince": "{date} से ट्रैक किया जा रहा है। अभी समीक्षा नहीं हुई।",
+  "editor_translation_check": "क्या जांचें",
+  "editor_translation_numbers": "संख्याएं",
+  "editor_translation_labels": "बोल्ड टेक्स्ट",
+  "editor_translation_code": "कोड",
+  "editor_translation_links": "लिंक",
+  "editor_translation_more": "{count} और",
+  "editor_translation_changes": "स्रोत पेज ({language}) में बदलाव",
+  "editor_translation_nobaseline": "तुलना के लिए कोई पिछला संस्करण नहीं है। दोनों पेज पढ़ें, फिर इस अनुवाद को चिह्नित करें।",
+  "editor_translation_unchanged": "स्रोत पेज ({language}) नहीं बदला है।",
+  "editor_translation_sourcechanged": "स्रोत पेज ({language}) फिर बदल गया है। नवीनतम बदलाव जांचें, फिर इस अनुवाद को चिह्नित करें।",
+  "editor_translation_viewonly": "अनुवाद की समीक्षा करने के लिए आपको संपादन एक्सेस चाहिए।",
+  "editor_translation_markreviewed": "समीक्षित के रूप में चिह्नित करें",
+  "editor_translation_markintentional": "जानबूझकर अलग के रूप में चिह्नित करें",
+  "editor_translation_intentionalhint": "ऐसे अनुवाद के लिए जिसे मेल नहीं खाना है। स्रोत पेज ({language}) बदलने पर यह फिर पुराना दिखेगा।"
 }

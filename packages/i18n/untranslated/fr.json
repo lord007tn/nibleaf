@@ -118,7 +118,8 @@
     "nav_site",
     "shortcuts_editor_page",
     "settings_integrations_group_notifications",
-    "settings_exports_formats"
+    "settings_exports_formats",
+    "editor_translation_code"
   ],
   "pending": []
 }

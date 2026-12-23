@@ -73,6 +73,7 @@
     "./reader-embeds": "./src/reader-embeds.ts",
     "./reader-sanitize": "./src/reader-sanitize.ts",
     "./video-embeds": "./src/video-embeds.ts",
+    "./translation-freshness": "./src/translation-freshness.ts",
     "./uuid": "./src/uuid.ts"
   },
   "scripts": {
