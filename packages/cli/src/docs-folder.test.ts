@@ -47,6 +47,23 @@ describe('a folder without navigation', () => {
     expect(languages[0]?.pages.map((page) => page.path).sort()).toEqual(['guides/install', 'index']);
   });
 
+  it('keeps component tags, and orders pages by file path', async () => {
+    const accordion = '<Accordion title="Reset">\n  Text\n</Accordion>';
+    write({ 'b.md': accordion, 'a/z.md': '', 'a-1.md': '', 'a.md': '' });
+    const pages = (await loadDocsFolder(docs)).languages[0]?.pages ?? [];
+    expect(pages.map((page) => page.path)).toEqual(['a-1', 'a', 'a/z', 'b']);
+    expect(pages.at(-1)?.content).toBe(accordion);
+  });
+
+  it('names an untitled index or README page after its folder', async () => {
+    write({ 'index.md': 'Text', 'billing/index.md': 'Text', 'api-keys/README.md': 'Text' });
+    const titles = async () => Object.fromEntries((await loadDocsFolder(docs)).languages[0]?.pages.map((page) => [page.path, page.title]) ?? []);
+    expect(await titles()).toEqual({ index: 'Index', 'billing/index': 'Billing', 'api-keys/README': 'Api Keys' });
+    // A Mintlify import uses the file name.
+    write({ 'docs.json': navigation({ pages: ['billing/index'] }) });
+    expect(await titles()).toEqual({ 'billing/index': 'Index' });
+  });
+
   it('reads Windows line endings and a byte order mark like a checkout without them', async () => {
     write({ 'a.md': '\uFEFF---\r\ntitle: One\r\n---\r\n## Two\r\nText\r\n' });
     expect((await loadDocsFolder(docs)).languages[0]?.pages[0]).toMatchObject({ title: 'One', content: '## Two\nText\n' });
@@ -148,7 +165,7 @@ describe('navigation', () => {
       { version: 'v1', pages: ['v1/a'] },
       { version: 'v2', default: true, pages: ['v2/a'] },
     ];
-    expect(read({ versions, pages: ['shared'] })).toEqual([[undefined, ['v2/a', 'shared']]]);
+    expect(read({ versions, pages: ['shared'] })).toEqual([[undefined, ['shared', 'v2/a']]]);
     expect(read({ versions: versions.slice(0, 1) })).toEqual([[undefined, ['v1/a']]]);
     expect(
       read([
@@ -159,7 +176,7 @@ describe('navigation', () => {
     ).toEqual([[undefined, ['a', 'v1/a']]]);
   });
 
-  it('puts the default language first and leaves out a hidden one', () => {
+  it('puts the default language first, and leaves out a hidden one and pages beside the languages', () => {
     expect(
       read({
         languages: [
@@ -170,7 +187,7 @@ describe('navigation', () => {
         pages: ['shared'],
       }),
     ).toEqual([
-      ['ar', ['shared', 'ar/a']],
+      ['ar', ['ar/a']],
       ['en', ['a']],
     ]);
   });

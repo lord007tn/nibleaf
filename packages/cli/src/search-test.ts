@@ -63,7 +63,7 @@ export async function testSearch(docs: DocsFolder, questions: readonly Question[
   const pages = docs.languages.flatMap((language) => language.pages);
   const paths = new Set(pages.map((page) => page.path));
   const unknown = questions.find(({ expected }) => expected && !paths.has(expected));
-  if (unknown) throw new InputError(`The expected page is not one of the tested pages: ${unknown.expected}`);
+  if (unknown) throw new InputError(`The expected page is not one of the tested pages: ${unknown.expected}`, docs.warnings);
 
   const indexes: Array<{ language: string; index: DocIndex }> = [];
   for (const { code, pages: languagePages } of docs.languages) {

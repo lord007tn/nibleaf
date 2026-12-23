@@ -1,11 +1,20 @@
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { normalizeMintlifyMdx } from '@nibleaf/shared/mintlify-mdx';
 import { MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
 import { type NavigationLanguage, pagePath, readNavigation } from './navigation';
 import { deriveTitle, parseFrontmatter } from './page-source';
 
 /** Something the person running the command has to correct. */
-export class InputError extends Error {}
+export class InputError extends Error {
+  /** Printed before the error, because they often name its cause. */
+  readonly warnings: readonly string[];
+
+  constructor(message: string, warnings: readonly string[] = []) {
+    super(message);
+    this.warnings = warnings;
+  }
+}
 
 export const DOCS_FOLDER_LIMITS = {
   entries: 100_000,
@@ -89,6 +98,12 @@ async function readConfig(root: string, name: string, limits: typeof DOCS_FOLDER
   return config as Record<string, unknown>;
 }
 
+/** The name an untitled page gets its title from. A plain Git import reads `billing/index.md` as the page of its folder. */
+const gitPageName = (path: string): string => {
+  const name = basename(path);
+  return /^(?:index|readme)$/i.test(name) && path.includes('/') ? basename(dirname(path)) : name;
+};
+
 /** Arabic when most letters are Arabic, otherwise English. */
 function detectLanguage(pages: ReadonlyArray<{ title: string; content: string }>): string {
   let letters = 0;
@@ -116,14 +131,16 @@ export async function loadDocsFolder(folder: string, language?: string, limits =
     const navigation = readNavigation(await readConfig(root, found.config, limits));
     listed = navigation.languages;
     if (navigation.hasReferences) warnings.push(`${found.config} uses $ref. Pages listed in the referenced files are not included.`);
-    if (listed.length === 0) throw new InputError(`The navigation in ${found.config} lists no pages.`);
-    if (language && listed.some(({ code }) => code)) throw new InputError(`${found.config} already sets the languages. Remove --lang.`);
+    if (listed.length === 0) throw new InputError(`The navigation in ${found.config} lists no pages.`, warnings);
+    if (language && listed.some(({ code }) => code)) throw new InputError(`${found.config} already sets the languages. Remove --lang.`, warnings);
     const missing = listed.flatMap(({ pages }) => pages.filter((page) => !found.pages.has(page.path)).map((page) => page.path));
     if (missing.length > 0) {
       warnings.push(`Pages in ${found.config} without a file, which would stop a Mintlify import: ${examples(missing)}`);
     }
   } else {
-    listed = [{ pages: [...found.pages].filter(([, file]) => basename(file) !== 'SUMMARY.md').map(([path]) => ({ path })) }];
+    // A Git import creates pages in the order of their file paths.
+    const files = [...found.pages].filter(([, file]) => basename(file) !== 'SUMMARY.md').sort(([, left], [, right]) => (left < right ? -1 : 1));
+    listed = [{ pages: files.map(([path]) => ({ path })) }];
   }
 
   // Sizes are checked before anything is read.
@@ -140,7 +157,9 @@ export async function loadDocsFolder(folder: string, language?: string, limits =
     }
     sizes.set(path, size);
     totalBytes += size;
-    if (totalBytes > limits.totalBytes) throw new InputError(`The pages add up to more than ${megabytes(limits.totalBytes)}, which is the limit.`);
+    if (totalBytes > limits.totalBytes) {
+      throw new InputError(`The pages add up to more than ${megabytes(limits.totalBytes)}, which is the limit.`, warnings);
+    }
   }
   if (oversized.length > 0) {
     warnings.push(`Pages skipped because they are larger than ${megabytes(limits.pageBytes)}: ${examples(oversized)}`);
@@ -156,15 +175,17 @@ export async function loadDocsFolder(folder: string, language?: string, limits =
       const { meta, body } = parseFrontmatter(utf8.decode(await readFile(join(root, file))).replaceAll('\r\n', '\n'));
       read.push({
         path,
-        title: (title ?? deriveTitle(meta, body, basename(path))).slice(0, 200),
+        title: (title ?? deriveTitle(meta, body, found.config ? basename(path) : gitPageName(path))).slice(0, 200),
         description: meta.description?.slice(0, 500) || null,
-        content: body,
+        // A Mintlify import turns the titles of accordions, steps and tabs into headings. A plain Git import keeps the text as it is.
+        content: found.config ? normalizeMintlifyMdx(body) : body,
       });
     }
     languages.push({ code, pages: read });
   }
-  if (languages.every(({ pages }) => pages.length === 0)) throw new InputError('The folder has no Markdown pages to search.');
+  if (languages.every(({ pages }) => pages.length === 0)) throw new InputError('The folder has no Markdown pages to search.', warnings);
 
+  let position = 0;
   return {
     warnings,
     languages: languages.map(({ code, pages }) => {
@@ -173,8 +194,8 @@ export async function loadDocsFolder(folder: string, language?: string, limits =
         code: languageCode,
         pages: pages.map((page) => ({
           ...page,
-          // One file can be listed in two languages, so the path alone is not unique.
-          id: `${languageCode}:${page.path}`,
+          // Search orders equal scores by page ID, and an import creates pages, and so IDs, in this order.
+          id: String(position++).padStart(6, '0'),
           kind: 'PAGE',
           languageCode,
           icon: null,

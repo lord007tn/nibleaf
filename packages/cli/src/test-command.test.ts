@@ -83,6 +83,25 @@ describe('results', () => {
     expect(await rank()).toBe(1);
   });
 
+  it('finds a component title as a section when docs.json is present', async () => {
+    write('faq/faq.mdx', '---\ntitle: FAQ\n---\n\n<Accordion title="How do I reset my password?">\n  Open your profile.\n</Accordion>\n');
+    const test = async () => JSON.parse((await run(join(root, 'faq'), '--json', '--question', 'reset my password => faq')).out) as SearchTestReport;
+    expect((await test()).questions[0]?.expected?.rank).toBeNull();
+    write('faq/docs.json', JSON.stringify({ navigation: { pages: ['faq'] } }));
+    expect((await test()).questions[0]).toMatchObject({
+      expected: { rank: 1 },
+      results: [{ path: 'faq', section: { title: 'How do I reset my password?' } }],
+    });
+  });
+
+  it('lists pages with equal scores in navigation order', async () => {
+    const pages = ['c', 'a', 'd', 'b'];
+    for (const path of pages) write(`ties/${path}.mdx`, `---\ntitle: Page ${path}\n---\n\n## Domain\n\nText`);
+    write('ties/docs.json', JSON.stringify({ navigation: { pages } }));
+    const { out } = await run(join(root, 'ties'), '--json', '--question', 'domain');
+    expect((JSON.parse(out) as SearchTestReport).questions[0]?.results.map(({ path }) => path)).toEqual(pages);
+  });
+
   it('prints one fact per line, never Arabic beside a path', async () => {
     const { code, out, error } = await run(docs(), '--question', 'نزّل نسخة احتياطية => ar/exports');
     expect({ code, error }).toEqual({ code: 0, error: '' });
@@ -157,6 +176,31 @@ describe('exit codes', () => {
     const { code, out, error } = await run(...args.map((arg) => (arg === 'DOCS' ? docs() : arg)));
     expect({ code, out }).toEqual({ code: 2, out: '' });
     expect(error).toContain(message);
+  });
+});
+
+describe('warnings before an error', () => {
+  const failure = async (question: string) => {
+    const { code, out, error } = await run(docs(), '--question', question);
+    expect({ code, out }).toEqual({ code: 2, out: '' });
+    return error;
+  };
+
+  it('names $ref when the navigation is in another file', async () => {
+    write('docs/docs.json', JSON.stringify({ navigation: { $ref: './nav.json' } }));
+    expect(await failure('a')).toMatch(/^Warning: docs\.json uses \$ref[^\n]+\nThe navigation in docs\.json lists no pages\.$/);
+  });
+
+  it('names $ref when a whole language is in another file', async () => {
+    write('docs/docs.json', JSON.stringify({ navigation: { languages: [{ $ref: './ar.json' }, { language: 'en', pages: ['team'] }] } }));
+    expect(await failure('a => ar/exports')).toMatch(
+      /^Warning: docs\.json uses \$ref[^\n]+\nThe expected page is not one of the tested pages: ar\/exports$/,
+    );
+  });
+
+  it('names a page that was skipped because of its size', async () => {
+    write('docs/team.mdx', 'a'.repeat(2 * 1024 * 1024 + 1));
+    expect(await failure('a => team')).toMatch(/^Warning: Pages skipped because they are larger than 2 MB: team\.mdx\nThe expected page/);
   });
 });
 

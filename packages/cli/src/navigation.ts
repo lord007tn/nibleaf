@@ -22,7 +22,16 @@ export interface Navigation {
   hasReferences: boolean;
 }
 
-const CONTAINERS = ['tabs', 'products', 'dropdowns', 'anchors', 'menu', 'menus', 'groups', 'pages'];
+interface Division {
+  children: NavigationNode[];
+}
+interface Version extends Division {
+  version: string;
+  isDefault: boolean;
+}
+type NavigationNode = NavigationPage | Division | Version;
+
+const CONTAINERS = ['languages', 'versions', 'tabs', 'products', 'dropdowns', 'anchors', 'menu', 'menus'];
 
 const isDict = (value: unknown): value is Dict => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
@@ -37,77 +46,88 @@ export const pagePath = (value: string): string =>
     .replace(/\.mdx?$/i, '')
     .normalize('NFC');
 
-export function readNavigation(config: Dict): Navigation {
-  const byLanguage = new Map<string | undefined, { pages: Map<string, NavigationPage>; isDefault: boolean }>();
-  let hasReferences = false;
+const pageNode = (value: string | undefined, title?: string): NavigationPage[] => {
+  const path = !value || /^https?:\/\//i.test(value) ? '' : pagePath(value);
+  return path ? [{ path, title }] : [];
+};
 
-  const addPage = (path: string, code: string | undefined, title?: string) => {
-    if (/^https?:\/\//i.test(path)) return;
-    const page = { path: pagePath(path), title };
-    if (!page.path) return;
-    const language = byLanguage.get(code) ?? { pages: new Map(), isDefault: false };
-    byLanguage.set(code, language);
-    if (!language.pages.has(page.path)) language.pages.set(page.path, page);
-  };
-
-  const visit = (value: unknown, code: string | undefined): void => {
-    const page = text(value);
-    if (page) {
-      addPage(page, code);
-      return;
+/** What a container holds, in the order an import creates it. */
+function readContainer(container: Dict): NavigationNode[] {
+  const nodes: NavigationNode[] = [];
+  for (const key of CONTAINERS) {
+    for (const item of dicts(container[key])) {
+      const children = readContainer(item);
+      if (children.length === 0) continue;
+      nodes.push(key === 'versions' ? { children, version: text(item.version) ?? 'Untitled', isDefault: item.default === true } : { children });
     }
-    if (Array.isArray(value)) {
-      for (const item of value) visit(item, code);
-      return;
-    }
-    if (!isDict(value)) return;
-    if (text(value.$ref)) hasReferences = true;
-
-    const ownPage = text(value.page) ?? text(value.path);
-    if (ownPage) {
-      addPage(ownPage, code, text(value.label) ?? text(value.title));
-      return;
-    }
-    const root = text(value.group) ? text(value.root) : undefined;
-    if (root) addPage(root, code);
-
-    for (const entry of dicts(value.languages)) {
-      const language = text(entry.language);
-      // Readers cannot search a hidden language.
-      if (!language || entry.hidden === true) continue;
-      const known = [...byLanguage.keys()].find((existing) => existing?.toLowerCase() === language.toLowerCase()) ?? language;
-      visit(entry, known);
-      const added = byLanguage.get(known);
-      if (added && entry.default === true) added.isDefault = true;
-    }
-    // Readers search one version at a time, and start on the default one.
-    const versions = dicts(value.versions);
-    visit(versions.find((version) => version.default === true) ?? versions[0], code);
-    for (const key of CONTAINERS) visit(value[key], code);
-  };
-
-  if (Array.isArray(config.navigation)) {
-    const entries = dicts(config.navigation);
-    const firstVersion = entries.map((entry) => text(entry.version)).find(Boolean);
-    visit(
-      entries.filter((entry) => !text(entry.version) || text(entry.version) === firstVersion),
-      undefined,
-    );
-  } else {
-    visit(config.navigation, undefined);
   }
+  nodes.push(...dicts(container.groups).flatMap(readEntry));
+  for (const entry of Array.isArray(container.pages) ? container.pages : []) {
+    if (!isDict(entry)) {
+      nodes.push(...pageNode(text(entry)));
+      continue;
+    }
+    const page = text(entry.page) ?? text(entry.path);
+    nodes.push(...(page ? pageNode(page, text(entry.label) ?? text(entry.title)) : readEntry(entry)));
+  }
+  return nodes;
+}
 
-  const shared = byLanguage.get(undefined)?.pages ?? new Map<string, NavigationPage>();
-  const named = [...byLanguage].filter(([code]) => code);
-  const first = named.find(([, { isDefault }]) => isDefault) ?? named[0];
-  if (!first) return { languages: shared.size > 0 ? [{ pages: [...shared.values()] }] : [], hasReferences };
-  const ordered = [first, ...named.filter((entry) => entry !== first)];
-  return {
-    languages: ordered.map(([code, { pages }]) => ({
-      code,
-      // Pages listed outside the language entries belong to the default language.
-      pages: [...(code === first[0] ? new Map([...shared, ...pages]) : pages).values()],
-    })),
-    hasReferences,
+/** A group, with its own page first, or an object that only holds containers. */
+function readEntry(entry: Dict): NavigationNode[] {
+  const children = readContainer(entry);
+  if (!text(entry.group)) return children;
+  const [root] = pageNode(text(entry.root));
+  if (root && !children.some((child) => 'path' in child && child.path === root.path)) children.unshift(root);
+  return children.length > 0 ? [{ children }] : [];
+}
+
+/** Every page except those of the other versions. Only top-level versions become versions of a site. */
+function defaultVersionPages(nodes: readonly NavigationNode[]): NavigationPage[] {
+  const versions = nodes.filter((node) => 'version' in node);
+  const current = (versions.find(({ isDefault }) => isDefault) ?? versions[0])?.version;
+  const pages = new Map<string, NavigationPage>();
+  const add = (node: NavigationNode): void => {
+    if ('children' in node) node.children.forEach(add);
+    else if (!pages.has(node.path)) pages.set(node.path, node);
   };
+  nodes.filter((node) => !('version' in node)).forEach(add);
+  versions.filter(({ version }) => version === current).forEach(add);
+  return [...pages.values()];
+}
+
+/** The pages inside each language entry. The first entry for a language counts, and the default one is never hidden. */
+function readLanguages(navigation: Dict): NavigationLanguage[] {
+  const seen = new Set<string>();
+  const languages = dicts(navigation.languages).flatMap((entry) => {
+    const code = text(entry.language);
+    if (!code || seen.has(code.toLowerCase())) return [];
+    seen.add(code.toLowerCase());
+    const pages = defaultVersionPages(readContainer(entry));
+    return pages.length > 0 ? [{ code, pages, hidden: entry.hidden === true, isDefault: entry.default === true }] : [];
+  });
+  const first = languages.find(({ isDefault }) => isDefault) ?? languages[0];
+  if (!first) return [];
+  return [first, ...languages.filter((language) => language !== first && !language.hidden)].map(({ code, pages }) => ({ code, pages }));
+}
+
+const usesReference = (value: unknown): boolean =>
+  Array.isArray(value) ? value.some(usesReference) : isDict(value) && (Boolean(text(value.$ref)) || Object.values(value).some(usesReference));
+
+export function readNavigation(config: Dict): Navigation {
+  const { navigation } = config;
+  const hasReferences = Boolean(text(config.$ref)) || usesReference(navigation);
+  const languages = isDict(navigation) ? readLanguages(navigation) : [];
+  if (languages.length > 0) return { languages, hasReferences };
+
+  const nodes = isDict(navigation)
+    ? readContainer(navigation)
+    : dicts(navigation).flatMap((entry): NavigationNode[] => {
+        // `mint.json` names the version on each group.
+        const children = readEntry(entry);
+        const version = text(entry.version);
+        return version && children.length > 0 ? [{ children, version, isDefault: false }] : children;
+      });
+  const pages = defaultVersionPages(nodes);
+  return { languages: pages.length > 0 ? [{ pages }] : [], hasReferences };
 }

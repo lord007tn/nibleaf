@@ -63,6 +63,9 @@ const parseLanguage = (value: string | undefined): string | undefined => {
 
 /** `nibleaf test`: exits 0 when every expected page is in position, 1 when one is not, 2 when the check could not run. */
 export async function runTestCommand(args: string[], io: { out: (value: string) => void; error: (value: string) => void }): Promise<number> {
+  const warn = (warnings: readonly string[]) => {
+    for (const warning of warnings) io.error(printable(`Warning: ${warning}`));
+  };
   try {
     const { values, positionals } = parseArgs({
       args,
@@ -96,11 +99,12 @@ export async function runTestCommand(args: string[], io: { out: (value: string) 
     if (values.json) {
       io.out(printableJson(report));
     } else {
-      for (const warning of report.warnings) io.error(printable(`Warning: ${warning}`));
+      warn(report.warnings);
       io.out(formatReport(report));
     }
     return report.questions.some(({ expected }) => expected && !expected.passed) ? 1 : 0;
   } catch (error) {
+    if (error instanceof InputError) warn(error.warnings);
     io.error(printable(error instanceof Error ? error.message : String(error)));
     return 2;
   }
