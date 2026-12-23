@@ -98,18 +98,24 @@ const runs = (results: ReaderCheckResult[], over?: object) => {
 
 let root: Root;
 let container: HTMLDivElement;
+let client: QueryClient;
 const onNavigate = vi.fn();
 const onSheetChange = vi.fn();
 
-const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
-let client: QueryClient;
+const pause = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+/** Wait until nothing is loading or saving. A request a test holds back ends the wait after a while. */
+const settle = async () => {
+  await pause();
+  for (let tries = 0; tries < 20 && client.isFetching() + client.isMutating() > 0; tries += 1) await pause();
+  await pause();
+};
 /** Let React and the queries go on until `check` holds, however slow the machine is. */
 const until = async (check: () => void) => {
   for (let tries = 0; tries < 50; tries += 1) {
     try {
       return check();
     } catch {
-      await settle();
+      await pause();
     }
   }
   check();
