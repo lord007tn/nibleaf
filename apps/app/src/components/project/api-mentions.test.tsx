@@ -47,7 +47,15 @@ const render = (checks: PublishCheck[], intentional?: PublishCheck[]) =>
   act(async () =>
     root.render(
       <ConfirmProvider>
-        <PublishChecks checks={checks} intentional={intentional} loading={false} onFix={() => undefined} projectId="project-1" />
+        <PublishChecks
+          checks={checks}
+          intentional={intentional}
+          loading={false}
+          onFix={() => undefined}
+          onRetry={() => undefined}
+          projectId="project-1"
+          retrying={false}
+        />
       </ConfirmProvider>,
     ),
   );
@@ -182,6 +190,44 @@ describe('outdated API names in the publish panel', () => {
     expect(container.querySelectorAll('li')).toHaveLength(200);
     expect(buttons('Show more')).toHaveLength(0);
     expect(container.querySelectorAll('li')[5]?.contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe('when the pages could not be checked', () => {
+  const retry = vi.fn();
+  const renderUnchecked = (checks: PublishCheck[], retrying = false) =>
+    act(async () =>
+      root.render(
+        <ConfirmProvider>
+          <PublishChecks
+            checks={checks}
+            loading={false}
+            mentionsUnchecked
+            onFix={() => undefined}
+            onRetry={retry}
+            projectId="project-1"
+            retrying={retrying}
+          />
+        </ConfirmProvider>,
+      ),
+    );
+
+  it('says so instead of saying that all checks passed, and tries again', async () => {
+    await renderUnchecked([]);
+    expect(container.textContent).toContain('Could not check for outdated API mentions.');
+    expect(container.textContent).not.toContain('All checks passed');
+    await act(async () => buttons('Try again')[0]?.click());
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the other checks, and says nothing once the pages were checked', async () => {
+    const other: PublishCheck = { ...mention('a'), code: 'empty-page', apiChange: undefined };
+    await renderUnchecked([other]);
+    expect(container.textContent).toContain('Empty pages');
+    expect(container.textContent).toContain('Could not check for outdated API mentions.');
+    await render([]);
+    expect(container.textContent).toContain('All checks passed');
+    expect(container.textContent).not.toContain('Could not check');
   });
 });
 

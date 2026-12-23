@@ -4733,6 +4733,7 @@
   "newsite_addresslatinhint": "সাইটের ঠিকানায় লাতিন অক্ষর ব্যবহার করা হয়। সহজে পড়া যায় এমন একটি ঠিকানা বেছে নিন, যেমন help-center।",
   "newsite_addressunavailable": "এই ঠিকানাটি সংরক্ষিত বা অনুপলব্ধ। অন্য একটি ঠিকানা বেছে নিন।",
   "publish_checks_apimention": "পুরোনো API উল্লেখ",
+  "publish_checks_apimentionfailed": "পুরোনো API উল্লেখ যাচাই করা যায়নি।",
   "publish_checks_apiremoved": "API রেফারেন্সে আর নেই",
   "publish_checks_apitypechanged": "ধরন {from} থেকে {to} হয়েছে",
   "publish_checks_apitypearray": "{type}-এর অ্যারে",

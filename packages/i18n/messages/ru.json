@@ -4826,6 +4826,7 @@
   "newsite_addresslatinhint": "В адресах сайтов используются латинские буквы. Выберите удобный для чтения адрес, например help-center.",
   "newsite_addressunavailable": "Этот адрес зарезервирован или недоступен. Выберите другой адрес.",
   "publish_checks_apimention": "Устаревшие упоминания API",
+  "publish_checks_apimentionfailed": "Не удалось проверить устаревшие упоминания API.",
   "publish_checks_apiremoved": "Больше нет в справочнике API",
   "publish_checks_apitypechanged": "Тип изменён с {from} на {to}",
   "publish_checks_apitypearray": "массив из {type}",

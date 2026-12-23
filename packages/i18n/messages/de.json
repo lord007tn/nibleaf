@@ -4799,6 +4799,7 @@
   "newsite_addresslatinhint": "Website-Adressen verwenden lateinische Buchstaben. Wählen Sie eine gut lesbare Adresse, z. B. help-center.",
   "newsite_addressunavailable": "Diese Adresse ist reserviert oder nicht verfügbar. Wählen Sie eine andere Adresse.",
   "publish_checks_apimention": "Veraltete API-Erwähnungen",
+  "publish_checks_apimentionfailed": "Veraltete API-Erwähnungen konnten nicht geprüft werden.",
   "publish_checks_apiremoved": "Nicht mehr in der API-Referenz",
   "publish_checks_apitypechanged": "Typ von {from} in {to} geändert",
   "publish_checks_apitypearray": "Array aus {type}",

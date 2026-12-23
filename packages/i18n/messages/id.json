@@ -4731,6 +4731,7 @@
   "newsite_addresslatinhint": "Alamat situs menggunakan huruf Latin. Pilih alamat yang mudah dibaca, misalnya help-center.",
   "newsite_addressunavailable": "Alamat ini dicadangkan atau tidak tersedia. Pilih alamat lain.",
   "publish_checks_apimention": "Penyebutan API yang usang",
+  "publish_checks_apimentionfailed": "Penyebutan API yang usang tidak dapat diperiksa.",
   "publish_checks_apiremoved": "Tidak ada lagi di referensi API",
   "publish_checks_apitypechanged": "Tipe berubah dari {from} menjadi {to}",
   "publish_checks_apitypearray": "array dari {type}",

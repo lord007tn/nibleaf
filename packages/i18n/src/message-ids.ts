@@ -4797,6 +4797,7 @@ export const MESSAGE_IDS = {
   'people.invitations.resendNotQueued': 'people_invitations_resendnotqueued',
   'people.site.invitedFailed': 'people_site_invitedfailed',
   'publish.checks.apiMention': 'publish_checks_apimention',
+  'publish.checks.apiMentionFailed': 'publish_checks_apimentionfailed',
   'publish.checks.apiRemoved': 'publish_checks_apiremoved',
   'publish.checks.apiTypeChanged': 'publish_checks_apitypechanged',
   'publish.checks.apiTypeArray': 'publish_checks_apitypearray',

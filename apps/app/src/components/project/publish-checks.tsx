@@ -16,6 +16,7 @@ import { useFormatters } from '@/lib/format';
 import { languageName } from '@/lib/language-name';
 import { markdownLimitMessage } from '@/lib/markdown-limit-message';
 import { ApiMentionDetails, FIRST_ROWS, IntentionalMentions, LanguageBadge, MarkIntentional, PagePath, ShowMoreRows } from './api-mentions';
+import { RetryLine } from './retry-line';
 
 type CheckCode = PublishCheck['code'];
 
@@ -107,6 +108,11 @@ interface PublishChecksProps {
   checks: readonly PublishCheck[];
   /** Outdated API mentions marked as intentional; absent from an older server. */
   intentional?: readonly PublishCheck[];
+  /** The pages could not be searched for outdated API mentions; absent from an older server. */
+  mentionsUnchecked?: boolean;
+  /** Reads the checks again. */
+  onRetry: () => void;
+  retrying: boolean;
   loading: boolean;
   /** Closes the publish dialog when a Fix link opens the editor. */
   onFix: () => void;
@@ -122,7 +128,17 @@ interface PublishChecksProps {
  * disables Publish for them. While an error remains, warning groups start
  * collapsed to their title and count, so the blocking problems lead.
  */
-export function PublishChecks({ projectId, checks, intentional = NONE, loading, onFix, versionNames }: PublishChecksProps) {
+export function PublishChecks({
+  projectId,
+  checks,
+  intentional = NONE,
+  mentionsUnchecked = false,
+  onRetry,
+  retrying,
+  loading,
+  onFix,
+  versionNames,
+}: PublishChecksProps) {
   const t = useT();
   const { count } = useFormatters();
   const headingId = useId();
@@ -164,15 +180,7 @@ export function PublishChecks({ projectId, checks, intentional = NONE, loading, 
       </h3>
       {loading ? (
         <DataListSkeleton bordered loadingLabel={t('publish.checking')} rows={2} withLeading={false} />
-      ) : checks.length === 0 ? (
-        <EmptyState
-          className="rounded-xl border border-border py-6"
-          description={t('publish.checks.allClearHint')}
-          headingLevel={4}
-          icon={<CircleCheck />}
-          title={t('publish.checks.allClear')}
-        />
-      ) : (
+      ) : checks.length > 0 ? (
         <>
           <Callout className="py-2.5" title={summary.filter(Boolean).join(' · ')} tone={errors ? 'danger' : 'warning'} />
           <div className="divide-y divide-border rounded-xl border border-border">
@@ -193,7 +201,16 @@ export function PublishChecks({ projectId, checks, intentional = NONE, loading, 
             ))}
           </div>
         </>
+      ) : mentionsUnchecked ? null : (
+        <EmptyState
+          className="rounded-xl border border-border py-6"
+          description={t('publish.checks.allClearHint')}
+          headingLevel={4}
+          icon={<CircleCheck />}
+          title={t('publish.checks.allClear')}
+        />
       )}
+      {!loading && mentionsUnchecked ? <RetryLine message={t('publish.checks.apiMentionFailed')} onRetry={onRetry} retrying={retrying} /> : null}
       {!loading && intentional.length > 0 ? (
         <IntentionalMentions
           mentions={intentional}

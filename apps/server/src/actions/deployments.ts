@@ -16,7 +16,7 @@ import { buildSnapshot, publishedVersionSlugs, type SiteSnapshot, type SnapshotP
 import type { CreateDeploymentBody } from '@nibleaf/validators';
 import { diffLines } from 'diff';
 import { AppError, badRequest, notFound } from '@/errors';
-import { collectApiMentionChecks } from '@/lib/api-mention-checks';
+import { ApiMentionTimeout, collectApiMentionChecks } from '@/lib/api-mention-checks';
 import { collectPublishChecks, type PublishCheck } from '@/lib/publish-checks';
 import { reviewedSnapshotDigest } from '@/lib/reviewed-snapshot';
 import { getDismissedMentions } from './openapi-mentions';
@@ -90,6 +90,8 @@ export interface PendingChanges {
   checks: PublishCheck[];
   /** Outdated API mentions the team marked as intentional. Not in `checks`: nothing to fix. */
   intentionalApiMentions: PublishCheck[];
+  /** Outdated API mentions could not be looked for, so `checks` says nothing about them. */
+  apiMentionsUnchecked: boolean;
 }
 
 interface DeploymentDiffLine {
@@ -416,18 +418,20 @@ export const getDeploymentDiff = async (projectId: string, id: string) => {
 
 /** Pages that mention what an API spec change removed. Costs nothing without
  *  such a change. Advice only: Publish needs the answer this is part of, so a
- *  failure here is logged and leaves the advice out instead of failing it. */
+ *  failure here, or running out of time, is logged and leaves the advice out
+ *  instead of failing it. */
 const getApiMentionChecks = async (
   projectId: string,
   snapshot: SiteSnapshot,
   changes: StoredApiChanges | null | undefined,
-): Promise<ReturnType<typeof collectApiMentionChecks>> => {
-  if (!changes?.changes.length) return { checks: [], intentional: [] };
+): Promise<ReturnType<typeof collectApiMentionChecks> & { unchecked: boolean }> => {
+  if (!changes?.changes.length) return { checks: [], intentional: [], unchecked: false };
   try {
-    return collectApiMentionChecks(snapshot, changes, await getDismissedMentions(projectId));
+    return { ...collectApiMentionChecks(snapshot, changes, await getDismissedMentions(projectId)), unchecked: false };
   } catch (error) {
-    logger.warn({ err: error, projectId }, 'Could not list the pages that mention outdated API names');
-    return { checks: [], intentional: [] };
+    if (error instanceof ApiMentionTimeout) logger.warn({ projectId, elapsedMs: error.elapsedMs }, error.message);
+    else logger.warn({ err: error, projectId }, 'Could not list the pages that mention outdated API names');
+    return { checks: [], intentional: [], unchecked: true };
   }
 };
 
@@ -462,6 +466,7 @@ export const getPendingChanges = async (projectId: string, draft?: CurrentDraft)
       redirectIssues: validation.issues,
       checks,
       intentionalApiMentions: apiMentions.intentional,
+      apiMentionsUnchecked: apiMentions.unchecked,
     };
   }
 
@@ -513,6 +518,7 @@ export const getPendingChanges = async (projectId: string, draft?: CurrentDraft)
     redirectIssues: validation.issues,
     checks,
     intentionalApiMentions: apiMentions.intentional,
+    apiMentionsUnchecked: apiMentions.unchecked,
   };
 };
 

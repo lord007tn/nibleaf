@@ -117,8 +117,10 @@ apart, where an Editor can remove a mark. A different change on the same page is
 still listed.
 
 The list keeps up to 500 changes and shows up to 200 mentions, 10 for each page,
-and up to 200 marked ones. If the mentions can't be read, the other checks and
-publishing work as usual.
+and up to 200 marked ones. Looking for mentions stops after about a second, which
+a very large site can reach. The dialog then says that it could not check for
+outdated API mentions, and **Try again** goes on from the pages already checked.
+The other checks and publishing work as usual.
 A document with more than 200,000 objects is saved without a comparison.
 
 The published reference uses Scalar. Try-it requests go directly from the

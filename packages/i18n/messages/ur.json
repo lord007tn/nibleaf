@@ -4790,6 +4790,7 @@
   "newsite_addresslatinhint": "سائٹ کے پتوں میں لاطینی حروف استعمال ہوتے ہیں۔ آسانی سے پڑھا جانے والا پتہ منتخب کریں، مثلاً help-center۔",
   "newsite_addressunavailable": "یہ پتہ محفوظ ہے یا دستیاب نہیں ہے۔ کوئی دوسرا پتہ منتخب کریں۔",
   "publish_checks_apimention": "API کے پرانے حوالے",
+  "publish_checks_apimentionfailed": "API کے پرانے حوالوں کی جانچ نہیں ہو سکی۔",
   "publish_checks_apiremoved": "اب API حوالہ میں موجود نہیں",
   "publish_checks_apitypechanged": "قسم {from} سے {to} ہو گئی",
   "publish_checks_apitypearray": "{type} کی فہرست",

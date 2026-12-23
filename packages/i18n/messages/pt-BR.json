@@ -4800,6 +4800,7 @@
   "newsite_addresslatinhint": "Os endereços dos sites usam letras latinas. Escolha um endereço fácil de ler, por exemplo, help-center.",
   "newsite_addressunavailable": "Este endereço está reservado ou indisponível. Escolha outro endereço.",
   "publish_checks_apimention": "Menções desatualizadas à API",
+  "publish_checks_apimentionfailed": "Não foi possível verificar as menções desatualizadas à API.",
   "publish_checks_apiremoved": "Não está mais na referência da API",
   "publish_checks_apitypechanged": "Tipo alterado de {from} para {to}",
   "publish_checks_apitypearray": "array de {type}",

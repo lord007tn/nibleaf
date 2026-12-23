@@ -4799,6 +4799,7 @@
   "newsite_addresslatinhint": "Site addresses use Latin letters. Choose one that reads well, e.g. help-center.",
   "newsite_addressunavailable": "This address is reserved or unavailable. Choose another address.",
   "publish_checks_apimention": "Outdated API mentions",
+  "publish_checks_apimentionfailed": "Could not check for outdated API mentions.",
   "publish_checks_apiremoved": "No longer in the API reference",
   "publish_checks_apitypechanged": "Type changed from {from} to {to}",
   "publish_checks_apitypearray": "array of {type}",

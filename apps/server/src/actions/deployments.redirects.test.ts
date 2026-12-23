@@ -486,7 +486,7 @@ describe('pages that mention outdated API names', () => {
     const { snapshot } = await getCurrentDraft('project-1');
     mocks.deploymentFindFirst.mockResolvedValue(when === 'after' ? { version: 1, completedAt: new Date(), snapshot } : null);
     const without = await getPendingChanges('project-1');
-    expect(without).toMatchObject({ intentionalApiMentions: [] });
+    expect(without).toMatchObject({ intentionalApiMentions: [], apiMentionsUnchecked: false });
     // Without a change list there is nothing to look up.
     expect(mocks.dismissalFindMany).not.toHaveBeenCalled();
 
@@ -516,10 +516,36 @@ describe('pages that mention outdated API names', () => {
     // The other checks and the change list are all there; only the advice is missing.
     expect(pending.checks.map(({ code }) => code)).toContain('missing-alt');
     expect(pending.checks.some(({ code }) => code === 'api-mention')).toBe(false);
-    expect(pending.intentionalApiMentions).toEqual([]);
+    expect(pending).toMatchObject({ intentionalApiMentions: [], apiMentionsUnchecked: true });
     expect(pending.changes).toContainEqual(expect.objectContaining({ id: 'page-1' }));
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({ err: failure, projectId: 'project-1' }), expect.any(String));
     warn.mockRestore();
+  });
+
+  it('answers without the mentions when finding them takes too long, and finds them the next time', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    mocks.projectFindUnique.mockResolvedValue(withSpec(list));
+    mocks.deploymentFindFirst.mockResolvedValue(null);
+    mocks.pageFindMany.mockResolvedValue([{ ...page, content: 'Slow page: `domain_id`. ![](/missing-alt.png)' }]);
+    let time = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => {
+      time += 600;
+      return time;
+    });
+    const slow = await getPendingChanges('project-1');
+    clock.mockRestore();
+    // The same answer as when the lookup fails.
+    expect(slow.checks.map(({ code }) => code)).toContain('missing-alt');
+    expect(slow.checks.some(({ code }) => code === 'api-mention')).toBe(false);
+    expect(slow).toMatchObject({ intentionalApiMentions: [], apiMentionsUnchecked: true });
+    expect(warn).toHaveBeenCalledExactlyOnceWith({ projectId: 'project-1', elapsedMs: 1200 }, expect.any(String));
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/Slow page|domain_id/);
+    warn.mockRestore();
+
+    const next = await getPendingChanges('project-1');
+    expect(next.checks.some(({ code }) => code === 'api-mention')).toBe(true);
+    expect(next.apiMentionsUnchecked).toBe(false);
+    expect(next.reviewedStateHash).toBe(slow.reviewedStateHash);
   });
 
   it('ignores a list written for another version of the document', async () => {

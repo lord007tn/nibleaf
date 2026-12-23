@@ -529,8 +529,11 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
                   checks={checks}
                   intentional={pending?.intentionalApiMentions}
                   loading={loadingChanges}
+                  mentionsUnchecked={pending?.apiMentionsUnchecked}
                   onFix={() => handleOpenChange(false)}
+                  onRetry={() => void refreshPreflight()}
                   projectId={project.id}
+                  retrying={refreshingChanges}
                   versionNames={versionNames}
                 />
               )}

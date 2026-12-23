@@ -4734,6 +4734,7 @@
   "newsite_addresslatinhint": "साइट के पते में लैटिन अक्षर इस्तेमाल होते हैं। आसानी से पढ़ा जाने वाला पता चुनें, जैसे help-center।",
   "newsite_addressunavailable": "यह पता आरक्षित है या उपलब्ध नहीं है। कोई दूसरा पता चुनें।",
   "publish_checks_apimention": "पुराने API उल्लेख",
+  "publish_checks_apimentionfailed": "पुराने API उल्लेखों की जाँच नहीं हो सकी।",
   "publish_checks_apiremoved": "अब API संदर्भ में नहीं है",
   "publish_checks_apitypechanged": "प्रकार {from} से {to} हो गया",
   "publish_checks_apitypearray": "{type} का ऐरे",

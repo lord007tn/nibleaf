@@ -4845,6 +4845,7 @@
   "newsite_addresslatinhint": "تستخدم عناوين المواقع الحروف اللاتينية. اختر عنواناً واضحاً وسهل القراءة، مثل help-center.",
   "newsite_addressunavailable": "هذا العنوان محجوز أو غير متاح. اختر عنواناً آخر.",
   "publish_checks_apimention": "إشارات قديمة إلى API",
+  "publish_checks_apimentionfailed": "تعذّر فحص الإشارات القديمة إلى API.",
   "publish_checks_apiremoved": "لم يعد موجودًا في مرجع API",
   "publish_checks_apitypechanged": "تغيّر النوع من {from} إلى {to}",
   "publish_checks_apitypearray": "مصفوفة من {type}",

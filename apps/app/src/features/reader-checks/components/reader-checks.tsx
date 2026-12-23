@@ -14,6 +14,7 @@ import { type ReactNode, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
 import { publishedPageUrl } from '@/components/project/deploy-pipeline';
+import { RetryLine } from '@/components/project/retry-line';
 import { friendlyErrorMessage } from '@/hooks/api';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
 import { languagesQueryOptions, pagesQueryOptions } from '@/hooks/api/query-options';
@@ -109,6 +110,7 @@ export function ReaderChecks({ project, stateHash, ready, site, onNavigate }: Re
         <DataListSkeleton bordered loadingLabel={t('common.loading')} rows={2} withLeading={false} />
       ) : loadFailed ? (
         <RetryLine
+          message={t('publish.questions.failed')}
           onRetry={() => {
             for (const query of [list, pages, languages]) if (query.isError) void query.refetch();
           }}
@@ -154,23 +156,13 @@ export function ReaderChecks({ project, stateHash, ready, site, onNavigate }: Re
               {t('publish.questions.running')}
             </p>
           ) : null}
-          {saved.length > 0 && run.isError ? <RetryLine onRetry={() => void run.refetch()} retrying={run.isFetching} /> : null}
+          {saved.length > 0 && run.isError ? (
+            <RetryLine message={t('publish.questions.failed')} onRetry={() => void run.refetch()} retrying={run.isFetching} />
+          ) : null}
           {saved.length > 0 ? <Notes run={run.data} /> : null}
         </>
       )}
     </section>
-  );
-}
-
-function RetryLine({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
-  const t = useT();
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
-      <p>{t('publish.questions.failed')}</p>
-      <Button loading={retrying} onClick={onRetry} size="sm" type="button" variant="outline">
-        {t('error.tryAgain')}
-      </Button>
-    </div>
   );
 }
 

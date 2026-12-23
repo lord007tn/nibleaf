@@ -4799,6 +4799,7 @@
   "newsite_addresslatinhint": "Las direcciones de los sitios usan letras latinas. Elige una que sea fácil de leer, por ejemplo, help-center.",
   "newsite_addressunavailable": "Esta dirección está reservada o no está disponible. Elige otra dirección.",
   "publish_checks_apimention": "Menciones de API desactualizadas",
+  "publish_checks_apimentionfailed": "No se pudieron comprobar las menciones de API desactualizadas.",
   "publish_checks_apiremoved": "Ya no está en la referencia de API",
   "publish_checks_apitypechanged": "El tipo cambió de {from} a {to}",
   "publish_checks_apitypearray": "array de {type}",

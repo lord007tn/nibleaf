@@ -4715,6 +4715,7 @@
   "newsite_addresslatinhint": "网站地址使用拉丁字母。请选择易于阅读的地址，例如 help-center。",
   "newsite_addressunavailable": "此地址已保留或不可用。请选择其他地址。",
   "publish_checks_apimention": "过时的 API 提及",
+  "publish_checks_apimentionfailed": "无法检查过时的 API 提及。",
   "publish_checks_apiremoved": "已不在 API 参考中",
   "publish_checks_apitypechanged": "类型已从 {from} 更改为 {to}",
   "publish_checks_apitypearray": "{type} 数组",

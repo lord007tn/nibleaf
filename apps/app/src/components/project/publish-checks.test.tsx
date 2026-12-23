@@ -43,7 +43,9 @@ describe('site structure checks in the publish dialog', () => {
         ].map((detail) => check({ code: 'markdown-parse-limit', pageId: detail, detail }))}
         loading={false}
         onFix={() => undefined}
+        onRetry={() => undefined}
         projectId="project-1"
+        retrying={false}
       />,
     );
     const text = container.textContent ?? '';
@@ -67,7 +69,9 @@ describe('site structure checks in the publish dialog', () => {
         ]}
         loading={false}
         onFix={() => undefined}
+        onRetry={() => undefined}
         projectId="project-1"
+        retrying={false}
       />,
     );
     const text = container.textContent ?? '';
@@ -89,7 +93,9 @@ describe('site structure checks in the publish dialog', () => {
         ]}
         loading={false}
         onFix={() => undefined}
+        onRetry={() => undefined}
         projectId="project-1"
+        retrying={false}
       />,
     );
     expect(container.textContent).toContain('Home page not translated');
@@ -113,7 +119,9 @@ describe('site structure checks in the publish dialog', () => {
         checks={[check({ code: 'blog-root-group', pageId: 'blog', title: 'Blog', path: 'blog' })]}
         loading={false}
         onFix={() => undefined}
+        onRetry={() => undefined}
         projectId="project-1"
+        retrying={false}
       />,
     );
     expect(container.textContent).toContain('Docs filed under “Blog”');
@@ -140,7 +148,15 @@ describe('Fix buttons', () => {
   const renderChecks = (checks: PublishCheck[], versionNames?: ReadonlyMap<string, string>) => {
     const container = document.createElement('div');
     container.innerHTML = renderToStaticMarkup(
-      <PublishChecks checks={checks} loading={false} onFix={() => undefined} projectId="project-1" versionNames={versionNames} />,
+      <PublishChecks
+        checks={checks}
+        loading={false}
+        onFix={() => undefined}
+        onRetry={() => undefined}
+        projectId="project-1"
+        retrying={false}
+        versionNames={versionNames}
+      />,
     );
     return container;
   };
@@ -206,7 +222,9 @@ describe('Fix buttons', () => {
             checks={[{ ...firstVersionCheck, reason: 'path-too-long' }, secondVersionCheck]}
             loading={false}
             onFix={onFix}
+            onRetry={() => undefined}
             projectId="project-1"
+            retrying={false}
             versionNames={versions}
           />,
         ),
@@ -236,7 +254,9 @@ describe('Fix buttons', () => {
         ]}
         loading={false}
         onFix={() => undefined}
+        onRetry={() => undefined}
         projectId="project-1"
+        retrying={false}
       />,
     );
     const names = [...container.querySelectorAll('a[href*="editor"]')].map((link) => link.getAttribute('aria-label'));
@@ -260,7 +280,9 @@ describe('Fix buttons', () => {
         ]}
         loading={false}
         onFix={() => undefined}
+        onRetry={() => undefined}
         projectId="project-1"
+        retrying={false}
       />,
     );
     const names = [...container.querySelectorAll('a[href*="editor"]')].map((link) => link.getAttribute('aria-label'));
