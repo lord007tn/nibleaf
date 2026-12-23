@@ -289,7 +289,9 @@ esac
 
 test('the restore block stops before Docker when the preparation did not run', async () => {
   const guide = (await readFile('docs/self-hosting/backups-upgrades.mdx', 'utf8')).replaceAll('\r\n', '\n');
-  const restore = documentedRestoreCommands(guide, {}).split(/^(?=set -eu$)/m).at(-1);
+  const restore = documentedRestoreCommands(guide, {})
+    .split(/^(?=set -eu$)/m)
+    .at(-1);
   const env = { ...process.env };
   delete env.STAMP;
   delete env.COMPOSE_PROJECT_NAME;
