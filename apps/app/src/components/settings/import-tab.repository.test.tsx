@@ -552,6 +552,28 @@ describe('GitBook import preview', () => {
     expect(field('#import-repo').disabled).toBe(false);
   });
 
+  it('leaves what an import does to the preview, where the other sources explain it', async () => {
+    await tab('site-a');
+    await chooseSource(GITBOOK());
+    expect(container.textContent).not.toContain(t('settings.import.summaryHint'));
+    for (const label of [MINTLIFY(), t('settings.import.ghost.title')]) {
+      await chooseSource(label);
+      expect(container.textContent).toContain(t('settings.import.summaryHint'));
+    }
+  });
+
+  it('draws no empty panel when nothing would change', async () => {
+    mocks.rehearsal.mockImplementation(async () =>
+      previewed({ pages: [{ source: 'intro.md', title: 'Intro', plannedPath: '/intro', path: '/intro', status: 'identical' }] }),
+    );
+    await tab('site-a');
+    await ready(GITBOOK());
+    await press(previewButton());
+    expect(reportSection()?.textContent).toContain('Unchanged: 1.');
+    expect(reportSection()?.querySelector('[data-section]')).toBeNull();
+    expect(reportSection()?.querySelector('[data-slot="settings-section-panel"]')?.className).not.toContain('border-border bg-card');
+  });
+
   it('imports exactly what was previewed, once, with the form locked', async () => {
     await tab('site-a');
     await ready(GITBOOK());

@@ -15,20 +15,23 @@ export type ImportRehearsalBlocker = {
 };
 export type ImportRehearsalPageChange = 'title' | 'text' | 'images' | 'details' | 'order';
 export type ImportRehearsalRedirectStatus = 'applied' | 'no_destination' | 'kept_existing' | 'over_limit' | 'invalid';
-export type ImportRehearsalBlock = { page: string; kind: 'openapi' | 'condition' | 'unsupported' | 'embed'; name?: string };
-export type ImportRehearsalSkipped = { path: string; reason: 'external' | 'not_markdown' | 'section_link' | 'duplicate' | 'not_in_summary' };
+export type ImportRehearsalBlock = { page: string; kind: 'openapi' | 'condition' | 'unsupported' | 'embed' | 'nested_include'; name?: string };
+export type ImportRehearsalSkipped = {
+  path: string;
+  reason: 'external' | 'not_markdown' | 'section_link' | 'duplicate' | 'not_in_summary' | 'invalid_settings';
+};
 
 export interface ImportRehearsalPage {
   /** The repository file. */
   source: string;
   title: string;
-  /** The address worked out from the repository's navigation. */
+  /** The address the repository's navigation asks for, before pages that share one are told apart. */
   plannedPath: string;
   /** The address after the import. */
   path: string;
   status: 'new' | 'identical' | 'changed';
   changes?: ImportRehearsalPageChange[];
-  /** The last dashboard edit this import would overwrite. */
+  /** The last dashboard edit since an import wrote the page, which this import would overwrite. */
   editedAt?: string;
 }
 

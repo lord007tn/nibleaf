@@ -24,7 +24,6 @@ export type RehearsalRow = {
   notes: string[];
   /** The repository file it is in. */
   file?: string;
-  changed?: boolean;
 };
 export type RehearsalSection = {
   id: string;
@@ -48,6 +47,7 @@ const BLOCK_NOTES = {
   condition: 'settings.import.rehearsal.condition',
   unsupported: 'settings.import.rehearsal.unsupported',
   embed: 'settings.import.rehearsal.embed',
+  nested_include: 'settings.import.rehearsal.nestedInclude',
 } as const satisfies Record<ImportRehearsalBlock['kind'], MessageKey>;
 const SKIPPED_NOTES = {
   external: 'settings.import.rehearsal.skippedExternal',
@@ -55,6 +55,7 @@ const SKIPPED_NOTES = {
   section_link: 'settings.import.rehearsal.sectionLink',
   duplicate: 'settings.import.rehearsal.duplicate',
   not_in_summary: 'settings.import.rehearsal.notListed',
+  invalid_settings: 'settings.import.rehearsal.invalidSettings',
 } as const satisfies Record<ImportRehearsalSkipped['reason'], MessageKey>;
 
 export const rehearsalCounts = (report: ImportRehearsal, { t, number, language }: RehearsalWording): string => {
@@ -76,8 +77,16 @@ export const rehearsalSections = (report: ImportRehearsal, { t, number, dateTime
   const edited = (date: string | undefined) => (date ? [t('settings.import.rehearsal.editedOn', { date: dateTime(date) })] : []);
   const total = (...lists: ImportRehearsalList[]) => lists.reduce((sum, list) => sum + (report.truncated?.[list] ?? report[list].length), 0);
   const redirects = [...report.redirects].sort((a, b) => Number(b.status === 'applied') - Number(a.status === 'applied'));
-  const moved = report.pages.filter((page) => page.path !== page.plannedPath);
   const lost = report.pages.filter((page) => page.editedAt);
+  // A page the site has already keeps its address.
+  const moved = report.pages.filter((page) => page.status === 'new' && page.path !== page.plannedPath);
+  // A page is listed once: not again under New or Changed.
+  const listed = new Set([...lost, ...moved]);
+  const others = (status: 'new' | 'changed') => report.pages.filter((page) => page.status === status && !listed.has(page));
+  const pagesSection = (id: 'new' | 'changed', title: string): RehearsalSection => {
+    const pages = others(id);
+    return { id, title, urgent: false, rows: pages.map(({ title, path }) => ({ title, code: path, notes: [] })), total: pages.length };
+  };
   const sections: RehearsalSection[] = [
     {
       id: 'blockers',
@@ -112,13 +121,8 @@ export const rehearsalSections = (report: ImportRehearsal, { t, number, dateTime
       })),
       total: total('removed'),
     },
-    {
-      id: 'pages',
-      title: t('settings.import.rehearsal.pages'),
-      urgent: false,
-      rows: report.pages.map(({ title, path, status }) => ({ title, code: path, notes: [], ...(status === 'changed' ? { changed: true } : {}) })),
-      total: report.pages.length,
-    },
+    pagesSection('new', t('settings.import.rehearsal.newPages')),
+    pagesSection('changed', t('settings.import.rehearsal.changedPages')),
     {
       id: 'addresses',
       title: t('settings.import.rehearsal.addresses'),
@@ -213,9 +217,9 @@ export const rehearsalMarkdown = (report: ImportRehearsal, wording: RehearsalWor
     if (section.note) lines.push(section.note);
     lines.push(
       section.rows
-        .map(({ title, code: from, to, notes, file, changed }) => {
+        .map(({ title, code: from, to, notes, file }) => {
           const address = [from, to].flatMap((value) => (value ? [code(value)] : [])).join(' → ');
-          const details = [...(changed ? [t('settings.import.rehearsal.changed')] : []), ...notes].map(plain).join(', ');
+          const details = notes.map(plain).join(', ');
           return `- ${[title ? plain(title) : '', address, details ? `(${details})` : '', file ? code(file) : ''].filter(Boolean).join(' ')}`;
         })
         .join('\n'),

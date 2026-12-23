@@ -2,16 +2,23 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const source = vi.hoisted(() => ({ files: new Map<string, string>(), beforeRead: async () => undefined }));
-vi.mock('./github', () => ({
-  getGitHubDefaultBranch: async () => 'main',
-  getGitHubSnapshot: async () => ({ revision: 'pinned-source', files: [...source.files.keys()].map((path) => ({ path, type: 'blob' })) }),
-  getGitHubTextFile: async (_owner: string, _repo: string, ref: string, path: string) => {
-    expect(ref).toBe('pinned-source');
-    await source.beforeRead();
-    return source.files.get(path) ?? null;
-  },
-  githubRawUrl: (_owner: string, _repo: string, ref: string, path: string) => `https://raw.githubusercontent.com/synthetic/docs/${ref}/${path}`,
-}));
+vi.mock('./github', async () => {
+  const { MAX_PAGE_CONTENT_BYTES } = await import('@nibleaf/shared/page-limits');
+  const { ImportError } = await import('@/errors');
+  return {
+    getGitHubDefaultBranch: async () => 'main',
+    getGitHubSnapshot: async () => ({ revision: 'pinned-source', files: [...source.files.keys()].map((path) => ({ path, type: 'blob' })) }),
+    getGitHubTextFile: async (_owner: string, _repo: string, ref: string, path: string) => {
+      expect(ref).toBe('pinned-source');
+      await source.beforeRead();
+      const text = source.files.get(path) ?? null;
+      if (text !== null && Buffer.byteLength(text) > MAX_PAGE_CONTENT_BYTES)
+        throw new ImportError({ code: 'import:limit', message: 'File too large.' });
+      return text;
+    },
+    githubRawUrl: (_owner: string, _repo: string, ref: string, path: string) => `https://raw.githubusercontent.com/synthetic/docs/${ref}/${path}`,
+  };
+});
 
 describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with PostgreSQL', () => {
   let db: typeof import('@nibleaf/database');
@@ -20,6 +27,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
   let ghost: typeof import('./ghost');
   let gitbook: typeof import('./gitbook');
   let rehearsal: typeof import('./gitbook-rehearsal');
+  let pageActions: typeof import('../pages');
   const ownedOrgs: string[] = [];
 
   beforeAll(async () => {
@@ -30,6 +38,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     ghost = await import('./ghost');
     gitbook = await import('./gitbook');
     rehearsal = await import('./gitbook-rehearsal');
+    pageActions = await import('../pages');
   }, 60_000);
   afterAll(async () => {
     if (process.env.NIBLEAF_IMPORT_LOCAL_ONLY === '1') {
@@ -342,7 +351,14 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
       });
     const seed = (slug: string, fields: { title: string; kind?: 'PAGE' | 'GROUP'; content?: string; parentId?: string; path?: string }) =>
       db.prisma.page.create({ data: { projectId: project.id, branchId: main.id, languageId: language.id, slug, path: slug, ...fields } });
-    return { project, pages, preview, run, seed };
+    /** Saves a page the way the dashboard does, as a new writer. */
+    const editAs = async (writer: string, path: string, content: string, branchId = main.id) => {
+      const page = await db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, branchId, path } });
+      await pageActions.updatePage(project.id, page.id, { content }, writer);
+    };
+    /** The pages whose edits the import would overwrite. */
+    const lost = async () => (await preview()).pages.filter(({ editedAt }) => editedAt).map(({ path }) => path);
+    return { project, main, pages, preview, run, seed, editAs, lost };
   };
   type Previewable = Awaited<ReturnType<typeof previewable>>;
 
@@ -408,6 +424,71 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
       // Nothing is left to change, so every field the preview compares was written as predicted.
       expect(again.pages.filter(({ status }) => status !== 'identical')).toEqual([]);
     }
+  });
+
+  const withWriter = async (work: (writer: string) => Promise<void>) => {
+    const user = await db.prisma.user.create({ data: { name: 'Synthetic writer', email: `${randomUUID()}@example.test` } });
+    try {
+      await work(user.id);
+    } finally {
+      await db.prisma.user.delete({ where: { id: user.id } });
+    }
+  };
+
+  it('lists an edit as lost until an import has replaced it, and only a later edit after that', async () => {
+    await withWriter(async (writer) => {
+      const { preview, run, editAs, lost } = await previewable();
+      await run(await preview());
+      await editAs(writer, 'setup', 'Edited here.');
+      expect(await lost()).toEqual(['/setup']);
+      await run(await preview());
+
+      source.files.set('setup/README.md', '# Setup\n\nNewer text.');
+      const newer = await preview();
+      expect(newer.pages.find(({ path }) => path === '/setup')).toMatchObject({ status: 'changed', changes: ['text'] });
+      expect(newer.pages.filter(({ editedAt }) => editedAt)).toEqual([]);
+
+      // The repository catches up with an edit: the import changes nothing, and nothing is lost later.
+      await editAs(writer, 'setup', 'Newer text.');
+      await run(await preview());
+      source.files.set('setup/README.md', '# Setup\n\nNewest text.');
+      expect(await lost()).toEqual([]);
+
+      await editAs(writer, 'setup', 'Edited again.');
+      expect(await lost()).toEqual(['/setup']);
+    });
+  });
+
+  it('lists an image replaced in the dashboard as an edit that would be lost', async () => {
+    await withWriter(async (writer) => {
+      const { preview, run, editAs } = await previewable();
+      // Not in the repository, so nothing is downloaded and the reference stays as written.
+      source.files.set('setup/README.md', '# Setup\n\n![Screen](screen.png)');
+      await run(await preview());
+      await editAs(writer, 'setup', '![Screen](https://images.example.test/mine.png)');
+      const setup = (await preview()).pages.find(({ path }) => path === '/setup');
+      expect(setup).toMatchObject({ status: 'changed', changes: ['images'], editedAt: expect.any(String) });
+    });
+  });
+
+  it('lists an edit made in a version and promoted, and keeps the next save there in the page history', async () => {
+    await withWriter(async (writer) => {
+      const { project, main, preview, run, editAs, lost } = await previewable();
+      await run(await preview());
+      const version = await branches.createBranch(project.id, { name: 'v2' });
+      await editAs(writer, 'setup', 'Edited in the version.', version.id);
+      expect(await lost()).toEqual([]);
+      await branches.mergeBranch(project.id, version.id);
+      expect(await lost()).toEqual(['/setup']);
+
+      await editAs(writer, 'setup', 'Edited on main.');
+      const setup = await db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, branchId: main.id, path: 'setup' } });
+      const history = await db.prisma.pageRevision.findMany({ where: { pageId: setup.id }, select: { content: true } });
+      expect(history).toEqual([{ content: 'Edited in the version.' }]);
+      await run(await preview());
+      source.files.set('setup/README.md', '# Setup\n\nNewer text.');
+      expect(await lost()).toEqual([]);
+    });
   });
 
   it('refuses a previewed GitBook import after the draft changed, and leaves the draft alone', async () => {

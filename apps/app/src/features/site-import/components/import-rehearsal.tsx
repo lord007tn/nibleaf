@@ -1,4 +1,3 @@
-import { Badge } from '@nibleaf/design-system/components/ui/badge';
 import { Button } from '@nibleaf/design-system/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@nibleaf/design-system/components/ui/collapsible';
 import { DataList, DataListItem } from '@nibleaf/design-system/components/ui/data-list';
@@ -36,7 +35,6 @@ function Literal({ children }: { children: string }) {
 }
 
 function Row({ row }: { row: RehearsalRow }) {
-  const { t } = useLocale();
   const address = row.code ? (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5">
       <Literal>{row.code}</Literal>
@@ -53,7 +51,6 @@ function Row({ row }: { row: RehearsalRow }) {
   const notes = titled ? row.notes : others;
   return (
     <DataListItem
-      badges={row.changed ? <Badge variant="secondary">{t('settings.import.rehearsal.changed')}</Badge> : null}
       description={row.title !== undefined ? address : null}
       meta={
         notes.length > 0 || row.file ? (
@@ -153,6 +150,8 @@ export function ImportRehearsal({ report, importing, onImport }: { report: Repor
     heading.focus();
   }, []);
   const fileName = rehearsalFileName(report);
+  const recreates = recreatesPages(report);
+  const sections = rehearsalSections(report, wording);
   return (
     <SettingsSection
       actions={
@@ -191,17 +190,19 @@ export function ImportRehearsal({ report, importing, onImport }: { report: Repor
           ) : null}
         </>
       }
+      // With nothing to list there is no panel to draw.
+      chrome={recreates || sections.length > 0 ? 'panel' : 'plain'}
       data-slot="import-rehearsal"
       description={rehearsalCounts(report, wording)}
       ref={root}
       title={t('settings.import.rehearsal.title')}
     >
-      {recreatesPages(report) ? (
+      {recreates ? (
         <SettingsSectionBody>
           <p className="text-sm">{t('settings.import.rehearsal.replaces')}</p>
         </SettingsSectionBody>
       ) : null}
-      {rehearsalSections(report, wording).map((section) => (
+      {sections.map((section) => (
         <Section format={number} key={section.id} section={section} />
       ))}
     </SettingsSection>

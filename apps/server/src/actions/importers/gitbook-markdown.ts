@@ -675,7 +675,8 @@ const rebaseGitBookReferences = (content: string, fromDirectory: string, toDirec
  * to a fixed depth and cycles (including back to the page itself) are cut.
  * Relative links and images inside included content are rebased onto the
  * including file. `resolve` maps a reference to a repo path. A missing file
- * stops the import, unless `missing` takes note of it (a preview lists them all).
+ * stops the import, unless `notes.missing` takes note of it (a preview lists them
+ * all); `notes.nested` hears of each include that was cut.
  */
 export const expandGitBookIncludes = async (
   content: string,
@@ -685,7 +686,7 @@ export const expandGitBookIncludes = async (
   warnings: string[],
   stack: readonly string[] = [sourceFile],
   budget = new GitBookImportBudget(),
-  missing?: (reference: string, sourceFile: string) => void,
+  notes: { missing?: (reference: string, sourceFile: string) => void; nested?: (path: string) => void } = {},
 ): Promise<string> => {
   const protectedCode = protectMarkdownCode(content, { maxFenceIndent: Number.POSITIVE_INFINITY });
   const matches = liquidTokens(protectedCode.content).filter((token) => token.name === 'include');
@@ -699,8 +700,8 @@ export const expandGitBookIncludes = async (
     const reference = argument.slice(quote === '"' || quote === "'" ? 1 : 0, end < 0 ? undefined : end);
     const path = resolve(reference, sourceFile);
     if (!path) {
-      if (missing) {
-        missing(reference.slice(0, 200), sourceFile);
+      if (notes.missing) {
+        notes.missing(reference.slice(0, 200), sourceFile);
         replacements.push('');
         continue;
       }
@@ -712,6 +713,7 @@ export const expandGitBookIncludes = async (
     }
     if (stack.includes(path)) {
       warnings.push(`Reusable content "${path}" includes itself or nests too deeply — the nested include was skipped.`);
+      notes.nested?.(path);
       replacements.push('');
       continue;
     }
@@ -725,7 +727,7 @@ export const expandGitBookIncludes = async (
         details: { path: reference.slice(0, 200), sourceFile },
       });
     const { body } = parseGitBookFrontmatter(raw);
-    const expanded = await expandGitBookIncludes(body.trim(), path, resolve, load, warnings, [...stack, path], budget, missing);
+    const expanded = await expandGitBookIncludes(body.trim(), path, resolve, load, warnings, [...stack, path], budget, notes);
     const rebased = rebaseGitBookReferences(expanded, posix.dirname(path), posix.dirname(sourceFile));
     budget.expansion(rebased);
     replacements.push(rebased);

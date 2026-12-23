@@ -184,7 +184,7 @@ export const rehearseGitBookImport = async ({
   const pages = imported.map(({ source, plannedPath, row }): ImportRehearsal['pages'][number] => {
     const stored = before.get(key(row));
     const changes = stored ? changesBetween(stored, row) : [];
-    const editedAt = stored && changes.some((change) => change !== 'images' && change !== 'order') ? site.editedAt(stored.id) : undefined;
+    const editedAt = stored && changes.some((change) => change !== 'order') ? site.editedAt(stored.id) : undefined;
     return {
       source,
       title: row.title,

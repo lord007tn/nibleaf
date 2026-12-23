@@ -78,20 +78,23 @@ The preview lists:
 
 - files that are missing or too large, which you must fix in the repository
   before you can import
-- pages you edited in the dashboard whose edits would be overwritten
+- pages edited in Nibleaf since the last import whose edits would be overwritten
 - pages that would be removed
-- new, changed and unchanged pages, and pages that would get another address
-  because theirs is already in use
+- new and changed pages, how many stay the same, and new pages that would get
+  another address because theirs, or their parent's, is already in use
 - redirects, images that weren't found, broken links, and content that changes
   because Nibleaf has no equivalent
-- files that wouldn't be imported, and pages missing a translation
+- files that wouldn't be imported, settings in `.gitbook.yaml` that would be
+  ignored, and pages missing a translation
 
 The preview can't check everything:
 
 - Page addresses are worked out from `SUMMARY.md`. Compare a few with your
   GitBook site.
 - Images hosted on other sites are listed but not opened.
-- Edits made through Git or the MCP server aren't listed as edits you will lose.
+- Edits made through Git aren't listed as edits you will lose. Neither are edits
+  made in a version that another version was created from, if you promote that
+  other version.
 
 GitBook sections become sidebar headings and keep their GitBook addresses.
 
@@ -130,9 +133,9 @@ An import can change or remove pages in your draft:
 - **An ordinary import overwrites matching pages.** When an imported page has the
   same address and place in the navigation as an existing page, Nibleaf replaces
   that page's title and text with the source version. Edits you made to it in
-  Nibleaf are lost; for GitBook, the preview lists the pages concerned. Pages that aren't in the source are kept, except untouched
-  starter placeholder pages, such as an unedited welcome page, which the import
-  removes.
+  Nibleaf are lost; for GitBook, the preview lists the pages concerned. Pages
+  that aren't in the source are kept, except untouched starter placeholder pages,
+  such as an unedited welcome page, which the import removes.
 - **An import with Replace the current draft with this repository turned on**
   (Mintlify and GitBook) replaces your whole draft with the repository. Pages
   that aren't in the repository are deleted.

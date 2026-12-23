@@ -137,17 +137,27 @@ vi.mock('../assets', () => ({
     throw new Error('No image is stored in these tests.');
   },
 }));
-vi.mock('./github', () => ({
-  getGitHubDefaultBranch: async () => 'main',
-  getGitHubSnapshot: async (_owner: string, _name: string, ref: string) => {
-    mem.requestedRefs.push(ref);
-    const revision = mem.commits.has(ref) ? ref : mem.head;
-    return { revision, files: [...(mem.commits.get(revision)?.keys() ?? [])].map((path) => ({ path, type: 'blob' })) };
-  },
-  getGitHubTextFile: async (_owner: string, _name: string, revision: string, path: string) => mem.commits.get(revision)?.get(path) ?? null,
-  githubRawUrl: (owner: string, name: string, revision: string, path: string) =>
-    `https://raw.githubusercontent.com/${owner}/${name}/${revision}/${path.split('/').map(encodeURIComponent).join('/')}`,
-}));
+vi.mock('./github', async () => {
+  const { MAX_PAGE_CONTENT_BYTES } = await import('@nibleaf/shared/page-limits');
+  const { ImportError } = await import('@/errors');
+  return {
+    getGitHubDefaultBranch: async () => 'main',
+    getGitHubSnapshot: async (_owner: string, _name: string, ref: string) => {
+      mem.requestedRefs.push(ref);
+      const revision = mem.commits.has(ref) ? ref : mem.head;
+      return { revision, files: [...(mem.commits.get(revision)?.keys() ?? [])].map((path) => ({ path, type: 'blob' })) };
+    },
+    getGitHubTextFile: async (_owner: string, _name: string, revision: string, path: string) => {
+      const text = mem.commits.get(revision)?.get(path) ?? null;
+      // As the real one: it stops reading, and does not say which file it was.
+      if (text !== null && Buffer.byteLength(text) > MAX_PAGE_CONTENT_BYTES)
+        throw new ImportError({ code: 'import:limit', message: 'File too large.' });
+      return text;
+    },
+    githubRawUrl: (owner: string, name: string, revision: string, path: string) =>
+      `https://raw.githubusercontent.com/${owner}/${name}/${revision}/${path.split('/').map(encodeURIComponent).join('/')}`,
+  };
+});
 
 import { gitbookImporter } from './gitbook';
 import { rehearseGitBookImport } from './gitbook-rehearsal';
@@ -303,8 +313,8 @@ describe('what a preview reports', () => {
     expect(pageOf(report, 'README.md')).toMatchObject({ status: 'changed', changes: ['text'], editedAt: '2026-12-02T10:00:00.000Z' });
     expect(pageOf(report, 'setup/README.md')?.status).toBe('identical');
     const install = pageOf(report, 'setup/install.md');
-    expect(install).toMatchObject({ status: 'changed', changes: ['images'] });
-    expect(install?.editedAt).toBeUndefined();
+    // An image put in from the dashboard is an edit like any other.
+    expect(install).toMatchObject({ status: 'changed', changes: ['images'], editedAt: '2026-12-02T10:00:00.000Z' });
     expect(report.importable).toBe(true);
   });
 
@@ -314,6 +324,39 @@ describe('what a preview reports', () => {
     const report = await preview();
     expect(pageOf(report, 'setup/README.md')).toMatchObject({ plannedPath: '/setup', path: '/setup-2' });
     expect(pageOf(report, 'setup/install.md')).toMatchObject({ plannedPath: '/setup/install', path: '/setup-2/install' });
+  });
+
+  it('shows the address a page would have had when two pages in the repository share one', async () => {
+    commit({
+      'SUMMARY.md': '* [Setup](guides/setup.md)\n* [Setup](api/setup.md)\n  * [Keys](api/keys.md)\n',
+      'guides/setup.md': '# Setup\n',
+      'api/setup.md': '# API setup\n',
+      'api/keys.md': '# Keys\n',
+    });
+    const report = await preview();
+    expect(report.pages.map(({ source, plannedPath, path }) => [source, plannedPath, path])).toEqual([
+      ['guides/setup.md', '/setup', '/setup'],
+      ['api/setup.md', '/setup', '/api-setup'],
+      ['api/keys.md', '/setup/keys', '/api-setup/keys'],
+    ]);
+    await runImport({ expected: report.guard });
+    expect(mem.rows.map(({ path }) => `/${path}`)).toEqual(report.pages.map(({ path }) => path));
+  });
+
+  it('reports reusable content that includes itself, and settings it cannot follow', async () => {
+    commit({
+      '.gitbook.yaml': 'root: [docs\nredirects:\n  old: README.md\n',
+      'SUMMARY.md': '* [Home](README.md)\n',
+      'README.md': '# Home\n\n{% include "loop.md" %}\n',
+      'loop.md': 'Before. {% include "loop.md" %} After.',
+    });
+    const report = await preview();
+    expect(report.blocks).toEqual([{ page: 'README.md', kind: 'nested_include', name: 'loop.md' }]);
+    expect(report.skipped).toContainEqual({ path: '.gitbook.yaml', reason: 'invalid_settings' });
+    expect(report.redirects).toEqual([]);
+    expect(report.importable).toBe(true);
+    await runImport({ expected: report.guard });
+    expect(mem.rows.find(({ slug }) => slug === 'home')?.content).toBe('Before.  After.');
   });
 
   it('lists every missing page and include instead of stopping at the first', async () => {
@@ -340,6 +383,26 @@ describe('what a preview reports', () => {
     commit({ 'README.md': '# Home\n\n{% include "part.md" %}{% include "part.md" %}', 'part.md': 'x'.repeat(1024 * 1024 + 1) });
     expect((await preview()).blockers).toEqual([{ kind: 'too_large', path: 'README.md' }]);
     await expect(runImport()).rejects.toMatchObject({ code: 'import:limit' });
+  });
+
+  it('names each repository file that is too large, and reports the other pages', async () => {
+    const huge = 'x'.repeat(2 * 1024 * 1024 + 1);
+    commit({
+      'SUMMARY.md': '* [Home](README.md)\n* [Huge](huge.md)\n',
+      'README.md': '# Home\n\n{% include "part.md" %}\n\n[Lost](absent.md)\n',
+      'huge.md': huge,
+      'part.md': huge,
+    });
+    const report = await preview();
+    expect(report.importable).toBe(false);
+    expect(report.blockers).toEqual([
+      { kind: 'too_large', path: 'huge.md' },
+      { kind: 'too_large', path: 'part.md' },
+    ]);
+    expect(report.pages.map(({ source }) => source)).toEqual(['README.md']);
+    expect(report.links).toEqual([{ page: 'README.md', reference: 'absent.md' }]);
+    await expect(runImport({ expected: report.guard })).rejects.toMatchObject({ code: 'import:limit' });
+    expect(mem.rows).toEqual([]);
   });
 
   it('counts the comments on removed pages, and covers every language when it replaces the draft', async () => {

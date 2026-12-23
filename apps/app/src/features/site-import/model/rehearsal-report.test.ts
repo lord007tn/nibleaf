@@ -48,6 +48,8 @@ const FULL = report({
   pages: [
     page({ status: 'changed', editedAt: '2026-12-18T00:00:00.000Z' }),
     page({ source: 'a.md', title: 'Setup', plannedPath: '/setup', path: '/setup-2' }),
+    page({ source: 'c.md', title: 'Usage', plannedPath: '/usage', path: '/usage' }),
+    page({ source: 'd.md', title: 'Limits', plannedPath: '/limits', path: '/limits-2', status: 'changed' }),
     page({ source: 'b.md', title: 'Same', plannedPath: '/same', path: '/same', status: 'identical' }),
   ],
   removed: [{ title: 'Old', path: '/old', language: 'ar', comments: 3, audienceGrants: 0 }],
@@ -58,8 +60,14 @@ const FULL = report({
   images: [{ page: 'intro.md', reference: 'https://cdn.example.com/a.png', status: 'external' }],
   links: [{ page: 'intro.md', reference: './nowhere.md' }],
   anchors: [{ page: 'intro.md', target: 'setup-2', fragment: 'install' }],
-  blocks: [{ page: 'intro.md', kind: 'unsupported', name: 'updates' }],
-  skipped: [{ path: 'notes.md', reason: 'not_in_summary' }],
+  blocks: [
+    { page: 'intro.md', kind: 'unsupported', name: 'updates' },
+    { page: 'intro.md', kind: 'nested_include', name: 'parts/loop.md' },
+  ],
+  skipped: [
+    { path: 'notes.md', reason: 'not_in_summary' },
+    { path: '.gitbook.yaml', reason: 'invalid_settings' },
+  ],
   untranslated: [{ path: '/intro', languages: ['ar', 'fr'] }],
 });
 
@@ -69,7 +77,8 @@ describe('import preview sections', () => {
       'blockers!',
       'edits!',
       'removed!',
-      'pages',
+      'new',
+      'changed',
       'addresses',
       'redirects',
       'images',
@@ -82,12 +91,16 @@ describe('import preview sections', () => {
   });
 
   it('counts the pages and names the language', () => {
-    expect(rehearsalCounts(FULL, wording())).toBe('New: 1. Changed: 1. Unchanged: 1. Language: EN.');
+    expect(rehearsalCounts(FULL, wording())).toBe('New: 2. Changed: 2. Unchanged: 1. Language: EN.');
   });
 
-  it('marks only changed pages, and lists an address change with both addresses', () => {
+  it('lists each new or changed page once, and no unchanged one', () => {
     const sections = rehearsalSections(FULL, wording());
-    expect(sections.find(({ id }) => id === 'pages')?.rows.map(({ changed }) => changed)).toEqual([true, undefined, undefined]);
+    const titles = (section: string) => sections.find(({ id }) => id === section)?.rows.map(({ title }) => title);
+    expect(titles('edits')).toEqual(['Intro']);
+    expect(titles('new')).toEqual(['Usage']);
+    // It took its other address in an earlier import, so nothing moves now.
+    expect(titles('changed')).toEqual(['Limits']);
     expect(sections.find(({ id }) => id === 'addresses')?.rows).toEqual([{ title: 'Setup', code: '/setup', to: '/setup-2', notes: [] }]);
   });
 
@@ -119,14 +132,14 @@ describe('import preview as Markdown', () => {
 
       Repository: \`acme/handbook\`. Commit: \`1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d\`. Created: 2026-12-20.
 
-      New: 1. Changed: 1. Unchanged: 1. Language: EN.
+      New: 2. Changed: 2. Unchanged: 1. Language: EN.
 
       This import creates every page again. Comments, page history and page access on your current pages will be deleted.
 
       ## Fix these in the repository first (2)
 
       - \`gone.md\` (File not found) \`SUMMARY.md\`
-      - \`huge.md\` (Page larger than 2 MB)
+      - \`huge.md\` (Larger than 2 MB)
 
       ## Edits you will lose (1)
 
@@ -136,15 +149,17 @@ describe('import preview as Markdown', () => {
 
       - Old \`/old\` (AR, Comments: 3)
 
-      ## Pages after the import (3)
+      ## New pages (1)
 
-      - Intro \`/intro\` (Changed)
-      - Setup \`/setup-2\`
-      - Same \`/same\`
+      - Usage \`/usage\`
+
+      ## Changed pages (1)
+
+      - Limits \`/limits-2\`
 
       ## Addresses that change (1)
 
-      The planned address is already in use. No redirect is added.
+      These pages get another address because theirs, or their parent’s, is in use.
 
       - Setup \`/setup\` → \`/setup-2\`
 
@@ -162,13 +177,15 @@ describe('import preview as Markdown', () => {
       - \`./nowhere.md\` \`intro.md\`
       - \`/setup-2#install\` (Heading not found on that page) \`intro.md\`
 
-      ## Content that changes (1)
+      ## Content that changes (2)
 
       - \`updates\` (Block removed, its text is kept) \`intro.md\`
+      - \`parts/loop.md\` (Left out where it includes itself) \`intro.md\`
 
-      ## Not imported (1)
+      ## Not imported (2)
 
       - \`notes.md\` (Not in the table of contents)
+      - \`.gitbook.yaml\` (Settings that are not valid are ignored)
 
       ## Missing translations (1)
 

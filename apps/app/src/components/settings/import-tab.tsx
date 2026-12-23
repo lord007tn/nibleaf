@@ -367,7 +367,8 @@ export function ImportTab({ projectId }: { projectId?: string }) {
           {isRepoSource(source) ? (
             <SettingsSection
               description={t(`settings.import.${source}.description`)}
-              footer={<p className="text-xs leading-relaxed">{t('settings.import.summaryHint')}</p>}
+              // GitBook's preview says exactly what is added, replaced and removed.
+              footer={source === 'gitbook' ? null : <p className="text-xs leading-relaxed">{t('settings.import.summaryHint')}</p>}
               title={t(`settings.import.${source}.title`)}
             >
               <SettingsSectionBody className="flex flex-col gap-4">
@@ -429,7 +430,7 @@ export function ImportTab({ projectId }: { projectId?: string }) {
                   </Field>
                 </div>
                 {source === 'gitbook' ? (
-                  <Field hint={t('settings.import.gitbook.pathHint')} id="import-gitbook-path" label={t('settings.import.gitbook.path')}>
+                  <Field id="import-gitbook-path" label={t('settings.import.gitbook.path')}>
                     {(describedBy) => (
                       <Input
                         aria-describedby={describedBy}
@@ -447,7 +448,7 @@ export function ImportTab({ projectId }: { projectId?: string }) {
                     )}
                   </Field>
                 ) : null}
-                <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2.5">
+                <div className="flex items-center justify-between gap-4">
                   <Label className="leading-snug" htmlFor="import-replace">
                     {t('settings.import.mintlify.replaceExisting')}
                   </Label>

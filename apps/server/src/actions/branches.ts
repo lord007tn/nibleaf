@@ -102,8 +102,10 @@ export const promoteImportReplacementBranch = async (
   projectConfig?: Prisma.InputJsonValue,
   expectedDraft?: string,
   preserveExisting = false,
+  /** Pages of the import branch the source wrote, also where that changed nothing. */
+  importedIds: readonly string[] = [],
 ) => {
-  if (preserveExisting) return mergeBranch(projectId, id, {}, { expectedDraft, projectConfig });
+  if (preserveExisting) return mergeBranch(projectId, id, {}, { expectedDraft, projectConfig, importedIds });
   const branch = await assertBranchInProject(projectId, id);
   if (branch.isDefault) throw conflict('The default branch cannot be promoted as an import replacement.');
   const main = await getDefaultBranch(projectId);
@@ -407,6 +409,31 @@ const rescopeImportIdentities = async (tx: Prisma.TransactionClient, projectId: 
   }
 };
 
+/** A page's save dates (`PageRevisionState`) say which of its edits the next
+ *  import would overwrite, so an edit made in a version takes its date along to
+ *  the main page. The cleared snapshot date makes the next save there store the
+ *  promoted text in the page history first. */
+const carrySaveDates = async (tx: Prisma.TransactionClient, projectId: string, mainOf: ReadonlyMap<string, string>) => {
+  for (const chunk of chunks([...mainOf.keys()])) {
+    const saves = await tx.pageRevisionState.findMany({
+      where: { projectId, pageId: { in: chunk } },
+      select: { pageId: true, userId: true, lastSavedAt: true },
+    });
+    for (const { pageId: copyId, userId, lastSavedAt } of saves) {
+      const pageId = mainOf.get(copyId);
+      if (!pageId) continue;
+      const where = { pageId_userId: { pageId, userId } };
+      const held = await tx.pageRevisionState.findUnique({ where, select: { lastSavedAt: true } });
+      const latest = held && held.lastSavedAt > lastSavedAt ? held.lastSavedAt : lastSavedAt;
+      await tx.pageRevisionState.upsert({
+        where,
+        create: { projectId, pageId, userId, lastSavedAt: latest },
+        update: { lastSavedAt: latest, lastSnapshotAt: null },
+      });
+    }
+  }
+};
+
 /** Promote copies version bodies over main pages. Each copied body is held to
  *  the shared page rule against the main page's stored body: a page over
  *  MAX_PAGE_CONTENT_BYTES may not grow. Main's rows are already locked by the
@@ -463,7 +490,7 @@ export const mergeBranch = async (
   projectId: string,
   id: string,
   body: MergeBranchBody = {},
-  importGuard?: { expectedDraft?: string; projectConfig?: Prisma.InputJsonValue },
+  importGuard?: { expectedDraft?: string; projectConfig?: Prisma.InputJsonValue; importedIds?: readonly string[] },
 ) => {
   const { branch, main } = await assertPromotable(projectId, id);
   await prisma
@@ -577,6 +604,16 @@ export const mergeBranch = async (
               else await tx.audienceGrant.update({ where: { id: grant.id }, data: { pageId: target, scopeKey } });
             }
           }
+        }
+        const updated = new Set(plan.mainUpdates.map((u) => u.id));
+        if (importGuard) {
+          // The import has replaced the edits made so far, or the source has
+          // them too: only a later save is an edit the next import can lose.
+          const imported = new Set(importGuard.importedIds);
+          const written = plan.consumed.filter((c) => updated.has(c.mainId) || imported.has(c.copyId)).map((c) => c.mainId);
+          for (const chunk of chunks(written)) await tx.pageRevisionState.deleteMany({ where: { projectId, pageId: { in: chunk } } });
+        } else {
+          await carrySaveDates(tx, projectId, new Map(plan.consumed.filter((c) => updated.has(c.mainId)).map((c) => [c.copyId, c.mainId])));
         }
         await deleteLocked(tx, projectId, toDelete);
         await rescopeImportIdentities(

@@ -83,6 +83,7 @@ export const parseGitBookConfig = (
     try {
       const parsed = parseYaml(raw);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed as Record<string, unknown>;
+      else if (parsed) throw new TypeError('GitBook settings are a YAML mapping.');
     } catch {
       warnings.push(`${configPath} is not valid YAML — GitBook defaults were used.`);
     }
@@ -271,6 +272,8 @@ export interface PlannedGitBookNode {
   label?: string;
   slug: string;
   route: string;
+  /** The address it would have if no other page in the repository asked for the same one. */
+  wantedRoute: string;
   /** SUMMARY.md section — a virtual nav category that does not change URLs. */
   category?: string;
   categoryOrder?: number;
@@ -297,10 +300,11 @@ export const planGitBookNavigation = (
   const routes = new Map<string, string>();
   const warnings: string[] = [];
 
-  const plan = (nodes: readonly GitBookNavNode[], parentSegments: string[], used: Map<string, string>): PlannedGitBookNode[] =>
+  const plan = (nodes: readonly GitBookNavNode[], parentSegments: string[], used: Map<string, string>, parentWanted = ''): PlannedGitBookNode[] =>
     nodes.map((node) => {
       const identity = node.kind === 'page' ? node.path : `group:${node.title}`;
       let slug = node.kind === 'page' ? pageSlug(node, readme) : slugify(node.title) || `group-${stableHash(node.title)}`;
+      const wantedRoute = `${parentWanted}/${slug}`;
       const claimedBy = used.get(slug);
       if (claimedBy !== undefined && claimedBy !== identity) {
         const fallback = (node.kind === 'page' ? slugify(withoutExtension(node.path).split('/').join('-')) : '') || `${slug}-${stableHash(identity)}`;
@@ -326,7 +330,8 @@ export const planGitBookNavigation = (
         ...(node.kind === 'page' && node.label ? { label: node.label } : {}),
         slug,
         route,
-        children: plan(node.children, segments, new Map()),
+        wantedRoute,
+        children: plan(node.children, segments, new Map(), wantedRoute),
       };
     });
 

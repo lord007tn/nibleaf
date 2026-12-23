@@ -38,6 +38,16 @@ describe('findGitBookSpace / parseGitBookConfig', () => {
     expect(config.root).toBe('');
     expect(warnings).toHaveLength(1);
   });
+
+  it.each(['root: [', 'just some text', '- a list'])('uses the defaults for settings it cannot read, with a warning: %s', (raw) => {
+    const { config, warnings } = parseGitBookConfig(raw, '.gitbook.yaml', '');
+    expect(config).toMatchObject({ root: '', readme: 'README.md', summary: 'SUMMARY.md', redirects: [] });
+    expect(warnings).toHaveLength(1);
+  });
+
+  it.each(['', '# nothing set yet'])('accepts an empty settings file: %j', (raw) => {
+    expect(parseGitBookConfig(raw, '.gitbook.yaml', '').warnings).toEqual([]);
+  });
 });
 
 describe('parseGitBookSummary', () => {

@@ -64,7 +64,7 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
     try {
       const target = { ...base.target, branchId: replacementBranch.id };
       const assets = new RemoteAssetMigrator(projectId, 'gitbook', undefined, () => budget.check());
-      const { routes } = await buildGitBookPages(space, { target, store: databaseImportStore(target), assets, base, input, budget, summary });
+      const { routes, pages } = await buildGitBookPages(space, { target, store: databaseImportStore(target), assets, base, input, budget, summary });
 
       summary.assetsImported = assets.migrated;
       summary.assetsSkipped = assets.skipped;
@@ -80,7 +80,14 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
       const replacementConfig = redirects.apply ? ({ ...base.config, redirects: redirects.apply } as unknown as Prisma.InputJsonValue) : undefined;
 
       budget.check();
-      await promoteImportReplacementBranch(projectId, replacementBranch.id, replacementConfig, base.draft, input.replaceExisting !== true);
+      await promoteImportReplacementBranch(
+        projectId,
+        replacementBranch.id,
+        replacementConfig,
+        base.draft,
+        input.replaceExisting !== true,
+        pages.map(({ id }) => id),
+      );
       if (input.replaceExisting) {
         summary.warnings.push('Replaced the existing draft navigation only after the complete GitBook import succeeded.');
       }
@@ -132,14 +139,14 @@ export interface GitBookSpace {
   nodes: LoadedGitBookNode[];
   /** Source document → the address planned for it. */
   routes: ReadonlyMap<string, string>;
-  /** Navigation entries that are not imported. */
+  /** Navigation entries that are not imported, and a settings file that is not followed. */
   skipped: ImportRehearsalSkipped[];
 }
 
 /**
  * Download one commit of the repository and plan its navigation: GitHub reads
- * only. A missing page stops here, unless `blocked` takes note of it (a preview
- * lists them all); the page then stays in the plan with no text.
+ * only. A missing or oversized file stops here, unless `blocked` takes note of it
+ * (a preview lists them all); it then stays in the plan with no text.
  */
 export const loadGitBookSpace = async (
   input: GitbookImportBody,
@@ -160,7 +167,13 @@ export const loadGitBookSpace = async (
     const cached = textCache.get(filePath);
     if (cached) return cached;
     budget.check();
-    const pending = getGitHubTextFile(owner, name, revision, filePath).then((content) => {
+    const download = getGitHubTextFile(owner, name, revision, filePath).catch((error: unknown) => {
+      // The one limit a single download has is its size.
+      if (!blocked || !(error instanceof ImportError) || error.code !== 'import:limit') throw error;
+      blocked({ kind: 'too_large', path: filePath });
+      return '';
+    });
+    const pending = download.then((content) => {
       if (content === null)
         throw new ImportError({
           code: 'import:incomplete',
@@ -185,13 +198,14 @@ export const loadGitBookSpace = async (
     space.directory,
   );
   summary.warnings.push(...configWarnings);
+  const skipped: ImportRehearsalSkipped[] =
+    space.configPath && configWarnings.length > 0 ? [{ path: space.configPath, reason: 'invalid_settings' }] : [];
   const repoPath = (rootRelative: string) => (config.root ? `${config.root}/${rootRelative}` : rootRelative);
   const rootRelative = new Set(
     paths.flatMap((path) => (!config.root ? [path] : path.startsWith(`${config.root}/`) ? [path.slice(config.root.length + 1)] : [])),
   );
 
   let sections: GitBookSection[];
-  const skipped: ImportRehearsalSkipped[] = [];
   const summaryFile = repoPath(config.summary);
   const rawSummary = blobs.has(summaryFile) ? await loadText(summaryFile) : null;
   if (rawSummary !== null) {
@@ -377,8 +391,11 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
     const { title: heading, body } = extractGitBookTitle(rawBody);
     const resolve = (reference: string, sourceFile: string) => resolveGitBookRepoPath(reference, sourceFile, blobs, root);
     const includeWarnings: string[] = [];
-    const missingInclude = blocked && ((reference: string, from: string) => blocked({ kind: 'include', path: reference, from }));
-    let expanded = await expandGitBookIncludes(body, filePath, resolve, space.loadText, includeWarnings, [filePath], budget, missingInclude);
+    const includeNotes = {
+      missing: blocked && ((reference: string, from: string) => blocked({ kind: 'include', path: reference, from })),
+      nested: (name: string) => built.blocks.push({ page: filePath, kind: 'nested_include', name }),
+    };
+    let expanded = await expandGitBookIncludes(body, filePath, resolve, space.loadText, includeWarnings, [filePath], budget, includeNotes);
     summary.warnings.push(...includeWarnings);
 
     if (blocked && exceedsUtf8Bytes(expanded, MAX_PAGE_CONTENT_BYTES)) {
@@ -425,7 +442,7 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
       position,
     });
     for (const source of context.sourcesByRoute.get(node.route) ?? []) context.destinations.documents.set(source, id);
-    built.pages.push({ id, source: filePath, plannedPath: node.route });
+    built.pages.push({ id, source: filePath, plannedPath: node.wantedRoute });
     context.write.push(async () => {
       const linked = rewriteMintlifyInternalLinks(converted.content, path, context.routes, {
         languageCode: context.base.languageCode,
