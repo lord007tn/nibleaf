@@ -105,12 +105,18 @@ const workerReading = (heartbeat: Heartbeat | undefined, revision: string): Serv
   return reading('working');
 };
 
-const readStorage = () =>
-  probe('storage', NOT_RESPONDING, async (signal) => {
-    const bucket = await checkBucket(signal);
-    if (bucket === 'ok') return reading('working');
-    return reading('needs_attention', bucket === 'missing' ? 'storage_missing' : 'storage_refused');
-  });
+const readStorage = async () => {
+  const [provider, storage] = await Promise.all([
+    // Apart from the bucket check, so storage that does not answer is still named.
+    probe<ReturnType<typeof storageProviderId> | null>('storage', null, () => Promise.resolve(storageProviderId())),
+    probe('storage', NOT_RESPONDING, async (signal) => {
+      const bucket = await checkBucket(signal);
+      if (bucket === 'ok') return reading('working');
+      return reading('needs_attention', bucket === 'missing' ? 'storage_missing' : 'storage_refused');
+    }),
+  ]);
+  return { provider, ...storage };
+};
 
 /** The worker sends the mail, so its own report wins over this process's settings. */
 const readEmail = (heartbeat: Heartbeat | undefined) => {
@@ -120,10 +126,11 @@ const readEmail = (heartbeat: Heartbeat | undefined) => {
   return { provider: reported, ...reading('configured') };
 };
 
-const readSearch = async () => {
-  const client = getQdrantClient();
-  if (!client) return reading('not_set_up');
-  return probe('search', NOT_RESPONDING, async () => {
+const readSearch = () =>
+  probe('search', NOT_RESPONDING, async () => {
+    // Inside the check: building the client throws for a URL without http:// or https://.
+    const client = getQdrantClient();
+    if (!client) return reading('not_set_up');
     try {
       // Unlike Qdrant's version endpoint, this one needs a valid API key.
       await client.servedCollection();
@@ -134,7 +141,6 @@ const readSearch = async () => {
       throw error;
     }
   });
-};
 
 const readAnalytics = () =>
   probe('analytics', NOT_RESPONDING, async () => {
@@ -144,10 +150,13 @@ const readAnalytics = () =>
     return status === 'unavailable' ? NOT_RESPONDING : reading('needs_attention', 'analytics_outdated');
   });
 
+/** No row unless Cloudflare is chosen: otherwise the proxy in front of Nibleaf
+ *  handles certificates, and nothing here can tell whether it does. */
 const readDomains = () => {
   const cloudflare = cloudflareDomains();
-  if (cloudflare === 'incomplete') return reading('needs_attention', 'domains_incomplete');
-  return reading(cloudflare === 'ready' ? 'configured' : 'not_set_up');
+  if (cloudflare === 'not_chosen') return [];
+  const domains = cloudflare === 'ready' ? reading('configured') : reading('needs_attention', 'domains_incomplete');
+  return [{ id: 'domains' as const, provider: 'cloudflare' as const, ...domains }];
 };
 
 const configured = (value: string | undefined) => reading(value ? 'configured' : 'not_set_up');
@@ -169,13 +178,13 @@ const collectServerStatus = async () => {
       { id: 'database' as const, provider: 'postgresql' as const, ...database },
       { id: 'queue' as const, provider: 'redis' as const, ...queue },
       { id: 'worker' as const, provider: null, ...workerReading(heartbeat, revision) },
-      { id: 'storage' as const, provider: storageProviderId(), ...storage },
+      { id: 'storage' as const, ...storage },
       { id: 'email' as const, ...readEmail(heartbeat) },
       { id: 'search' as const, provider: 'qdrant' as const, ...search },
       { id: 'ai' as const, provider: 'openrouter' as const, ...configured(env.OPENROUTER_API_KEY) },
       { id: 'siteKeys' as const, provider: null, ...configured(env.INTEGRATION_CREDENTIAL_ENCRYPTION_KEY) },
       { id: 'analytics' as const, provider: 'clickhouse' as const, ...analytics },
-      { id: 'domains' as const, provider: 'cloudflare' as const, ...readDomains() },
+      ...readDomains(),
     ],
   };
 };

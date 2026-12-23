@@ -8,7 +8,9 @@ const mocks = vi.hoisted(() => ({
   ping: vi.fn(),
   heartbeat: vi.fn(),
   bucket: vi.fn(),
+  storageKeys: vi.fn(),
   qdrant: null as null | { servedCollection: ReturnType<typeof vi.fn> },
+  qdrantClient: vi.fn(),
   analytics: vi.fn(),
   warn: vi.fn(),
 }));
@@ -17,9 +19,9 @@ vi.mock('@nibleaf/logger', () => ({ createLogger: () => ({ warn: mocks.warn }) }
 vi.mock('@nibleaf/database', () => ({ prisma: {}, readMigrationStatus: mocks.migrations }));
 vi.mock('@nibleaf/bullmq/heartbeat', () => ({ readWorkerHeartbeat: mocks.heartbeat }));
 vi.mock('@nibleaf/clickhouse', () => ({ getAnalyticsHealth: mocks.analytics }));
-vi.mock('@nibleaf/qdrant', () => ({ getQdrantClient: () => mocks.qdrant }));
+vi.mock('@nibleaf/qdrant', () => ({ getQdrantClient: mocks.qdrantClient }));
 vi.mock('@nibleaf/storage', () => ({ checkBucket: mocks.bucket }));
-vi.mock('@nibleaf/storage/keys', () => ({ keys: () => ({ STORAGE_PROVIDER: mocks.env.STORAGE_PROVIDER ?? 'maxio' }) }));
+vi.mock('@nibleaf/storage/keys', () => ({ keys: mocks.storageKeys }));
 vi.mock('@/lib/ai-search/quota', () => ({ aiSpendRedis: mocks.redis }));
 vi.mock('@/env', () => ({ env: mocks.env }));
 
@@ -44,7 +46,9 @@ beforeEach(() => {
   mocks.ping.mockResolvedValue('PONG');
   mocks.heartbeat.mockResolvedValue(beat);
   mocks.bucket.mockResolvedValue('ok');
+  mocks.storageKeys.mockImplementation(() => ({ STORAGE_PROVIDER: mocks.env.STORAGE_PROVIDER ?? 'maxio' }));
   mocks.qdrant = null;
+  mocks.qdrantClient.mockImplementation(() => mocks.qdrant);
   mocks.analytics.mockResolvedValue({ configured: false, latencyMs: null, status: 'disabled' });
 });
 afterEach(() => {
@@ -53,7 +57,7 @@ afterEach(() => {
 });
 
 describe('getServerStatus', () => {
-  it('lists every service with nothing optional set up, and calls none of it failing', async () => {
+  it('calls nothing failing when nothing optional is set up, and leaves out HTTPS that the proxy handles', async () => {
     const status = await read();
     expect(status).toMatchObject({ version: 'v0.3.0', revision: REVISION });
     expect(status.services.map(({ id, status: state, issue }) => [id, state, issue])).toEqual([
@@ -66,7 +70,6 @@ describe('getServerStatus', () => {
       ['ai', 'not_set_up', null],
       ['siteKeys', 'not_set_up', null],
       ['analytics', 'not_set_up', null],
-      ['domains', 'not_set_up', null],
     ]);
   });
 
@@ -135,6 +138,19 @@ describe('getServerStatus', () => {
     expect(await row('search')).toMatchObject({ status: 'not_responding', issue: null });
   });
 
+  it('keeps every row when the settings of a service are unusable', async () => {
+    mocks.env.CUSTOM_DOMAIN_PROVIDER = 'cloudflare-saas';
+    const unusable = () => {
+      throw new Error('Illegal host');
+    };
+    mocks.qdrantClient.mockImplementation(unusable);
+    mocks.storageKeys.mockImplementation(unusable);
+    const { services } = await read();
+    expect(services).toHaveLength(10);
+    expect(services.find((service) => service.id === 'search')).toMatchObject({ status: 'not_responding', issue: null });
+    expect(services.find((service) => service.id === 'storage')).toMatchObject({ provider: null, status: 'working' });
+  });
+
   it.each([
     ['ok', 'working', null],
     ['schema_outdated', 'needs_attention', 'analytics_outdated'],
@@ -170,7 +186,7 @@ describe('getServerStatus', () => {
     const pending = (await load())();
     await vi.advanceTimersByTimeAsync(2000);
     const { services } = await pending;
-    expect(services).toHaveLength(10);
+    expect(services).toHaveLength(9);
     expect(Object.fromEntries(services.map(({ id, status }) => [id, status]))).toMatchObject({
       database: 'unknown',
       queue: 'not_responding',
@@ -217,9 +233,7 @@ describe('getServerStatus', () => {
     };
     Object.assign(mocks.env, secrets);
     for (const [name, value] of Object.entries(secrets)) vi.stubEnv(name, value);
-    const failure = async () => {
-      throw new Error(`connect failed: ${Object.values(secrets).join(' ')}`);
-    };
+    const leak = `connect failed: ${Object.values(secrets).join(' ')}`;
     const assertClean = (text: string) => {
       expect(text).not.toMatch(/leak/i);
       expect(text).not.toMatch(/:\/\/|\.internal|sk-|password|token/i);
@@ -233,8 +247,11 @@ describe('getServerStatus', () => {
     mocks.heartbeat.mockResolvedValue({ ...beat, revision: secrets.POSTGRES_URL });
     assertClean(JSON.stringify(await read()));
 
-    for (const check of [mocks.migrations, mocks.redis, mocks.bucket, mocks.analytics, mocks.qdrant.servedCollection])
-      check.mockImplementation(failure);
+    mocks.migrations.mockRejectedValue(new Error(leak));
+    mocks.redis.mockRejectedValue(new Error(leak, { cause: new Error(leak) }));
+    mocks.bucket.mockRejectedValue(new AggregateError([new Error(leak)], leak));
+    mocks.qdrant.servedCollection.mockRejectedValue(new Error(leak));
+    mocks.analytics.mockRejectedValue(new Error(leak));
     const failed = await read();
     expect(failed.services.filter((service) => service.status === 'not_responding').map((service) => service.id)).toEqual([
       'queue',
@@ -243,7 +260,14 @@ describe('getServerStatus', () => {
       'analytics',
     ]);
     assertClean(JSON.stringify(failed));
-    expect(mocks.warn).toHaveBeenCalledTimes(5);
-    assertClean(JSON.stringify(mocks.warn.mock.calls));
+    // Compared whole: JSON.stringify turns a logged Error into {}, which would hide a leak.
+    const logged = [...mocks.warn.mock.calls].sort(([a], [b]) => a.service.localeCompare(b.service));
+    expect(logged).toEqual([
+      [{ service: 'analytics', error: 'Error' }, 'Service check failed'],
+      [{ service: 'database', error: 'Error' }, 'Service check failed'],
+      [{ service: 'queue', error: 'Error' }, 'Service check failed'],
+      [{ service: 'search', error: 'Error' }, 'Service check failed'],
+      [{ service: 'storage', error: 'AggregateError' }, 'Service check failed'],
+    ]);
   });
 });
