@@ -9,7 +9,8 @@ const SourceRewriteDialog = lazy(() => import('./source-rewrite-dialog'));
 /**
  * Says that a save changed Markdown the writer did not edit, when its source could not be
  * kept (source-splice.ts). It floats over the end of the canvas, so the page never moves
- * when it comes and goes, and nothing waits for it: the save has already happened.
+ * when it comes and goes, and nothing waits for it: the save has already happened. Render it
+ * right after the canvas: it is placed from there, so a bar under the text stays visible.
  * Key it by page: closing it, or "Keep changes", hides it until the page is opened again.
  */
 export function SourceRewriteNotice({
@@ -29,26 +30,28 @@ export function SourceRewriteNotice({
   return (
     <>
       {/* In the page from the start, so screen readers announce the notice when it fills. */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-12 z-20 flex justify-center px-4" role="status">
-        {parts.length > 0 && !dismissed ? (
-          <div className="pointer-events-auto flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-popover px-4 py-2 text-popover-foreground text-sm shadow-md">
-            <p className="min-w-0">{t('editor.sourceRewrite.banner')}</p>
-            <div className="flex items-center gap-1">
-              <Button onClick={() => setReviewed(parts)} size="sm" variant="outline">
-                {t('editor.conflict.review')}
-              </Button>
-              <Button
-                aria-label={t('editor.fix.dismiss')}
-                onClick={() => setDismissed(true)}
-                size="icon-sm"
-                title={t('editor.fix.dismiss')}
-                variant="ghost"
-              >
-                <X aria-hidden className="size-4" />
-              </Button>
+      <div className="relative">
+        <div className="pointer-events-none absolute inset-x-0 bottom-12 z-20 flex justify-center px-4" role="status">
+          {parts.length > 0 && !dismissed ? (
+            <div className="pointer-events-auto flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-popover px-4 py-2 text-popover-foreground text-sm shadow-md">
+              <p className="min-w-0">{t('editor.sourceRewrite.banner')}</p>
+              <div className="flex items-center gap-1">
+                <Button onClick={() => setReviewed(parts)} size="sm" variant="outline">
+                  {t('editor.conflict.review')}
+                </Button>
+                <Button
+                  aria-label={t('editor.fix.dismiss')}
+                  onClick={() => setDismissed(true)}
+                  size="icon-sm"
+                  title={t('editor.fix.dismiss')}
+                  variant="ghost"
+                >
+                  <X aria-hidden className="size-4" />
+                </Button>
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
       {reviewed ? (
         <Suspense fallback={null}>

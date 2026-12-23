@@ -42,7 +42,12 @@ export default function SourceRewriteDialog({
             // biome-ignore lint/suspicious/noArrayIndexKey: the parts are fixed while the dialog is open, in page order
             <div className="space-y-1" key={index}>
               <PartDiff part={part} />
-              <CopyButton copiedLabel={t('editor.sourceRewrite.copied')} label={t('editor.sourceRewrite.copy')} value={part.before}>
+              <CopyButton
+                copiedLabel={t('editor.sourceRewrite.copied')}
+                failedLabel={t('settings.apiKeys.copyFailed')}
+                label={t('editor.sourceRewrite.copy')}
+                value={part.before}
+              >
                 {t('editor.sourceRewrite.copy')}
               </CopyButton>
             </div>
@@ -86,8 +91,11 @@ function PartDiff({ part: { before, after } }: { part: RewrittenPart }) {
           key={index}
           role="group"
         >
-          <span aria-hidden>{line.kind === 'added' ? '+ ' : line.kind === 'removed' ? '− ' : '  '}</span>
-          <bdi>{line.text || ' '}</bdi>
+          {/* An Arabic page sets its font on every element (globals.css), so the font is on these too. */}
+          <span aria-hidden className="font-mono">
+            {line.kind === 'added' ? '+ ' : line.kind === 'removed' ? '− ' : '  '}
+          </span>
+          <bdi className="font-mono">{line.text || ' '}</bdi>
         </div>
       ))}
     </div>

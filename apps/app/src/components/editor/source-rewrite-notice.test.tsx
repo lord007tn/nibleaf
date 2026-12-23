@@ -61,6 +61,9 @@ describe('source rewrite notice', () => {
     const region = host.querySelector('[role="status"]');
     expect(region?.textContent).toBe('');
     expect(region?.classList.contains('absolute')).toBe(true);
+    // Placed from the end of the text, so above whatever is under it, and not from the end of the screen.
+    expect(region?.parentElement?.classList.contains('relative')).toBe(true);
+    expect(region?.parentElement?.parentElement).toBe(host);
     await render(PARTS);
     expect(host.querySelector('[role="status"]')).toBe(region);
     expect(region?.textContent).toContain('editor.sourceRewrite.banner');
@@ -83,6 +86,24 @@ describe('source rewrite notice', () => {
     ]);
     await click('editor.sourceRewrite.copy');
     expect(writeText).toHaveBeenCalledWith('* One\n* Two');
+  });
+
+  it('says when the original could not be copied, to everyone', async () => {
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    await render(PARTS);
+    await review();
+    await click('editor.sourceRewrite.copy');
+    const button = dialog()?.querySelector('[data-slot="copy-button"]');
+    expect(button?.getAttribute('data-state')).toBe('failed');
+    expect(button?.nextElementSibling?.textContent).toBe('settings.apiKeys.copyFailed');
+    expect(button?.querySelector('.lucide-x')).not.toBeNull();
+  });
+
+  it('shows the Markdown in monospace in every language', async () => {
+    await render(PARTS);
+    await review();
+    // An Arabic page gives every element the Arabic font, so it must be on the text itself.
+    for (const text of dialog()?.querySelectorAll('[dir="ltr"] [role="group"] > *') ?? []) expect(text.classList.contains('font-mono')).toBe(true);
   });
 
   it('keeps showing what it was opened with when a save changes the parts', async () => {
