@@ -316,6 +316,26 @@ describe('a page the panel may not show', () => {
     30_000,
   );
 
+  it('is never where a language choice leads: going back to the open page keeps the panel', async () => {
+    const router = await open('/sites/docs/install?embed=panel&section=first-run#first-run');
+    const loads = documentLoads(router);
+    const settled = router.state.resolvedLocation?.href;
+    expect(settled).toBe('/sites/docs/install?embed=panel&section=first-run#first-run');
+    // A translation that never finishes opening…
+    const answer = mocks.getSitePage.getMockImplementation();
+    mocks.getSitePage.mockImplementation(({ data }) => (data.path === 'billing' ? new Promise(() => undefined) : answer?.({ data })));
+    await act(async () => void router.navigate({ href: '/sites/docs/billing' } as never));
+    expect(router.state.location.href).toBe('/sites/docs/billing?embed=panel');
+    // …and what the reader's language menu then does (route.tsx, changeLanguage).
+    await act(async () => void router.navigate({ href: settled } as never));
+    await vi.waitFor(() => expect(router.state.status).toBe('idle'));
+    expect(router.state.location.href).toBe(settled);
+    expect(loads).toEqual([]);
+    expectOnlyInstall();
+    // The panel has no such menu itself: the product chooses the language.
+    expect(container.querySelector('header [aria-haspopup="menu"], header select')).toBeNull();
+  }, 30_000);
+
   it('includes this site outside panel mode', async () => {
     const router = await open('/sites/docs/install?embed=panel');
     const loads = documentLoads(router);
