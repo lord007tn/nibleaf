@@ -768,6 +768,7 @@ function SiteChrome() {
                   version={activeVersionPrefix}
                   toggleLabel={t('toggleSubpages')}
                   label={t('docsPages')}
+                  revealBeforeHydration={{ nonce: router.options.ssr?.nonce }}
                 />
               </>
             }

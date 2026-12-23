@@ -53,6 +53,7 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- A long sidebar on a published page now shows the current page from the first paint, instead of jumping to it once JavaScript loads (#965).
 - Importing a GitBook repository again keeps your existing pages, with their
   comments, page history and page access, unless **Replace the current draft
   with this repository** is on. An ordinary re-import used to delete and
