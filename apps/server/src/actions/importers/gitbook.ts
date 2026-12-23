@@ -195,7 +195,7 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
       }
 
       budget.check();
-      await promoteImportReplacementBranch(projectId, replacementBranch.id, replacementConfig, draft);
+      await promoteImportReplacementBranch(projectId, replacementBranch.id, replacementConfig, draft, input.replaceExisting !== true);
       summary.warnings.push('Replaced the existing draft navigation only after the complete GitBook import succeeded.');
       return summary;
     } catch (error) {

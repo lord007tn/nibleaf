@@ -49,6 +49,10 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- Importing a GitBook repository again keeps your existing pages, with their
+  comments, page history and page access, unless **Replace the current draft
+  with this repository** is on. An ordinary re-import used to delete and
+  recreate every page.
 - The first account's starter site gets the address `documentation` instead of
   the reserved `docs`, so its General settings save on a fresh install. Sites
   that already have a reserved address keep it: the API judges reservation only
