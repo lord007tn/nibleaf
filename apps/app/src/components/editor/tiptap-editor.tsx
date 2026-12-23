@@ -914,8 +914,10 @@ export function TiptapEditor({
   draftRef,
 }: TiptapEditorProps) {
   const lastEmitted = useRef<string>(value);
-  // The page last seeded: an edit emits its source for the blocks the edit left alone.
-  const loaded = useRef<LoadedPage | null>(null);
+  // The page last seeded, for each editor instance: an edit emits its source for the blocks
+  // the edit left alone. React's StrictMode makes a second editor that is never shown, and
+  // it is seeded last; its document must not stand in for that of the one being edited.
+  const loaded = useRef(new WeakMap<Editor, LoadedPage>());
   // Latest `value`, read inside deferred seeding so a re-seed queued before a
   // newer value arrived never re-applies the stale one.
   const valueRef = useRef(value);
@@ -945,7 +947,7 @@ export function TiptapEditor({
     const pendingEditor = pendingEdit.current;
     dropPendingEdit();
     if (!pendingEditor) return;
-    const { markdown, rewritten: parts } = emitPreservingSource(pendingEditor, loaded.current);
+    const { markdown, rewritten: parts } = emitPreservingSource(pendingEditor, loaded.current.get(pendingEditor) ?? null);
     lastEmitted.current = markdown;
     // An editor created before the owner re-renders seeds this, not the stale value.
     valueRef.current = markdown;
@@ -1022,7 +1024,7 @@ export function TiptapEditor({
           }
           seedMarkdown(editor, valueRef.current);
           lastEmitted.current = getMarkdown(editor);
-          loaded.current = { source: valueRef.current, serialized: lastEmitted.current, doc: editor.state.doc };
+          loaded.current.set(editor, { source: valueRef.current, serialized: lastEmitted.current, doc: editor.state.doc });
           reportRewritten([]);
         });
       },
@@ -1038,7 +1040,7 @@ export function TiptapEditor({
           notifyEdit();
           return;
         }
-        const { markdown, rewritten: parts } = emitPreservingSource(editor, loaded.current);
+        const { markdown, rewritten: parts } = emitPreservingSource(editor, loaded.current.get(editor) ?? null);
         lastEmitted.current = markdown;
         onChangeRef.current(markdown);
         reportRewritten(parts);
@@ -1119,7 +1121,7 @@ export function TiptapEditor({
       queueMicrotask(() => {
         if (!editor.isDestroyed) {
           seedMarkdown(editor, valueRef.current);
-          loaded.current = { source: valueRef.current, serialized: getMarkdown(editor), doc: editor.state.doc };
+          loaded.current.set(editor, { source: valueRef.current, serialized: getMarkdown(editor), doc: editor.state.doc });
           reportRewritten([]);
         }
       });

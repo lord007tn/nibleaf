@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Editor } from '@tiptap/core';
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -245,6 +245,28 @@ describe('Markdown the writer did not edit', () => {
     expect(editor.state.doc).toBe(doc);
     expect(editor.state.selection.eq(selection)).toBe(true);
     expect(onSourceRewrite).not.toHaveBeenCalled();
+  });
+
+  // StrictMode (every dev server) makes a second editor that is seeded after the one on screen.
+  it('is kept and reported in StrictMode too', async () => {
+    const onChange = vi.fn();
+    const onSourceRewrite = vi.fn();
+    const editor = async (value: string) => {
+      const { container } = await mount(
+        <StrictMode>
+          <TiptapEditor onChange={onChange} onSourceRewrite={onSourceRewrite} value={value} />
+        </StrictMode>,
+      );
+      await seeded();
+      return editorOf(container);
+    };
+    type(await editor(SOURCE));
+    expect(onChange.mock.calls).toEqual([[EDITED]]);
+    expect(onSourceRewrite).not.toHaveBeenCalled();
+    // Mixed line endings: what could not be kept is reported.
+    type(await editor(SOURCE.replace('=\n', '=\r\n')));
+    expect(onSourceRewrite).toHaveBeenCalledOnce();
+    expect(onSourceRewrite.mock.calls[0]?.[0]).toHaveLength(3);
   });
 
   it('costs a keystroke nothing: the page is written and read back once typing pauses', async () => {
