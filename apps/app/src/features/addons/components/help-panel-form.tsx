@@ -63,7 +63,7 @@ function EmbedCode({ projectId }: { projectId: string }) {
           <p className="font-medium text-sm">{t('settings.addons.helpPanel.code')}</p>
           <CopyButton
             copiedLabel={t('settings.aiAssistants.copied')}
-            errorLabel={t('settings.apiKeys.copyFailed')}
+            failedLabel={t('settings.apiKeys.copyFailed')}
             label={t('settings.addons.helpPanel.copyCode')}
             value={code}
           />

@@ -36,14 +36,12 @@ let added: Array<[EventTarget, string, EventListenerOrEventListenerObject]>;
 beforeEach(() => {
   vi.useFakeTimers();
   added = [];
-  for (const target of [window, document]) {
+  for (const target of [window, document] as EventTarget[]) {
     const add = target.addEventListener.bind(target);
-    vi.spyOn(target, 'addEventListener').mockImplementation(
-      (type: string, listener: EventListenerOrEventListenerObject | null, options?: unknown) => {
-        if (listener) added.push([target, type, listener]);
-        add(type, listener as EventListener, options as AddEventListenerOptions);
-      },
-    );
+    vi.spyOn(target, 'addEventListener').mockImplementation((type, listener, options) => {
+      if (listener) added.push([target, type, listener]);
+      add(type, listener, options);
+    });
   }
   document.documentElement.lang = 'en';
 });

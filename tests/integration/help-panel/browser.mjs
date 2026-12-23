@@ -1,0 +1,136 @@
+// Real-browser check of the help panel: who may frame the docs, what the panel
+// shows, and that a strict Content Security Policy in the product still works.
+//
+// Runs against a production build of the app (:4310) with the dependency-free
+// public site mock standing in for the API (:4311). See README.md here.
+//   node tests/integration/help-panel/browser.mjs [screenshotDir]
+//
+// It serves two small "products" itself: :4320 is an allowed website of the
+// mock site `preview-help`, :4321 isn't.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { hostKey, withLocalOnlyBrowser } from '../lib/capture-env.mjs';
+
+const APP = process.env.APP_URL ?? 'http://localhost:4310';
+const screenshotDir = process.argv[2];
+const ALLOWED = 'http://localhost:4320';
+const REFUSED = 'http://localhost:4321';
+
+/** `/?lang=ar&site=preview-help&path=/guides`: a product page with the script tag from the settings page. */
+const product = createServer((req, res) => {
+  const { searchParams } = new URL(req.url ?? '/', ALLOWED);
+  const lang = searchParams.get('lang') ?? 'en';
+  const script = `${APP}/sites/${searchParams.get('site') ?? 'preview-help'}/embed.js`;
+  res.writeHead(200, {
+    'content-type': 'text/html; charset=utf-8',
+    // The two directives the docs tell a product to add, and nothing inline.
+    'content-security-policy': `default-src 'none'; script-src ${APP}; frame-src ${APP}`,
+  });
+  res.end(`<!doctype html><html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><title>Product</title>
+<h1>Product</h1><a href="/help" data-nibleaf-help="${searchParams.get('path') ?? ''}">Learn more</a>
+<script src="${script}" defer></script></html>`);
+});
+const refused = createServer((req, res) => product.emit('request', req, res));
+await Promise.all([new Promise((resolve) => product.listen(4320, resolve)), new Promise((resolve) => refused.listen(4321, resolve))]);
+
+const failures = [];
+try {
+  await withLocalOnlyBrowser({ allowedHosts: [hostKey(APP), hostKey(ALLOWED), hostKey(REFUSED)] }, async ({ browser }) => {
+    const open = async (url, options) => {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
+      const page = await context.newPage();
+      const violations = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error') violations.push(message.text());
+      });
+      await page.goto(url);
+      await page.locator('nibleaf-help .launcher').waitFor();
+      return { context, page, violations };
+    };
+    const panel = (page) => page.locator('nibleaf-help [role="dialog"]');
+    const docs = (page) => page.frameLocator('nibleaf-help iframe');
+    const ready = (page) => page.locator('nibleaf-help [role="dialog"][data-state="ready"]').waitFor({ timeout: 30_000 });
+
+    const scenario = async (name, run) => {
+      try {
+        await run();
+        console.log(`ok   ${name}`);
+      } catch (error) {
+        failures.push(name);
+        console.log(`FAIL ${name}: ${error.message}`);
+      }
+    };
+
+    await scenario('an allowed website shows the docs, under a strict policy, and closes on Escape', async () => {
+      const { context, page, violations } = await open(ALLOWED);
+      await page.locator('nibleaf-help .launcher').click();
+      await ready(page);
+      await docs(page).locator('article h1').waitFor();
+      assert.equal(await docs(page).locator('footer, [data-theme-region="sidebar"]').count(), 0);
+      assert.deepEqual(violations, []);
+      if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'help-panel-en.png') });
+      await docs(page).locator('article h1').click();
+      await page.keyboard.press('Escape');
+      await panel(page).waitFor({ state: 'hidden' });
+      await context.close();
+    });
+
+    await scenario('search opens a page inside the panel', async () => {
+      const { context, page } = await open(ALLOWED);
+      await page.locator('nibleaf-help .launcher').click();
+      await ready(page);
+      await docs(page).locator('header button').click();
+      await docs(page).locator('[role="dialog"] input').waitFor();
+      // Escape closes search first, not the panel around it.
+      await page.keyboard.press('Escape');
+      await docs(page).locator('[role="dialog"]').waitFor({ state: 'hidden' });
+      assert.equal(await panel(page).isVisible(), true);
+      await context.close();
+    });
+
+    await scenario('an Arabic product opens Arabic docs on the left, at a phone’s full width too', async () => {
+      const { context, page } = await open(`${ALLOWED}/?lang=ar`);
+      await page.locator('nibleaf-help .launcher').click();
+      await ready(page);
+      await docs(page).locator('html[dir="rtl"] article h1').waitFor();
+      assert.equal((await panel(page).boundingBox())?.x, 0);
+      if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'help-panel-ar.png') });
+      await page.setViewportSize({ width: 390, height: 800 });
+      assert.equal((await panel(page).boundingBox())?.width, 390);
+      assert.equal(
+        await docs(page)
+          .locator('html')
+          .evaluate((element) => element.scrollWidth <= element.clientWidth),
+        true,
+        'scrolls sideways',
+      );
+      if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'help-panel-ar-phone.png') });
+      await context.close();
+    });
+
+    await scenario('a website nobody listed gets a link, never the docs', async () => {
+      const { context, page } = await open(REFUSED);
+      await page.locator('nibleaf-help .launcher').click();
+      await page.locator('nibleaf-help .docs').waitFor({ timeout: 20_000 });
+      assert.equal(await panel(page).getAttribute('data-state'), 'failed');
+      assert.equal(await docs(page).locator('article').count(), 0);
+      if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'help-panel-blocked.png') });
+      await context.close();
+    });
+
+    await scenario('a site without the add-on, and a private one, offer the link at once and load no frame', async () => {
+      for (const site of ['preview-harbor', 'preview-private']) {
+        const { context, page } = await open(`${ALLOWED}/?site=${site}`);
+        await page.locator('nibleaf-help .launcher').click();
+        await page.locator('nibleaf-help .docs').waitFor({ timeout: 1000 });
+        assert.equal(await page.locator('nibleaf-help iframe').count(), 0);
+        await context.close();
+      }
+    });
+  });
+} finally {
+  product.close();
+  refused.close();
+}
+if (failures.length > 0) process.exitCode = 1;
