@@ -94,6 +94,7 @@ describe('the dashboard preload manifest', () => {
     expect(DASHBOARD_PRELOADS_CACHE_CONTROL).toMatch(/must-revalidate/);
     expect(DASHBOARD_PRELOADS_CACHE_CONTROL).not.toMatch(/immutable/);
     const config = readFileSync(join(import.meta.dirname, '..', 'vite.config.ts'), 'utf8');
-    expect(config).toContain(`'/${DASHBOARD_PRELOADS_FILE}': { headers: { 'cache-control': DASHBOARD_PRELOADS_CACHE_CONTROL } }`);
+    const rule = config.slice(config.indexOf(`'/${DASHBOARD_PRELOADS_FILE}': {`)).split('},')[0];
+    expect(rule).toContain("'cache-control': DASHBOARD_PRELOADS_CACHE_CONTROL");
   });
 });

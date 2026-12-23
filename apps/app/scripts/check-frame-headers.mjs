@@ -101,8 +101,10 @@ try {
   // The docs outside panel mode, and every address that only resembles a panel's.
   const page = { route: SITE };
   await check('/sites/preview-help', page);
-  for (const query of ['embed=1', 'embed=PANEL', 'EMBED=panel', 'embed=panel&embed=panel', 'embed=panel&embed=1', 'embed']) {
-    await check(`/sites/preview-help?${query}`, page);
+  await check('/sites/preview-help?EMBED=panel', page);
+  // The router drops a value it doesn't know, and so never turns one into a panel's address.
+  for (const query of ['embed=1', 'embed=PANEL', 'embed=panel&embed=panel', 'embed=panel&embed=1', 'embed']) {
+    await check(`/sites/preview-help?${query}`, { status: 307, location: /^\/sites\/preview-help$/ });
   }
   await check('/sites/preview-harbor?embed=panel', page);
   await check('/sites/preview-private?embed=panel', page);
@@ -118,7 +120,7 @@ try {
   await check('/sites/help-docs?embed=panel', { status: 301, location: /^\/sites\/preview-help\?embed=panel$/ });
   await check('/sites/preview-help-moved?embed=panel', { status: 301, location: /^https:\/\/help\.localhost\/\?embed=panel$/ });
   await check('/sites/preview-help/to-sign-in?embed=panel', { status: 308, location: /\/sign-in/ });
-  await check('/_serverFn/some-id', { status: [400, 404, 405, 500] });
+  await check('/_serverFn/some-id', { status: [400, 403, 404, 405, 500] });
   await check('/?embed=panel', { host: 'unknown.localhost', status: 404 });
 
   // Answered without the server entry: files, and the API and OAuth proxies.

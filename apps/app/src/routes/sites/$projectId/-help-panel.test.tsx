@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
+import { type AnyRoute, createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -104,7 +104,7 @@ const page = (path: string, language = 'en'): SitePage => {
 };
 
 /** The app's real root guard, around stand-ins for the pages no frame may show. */
-const rootRoute = createRootRoute({ component: Outlet, beforeLoad: RealRootRoute.options.beforeLoad as never });
+const rootRoute = createRootRoute({ component: Outlet, beforeLoad: RealRootRoute.options.beforeLoad as never }) as unknown as AnyRoute;
 const FOREIGN = 'data-foreign-page';
 const foreignRoutes = ['/', '/sign-in', '/app', '/oauth/consent'].map((path) =>
   createRoute({ getParentRoute: () => rootRoute, path, component: () => <p {...{ [FOREIGN]: path }} /> }),

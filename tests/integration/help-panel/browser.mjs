@@ -17,18 +17,20 @@ const screenshotDir = process.argv[2];
 const ALLOWED = 'http://localhost:4320';
 const REFUSED = 'http://localhost:4321';
 
-/** `/?lang=ar&site=preview-help&path=/guides`: a product page with the script tag from the settings page. */
+const SITES = ['preview-help', 'preview-help-en', 'preview-help-ar', 'preview-harbor', 'preview-private'];
+/** `/?lang=ar&site=preview-help-en`: a product page with the script tag from the settings page. */
 const product = createServer((req, res) => {
   const { searchParams } = new URL(req.url ?? '/', ALLOWED);
-  const lang = searchParams.get('lang') ?? 'en';
-  const script = `${APP}/sites/${searchParams.get('site') ?? 'preview-help'}/embed.js`;
+  // Known values only: nothing from the address is written into the page.
+  const lang = searchParams.get('lang') === 'ar' ? 'ar' : 'en';
+  const script = `${APP}/sites/${SITES.find((site) => site === searchParams.get('site')) ?? SITES[0]}/embed.js`;
   res.writeHead(200, {
     'content-type': 'text/html; charset=utf-8',
     // The two directives the docs tell a product to add, and nothing inline.
     'content-security-policy': `default-src 'none'; script-src ${APP}; frame-src ${APP}`,
   });
   res.end(`<!doctype html><html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><title>Product</title>
-<h1>Product</h1><a href="/help" data-nibleaf-help="${searchParams.get('path') ?? ''}">Learn more</a>
+<h1>Product</h1><a href="/help" data-nibleaf-help="">Learn more</a>
 <script src="${script}" defer></script></html>`);
 });
 const refused = createServer((req, res) => product.emit('request', req, res));
