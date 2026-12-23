@@ -53,6 +53,7 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- Lines of Arabic text on published sites no longer move on Windows when Noto Sans Arabic replaces Segoe UI (#967).
 - Switching language on a published page now opens the translation at the section the reader was in, when both pages have the same headings in the same order (#966).
 - A long sidebar on a published page now shows the current page from the first paint, instead of jumping to it once JavaScript loads (#965).
 - Importing a GitBook repository again keeps your existing pages, with their
