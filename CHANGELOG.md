@@ -51,9 +51,11 @@ the canonical path without guessing from draft content.
 
 - **API reference:** Saving or refreshing an OpenAPI document from a repository file
   reads the repository connected to that site, also when its organization has other
-  sites with their own repositories. A site without a connected repository is asked to
-  connect one. If a site shares its organization with others, check its API reference
-  and refresh it once after upgrading.
+  sites with their own repositories. This includes repositories connected on the
+  current Git page; a disconnected repository is no longer read. If a site shares its
+  organization with others and its API reference comes from a repository, refresh it
+  after upgrading, check it, and publish again: readers keep seeing the earlier
+  document until you publish. Restoring an earlier version also restores its document.
 - The first account's starter site gets the address `documentation` instead of
   the reserved `docs`, so its General settings save on a fresh install. Sites
   that already have a reserved address keep it: the API judges reservation only

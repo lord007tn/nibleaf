@@ -9,6 +9,7 @@ const ORGANIZATION = 'org-1';
 const store = vi.hoisted(() => ({
   metadata: null as string | null,
   git: new Map<string, unknown>(),
+  connections: new Map<string, { repository: string; baseBranch: string }>(),
   legacy: new Map<string, unknown>(),
   openapi: new Map<string, Record<string, unknown>>(),
 }));
@@ -26,6 +27,7 @@ vi.mock('@nibleaf/database', () => {
         store.metadata = data.metadata;
       },
     },
+    gitConnection: { findUnique: async ({ where }: ByProject) => store.connections.get(where.projectId) ?? null },
     projectGitSettings: {
       findUnique: async ({ where }: ByProject) => (store.git.has(where.projectId) ? { settings: store.git.get(where.projectId) } : null),
       upsert: async ({ where, update }: ByProject & { update: { settings: unknown } }) => {
@@ -75,6 +77,7 @@ const requested = () => network.stream.mock.calls.map(([url]) => String(url));
 beforeEach(() => {
   store.metadata = null;
   store.git.clear();
+  store.connections.clear();
   store.legacy.clear();
   store.openapi.clear();
   network.stream.mockReset();
@@ -124,5 +127,40 @@ describe('repository-backed OpenAPI with two sites in one organization', () => {
     await expect(syncOpenApiDocument(ORGANIZATION, 'site-a')).rejects.toThrow('requires a configured public GitHub or GitLab repository');
     expect(network.stream).not.toHaveBeenCalled();
     expect(store.openapi.get('site-a')?.contentHash).toBe('before');
+  });
+});
+
+describe('repository-backed OpenAPI on a site connected from the Git page', () => {
+  it('refreshes each site from its own connection', async () => {
+    store.connections.set('site-a', { repository: 'acme/api-a', baseBranch: 'main' });
+    store.connections.set('site-b', { repository: 'acme/api-b', baseBranch: 'release' });
+    useRepositorySpec('site-a');
+    useRepositorySpec('site-b');
+
+    await syncOpenApiDocument(ORGANIZATION, 'site-a');
+    await syncOpenApiDocument(ORGANIZATION, 'site-b');
+
+    expect(requested()).toEqual([
+      'https://raw.githubusercontent.com/acme/api-a/main/openapi.json',
+      'https://raw.githubusercontent.com/acme/api-b/release/openapi.json',
+    ]);
+  });
+
+  it.each([true, false])('reads the connection, not the one-way import it replaced (still importing: %s)', async (connected) => {
+    await connect('site-a', { provider: 'github', repo: 'acme/old', branch: 'main', connected });
+    store.connections.set('site-a', { repository: 'acme/new', baseBranch: 'docs' });
+    useRepositorySpec('site-a');
+
+    await syncOpenApiDocument(ORGANIZATION, 'site-a');
+
+    expect(requested()).toEqual(['https://raw.githubusercontent.com/acme/new/docs/openapi.json']);
+  });
+
+  it('no longer reads a repository the site disconnected', async () => {
+    await connect('site-a', { provider: 'github', repo: 'acme/old', branch: 'main', connected: false });
+    useRepositorySpec('site-a');
+
+    await expect(syncOpenApiDocument(ORGANIZATION, 'site-a')).rejects.toThrow('requires a configured public GitHub or GitLab repository');
+    expect(network.stream).not.toHaveBeenCalled();
   });
 });

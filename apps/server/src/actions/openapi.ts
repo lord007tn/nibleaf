@@ -306,10 +306,20 @@ export const fetchPublicOpenApi = async (value: string, label = 'OpenAPI URL'): 
 
 const encodePath = (value: string): string => value.split('/').map(encodeURIComponent).join('/');
 
-/** The file's address in the repository this site is connected to. Sites can
- * share an organization, so its metadata never decides which repository is read. */
+/** The repository this site is connected to, always by the site's own rows: sites
+ * can share an organization. The Git page's connection comes first; the older
+ * one-way import counts until someone disconnects it. */
+const siteRepository = async (projectId: string): Promise<GitConfig> => {
+  const connection = await prisma.gitConnection.findUnique({ where: { projectId }, select: { repository: true, baseBranch: true } });
+  if (connection) return { provider: 'github', repo: connection.repository, branch: connection.baseBranch };
+  const imported = (await readProjectGitSettings(projectId)) as GitConfig;
+  return imported.connected === false ? {} : imported;
+};
+
+/** The file's public address. The connection's credential is never used, so a
+ * private file can't end up on a public site. */
 const repositorySpecUrl = async (projectId: string, filePath: string): Promise<string> => {
-  const git = (await readProjectGitSettings(projectId)) as GitConfig;
+  const git = await siteRepository(projectId);
   const branch = git.branch?.trim() || 'main';
   const provider = git.provider ?? 'github';
   if (provider === 'github' && git.repo?.split('/').length === 2) {
