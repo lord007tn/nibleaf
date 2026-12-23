@@ -119,6 +119,8 @@ const CONTAINERS = /^(?:[ \t]|>|[-*+][ \t]|\d+[.)][ \t])*/;
 const QUOTES = /^(?: {0,3}> ?)+/;
 /** A definition's label, also in a quote or a list item. */
 const DEFINED_LABEL = /^(?:[ \t]|>|[-*+][ \t]|\d+[.)][ \t])*\[((?:\\.|[^\\[\]])+)\]:/;
+/** That label, and those of definitions right inside it: `[^1]: [^2]: …`. */
+const DEFINED_LABELS = /^(?:(?:[ \t]|>|[-*+][ \t]|\d+[.)][ \t])*\[(?:\\.|[^\\[\]])+\]:)+/;
 /** `[label]` anywhere, and what follows it: `(` or `[a` make it the text of a link, unless it calls a footnote. */
 const BRACKETS = /\\.|\[((?:\\.|[^\\[\]])+)\](?=(\(|\[[^\]])?)/gs;
 /** Tags that hide nothing of what is in them. */
@@ -194,9 +196,10 @@ function labelsNamed(text: string): Map<string, LabelCount> {
       const isDefinition = label !== undefined && mayOpen && isDefinitionLine(line, label);
       isAfterFootnote = isDefinition && isFootnote(label);
       opens = (isDefinition && !isAfterFootnote) || NO_TEXT.test(line);
-      if (label === undefined) return line;
-      if (!isDefinition) add(label, undefined, false);
-      return line.replace(DEFINED_LABEL, '');
+      const opening = DEFINED_LABELS.exec(line)?.[0] ?? '';
+      const labels = [...opening.matchAll(BRACKETS)].flatMap((match) => match[1] ?? []);
+      for (const inner of isDefinition ? labels.slice(1) : labels) add(inner, undefined, false);
+      return line.slice(opening.length);
     })
     .join('\n')
     // A label can go on after a line break, and a quote's marker is not part of it.

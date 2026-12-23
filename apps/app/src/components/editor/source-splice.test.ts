@@ -395,7 +395,7 @@ describe('footnotes', () => {
       ['an HTML block', '<div>\nKeys.[^1]\n</div>'],
       ['a table cell past the last column', '| a |\n| - |\n| b | Keys.[^1] |'],
       ['a footnote that calls itself', '[^2]: Other.[^1]'],
-      ['a footnote whose label a quote defined first', '> [^3]: In a quote.\n\nSee more.[^3]\n\n[^3]: Other.[^1]'],
+      ['a footnote whose label a quote defined first', '> [^3]: In a quote.\n\nSee more.[^3]\n\n[^3]: Some other text.[^1]'],
       ['the label of a footnote right inside another', 'See more.[^3]\n\n[^3]: [^1]: Nested.'],
     ])('and %s names one, it stays on the published page', (_case, block) => {
       const loaded = load(`# Limits\n\nUse _short_ names.\n\nKeys expire.[^1]\n\n${block}\n\n[^1]: After ninety days.[^2]\n`);
