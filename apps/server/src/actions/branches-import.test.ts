@@ -12,7 +12,7 @@ vi.mock('@nibleaf/database', () => ({
   Prisma: { DbNull: 'DbNull', sql: (strings: TemplateStringsArray) => ({ text: strings.join('?') }) },
 }));
 
-import { captureImportDraft, promoteImportReplacementBranch } from './branches';
+import { captureImportDraft, mergeBranch, promoteImportReplacementBranch } from './branches';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -71,4 +71,16 @@ it('maps transaction expiration on snapshot and promotion', async () => {
   await expect(captureImportDraft('project')).rejects.toMatchObject({ status: 503, code: 'import:busy' });
   db.$transaction.mockRejectedValueOnce({ code: 'P2028' });
   await expect(promoteImportReplacementBranch('project', 'import')).rejects.toMatchObject({ status: 503 });
+});
+
+// GitBook, Mintlify and Ghost all promote an ordinary re-import this way.
+it('answers busy when a preserving import runs out of time, and leaves a version promote as it was', async () => {
+  const expired = { code: 'P2028' };
+  db.$transaction.mockRejectedValueOnce(expired);
+  await expect(promoteImportReplacementBranch('project', 'import', undefined, 'draft', true)).rejects.toMatchObject({
+    status: 503,
+    code: 'import:busy',
+  });
+  db.$transaction.mockRejectedValueOnce(expired);
+  await expect(mergeBranch('project', 'version')).rejects.toBe(expired);
 });

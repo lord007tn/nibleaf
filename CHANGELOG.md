@@ -53,6 +53,12 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- Importing a GitBook repository again keeps your existing pages, with their
+  comments, page history and page access, unless **Replace the current draft
+  with this repository** is on. An ordinary re-import used to delete and
+  recreate every page.
+- A GitBook, Mintlify or Ghost import that runs out of time while saving asks you
+  to try again shortly, instead of showing a general error.
 - **API reference:** Saving or refreshing an OpenAPI document from a repository file
   reads the repository connected to that site, also when its organization has other
   sites with their own repositories. This includes repositories connected on the
