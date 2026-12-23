@@ -29,7 +29,7 @@ const FALLBACKS = 50;
 /** Pages where a footnote the editor reads as a link was written as one: always saved as before. */
 const FOOTNOTE_FALLBACKS = 47;
 /** Pages where a definition may have lost its last use, or a footnote its second paragraph. */
-const UNSURE_FALLBACKS = 42;
+const UNSURE_FALLBACKS = 35;
 /** Of all those, the pages with no footnote and no link definition. */
 const ORDINARY_FALLBACKS = 8;
 /**
@@ -39,6 +39,8 @@ const ORDINARY_FALLBACKS = 8;
  * is the one that reads as the editor has it.
  */
 const READ_OTHERWISE = [447, 763];
+/** Footnote calls readers still have in a block the writer edited, where the serializer's page has only text. */
+const CALLS_KEPT = 29;
 const LINK_LIKE_FOOTNOTE = /\[\^[^\]]+\]\(/;
 
 /** The labels readers follow and define, footnotes' starting with `^`, and the text right after a footnote's marker. */
@@ -58,6 +60,22 @@ const readerLabels = (markdown: string) => {
   return { used, defined, afterFootnotes };
 };
 
+/** How often readers follow a call to each footnote. */
+const readerCalls = (markdown: string) => {
+  const calls = new Map<string, number>();
+  for (const node of readerNodes(readerTree(markdown)))
+    if (node.type === 'footnoteReference') calls.set(node.identifier, (calls.get(node.identifier) ?? 0) + 1);
+  return calls;
+};
+
+/** The footnote calls in the blocks of `markdown` that are not in `source` as they are. */
+const callsInEdited = (markdown: string, source: string) =>
+  readerTree(markdown)
+    .children.filter(
+      ({ type, position }) => type !== 'footnoteDefinition' && !source.includes(markdown.slice(position?.start.offset, position?.end.offset)),
+    )
+    .reduce((sum, block) => sum + [...readerNodes(block)].filter(({ type }) => type === 'footnoteReference').length, 0);
+
 it('every page reads as the one saved before, and few fall back to it', () => {
   const read = (markdown: string) => createDocument(parser.parse(markdown), editor.schema);
   /** Every character the page shows, in order: what a save must never lose. */
@@ -70,6 +88,7 @@ it('every page reads as the one saved before, and few fall back to it', () => {
   let footnotes = 0;
   let unsure = 0;
   let ordinary = 0;
+  let callsKept = 0;
   for (const { index, source, edits } of serializerCorpus(undefined, undefined, { references: true })) {
     seedMarkdown(editor, source);
     const loaded = { source, serialized: getMarkdown(editor), doc: editor.state.doc };
@@ -93,6 +112,13 @@ it('every page reads as the one saved before, and few fall back to it', () => {
     const loadedLabels = readerLabels(source);
     const labels = readerLabels(markdown);
     expect(lostReaderWords([before, source], markdown), `page ${index}`).toEqual([]);
+    // A call is kept, and never made.
+    const loadedCalls = readerCalls(source);
+    expect(
+      [...readerCalls(markdown)].filter(([label, count]) => count > (loadedCalls.get(label) ?? 0)),
+      `page ${index}`,
+    ).toEqual([]);
+    callsKept += callsInEdited(markdown, source);
     expect(
       labels.afterFootnotes.filter((after) => after.startsWith('(')),
       `page ${index}`,
@@ -116,12 +142,13 @@ it('every page reads as the one saved before, and few fall back to it', () => {
       if (block !== reread[at] && (block !== held[at] || held.length !== shown.length)) strangers.push(`page ${index}, block ${at}: ${block}`);
   }
   expect(kept).toBeGreaterThan(400);
-  expect({ otherwise, strangers, fellBack, footnotes, unsure, ordinary }).toEqual({
+  expect({ otherwise, strangers, fellBack, footnotes, unsure, ordinary, callsKept }).toEqual({
     otherwise: READ_OTHERWISE,
     strangers: [],
     fellBack: FALLBACKS,
     footnotes: FOOTNOTE_FALLBACKS,
     unsure: UNSURE_FALLBACKS,
     ordinary: ORDINARY_FALLBACKS,
+    callsKept: CALLS_KEPT,
   });
 }, 180_000);

@@ -159,6 +159,18 @@ const remove = (text: string) => {
     if (node.textContent.includes(text)) editor.view.dispatch(editor.state.tr.delete(offset, offset + node.nodeSize));
   });
 };
+/** Deletes everything after `text` in its paragraph. */
+const removeAfter = (text: string) => {
+  let from = -1;
+  let to = -1;
+  editor.state.doc.descendants((node, position) => {
+    if (from >= 0 || !node.isTextblock || !node.textContent.includes(text)) return;
+    from = position + 1 + node.textContent.indexOf(text) + text.length;
+    to = position + 1 + node.content.size;
+  });
+  if (from < 0) throw new Error(`No ${text}`);
+  editor.view.dispatch(editor.state.tr.delete(from, to));
+};
 
 describe('what an edit keeps', () => {
   it('writes the whole page as it was, with only the edited paragraph changed', () => {
@@ -336,9 +348,15 @@ describe('footnotes', () => {
     });
   });
 
-  // The edited paragraph no longer calls it, and readers are not shown a footnote nothing calls.
+  it('are still called from a paragraph that is edited', () => {
+    const loaded = load(SOURCE);
+    type('Keys expire', ' soon');
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: SOURCE.replace('Keys expire', 'Keys expire soon'), rewritten: [] });
+  });
+
+  // Nothing calls it any more, and readers are not shown such a footnote.
   it.each([
-    ['edited', () => type('Keys expire', ' soon'), 'Keys expire soon.\\[^1\\]\n\n'],
+    ['edited out', () => removeAfter('Keys expire'), 'Keys expire\n\n'],
     ['removed', () => remove('Keys expire'), ''],
   ])('one whose call was %s stays on the published page', (_name, edit, call) => {
     const loaded = load(SOURCE);
@@ -352,10 +370,11 @@ describe('footnotes', () => {
   const written = (text: string) => ({ before: text, after: text.replaceAll(/\[(\^\w+)\]/g, '\\[$1\\]') });
   const EDITS = [
     ['edited', () => type('Keys expire', ' soon')],
+    ['edited out', () => removeAfter('Keys expire')],
     ['removed', () => remove('Keys expire')],
   ] as const;
 
-  describe.each(EDITS)('when their only call is %s', (_name, edit) => {
+  describe.each(EDITS)('when their only call is %s', (name, edit) => {
     it.each([
       ['two calls that touch', 'Keys expire.[^1][^2]', ['[^1]: After ninety days.', '[^2]: Sooner on request.']],
       ['three calls that touch', 'Keys expire.[^1][^2][^3]', ['[^1]: After ninety days.', '[^2]: Sooner on request.', '[^3]: Never for owners.']],
@@ -369,7 +388,11 @@ describe('footnotes', () => {
       const { markdown, rewritten } = emitPreservingSource(editor, loaded);
       expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
       expect(markdown).toContain('Use _short_ names.');
-      expect(rewritten).toEqual(footnotes.map(written));
+      if (name !== 'edited') expect(rewritten).toEqual(footnotes.map(written));
+      // The editor would read `[^1](see below)` as a link: it stays text, and that is reported.
+      else if (calls.includes('(see'))
+        expect(rewritten).toEqual([{ before: calls, after: 'Keys expire soon.\\[^1\\](see below)' }, ...footnotes.map(written)]);
+      else expect({ markdown, rewritten }).toEqual({ markdown: loaded.source.replace('Keys expire', 'Keys expire soon'), rewritten: [] });
     });
 
     // What is left names the footnote, and nothing says whether that is a call: saved as before.
@@ -397,11 +420,14 @@ describe('footnotes', () => {
       ['a footnote that calls itself', '[^2]: Other.[^1]'],
       ['a footnote whose label a quote defined first', '> [^3]: In a quote.\n\nSee more.[^3]\n\n[^3]: Some other text.[^1]'],
       ['the label of a footnote right inside another', 'See more.[^3]\n\n[^3]: [^1]: Nested.'],
-    ])('and %s names one, it stays on the published page', (_case, block) => {
+    ])('and %s names one, it stays on the published page', (label, block) => {
       const loaded = load(`# Limits\n\nUse _short_ names.\n\nKeys expire.[^1]\n\n${block}\n\n[^1]: After ninety days.[^2]\n`);
       edit();
       const { markdown } = emitPreservingSource(editor, loaded);
-      expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
+      // With its call kept, the page is as it was loaded: readers were never shown the second [^3].
+      const isAsLoaded = name === 'edited' && label === 'a footnote whose label a quote defined first';
+      if (isAsLoaded) expect(markdown).toBe(loaded.source.replace('Keys expire', 'Keys expire soon'));
+      expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual(isAsLoaded ? ['Some', 'other', 'text'] : []);
     });
 
     it.each([
@@ -425,10 +451,7 @@ describe('footnotes', () => {
       'Use _short_ names.\n\nKeys expire.[^1][^2]\n\nRun `keys`, then wait.[^1][^2]\n\n[^1]: After _ninety_ days.\n\n[^2]: Sooner, on request.\n';
     const loaded = load(source);
     type('Keys expire', ' soon');
-    expect(emitPreservingSource(editor, loaded)).toEqual({
-      markdown: source.replace('Keys expire.[^1][^2]', 'Keys expire soon.\\[^1\\]\\[^2\\]'),
-      rewritten: [],
-    });
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: source.replace('Keys expire', 'Keys expire soon'), rewritten: [] });
   });
 
   it.each([
@@ -439,18 +462,121 @@ describe('footnotes', () => {
     const loaded = load(source);
     type('ted', 'x');
     const { markdown, rewritten } = emitPreservingSource(editor, loaded);
-    expect(rewritten).toEqual([]);
+    // Its call is only text now, which is said.
+    expect(rewritten).toEqual([{ before: block, after: expect.stringContaining('\\[^1\\]') }]);
     expect(lostLines(source.replace(block, ''), markdown)).toEqual([]);
     expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
   });
 
-  it('two in one paragraph are both written as text when one is no longer called', () => {
+  it('of two in one paragraph, the one no longer called is written as text and the other stays', () => {
     const loaded = load(
       'Use _short_ names.\n\nKeys <kbd>K</kbd> expire.[^1]\n\nLocks too.[^2]\n\n[^1]: After ninety days.\n[^2]: Sooner on request.\n',
     );
-    type('expire', ' soon');
-    const { markdown } = emitPreservingSource(editor, loaded);
-    expect(markdown).toContain('Use _short_ names.');
+    remove('expire');
+    const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+    expect(markdown).toBe('Use _short_ names.\n\nLocks too.[^2]\n\n\\[^1\\]: After ninety days.\n[^2]: Sooner on request.\n');
+    expect(rewritten).toEqual([
+      {
+        before: '[^1]: After ninety days.\n[^2]: Sooner on request.',
+        after: '\\[^1\\]: After ninety days.\n[^2]: Sooner on request.',
+      },
+    ]);
+    expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
+  });
+
+  // The page the browser check used (#1012).
+  describe('on a page with two, one called twice', () => {
+    const LIMITS =
+      '# Limits and footnotes\n\nA file holds 10,000 rows[^rows]. A link works for 7 days[^days].\n\nSee the [pricing page][pricing] and the [status page][status].\n\n## Larger files\n\nAsk for a larger limit[^rows].\n\n[^rows]: Counted after filters are applied.\n[^days]: Counted from the moment the email is sent.\n\n[pricing]: https://example.com/pricing "Harbor pricing"\n[status]: https://status.example.com\n';
+    const FIRST = 'A file holds 10,000 rows[^rows]. A link works for 7 days[^days].';
+    const calls = (markdown: string) =>
+      [...readerNodes(readerTree(markdown))].flatMap((node) => (node.type === 'footnoteReference' ? [node.identifier] : []));
+
+    it('one word edited in the paragraph with one call changes only that word', () => {
+      const loaded = load(LIMITS);
+      type('Ask for', ' now');
+      expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: LIMITS.replace('Ask for', 'Ask for now'), rewritten: [] });
+    });
+
+    it('one word edited in the paragraph with two calls changes only that word, and every call still works', () => {
+      const loaded = load(LIMITS);
+      type('A file holds', ' up to');
+      const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+      expect(markdown).toBe(LIMITS.replace('A file holds', 'A file holds up to'));
+      expect(rewritten).toEqual([]);
+      expect(calls(markdown)).toEqual(['rows', 'days', 'rows']);
+    });
+
+    it('the paragraph with two calls removed leaves the footnote the other one calls', () => {
+      const loaded = load(LIMITS);
+      remove('A file holds');
+      const { markdown } = emitPreservingSource(editor, loaded);
+      expect(calls(markdown)).toEqual(['rows']);
+      expect(markdown).toContain('\n[^rows]: Counted after filters are applied.\n\\[^days\\]: Counted from the moment the email is sent.\n');
+      expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
+    });
+
+    it('a call that cannot be kept is reported with the original of its paragraph', () => {
+      const loaded = load(LIMITS);
+      type('10,000 rows', ' [^rows]');
+      const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+      const now = 'A file holds 10,000 rows \\[^rows\\]\\[^rows\\]. A link works for 7 days[^days].';
+      expect(markdown).toBe(LIMITS.replace(FIRST, now));
+      expect(rewritten).toEqual([{ before: FIRST, after: now }]);
+    });
+
+    it('when the whole page is saved as before, the review has the original of every call', () => {
+      const loaded = load(LIMITS.replace('footnotes\n', 'footnotes\r\n'));
+      type('A file holds', ' up to');
+      const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+      expect(markdown).toBe(asBefore(loaded));
+      expect(rewritten.map(({ before }) => before)).toEqual([
+        FIRST,
+        'See the [pricing page][pricing] and the [status page][status].',
+        'Ask for a larger limit[^rows].',
+        '[^rows]: Counted after filters are applied.\n[^days]: Counted from the moment the email is sent.',
+        '[pricing]: https://example.com/pricing "Harbor pricing"\n[status]: https://status.example.com',
+      ]);
+    });
+
+    it('a paragraph that is split or moved keeps its calls', () => {
+      let loaded = load(LIMITS);
+      let at = -1;
+      editor.state.doc.descendants((node, position) => {
+        if (node.isText && node.text?.includes('A link works')) at = position + node.text.indexOf('A link works');
+      });
+      editor.view.dispatch(editor.state.tr.split(at));
+      expect(calls(emitPreservingSource(editor, loaded).markdown)).toEqual(['rows', 'days', 'rows']);
+
+      loaded = load(LIMITS);
+      const paragraph = editor.state.doc.child(1);
+      const from = editor.state.doc.child(0).nodeSize;
+      editor.view.dispatch(editor.state.tr.delete(from, from + paragraph.nodeSize).insert(0, paragraph));
+      const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+      expect(markdown.startsWith(`${FIRST}\n\n# Limits`)).toBe(true);
+      expect(calls(markdown)).toEqual(['rows', 'days', 'rows']);
+      expect(rewritten).toEqual([]);
+    });
+  });
+
+  it.each([
+    ['is only text there', 'Write \\[^1], not a call.[^1]', 'Write'],
+    ['is also in code there', 'Write `[^1]` for one.[^1]', 'Write'],
+    ['is next to a price', 'It costs $10.[^1]', 'It costs'],
+    ['is in a table', '| Plan | Days |\n| --- | --- |\n| Free | Ninety[^1] |', 'Free'],
+    ['is typed again', 'Keys expire.[^1]', 'Keys expire', ' [^1]'],
+    ['would open the paragraph as a footnote', 'Keys [^1]: they expire.', 'Keys', null],
+  ])('a call in an edited block is one to readers or is reported: %s', (_case, block, at, typed: string | null = 'x') => {
+    const loaded = load(`Use _short_ names.\n\n${block}\n\nMore.[^1]\n\n[^1]: After ninety days.\n`);
+    if (typed === null) {
+      editor.state.doc.descendants((node, position) => {
+        if (node.isText && node.text?.startsWith(`${at} `)) editor.view.dispatch(editor.state.tr.delete(position, position + at.length + 1));
+      });
+    } else type(at, typed);
+    const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+    const called = [...readerNodes(readerTree(markdown))].filter(({ type: kind }) => kind === 'footnoteReference').length;
+    expect(markdown).toContain('[^1]: After ninety days.');
+    expect(called === 2 ? [] : rewritten.map(({ before }) => before)).toEqual(called === 2 ? [] : [block]);
     expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
   });
 
