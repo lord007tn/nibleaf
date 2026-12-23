@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { parseFrontmatter, serializeGitPage } from './importers/content';
 
 vi.mock('./platform-events', () => ({ logFirstContentEdit: vi.fn() }));
 
@@ -125,6 +126,58 @@ describe.skipIf(process.env.TRANSLATION_REVIEW_POSTGRES !== '1')('translation re
     expect((await reviews.getTranslationChanges(f.projectId, f.translation.id)).diff).toEqual({ status: 'equal' });
   });
 
+  it.each([
+    ['blank lines around the text', 'One\nTwo', '\n \t\nOne\nTwo \n\n'],
+    ['old Mac line endings', 'One\nTwo', 'One\rTwo\r'],
+    ['blank lines before a code block, whose opening spaces stay', '    One\nTwo', '\n    One\nTwo\n'],
+    ['blank lines on a page with no text', '', ' \n\n'],
+  ])('ignores %s', async (_name, before, after) => {
+    const f = await fixture(before);
+    await review(f.projectId, f.translation.id);
+    await db.prisma.page.update({ where: { id: f.source.id }, data: { content: after, title: ' guide ', description: ' \n' } });
+    expect(await stateOf(f.projectId, f.translation.id)).toBe('current');
+    expect((await reviews.getTranslationChanges(f.projectId, f.translation.id)).diff).toEqual({ status: 'equal' });
+  });
+
+  it.each([
+    ['spaces that open the first line', '    One\nTwo'],
+    ['spaces that end a line inside the text', 'One  \nTwo'],
+    ['a blank line inside the text', 'One\n\nTwo'],
+  ])('counts %s', async (_name, after) => {
+    const f = await fixture('One\nTwo');
+    await review(f.projectId, f.translation.id);
+    await setContent(f.source.id, after);
+    expect(await stateOf(f.projectId, f.translation.id)).toBe('outdated');
+  });
+
+  it('stays current when the source goes through Git sync with only a new icon', async () => {
+    const f = await fixture('Kept for 7 days.');
+    const source = await db.prisma.page.update({ where: { id: f.source.id }, data: { description: 'Backups: "daily"' } });
+    await review(f.projectId, f.translation.id);
+    // What a pull stores: the frontmatter's fields, and the rest of the file as it is.
+    const pull = (content: string) => {
+      const { meta, body } = parseFrontmatter(serializeGitPage({ ...source, content, icon: 'book' }));
+      return db.prisma.page.update({
+        where: { id: f.source.id },
+        data: { title: meta.title, description: meta.description, icon: meta.icon, content: body },
+      });
+    };
+    // The stored text does change on the way; that is what must not count.
+    expect((await pull(source.content)).content).not.toBe(source.content);
+    expect(await stateOf(f.projectId, f.translation.id)).toBe('current');
+
+    // A real change in such a file shows only itself.
+    await pull('Kept for 14 days.\n');
+    const changes = await reviews.getTranslationChanges(f.projectId, f.translation.id);
+    expect(changes).toMatchObject({ title: null, description: null });
+    expect(changes.diff.status === 'changed' && changes.diff.hunks.map((hunk) => hunk.lines)).toEqual([
+      [
+        { kind: 'removed', text: 'Kept for 7 days.' },
+        { kind: 'added', text: 'Kept for 14 days.' },
+      ],
+    ]);
+  });
+
   it('refuses a review of text the source no longer has, and writes nothing', async () => {
     const f = await fixture();
     const shown = await reviews.getTranslationChanges(f.projectId, f.translation.id);
@@ -222,6 +275,36 @@ describe.skipIf(process.env.TRANSLATION_REVIEW_POSTGRES !== '1')('translation re
     expect(sources).toHaveLength(3);
     // Every review names a page that still exists.
     expect(await db.prisma.page.count({ where: { id: { in: sources.map((row) => row.sourcePageId) } } })).toBe(3);
+  });
+
+  it.each(['version', 'main'])('keeps reviews through a promote when a linked page was renamed in the %s', async (renamedIn) => {
+    const f = await fixture('See [setup](/setup).');
+    const setup = await f.add(f.english.id, 'setup', 'Setup');
+    const faqSource = await f.add(f.english.id, 'faq', 'Also [setup](/setup).');
+    const faq = await f.add(f.arabic.id, 'faq', 'أسئلة');
+    await review(f.projectId, f.translation.id);
+    await review(f.projectId, faq.id);
+    // Behind before the version exists: the promote must not hide that.
+    await setContent(faqSource.id, 'New text, [setup](/setup).');
+    const version = await branches.createBranch(f.projectId, { name: 'v2' });
+    const setupCopy = await db.prisma.page.findFirstOrThrow({ where: { branchId: version.id, path: 'setup', languageId: f.english.id } });
+    await pages.updatePage(f.projectId, renamedIn === 'version' ? setupCopy.id : setup.id, { slug: 'install' }, reviewer);
+
+    const preview = await branches.getMergePreview(f.projectId, version.id);
+    await branches.mergeBranch(f.projectId, version.id, { confirmPreview: preview.fingerprint });
+    expect((await db.prisma.page.findUniqueOrThrow({ where: { id: f.source.id } })).content).toBe('See [setup](/install).');
+    expect(await stateOf(f.projectId, f.translation.id)).toBe('current');
+    expect(await stateOf(f.projectId, faq.id)).toBe('outdated');
+  });
+
+  it('promotes a version without reviews as before, and writes none', async () => {
+    const f = await fixture();
+    const version = await branches.createBranch(f.projectId, { name: 'v2' });
+    await db.prisma.page.updateMany({ where: { branchId: version.id, languageId: f.english.id }, data: { content: 'Changed in v2.' } });
+    const preview = await branches.getMergePreview(f.projectId, version.id);
+    await branches.mergeBranch(f.projectId, version.id, { confirmPreview: preview.fingerprint });
+    expect((await db.prisma.page.findUniqueOrThrow({ where: { id: f.source.id } })).content).toBe('Changed in v2.');
+    expect(await db.prisma.pageTranslationReview.count({ where: { projectId: f.projectId } })).toBe(0);
   });
 
   it('does not call a translation out of date because a link in its source was rewritten', async () => {

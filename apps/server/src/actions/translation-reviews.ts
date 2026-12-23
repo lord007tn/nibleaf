@@ -13,7 +13,7 @@ import {
 import type { ReviewTranslationBody } from '@nibleaf/validators';
 import { structuredPatch } from 'diff';
 import { conflict, notFound } from '@/errors';
-import { sourceFingerprint } from '@/lib/translation-fingerprint';
+import { comparableBody, comparableLine, sourceFingerprint } from '@/lib/translation-fingerprint';
 import { assertLanguageInProject } from './languages';
 
 /**
@@ -139,11 +139,11 @@ export const getPageTranslation = async (projectId: string, pageId: string): Pro
 type ComparisonRow = {
   sourceHash: string;
   title: string;
-  description: string | null;
+  description: string;
   content: string | null;
   reviewedHash: string | null;
-  reviewedTitle: string | null;
-  reviewedDescription: string | null;
+  reviewedTitle: string;
+  reviewedDescription: string;
   reviewedContent: string | null;
 };
 
@@ -175,15 +175,18 @@ const sourceHunks = (before: string, after: string) => {
 
 /** What changed in the source since this translation was last checked. The text
  *  and its hash come from one statement, so a review of `sourceHash` approves
- *  exactly what is returned here. */
+ *  exactly what is returned here. It is the text as the hash reads it, so only
+ *  differences that count are shown. */
 export const getTranslationChanges = async (projectId: string, pageId: string): Promise<TranslationChanges> => {
   const { source } = await translationOf(projectId, pageId);
   if (!source) throw notFound('source page', { id: pageId });
   const [row] = await prisma.$queryRaw<ComparisonRow[]>`
-    SELECT ${sourceFingerprint()} AS "sourceHash", s."title", s."description",
-      CASE WHEN octet_length(s."content") <= ${PAGE_REVISION_MAX_BYTES} THEN s."content" END AS "content",
-      r."sourceHash" AS "reviewedHash", r."sourceTitle" AS "reviewedTitle",
-      r."sourceDescription" AS "reviewedDescription", r."sourceContent" AS "reviewedContent"
+    SELECT ${sourceFingerprint()} AS "sourceHash",
+      ${comparableLine(Prisma.sql`s."title"`)} AS "title", ${comparableLine(Prisma.sql`s."description"`)} AS "description",
+      CASE WHEN octet_length(s."content") <= ${PAGE_REVISION_MAX_BYTES} THEN ${comparableBody(Prisma.sql`s."content"`)} END AS "content",
+      r."sourceHash" AS "reviewedHash", ${comparableLine(Prisma.sql`r."sourceTitle"`)} AS "reviewedTitle",
+      ${comparableLine(Prisma.sql`r."sourceDescription"`)} AS "reviewedDescription",
+      ${comparableBody(Prisma.sql`r."sourceContent"`)} AS "reviewedContent"
     FROM "page" s
     LEFT JOIN "page_translation_review" r ON r."pageId" = ${pageId} AND r."projectId" = ${projectId}
     WHERE s."id" = ${source.id} AND s."projectId" = ${projectId}`;
@@ -195,12 +198,11 @@ export const getTranslationChanges = async (projectId: string, pageId: string): 
 
   const changed = (before: string, after: string) => (before === after ? null : { before, after });
   const texts = {
-    title: changed(row.reviewedTitle ?? '', row.title),
-    description: changed(row.reviewedDescription ?? '', row.description ?? ''),
+    title: changed(row.reviewedTitle, row.title),
+    description: changed(row.reviewedDescription, row.description),
   };
   if (row.content === null || row.reviewedContent === null) return { ...version, ...texts, diff: { status: 'too-large' }, highlights: null };
-  const before = row.reviewedContent.replaceAll('\r\n', '\n');
-  const after = row.content.replaceAll('\r\n', '\n');
+  const { reviewedContent: before, content: after } = row;
   const hunks = sourceHunks(before, after);
   return {
     ...version,
@@ -257,8 +259,10 @@ export const startTracking = async (projectId: string, languageId: string) => {
 type PagePair = { from: string; to: string };
 
 /** Copy reviews onto the pages' counterparts in another version. A review of
- *  the counterpart is replaced only by a newer one. A source that has a
- *  counterpart too is followed to it. */
+ *  the counterpart is replaced by a newer one. Two of the same moment are one
+ *  review and its copy: if a link rewrite then changed the text of one, the
+ *  right one is the one that matches the counterpart's source page as it is
+ *  now. A source that has a counterpart too is followed to it. */
 export const copyTranslationReviews = async (tx: Prisma.TransactionClient, projectId: string, pairs: PagePair[]) => {
   if (pairs.length === 0) return;
   await tx.$executeRaw`
@@ -272,11 +276,17 @@ export const copyTranslationReviews = async (tx: Prisma.TransactionClient, proje
     LEFT JOIN pair source_pair ON source_pair."from" = r."sourcePageId"
     ORDER BY t."id", r."reviewedAt" DESC
     ON CONFLICT ("pageId") DO UPDATE SET ${OVERWRITE()}
-    WHERE EXCLUDED."reviewedAt" > "page_translation_review"."reviewedAt"`;
+    WHERE EXCLUDED."reviewedAt" > "page_translation_review"."reviewedAt"
+      OR (EXCLUDED."reviewedAt" = "page_translation_review"."reviewedAt"
+        AND EXCLUDED."sourceHash" <> "page_translation_review"."sourceHash"
+        AND EXCLUDED."sourceHash" = (
+          SELECT ${sourceFingerprint()} FROM "page" s WHERE s."id" = EXCLUDED."sourcePageId" AND s."projectId" = EXCLUDED."projectId"
+        ))`;
 };
 
-/** A promote folds version pages into main's: bring their reviews along, and
- *  point the reviews of pages that moved to main at main's source pages. */
+/** A promote folds version pages into main's: once main's pages have their new
+ *  text, bring the version's reviews along, and point the reviews of pages that
+ *  moved to main at main's source pages. */
 export const foldTranslationReviews = async (tx: Prisma.TransactionClient, projectId: string, pairs: PagePair[]) => {
   if (pairs.length === 0) return;
   await copyTranslationReviews(tx, projectId, pairs);
