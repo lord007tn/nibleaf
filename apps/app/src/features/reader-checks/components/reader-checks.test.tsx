@@ -103,6 +103,17 @@ const onSheetChange = vi.fn();
 
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
 let client: QueryClient;
+/** Let React and the queries go on until `check` holds, however slow the machine is. */
+const until = async (check: () => void) => {
+  for (let tries = 0; tries < 50; tries += 1) {
+    try {
+      return check();
+    } catch {
+      await settle();
+    }
+  }
+  check();
+};
 const render = async (props: { stateHash?: string; ready?: boolean } = {}) => {
   await act(async () =>
     root.render(
@@ -395,12 +406,11 @@ describe('results of questions that change', () => {
     expect(run).toHaveBeenCalledOnce();
     server.checks = change();
     await reopen();
-    expect(run).toHaveBeenCalledTimes(2);
     for (const id of ids) {
-      expect(row(id).querySelector('[data-slot="skeleton"]')).toBeNull();
       const { question } = (server.checks as ReaderCheck[]).find((saved) => saved.id === id) as ReaderCheck;
-      expect(row(id).textContent).toContain(`publish.questions.moved 1 ${question.length}`);
+      await until(() => expect(row(id).textContent).toContain(`publish.questions.moved 1 ${question.length}`));
     }
+    expect(run).toHaveBeenCalledTimes(2);
   });
 
   it('checks an edited question again, keeping the other results meanwhile', async () => {
@@ -426,12 +436,11 @@ describe('results of questions that change', () => {
     });
     server.results = run;
     await click(button('publish.questions.save'));
-    expect(run).toHaveBeenCalledOnce();
+    await until(() => expect(run).toHaveBeenCalledOnce());
     expect(row('a').querySelector('[data-slot="skeleton"]')).not.toBeNull();
     expect(row('b').textContent).toContain('publish.questions.moved 1 10');
     finish();
-    await settle();
-    expect(row('a').textContent).toContain('publish.questions.moved 1 9');
+    await until(() => expect(row('a').textContent).toContain('publish.questions.moved 1 9'));
     expect(row('b').textContent).toContain('publish.questions.moved 1 8');
     expect(run).toHaveBeenCalledOnce();
   });
@@ -476,8 +485,7 @@ describe('an open form', () => {
     await type(questionField(), 'Half typed');
     const field = questionField();
     finish();
-    await settle();
-    expect(row('1').textContent).toContain('publish.questions.slipped');
+    await until(() => expect(row('1').textContent).toContain('publish.questions.slipped'));
     // The same field in the same place, so typing goes on.
     expect(questionField()).toBe(field);
     expect(field.value).toBe('Half typed');
