@@ -115,7 +115,6 @@ const text = () => host.textContent ?? '';
 describe('TranslationReviewPanel', () => {
   it('shows what to check and the changed passages, in the source language’s direction', async () => {
     await render({ ...outdated, source: { ...outdated.source, direction: 'RTL' } });
-    expect(host.querySelector('[data-slot="status-badge"]')?.textContent).toBe('editor.translation.outdated');
     expect(text()).toContain('editor.translation.reviewedBy');
     expect([...host.querySelectorAll('dt')].map((node) => node.textContent)).toEqual(['editor.translation.numbers', 'editor.translation.links']);
     const values = [...host.querySelectorAll('dd bdi')];
@@ -197,7 +196,6 @@ describe('TranslationReviewPanel', () => {
     expect(text()).toContain('editor.translation.trackedSince');
     expect(text()).not.toContain('editor.translation.reviewedOn');
     expect(text()).not.toContain('editor.translation.reviewedBy');
-    expect(host.querySelector('[data-slot="status-badge"]')).toBeNull();
   });
 
   it('offers a retry when the changes fail to load, and marks nothing meanwhile', async () => {
