@@ -1,14 +1,13 @@
 import { MemberRole } from '@nibleaf/shared/constants';
 import { errorResponses } from '@/errors/utils';
-import { getContextUserOrThrow } from '@/lib/hono/context';
 import { createRouteConfig } from '@/lib/hono/route-config';
 import { isAuthenticated, requireProjectMember, requireProjectRole } from '@/middlewares/guard';
 import { rateLimit } from '@/middlewares/rate-limit';
 
 const ok = { 200: { description: 'ok' }, ...errorResponses };
 const editor = [isAuthenticated, requireProjectRole(MemberRole.MEMBER)] as const;
-// A run can build search indexes, so one person can't start them in a loop.
-const resultsLimit = rateLimit({ windowMs: 60_000, max: 20, key: () => getContextUserOrThrow().id });
+// A run can build search indexes, so the people of one site can't start them in a loop.
+const resultsLimit = rateLimit({ windowMs: 60_000, max: 6, key: (ctx) => ctx.req.param('projectId') ?? '' });
 
 export default {
   list: createRouteConfig({
