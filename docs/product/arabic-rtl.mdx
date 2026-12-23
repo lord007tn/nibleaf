@@ -3,8 +3,8 @@ title: 'Publish Arabic and right-to-left docs'
 description: 'Add Arabic or another language to your site, link each page to its translation, and check right-to-left layout, mixed text, and search.'
 audience: 'writers and reviewers publishing Arabic documentation'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
-verified_against: 'apps/app/src/components/editor/add-language-dialog.tsx, language-settings-dialog.tsx and page-settings-dialog.tsx, apps/app/src/features/site-languages/components/languages-settings.tsx and site-general/components/general-settings.tsx, packages/search/src/arabic.ts, and packages/i18n/messages'
+last_reviewed: '2026-12-23'
+verified_against: 'apps/app/src/components/editor/add-language-dialog.tsx, language-settings-dialog.tsx and page-settings-dialog.tsx, apps/app/src/features/site-languages/components/languages-settings.tsx and site-general/components/general-settings.tsx, packages/search/src/arabic.ts, packages/shared/src/section-match.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'product/arabic-rtl'
@@ -45,6 +45,15 @@ The pages can have different addresses. For example, `/getting-started` in
 English can match `/البدء` in Arabic.
 
 Only link real translations. Don't create empty copies just to fill the list.
+
+## Keep sections in the same order
+
+When a reader switches language in the middle of a page, the translated page
+opens at the same section. This works when both pages have the same headings, at
+the same levels and in the same order. The heading text can differ.
+
+If the headings differ around that section, the page opens at the closest parent
+section that matches. If none matches, it opens at the top.
 
 ## Track translation coverage
 

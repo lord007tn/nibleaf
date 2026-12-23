@@ -49,6 +49,7 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- Switching language on a published page now opens the translation at the section the reader was in, when both pages have the same headings in the same order (#966).
 - The first account's starter site gets the address `documentation` instead of
   the reserved `docs`, so its General settings save on a fresh install. Sites
   that already have a reserved address keep it: the API judges reservation only

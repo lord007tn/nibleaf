@@ -41,6 +41,10 @@ describe('language menu', () => {
     ]);
     await act(async () => (items[0] as HTMLElement).click());
     expect(onChange).toHaveBeenCalledWith('en');
+    // It closes, so the page it opens can take keyboard focus (#966).
+    await act(async () => {
+      await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
+    });
     act(() => root.unmount());
   });
 });

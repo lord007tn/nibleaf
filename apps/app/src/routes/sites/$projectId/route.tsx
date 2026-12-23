@@ -163,6 +163,9 @@ function SiteChrome() {
   });
   const [searchOpen, setSearchOpen] = useState(false);
   const [pageAlternates, setPageAlternates] = useState<SiteLanguageAlternate[]>([]);
+  // The latest language pick, so an earlier one still loading gives way to it.
+  const languageChoice = useRef(0);
+  const [languageBusy, setLanguageBusy] = useState(false);
   const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState<number>();
   const observeHeader = useCallback((node: HTMLDivElement | null) => {
     if (!node) {
@@ -421,18 +424,39 @@ function SiteChrome() {
   );
 
   const changeLanguage = (code: string) => {
+    languageChoice.current += 1;
+    const choice = languageChoice.current;
+    setLanguageBusy(false);
+    if (code === activeLanguage?.code) return;
     const targetLanguage = siteLanguageParam(code, defaultLanguage);
-    const alternate = pageAlternates.find((item) => item.code === code && item.path);
-    if (!isChangelog && alternate?.path) {
-      navigate({ href: siteHref(projectId, alternate.path, { lang: targetLanguage, version: activeVersionPrefix, languages, defaultLanguage }) });
-      return;
-    }
+    const alternate = isChangelog ? undefined : pageAlternates.find((item) => item.code === code && item.path);
     // No known translation path (the changelog, the API reference, a 404, an
     // untranslated page, or alternates not reported yet): keep the reader on
     // the same URL, version prefix included, in the other language. A
     // search-only navigate from this layout route would resolve to the site
     // root instead.
-    navigate({ href: siteHref(projectId, currentPath, { lang: targetLanguage, languages, defaultLanguage }) });
+    const href = alternate?.path
+      ? siteHref(projectId, alternate.path, { lang: targetLanguage, version: activeVersionPrefix, languages, defaultLanguage })
+      : siteHref(projectId, currentPath, { lang: targetLanguage, languages, defaultLanguage });
+    // Only a documentation page reports alternates, and only it has sections to keep.
+    if (isChangelog || pageAlternates.length === 0) {
+      navigate({ href });
+      return;
+    }
+    import('@/lib/language-section').then(
+      (module) =>
+        module.openLanguageAtSection({
+          router,
+          projectId,
+          href,
+          language: targetLanguage,
+          languages,
+          readerLanguage: activeLanguage?.code,
+          isLatest: () => languageChoice.current === choice,
+          setBusy: setLanguageBusy,
+        }),
+      () => navigate({ href }),
+    );
   };
   const changeVersion = (slug: string) => {
     const defaultVersion = versions.find((item) => item.isDefault);
@@ -673,7 +697,7 @@ function SiteChrome() {
 
                   <div className="ms-auto flex shrink-0 items-center justify-end gap-1 sm:gap-1.5">
                     <div className="hidden items-center gap-1.5 sm:flex">
-                      <LanguageSwitcher languages={languages} activeCode={activeLanguage?.code ?? ''} onChange={changeLanguage} />
+                      <LanguageSwitcher languages={languages} activeCode={activeLanguage?.code ?? ''} busy={languageBusy} onChange={changeLanguage} />
                       <VersionSwitcher versions={versions} activeSlug={activeVersion} onChange={changeVersion} lang={activeLanguage?.code} />
                     </div>
                     <button

@@ -5,13 +5,16 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
-import type { SiteShell } from '@/hooks/api/types';
+import type { SitePage, SiteShell } from '@/hooks/api/types';
 
 const mocks = vi.hoisted(() => ({ getSite: vi.fn(), getSitePage: vi.fn(), listChangelog: vi.fn() }));
 vi.mock('@/functions/site', () => ({ getSiteFn: mocks.getSite, getSitePageFn: mocks.getSitePage, listSiteChangelogFn: mocks.listChangelog }));
 vi.mock('@/lib/site-redirects', () => ({ redirectIfConfigured: async () => undefined }));
 vi.mock('@/lib/site-origin', () => ({ customDomainOrigin: () => null }));
-vi.mock('@/providers/site-analytics-provider', () => ({ SiteAnalyticsProvider: ({ children }: { children: unknown }) => children }));
+vi.mock('@/providers/site-analytics-provider', () => ({
+  SiteAnalyticsProvider: ({ children }: { children: unknown }) => children,
+  useSiteAnalytics: () => ({ track: vi.fn() }),
+}));
 vi.mock('@/components/site/site-analytics-consent', () => ({ SiteAnalyticsConsent: () => null, PrivacyChoicesLink: () => null }));
 // Plain buttons stand in for the dropdown, so a test can pick a language.
 vi.mock('@/components/site/language-switcher', () => ({
@@ -94,8 +97,162 @@ async function renderReader(url: string, ready: string) {
   root = createRoot(container);
   await act(async () => root?.render(<RouterProvider router={router} />));
   await vi.waitFor(() => expect(container.querySelector(ready)).not.toBeNull());
-  return Object.assign(container, { router });
+  return Object.assign(container, { router, queryClient });
 }
+
+type PageRequest = { data: { path: string; language?: string } };
+const slug = (text: string) => text.toLowerCase().replaceAll(' ', '-');
+
+/** A page of the site, with the headings its content has (`## Install`). */
+function sitePage(language: string, path: string, headings: string[], paths: Record<string, string | null>): SitePage {
+  return {
+    project: shell.project,
+    page: {
+      id: `${language}-${path}`,
+      createdAt: '2026-10-17T00:00:00.000Z',
+      updatedAt: '2026-10-17T00:00:00.000Z',
+      title: path,
+      description: null,
+      excerpt: '',
+      icon: null,
+      path,
+      content: headings.join('\n\n'),
+      headings: headings.map((heading) => {
+        const depth = heading.indexOf(' ');
+        return { depth, text: heading.slice(depth + 1), id: slug(heading.slice(depth + 1)) };
+      }),
+      config: null,
+    },
+    activeLanguage: language,
+    activeVersion: 'main',
+    versions: shell.versions,
+    languageConfig: null,
+    languages: shell.languages.map(({ code, isDefault }) => ({ code, isDefault, path: paths[code] ?? null })),
+    breadcrumbs: [],
+    prev: null,
+    next: null,
+  };
+}
+
+describe('switching language keeps the section (#966)', () => {
+  const translated = { en: 'webhooks', ar: 'الإشعارات' };
+  const english = sitePage('en', 'webhooks', ['## Register', '## Verify', '## Event catalogue'], translated);
+  const ENGLISH = '/sites/docs/webhooks';
+  const ARABIC = `/sites/docs/ar/${encodeURIComponent(translated.ar)}`;
+  let arabic: () => Promise<SitePage>;
+
+  beforeEach(() => {
+    mocks.getSitePage.mockClear();
+    mocks.getSite.mockImplementation(async ({ data }: { data: { language?: string } }) => ({
+      ...shell,
+      activeLanguage: data.language ?? 'en',
+      activeVersion: 'main',
+    }));
+    arabic = async () => sitePage('ar', translated.ar, ['## التسجيل', '## التحقق', '## فهرس الأحداث'], translated);
+    mocks.getSitePage.mockImplementation(({ data }: PageRequest) => {
+      if (data.language === 'ar') return arabic();
+      return Promise.resolve(data.path === 'other' ? sitePage('en', 'other', ['## Other'], { en: 'other' }) : english);
+    });
+    // jsdom has no layout: every heading is on screen, so the address names the section.
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+  });
+  afterEach(() => {
+    vi.mocked(Element.prototype.getClientRects).mockRestore();
+  });
+
+  /** The English page, once it has told the header its translations. */
+  async function openEnglish(hash: string) {
+    const container = await renderReader(`${ENGLISH}${hash}`, '#event-catalogue');
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    return container;
+  }
+  async function pick(container: HTMLElement, code: string) {
+    const button = container.querySelector<HTMLButtonElement>(`[data-switch-language="${code}"]`);
+    await act(async () => {
+      button?.focus();
+      button?.click();
+    });
+  }
+  const opened = async (container: Awaited<ReturnType<typeof renderReader>>, pathname: string) => {
+    await act(async () => {
+      await vi.waitFor(() => expect(container.router.state.resolvedLocation?.pathname).toBe(decodeURIComponent(pathname)), { timeout: 3000 });
+    });
+    return container.router.state.location;
+  };
+
+  it('opens the same section in one navigation, with focus on its heading', async () => {
+    const container = await openEnglish('#event-catalogue');
+    const navigations: string[] = [];
+    container.router.subscribe('onBeforeNavigate', ({ toLocation }) => navigations.push(toLocation.href));
+    const entries = container.router.history.length;
+    await pick(container, 'ar');
+    const location = await opened(container, ARABIC);
+    expect(location.hash).toBe('فهرس-الأحداث');
+    expect(navigations).toHaveLength(1);
+    expect(container.router.history.length).toBe(entries + 1);
+    await act(async () => {
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe('فهرس-الأحداث'));
+    });
+  });
+
+  it('opens the top when the translation is organised differently', async () => {
+    arabic = async () => sitePage('ar', translated.ar, ['## التسجيل', '## فهرس الأحداث'], translated);
+    const container = await openEnglish('#event-catalogue');
+    await pick(container, 'ar');
+    expect((await opened(container, ARABIC)).hash).toBe('');
+    await act(async () => {
+      await vi.waitFor(() => expect(document.activeElement?.tagName).toBe('H1'));
+    });
+  });
+
+  it('opens the top from the introduction, without loading the translation first', async () => {
+    vi.mocked(Element.prototype.getClientRects).mockReturnValue([] as unknown as DOMRectList);
+    const container = await openEnglish('');
+    await pick(container, 'ar');
+    expect((await opened(container, ARABIC)).hash).toBe('');
+    expect(mocks.getSitePage.mock.calls.filter(([{ data }]) => data.language === 'ar')).toHaveLength(1);
+  });
+
+  it('still switches when the reader may not open the translation, and says no more about it', async () => {
+    arabic = () => Promise.reject(new ApiResponseError('Page not found', 404, 'NOT_FOUND'));
+    const container = await openEnglish('#event-catalogue');
+    await pick(container, 'ar');
+    expect((await opened(container, ARABIC)).hash).toBe('');
+    await vi.waitFor(() => expect(container.querySelector('[data-site-not-found]')).not.toBeNull());
+  });
+
+  it('keeps the section of a page that has no translation', async () => {
+    const untranslated = { en: 'webhooks', ar: null };
+    const page = sitePage('en', 'webhooks', ['## Register', '## Verify', '## Event catalogue'], untranslated);
+    mocks.getSitePage.mockResolvedValue(page);
+    const container = await openEnglish('#event-catalogue');
+    await pick(container, 'ar');
+    expect((await opened(container, '/sites/docs/ar/webhooks')).hash).toBe('event-catalogue');
+  });
+
+  it('gives way to the reader changing their mind, or going elsewhere', async () => {
+    let answer: (page: SitePage) => void = () => undefined;
+    const answered = arabic();
+    arabic = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const container = await openEnglish('#event-catalogue');
+    const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+    await pick(container, 'ar');
+    await pick(container, 'en');
+    await act(async () => answer(await answered));
+    await settle();
+    expect(container.router.state.location.pathname).toBe(ENGLISH);
+
+    container.queryClient.clear();
+    await pick(container, 'ar');
+    await act(() => container.router.navigate({ href: '/sites/docs/other' }));
+    await act(async () => answer(await answered));
+    await settle();
+    expect(container.router.state.location.pathname).toBe('/sites/docs/other');
+  });
+});
 
 describe('reader language and access', () => {
   it('migrates old client URLs without losing hashes and keeps prefixes during navigation', async () => {
