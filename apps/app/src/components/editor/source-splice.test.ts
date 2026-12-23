@@ -410,6 +410,7 @@ describe('footnotes', () => {
       ['in a quote in a list', '- > Keys expire\n  >     [^1]: soon.'],
       ['in a list in a quote', '> - Keys expire\n>       [^1]: soon.'],
       ['after a number that opens no list', 'Keys expire\n2. [^1]: soon.'],
+      ['after such a number under another footnote', '[^2]: Keys expire\n2. [^1]: soon.'],
     ])('and it looks like a footnote itself, %s, the footnote stays on the published page', (_case, call) => {
       const loaded = load(`# Limits\n\nUse _short_ names.\n\n${call}\n\n[^1]: After ninety days.\n`);
       edit();

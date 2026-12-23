@@ -31,7 +31,7 @@ const FOOTNOTE_FALLBACKS = 46;
 /** Pages where a definition may have lost its last use, or a footnote its second paragraph. */
 const UNSURE_FALLBACKS = 42;
 /** Of all those, the pages with no footnote and no link definition. */
-const ORDINARY_FALLBACKS = 0;
+const ORDINARY_FALLBACKS = 9;
 /**
  * Kept pages that do not read back as the serializer's page does, which itself does not read
  * back as the editor's. The edited block is written the same in both: `x\~~_y_z~~` (447) and

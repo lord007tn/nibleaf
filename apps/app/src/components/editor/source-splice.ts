@@ -114,23 +114,29 @@ const FOOTNOTE = /^ {0,3}\[\^[^\]\s]+\]:/;
 const WRITTEN_AS_TEXT = /^\s*\\\[/;
 /** A link definition on one line: an address, and a title or nothing after it. */
 const WHOLE_DEFINITION = /^ {0,3}\[[^\]]+\]:[ \t]*(?:<[^<>]*>|\S+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/;
+/** The markers of the quotes and list items a line is in, and its indentation. */
+const CONTAINERS = /^(?:[ \t]|>|[-*+][ \t]|\d+[.)][ \t])*/;
+const QUOTES = /^(?: {0,3}> ?)+/;
 /** A definition's label, also in a quote or a list item. */
 const DEFINED_LABEL = /^(?:[ \t]|>|[-*+][ \t]|\d+[.)][ \t])*\[((?:\\.|[^\\[\]])+)\]:/;
 /** `[label]` anywhere, and what follows it: `(` or `[a` make it the text of a link, unless it calls a footnote. */
 const BRACKETS = /\\.|\[((?:\\.|[^\\[\]])+)\](?=(\(|\[[^\]])?)/gs;
-/** A label in a tag or in braces: the serializer may write it otherwise. */
-const MAY_HIDE_LABEL = /<[^<>]*\[|\{[^{}]*\[/;
-/** What can name a footnote and not show its call: that, HTML from the start of a line, an
- *  image's description, a table row with a cell too many, and math. */
-const MAY_HIDE_CALL = /<[^<>]*\[|\{[^{}]*\[|^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*<|<(?:[!?]|pre|script|style|textarea)|!\[|[$|]/im;
+/** Tags that hide nothing of what is in them. */
+const PLAIN_TAG = /<\/?(?:b|br|code|del|em|i|ins|kbd|mark|s|small|strong|sub|sup|u)[ \t]*\/?>/gi;
+/** Any other tag, a comment, or braces: the serializer may write a label after it otherwise. */
+const MARKUP = /\{|<[a-z/!?]/i;
+/** HTML from the start of a line, and tags whose text is not Markdown. */
+const RAW_HTML = /^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*<|<(?:pre|script|style|textarea)/im;
+/** What else can name a footnote and not show its call: an image's description, a table row with a cell too many, and math. */
+const MAY_HIDE_CALL = /!\[|[$|]/;
 const FOOTNOTE_LABEL = /\[\^((?:\\.|[^\\[\]\s])+)\]:/g;
 const LINK_LIKE_FOOTNOTE = /\[\^((?:\\.|[^\\[\]\s])+)\]\(/g;
 const INDENTED = /^(?: {4}| {0,3}\t)/;
 /** A blank line, also in a quote. */
 const NO_TEXT = /^[ \t>]*$/;
-/** A link's address, when it has no parenthesis or space in it. */
-const WHOLE_ADDRESS = /\]\([^()\s]*\)/g;
-const ADDRESS = /\]\(|\/\/|www\.|@/i;
+/** A link that is one whatever is around it, and has no label in its address. */
+const PLAIN_LINK = /(?<!\\)\[(?!\^)[^[\]\\`<]*\]\([^\s()<>[\]"'\\]*(?: "[^"()[\]\\]*")?\)/g;
+const ADDRESS = /\/\/|www\.|@/i;
 
 const isBlank = (line: string | undefined): boolean => line === undefined || line.trim() === '';
 const lineBreaks = (text: string): number => text.split('\n').length - 1;
@@ -143,58 +149,100 @@ const labelKey = (label: string): string => label.trim().replace(/\s+/g, ' ').to
 
 const isFootnote = (label: string): boolean => label.startsWith('^');
 
-/** How often a text names each label: in all, and other than as the text of a link. */
-function labelsNamed(text: string): Map<string, { all: number; plain: number }> {
-  const named = new Map<string, { all: number; plain: number }>();
-  // A definition does not use its own label. What looks like one further into a paragraph does.
+/** Whether a label is the same to both parsers. No space may be in a footnote's, and only some are ignored in a link's. */
+const isExact = (label: string): boolean => !(label.trim().startsWith('^') ? /\s/ : /[^\S \t]/).test(label);
+
+/** Whether a line that looks like a definition surely is one, when a paragraph cannot go on in it. */
+const isDefinitionLine = (line: string, label: string): boolean =>
+  !INDENTED.test(line) &&
+  !INDENTED.test(line.replace(QUOTES, '')) &&
+  ((isFootnote(label) && isExact(label)) || WHOLE_DEFINITION.test(line.replace(CONTAINERS, '')));
+
+interface LabelCount {
+  /** Every time, and each time other than as the text of a link. */
+  all: number;
+  plain: number;
+  /** The same, without what may be a definition or may be another label to a parser. */
+  sure: number;
+  surePlain: number;
+}
+
+/** How often a text names each label. A definition does not name its own; a line that may be one does, but not surely. */
+function labelsNamed(text: string): Map<string, LabelCount> {
+  const named = new Map<string, LabelCount>();
+  const add = (label: string, follower: string | undefined, isSure: boolean) => {
+    const key = labelKey(label);
+    const count = named.get(key) ?? { all: 0, plain: 0, sure: 0, surePlain: 0 };
+    const plain = follower === undefined || (isFootnote(key) && follower !== '(') ? 1 : 0;
+    count.all += 1;
+    count.plain += plain;
+    if (isSure) {
+      count.sure += 1;
+      count.surePlain += plain;
+    }
+    named.set(key, count);
+  };
+  /** Whether a paragraph cannot go on in the next line, and whether it is a footnote's that could. */
   let opens = true;
+  let isAfterFootnote = false;
   const prose = text
     .split('\n')
     .map((line) => {
       const label = DEFINED_LABEL.exec(line)?.[1];
-      const isDefinition = label !== undefined && !INDENTED.test(line) && (opens || label.startsWith('^'));
-      opens = isDefinition || NO_TEXT.test(line);
-      return isDefinition ? line.replace(DEFINED_LABEL, '') : line;
+      // A footnote ends the paragraph before it. A link definition does not, nor does a list that opens with a number.
+      const mayOpen = opens || (isAfterFootnote && isFootnote(label ?? '') && !/\d/.test(CONTAINERS.exec(line)?.[0] ?? ''));
+      const isDefinition = label !== undefined && mayOpen && isDefinitionLine(line, label);
+      isAfterFootnote = isDefinition && isFootnote(label);
+      opens = (isDefinition && !isAfterFootnote) || NO_TEXT.test(line);
+      if (label === undefined) return line;
+      if (!isDefinition) add(label, undefined, false);
+      return line.replace(DEFINED_LABEL, '');
     })
     .join('\n')
     // A label can go on after a line break, and a quote's marker is not part of it.
     .replace(/\n[ \t>]*/g, '\n');
-  for (const [, label, follower] of prose.matchAll(BRACKETS)) {
-    if (label === undefined) continue;
-    const key = labelKey(label);
-    const count = named.get(key) ?? { all: 0, plain: 0 };
-    count.all += 1;
-    if (follower === undefined || (isFootnote(key) && follower !== '(')) count.plain += 1;
-    named.set(key, count);
-  }
+  for (const [, label, follower] of prose.matchAll(BRACKETS)) if (label !== undefined) add(label, follower, isExact(label));
   return named;
 }
 
 /** Whether a label may be in an address, where it is no use: the serializer writes `[` there as `%5B`. */
-const mayNameInAddress = (text: string): boolean =>
-  text.split(/\s+/).some((run) => {
-    const rest = run.replace(WHOLE_ADDRESS, (address) => (address.includes('[') ? address : ']'));
-    return ADDRESS.test(rest.slice(0, Math.max(0, rest.lastIndexOf('['))));
-  });
+function mayNameInAddress(text: string): boolean {
+  const rest = text.replace(PLAIN_LINK, 'x');
+  // Any other address ends no one knows where: at a space, a parenthesis, a line break.
+  const address = rest.indexOf('](');
+  if (address >= 0 && rest.includes('[', address)) return true;
+  return rest.split(/[ \t\n]+/).some((run) => ADDRESS.test(run.slice(0, Math.max(0, run.lastIndexOf('[')))));
+}
+
+/** Whether a label may be in markup, or in the opening line of a fence, where it is no use. */
+function mayNameInMarkup(text: string): boolean {
+  if (RAW_HTML.test(text)) return true;
+  const rest = text.replace(PLAIN_TAG, '');
+  const markup = rest.search(MARKUP);
+  if (markup >= 0 && rest.includes('[', markup)) return true;
+  return text.split('\n').some((line) => ['```', '~~~'].some((fence) => line.includes(fence) && line.includes('[', line.indexOf(fence))));
+}
 
 /**
  * The labels a group uses, without reading Markdown again. The serializer writes a link with
  * its address and a footnote call as text (`\[^1\]`), but code as it was: a label its text
- * names less often than the source does is used at least once.
+ * names less often than the source does is used at least once. That is only sure where both
+ * parsers read the label as this does: everywhere else it is named, and not used.
  */
 function labelUses(source: string, written: string, own: readonly Definition[], isOneFootnote: boolean): LabelUses {
   const named = labelsNamed(source);
   const after = labelsNamed(written);
   const used = new Set<string>();
-  if (mayNameInAddress(source)) return { named: new Set(named.keys()), used, footnote: isOneFootnote ? own[0]?.label : undefined };
+  const uses = { named: new Set(named.keys()), used, footnote: isOneFootnote ? own[0]?.label : undefined };
+  // Lines the editor has no block for have no text to compare with.
+  if (written === '' || mayNameInAddress(source) || mayNameInMarkup(source)) return uses;
   // A title in a definition can name a footnote, and the serializer leaves it out.
   const showsCalls = !MAY_HIDE_CALL.test(source) && (own.length === 0 || isOneFootnote);
-  const showsLabels = !MAY_HIDE_LABEL.test(source);
-  for (const [label, { all, plain }] of named) {
-    const left = after.get(label) ?? { all: 0, plain: 0 };
-    if (isFootnote(label) ? showsCalls && (all > left.all || plain > left.plain) : showsLabels && plain > left.plain) used.add(label);
+  for (const [label, { sure, surePlain }] of named) {
+    const { all, plain } = after.get(label) ?? { all: 0, plain: 0 };
+    if (isFootnote(label) ? showsCalls && (sure > all || surePlain > plain) : surePlain > plain) used.add(label);
   }
-  return { named: new Set(named.keys()), used, footnote: isOneFootnote ? own[0]?.label : undefined };
+  return uses;
 }
 
 const joinBlocks = (blocks: readonly WrittenBlock[]): string =>
@@ -287,6 +335,16 @@ function pairChunks(
   return groups;
 }
 
+/** Which lines that look like a link definition are code (`[key: string]: string;`): the
+ *  serializer writes those as they were, and leaves every definition out. */
+function linesOfCode(source: readonly string[], written: readonly string[]): (line: string) => boolean {
+  const left = new Map<string, number>();
+  for (const line of written) if (DEFINED_LABEL.test(line)) left.set(line, (left.get(line) ?? 0) + 1);
+  if (left.size === 0) return () => false;
+  for (const line of source) if (left.has(line)) left.set(line, (left.get(line) ?? 0) - 1);
+  return (line) => (left.get(line) ?? -1) >= 0;
+}
+
 /** Cut the source into groups (see the note at the top). Linear in the page's length. */
 function groupSource(source: string, blocks: readonly WrittenBlock[]): GroupedSource {
   const lines = source.split('\n');
@@ -340,9 +398,12 @@ function groupSource(source: string, blocks: readonly WrittenBlock[]): GroupedSo
   }
   const definitions: Definition[] = [];
   for (const [index, group] of groups.entries()) {
+    const isCode = linesOfCode(lines.slice(group.from, group.to), written.slice(group.block, group.block + group.count).flat());
     for (let line = group.from; line < group.to; line++) {
-      const label = DEFINED_LABEL.exec(lines[line] ?? '')?.[1];
+      const text = lines[line] ?? '';
+      const label = DEFINED_LABEL.exec(text)?.[1];
       const previous = definitions.at(-1);
+      if (label !== undefined && !isFootnote(labelKey(label)) && isCode(text)) continue;
       if (label !== undefined) definitions.push({ group: index, label: labelKey(label), from: line, to: line + 1 });
       else if (previous?.group === index) previous.to = line + 1;
     }
