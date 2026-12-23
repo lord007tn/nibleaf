@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NavNode } from '@/hooks/api';
-import { isVersionIndependentNavNode, revealCurrentNavLink, SiteNav } from './site-nav';
+import { isVersionIndependentNavNode, revealCurrentNavLink, revealCurrentNavLinkScript, SiteNav } from './site-nav';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 const roots: Array<ReturnType<typeof createRoot>> = [];
@@ -201,49 +201,103 @@ describe('SiteNav sections', () => {
   });
 });
 
-describe('revealCurrentNavLink', () => {
-  const rect = (top: number, bottom: number) => ({
-    top,
-    bottom,
-    left: 0,
-    right: 0,
-    width: 0,
-    height: bottom - top,
-    x: 0,
-    y: top,
-    toJSON: () => ({}),
-  });
+/** The server's inline script, run as the parser runs it: right after the nav. */
+function runRevealScript(nav: HTMLElement) {
+  const script = document.createElement('script');
+  script.type = 'text/plain';
+  nav.after(script);
+  const current = vi.spyOn(document, 'currentScript', 'get').mockReturnValue(script);
+  new Function(revealCurrentNavLinkScript)();
+  current.mockRestore();
+}
 
-  function layout(linkTop: number) {
+// The inline script repeats the function by hand; the same layouts keep them equal.
+describe.each([
+  ['revealCurrentNavLink', revealCurrentNavLink],
+  ['the script that runs before hydration (#965)', runRevealScript],
+])('%s', (_name, reveal) => {
+  const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top }) as DOMRect;
+
+  function layout(linkTop: number, { overflow = 'auto', contentHeight = 2000 } = {}) {
     const viewport = document.createElement('div');
-    viewport.style.overflowY = 'auto';
+    viewport.style.overflowY = overflow;
     const nav = document.createElement('nav');
-    nav.innerHTML = '<a href="#a">a</a><a href="#b" aria-current="page">b</a>';
-    viewport.append(nav);
+    nav.setAttribute('data-site-nav', '');
+    nav.innerHTML = '<ul><li><a href="#a">a</a></li><li><a href="#b" aria-current="page">b</a></li></ul>';
+    // A wrapper that doesn't scroll sits between them, as the quick links do.
+    const wrapper = document.createElement('div');
+    wrapper.append(nav);
+    viewport.append(wrapper);
     document.body.append(viewport);
-    Object.defineProperty(viewport, 'scrollHeight', { value: 2000 });
+    Object.defineProperty(viewport, 'scrollHeight', { value: contentHeight });
     Object.defineProperty(viewport, 'clientHeight', { value: 400 });
-    viewport.getBoundingClientRect = () => rect(100, 500) as DOMRect;
+    viewport.getBoundingClientRect = () => rect(100, 500);
     const link = nav.querySelector<HTMLElement>('[aria-current="page"]');
-    if (link) link.getBoundingClientRect = () => rect(linkTop, linkTop + 32) as DOMRect;
+    if (link) link.getBoundingClientRect = () => rect(linkTop, linkTop + 32);
     return { viewport, nav };
   }
 
-  it('scrolls only the nav viewport, by the least amount, when the current link is out of view', () => {
+  it('scrolls only the nav viewport, by the least amount, when the current link is below it', () => {
     const page = vi.spyOn(window, 'scrollTo');
     const { viewport, nav } = layout(900);
-    viewport.scrollTop = 0;
-    revealCurrentNavLink(nav);
+    reveal(nav);
     // 932 (link bottom) - 500 (viewport bottom) + 24 margin.
     expect(viewport.scrollTop).toBe(456);
     expect(page).not.toHaveBeenCalled();
+    expect(document.documentElement.scrollTop).toBe(0);
+    expect(document.body.scrollTop).toBe(0);
+  });
+
+  it('scrolls back when the current link is above', () => {
+    const { viewport, nav } = layout(20);
+    viewport.scrollTop = 300;
+    reveal(nav);
+    expect(viewport.scrollTop).toBe(196);
   });
 
   it('leaves a visible current link where it is', () => {
     const { viewport, nav } = layout(200);
     viewport.scrollTop = 40;
-    revealCurrentNavLink(nav);
+    reveal(nav);
     expect(viewport.scrollTop).toBe(40);
+  });
+
+  it.each([
+    ['the current link is in a closed branch', {}, (nav: HTMLElement) => nav.querySelector('ul')?.setAttribute('hidden', '')],
+    ['no link is current', {}, (nav: HTMLElement) => nav.querySelector('[aria-current]')?.removeAttribute('aria-current')],
+    ['nothing around the nav scrolls', { overflow: 'hidden' }, () => undefined],
+    ['the nav fits', { contentHeight: 400 }, () => undefined],
+  ])('does nothing when %s', (_case, options, change) => {
+    const { viewport, nav } = layout(900, options);
+    change(nav);
+    reveal(nav);
+    expect(viewport.scrollTop).toBe(0);
+  });
+});
+
+describe('SiteNav before hydration (#965)', () => {
+  const element = <SiteNav nodes={nav} projectId="docs" currentPath="faq" toggleLabel="Toggle" revealBeforeHydration={{ nonce: 'abc' }} />;
+
+  it('sends the script right after the nav, with the CSP nonce, only when asked', () => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToString(element);
+    const script = host.querySelector('nav[data-site-nav] + script');
+    expect(script?.getAttribute('nonce')).toBe('abc');
+    expect(script?.textContent).toBe(revealCurrentNavLinkScript);
+    // The phone drawer's nav is never in the server's HTML.
+    expect(renderToString(<SiteNav nodes={nav} projectId="docs" currentPath="faq" toggleLabel="Toggle" />)).not.toContain('<script');
+  });
+
+  it('hydrates over it without errors, though the browser blanks the nonce', async () => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToString(element);
+    host.querySelector('script')?.setAttribute('nonce', '');
+    document.body.append(host);
+    const errors: unknown[] = [];
+    await act(async () => {
+      roots.push(hydrateRoot(host, element, { onRecoverableError: (error) => errors.push(error) }));
+    });
+    expect(errors).toEqual([]);
   });
 });
 
