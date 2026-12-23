@@ -27,8 +27,15 @@ const panel = () => find('[role="dialog"]');
 const launcher = () => find<HTMLButtonElement>('.launcher');
 const frame = () => find<HTMLIFrameElement>('iframe');
 const docsLink = () => find<HTMLAnchorElement>('.docs');
-const say = (type: unknown, { origin = 'https://docs.acme.test', source = frame().contentWindow as Window | null, from = 'nibleaf-help' } = {}) =>
-  window.dispatchEvent(new MessageEvent('message', { data: { source: from, type }, origin, source }));
+const say = (
+  type: unknown,
+  {
+    origin = 'https://docs.acme.test',
+    source = frame().contentWindow as Window | null,
+    from = 'nibleaf-help',
+    dir = undefined as string | undefined,
+  } = {},
+) => window.dispatchEvent(new MessageEvent('message', { data: { source: from, type, dir }, origin, source }));
 
 /** Listeners each script run adds to the page, removed so runs don't see each other. */
 let added: Array<[EventTarget, string, EventListenerOrEventListenerObject]>;
@@ -203,6 +210,22 @@ describe('messages', () => {
     expect(panel().dataset.state).toBe('ready');
     vi.advanceTimersByTime(60_000);
     expect(panel().dataset.state).toBe('ready');
+  });
+
+  it.each([
+    ['en', 'rtl'],
+    ['ar', 'ltr'],
+  ])('puts the close button where the docs leave room for it: %s product, %s docs', (locale, dir) => {
+    load();
+    help().open({ locale });
+    // Its own words until the docs show.
+    expect(panel().dataset.docs).toBe(locale === 'ar' ? 'rtl' : 'ltr');
+    say('ready', { dir });
+    expect(panel().dataset.docs).toBe(dir);
+    // The panel itself stays on the product's own side.
+    expect(panel().dir).toBe(locale === 'ar' ? 'rtl' : 'ltr');
+    help().open({ path: '/other', locale });
+    expect(panel().dataset.docs).toBe(locale === 'ar' ? 'rtl' : 'ltr');
   });
 
   it('closes when its own frame asks', () => {

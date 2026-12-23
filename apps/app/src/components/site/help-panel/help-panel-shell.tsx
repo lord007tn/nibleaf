@@ -6,9 +6,11 @@ import { type ComponentProps, type MouseEvent, type Ref, useEffect } from 'react
 import { DocumentationThemeProvider } from '@/components/site/documentation-theme-provider';
 import { SiteReaderContext, type SiteReaderContextValue } from '@/components/site/site-reader-context';
 import { preloadSiteSearch, SiteSearch } from '@/components/site/site-search';
+import type { SiteShell } from '@/hooks/api/types';
 import { postToProduct, withoutEmbedParams } from '@/lib/help-panel';
 import { siteNavigationHref } from '@/lib/site-link-navigation';
 import { SiteAnalyticsProvider } from '@/providers/site-analytics-provider';
+import { usePanelAccess } from './use-panel-access';
 
 /** Anything Escape closes before it closes the panel itself. */
 const OPEN_POPUP = '[role="dialog"], [role="menu"], [role="listbox"], dialog[open]';
@@ -35,7 +37,13 @@ const pointAtOpenPage = (event: { currentTarget: HTMLAnchorElement }) => {
  * slim header instead of the site's own chrome. Analytics and chat scripts a
  * site adds, its banner, footer and switchers stay on the docs site.
  */
-export default function HelpPanelShell({
+export default function HelpPanelShell({ site, ...props }: { site: SiteShell } & Omit<ComponentProps<typeof PanelReader>, 'allowedOrigins'>) {
+  if (!usePanelAccess(props.projectId, site))
+    return <HelpPanelUnavailable lang={props.readerContext.lang ?? 'en'} direction={props.theme.direction} />;
+  return <PanelReader {...props} allowedOrigins={site.project.config?.addons?.helpPanel?.allowedOrigins ?? []} />;
+}
+
+function PanelReader({
   projectId,
   siteName,
   announcement,
@@ -60,16 +68,17 @@ export default function HelpPanelShell({
   const t = siteT(readerContext.lang);
   const panelT = siteHelpPanelT(readerContext.lang);
   const originsKey = allowedOrigins.join(' ');
+  const { direction } = theme;
   useEffect(() => {
     const origins = originsKey.split(' ').filter(Boolean);
-    postToProduct('ready', origins);
+    postToProduct({ type: 'ready', dir: direction }, origins);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !document.querySelector(OPEN_POPUP)) postToProduct('close', origins);
+      if (event.key === 'Escape' && !document.querySelector(OPEN_POPUP)) postToProduct({ type: 'close' }, origins);
     };
     // Before the popup's own handler, while it is still open.
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [originsKey]);
+  }, [originsKey, direction]);
   return (
     <SiteAnalyticsProvider projectId={projectId} {...analytics}>
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-site-route-announcer>

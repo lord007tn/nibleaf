@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,6 @@ import type { SitePage, SiteShell } from '@/hooks/api/types';
 
 const mocks = vi.hoisted(() => ({ getSite: vi.fn(), getSitePage: vi.fn(), consent: vi.fn(() => null) }));
 vi.mock('@/functions/site', () => ({ getSiteFn: mocks.getSite, getSitePageFn: mocks.getSitePage, listSiteChangelogFn: vi.fn() }));
-vi.mock('@/lib/site-redirects', () => ({ redirectIfConfigured: async () => undefined }));
 vi.mock('@/lib/site-origin', () => ({ customDomainOrigin: () => null }));
 vi.mock('@/providers/site-analytics-provider', () => ({
   SiteAnalyticsProvider: ({ children }: { children: unknown }) => children,
@@ -17,7 +16,10 @@ vi.mock('@/providers/site-analytics-provider', () => ({
 }));
 vi.mock('@/components/site/site-analytics-consent', () => ({ SiteAnalyticsConsent: mocks.consent, PrivacyChoicesLink: () => null }));
 
+import { helpPanelDocumentSite } from '@/lib/help-panel-guard';
+import { Route as RealRootRoute } from '@/routes/__root';
 import { Route as SplatRoute } from './$';
+import { Route as SiteHomeRoute } from './index';
 import { Route as SiteRoute } from './route';
 
 const PRODUCT = 'https://app.example.com';
@@ -28,6 +30,17 @@ const PAGES: Record<string, { path: string; title: string; headings: ReturnType<
   ar: { path: 'التثبيت', title: 'التثبيت', headings: [heading('المتطلبات'), heading('التشغيل-الأول')] },
 };
 const OTHER = { path: 'billing', title: 'Billing', headings: [] };
+
+const APP = window.location.origin;
+/** Rules a site's own Admin can save: every kind of place one can lead. */
+const REDIRECTS: Record<string, string> = {
+  '/to-sign-in': `${APP}/sign-in`,
+  '/to-app': `${APP}/app`,
+  '/to-other-site': `${APP}/sites/other/install?embed=panel`,
+  '/to-own-site': `${APP}/sites/docs/billing`,
+  '/to-elsewhere': 'https://elsewhere.example/page',
+  '/to-billing': '/billing',
+};
 
 const shell = (activeLanguage: string): SiteShell =>
   ({
@@ -43,6 +56,7 @@ const shell = (activeLanguage: string): SiteShell =>
         footer: { copyright: '© Acme' },
         banner: { enabled: true, content: 'We moved' },
         addons: { helpPanel: { allowedOrigins: [PRODUCT, 'https://other.example.com'] } },
+        redirects: Object.entries(REDIRECTS).map(([from, to]) => ({ from, to })),
       },
     },
     nav: [{ id: 'p', kind: 'PAGE', title: 'Install', path: 'install', icon: null, tag: null, children: [] }],
@@ -61,6 +75,7 @@ const shell = (activeLanguage: string): SiteShell =>
 /** The published page API: a path in another language answers in the language that has it. */
 const page = (path: string, language = 'en'): SitePage => {
   const decoded = decodeURIComponent(path);
+  if (REDIRECTS[`/${decoded}`]) throw new ApiResponseError('Page not found.', 404, 'not_found');
   const activeLanguage = Object.keys(PAGES).find((code) => PAGES[code]?.path === decoded) ?? 'en';
   const found = decoded === OTHER.path ? OTHER : PAGES[activeLanguage === language ? language : activeLanguage];
   if (!found) throw new Error(path);
@@ -88,10 +103,16 @@ const page = (path: string, language = 'en'): SitePage => {
   } as unknown as SitePage;
 };
 
-const rootRoute = createRootRoute({ component: Outlet });
+/** The app's real root guard, around stand-ins for the pages no frame may show. */
+const rootRoute = createRootRoute({ component: Outlet, beforeLoad: RealRootRoute.options.beforeLoad as never });
+const FOREIGN = 'data-foreign-page';
+const foreignRoutes = ['/', '/sign-in', '/app', '/oauth/consent'].map((path) =>
+  createRoute({ getParentRoute: () => rootRoute, path, component: () => <p {...{ [FOREIGN]: path }} /> }),
+);
 const siteRoute = SiteRoute.update({ id: '/sites/$projectId', path: '/sites/$projectId', getParentRoute: () => rootRoute } as never);
 const splatRoute = SplatRoute.update({ id: '/$', path: '/$', getParentRoute: () => siteRoute } as never);
-const routeTree = rootRoute.addChildren([siteRoute.addChildren([splatRoute])]);
+const homeRoute = SiteHomeRoute.update({ id: '/', path: '/', getParentRoute: () => siteRoute } as never);
+const routeTree = rootRoute.addChildren([...foreignRoutes, siteRoute.addChildren([homeRoute, splatRoute])]);
 let root: Root | undefined;
 let container: HTMLElement;
 
@@ -121,6 +142,7 @@ afterEach(async () => {
   if (root) await act(async () => root?.unmount());
   root = undefined;
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -130,8 +152,9 @@ async function open(url: string, ready = 'article h1') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createRouter({
     routeTree,
-    context: { queryClient },
+    context: { queryClient, panelSite: helpPanelDocumentSite() },
     history: createMemoryHistory({ initialEntries: [url] }),
+    defaultNotFoundComponent: () => <p {...{ [FOREIGN]: 'not found' }} />,
     Wrap: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
   });
   container = document.createElement('div');
@@ -215,6 +238,117 @@ describe('the reader in a help panel', () => {
   }, 30_000);
 });
 
+/** The addresses the router loaded as documents, so that their own headers decide about the frame. */
+function documentLoads(router: Awaited<ReturnType<typeof open>>) {
+  const loads: unknown[] = [];
+  const navigate = router.navigate;
+  router.navigate = (async (options: { reloadDocument?: boolean; href?: string }) => {
+    if (options.reloadDocument || /^https?:/.test(options.href ?? '')) loads.push(options.href);
+    else await navigate(options as never);
+  }) as never;
+  return loads;
+}
+
+/** The first missing page imports the redirect rules' module. */
+const SLOW_IMPORT = { timeout: 15_000 };
+
+describe('a page the panel may not show', () => {
+  /** Nothing but the page that was open, and nothing asked about another site. */
+  const expectOnlyInstall = () => {
+    expect(container.querySelector(`[${FOREIGN}]`)).toBeNull();
+    expect(container.querySelector('article h1')?.textContent).toBe('Install');
+    expect(mocks.getSite.mock.calls.every(([{ data }]) => data.projectId === 'docs')).toBe(true);
+    expect(mocks.getSitePage.mock.calls.every(([{ data }]) => data.projectId === 'docs')).toBe(true);
+  };
+
+  it.each([
+    ['the sign-in page', 'to-sign-in', `${APP}/sign-in`],
+    ['the dashboard', 'to-app', `${APP}/app`],
+    ['another site, itself in panel mode', 'to-other-site', `${APP}/sites/other/install?embed=panel`],
+    ['this site by its full address', 'to-own-site', `${APP}/sites/docs/billing`],
+    ['another website', 'to-elsewhere', 'https://elsewhere.example/page'],
+  ])(
+    'is loaded as a document when a redirect rule leads to %s',
+    async (_name, from, to) => {
+      const router = await open('/sites/docs/install?embed=panel');
+      const loads = documentLoads(router);
+      // Not awaited: a navigation that ends in a document load never settles.
+      await act(async () => void router.navigate({ href: `/sites/docs/${from}` } as never));
+      await vi.waitFor(() => expect(loads).toHaveLength(1), SLOW_IMPORT);
+      // The router turns this origin's own address into its path.
+      expect(new URL(String(loads[0]), APP).href).toBe(to);
+      expectOnlyInstall();
+    },
+    30_000,
+  );
+
+  it('stays in the panel when a rule leads to another page of the docs', async () => {
+    const router = await open('/sites/docs/install?embed=panel');
+    const loads = documentLoads(router);
+    await act(async () => router.navigate({ href: '/sites/docs/to-billing' } as never));
+    await vi.waitFor(() => expect(container.querySelector('article h1')?.textContent).toBe('Billing'), SLOW_IMPORT);
+    expect(loads).toEqual([]);
+    expect(router.state.location.search).toEqual({ embed: 'panel' });
+  }, 30_000);
+
+  it.each([
+    ['/sign-in', '/sign-in'],
+    ['/app', '/app'],
+    ['/oauth/consent?client=1', '/oauth/consent?client=1'],
+    ['/', '/'],
+    ['/no-such-page', '/no-such-page'],
+    ['/sites/other/install?embed=panel', '/sites/other/install?embed=panel'],
+    // A browser takes the same address with a fragment for a jump, not a load.
+    ['/sign-in#form', '/sign-in'],
+  ])(
+    'is loaded as a document however the router gets to %s',
+    async (href, loaded) => {
+      const router = await open('/sites/docs/install?embed=panel');
+      const loads = documentLoads(router);
+      // What a link, a redirect, Back and code that writes the history all end in.
+      await act(async () => router.history.push(href));
+      await vi.waitFor(() => expect(loads).toEqual([loaded]));
+      expectOnlyInstall();
+      await act(async () => void router.navigate({ href } as never));
+      await vi.waitFor(() => expect(loads).toEqual([loaded, loaded]));
+      expectOnlyInstall();
+    },
+    30_000,
+  );
+
+  it('includes this site outside panel mode', async () => {
+    const router = await open('/sites/docs/install?embed=panel');
+    const loads = documentLoads(router);
+    await act(async () => router.history.push('/sites/docs/billing'));
+    await vi.waitFor(() => expect(loads).toEqual(['/sites/docs/billing']));
+    expectOnlyInstall();
+  }, 30_000);
+
+  it('is not loaded by a preload', async () => {
+    const router = await open('/sites/docs/install?embed=panel');
+    const loads = documentLoads(router);
+    await act(async () => void (await router.preloadRoute({ href: '/sign-in' } as never)));
+    expect(loads).toEqual([]);
+    expectOnlyInstall();
+  }, 30_000);
+
+  it('is a document for the ordinary reader too when a rule gives a full address', async () => {
+    const router = await open('/sites/docs/install');
+    const loads = documentLoads(router);
+    await act(async () => void router.navigate({ href: '/sites/docs/to-sign-in' } as never));
+    await vi.waitFor(() => expect(loads).toEqual(['/sign-in']), SLOW_IMPORT);
+    expect(container.querySelector(`[${FOREIGN}]`)).toBeNull();
+  }, 30_000);
+
+  it('changes nothing for the ordinary reader', async () => {
+    const router = await open('/sites/docs/install');
+    const loads = documentLoads(router);
+    await act(async () => router.navigate({ href: '/sign-in' } as never));
+    await vi.waitFor(() => expect(container.querySelector(`[${FOREIGN}="/sign-in"]`)).not.toBeNull());
+    expect(loads).toEqual([]);
+  }, 30_000);
+});
+
 describe('section and language', () => {
   it.each([
     ['the language’s own page and section', '/sites/docs/ar/install?embed=panel&section=first-run', 'التثبيت', 'التشغيل-الأول'],
@@ -242,20 +376,27 @@ describe('what it tells the product', () => {
   it('only the listed website it is in, only that it is ready', async () => {
     const postMessage = inFrameOf(PRODUCT);
     await open('/sites/docs/install?embed=panel');
-    expect(postMessage.mock.calls).toEqual([[{ source: 'nibleaf-help', type: 'ready' }, PRODUCT]]);
+    expect(postMessage.mock.calls).toEqual([[{ source: 'nibleaf-help', type: 'ready', dir: 'ltr' }, PRODUCT]]);
   }, 30_000);
 
-  it.each(['https://evil.example', null])(
-    'nothing to a website that isn’t listed: %s',
-    async (embedder) => {
-      const postMessage = inFrameOf(embedder);
-      await open('/sites/docs/install?embed=panel');
-      const receivers = postMessage.mock.calls.map(([, origin]) => origin);
-      expect(receivers).toEqual([window.location.origin, PRODUCT, 'https://other.example.com']);
-      expect(receivers).not.toContain('*');
-    },
-    30_000,
-  );
+  it('which way the docs read, so its close button stays off their name', async () => {
+    const postMessage = inFrameOf(PRODUCT);
+    await open(`/sites/docs/ar/${encodeURIComponent('التثبيت')}?embed=panel`);
+    expect(postMessage.mock.calls).toEqual([[{ source: 'nibleaf-help', type: 'ready', dir: 'rtl' }, PRODUCT]]);
+  }, 30_000);
+
+  it('only the listed websites, by name, when the browser doesn’t say where it is', async () => {
+    const postMessage = inFrameOf(null);
+    await open('/sites/docs/install?embed=panel');
+    expect(postMessage.mock.calls.map(([, origin]) => origin)).toEqual([window.location.origin, PRODUCT, 'https://other.example.com']);
+  }, 30_000);
+
+  it('nothing, and shows no docs, in a website that isn’t listed', async () => {
+    const postMessage = inFrameOf('https://evil.example');
+    await open('/sites/docs/install?embed=panel', 'a[target="_blank"]');
+    expect(container.querySelector('article')).toBeNull();
+    expect(postMessage).not.toHaveBeenCalled();
+  }, 30_000);
 
   it('asks to close on Escape, but not while something else is open', async () => {
     const postMessage = inFrameOf(PRODUCT);
@@ -271,6 +412,76 @@ describe('what it tells the product', () => {
     pressEscape();
     expect(postMessage).toHaveBeenCalledWith({ source: 'nibleaf-help', type: 'close' }, PRODUCT);
   }, 30_000);
+});
+
+describe('a panel that is already open', () => {
+  type Config = NonNullable<SiteShell['project']['config']>;
+  /** From now on the site answers with this change, as after an Admin saved it. */
+  const change = (config: Partial<Config>, rest: Partial<SiteShell> = {}) =>
+    mocks.getSite.mockImplementation(async ({ data }: { data: { language?: string } }) => {
+      const site = shell(data.language ?? 'en');
+      return { ...site, ...rest, project: { ...site.project, config: { ...site.project.config, ...config } } };
+    });
+  const expectOnlyLink = () =>
+    vi.waitFor(() => {
+      expect(container.querySelector('article, header, main')).toBeNull();
+      expect(container.querySelectorAll('a[target="_blank"]')).toHaveLength(1);
+    });
+  const changes: [string, () => void][] = [
+    ['the site is private', () => change({ visibility: 'private' })],
+    ['the site is private and its reader is signed in', () => change({ visibility: 'private' }, { signedIn: true })],
+    ['the add-on is off', () => change({ addons: {} })],
+    ['the last website is removed', () => change({ addons: { helpPanel: { allowedOrigins: [] } } } as Partial<Config>)],
+    ['this website is removed', () => change({ addons: { helpPanel: { allowedOrigins: ['https://other.example.com'] } } } as Partial<Config>)],
+  ];
+
+  it.each(changes)(
+    'shows no other page once %s',
+    async (_name, apply) => {
+      inFrameOf(PRODUCT);
+      const router = await open('/sites/docs/install?embed=panel');
+      apply();
+      await act(async () => router.navigate({ href: '/sites/docs/billing' } as never));
+      await expectOnlyLink();
+      expect(container.textContent).not.toContain('Billing');
+    },
+    30_000,
+  );
+
+  const refuse = (status: number) => () => {
+    mocks.getSite.mockRejectedValue(new ApiResponseError('No.', status, 'no'));
+  };
+  it.each([...changes, ['the site is gone', refuse(404)] as [string, () => void]])(
+    'stops within a minute, with nobody touching it, once %s',
+    async (_name, apply) => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      inFrameOf(PRODUCT);
+      await open('/sites/docs/install?embed=panel');
+      apply();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+      await expectOnlyLink();
+    },
+    30_000,
+  );
+
+  it.each([
+    ['nothing changed', () => undefined],
+    ['the site doesn’t answer', () => void mocks.getSite.mockRejectedValue(new Error('offline'))],
+    ['it asked too often', refuse(429)],
+  ])(
+    'keeps the page when %s',
+    async (_name, apply) => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      inFrameOf(PRODUCT);
+      await open('/sites/docs/install?embed=panel');
+      const asked = mocks.getSite.mock.calls.length;
+      apply();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+      expect(mocks.getSite.mock.calls.length).toBeGreaterThan(asked);
+      expect(container.querySelector('article h1')?.textContent).toBe('Install');
+    },
+    30_000,
+  );
 });
 
 describe('a private site', () => {

@@ -582,7 +582,7 @@ function SiteChrome() {
           projectId={projectId}
           siteName={siteName ?? t('documentation')}
           announcement={announcement}
-          allowedOrigins={config?.addons?.helpPanel?.allowedOrigins ?? []}
+          site={site}
           analytics={{ path: analyticsPath, language: analyticsLanguage, version: resolvedVersionSlug, config }}
           theme={{ appearance: siteTheme, css: themeCss, direction: isRtl ? 'rtl' : 'ltr', style: chromeStyle, theme: resolvedTheme }}
           readerContext={readerContext}

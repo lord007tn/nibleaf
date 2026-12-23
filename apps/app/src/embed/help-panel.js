@@ -80,7 +80,8 @@ button,a{align-items:center;border:0;color:inherit;cursor:pointer;display:inline
 :focus-visible{outline:2px solid #2563eb;outline-offset:2px}
 .launcher{background:var(--text);border-radius:22px;color:var(--surface);inset-block-end:20px;inset-inline-end:20px;padding:0 20px;position:fixed;z-index:2147483647}
 .panel{background:var(--surface);border-inline-start:1px solid var(--line);inset-block:0;inset-inline-end:0;inline-size:420px;outline:0;position:fixed;z-index:2147483647;animation:open .16s ease-out}
-.close{background:var(--surface);border-radius:22px;inline-size:44px;inset-block-start:6px;inset-inline-end:6px;position:absolute}
+.close{background:var(--surface);border-radius:22px;inline-size:44px;inset-block-start:6px;position:absolute;right:6px}
+.panel[data-docs=rtl] .close{left:6px;right:auto}
 .close::before{content:"";background:currentColor;block-size:18px;inline-size:18px;clip-path:polygon(0 8%,8% 0,50% 42%,92% 0,100% 8%,58% 50%,100% 92%,92% 100%,50% 58%,8% 100%,0 92%,42% 50%)}
 .status{align-items:center;color:var(--muted);display:flex;flex-direction:column;gap:12px;inset:0;justify-content:center;padding:56px 24px;position:absolute;text-align:center}
 .docs{background:var(--text);border-radius:8px;color:var(--surface);padding:0 16px}
@@ -122,9 +123,11 @@ iframe{block-size:100%;border:0;display:block;inline-size:100%;visibility:hidden
     closeButton.setAttribute('aria-label', text.close);
     docsLink.textContent = text.docs;
   };
-  const show = (state) => {
+  /** `dir`: which way the docs read, once they are shown. Their header keeps its own end free for the close button. */
+  const show = (state, dir = text.rtl ? 'rtl' : 'ltr') => {
     clearTimeout(timer);
     panel.dataset.state = state;
+    panel.dataset.docs = dir;
     status.hidden = state === 'ready';
     docsLink.hidden = state !== 'failed' && state !== 'link';
     message.textContent = text[state] ?? '';
@@ -193,7 +196,7 @@ iframe{block-size:100%;border:0;display:block;inline-size:100%;visibility:hidden
   window.addEventListener('message', (event) => {
     if (!frame || event.source !== frame.contentWindow || event.origin !== docs.origin) return;
     if (event.data?.source !== MESSAGE_SOURCE) return;
-    if (event.data.type === 'ready') show('ready');
+    if (event.data.type === 'ready') show('ready', event.data.dir);
     else if (event.data.type === 'close') close();
   });
 
