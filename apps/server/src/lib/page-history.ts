@@ -12,8 +12,6 @@ export async function snapshotPage(
   next: { title: string; content: string; description?: string | null; icon?: string | null; hidden?: boolean; config?: unknown },
   userId: string | undefined,
   beforeRestore: boolean,
-  /** Why the draft was replaced as a whole. An older release shows an unknown reason as an autosave. */
-  replacedBy: 'before-restore' | 'before-proposal' = 'before-restore',
 ): Promise<'stored' | 'unchanged' | 'throttled' | 'too-large'> {
   if (page.kind !== 'PAGE') return 'unchanged';
   const settings = { description: page.description, icon: page.icon, hidden: page.hidden, config: page.config };
@@ -71,7 +69,7 @@ export async function snapshotPage(
       ...settings,
       config: snapshot.config ?? Prisma.JsonNull,
       contentBytes,
-      reason: beforeRestore ? replacedBy : 'autosave',
+      reason: beforeRestore ? 'before-restore' : 'autosave',
       createdAt: now,
     },
   });

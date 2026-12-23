@@ -5007,7 +5007,6 @@
   "notifications_proposal_commented": "Neuer Kommentar zum Vorschlag für {page}",
   "notifications_proposal_approved": "Ihr Vorschlag für {page} wurde freigegeben",
   "notifications_proposal_body": "{name} auf {project}",
-  "editor_history_beforeproposal": "Vor einem freigegebenen Vorschlag",
   "publishes_title": "Veröffentlichungen",
   "publishes_superseded": "Ersetzt",
   "publishes_restore": "Diese Version wiederherstellen",

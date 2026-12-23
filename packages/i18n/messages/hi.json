@@ -4942,7 +4942,6 @@
   "notifications_proposal_commented": "{page} के प्रस्ताव पर नई टिप्पणी",
   "notifications_proposal_approved": "{page} के लिए आपका प्रस्ताव अनुमोदित हुआ",
   "notifications_proposal_body": "{project} पर {name}",
-  "editor_history_beforeproposal": "अनुमोदित प्रस्ताव से पहले",
   "publishes_title": "प्रकाशन",
   "publishes_superseded": "बदला गया",
   "publishes_restore": "यह संस्करण बहाल करें",

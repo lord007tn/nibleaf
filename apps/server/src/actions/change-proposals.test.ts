@@ -38,14 +38,16 @@ vi.mock('@nibleaf/database', () => {
   const field = (actual: unknown, wanted: unknown): boolean => {
     if (wanted === null || typeof wanted !== 'object') return actual === wanted;
     const { in: among, notIn, gt } = wanted as { in?: unknown[]; notIn?: unknown[]; gt?: number };
-    return (!among || among.includes(actual)) && (!notIn || !notIn.includes(actual)) && (gt === undefined || (actual as number) > gt);
+    return (!among || among.includes(actual)) && !notIn?.includes(actual) && (gt === undefined || (actual as number) > gt);
   };
   const matches = (row: Row, where: Record<string, unknown> = {}): boolean =>
     Object.entries(where).every(([key, wanted]) =>
       key === 'OR' ? (wanted as Record<string, unknown>[]).some((option) => matches(row, option)) : field(row[key], wanted),
     );
   let created = 0;
-  const table = (name: 'project' | 'user' | 'page' | 'deployment' | 'changeProposal' | 'changeProposalEvent' | 'notification' | 'pageGitImportSource') => {
+  const table = (
+    name: 'project' | 'user' | 'page' | 'deployment' | 'changeProposal' | 'changeProposalEvent' | 'notification' | 'pageGitImportSource',
+  ) => {
     const rows = () => db[name];
     const relations = (row: Row) =>
       name === 'changeProposal'
@@ -71,10 +73,21 @@ vi.mock('@nibleaf/database', () => {
     return {
       findFirst,
       findUnique: findFirst,
-      findMany: async ({ where }: { where: Record<string, unknown> }) => rows().filter((row) => matches(row, where)).map(relations),
+      findMany: async ({ where }: { where: Record<string, unknown> }) =>
+        rows()
+          .filter((row) => matches(row, where))
+          .map(relations),
       count: async ({ where }: { where: Record<string, unknown> }) => rows().filter((row) => matches(row, where)).length,
       aggregate: async ({ where }: { where: Record<string, unknown> }) => ({
-        _max: { version: Math.max(0, ...rows().filter((row) => matches(row, where)).map((row) => row.version as number)) || null },
+        _max: {
+          version:
+            Math.max(
+              0,
+              ...rows()
+                .filter((row) => matches(row, where))
+                .map((row) => row.version as number),
+            ) || null,
+        },
       }),
       create: async ({ data }: { data: Record<string, unknown> }) => {
         const defaults = name === 'changeProposal' ? { status: 'OPEN', revision: 1, deploymentId: null, updatedAt: new Date() } : {};
@@ -246,9 +259,9 @@ describe('change proposals', () => {
     const id = await propose();
     await approve(id);
     expect(draft('guide').content).toBe(FIXED.replace('The end.', 'Unfinished ending.'));
-    expect((db.deployment.at(-1)?.approvedSnapshot as SiteSnapshot).pages[0]?.content).toBe(FIXED);
+    expect((db.deployment.at(-1)?.approvedSnapshot as SiteSnapshot | undefined)?.pages[0]?.content).toBe(FIXED);
     expect(db.history).toHaveLength(1);
-    expect(db.history[0]?.slice(3)).toEqual(['editor', true, 'before-proposal']);
+    expect(db.history[0]?.slice(3)).toEqual(['editor', true]);
   });
 
   it('writes nothing when the draft changed the same lines', async () => {
@@ -268,7 +281,9 @@ describe('change proposals', () => {
       proposalRow(id).reviewerId = reviewerId;
       const before = stateNow();
       await expect(approve(id, author, body)).rejects.toMatchObject({ code: 'proposal:not_reviewer', status: 403 });
-      await expect(returnChangeProposal('site', id, actor(author), { revision: 1, body: 'x' })).rejects.toMatchObject({ code: 'proposal:not_reviewer' });
+      await expect(returnChangeProposal('site', id, actor(author), { revision: 1, body: 'x' })).rejects.toMatchObject({
+        code: 'proposal:not_reviewer',
+      });
       expectNothingWritten(id, before);
       expect((await getChangeProposal('site', id, actor(author))).can).toMatchObject({ approve: false, return: false });
     }
@@ -321,18 +336,19 @@ describe('change proposals', () => {
     const body = await review(id);
     const next = live();
     (next.pages[1] as { content: string }).content = 'Newer other';
-    const goLive = () => db.deployment.push({ id: 'live-2', projectId: 'site', version: 2, status: 'READY', completedAt: new Date(), snapshot: next });
+    const goLive = () =>
+      db.deployment.push({ id: 'live-2', projectId: 'site', version: 2, status: 'READY', completedAt: new Date(), snapshot: next });
     db.before = goLive;
     await expect(approve(id, 'editor', body)).rejects.toMatchObject({ code: 'proposal:revision_changed' });
     await expect(approve(id, 'editor', body)).rejects.toMatchObject({ code: 'proposal:revision_changed' });
     // Another page changed, so reviewing again is enough.
     await approve(id);
-    expect((db.deployment.at(-1)?.approvedSnapshot as SiteSnapshot).pages[1]?.content).toBe('Newer other');
+    expect((db.deployment.at(-1)?.approvedSnapshot as SiteSnapshot | undefined)?.pages[1]?.content).toBe('Newer other');
   });
 
   it('refuses when the published page itself changed', async () => {
     const id = await propose();
-    ((db.deployment[0]?.snapshot as SiteSnapshot).pages[0] as { content: string }).content = 'Rewritten';
+    Object.assign((db.deployment[0]?.snapshot as SiteSnapshot | undefined)?.pages[0] ?? {}, { content: 'Rewritten' });
     expect(await getChangeProposal('site', id, actor('editor'))).toMatchObject({ blocker: 'live_changed' });
     const before = stateNow();
     await expect(approve(id)).rejects.toMatchObject({ code: 'proposal:live_changed' });
@@ -363,7 +379,11 @@ describe('change proposals', () => {
     const failed = db.deployment.find((row) => row.id === deploymentId) as Row;
     Object.assign(failed, { status: 'FAILED', completedAt: new Date() });
     const saved = structuredClone(draft('guide'));
-    expect(await getChangeProposal('site', id, actor('editor'))).toMatchObject({ state: 'publish_failed', blocker: null, can: { approve: true, edit: false } });
+    expect(await getChangeProposal('site', id, actor('editor'))).toMatchObject({
+      state: 'publish_failed',
+      blocker: null,
+      can: { approve: true, edit: false },
+    });
     const retried = await approve(id);
     expect(retried.version).toBe(3);
     expect(draft('guide')).toEqual(saved);
@@ -469,7 +489,8 @@ describe('change proposals', () => {
 });
 
 describe('older publishes that could undo an approved change', () => {
-  const failedPublish = () => db.deployment.push({ id: 'failed', projectId: 'site', version: 2, status: 'FAILED', completedAt: new Date(), approvedSnapshot: live() });
+  const failedPublish = () =>
+    db.deployment.push({ id: 'failed', projectId: 'site', version: 2, status: 'FAILED', completedAt: new Date(), approvedSnapshot: live() });
 
   it.each([
     { status: 'READY', completedAt: new Date() },

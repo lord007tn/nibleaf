@@ -43,7 +43,12 @@ const live = (): SiteSnapshot => ({
 describe('proposalSnapshot', () => {
   it('changes the text of one page and nothing else', () => {
     const before = live();
-    const next = proposalSnapshot(before, 'a', { title: 'New', description: 'For {{version}}', content: 'Use {{ version }}' }, '2026-02-02T00:00:00.000Z');
+    const next = proposalSnapshot(
+      before,
+      'a',
+      { title: 'New', description: 'For {{version}}', content: 'Use {{ version }}' },
+      '2026-02-02T00:00:00.000Z',
+    );
     expect(next.project).toEqual(before.project);
     expect(next.pages.slice(1)).toEqual(before.pages.slice(1));
     const { imageDimensions: _measuredAgain, ...rest } = before.pages[0] as SnapshotPage;
@@ -95,7 +100,13 @@ describe('mergeProposal', () => {
   const base = { title: 'Title', description: null, content: 'one\ntwo\nthree' };
 
   it('adds the change to a draft with other edits', () => {
-    expect(mergeProposal(base, { title: 'Title', description: 'Draft', content: 'ONE\ntwo\nthree' }, { ...base, title: 'Fixed', content: 'one\ntwo\nTHREE' })).toEqual({
+    expect(
+      mergeProposal(
+        base,
+        { title: 'Title', description: 'Draft', content: 'ONE\ntwo\nthree' },
+        { ...base, title: 'Fixed', content: 'one\ntwo\nTHREE' },
+      ),
+    ).toEqual({
       title: 'Fixed',
       description: 'Draft',
       content: 'ONE\ntwo\nTHREE',

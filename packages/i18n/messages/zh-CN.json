@@ -4921,7 +4921,6 @@
   "notifications_proposal_commented": "关于 {page} 的提案有新评论",
   "notifications_proposal_approved": "你关于 {page} 的提案已获批准",
   "notifications_proposal_body": "{name}，网站：{project}",
-  "editor_history_beforeproposal": "获批提案之前",
   "publishes_title": "发布记录",
   "publishes_superseded": "已被替换",
   "publishes_restore": "恢复此版本",

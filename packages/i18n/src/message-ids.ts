@@ -4963,7 +4963,6 @@ export const MESSAGE_IDS = {
   'notifications.proposal.commented': 'notifications_proposal_commented',
   'notifications.proposal.approved': 'notifications_proposal_approved',
   'notifications.proposal.body': 'notifications_proposal_body',
-  'editor.history.beforeProposal': 'editor_history_beforeproposal',
   'publishes.title': 'publishes_title',
   'publishes.superseded': 'publishes_superseded',
   'publishes.restore': 'publishes_restore',

@@ -22,12 +22,6 @@ import type { Page } from '@/hooks/api/types';
 import { localeTag } from '@/lib/format';
 import { isEditorRevisionConflict } from './editor-draft';
 
-const REVISION_LABEL = {
-  autosave: 'editor.history.autosave',
-  'before-restore': 'editor.history.beforeRestore',
-  'before-proposal': 'editor.history.beforeProposal',
-} as const;
-
 export default function PageHistoryPanel({
   projectId,
   page,
@@ -126,7 +120,7 @@ export default function PageHistoryPanel({
                       <StatusBadge tone={entry.source === 'published' ? 'success' : 'neutral'}>
                         {entry.source === 'published'
                           ? t('editor.history.version', { version: entry.version ?? 0 })
-                          : t(REVISION_LABEL[entry.reason ?? 'autosave'])}
+                          : t(entry.reason === 'before-restore' ? 'editor.history.beforeRestore' : 'editor.history.autosave')}
                       </StatusBadge>
                     }
                     description={<span>{entry.author ?? t('editor.history.unknownAuthor')}</span>}

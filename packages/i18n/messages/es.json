@@ -5007,7 +5007,6 @@
   "notifications_proposal_commented": "Nuevo comentario en la propuesta para {page}",
   "notifications_proposal_approved": "Tu propuesta para {page} fue aprobada",
   "notifications_proposal_body": "{name} en {project}",
-  "editor_history_beforeproposal": "Antes de una propuesta aprobada",
   "publishes_title": "Publicaciones",
   "publishes_superseded": "Reemplazada",
   "publishes_restore": "Restaurar esta versión",

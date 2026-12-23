@@ -162,7 +162,10 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     });
     await db.prisma.project.update({
       where: { id: s.id },
-      data: { name: 'UNPUBLISHED name', config: { variables: [{ key: 'product', value: 'UNPUBLISHED' }], redirects: [{ from: '/a', to: '/guide' }] } },
+      data: {
+        name: 'UNPUBLISHED name',
+        config: { variables: [{ key: 'product', value: 'UNPUBLISHED' }], redirects: [{ from: '/a', to: '/guide' }] },
+      },
     });
 
     const { deploymentId } = await approve(s, await propose(s));
@@ -189,7 +192,7 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     expect((await draftOf(s.guide.id)).content).toBe(FIXED);
     expect(await proposals.getChangeProposal(s.id, id, s.team.viewer)).toMatchObject({ state: 'published', deployment: { version: 2 } });
     const history = await db.prisma.pageRevision.findMany({ where: { pageId: s.guide.id } });
-    expect(history.map(({ content, reason }) => ({ content, reason }))).toEqual([{ content: CONTENT, reason: 'before-proposal' }]);
+    expect(history.map(({ content, reason }) => ({ content, reason }))).toEqual([{ content: CONTENT, reason: 'before-restore' }]);
     await db.prisma.page.update({ where: { id: s.other.id }, data: { content: 'New other' } });
     const next = await snapshotOf(await publishAll(s.id, s.team.owner.id));
     expect(next.pages.map(({ content }) => content)).toEqual(expect.arrayContaining([LIVE_FIXED, 'New other']));

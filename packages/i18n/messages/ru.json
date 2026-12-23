@@ -5038,7 +5038,6 @@
   "notifications_proposal_commented": "Новый комментарий к предложению для {page}",
   "notifications_proposal_approved": "Ваше предложение для {page} одобрено",
   "notifications_proposal_body": "{name}, сайт {project}",
-  "editor_history_beforeproposal": "До одобренного предложения",
   "publishes_title": "Публикации",
   "publishes_superseded": "Заменена",
   "publishes_restore": "Восстановить эту версию",

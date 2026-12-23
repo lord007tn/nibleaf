@@ -4937,7 +4937,6 @@
   "notifications_proposal_commented": "Komentar baru pada usulan untuk {page}",
   "notifications_proposal_approved": "Usulan Anda untuk {page} disetujui",
   "notifications_proposal_body": "{name} di {project}",
-  "editor_history_beforeproposal": "Sebelum usulan yang disetujui",
   "publishes_title": "Publikasi",
   "publishes_superseded": "Digantikan",
   "publishes_restore": "Pulihkan versi ini",

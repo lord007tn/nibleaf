@@ -414,7 +414,7 @@ const mergeIntoDraft = async (tx: Prisma.TransactionClient, row: ProposalRow, us
   if (!merged) throw refuse('proposal:draft_conflict', "The page's draft has different edits to the same lines.");
   // A retry finds the change already there.
   if (sameText(merged, draft)) return;
-  await snapshotPage(tx, draft, merged, userId, true, 'before-proposal');
+  await snapshotPage(tx, draft, merged, userId, true);
   // The new revision makes an open editor review the change instead of saving over it.
   await tx.page.update({
     where: { id: draft.id },

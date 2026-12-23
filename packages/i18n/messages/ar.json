@@ -5061,7 +5061,6 @@
   "notifications_proposal_commented": "تعليق جديد على مقترح {page}",
   "notifications_proposal_approved": "اعتُمد مقترحك بشأن {page}",
   "notifications_proposal_body": "{name} في {project}",
-  "editor_history_beforeproposal": "قبل مقترح معتمَد",
   "publishes_title": "سجل النشر",
   "publishes_superseded": "سابقة",
   "publishes_restore": "استعادة هذه النسخة",

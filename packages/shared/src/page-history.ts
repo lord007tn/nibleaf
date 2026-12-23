@@ -51,7 +51,7 @@ export interface PageHistoryEntry {
   createdAt: string;
   contentBytes: number;
   author: string | null;
-  reason: 'autosave' | 'before-restore' | 'before-proposal' | null;
+  reason: 'autosave' | 'before-restore' | null;
   version: number | null;
 }
 

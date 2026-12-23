@@ -4998,7 +4998,6 @@
   "notifications_proposal_commented": "{page} کی تجویز پر نیا تبصرہ",
   "notifications_proposal_approved": "{page} کے لیے آپ کی تجویز منظور ہو گئی",
   "notifications_proposal_body": "{project} پر {name}",
-  "editor_history_beforeproposal": "منظور شدہ تجویز سے پہلے",
   "publishes_title": "اشاعتیں",
   "publishes_superseded": "تبدیل شدہ",
   "publishes_restore": "یہ نسخہ بحال کریں",

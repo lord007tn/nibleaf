@@ -4941,7 +4941,6 @@
   "notifications_proposal_commented": "{page}-এর প্রস্তাবে নতুন মন্তব্য",
   "notifications_proposal_approved": "{page}-এর জন্য আপনার প্রস্তাব অনুমোদিত হয়েছে",
   "notifications_proposal_body": "{project}-এ {name}",
-  "editor_history_beforeproposal": "অনুমোদিত প্রস্তাবের আগে",
   "publishes_title": "প্রকাশনা",
   "publishes_superseded": "প্রতিস্থাপিত",
   "publishes_restore": "এই সংস্করণ ফিরিয়ে আনুন",
