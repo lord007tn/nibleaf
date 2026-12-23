@@ -32,7 +32,6 @@ export type ReaderCheckResults =
       status: 'ready';
       hasLiveVersion: boolean;
       accessMode: 'PUBLIC' | 'WORKSPACE' | 'READERS';
-      keywordOnly: boolean;
       results: ReaderCheckResult[];
     };
 
@@ -45,14 +44,29 @@ const priority = (result: ReaderCheckResult | undefined): number => {
   return result.change === 'improved' ? 3 : 4;
 };
 
-/** The questions in reading order, each with its result once there is one. */
+/** The questions in reading order, each with its result once there is one.
+ *  `fixed` is an order of ids to hold instead, whatever the results say. */
 export const orderChecks = (
   checks: readonly ReaderCheck[],
   results: readonly ReaderCheckResult[],
+  fixed?: readonly string[],
 ): Array<{ check: ReaderCheck; result: ReaderCheckResult | undefined }> => {
   const byId = new Map(results.map((result) => [result.id, result]));
+  const place = ({ check, result }: { check: ReaderCheck; result: ReaderCheckResult | undefined }) => {
+    if (!fixed) return priority(result);
+    const index = fixed.indexOf(check.id);
+    return index === -1 ? fixed.length : index;
+  };
   // Sorting is stable, so equal rows keep the order they were saved in.
-  return checks.map((check) => ({ check, result: byId.get(check.id) })).sort((left, right) => priority(left.result) - priority(right.result));
+  return checks.map((check) => ({ check, result: byId.get(check.id) })).sort((left, right) => place(left) - place(right));
+};
+
+/** A run's results for the questions that are the same in `after` as when it answered `before`. */
+export const resultsStillTrue = (run: ReaderCheckResults, before: readonly ReaderCheck[], after: readonly ReaderCheck[]): ReaderCheckResults => {
+  if (run.status !== 'ready') return run;
+  const answered = new Set(before.map((check) => JSON.stringify(check)));
+  const same = new Set(after.filter((check) => answered.has(JSON.stringify(check))).map((check) => check.id));
+  return { ...run, results: run.results.filter((result) => same.has(result.id)) };
 };
 
 /** The saved answer with a renamed section pointed at its new heading. */

@@ -28,8 +28,8 @@ the canonical path without guessing from draft content.
 
 - **Check search questions before publishing.** Editors can save up to 50 questions
   readers ask, each with the page or section that answers it. The Publish panel shows
-  where each one lands in keyword search, on the live site and in the draft, and what
-  improved or slipped. The results never block publishing.
+  where each one lands in keyword search, on the live site and in the draft, and marks
+  the ones that slipped. The results never block publishing.
 
 ### Changed
 

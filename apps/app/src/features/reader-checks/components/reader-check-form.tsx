@@ -134,6 +134,8 @@ export function ReaderCheckForm({
         <TargetFields
           id={`${id}-target-${key}`}
           key={key}
+          languageCode={languageCode}
+          languages={languages}
           onChange={(next) => setTarget(key, next)}
           onRemove={targets.length > 1 ? () => setTargets((list) => list.filter((item) => item.key !== key)) : undefined}
           pages={pages}
@@ -169,6 +171,8 @@ function TargetFields({
   id,
   project,
   pages,
+  languages,
+  languageCode,
   target,
   onChange,
   onRemove,
@@ -176,6 +180,9 @@ function TargetFields({
   id: string;
   project: Project;
   pages: readonly PageNode[];
+  languages: readonly Language[];
+  /** The reader's language. */
+  languageCode: string;
   target: ReaderCheckTarget;
   onChange: (target: ReaderCheckTarget) => void;
   onRemove?: () => void;
@@ -201,8 +208,10 @@ function TargetFields({
         <div className="flex min-w-0 items-center gap-1">
           <div className="min-w-0 flex-1">
             <PagePicker
+              firstLanguage={languageCode}
               id={`${id}-page`}
               label={t('publish.questions.page')}
+              languages={languages}
               onChange={(pageId) => {
                 if (pageId !== target.pageId) onChange({ pageId });
               }}

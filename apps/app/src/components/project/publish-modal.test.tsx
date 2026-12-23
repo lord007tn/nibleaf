@@ -25,6 +25,7 @@ const { mutate, showError, preflight, refreshPreflight, retryMembers, domains } 
     changes: undefined as object[] | undefined,
     hasBaseline: true,
     upToDate: false,
+    failed: false,
   },
   refreshPreflight: vi.fn(),
   retryMembers: vi.fn(),
@@ -80,7 +81,7 @@ vi.mock('@/hooks/api', () => ({
     },
     isPending: false,
     isFetching: preflight.isFetching,
-    isError: false,
+    isError: preflight.failed,
     refetch: refreshPreflight,
   }),
 }));
@@ -101,7 +102,7 @@ vi.mock('@/services/api', () => ({ api: {} }));
 vi.mock('@/hooks/api/query-options', () => ({
   pagesQueryOptions: () => ({ queryKey: ['pages'], queryFn: async () => [{ id: 'page-a', kind: 'PAGE', title: 'Getting started', path: 'start' }] }),
   languagesQueryOptions: () => ({ queryKey: ['languages'], queryFn: async () => [{ code: 'en', label: 'English', isDefault: true }] }),
-  pageQueryOptions: vi.fn(),
+  pageQueryOptions: () => ({ queryKey: ['page'], queryFn: async () => ({ content: '' }), enabled: false }),
 }));
 vi.mock('@/features/reader-checks/components/reader-checks', async (importOriginal) => {
   const { ReaderChecks } = await importOriginal<typeof import('@/features/reader-checks/components/reader-checks')>();
@@ -134,6 +135,7 @@ describe('publish draft barrier', () => {
     preflight.changes = undefined;
     preflight.hasBaseline = true;
     preflight.upToDate = false;
+    preflight.failed = false;
     domains.data = [];
     refreshPreflight.mockResolvedValue({ data: { redirectIssues: [], reviewedStateHash: 'reviewed-hash' }, isError: false });
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -284,7 +286,6 @@ describe('publish draft barrier', () => {
     status: 'ready',
     hasLiveVersion: true,
     accessMode: 'PUBLIC',
-    keywordOnly: false,
     results: [
       {
         id: 'check-1',
@@ -316,6 +317,39 @@ describe('publish draft barrier', () => {
     expect(publish?.disabled).toBe(false);
     await act(async () => publish?.click());
     expect(mutate).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a half-typed search question through a review of the changes and a failed re-check', async () => {
+    readerChecks.real = true;
+    readerChecks.run.mockResolvedValue(slipped);
+    const client = new QueryClient();
+    const show = () =>
+      act(async () =>
+        root.render(
+          <QueryClientProvider client={client}>
+            <PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />
+          </QueryClientProvider>,
+        ),
+      );
+    const press = (text: string) =>
+      act(async () => [...document.querySelectorAll('button')].find((button) => button.textContent?.includes(text))?.click());
+    await show();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('publish.questions.slipped'));
+    await press('publish.questions.add');
+    const field = document.querySelector<HTMLInputElement>('form input');
+    if (!field) throw new Error('No question field');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, 'Half typed');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await press('publish.reviewDiff');
+    expect(isInaccessible(field)).toBe(true);
+    await press('publish.backToSummary');
+    expect(isInaccessible(field)).toBe(false);
+    preflight.failed = true;
+    await show();
+    expect(document.querySelector<HTMLInputElement>('form input')).toBe(field);
+    expect(field.value).toBe('Half typed');
   });
 
   it('checks search questions against the reviewed draft, once the draft is settled', async () => {

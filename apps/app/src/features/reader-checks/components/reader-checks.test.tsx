@@ -13,9 +13,10 @@ type Reply = { status: number; body: unknown };
 const server = vi.hoisted(() => ({
   checks: [] as unknown[],
   list: null as null | { status: number; body: unknown },
-  results: undefined as undefined | (() => Promise<{ status: number; body: unknown }>),
+  results: undefined as undefined | ((input: unknown) => Promise<{ status: number; body: unknown }>),
   write: vi.fn(),
   pages: [] as unknown[],
+  pagesFail: false,
   languages: [] as unknown[],
   toast: { error: vi.fn() },
 }));
@@ -36,7 +37,13 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }));
 vi.mock('@/hooks/api/query-options', () => ({
-  pagesQueryOptions: () => ({ queryKey: ['pages'], queryFn: async () => server.pages }),
+  pagesQueryOptions: () => ({
+    queryKey: ['pages'],
+    queryFn: async () => {
+      if (server.pagesFail) throw new Error('offline');
+      return server.pages;
+    },
+  }),
   languagesQueryOptions: () => ({ queryKey: ['languages'], queryFn: async () => server.languages }),
   pageQueryOptions: (_projectId: string, id?: string) => ({
     queryKey: ['page', id],
@@ -47,7 +54,9 @@ vi.mock('@/hooks/api/query-options', () => ({
 vi.mock('@/services/api', () => {
   const checks = {
     $get: async () => respond(server.list ?? { status: 200, body: { data: server.checks } }),
-    results: { $get: async () => respond(await (server.results?.() ?? Promise.resolve({ status: 200, body: { data: ready([]) } }))) },
+    results: {
+      $get: async (input: unknown) => respond(await (server.results?.(input) ?? Promise.resolve({ status: 200, body: { data: ready([]) } }))),
+    },
     $post: async (input: unknown) => respond(await server.write('POST', input)),
     ':id': {
       $patch: async (input: unknown) => respond(await server.write('PATCH', input)),
@@ -81,7 +90,7 @@ const result = (id: string, over: Partial<ReaderCheckResult> = {}): ReaderCheckR
   ...over,
 });
 function ready(results: ReaderCheckResult[], over: object = {}) {
-  return { status: 'ready', hasLiveVersion: true, accessMode: 'PUBLIC', keywordOnly: false, results, ...over };
+  return { status: 'ready', hasLiveVersion: true, accessMode: 'PUBLIC', results, ...over };
 }
 const runs = (results: ReaderCheckResult[], over?: object) => {
   server.results = async () => ({ status: 200, body: { data: ready(results, over) } });
@@ -93,8 +102,8 @@ const onNavigate = vi.fn();
 const onSheetChange = vi.fn();
 
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+let client: QueryClient;
 const render = async (props: { stateHash?: string; ready?: boolean } = {}) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
@@ -114,6 +123,13 @@ const render = async (props: { stateHash?: string; ready?: boolean } = {}) => {
     ),
   );
   await settle();
+};
+/** Close the panel and open it again, by default with what the app still holds. */
+const reopen = async (next: QueryClient = client) => {
+  await act(async () => root.unmount());
+  client = next;
+  root = createRoot(container);
+  await render();
 };
 const section = () => document.querySelector<HTMLElement>('[data-testid="reader-checks"]');
 const button = (name: string) => {
@@ -157,12 +173,13 @@ beforeEach(() => {
   server.checks = [check('a')];
   server.list = null;
   server.results = undefined;
+  server.pagesFail = false;
   server.pages = [
-    { id: 'p1', kind: 'PAGE', title: 'Install guide', path: 'install', languageCode: 'en' },
-    { id: 'p2', kind: 'PAGE', title: 'Export', path: 'export', languageCode: 'en' },
-    { id: 'g1', kind: 'GROUP', title: 'Guides', path: 'guides', languageCode: 'en' },
+    { id: 'p1', kind: 'PAGE', title: 'Install guide', path: 'install', languageId: 'l-en' },
+    { id: 'p2', kind: 'PAGE', title: 'Export', path: 'export', languageId: 'l-en' },
+    { id: 'g1', kind: 'GROUP', title: 'Guides', path: 'guides', languageId: 'l-en' },
   ];
-  server.languages = [{ code: 'en', label: 'English', isDefault: true }];
+  server.languages = [{ id: 'l-en', code: 'en', label: 'English', isDefault: true }];
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal(
     'ResizeObserver',
@@ -172,6 +189,7 @@ beforeEach(() => {
       disconnect = vi.fn();
     },
   );
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -197,13 +215,11 @@ describe('what the panel shows', () => {
     expect(section()).toBeNull();
     server.pages = [{ id: 'p1', kind: 'PAGE', title: 'Page', path: 'page' }];
     server.list = { status: 404, body: { message: 'Not found' } };
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    await render();
+    await reopen(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     expect(section()).toBeNull();
   });
 
-  it('puts what needs attention first and badges only a change', async () => {
+  it('puts what needs attention first and badges only what slipped', async () => {
     server.checks = ['same', 'up', 'none', 'down', 'gone'].map((id) => check(id));
     runs([
       result('same'),
@@ -218,7 +234,7 @@ describe('what the panel shows', () => {
     expect(row('gone').textContent).not.toContain('publish.questions.slipped');
     expect(row('down').textContent).toContain('publish.questions.slippedpublish.questions.moved 4 5');
     expect(row('none').textContent).toContain('publish.questions.notFound');
-    expect(row('up').textContent).toContain('publish.questions.improvedpublish.questions.moved 7 2');
+    expect(row('up').textContent).toBe('Question uppublish.questions.moved 7 2');
     expect(row('same').textContent).toBe('Question samepublish.questions.rank 1 \u2068Install guide\u2069');
   });
 
@@ -226,6 +242,36 @@ describe('what the panel shows', () => {
     runs([result('a', { change: 'slipped', draft: { ...landing(1, { id: 'faq', title: 'FAQ' }), level: 2 } })]);
     await render();
     expect(row('a').textContent).toContain('publish.questions.rank 1 \u2068FAQ\u2069');
+  });
+
+  it.each([
+    ['slipped to another section while its position rose', 'slipped', landing(2), 1],
+    ['improved to the right section while its position fell', 'improved', landing(1), 2],
+  ] as const)('explains a result that %s by where it opens, not by its position', async (_name, change, live, rank) => {
+    runs([result('a', { change, live, draft: landing(rank, { id: 'faq', title: 'FAQ' }) })]);
+    await render();
+    expect(row('a').textContent).toBe(
+      `Question a${change === 'slipped' ? 'publish.questions.slipped' : ''}publish.questions.rank ${rank} \u2068FAQ\u2069`,
+    );
+  });
+
+  it('says once that a question is not found, and what search opens instead', async () => {
+    server.checks = ['never', 'lost', 'found'].map((id) => check(id));
+    runs([
+      result('never', { live: { ...landing(null), lands: null }, draft: { ...landing(null), lands: null } }),
+      result('lost', { change: 'slipped', live: landing(1), draft: landing(null) }),
+      result('found', { change: 'improved', live: landing(null), draft: landing(1) }),
+    ]);
+    await render();
+    for (const id of ['never', 'lost', 'found']) await click(row(id));
+    const text = (id: string) => row(id).closest('li')?.textContent ?? '';
+    expect(text('never').split('publish.questions.notFound')).toHaveLength(2);
+    expect(row('never').closest('li')?.querySelector('dl')).toBeNull();
+    expect(text('lost').split('publish.questions.notFound')).toHaveLength(2);
+    expect(text('lost')).toContain('publish.questions.draftpublish.questions.rank 1 \u2068Install guide\u2069');
+    // Here the row's own line is about the draft: only the details can say it of the live site.
+    expect(row('found').textContent).not.toContain('publish.questions.notFound');
+    expect(text('found')).toContain('publish.questions.livepublish.questions.notFound');
   });
 
   it('shows five questions, then the rest on request', async () => {
@@ -264,10 +310,13 @@ describe('what the panel shows', () => {
   });
 
   it('keeps the questions when a run fails, and tries again on request', async () => {
-    server.results = async () => ({ status: 429, body: { message: 'Slow down' } });
+    server.results = async () => ({ status: 500, body: { message: 'No' } });
     await render();
     expect(questions()).toEqual(['Question a']);
     expect(section()?.querySelector('[role="alert"]')?.textContent).toContain('publish.questions.failed');
+    server.results = async () => ({ status: 429, body: { message: 'Slow down' } });
+    await click(button('error.tryAgain'));
+    expect(section()?.querySelector('[role="alert"]')?.textContent).toContain('error.rateLimited');
     runs([result('a')]);
     await click(button('error.tryAgain'));
     expect(row('a').textContent).toContain('publish.questions.rank');
@@ -277,22 +326,32 @@ describe('what the panel shows', () => {
   it('offers Try again when the questions cannot be loaded', async () => {
     server.list = { status: 500, body: { message: 'No' } };
     await render();
-    expect(section()?.textContent).toContain('publish.questions.failed');
+    expect(section()?.querySelector('[role="alert"]')?.textContent).toContain('publish.questions.loadFailed');
     server.list = null;
     await click(button('error.tryAgain'));
     expect(questions()).toEqual(['Question a']);
   });
 
   it.each([
-    [{ status: 'too-large' }, ['tooLarge']],
-    [ready([], { accessMode: 'WORKSPACE' }), ['membersOnly']],
-    [ready([], { accessMode: 'READERS', keywordOnly: true }), ['readersNote', 'keywordNote']],
-    [ready([]), []],
-  ])('says when results do not hold for every reader: %#', async (data, notes) => {
-    server.results = async () => ({ status: 200, body: { data } });
+    ['WORKSPACE', 'membersOnly'],
+    ['READERS', 'readersNote'],
+  ])('explains who the results are for beside the heading, on request: %s', async (accessMode, note) => {
+    runs([result('a')], { accessMode });
     await render();
-    const shown = [...(section()?.querySelectorAll(':scope > p') ?? [])].map((note) => note.textContent);
-    expect(shown).toEqual(notes.map((note) => `publish.questions.${note}`));
+    expect(document.body.textContent).not.toContain(`publish.questions.${note}`);
+    await click(button('analytics.metric.about publish.questions.title'));
+    expect(document.body.textContent).toContain(`publish.questions.${note}`);
+  });
+
+  it('has nothing to explain on a public site, and says when a site is too large', async () => {
+    runs([result('a')]);
+    await render();
+    expect([...document.querySelectorAll('button')].map((element) => computeAccessibleName(element))).not.toContain(
+      'analytics.metric.about publish.questions.title',
+    );
+    server.results = async () => ({ status: 200, body: { data: { status: 'too-large' } } });
+    await reopen(new QueryClient());
+    expect(section()?.querySelector(':scope > p')?.textContent).toBe('publish.questions.tooLarge');
   });
 
   it('says why no more questions can be added at 50', async () => {
@@ -302,6 +361,142 @@ describe('what the panel shows', () => {
     expect(add.getAttribute('aria-disabled') ?? String(add.disabled)).toBe('true');
     await click(add);
     expect(document.querySelector('form')).toBeNull();
+  });
+});
+
+describe('results of questions that change', () => {
+  /** Answers each run about the questions the server holds at that moment. */
+  const runsByWording = () => {
+    const run = vi.fn(async (_input: unknown) => ({
+      status: 200,
+      body: {
+        data: ready((server.checks as ReaderCheck[]).map(({ id, question }) => result(id, { change: 'slipped', draft: landing(question.length) }))),
+      },
+    }));
+    server.results = run;
+    return run;
+  };
+
+  it('names the draft it asks about', async () => {
+    const run = runsByWording();
+    await render({ stateHash: 'draft-hash' });
+    expect(run).toHaveBeenCalledWith({ param: { projectId: 'site' }, query: { draft: 'draft-hash' } });
+  });
+
+  it.each([
+    ['changes one', () => [check('a', { question: 'Question a, now longer' })], ['a']],
+    ['adds one', () => [check('a'), check('b')], ['a', 'b']],
+  ])('runs again when a colleague %s, for the same draft', async (_name, change, ids) => {
+    const run = runsByWording();
+    await render();
+    expect(run).toHaveBeenCalledOnce();
+    // Nothing changed: what the app holds still answers.
+    await reopen();
+    expect(run).toHaveBeenCalledOnce();
+    server.checks = change();
+    await reopen();
+    expect(run).toHaveBeenCalledTimes(2);
+    for (const id of ids) {
+      expect(row(id).querySelector('[data-slot="skeleton"]')).toBeNull();
+      const { question } = (server.checks as ReaderCheck[]).find((saved) => saved.id === id) as ReaderCheck;
+      expect(row(id).textContent).toContain(`publish.questions.moved 1 ${question.length}`);
+    }
+  });
+
+  it('checks an edited question again, keeping the other results meanwhile', async () => {
+    server.checks = [check('a'), check('b')];
+    runsByWording();
+    await render();
+    await click(row('a'));
+    await click(button('publish.questions.edit'));
+    await type(questionField(), 'Question a2');
+    server.write.mockImplementation(async () => {
+      server.checks = [check('a', { question: 'Question a2' }), check('b')];
+      return { status: 200, body: { data: server.checks[0] } };
+    });
+    let finish: () => void = () => undefined;
+    const run = vi.fn(async () => {
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      return {
+        status: 200,
+        body: { data: ready([result('a', { change: 'slipped', draft: landing(9) }), result('b', { change: 'slipped', draft: landing(8) })]) },
+      };
+    });
+    server.results = run;
+    await click(button('publish.questions.save'));
+    expect(run).toHaveBeenCalledOnce();
+    expect(row('a').querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    expect(row('b').textContent).toContain('publish.questions.moved 1 10');
+    finish();
+    await settle();
+    expect(row('a').textContent).toContain('publish.questions.moved 1 9');
+    expect(row('b').textContent).toContain('publish.questions.moved 1 8');
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the results, without a new run, when a question is deleted', async () => {
+    server.checks = [check('a'), check('b')];
+    const run = runsByWording();
+    await render();
+    await click(row('a'));
+    await click(button('publish.questions.delete'));
+    server.write.mockImplementation(async () => {
+      server.checks = [check('b')];
+      return { status: 200, body: { data: { id: 'a' } } };
+    });
+    await click(button('publish.questions.delete'));
+    expect(questions()).toEqual(['Question b']);
+    expect(row('b').textContent).toContain('publish.questions.moved 1 10');
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it('shows no endless placeholder for a question the run did not answer', async () => {
+    runs([]);
+    await render();
+    expect(row('a').querySelector('[data-slot="skeleton"]')).toBeNull();
+  });
+});
+
+describe('an open form', () => {
+  it('stays, with what was typed, when a run ends and the order changes', async () => {
+    server.checks = Array.from({ length: 6 }, (_, index) => check(String(index)));
+    let finish: () => void = () => undefined;
+    server.results = async () => {
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const slipped = { change: 'slipped', live: landing(1), draft: landing(4) } as const;
+      return { status: 200, body: { data: ready([0, 1, 2, 3, 4, 5].map((id) => result(String(id), id === 0 ? {} : slipped))) } };
+    };
+    await render();
+    await click(row('0'));
+    await click(button('publish.questions.edit'));
+    await type(questionField(), 'Half typed');
+    const field = questionField();
+    finish();
+    await settle();
+    expect(row('1').textContent).toContain('publish.questions.slipped');
+    // The same field in the same place, so typing goes on.
+    expect(questionField()).toBe(field);
+    expect(field.value).toBe('Half typed');
+    expect(section()?.querySelector('li')?.contains(field)).toBe(true);
+    await click(button('common.cancel'));
+    expect(questions()[0]).toBe('Question 1');
+  });
+
+  it.each(['list', 'pages'])('stays when reading the %s again fails', async (read) => {
+    await render();
+    await click(button('publish.questions.add'));
+    await type(questionField(), 'Half typed');
+    if (read === 'list') server.list = { status: 404, body: { message: 'No' } };
+    else server.pagesFail = true;
+    await act(async () => void (await client.refetchQueries()));
+    await settle();
+    expect(questionField().value).toBe('Half typed');
+    expect(questions()).toEqual(['Question a']);
+    expect(section()?.textContent).not.toContain('publish.questions.loadFailed');
   });
 });
 
@@ -341,13 +536,33 @@ describe('adding and changing questions', () => {
 
   it('asks for the reader’s language only when the site has several', async () => {
     server.languages = [
-      { code: 'en', label: 'English', isDefault: false },
-      { code: 'ar', label: 'العربية', isDefault: true },
+      { id: 'l-en', code: 'en', label: 'English', isDefault: false },
+      { id: 'l-ar', code: 'ar', label: 'العربية', isDefault: true },
     ];
     await render();
     await click(button('publish.questions.add'));
     const label = [...document.querySelectorAll('label')].find((element) => element.textContent === 'publish.questions.language');
     expect(document.getElementById(label?.htmlFor ?? '')?.textContent).toContain('العربية');
+  });
+
+  it('tells translations of a page apart, with the reader’s language first', async () => {
+    server.languages = [
+      { id: 'l-en', code: 'en', label: 'English', isDefault: false },
+      { id: 'l-ar', code: 'ar', label: 'العربية', isDefault: true },
+    ];
+    server.pages = [
+      { id: 'api-en', kind: 'PAGE', title: 'API', path: 'api', languageId: 'l-en' },
+      { id: 'api-ar', kind: 'PAGE', title: 'API', path: 'api', languageId: 'l-ar' },
+    ];
+    server.write.mockResolvedValue({ status: 201, body: { data: check('new') } });
+    await render();
+    await click(button('publish.questions.add'));
+    await click(button('publish.questions.page: publish.questions.choosePage'));
+    const options = [...document.querySelectorAll<HTMLElement>('[cmdk-item]')];
+    expect(options.map((option) => option.textContent)).toEqual(['API/apiالعربية', 'API/apiEnglish']);
+    await click(options[1] as HTMLElement);
+    // The chosen page still says which one it is.
+    expect(button('publish.questions.page: API (English)').textContent).toBe('APIEnglish');
   });
 
   it('keeps what was typed and marks the question when it is already saved', async () => {
