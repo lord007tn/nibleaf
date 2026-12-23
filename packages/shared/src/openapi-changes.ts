@@ -167,26 +167,29 @@ const resolvePointer = (document: Json, reference: string): unknown => {
   return value;
 };
 
+/** A type or format as documents write them. Anything longer or stranger is not kept or shown. */
+const isTypeWord = (value: unknown): value is string => typeof value === 'string' && /^[\w.-]{1,40}$/.test(value);
+
 /** `integer(int64)`, `array of string`, or undefined when the schema doesn't say.
  *  `null` is left out, so 3.0's `nullable` equals 3.1's `[string, null]`. */
 const typeOf = (document: Json, schema: unknown, depth = 0): string | undefined => {
   let value = schema;
   if (isObject(value) && typeof value.$ref === 'string') value = resolvePointer(document, value.$ref);
   if (!isObject(value)) return undefined;
-  const types = (Array.isArray(value.type) ? value.type : [value.type]).filter((type): type is string => typeof type === 'string' && type !== 'null');
+  const types = (Array.isArray(value.type) ? value.type : [value.type]).filter((type): type is string => isTypeWord(type) && type !== 'null');
   if (types.length === 0) return undefined;
   if (types.length === 1 && types[0] === 'array') {
     const item = depth === 0 ? typeOf(document, value.items, 1) : undefined;
     return item ? `array of ${item}` : undefined;
   }
   const type = [...new Set(types)].sort().join(' or ');
-  return typeof value.format === 'string' ? `${type} (${value.format})` : type;
+  return isTypeWord(value.format) ? `${type} (${value.format})` : type;
 };
 
 /** Adding or removing only a format doesn't make a page wrong. */
 const sameType = (left: string, right: string): boolean => {
   if (left === right) return true;
-  const bare = (type: string) => type.replaceAll(/ \([^)]*\)/g, '');
+  const bare = (type: string) => type.replaceAll(/ \([\w.-]*\)/g, '');
   return bare(left) === bare(right) && !(left.includes('(') && right.includes('('));
 };
 

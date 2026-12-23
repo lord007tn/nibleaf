@@ -166,6 +166,17 @@ describe('changed types', () => {
     expect(change(string, { oneOf: [string, { type: 'integer' }] })).toEqual([]);
   });
 
+  it('keeps no format or type that is not a short word, and reads hostile ones in linear time', () => {
+    const hostile = ' ('.repeat(200_000);
+    const started = performance.now();
+    expect(change({ type: 'string', format: hostile }, { type: 'string', format: `${hostile}x` })).toEqual([]);
+    expect(change({ type: hostile }, string)).toEqual([]);
+    expect(change({ type: 'string', format: hostile }, { type: 'integer', format: 'int64' })).toMatchObject([
+      { from: 'string', to: 'integer (int64)' },
+    ]);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
   it('reports nothing when the name has several types', () => {
     const two = (type: string) => spec({}, { A: { properties: { total_due: { type } } }, B: { properties: { total_due: { type: 'boolean' } } } });
     expect(names(compare(two('string'), two('integer')))).toEqual([]);

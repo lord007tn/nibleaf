@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PublishCheck } from '@/hooks/api/types';
 import { PublishChecks } from './publish-checks';
 
+vi.mock('@/hooks/api/api-mentions', () => ({ useMarkApiMentions: () => ({ mutateAsync: vi.fn(), isPending: false }) }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ params, search, children, ...props }: { params: { projectId: string }; search: Record<string, string>; children: ReactNode }) => (
     <a {...props} href={`/app/projects/${params.projectId}/editor?${new URLSearchParams(search)}`}>
