@@ -59,6 +59,13 @@ const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve
 const rows = (host: HTMLElement) => [...host.querySelectorAll('li')].map((row) => row.textContent ?? '');
 
 describe('ServerStatusTab', () => {
+  it('says nothing about the server while it loads', async () => {
+    api.status.mockImplementation(() => new Promise(() => undefined));
+    const host = await render();
+    expect(host.textContent).toBe('Loading…');
+    expect(rows(host)).toHaveLength(9);
+  });
+
   it('shows the version, then the services with the problems first', async () => {
     const host = await render();
     expect(host.querySelector('h2')?.textContent).toBe('Nibleaf v0.3.0');

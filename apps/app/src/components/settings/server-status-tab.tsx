@@ -8,6 +8,7 @@ import { useLocale, useT } from '@nibleaf/i18n/react';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate } from '@tanstack/react-router';
 import { ExternalLink } from 'lucide-react';
+import { InlineSkeleton } from '@/components/inline-skeleton';
 import { QueryErrorState } from '@/components/query-error-state';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
 import { type ReleaseCheck, releaseCheckQueryOptions, type ServerStatus, serverStatusQueryOptions } from '@/hooks/api/server-status';
@@ -15,12 +16,10 @@ import { docsUrl } from '@/lib/docs-url';
 
 type Service = ServerStatus['services'][number];
 
-const SERVICES: Record<Service['id'], { name: MessageKey; use: MessageKey; guide: string }> = {
-  database: {
-    name: 'serverStatus.service.database.name',
-    use: 'serverStatus.service.database.use',
-    guide: 'self-hosting/backups-upgrades',
-  },
+/** `use` is what is missing without the service. The database and domains rows
+ *  have none: whenever they don't work, they have an issue to show instead. */
+const SERVICES: Record<Service['id'], { name: MessageKey; use?: MessageKey; guide: string }> = {
+  database: { name: 'serverStatus.service.database.name', guide: 'self-hosting/backups-upgrades' },
   queue: { name: 'serverStatus.service.queue.name', use: 'serverStatus.service.queue.use', guide: 'self-hosting/troubleshooting' },
   worker: { name: 'serverStatus.service.worker.name', use: 'serverStatus.service.worker.use', guide: 'self-hosting/troubleshooting' },
   storage: { name: 'serverStatus.service.storage.name', use: 'serverStatus.service.storage.use', guide: 'self-hosting/configuration' },
@@ -37,12 +36,10 @@ const SERVICES: Record<Service['id'], { name: MessageKey; use: MessageKey; guide
     use: 'serverStatus.service.analytics.use',
     guide: 'self-hosting/clickhouse-analytics',
   },
-  domains: {
-    name: 'serverStatus.service.domains.name',
-    use: 'serverStatus.service.domains.use',
-    guide: 'reference/environment-variables',
-  },
+  domains: { name: 'serverStatus.service.domains.name', guide: 'reference/environment-variables' },
 };
+/** Every row but domains, which only a server that uses Cloudflare has. */
+const SKELETON_ROWS = Object.keys(SERVICES).filter((id) => id !== 'domains');
 
 /** Product names, the same in every language. */
 const PROVIDERS: Record<NonNullable<Service['provider']>, string> = {
@@ -109,7 +106,7 @@ export function ServerStatusTab() {
 
   const { version, revision, services } = status.data;
   return (
-    <div className="flex flex-col gap-8">
+    <div className="@container flex flex-col gap-8">
       <div>
         <h2 className="font-semibold text-2xl tracking-tight">{version ? <bdi dir="ltr">Nibleaf {version}</bdi> : t('serverStatus.unreleased')}</h2>
         {revision ? (
@@ -120,8 +117,8 @@ export function ServerStatusTab() {
             </code>
           </p>
         ) : null}
-        {/* Holds its line while GitHub answers, so the list below never moves. */}
-        <div aria-live="polite" className="mt-1 min-h-5 text-muted-foreground text-sm">
+        {/* Holds its space while GitHub answers, so the list below doesn't move: two lines where the longest answer wraps. */}
+        <div aria-live="polite" className="mt-1 min-h-10 text-muted-foreground text-sm @xl:min-h-5">
           {release.isPending ? null : <ReleaseLine check={release.data ?? { state: 'unavailable' }} />}
         </div>
       </div>
@@ -146,29 +143,29 @@ export function ServerStatusTab() {
 }
 
 /** The same shape as the loaded page. The settings page also shows it while it
- *  finds out whether the person is a server admin. */
+ *  finds out whether the person is a server admin, so it must not say what the
+ *  page is about. */
 export function ServerStatusSkeleton() {
   const t = useT();
   return (
-    <div className="flex flex-col gap-8">
+    <div className="@container flex flex-col gap-8">
+      <span className="sr-only" role="status">
+        {t('common.loading')}
+      </span>
       <div aria-hidden>
         <Skeleton className="h-8 w-48" />
         <Skeleton className="mt-2 h-4 w-80 max-w-full" />
-        <Skeleton className="mt-2 h-4 w-56" />
+        <div className="mt-1 min-h-10 pt-0.5 @xl:min-h-5">
+          <Skeleton className="h-4 w-56" />
+        </div>
       </div>
       <SettingsSection
-        actions={
-          <Button disabled loading={false} size="sm" type="button" variant="outline">
-            {t('serverStatus.checkAgain')}
-          </Button>
-        }
-        title={t('serverStatus.services')}
+        actions={<Skeleton className="h-(--control-size-compact) w-24" />}
+        aria-hidden
+        title={<InlineSkeleton className="my-0.5 h-5 w-20" />}
       >
-        <span className="sr-only" role="status">
-          {t('serverStatus.loading')}
-        </span>
-        <DataList aria-hidden>
-          {Object.keys(SERVICES).map((id) => (
+        <DataList>
+          {SKELETON_ROWS.map((id) => (
             <DataListItem key={id} title={<Skeleton className="my-0.5 h-4 w-40 max-w-full" />} trailing={<Skeleton className="my-0.5 h-4 w-20" />} />
           ))}
         </DataList>
@@ -183,7 +180,7 @@ function ReleaseLine({ check }: { check: ReleaseCheck }) {
   if (check.state === 'current') return t('serverStatus.update.current');
   const latest = isolated(check.latest);
   return (
-    <span className="flex flex-wrap gap-x-2">
+    <>
       {check.state === 'unknown_build' ? (
         t('serverStatus.update.latest', { version: latest })
       ) : (
@@ -192,7 +189,7 @@ function ReleaseLine({ check }: { check: ReleaseCheck }) {
             ? t('serverStatus.update.availableStep', { version: latest, first: isolated(check.upgradeFirst) })
             : t('serverStatus.update.available', { version: latest })}
         </span>
-      )}
+      )}{' '}
       <a
         className="text-primary underline-offset-4 hover:underline"
         href={`https://github.com/lord007tn/nibleaf/releases/tag/${check.latest}`}
@@ -201,7 +198,7 @@ function ReleaseLine({ check }: { check: ReleaseCheck }) {
       >
         {t('serverStatus.update.notes')}
       </a>
-    </span>
+    </>
   );
 }
 
@@ -213,7 +210,7 @@ function ServiceRow({ service }: { service: Service }) {
   return (
     <DataListItem
       className="relative transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/50"
-      description={service.issue ? <span className="text-foreground">{t(ISSUES[service.issue])}</span> : works ? null : t(use)}
+      description={service.issue ? <span className="text-foreground">{t(ISSUES[service.issue])}</span> : works || !use ? null : t(use)}
       title={
         <>
           {/* Its ::after covers the row, so the whole row opens the guide. */}

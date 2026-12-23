@@ -56,6 +56,10 @@ Each row links to its guide. Problems move to the top and say what to fix.
 | Not set up | The service is optional and has no settings. |
 | Unknown | There is nothing to judge the service by. |
 
+**Automatic HTTPS** is listed only with `CUSTOM_DOMAIN_PROVIDER=cloudflare-saas`.
+With the default `ingress`, your reverse proxy handles certificates and Nibleaf
+cannot check them.
+
 The page never shows hosts, credentials, or a service's own error text. The API
 logs which check failed, also without them; the service's own logs have the
 detail.
