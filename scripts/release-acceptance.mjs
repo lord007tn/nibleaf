@@ -199,7 +199,17 @@ export function randomPng(random = randomBytes) {
   ]);
 }
 
-const randomWord = () => `quokka${[...randomBytes(8)].map((byte) => String.fromCharCode(97 + (byte % 26))).join('')}`;
+/** Letters only, so every search tokenizer keeps it whole. */
+const randomWord = () =>
+  `quokka${randomBytes(6)
+    .toString('hex')
+    .replace(/\d/g, (digit) => 'ghijklmnop'[digit])}`;
+
+/** v0.2.1 cannot upload to its own bundled storage: maxio reads the encoded separators in
+ *  X-Amz-SignedHeaders as part of one name and answers 403 (#377, fixed after v0.2.1 by
+ *  #378 and #407). The signature stays valid when they are written literally. */
+export const withLiteralSignedHeaders = (url) =>
+  url.replace(/(X-Amz-SignedHeaders=)([^&]+)/, (_, name, value) => name + value.replaceAll(/%3B/gi, ';'));
 
 const until = async (what, probe, timeoutMs = 90_000) => {
   const deadline = Date.now() + timeoutMs;
@@ -243,7 +253,10 @@ function installation(directory, project) {
     env,
     compose,
     start: () => compose('docker compose up', 'up', '-d', '--wait', '--wait-timeout', '300'),
-    logs: () => compose('docker compose logs', 'logs', '--no-color', '--tail', '60', 'migrate', 'server', 'worker', 'app'),
+    logs: () =>
+      ['migrate', 'server', 'worker', 'app']
+        .map((service) => compose('docker compose logs', 'logs', '--no-color', '--tail', '40', service))
+        .join('\n'),
     remove: () => {
       compose('docker compose down', '--profile', '*', 'down', '--volumes', '--remove-orphans', '--timeout', '10');
       // The documented restore creates this volume itself, outside Compose.
@@ -313,13 +326,21 @@ function client(redact) {
         const id = (await data('/api/app/projects', { cookie }))[0]?.id;
         return id && (await data(`/api/app/projects/${id}/deployments/latest`, { cookie })) ? id : undefined;
       }),
-    upload: async ({ cookie, projectId }) => {
+    upload: async ({ cookie, projectId, onKnownUploadBug }) => {
       const bytes = randomPng();
       const file = { contentType: 'image/png', size: bytes.length };
       const assets = `/api/app/projects/${projectId}/assets`;
       const { key, uploadUrl } = await data(`${assets}/presign`, { method: 'POST', cookie, json: { filename: 'acceptance.png', ...file } });
       // v0.2.1 answers with a signed storage URL; later releases with a path on the app.
-      await request(uploadUrl, { method: 'PUT', cookie, body: bytes, headers: { 'Content-Type': file.contentType }, expect: [200, 204] });
+      const put = (url) => request(url, { method: 'PUT', cookie, body: bytes, headers: { 'Content-Type': file.contentType }, expect: [200, 204] });
+      try {
+        await put(uploadUrl);
+      } catch (error) {
+        // Only the previous release may use this: the candidate's own upload must simply work.
+        if (!(onKnownUploadBug && error.message.includes('SignatureDoesNotMatch'))) throw error;
+        await put(withLiteralSignedHeaders(uploadUrl));
+        onKnownUploadBug();
+      }
       const asset = await data(`${assets}/confirm`, { method: 'POST', cookie, json: { key, ...file }, expect: [201] });
       return { url: asset.url, sha256: sha256(bytes) };
     },
@@ -376,9 +397,9 @@ const verifyPublished = async (scenario, http, published, label) => {
 };
 
 /** Create, upload, publish, then read it back as a visitor. */
-const publishJourney = async (scenario, http, { cookie, projectId }, label) => {
+const publishJourney = async (scenario, http, { cookie, projectId }, label, { onKnownUploadBug } = {}) => {
   const word = randomWord();
-  const asset = await scenario.step(`${label}: upload an image`, () => http.upload({ cookie, projectId }));
+  const asset = await scenario.step(`${label}: upload an image`, () => http.upload({ cookie, projectId, onKnownUploadBug }));
   const page = await scenario.step(`${label}: create a page`, () => http.createPage({ cookie, projectId, word, asset }));
   await scenario.step(`${label}: publish`, () => http.publish({ cookie, projectId }));
   const published = { projectId, page, word, asset };
@@ -497,7 +518,12 @@ async function main() {
           details.from = { version: from, ...inspectImage(`ghcr.io/lord007tn/nibleaf:${from}`) };
           await scenario.check(`${from} reports its revision`, () => http.health(details.from.revision));
           account = await signUp(scenario, http, from);
-          published.push(await publishJourney(scenario, http, account, from));
+          const onKnownUploadBug = () => {
+            details.from.notes = [
+              'Uploads to the bundled storage fail in this release (#377). The test file was stored by correcting the signed URL.',
+            ];
+          };
+          published.push(await publishJourney(scenario, http, account, from, { onKnownUploadBug }));
 
           await scenario.step('upgrade to the candidate', async () => {
             await writeFile(join(stack.directory, 'docker-compose.yml'), candidateCompose);
@@ -522,7 +548,9 @@ async function main() {
               stack.compose('docker compose stop', '--profile', 'admin', 'stop', 'app', 'admin', 'server', 'worker');
               stack.compose('docker compose stop', 'stop', 'maxio');
               // backup.sh reads one Compose file; the override changes nothing it uses.
-              execute('scripts/backup.sh', 'bash', [join(root, 'scripts', 'backup.sh')], {
+              await mkdir(join(stack.directory, 'scripts'));
+              await copyFile(join(root, 'scripts', 'backup.sh'), join(stack.directory, 'scripts', 'backup.sh'));
+              execute('scripts/backup.sh', 'bash', ['scripts/backup.sh'], {
                 cwd: stack.directory,
                 env: { ...stack.env, COMPOSE_FILE: 'docker-compose.yml' },
               });

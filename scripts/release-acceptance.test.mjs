@@ -14,6 +14,7 @@ import {
   generateSecrets,
   parseAcceptanceArgs,
   randomPng,
+  withLiteralSignedHeaders,
 } from './release-acceptance.mjs';
 
 const image = 'ghcr.io/lord007tn/nibleaf:v0.3.0';
@@ -190,6 +191,13 @@ test('a downloaded release file must match its published checksum', () => {
   assert.doesNotThrow(() => assertListedChecksum(checksums, 'docker-compose.yml', 'services: {}\n'));
   assert.throws(() => assertListedChecksum(checksums, 'docker-compose.yml', 'services: { changed: {} }\n'), /does not match SHA256SUMS/);
   assert.throws(() => assertListedChecksum('', 'docker-compose.yml', ''), /does not list/);
+});
+
+test('the v0.2.1 upload workaround changes only the signed header separators', () => {
+  const url = (separator) =>
+    `http://127.0.0.1:9360/nibleaf/a%3Bb.png?X-Amz-SignedHeaders=content-length${separator}content-type${separator}host&X-Amz-Signature=ab%3Bcd`;
+  assert.equal(withLiteralSignedHeaders(url('%3B')), url(';'));
+  assert.equal(withLiteralSignedHeaders('/api/app/projects/p/assets/upload/token'), '/api/app/projects/p/assets/upload/token');
 });
 
 test('uploads are distinct, valid PNG files', () => {
