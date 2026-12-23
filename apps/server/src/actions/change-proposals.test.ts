@@ -264,7 +264,7 @@ describe('change proposals', () => {
     expect(sent.pages.slice(1)).toEqual(expected.pages.slice(1));
     expect(sent.pages[0]).toEqual({ ...expected.pages[0], content: FIXED, updatedAt: expect.any(String) });
     expect(JSON.stringify(sent)).not.toMatch(/UNPUBLISHED|Draft name|مسودة/);
-    expect(publish).toMatchObject({ version: 2, status: 'PENDING', createdById: 'editor', commitMessage: 'Title guide' });
+    expect(publish).toMatchObject({ version: 2, status: 'PENDING', createdById: 'editor' });
     // The other drafts are left alone.
     expect(draft('other').content).toBe('UNPUBLISHED other');
     expect(draft('dalil').content).toBe('مسودة غير منشورة');
@@ -272,28 +272,11 @@ describe('change proposals', () => {
   });
 
   // Every reader of the site can open the changelog, which lists publish messages.
-  it('names the publish after the page as readers see it, and never after a person', async () => {
-    setVariables([{ key: 'product', value: 'Acme' }]);
-    const text = { title: 'Install {{product}}', description: null, content: CONTENT };
-    const { id } = await createChangeProposal('site', actor('viewer'), { pageId: 'guide', base, ...text, reviewerId: 'editor' });
-    await approve(id);
-    expect(db.deployment.at(-1)?.commitMessage).toBe('Install Acme');
-    expect(JSON.stringify(db.deployment.at(-1))).not.toMatch(/Name (viewer|editor)/);
-  });
-
-  it('does not put the title of a page hidden from readers in the publish message', async () => {
-    Object.assign(liveNow().pages[0] as object, { hidden: true });
-    await approve(await propose());
-    expect(db.deployment.at(-1)?.commitMessage ?? null).toBeNull();
-  });
-
-  it('does not put the title of a page in a language that is off in the publish message', async () => {
-    const [english, arabic] = liveNow().project.languages;
-    Object.assign(english as object, { isDefault: false, enabled: false });
-    Object.assign(arabic as object, { isDefault: true });
+  it('writes no publish message, and no name anywhere in the publish', async () => {
     await approve(await propose());
     expect(db.deployment).toHaveLength(2);
-    expect(db.deployment.at(-1)?.commitMessage ?? null).toBeNull();
+    expect(db.deployment[1]?.commitMessage ?? null).toBeNull();
+    expect(JSON.stringify(db.deployment[1])).not.toMatch(/Name (viewer|editor)/);
   });
 
   it("adds the fix to a draft with other edits, keeping them and the draft's history", async () => {

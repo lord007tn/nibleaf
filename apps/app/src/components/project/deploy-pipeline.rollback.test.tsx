@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiResponseError } from '@/hooks/api/client-helpers';
 import type { Deployment, Project } from '@/hooks/api/types';
 import { DeployPipeline } from './deploy-pipeline';
 
@@ -36,7 +37,7 @@ vi.mock('@nibleaf/i18n/react', () => ({
   useT: () => (key: string, variables?: { version?: number }) => `${key}${variables?.version ? `:${variables.version}` : ''}`,
 }));
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error, info: mocks.info } }));
-vi.mock('@/hooks/api', () => ({
+vi.mock('@/hooks/api', async () => ({
   useDomains: () => mocks.domains,
   useLiveDeployments: () => mocks.live,
   useRollback: () => ({ mutate: mocks.mutate, isPending: false }),
@@ -45,6 +46,7 @@ vi.mock('@/hooks/api', () => ({
     return mocks.deployments;
   },
   friendlyErrorMessage: (_t: unknown, _error: unknown, key: string) => key,
+  restoreErrorMessage: (await vi.importActual<typeof import('@/hooks/api/errors')>('@/hooks/api/errors')).restoreErrorMessage,
 }));
 
 const deployment = (id: string, version: number, status: Deployment['status']): Deployment => ({
@@ -210,6 +212,11 @@ describe('rollback progress', () => {
     expect(container.querySelector('h1')?.textContent).toBe('deploy.rollback.supersededTitle');
     expect(container.querySelector('details')).toBeNull();
     expect([...container.querySelectorAll('button')].some((button) => button.textContent === 'deploy.rollback')).toBe(false);
+  });
+  it('asks to restore again, not to publish, when another change holds the site', async () => {
+    mocks.mutate.mockImplementationOnce((_id, options) => options.onError(new ApiResponseError('busy', 409, 'publish:busy')));
+    await queueRollback();
+    expect(mocks.error).toHaveBeenCalledWith('publishes.restoreBusy');
   });
   it('keeps polling after close and reports an eventual restoration failure', async () => {
     await queueRollback();

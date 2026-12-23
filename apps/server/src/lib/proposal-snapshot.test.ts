@@ -124,6 +124,22 @@ describe('variableLines', () => {
       { type: 'added', text: 'Release {{ version }}', oldLine: null, newLine: 4 },
     ]);
   });
+
+  it('shows a variable that moved, within a line or to another line of the same change', () => {
+    const shown = (before: Partial<typeof base>, after: Partial<typeof base>) =>
+      variableLines(live(), { ...base, ...before }, { ...base, ...before, ...after }).map(({ type, text }) => [type, text]);
+    expect(shown({ content: '{{version}} is fast.' }, { content: '2.0 is fast.\nBuy {{version}}.' })).toEqual([
+      ['removed', '{{version}} is fast.'],
+      ['added', '2.0 is fast.'],
+      ['added', 'Buy {{version}}.'],
+    ]);
+    const moved = [
+      ['removed', '{{version}} users, 2.0 USD'],
+      ['added', '2.0 users, {{version}} USD'],
+    ];
+    for (const field of ['title', 'description', 'content'])
+      expect(shown({ [field]: '{{version}} users, 2.0 USD' }, { [field]: '2.0 users, {{version}} USD' })).toEqual(moved);
+  });
 });
 
 describe('mergeProposal', () => {

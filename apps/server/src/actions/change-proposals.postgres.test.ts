@@ -125,7 +125,7 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
 
   const propose = async (
     s: Site,
-    change: { page?: 'guide' | 'other'; title?: string; content?: string; by?: keyof Site['team']; reviewer?: keyof Site['team'] } = {},
+    change: { page?: 'guide' | 'other' | 'dalil'; title?: string; content?: string; by?: keyof Site['team']; reviewer?: keyof Site['team'] } = {},
   ) => {
     const pageId = s[change.page ?? 'guide'].id;
     const { title, description, content } = await proposals.getProposalBase(s.id, pageId);
@@ -162,9 +162,30 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
   const changelog = async (siteId: string) => {
     const app = new Hono();
     app.use(contextStorage());
-    app.get('/', async (ctx) => ctx.json(await publicSites.getSiteChangelog(siteId)));
-    return (await (await app.request('/')).json()) as Array<{ version: number; title: string }>;
+    app.get('/', async (ctx) =>
+      ctx.json({ entries: await publicSites.getSiteChangelog(siteId), feed: (await publicSites.getSiteChangelogRss(siteId)).body }),
+    );
+    return (await (await app.request('/')).json()) as { entries: Array<{ version: number; title: string }>; feed: string };
   };
+  /** Run with shorter limits on the publish lock. */
+  const withBounds = async (bounds: Partial<typeof deployments.publishLockBounds>, run: () => Promise<void>) => {
+    const usual = { ...deployments.publishLockBounds };
+    Object.assign(deployments.publishLockBounds, bounds);
+    try {
+      await run();
+    } finally {
+      Object.assign(deployments.publishLockBounds, usual);
+    }
+  };
+  /** Run while another change, such as a page move, holds the site. */
+  const whileHeld = (siteId: string, run: () => Promise<void>) =>
+    db.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${siteId} FOR NO KEY UPDATE`;
+        await run();
+      },
+      { timeout: 20_000 },
+    );
 
   it('puts one page live, without any other page, language, setting or navigation change', async () => {
     const s = await site();
@@ -253,13 +274,21 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     expect((await draftOf(s.guide.id)).content).toBe(CONTENT);
   }, 60_000);
 
-  it('shows readers the published title in the changelog, and nobody who proposed or approved it', async () => {
+  // Hiding a language works without a publish, so the live snapshot still lists it.
+  it('tells readers nothing about an approved change in the changelog, not even the title of a page in a hidden language', async () => {
     const s = await site();
-    const { deploymentId } = await approve(s, await propose(s, { title: 'Install {{product}}' }));
-    await build(s.id, deploymentId);
-    const entries = await changelog(s.id);
-    expect(entries[0]).toMatchObject({ version: 2, title: 'Install Acme' });
-    expect(JSON.stringify(entries)).not.toMatch(/viewer|editor|owner|\{\{/);
+    await build(s.id, (await approve(s, await propose(s, { title: 'Install {{product}}' }))).deploymentId);
+    await db.prisma.language.updateMany({ where: { projectId: s.id, code: 'ar' }, data: { enabled: false } });
+    await build(s.id, (await approve(s, await propose(s, { page: 'dalil', title: 'SECRET' }))).deploymentId);
+    const { entries, feed } = await changelog(s.id);
+    expect(entries.map(({ version, title }) => [version, title])).toEqual([
+      [3, 'Published v3'],
+      [2, 'Published v2'],
+      [1, 'Published v1'],
+    ]);
+    expect(feed.match(/<item>\s*<title>.*<\/title>/g)).toHaveLength(3);
+    expect(feed).toContain('<title>Published v3</title>');
+    expect(JSON.stringify(entries) + feed).not.toMatch(/SECRET|Install|viewer|editor|owner|undefined|<title><\/title>/);
   }, 60_000);
 
   it('refuses an edit made between reading and approving, without creating a publish', async () => {
@@ -369,23 +398,29 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     expect(both.map(({ version }) => version).toSorted()).toEqual([4, 5]);
   }, 60_000);
 
-  it('gives a rollback the answer a publish gets when a page move holds the site too long', async () => {
+  // A rollback is what people reach for in an emergency. It waits past both
+  // PostgreSQL limits of a publish: a statement limit ends a lock wait too.
+  it('lets a rollback wait for a change that a publish gives up on', async () => {
     const s = await site();
-    const { lockTimeoutMs } = deployments.publishLockBounds;
-    deployments.publishLockBounds.lockTimeoutMs = 200;
-    try {
-      await db.prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${s.id} FOR NO KEY UPDATE`;
-        for (const start of [
-          () => deployments.createDeployment(s.id, s.id, s.team.owner.id, {}),
-          () => deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id),
-        ])
-          await expect(start()).rejects.toMatchObject({ code: 'publish:busy' });
-      });
-    } finally {
-      deployments.publishLockBounds.lockTimeoutMs = lockTimeoutMs;
-    }
+    let restored: Promise<unknown> = Promise.resolve();
+    await withBounds({ lockTimeoutMs: 300, statementTimeoutMs: 300 }, () =>
+      whileHeld(s.id, async () => {
+        restored = deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id).catch((error: unknown) => error);
+        expect(await untilWaiting('%FROM "project"%FOR SHARE%')).toBe(true);
+        // It starts later and gives up, so the rollback has outwaited the same limit.
+        await expect(deployments.createDeployment(s.id, s.id, s.team.owner.id, {})).rejects.toMatchObject({ code: 'publish:busy' });
+      }),
+    );
+    expect(await restored).toMatchObject({ version: 2, status: 'PENDING' });
+  }, 60_000);
+
+  it('refuses a rollback that waits past the overall limit, writes nothing, and accepts the next try', async () => {
+    const s = await site();
+    const rollback = () => deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id);
+    await withBounds({ totalMs: 500 }, () => whileHeld(s.id, () => expect(rollback()).rejects.toMatchObject({ code: 'publish:busy', status: 409 })));
     expect(await publishes(s)).toBe(1);
+    expect(await rollback()).toMatchObject({ version: 2, status: 'PENDING' });
+    expect(await publishes(s)).toBe(2);
   }, 60_000);
 
   it('never drops one of two fixes approved at once on different pages', async () => {
