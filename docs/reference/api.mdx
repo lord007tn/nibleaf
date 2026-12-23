@@ -103,18 +103,22 @@ comparison needs a previous document, so nothing is listed for a new reference.
 | Compared | Not reported |
 | --- | --- |
 | Operations, by method and path. A renamed path parameter is the same path. | Descriptions, examples, status codes, and required flags. |
-| Parameters, headers, request and response fields, enum values, operation IDs, and schema names that no longer appear anywhere in the document. | A name that another operation or schema still uses, and standard HTTP headers. |
+| Parameters, headers, request and response fields, operation IDs, and schema names that no longer appear anywhere in the document. | A name that another operation or schema still uses, and standard HTTP headers. |
 | The type of a field or parameter, when it changed the same way everywhere. | Common words such as `name` or `status`, unless the page uses them in code and shows the path of an operation that had them. |
+| Enum values, where the page writes them as a value in code: alone, in quotes, or after `=` or `:`. | The same word as a file extension, such as `report.csv`, or in an address, such as `https://`. |
 
 Matching is exact and case-sensitive. Paths on another host, links, and comments
 are ignored. If a removed name returns in a later document, its mentions
 disappear from the list.
 
 Editors can mark a mention as intentional. That applies to one page and one
-change, for everyone on the site, and can be undone. A different change on the
-same page is still listed.
+change, for everyone on the site. The **Publish** dialog lists marked mentions
+apart, where an Editor can remove a mark. A different change on the same page is
+still listed.
 
-The list keeps up to 500 changes and shows up to 200 mentions, 10 for each page.
+The list keeps up to 500 changes and shows up to 200 mentions, 10 for each page,
+and up to 200 marked ones. If the mentions can't be read, the other checks and
+publishing work as usual.
 A document with more than 200,000 objects is saved without a comparison.
 
 The published reference uses Scalar. Try-it requests go directly from the
