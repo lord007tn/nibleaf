@@ -109,6 +109,52 @@ try {
       await context.close();
     });
 
+    await scenario('the close button never covers the docs’ name, whichever way each of them reads', async () => {
+      for (const [lang, site, dir] of [
+        ['ar', 'preview-help-en', 'ltr'],
+        ['en', 'preview-help-ar', 'rtl'],
+        ['en', 'preview-help-en', 'ltr'],
+        ['ar', 'preview-help-ar', 'rtl'],
+      ]) {
+        const { context, page } = await open(`${ALLOWED}/?lang=${lang}&site=${site}`);
+        await page.locator('nibleaf-help .launcher').click();
+        await ready(page);
+        await docs(page).locator(`header [dir="${dir}"], [dir="${dir}"] header`).first().waitFor();
+        const close = await page.locator('nibleaf-help .close').boundingBox();
+        assert.ok(close, 'no close button');
+        for (const control of await docs(page).locator('header a, header button').all()) {
+          const box = await control.boundingBox();
+          assert.ok(
+            box && (box.x + box.width <= close.x || close.x + close.width <= box.x),
+            `${lang} product, ${site}: ${JSON.stringify(close)} covers ${JSON.stringify(box)}`,
+          );
+        }
+        await context.close();
+      }
+    });
+
+    await scenario('a redirect rule can’t bring sign-in, the dashboard or another site into the panel', async () => {
+      for (const rule of ['to-sign-in', 'to-app', 'to-other-site']) {
+        const { context, page } = await open(ALLOWED);
+        await page.locator('nibleaf-help .launcher').click();
+        await ready(page);
+        await docs(page)
+          .locator('article')
+          .evaluate((article, href) => {
+            const link = document.createElement('a');
+            link.href = href;
+            article.append(link);
+            link.click();
+          }, `/sites/preview-help/${rule}`);
+        // The browser asks for the page, and refuses to show it: an error page takes the frame.
+        const deadline = Date.now() + 20_000;
+        const refusedFrame = () => page.frames().some((frame) => frame.url().startsWith('chrome-error:'));
+        while (!refusedFrame() && Date.now() < deadline) await page.waitForTimeout(100);
+        assert.ok(refusedFrame(), `${rule} left the frame at ${page.frames().map((frame) => frame.url())}`);
+        await context.close();
+      }
+    });
+
     await scenario('a website nobody listed gets a link, never the docs', async () => {
       const { context, page } = await open(REFUSED);
       await page.locator('nibleaf-help .launcher').click();

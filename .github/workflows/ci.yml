@@ -518,6 +518,9 @@ jobs:
         shell: bash
         env:
           APP_URL: https://nibleaf.com
+          # The port the server listens on anyway. It reads the site API through
+          # its own address, so without this it looks for itself on 4310.
+          PORT: "3000"
           # The auth pages load Better Auth, which refuses an empty secret in
           # production (check-ssr-locale.mjs renders /sign-in and /sign-up).
           BETTER_AUTH_SECRET: ci-app-runtime-smoke-only-0123456789abcdef
