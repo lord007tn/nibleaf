@@ -1,6 +1,7 @@
 import { EmptyState } from '@nibleaf/design-system/components/ui/empty-state';
 import { PageContainer } from '@nibleaf/design-system/components/ui/page-container';
 import { PageHeader } from '@nibleaf/design-system/components/ui/page-header';
+import type { MessageKey } from '@nibleaf/i18n';
 import { useT } from '@nibleaf/i18n/react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
@@ -28,6 +29,12 @@ export default function NewProposalPage() {
   );
 }
 
+/** Why the page can't be proposed on; anything else means that it is not published. */
+const REFUSED: Record<string, MessageKey> = {
+  'page:too_large': 'proposals.tooLong',
+  'proposal:page_deleted': 'proposals.pageDeleted',
+};
+
 function NewProposal({ projectId, pageId }: { projectId: string; pageId: string }) {
   const t = useT();
   const base = useQuery(proposalBaseQueryOptions(projectId, pageId));
@@ -36,8 +43,7 @@ function NewProposal({ projectId, pageId }: { projectId: string; pageId: string 
   const create = useCreateProposal(projectId);
 
   if (base.error instanceof ApiResponseError && base.error.status < 500 && base.error.status !== 429) {
-    const tooLong = base.error.code === 'page:too_large';
-    return <EmptyState headingLevel={2} icon={<FileDiff />} title={t(tooLong ? 'proposals.tooLong' : 'proposals.notPublished')} />;
+    return <EmptyState headingLevel={2} icon={<FileDiff />} title={t(REFUSED[base.error.code ?? ''] ?? 'proposals.notPublished')} />;
   }
   if (base.isError || (members.isError && !members.data)) {
     const retry = () => void Promise.all([base.isError ? base.refetch() : null, members.isError ? members.refetch() : null]);

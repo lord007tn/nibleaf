@@ -59,7 +59,7 @@ export function ChangeLines({ change }: { change: Pick<PendingChange, 'lines' | 
           if (row.kind === 'gap') {
             return (
               // Screen readers hear that lines were skipped, not a silent jump.
-              <div className="border-border border-y bg-muted/60 text-center text-muted-foreground leading-5" key={row.key}>
+              <div className="bg-muted/60 text-center text-muted-foreground leading-5" key={row.key}>
                 <span aria-hidden>⋯</span>
                 <span className="sr-only">{t('publish.unchangedHidden')}</span>
               </div>
@@ -70,7 +70,7 @@ export function ChangeLines({ change }: { change: Pick<PendingChange, 'lines' | 
           return (
             <div
               className={cn('grid grid-cols-[2.75rem_1.5rem_minmax(0,1fr)] pe-3', meta ? meta.row : 'text-muted-foreground')}
-              key={`${line.type}-${line.oldLine ?? 'x'}-${line.newLine ?? 'x'}`}
+              key={`${line.type}-${line.oldLine ?? 'x'}-${line.newLine ?? line.text}`}
             >
               <span aria-hidden className="select-none pe-2 text-end font-mono text-muted-foreground/70 text-xs tabular-nums">
                 {line.newLine ?? line.oldLine ?? ''}

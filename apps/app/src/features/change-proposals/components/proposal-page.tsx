@@ -165,7 +165,7 @@ function ProposalScope({ projectId, proposal }: { projectId: string; proposal: P
   const t = useT();
   const { locale } = useLocale();
   const languages = useLanguages(projectId);
-  const { state, deployment, diff } = proposal;
+  const { state, deployment, diff, version } = proposal;
   return (
     <div className="flex flex-col gap-1 text-sm">
       {deployment && (state === 'publishing' || state === 'published') ? (
@@ -179,13 +179,15 @@ function ProposalScope({ projectId, proposal }: { projectId: string; proposal: P
           </Link>
         </p>
       ) : state === 'withdrawn' ? null : (
-        <p>{t('proposals.onlyThisPage')}</p>
+        // Published without a publish of its own: a later one carried it.
+        <p>{t(state === 'published' ? 'proposals.published' : 'proposals.onlyThisPage')}</p>
       )}
       <p className="flex flex-wrap items-baseline gap-x-3 text-muted-foreground">
         <span className="break-all font-mono text-xs" dir="ltr">
           /{diff.path}
         </span>
         <span dir="auto">{languageName(diff.languageCode, languages.data, locale)}</span>
+        {version ? <span dir="auto">{version}</span> : null}
       </p>
     </div>
   );
@@ -208,6 +210,12 @@ function ProposalChanges({ proposal }: { proposal: Proposal }) {
         <section className="flex flex-col gap-2">
           <h2 className="font-semibold text-base">{t('proposals.field.text')}</h2>
           <ChangeLines change={diff} />
+        </section>
+      ) : null}
+      {proposal.variableLines.length > 0 ? (
+        <section className="flex flex-col gap-2">
+          <h2 className="font-semibold text-base">{t('settings.variables.title')}</h2>
+          <ChangeLines change={{ lines: proposal.variableLines, truncated: false }} />
         </section>
       ) : null}
     </>

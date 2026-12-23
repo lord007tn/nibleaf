@@ -24,6 +24,8 @@ const API_ERROR_MESSAGE_KEYS = new Map<string, MessageKey>([
   ['promote_raced', 'error.promoteRaced'],
   ['branch:promote_blocked', 'error.promoteBlocked'],
   ['proposal:page_not_live', 'proposals.notPublished'],
+  ['proposal:page_deleted', 'proposals.pageDeleted'],
+  ['publish_running', 'proposals.publishRunning'],
   ['proposal:revision_changed', 'proposals.changed'],
   ['proposal:closed', 'proposals.error.closed'],
   ['proposal:live_changed', 'proposals.error.liveChanged'],

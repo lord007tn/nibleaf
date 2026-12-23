@@ -48,16 +48,20 @@ export interface Proposal {
   note: string | null;
   author: Person | null;
   reviewer: Person | null;
-  /** The publish that carries the approved change. */
+  /** The publish that carries the approved change. None when that one failed and a later one did. */
   deployment: { id: string; version: number } | null;
   /** The proposed text as written, for the author's form. */
   text: ProposalText;
   before: Pick<ProposalText, 'title' | 'description'>;
   after: Pick<ProposalText, 'title' | 'description'>;
   diff: Pick<PendingChange, 'path' | 'languageCode' | 'lines' | 'truncated'>;
+  /** The changed lines, as written, whose variables differ: `diff` can't show those. */
+  variableLines: PendingChange['lines'];
+  /** The page's documentation version, when the site has several. */
+  version: string | null;
   /** Names the exact site version approving would publish. */
   scopeHash: string | null;
-  blocker: 'page_not_live' | 'live_changed' | 'draft_conflict' | 'publish_in_progress' | 'checks' | null;
+  blocker: 'page_not_live' | 'page_deleted' | 'live_changed' | 'draft_conflict' | 'publish_in_progress' | 'checks' | null;
   checks: PublishCheck[];
   redirectIssues: RedirectValidationIssue[];
   /** The page comes from a file in Git, where the change is not made. */

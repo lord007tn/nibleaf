@@ -15,6 +15,8 @@ export function ProposalNotice({ projectId, proposal, changed }: { projectId: st
   switch (proposal.blocker) {
     case 'page_not_live':
       return <Callout tone="warning">{t('proposals.notPublished')}</Callout>;
+    case 'page_deleted':
+      return <Callout tone="warning">{t('proposals.pageDeleted')}</Callout>;
     case 'live_changed':
       return (
         <Callout

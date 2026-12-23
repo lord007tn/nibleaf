@@ -85,6 +85,8 @@ const proposal = (extra: Record<string, unknown> = {}) => ({
       { type: 'added', text: 'Refunds take 3 days.', oldLine: null, newLine: 1 },
     ],
   },
+  variableLines: [],
+  version: null,
   scopeHash: HASH,
   blocker: null,
   checks: [],
@@ -145,6 +147,32 @@ describe('Proposal', () => {
     expect(host.querySelector('[data-slot="status-badge"]')).toBeNull();
   });
 
+  it('names the documentation version when the site has several', async () => {
+    await show(proposal({ version: 'v2.0' }));
+    expect(host.textContent).toContain('v2.0');
+  });
+
+  it('shows the lines whose variables differ, which the text alone does not', async () => {
+    const variableLines = [
+      { type: 'removed', text: 'Costs {{price}}.', oldLine: 4, newLine: null },
+      { type: 'added', text: 'Costs 5 USD.', oldLine: null, newLine: 4 },
+    ];
+    await show(proposal({}));
+    expect(host.textContent).not.toContain('settings.variables.title');
+    await show(proposal({ variableLines }));
+    expect(host.textContent).toContain('settings.variables.title');
+    expect(host.textContent).toContain('Costs {{price}}.');
+  });
+
+  it('says who proposed the change once, and lists only what happened since', async () => {
+    const sent = proposal().events[0];
+    await show(proposal({}));
+    expect(host.querySelectorAll('li')).toHaveLength(0);
+    expect(host.textContent).not.toContain('proposals.event.submitted');
+    await show(proposal({ events: [sent, { ...sent, id: 'e2', type: 'returned', body: 'Say business days' }] }));
+    expect([...host.querySelectorAll('li')].map((item) => item.textContent)).toEqual([expect.stringContaining('proposals.event.returned')]);
+  });
+
   it('gives each person only what the server allows them', async () => {
     await show(proposal({ can: approver }));
     expect(buttons()).toEqual(['proposals.approve', 'proposals.return']);
@@ -190,6 +218,17 @@ describe('Proposal', () => {
     expect(document.activeElement?.textContent).toContain('proposals.changed');
   });
 
+  it('keeps the dialog open to try again when another publish is in the way, and never says the proposal changed', async () => {
+    mocks.approve.mockRejectedValue(new ApiResponseError('busy', 409, 'publish:busy'));
+    await show(proposal({ can: approver }));
+    await click('proposals.approve');
+    await click('proposals.approve', dialog() ?? document);
+    expect(dialog()?.textContent).toContain('proposals.actionFailed');
+    expect(host.textContent).not.toContain('proposals.changed');
+    await click('proposals.approve', dialog() ?? document);
+    expect(mocks.approve).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the dialog open with the reason when the server could not be reached', async () => {
     mocks.approve.mockRejectedValue(new TypeError('fetch failed'));
     await show(proposal({ can: approver }));
@@ -201,6 +240,7 @@ describe('Proposal', () => {
 
   it.each([
     ['page_not_live', 'proposals.notPublished'],
+    ['page_deleted', 'proposals.pageDeleted'],
     ['live_changed', 'proposals.liveChanged'],
     ['draft_conflict', 'proposals.draftConflict'],
     ['publish_in_progress', 'proposals.publishRunning'],
@@ -253,6 +293,13 @@ describe('Proposal', () => {
     await show(proposal({ state: 'published', deployment: { id: 'dep-5', version: 5 } }));
     expect(host.textContent).toContain('proposals.publishedIn(5)');
     expect(host.textContent).not.toContain('proposals.onlyThisPage');
+  });
+
+  it('says a change is published when a later publish carried it', async () => {
+    await show(proposal({ state: 'published', deployment: null }));
+    expect(host.textContent).toContain('proposals.published');
+    expect(host.textContent).not.toContain('proposals.onlyThisPage');
+    expect(host.querySelector('[data-slot="callout"]')).toBeNull();
   });
 
   it('adds a comment and clears the box', async () => {

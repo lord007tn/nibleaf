@@ -13,14 +13,18 @@ import type { ProposalEvent } from '../api/query-options';
 /** A long thread opens on its latest entries. */
 const SHOWN = 20;
 
-/** What happened to the proposal, oldest first, and a comment box. */
-export function ProposalThread({ projectId, proposalId, events }: { projectId: string; proposalId: string; events: readonly ProposalEvent[] }) {
+type Happened = ProposalEvent & { type: Exclude<ProposalEvent['type'], 'submitted'> };
+
+/** What happened since the proposal was sent, oldest first, and a comment box.
+ *  The page's header already says who sent it. */
+export function ProposalThread({ projectId, proposalId, events: all }: { projectId: string; proposalId: string; events: readonly ProposalEvent[] }) {
   const t = useT();
   const fmt = useFormatters();
   const id = useId();
   const comment = useCommentOnProposal(projectId, proposalId);
   const [body, setBody] = useState('');
-  const [all, setAll] = useState(false);
+  const [earlier, setEarlier] = useState(false);
+  const events = all.filter((event): event is Happened => event.type !== 'submitted');
 
   const add = async (event: FormEvent) => {
     event.preventDefault();
@@ -38,13 +42,13 @@ export function ProposalThread({ projectId, proposalId, events }: { projectId: s
       <h2 className="font-semibold text-base" id={`${id}-heading`}>
         {t('proposals.activity')}
       </h2>
-      {events.length > SHOWN && !all ? (
-        <Button className="self-start" onClick={() => setAll(true)} size="sm" variant="outline">
+      {events.length > SHOWN && !earlier ? (
+        <Button className="self-start" onClick={() => setEarlier(true)} size="sm" variant="outline">
           {t('proposals.showEarlier')}
         </Button>
       ) : null}
-      <ol className="flex flex-col gap-4">
-        {(all ? events : events.slice(-SHOWN)).map((event) => (
+      <ol className="flex flex-col gap-4 empty:hidden">
+        {(earlier ? events : events.slice(-SHOWN)).map((event) => (
           <li className="text-sm" key={event.id}>
             <div className="flex flex-wrap items-baseline gap-x-3">
               <span>{t(`proposals.event.${event.type}`, { name: isolate(event.user?.name ?? t('editor.history.unknownAuthor')) })}</span>

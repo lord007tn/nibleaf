@@ -15,14 +15,17 @@ import type { Proposal } from '../api/query-options';
 
 const BLOCKED: Record<NonNullable<Proposal['blocker']>, MessageKey> = {
   page_not_live: 'proposals.notPublished',
+  page_deleted: 'proposals.pageDeleted',
   live_changed: 'proposals.liveChanged',
   draft_conflict: 'proposals.draftConflict',
   publish_in_progress: 'proposals.publishRunning',
   checks: 'publish.checks.blockedReason',
 };
 
-/** The proposal is not what the person saw: show it as it is now, don't let them retry blind. */
-const isOutdated = (error: unknown) => error instanceof ApiResponseError && [400, 403, 404, 409].includes(error.status);
+/** The proposal is not what the person saw: show it as it is now, don't let them
+ *  retry blind. A busy site changed nothing, so they can try again. */
+const isOutdated = (error: unknown) =>
+  error instanceof ApiResponseError && error.code !== 'publish:busy' && [400, 403, 404, 409].includes(error.status);
 
 type Decision = { kind: 'approve' | 'return' | 'withdraw'; revision: number; scopeHash: string | null };
 
