@@ -39,7 +39,7 @@ const ORDINARY_FALLBACKS = 8;
  * is the one that reads as the editor has it.
  */
 const READ_OTHERWISE = [447, 763];
-/** Footnote calls readers still have in a block the writer edited, where the serializer's page has only text. */
+/** Footnote calls readers still have in a block the writer edited, where the serializer's page has only text. All but one: the count was 1 when no call was kept. */
 const CALLS_KEPT = 29;
 const LINK_LIKE_FOOTNOTE = /\[\^[^\]]+\]\(/;
 
