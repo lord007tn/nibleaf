@@ -1,0 +1,198 @@
+name: Release acceptance
+
+# Installs, upgrades, backs up and restores Nibleaf from one built image, the way
+# an operator does. It never publishes an image or a release. It runs weekly on
+# main, by hand before a release, or from another workflow.
+
+on:
+  # About ten minutes, so only for the files nothing else in CI runs. Not a required check.
+  pull_request:
+    paths:
+      - .github/workflows/release-acceptance.yml
+      - docker-compose.prod.yml
+      - docs/self-hosting/backups-upgrades.mdx
+      - release/self-host.json
+      - scripts/backup.sh
+      - scripts/release-acceptance.mjs
+      - scripts/self-host-release.mjs
+      - scripts/self-host-safety.mjs
+  schedule:
+    - cron: "43 3 * * 3"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit that supplies the script, Compose file and (without an image) the source to build
+        required: true
+        default: main
+        type: string
+      image:
+        description: Published image to test, built from the same ref. Empty builds the ref
+        required: false
+        type: string
+      from:
+        description: Release to upgrade from. Empty uses upgradeFrom in release/self-host.json
+        required: false
+        type: string
+  # The report job asks for `issues: write`, and GitHub checks that before any job
+  # runs, so a calling job must grant `contents: read` and `issues: write`.
+  # Only scheduled runs use it.
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
+      image:
+        required: false
+        default: ""
+        type: string
+      from:
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-acceptance-${{ inputs.image || inputs.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build the candidate image
+    if: ${{ !inputs.image && github.repository == 'lord007tn/nibleaf' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - name: Resolve the source revision
+        id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Build the image archive
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          target: runner
+          platforms: linux/amd64
+          push: false
+          outputs: type=docker,dest=${{ runner.temp }}/nibleaf-image.tar
+          tags: nibleaf:acceptance
+          build-args: |
+            VERSION=acceptance
+            REVISION=${{ steps.source.outputs.sha }}
+          # Read only: the release workflow owns this cache.
+          cache-from: type=gha,scope=nibleaf-image
+      - name: Hand the image to the acceptance jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-acceptance-image
+          path: ${{ runner.temp }}/nibleaf-image.tar
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  acceptance:
+    name: Acceptance (${{ matrix.scenario }})
+    needs: build
+    # The build is skipped when a published image is given.
+    if: ${{ !cancelled() && github.repository == 'lord007tn/nibleaf' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.image)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [fresh, upgrade]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The commit that was built: a branch can move while the image builds.
+          ref: ${{ needs.build.outputs.sha || inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+      - name: Download the built image
+        if: ${{ !inputs.image }}
+        uses: actions/download-artifact@v8
+        with:
+          name: release-acceptance-image
+          path: ${{ runner.temp }}/image
+      - name: Load the image
+        id: image
+        env:
+          IMAGE: ${{ inputs.image }}
+          ARCHIVE: ${{ runner.temp }}/image/nibleaf-image.tar
+        run: |
+          if [[ -n "$IMAGE" ]]; then
+            docker pull --quiet -- "$IMAGE"
+          else
+            IMAGE=nibleaf:acceptance
+            docker load --quiet --input "$ARCHIVE"
+            rm -f "$ARCHIVE"
+          fi
+          echo "ref=$IMAGE" >> "$GITHUB_OUTPUT"
+      - name: Run the operator journey
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+          FROM: ${{ inputs.from }}
+          SCENARIO: ${{ matrix.scenario }}
+          RECEIPT: ${{ runner.temp }}/release-acceptance/receipt-${{ matrix.scenario }}.json
+          LOG: ${{ runner.temp }}/release-acceptance/${{ matrix.scenario }}.log
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/release-acceptance"
+          node scripts/release-acceptance.mjs --image "$IMAGE" --revision "$(git rev-parse HEAD)" \
+            --scenario "$SCENARIO" ${FROM:+--from "$FROM"} --output "$RECEIPT" 2>&1 | tee "$LOG"
+      - name: Disk left
+        if: always()
+        run: df -h /
+      - name: Upload the receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-acceptance-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/release-acceptance
+          if-no-files-found: warn
+
+  report:
+    name: Track scheduled failures
+    needs: [build, acceptance]
+    if: ${{ failure() && github.event_name == 'schedule' && github.repository == 'lord007tn/nibleaf' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+      - name: Collect the logs
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-acceptance-{fresh,upgrade}
+          path: ${{ runner.temp }}/logs
+          merge-multiple: true
+      - name: Record the failure in the single tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRACKING_ISSUE_TITLE: Release acceptance failures
+          TRACKING_ISSUE_SUBJECT: Release acceptance
+          RESTORE_DRILL_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESTORE_DRILL_LOG: ${{ runner.temp }}/release-acceptance.log
+        run: |
+          cat "$RUNNER_TEMP"/logs/*.log > "$RESTORE_DRILL_LOG" || rm -f "$RESTORE_DRILL_LOG"
+          node scripts/report-restore-drill.mjs
