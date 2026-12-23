@@ -11,8 +11,11 @@ on:
       - .github/workflows/release-acceptance.yml
       - docker-compose.prod.yml
       - docs/self-hosting/backups-upgrades.mdx
+      - release/self-host.json
       - scripts/backup.sh
       - scripts/release-acceptance.mjs
+      - scripts/self-host-release.mjs
+      - scripts/self-host-safety.mjs
   schedule:
     - cron: "43 3 * * 3"
   workflow_dispatch:
@@ -60,6 +63,8 @@ jobs:
     if: ${{ !inputs.image && github.repository == 'lord007tn/nibleaf' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -108,7 +113,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          # The commit that was built: a branch can move while the image builds.
+          ref: ${{ needs.build.outputs.sha || inputs.ref || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
