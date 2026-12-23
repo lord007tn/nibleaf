@@ -66,22 +66,25 @@ interface SearchTotals {
  * whole period: clicks join on the visit + search id, refinements need a visit,
  * zero results only need the server's result count. `incomplete` still marks
  * the response partial. */
-const CLICK_BASE = 'visit IS NOT NULL AND has_id AND result_known';
+export const CLICK_BASE = 'visit IS NOT NULL AND has_id AND result_known';
 const REFINE_BASE = 'visit IS NOT NULL AND has_id';
 
-export const readSearch = async (reader: InsightsReader, leadingPath?: string): Promise<SearchInsights> => {
-  const cte = searchFacts();
-  const termStatistics = `${cte}, term_statistics AS (SELECT
+/** One row per searched term. `extra` adds aggregates (`, … AS name`) a report needs beyond `SearchTermRow`. */
+export const termStatistics = (extra = '') => `${searchFacts()}, term_statistics AS (SELECT
       if({show_terms:UInt8} AND uniqExact(s.visit) >= {k:UInt8} AND countIf(q.query_text != '') > 0, anyIf(q.query_text, q.query_text != ''), NULL) AS term,
       substring(ifNull(s.term_id, ''), 1, 24) AS termId, count() AS searches, uniqExact(s.visit) AS visits,
       countIf(result_known AND result_count = 0) AS zeroResultSearches,
       countIf(clicked AND ${CLICK_BASE}) / nullIf(countIf(${CLICK_BASE}), 0) AS clickThroughRate,
       countIf(refined AND ${REFINE_BASE}) / nullIf(countIf(${REFINE_BASE}), 0) AS refinementRate,
       sumIf(position_sum, clicked) / nullIf(sumIf(position_count, clicked), 0) AS averageClickPosition,
-      nullIf(topKArrayIf(1)(result_paths, clicked)[1], '') AS topResultPath, term IS NOT NULL AS visible
+      nullIf(topKArrayIf(1)(result_paths, clicked)[1], '') AS topResultPath, term IS NOT NULL AS visible${extra}
       FROM searches s LEFT JOIN (SELECT event_id, query_text FROM analytics_sensitive_queries FINAL
         WHERE tenant_id = {tenant:String} AND project_id = {project:String}) q ON s.query_event = toString(q.event_id)
       WHERE current AND s.term_id IS NOT NULL GROUP BY s.term_id  )`;
+
+export const readSearch = async (reader: InsightsReader, leadingPath?: string): Promise<SearchInsights> => {
+  const cte = searchFacts();
+  const termRows = termStatistics();
   const [buckets, terms, hidden, refinements] = await Promise.all([
     reader.rows<SearchTotals & { bucket: string; summary: number }>(`${cte} SELECT current,
       ${reader.bucket} AS bucket, grouping(bucket) AS summary,
@@ -93,13 +96,13 @@ export const readSearch = async (reader: InsightsReader, leadingPath?: string): 
       countIf(visit IS NULL OR NOT has_id OR NOT result_known) AS incomplete
       FROM searches GROUP BY GROUPING SETS ((current), (current, bucket))`),
     reader.rows<SearchTermRow & { visible: number }>(
-      `${termStatistics} SELECT * FROM term_statistics WHERE visible
+      `${termRows} SELECT * FROM term_statistics WHERE visible
       ${leadingPath === undefined ? '' : "AND termId IN (SELECT substring(ifNull(term_id, ''), 1, 24) FROM searches WHERE current AND clicked AND has(result_paths, {leading_path:String}))"}
       ORDER BY searches DESC LIMIT 100`,
       { leading_path: leadingPath },
     ),
     reader.rows<{ terms: number; searches: number }>(
-      `${termStatistics} SELECT countIf(NOT visible) AS terms, sumIf(searches, NOT visible) AS searches FROM term_statistics`,
+      `${termRows} SELECT countIf(NOT visible) AS terms, sumIf(searches, NOT visible) AS searches FROM term_statistics`,
     ),
     reader.rows<{ from: string; to: string; visits: number }>(`${cte}, visible AS (
       SELECT ifNull(s.term_id, '') AS id, anyIf(q.query_text, q.query_text != '') AS text FROM searches s

@@ -9,6 +9,7 @@ import {
   queryAiConversation,
   queryAiConversationSummary,
   queryAiConversations,
+  queryAiQuestionProblems,
   queryAiUsageDaily,
   refreshAiUsageDaily,
 } from './ai-conversations';
@@ -281,6 +282,80 @@ integration('AI archive SQL integration', () => {
           reason: 'no_answer',
         },
       ]);
+      // The overview's version of the same question: one conversation failed it.
+      const problem = {
+        key: 'a'.repeat(64),
+        question: 'HOW now?',
+        language: 'en',
+        unanswered: 1,
+        notHelpful: 1,
+        conversations: 1,
+        conversationId: c1,
+        citedPageIds: [''],
+      };
+      expect(await queryAiQuestionProblems(scope, 50)).toEqual([problem]);
+      // Conversations are counted, not turns; the wording and link come from the
+      // latest failure, not from a later good answer.
+      const problemScope = { tenantId: tenant, projectId: randomUUID() };
+      const asked = (conversation: string, hours: number, extra: Partial<AiTurnRow> = {}): AiTurnRow => ({
+        ...base,
+        project_id: problemScope.projectId,
+        conversation_id: conversation,
+        turn_id: randomUUID(),
+        occurred_at: at(hours),
+        ...extra,
+      });
+      const cites = (...pageIds: string[]) => JSON.stringify(pageIds.map((pageId) => ({ id: 'S1', pageId, title: '', path: pageId })));
+      const [reader, other, removed] = [randomUUID(), randomUUID(), randomUUID()] as const;
+      const badAnswer = asked(other, 5, { question: 'latest failure', citations: cites('install', 'second') });
+      const secondBadAnswer = asked(reader, 4, { citations: cites('upgrade') });
+      const rare = 'c'.repeat(64);
+      await client.insert({
+        table: 'ai_conversation_turns',
+        format: 'JSONEachRow',
+        values: [
+          asked(reader, 1, { status: 'no_answer' }),
+          asked(reader, 2, { status: 'no_answer' }),
+          asked(reader, 3, { status: 'no_answer' }),
+          secondBadAnswer,
+          badAnswer,
+          asked(randomUUID(), 6, { question: 'answered well', citations: cites('good') }),
+          asked(randomUUID(), 6, { status: 'no_answer', question_key: rare, question: '', rewritten_query: 'asked once' }),
+          asked(randomUUID(), 6, { status: 'no_answer', question_key: 'd'.repeat(64), actor_type: 'bot' }),
+          asked(randomUUID(), 6, { status: 'no_answer', question_key: 'd'.repeat(64), content_captured: 0 }),
+          asked(randomUUID(), 6, { question_key: 'e'.repeat(64) }),
+          asked(removed, 7, { status: 'no_answer', question: 'deleted' }),
+        ],
+      });
+      await client.insert({
+        table: 'ai_conversation_feedback',
+        format: 'JSONEachRow',
+        values: [badAnswer, secondBadAnswer].map((turn) => ({
+          ...feedback(0, 'down', 6),
+          project_id: problemScope.projectId,
+          conversation_id: turn.conversation_id,
+          turn_id: turn.turn_id,
+        })),
+      });
+      await client.insert({
+        table: 'ai_conversation_deletions',
+        format: 'JSONEachRow',
+        values: [{ tenant_id: tenant, project_id: problemScope.projectId, conversation_id: removed, deleted_at: at(8) }],
+      });
+      const problems = await queryAiQuestionProblems(problemScope, 50);
+      expect(problems).toEqual([
+        {
+          ...problem,
+          question: 'latest failure',
+          unanswered: 1,
+          notHelpful: 2,
+          conversations: 2,
+          conversationId: other,
+          citedPageIds: ['install', 'upgrade'],
+        },
+        expect.objectContaining({ key: rare, question: 'asked once', conversations: 1, notHelpful: 0, citedPageIds: [] }),
+      ]);
+      expect(await queryAiQuestionProblems(problemScope, 1)).toHaveLength(1);
       const gapProject = randomUUID();
       const gapTurn = { ...base, project_id: gapProject, cost_known: 0, turn_id: randomUUID() };
       await client.insert({ table: 'ai_conversation_turns', format: 'JSONEachRow', values: [gapTurn] });
@@ -356,6 +431,7 @@ integration('AI archive SQL integration', () => {
       expect((await queryAiConversations(scope, {})).items).toEqual([]);
       expect((await queryAiConversationSummary(scope, {})).totals.questions).toBe(0);
       expect((await queryAiContentGaps(scope, {})).items).toEqual([]);
+      expect(await queryAiQuestionProblems(scope, 50)).toEqual([]);
       await deleteProjectAiConversations(tenant, project);
       expect(await queryAiUsageDaily(scope, {})).toEqual([]);
     } finally {

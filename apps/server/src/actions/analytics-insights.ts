@@ -14,15 +14,15 @@ import { prisma } from '@nibleaf/database';
 import type { AnalyticsInsightsQuery, ProjectConfig } from '@nibleaf/validators';
 import { assertProjectInOrg } from './projects';
 
+/** Whether this website's search terms may be shown: public sites that opted in only. */
+export const searchTermsVisibility = (project: { accessMode: string; config: unknown }): SearchTermsVisibility => {
+  const config = project.config as ProjectConfig | null;
+  if (project.accessMode !== 'PUBLIC' || config?.visibility === 'private') return 'private_site';
+  return config?.analytics?.storePublicSearchTerms === true ? 'visible' : 'disabled_by_setting';
+};
+
 const scope = async (organizationId: string, projectId: string, query: AnalyticsInsightsQuery) => {
   const project = await assertProjectInOrg(organizationId, projectId);
-  const config = project.config as ProjectConfig | null;
-  const visibility: SearchTermsVisibility =
-    project.accessMode !== 'PUBLIC' || config?.visibility === 'private'
-      ? 'private_site'
-      : config?.analytics?.storePublicSearchTerms === true
-        ? 'visible'
-        : 'disabled_by_setting';
   // Titles belong to the latest immutable published snapshot in Postgres, never
   // an author's unpublished draft or a client-supplied title.
   const published = await prisma.deployment.findFirst({
@@ -34,7 +34,13 @@ const scope = async (organizationId: string, projectId: string, query: Analytics
   const titles = new Map<string, string>();
   for (const page of snapshot?.pages ?? [])
     if (typeof page.path === 'string' && typeof page.title === 'string') titles.set(page.path.replace(/^\//u, ''), page.title);
-  return { tenantId: project.dataTenantId, projectId: project.id, meta: resolveInsightsMeta(query), visibility, titles };
+  return {
+    tenantId: project.dataTenantId,
+    projectId: project.id,
+    meta: resolveInsightsMeta(query),
+    visibility: searchTermsVisibility(project),
+    titles,
+  };
 };
 
 export const getOverviewInsights = async (organizationId: string, projectId: string, query: AnalyticsInsightsQuery) =>
