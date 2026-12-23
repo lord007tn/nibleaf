@@ -446,6 +446,12 @@ function SiteChrome() {
     languageChoice.current += 1;
     const choice = languageChoice.current;
     setLanguageBusy(false);
+    // Another page is still opening, and the reader picks the language of the one they are on: stay on it.
+    const { location, resolvedLocation } = router.state;
+    if (code === analyticsLanguage && resolvedLocation && resolvedLocation.href !== location.href) {
+      navigate({ href: resolvedLocation.href });
+      return;
+    }
     if (code === activeLanguage?.code) return;
     const targetLanguage = siteLanguageParam(code, defaultLanguage);
     const alternate = isChangelog ? undefined : pageAlternates.find((item) => item.code === code && item.path);

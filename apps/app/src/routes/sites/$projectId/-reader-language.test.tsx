@@ -334,6 +334,33 @@ describe('switching language keeps the section (#966)', () => {
     });
     expect(container.router.state.location.hash).toBe('');
   });
+
+  it('stays on the page when the reader picks its language again while the translation is opening', async () => {
+    arabic = () => new Promise(() => undefined);
+    const container = await openEnglish('#event-catalogue');
+    await pick(container, 'ar');
+    await act(async () => {
+      await vi.waitFor(() => expect(container.router.state.location.pathname).toBe(decodeURIComponent(ARABIC)), { timeout: 2500 });
+    });
+    await pick(container, 'en');
+    // At once, at the same address, section included.
+    expect(container.router.state.location.href).toBe(`${ENGLISH}#event-catalogue`);
+    await act(async () => {
+      await vi.waitFor(() => expect(container.router.state.status).toBe('idle'));
+    });
+    expect(container.router.state.location.pathname).toBe(ENGLISH);
+    expect(container.querySelector('#event-catalogue')).not.toBeNull();
+  });
+
+  it('does nothing when the reader picks the current language and no page is opening', async () => {
+    const container = await openEnglish('#event-catalogue');
+    const navigations: string[] = [];
+    container.router.subscribe('onBeforeNavigate', ({ toLocation }) => navigations.push(toLocation.href));
+    await pick(container, 'en');
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+    expect(navigations).toEqual([]);
+    expect(container.router.state.location.href).toBe(`${ENGLISH}#event-catalogue`);
+  });
 });
 
 describe('reader language and access', () => {
