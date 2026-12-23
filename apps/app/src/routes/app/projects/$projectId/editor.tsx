@@ -105,6 +105,8 @@ import { NeverPublishedBanner, PagePublishStateBar, type SaveState, SaveStatus }
 import { modShortcut } from '@/components/editor/shortcut-label';
 import { type ConfigSectionId, ConfigSectionList } from '@/components/editor/site-config-panel';
 import { LanguageDropTarget, PageTreeDndProvider, SortablePageTree, shownRowName } from '@/components/editor/sortable-page-tree';
+import { SourceRewriteNotice } from '@/components/editor/source-rewrite-notice';
+import type { RewrittenPart } from '@/components/editor/source-splice';
 import { type EditorDraftHandle, TiptapEditor } from '@/components/editor/tiptap-editor';
 import { detectUnsupportedMdxTags } from '@/components/editor/unsupported-mdx';
 import { aiAssistPageId, useAiAssistSession } from '@/components/editor/use-ai-assist-session';
@@ -555,6 +557,8 @@ function EditorPage() {
   // document by an unserialized edit. `draftRef` follows each serialization at
   // once (`setEditorContent`), so a save or flush reads the current text.
   const editorDraftRef = useRef<EditorDraftHandle | null>(null);
+  // Markdown the last save changed in blocks the writer did not edit.
+  const [sourceRewrite, setSourceRewrite] = useState<readonly RewrittenPart[]>([]);
   const draftRef = useRef({ synced, draft: { title, content }, page });
   // The editor's last serialization, to tell its changes to `content` from others'.
   const editorEmittedRef = useRef<string | null>(null);
@@ -2416,7 +2420,7 @@ function EditorPage() {
             <PageCanvasSkeleton status={t('editor.openingPage')} />
           ) : activeId && page ? (
             /* Main area: page editor */
-            <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <section className="relative flex min-h-0 min-w-0 flex-1 flex-col">
               {(status === 'error' || status === 'offline') && !conflictHeld ? (
                 <div
                   role="alert"
@@ -2648,6 +2652,7 @@ function EditorPage() {
                         value={content}
                         onChange={canEditContent ? setEditorContent : ignoreEdit}
                         onEdit={onEditorEdit}
+                        onSourceRewrite={setSourceRewrite}
                         draftRef={editorDraftRef}
                         editable={canEditContent}
                         className={effectiveMode === 'wysiwyg' ? 'min-h-0 flex-1' : undefined}
@@ -2680,6 +2685,15 @@ function EditorPage() {
                   />
                 )}
               </div>
+              <SourceRewriteNotice
+                key={page.id}
+                parts={canEditContent && effectiveMode !== 'markdown' ? sourceRewrite : []}
+                onOpenHistory={() => void runAfterSavingDraft({ action: () => setHistoryForId(page.id) })}
+                onEditSource={() => {
+                  if (commentMode) toggleCommentMode();
+                  setEditorMode('markdown');
+                }}
+              />
             </section>
           ) : (
             <EmptyCanvas

@@ -1,0 +1,345 @@
+// @vitest-environment jsdom
+import { STARTER_FAQ_CONTENT, STARTER_GETTING_STARTED_CONTENT } from '@nibleaf/auth/starter-content';
+import { createDocument, Editor } from '@tiptap/core';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { DEVELOPER_PAGES } from './__fixtures__/developer-pages';
+import { HARD_WRAPPED_AR, HARD_WRAPPED_EN, IMPORTED_INTRODUCTION, IMPORTED_QUICKSTART } from './__fixtures__/hard-wrapped-pages';
+import { markdownToEmit } from './editor-change-origin';
+import { emitPreservingSource, type LoadedPage, SPLICE_MAX_BYTES } from './source-splice';
+import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-editor';
+
+/*
+ * An edit changes only the blocks the writer edited (source-splice.ts). Before it, one
+ * letter typed anywhere rewrote every line counted in `rewrittenLines`.
+ */
+
+const editor = new Editor({ element: document.createElement('div'), extensions: buildEditorExtensions() });
+afterAll(() => editor.destroy());
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const { parser, serializer } = (
+  editor.storage as unknown as { markdown: { parser: { parse(source: string): string }; serializer: { serialize(doc: PMNode): string } } }
+).markdown;
+
+const load = (source: string): LoadedPage => {
+  seedMarkdown(editor, source);
+  return { source, serialized: getMarkdown(editor), doc: editor.state.doc };
+};
+/** What the editor emitted before: the serializer's page. */
+const asBefore = (loaded: LoadedPage) => markdownToEmit(loaded, getMarkdown(editor));
+/** The page as the editor reads it back. */
+const reading = (markdown: string) => serializer.serialize(createDocument(parser.parse(markdown.replaceAll('\r\n', '\n')), editor.schema));
+const page = (name: string) => {
+  const found = DEVELOPER_PAGES.find((candidate) => candidate.name.includes(name));
+  if (!found) throw new Error(`No page named ${name}`);
+  return found.source;
+};
+
+const LINE = /\r\n|\n/;
+/** The lines of `source` that are not in `saved`, blank ones aside. */
+const lostLines = (source: string, saved: string): string[] => {
+  const left = new Map<string, number>();
+  for (const line of saved.split(LINE)) left.set(line, (left.get(line) ?? 0) + 1);
+  return source.split(LINE).filter((line) => {
+    if (line.trim() === '') return false;
+    const count = left.get(line) ?? 0;
+    left.set(line, count - 1);
+    return count <= 0;
+  });
+};
+/** Runs of lines with no blank line in them. */
+const paragraphs = (text: string) => text.split(/(?:\r?\n[ \t]*){2,}/).filter((run) => run.trim() !== '');
+/** The source from the first line an edit changed to the last. */
+const changedSource = (source: string, saved: string): string => {
+  const before = source.split(LINE);
+  const after = saved.split(LINE);
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < before.length - start && end < after.length - start && before.at(-1 - end) === after.at(-1 - end)) end++;
+  return before.slice(start, before.length - end).join('\n');
+};
+
+/** Each top-level block that holds text: its index, node, and where its first text starts and last text ends. */
+const textBlocks = (doc: PMNode) => {
+  const found: Array<{ index: number; node: PMNode; from: number; to: number }> = [];
+  doc.forEach((node, offset, index) => {
+    let from = -1;
+    let to = -1;
+    node.descendants((child, position) => {
+      if (!child.isText) return;
+      if (from < 0) from = offset + 1 + position;
+      to = offset + 1 + position + child.nodeSize;
+    });
+    if (from >= 0) found.push({ index, node, from, to });
+  });
+  return found;
+};
+
+const PAGES = [
+  ...DEVELOPER_PAGES,
+  ...DEVELOPER_PAGES.filter(({ name }) => /README|reference links/.test(name)).map((entry) => ({
+    ...entry,
+    name: `${entry.name}, CRLF`,
+    source: entry.source.replaceAll('\n', '\r\n'),
+  })),
+];
+
+describe('the serializer alone rewrites the page around an edit', () => {
+  it.each(PAGES)('$name: $rewrittenLines lines', ({ source, rewrittenLines }) => {
+    const loaded = load(source);
+    expect(lostLines(source, loaded.serialized)).toHaveLength(rewrittenLines);
+    const last = textBlocks(editor.state.doc).at(-1);
+    editor.view.dispatch(editor.state.tr.insertText('x', last?.to));
+    const lost = lostLines(source, asBefore(loaded));
+    const own = paragraphs(source).length;
+    expect(lost.length).toBeGreaterThanOrEqual(rewrittenLines === 0 ? 0 : Math.min(rewrittenLines, own) - 2);
+  });
+});
+
+describe('one edit, one block', () => {
+  it.each(PAGES)('$name', ({ source }) => {
+    const count = textBlocks(load(source).doc).length;
+    expect(count).toBeGreaterThan(3);
+    for (let block = 0; block < count; block++)
+      for (const at of ['from', 'to'] as const) {
+        const loaded = load(source);
+        const target = textBlocks(editor.state.doc)[block];
+        if (!target) throw new Error('The page changed between loads');
+        editor.view.dispatch(editor.state.tr.insertText('x', target[at]));
+        const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+        const changed = changedSource(source, markdown);
+        const context = `block ${target.index} (${target.node.type.name}), ${at}: ${changed}`;
+        expect(changed, context).not.toBe('');
+        // Nothing outside the block: at most the runs of lines it was written with.
+        expect(paragraphs(changed).length, context).toBeLessThanOrEqual(
+          paragraphs(serializer.serialize(target.node.type.schema.node('doc', null, target.node))).length,
+        );
+        expect(reading(markdown), context).toBe(reading(asBefore(loaded)));
+        expect(rewritten, context).toEqual([]);
+        editor.commands.undo();
+        expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: source, rewritten: [] });
+      }
+  });
+});
+
+describe('what an edit keeps', () => {
+  const type = (text: string, typed: string) => {
+    let at = -1;
+    editor.state.doc.descendants((node, position) => {
+      if (node.isText && at < 0 && node.text?.includes(text)) at = position + (node.text.indexOf(text) + text.length);
+    });
+    if (at < 0) throw new Error(`No ${text}`);
+    editor.view.dispatch(editor.state.tr.insertText(typed, at));
+  };
+
+  it('writes the whole page as it was, with only the edited paragraph changed', () => {
+    const source = page('Prettier');
+    const loaded = load(source);
+    type('before you upgrade', ' or roll back');
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('before you upgrade', 'before you upgrade or roll back'));
+  });
+
+  it('link definitions and the reference links of the other paragraphs', () => {
+    const source = page('reference links');
+    const loaded = load(source);
+    type('Tokens expire', ' quickly');
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(
+      source.replace(
+        'Tokens expire after an hour. The [OAuth guide][oauth]',
+        'Tokens expire quickly after an hour. The [OAuth guide](https://oauth.example.test/guide)',
+      ),
+    );
+  });
+
+  it('attributes on emphasis (#575) and a component in a list item (#871) that were not edited', () => {
+    const source = page('#871');
+    const loaded = load(source);
+    type('Read this', ' page');
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: source.replace('Read this', 'Read this page'), rewritten: [] });
+  });
+
+  it('says so when two source paragraphs cannot be told apart and one of them is edited', () => {
+    const image = '![Plan](/plan.png)';
+    const source = `Read the [docs][d] first. ${image}\n\nThen the [guide][d]. ${image}\n\n[d]: /docs\n`;
+    const loaded = load(source);
+    type('Read', ' all of');
+    const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+    expect(reading(markdown)).toBe(reading(asBefore(loaded)));
+    expect(rewritten).toEqual([
+      {
+        before: `Read the [docs][d] first. ${image}\n\nThen the [guide][d]. ${image}`,
+        after: `Read all of the [docs](/docs) first.\n\n${image}\n\nThen the [guide](/docs).\n\n${image}`,
+      },
+    ]);
+  });
+
+  it('extra blank lines around the edited block', () => {
+    const source = page('setext');
+    const loaded = load(source);
+    type('Every release starts', ' fresh');
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('Every release starts', 'Every release starts fresh'));
+  });
+
+  it('CRLF line endings', () => {
+    const source = page('an Arabic README').replaceAll('\n', '\r\n');
+    const loaded = load(source);
+    type('مكتبة الدفاتر', ' الجديدة');
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('مكتبة الدفاتر', 'مكتبة الدفاتر الجديدة'));
+  });
+
+  it('a paragraph being typed that ends in a space', () => {
+    const source = page('Prettier');
+    const loaded = load(source);
+    type('before you upgrade.', ' ');
+    const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+    expect(rewritten).toEqual([]);
+    expect(lostLines(source, markdown).length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('structural edits', () => {
+  const paragraph = (text: string) => editor.schema.node('paragraph', null, editor.schema.text(text));
+  const startOf = (index: number) => {
+    let at = 0;
+    for (let before = 0; before < index; before++) at += editor.state.doc.child(before).nodeSize;
+    return at;
+  };
+  const last = () => textBlocks(editor.state.doc).at(-1) as ReturnType<typeof textBlocks>[number];
+  /** Each edit, and how many loaded blocks it touches. */
+  const EDITS: ReadonlyArray<readonly [string, () => void]> = [
+    ['delete the second block', () => void editor.view.dispatch(editor.state.tr.delete(startOf(1), startOf(2)))],
+    ['delete the last block', () => void editor.view.dispatch(editor.state.tr.delete(startOf(last().index), startOf(last().index + 1)))],
+    ['insert a paragraph at the start', () => void editor.view.dispatch(editor.state.tr.insert(0, paragraph('New.')))],
+    ['insert a paragraph in the middle', () => void editor.view.dispatch(editor.state.tr.insert(startOf(2), paragraph('New.')))],
+    ['insert a paragraph at the end', () => void editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, paragraph('New.')))],
+    ['insert an empty paragraph', () => void editor.view.dispatch(editor.state.tr.insert(startOf(2), editor.schema.node('paragraph')))],
+    ['split the last paragraph', () => void editor.view.dispatch(editor.state.tr.split(last().from + 4))],
+    [
+      'move the first block to the end',
+      () => {
+        const first = editor.state.doc.child(0);
+        editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, first).delete(0, first.nodeSize));
+      },
+    ],
+  ];
+
+  it.each(EDITS)('%s', (_name, edit) => {
+    for (const { name, source } of PAGES) {
+      const loaded = load(source);
+      edit();
+      const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+      expect(reading(markdown), name).toBe(reading(asBefore(loaded)));
+      expect(rewritten, name).toEqual([]);
+      // At most the lines of the one block it touched.
+      const longest = Math.max(...loaded.doc.children.map((node) => node.textContent.split(LINE).length + node.childCount * 2));
+      expect(lostLines(source, markdown).length, `${name}\n${markdown}`).toBeLessThanOrEqual(longest);
+      editor.commands.undo();
+      expect(emitPreservingSource(editor, loaded).markdown, name).toBe(source);
+    }
+  });
+
+  it('joining two paragraphs rewrites those two', () => {
+    const source = page('reference links');
+    const loaded = load(source);
+    editor.view.dispatch(editor.state.tr.join(startOf(2)));
+    const { markdown } = emitPreservingSource(editor, loaded);
+    expect(lostLines(source, markdown)).toHaveLength(3);
+    expect(markdown).toContain('[tokens]: /concepts/tokens');
+  });
+
+  it('a list typed right after a kept `*` list does not join it', () => {
+    const source = '# Steps\n\n* One\n* Two\n\nLast _words_.\n';
+    const loaded = load(source);
+    const { schema } = editor;
+    const item = schema.node('listItem', null, paragraph('New'));
+    editor.view.dispatch(editor.state.tr.insert(startOf(2), schema.node('bulletList', null, item)));
+    const { markdown } = emitPreservingSource(editor, loaded);
+    expect(reading(markdown)).toBe(reading(asBefore(loaded)));
+    expect(createDocument(parser.parse(markdown), schema).children.map(({ type }) => type.name)).toEqual([
+      'heading',
+      'bulletList',
+      'bulletList',
+      'paragraph',
+    ]);
+  });
+
+  it('an emptied page is empty, link definitions included', () => {
+    const loaded = load(page('reference links'));
+    editor.commands.clearContent();
+    expect(emitPreservingSource(editor, loaded).markdown).toBe('');
+  });
+});
+
+describe('a page that saves as it was written', () => {
+  it.each([
+    ['hard-wrapped, English', HARD_WRAPPED_EN],
+    ['hard-wrapped, Arabic', HARD_WRAPPED_AR],
+    ['imported introduction', IMPORTED_INTRODUCTION],
+    ['imported quickstart', IMPORTED_QUICKSTART],
+    ['starter page', STARTER_GETTING_STARTED_CONTENT],
+    ['starter FAQ', STARTER_FAQ_CONTENT],
+    ['developer page', page('already round-trips')],
+  ])('%s: takes no extra work', (_name, source) => {
+    const loaded = load(source);
+    const exact = loaded.serialized === source.trimEnd();
+    editor.view.dispatch(editor.state.tr.insertText('x', textBlocks(editor.state.doc)[0]?.to));
+    const parse = vi.spyOn(parser, 'parse');
+    const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+    expect(exact).toBe(true);
+    expect(parse).not.toHaveBeenCalled();
+    expect(markdown).toBe(asBefore(loaded));
+    expect(rewritten).toEqual([]);
+  });
+});
+
+describe('when the source cannot be kept, the page is saved as before', () => {
+  const SOURCE = '# Title\n\nSome _words_ here.\n\n* One\n* Two\n\nThe end.\n';
+  const edit = (source: string) => {
+    const loaded = load(source);
+    editor.view.dispatch(editor.state.tr.insertText('x', textBlocks(editor.state.doc)[0]?.to));
+    return loaded;
+  };
+  const REWRITTEN = [
+    { before: 'Some _words_ here.', after: 'Some *words* here.' },
+    { before: '* One\n* Two', after: '- One\n- Two' },
+  ];
+
+  it('over the size limit', () => {
+    const loaded = edit(`${SOURCE}\n${'word '.repeat(SPLICE_MAX_BYTES / 5)}end.\n`);
+    const parse = vi.spyOn(parser, 'parse');
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: asBefore(loaded), rewritten: REWRITTEN });
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it('mixed line endings', () => {
+    const loaded = edit(SOURCE.replace('here.\n', 'here.\r\n'));
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: asBefore(loaded), rewritten: REWRITTEN });
+  });
+
+  it('the result reads as another page', () => {
+    const loaded = edit(SOURCE);
+    const parse = parser.parse.bind(parser);
+    vi.spyOn(parser, 'parse').mockImplementationOnce((source) => parse(source.replace('The end.', '')));
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: asBefore(loaded), rewritten: REWRITTEN });
+  });
+
+  it('link definitions it leaves out are reported', () => {
+    const loaded = edit(page('reference links'));
+    vi.spyOn(parser, 'parse').mockReturnValueOnce('<p>Another page.</p>');
+    const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+    expect(markdown).not.toContain('[tokens]:');
+    expect(rewritten.at(-1)).toEqual({ before: expect.stringContaining('[tokens]: /concepts/tokens'), after: '' });
+  });
+
+  it('an error', () => {
+    const loaded = edit(SOURCE);
+    vi.spyOn(parser, 'parse').mockImplementation(() => {
+      throw new Error('broken');
+    });
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: asBefore(loaded), rewritten: [] });
+  });
+});
