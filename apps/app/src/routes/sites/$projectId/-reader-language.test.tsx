@@ -16,6 +16,10 @@ vi.mock('@/providers/site-analytics-provider', () => ({
   useSiteAnalytics: () => ({ track: vi.fn() }),
 }));
 vi.mock('@/components/site/site-analytics-consent', () => ({ SiteAnalyticsConsent: () => null, PrivacyChoicesLink: () => null }));
+vi.mock('@/lib/document-recovery', async (importActual) => {
+  const actual = await importActual<typeof import('@/lib/document-recovery')>();
+  return { ...actual, runOptionalLoad: vi.fn(actual.runOptionalLoad) };
+});
 // Plain buttons stand in for the dropdown, so a test can pick a language.
 vi.mock('@/components/site/language-switcher', () => ({
   LanguageSwitcher: ({ languages, onChange }: { languages: Array<{ code: string }>; onChange: (code: string) => void }) =>
@@ -26,6 +30,9 @@ vi.mock('@/components/site/language-switcher', () => ({
     )),
 }));
 
+import { runOptionalLoad } from '@/lib/document-recovery';
+// Loaded up front: a first import on a busy machine could outlast the switch's time budget.
+import '@/lib/language-section';
 import { Route as SplatRoute } from './$';
 import { Route as ChangelogRoute } from './changelog';
 import { Route as SiteRoute } from './route';
@@ -251,6 +258,81 @@ describe('switching language keeps the section (#966)', () => {
     await act(async () => answer(await answered));
     await settle();
     expect(container.router.state.location.pathname).toBe('/sites/docs/other');
+  });
+
+  /** Keeps the section module from arriving until the test says so. */
+  function holdSectionModule() {
+    let arrive: () => void = () => undefined;
+    let fail: () => void = () => undefined;
+    const gate = new Promise<void>((resolve, reject) => {
+      arrive = resolve;
+      fail = () => reject(new Error('Failed to fetch dynamically imported module'));
+    });
+    vi.doMock('@/lib/language-section', async (importActual) => {
+      await gate;
+      return importActual<typeof import('@/lib/language-section')>();
+    });
+    onTestFinished(() => {
+      arrive();
+      vi.doUnmock('@/lib/language-section');
+    });
+    return { arrive, fail };
+  }
+
+  it.each(['arrive', 'fail'] as const)('leaves the reader on the page they opened while the first download was slow to %s', async (outcome) => {
+    const download = holdSectionModule();
+    const container = await openEnglish('#event-catalogue');
+    await pick(container, 'ar');
+    await act(() => container.router.navigate({ href: '/sites/docs/other' }));
+    await act(async () => {
+      download[outcome]();
+      await vi.dynamicImportSettled();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(container.router.state.location.pathname).toBe('/sites/docs/other');
+  });
+
+  it('opens the section the reader scrolled to while the translation loaded', async () => {
+    const page = await arabic();
+    let answer: (page: SitePage) => void = () => undefined;
+    arabic = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const container = await openEnglish('#event-catalogue');
+    await pick(container, 'ar');
+    // The section the address names is now below the screen, and "Verify" is being read.
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const top = this.id === 'event-catalogue' ? 5000 : 0;
+      return { x: 0, y: top, top, bottom: top, left: 0, right: 0, width: 0, height: 0 } as DOMRect;
+    });
+    onTestFinished(() => rects.mockRestore());
+    arabic = async () => page;
+    await act(async () => answer(page));
+    expect((await opened(container, ARABIC)).hash).toBe('التحقق');
+  });
+
+  it.each([
+    ['fails', () => Promise.reject(new Error('Failed to fetch dynamically imported module'))],
+    // Vite's helper resolves with nothing when a prefetch is running (lib/chunk-reload.ts).
+    ['fails beside a prefetch', () => Promise.resolve(undefined)],
+  ])('opens the top when the download %s', async (_name, load) => {
+    const container = await openEnglish('#event-catalogue');
+    vi.mocked(runOptionalLoad).mockImplementationOnce(load as never);
+    await pick(container, 'ar');
+    expect((await opened(container, ARABIC)).hash).toBe('');
+  });
+
+  it.each(['download', 'translation'])('opens the top after about a second when the %s is slow', async (slow) => {
+    if (slow === 'download') holdSectionModule();
+    else arabic = () => new Promise(() => undefined);
+    const container = await openEnglish('#event-catalogue');
+    await pick(container, 'ar');
+    expect(container.router.state.location.pathname).toBe(ENGLISH);
+    await act(async () => {
+      await vi.waitFor(() => expect(container.router.state.location.pathname).toBe(decodeURIComponent(ARABIC)), { timeout: 2500 });
+    });
+    expect(container.router.state.location.hash).toBe('');
   });
 });
 
