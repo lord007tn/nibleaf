@@ -3,8 +3,8 @@ title: 'Known limitations and product boundaries'
 description: 'Evaluate Nibleaf honestly against beta operations, identity, Git workflows, API portals, exports, private readers, and search requirements.'
 audience: 'technical evaluators, operators, and documentation leads'
 content_type: 'reference'
-last_reviewed: '2026-11-07'
-verified_against: 'release/self-host.json, workspace-ai.ts, ai.ts, packages/cli/src/index.ts, packages/bullmq/src/jobs/ai-conversations.ts, and current reader source'
+last_reviewed: '2026-12-23'
+verified_against: 'release/self-host.json, translation-reviews.ts, workspace-ai.ts, ai.ts, packages/cli/src/index.ts, packages/bullmq/src/jobs/ai-conversations.ts, and current reader source'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'reference/known-limitations'
@@ -94,6 +94,12 @@ content automatically or guarantee parity between languages. The Languages
 settings report default-branch coverage using explicit translation keys and the
 same-path fallback used by published `hreflang`; operators still own translation
 quality and cutover parity.
+
+Coverage counts linked pages. Whether a translation is out of date is separate:
+Nibleaf reports that the title, description or body of the source page changed
+since the last review, not whether the translation is correct. Search titles and
+descriptions, and sidebar titles, are not tracked. A translation restored from
+Trash starts as not reviewed.
 
 ## Capability and integration boundaries
 

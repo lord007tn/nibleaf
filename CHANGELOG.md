@@ -24,6 +24,16 @@ Owner-side Copy link and saved-conversation links keep the compatibility query
 form when published path metadata is unavailable; the reader redirects them to
 the canonical path without guessing from draft content.
 
+### Added
+
+- **See which translations are behind their source page.** Nibleaf keeps the
+  source text each translation was last reviewed against and marks the
+  translation out of date when that text changes. The editor shows what changed
+  and lets an Editor mark the page as reviewed or as different on purpose;
+  Settings → Languages lists the translations to review. Existing translations
+  start as not reviewed, and **Start tracking from today** sets a starting point
+  for them without marking them reviewed.
+
 ### Changed
 
 - **Live sites list navigation in the author's order.** The reader used to put

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import type { TranslationOverview } from '@nibleaf/shared/translation-freshness';
+import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '@/hooks/api';
@@ -12,6 +13,9 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   edit: 'edit' as 'edit' | 'viewOnly' | 'pending' | 'unknown',
   query: {} as { data?: unknown[]; isPending: boolean; isError: boolean; isFetching: boolean },
+  overview: {} as { data?: TranslationOverview; isError: boolean; isFetching: boolean },
+  refetchOverview: vi.fn(),
+  startTracking: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -23,6 +27,13 @@ vi.mock('@/hooks/api', () => ({
   useLanguages: () => ({ ...mocks.query, refetch: mocks.refetch }),
   useUpdateLanguage: () => ({ mutateAsync: mocks.update, isPending: false }),
   useDeleteLanguage: () => ({ mutateAsync: mocks.remove, isPending: false }),
+}));
+vi.mock('@/hooks/api/translations', () => ({
+  useTranslationOverview: () => ({ ...mocks.overview, refetch: mocks.refetchOverview }),
+  useStartTracking: () => ({ mutateAsync: mocks.startTracking }),
+}));
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, search }: { children: ReactNode; search: { page: string } }) => <a href={`?page=${search.page}`}>{children}</a>,
 }));
 vi.mock('@/hooks/api/errors', () => ({ friendlyErrorMessage: (_t: unknown, _error: unknown, fallback: string) => `friendly:${fallback}` }));
 vi.mock('@/components/editor/add-language-dialog', () => ({
@@ -67,6 +78,7 @@ beforeEach(() => {
   mocks.edit = 'edit';
   // Arabic first: the screen orders the default language first itself.
   mocks.query = { data: [arabic, english], isPending: false, isError: false, isFetching: false };
+  mocks.overview = { data: undefined, isError: false, isFetching: true };
 });
 afterEach(async () => {
   await act(async () => root?.unmount());
@@ -202,6 +214,88 @@ describe('LanguagesSettings', () => {
     expect(container.querySelector('[data-slot="data-list"]')).toBeNull();
     await act(async () => button('error.tryAgain')?.click());
     expect(mocks.refetch).toHaveBeenCalledOnce();
+  });
+
+  describe('translations to review', () => {
+    const item = (pageId: string, state: 'outdated' | 'unreviewed', languageId = 'ar') => ({ pageId, languageId, title: `Page ${pageId}`, state });
+    const show = (data: TranslationOverview) => {
+      mocks.overview = { data, isError: false, isFetching: false };
+      return render();
+    };
+    const pageRows = () => [...container.querySelectorAll<HTMLElement>('[data-page-id]')];
+    const languageBadges = () => [...rowOf('ar').querySelectorAll('[data-slot="status-badge"]')].map((badge) => badge.textContent);
+
+    it('lists them with a badge only on the ones that are out of date, each row opening its page', async () => {
+      await show({
+        languages: [{ languageId: 'ar', outdated: 1, unreviewed: 1 }],
+        items: [item('a', 'outdated'), item('b', 'unreviewed')],
+        total: 2,
+      });
+      expect(pageRows().map((row) => row.querySelector('a')?.getAttribute('href'))).toEqual(['?page=a', '?page=b']);
+      expect(pageRows().map((row) => row.querySelector('[data-slot="status-badge"]')?.textContent)).toEqual([
+        'editor.translation.outdated',
+        undefined,
+      ]);
+      expect(languageBadges()).toContain('settings.languages.outdated');
+      // One translated language: its name on every row would say nothing.
+      expect(pageRows()[0]?.textContent).not.toContain('العربية');
+    });
+
+    it('names the language of each page when the site has more than one translation', async () => {
+      const languages = ['ar', 'fr'].map((languageId) => ({ languageId, outdated: 0, unreviewed: 1 }));
+      await show({ languages, items: [item('a', 'unreviewed')], total: 1 });
+      expect(pageRows()[0]?.textContent).toContain('العربية');
+      expect(languageBadges()).not.toContain('settings.languages.outdated');
+    });
+
+    it('is absent while loading and when nothing needs a review', async () => {
+      await render();
+      expect(container.textContent).not.toContain('settings.languages.toReview');
+      await act(async () => root.unmount());
+      await show({ languages: [{ languageId: 'ar', outdated: 0, unreviewed: 0 }], items: [], total: 0 });
+      expect(container.textContent).not.toContain('settings.languages.toReview');
+    });
+
+    it('shows 25 at a time, and says when the list itself was cut', async () => {
+      const items = Array.from({ length: 30 }, (_, index) => item(String(index), 'unreviewed'));
+      await show({ languages: [{ languageId: 'ar', outdated: 0, unreviewed: 40 }], items, total: 40 });
+      expect(pageRows()).toHaveLength(25);
+      await act(async () => button('settings.languages.showMore')?.click());
+      expect(pageRows()).toHaveLength(30);
+      expect(button('settings.languages.showMore')).toBeUndefined();
+      expect(container.textContent).toContain('settings.languages.toReview.shown');
+    });
+
+    it('keeps the languages when it fails to load, with its own retry', async () => {
+      mocks.overview = { data: undefined, isError: true, isFetching: false };
+      await render();
+      expect(rowsShown()).toEqual(['en', 'ar']);
+      await act(async () => button('error.tryAgain')?.click());
+      expect(mocks.refetchOverview).toHaveBeenCalledOnce();
+      expect(mocks.refetch).not.toHaveBeenCalled();
+    });
+
+    it('server-confirmed: starts tracking a language only after approval', async () => {
+      mocks.startTracking.mockResolvedValue({ count: 1 });
+      await show({ languages: [{ languageId: 'ar', outdated: 0, unreviewed: 1 }], items: [item('a', 'unreviewed')], total: 1 });
+      await openActions('en');
+      expect(menuItem('settings.languages.startTracking')).toBeUndefined();
+      await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+      await openActions('ar');
+      await act(async () => menuItem('settings.languages.startTracking')?.click());
+      expect(dialog()?.textContent).toContain('settings.languages.startTracking.description');
+      expect(mocks.startTracking).not.toHaveBeenCalled();
+      await act(async () => dialogButton('settings.languages.startTracking')?.click());
+      expect(mocks.startTracking).toHaveBeenCalledExactlyOnceWith('ar');
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('common.saved');
+    });
+
+    it('shows a Viewer the list without a menu', async () => {
+      mocks.edit = 'viewOnly';
+      await show({ languages: [{ languageId: 'ar', outdated: 1, unreviewed: 1 }], items: [item('a', 'outdated')], total: 1 });
+      expect(pageRows()).toHaveLength(1);
+      expect(button('settings.languages.actionsFor')).toBeUndefined();
+    });
   });
 
   it('shows placeholder rows while the languages load', async () => {
