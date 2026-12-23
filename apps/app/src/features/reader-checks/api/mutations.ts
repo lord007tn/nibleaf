@@ -1,5 +1,5 @@
 import type { CreateReaderCheckBody, UpdateReaderCheckBody } from '@nibleaf/validators';
-import type { QueryClient } from '@tanstack/react-query';
+import { hashKey, type QueryClient } from '@tanstack/react-query';
 import { mutateData } from '@/hooks/api/client-helpers';
 import { useSessionMutation, useSessionQueryClient } from '@/integrations/tanstack-query/session-cache';
 import { api } from '@/services/api';
@@ -9,11 +9,9 @@ import { readerCheckKeys } from './keys';
 // Server-confirmed: the server sets ids and can refuse a duplicate or a 51st
 // question. Callers report the error where it happened.
 
-const refresh = (qc: QueryClient, projectId: string) =>
-  Promise.all([
-    qc.invalidateQueries({ queryKey: readerCheckKeys.list(projectId) }),
-    qc.invalidateQueries({ queryKey: readerCheckKeys.allResults(projectId) }),
-  ]);
+// Results are cached for the exact questions they answer, so a saved question
+// starts a new run by itself.
+const refresh = (qc: QueryClient, projectId: string) => qc.invalidateQueries({ queryKey: readerCheckKeys.list(projectId) });
 
 const putInList = (qc: QueryClient, projectId: string, saved: ReaderCheck) =>
   qc.setQueryData<ReaderCheck[]>(readerCheckKeys.list(projectId), (list) =>
@@ -45,10 +43,6 @@ export const useUpdateReaderCheck = (projectId: string) => {
       ),
     onSuccess: (saved) => {
       putInList(qc, projectId, saved);
-      // The old result answers the old question: show none until the new run ends.
-      qc.setQueriesData<ReaderCheckResults>({ queryKey: readerCheckKeys.allResults(projectId) }, (run) =>
-        run?.status === 'ready' ? { ...run, results: run.results.filter((result) => result.id !== saved.id) } : run,
-      );
       void refresh(qc, projectId);
     },
   });
@@ -62,10 +56,16 @@ export const useDeleteReaderCheck = (projectId: string) => {
         await api.app.projects[':projectId']['reader-checks'][':id'].$delete({ param: { projectId, id } }),
         'Could not delete the question.',
       ),
-    // The other questions' results still hold, so no new run is needed.
     onSuccess: ({ id }) => {
-      qc.setQueryData<ReaderCheck[]>(readerCheckKeys.list(projectId), (list) => list?.filter((check) => check.id !== id));
-      void qc.invalidateQueries({ queryKey: readerCheckKeys.list(projectId) });
+      const before = qc.getQueryData<ReaderCheck[]>(readerCheckKeys.list(projectId)) ?? [];
+      const after = before.filter((check) => check.id !== id);
+      // The other questions' results still hold: keep them for the shorter list, so no new run is needed.
+      for (const [key, run] of qc.getQueriesData<ReaderCheckResults>({ queryKey: readerCheckKeys.allResults(projectId) })) {
+        const [, , , stateHash, checks] = key as ReturnType<typeof readerCheckKeys.results>;
+        if (run && hashKey([checks]) === hashKey([before])) qc.setQueryData(readerCheckKeys.results(projectId, stateHash, after), run);
+      }
+      qc.setQueryData(readerCheckKeys.list(projectId), after);
+      void refresh(qc, projectId);
     },
   });
 };
