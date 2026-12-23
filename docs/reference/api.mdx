@@ -208,7 +208,11 @@ One run accepts up to 50 questions of 200 characters, 5,000 Markdown files and
 the folder are not followed, and their paths are listed in a warning.
 
 With a `docs.json` or `mint.json` in the folder, only pages in its navigation are
-searched. Hidden languages, other versions and files named by `$ref` are left out.
+searched, and their components are converted as in a Mintlify import. Hidden
+languages other than the default one, other versions of the whole site and files
+named by `$ref` are left out. Pages that match equally well are listed in
+navigation order, or by file path when there is no navigation.
+
 When the site has several languages, a question with Arabic letters ranks Arabic
 pages first and any other question ranks the default language first. On a
 published site, the language being read comes first.

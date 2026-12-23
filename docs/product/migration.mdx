@@ -62,13 +62,13 @@ compare.
 A low position is a reason to look at the page. Another page may also be a good
 answer.
 
-The results can differ a little from your site after an import:
+The results can differ from your site after an import:
 
 - The command tests keyword search only. It doesn't test Ask AI.
 - If the folder has a `docs.json` or `mint.json`, only the pages in its
   navigation are searched, in the default version. An import can add other pages
   that they link to.
-- An import also converts components, which can change the words on a page.
+- The command doesn't convert GitBook blocks, which an import from GitBook does.
 
 For every option and the exit codes, see
 [Test search on a local folder](/reference/api#test-search-on-a-local-folder).
