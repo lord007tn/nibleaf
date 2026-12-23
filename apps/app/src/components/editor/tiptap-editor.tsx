@@ -1080,7 +1080,9 @@ export function TiptapEditor({
   // when its plugin starts, and @tiptap/react drops the first update after that.
   const [menuScroll, setMenuScroll] = useState<{ editor: Editor; target: HTMLElement | undefined } | null>(null);
   useEffect(() => {
-    if (!editor) return;
+    // An editor React shows late (inside `Suspense`) is already destroyed here: useEditor
+    // destroys one not mounted at once. It then makes another, and this runs again for it.
+    if (!editor || editor.isDestroyed) return;
     setMenuScroll({ editor, target: scrollParent(editor.view.dom) ?? undefined });
   }, [editor]);
   const menusReady = editor !== null && menuScroll?.editor === editor;
