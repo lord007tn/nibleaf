@@ -1,4 +1,4 @@
-import { Card, CardAction, CardDescription, CardHeader, CardTitle } from '@nibleaf/design-system/components/ui/card';
+import { Card, CardAction, CardHeader, CardTitle } from '@nibleaf/design-system/components/ui/card';
 import { cn } from '@nibleaf/design-system/lib/utils';
 import type { AnalyticsRange } from '@/hooks/api';
 import { RangeTabs } from './range-tabs';
@@ -13,7 +13,6 @@ const RANGES: readonly AnalyticsRange[] = ['7d', '30d', '90d'];
  */
 export function ViewsAreaChart({
   title,
-  description,
   data,
   range,
   onRangeChange,
@@ -23,7 +22,6 @@ export function ViewsAreaChart({
   refreshing,
 }: {
   title: string;
-  description: string;
   data: ViewsPoint[];
   range: AnalyticsRange;
   onRangeChange: (range: AnalyticsRange) => void;
@@ -38,9 +36,8 @@ export function ViewsAreaChart({
   return (
     <Card className="@container/chart">
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-        <CardAction className="col-span-full col-start-1 row-start-3 mt-2 justify-self-stretch sm:col-span-1 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0 sm:justify-self-end">
+        <CardTitle className="self-center">{title}</CardTitle>
+        <CardAction className="col-span-full col-start-1 row-span-1 row-start-2 mt-2 justify-self-stretch sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:mt-0 sm:justify-self-end">
           <RangeTabs value={range} onValueChange={onRangeChange} ranges={RANGES} className="w-full sm:w-fit" />
         </CardAction>
       </CardHeader>

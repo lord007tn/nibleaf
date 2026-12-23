@@ -29,7 +29,6 @@ const render = (props: { unavailable?: boolean; refreshing?: boolean; data?: Arr
     root.render(
       <ViewsAreaChart
         data={props.data ?? []}
-        description="d"
         onRangeChange={() => undefined}
         range="30d"
         title="t"

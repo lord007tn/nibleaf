@@ -3,7 +3,7 @@ title: 'Answer reader questions with Ask AI'
 description: 'Let readers ask your published docs questions in a chat, then use their questions and ratings to find and fill gaps in your documentation.'
 audience: 'documentation owners and site admins'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
+last_reviewed: '2026-12-23'
 verified_against: 'apps/app/src/components/site/ai-chat, apps/app/src/components/ai-conversations, apps/app/src/features/site-search/components/search-settings.tsx, apps/app/src/features/site-ai, apps/server/src/actions/site-chat.ts and workspace-ai.ts, apps/server/src/modules/app/ai-conversations/routes.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -87,8 +87,12 @@ It has three views:
   **Unanswered only**, then open a chat to read it, see which pages were cited,
   and read reader feedback.
 - **Content gaps:** questions Ask AI could not answer and answers readers marked
-  **Not helpful**. Select **Write an article about this** to copy the question
-  and open the editor, then create a new page for it.
+  **Not helpful**. Select **Write an article about this** to create a draft
+  that starts with the question and open it in the editor. Rewrite the question in
+  your own words before you publish.
+
+The site overview also lists these questions, together with failed searches and
+pages readers didn't find helpful; see [Fix what needs attention](/product/analytics#fix-what-needs-attention).
 
 Admins and Owners can select **Delete conversation**. Deleted conversations
 can't be restored.
