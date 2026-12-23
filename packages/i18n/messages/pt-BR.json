@@ -5012,6 +5012,7 @@
   "publishes_title": "Publicações",
   "publishes_superseded": "Substituída",
   "publishes_restore": "Restaurar esta versão",
+  "publishes_restorebusy": "Outra alteração está sendo salva. Tente restaurar esta versão novamente em instantes.",
   "publishes_changessince": "Alterações desde a versão {version}",
   "publishes_settingschanged": "Esta versão também alterou as configurações do site.",
   "publishes_truncated": "Mostrando as primeiras {shown} de {total} páginas alteradas.",

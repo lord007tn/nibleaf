@@ -2,7 +2,7 @@ import { type Deployment, type Prisma, prisma } from '@nibleaf/database';
 import { pageDiffLimit } from '@nibleaf/shared/page-history';
 import { canAdminister, canEdit } from '@nibleaf/shared/rbac';
 import { type RedirectValidationIssue, summarizeRedirectIssues, validateSnapshotRedirects } from '@nibleaf/shared/redirects';
-import { publicLanguages, type SiteSnapshot, type SnapshotPage } from '@nibleaf/shared/site';
+import type { SiteSnapshot, SnapshotPage } from '@nibleaf/shared/site';
 import type { ApproveChangeProposalBody, CreateChangeProposalBody, ReturnChangeProposalBody, UpdateChangeProposalBody } from '@nibleaf/validators';
 import { AppError, badRequest, type ErrorCode, forbidden, notFound } from '@/errors';
 import { activeSiteRole } from '@/lib/access';
@@ -503,10 +503,6 @@ export const approveChangeProposal = async (
     throw badRequest(summarizeRedirectIssues(scope.redirectIssues), { redirectIssues: scope.redirectIssues });
   }
   if (scope.checks.length > 0) throw badRequest('Fix the broken links on the site before publishing.', { reason: 'publish_checks' });
-  // Readers see this in the public changelog: only what the page itself shows
-  // them, never a person, and nothing for a page they don't get to see.
-  const isPublic = !page.hidden && publicLanguages(live.snapshot.project.languages).some(({ code }) => code === page.languageCode);
-  const commitMessage = isPublic ? publishedText(live.snapshot, proposed(reviewed)).title.slice(0, 300) : null;
 
   const deployment: Deployment = await withPublishLock(
     projectId,
@@ -530,8 +526,8 @@ export const approveChangeProposal = async (
           version: await nextDeploymentVersion(tx, projectId),
           status: 'PENDING',
           approvedSnapshot: scope.snapshot as unknown as Prisma.InputJsonValue,
+          // No publish message: the public changelog shows it, and nobody wrote one for readers.
           createdById: actor.id,
-          commitMessage,
         },
       });
       await tx.changeProposal.update({

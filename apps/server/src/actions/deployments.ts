@@ -501,7 +501,8 @@ export const publishLockBounds = {
   /** Waiting for the project lock. A structural page save holds it about
    *  0.2 s (a 313-page address change in pages.address-changes.postgres.test),
    *  at most STRUCTURAL_UPDATE_TIMEOUT_MS (30 s); a Git apply up to a minute.
-   *  After 10 s the writer gets a retryable error instead of a hung request. */
+   *  After 10 s the writer gets a retryable error instead of a hung request.
+   *  A rollback waits up to `totalMs` instead: people need it in an emergency. */
   lockTimeoutMs: 10_000,
   /** Any one statement under the lock. The largest is the snapshot's page
    *  read: about 10 ms for 202 pages and 0.2 s for 2,000 pages of 20 kB
@@ -555,8 +556,11 @@ export const withPublishLock = <T>(
   projectId: string,
   work: (tx: Prisma.TransactionClient) => Promise<T>,
   lock: 'SHARE' | 'NO KEY UPDATE' = 'SHARE',
+  lockTimeoutMs = publishLockBounds.lockTimeoutMs,
 ): Promise<T> => {
-  const { lockTimeoutMs, statementTimeoutMs, poolWaitMs, totalMs } = publishLockBounds;
+  const { poolWaitMs, totalMs } = publishLockBounds;
+  // Waiting for the lock is a statement too, so a shorter limit would end it.
+  const statementTimeoutMs = Math.max(lockTimeoutMs, publishLockBounds.statementTimeoutMs);
   const deadline = Date.now() + totalMs;
   return retryVersionConflicts(async () => {
     const remaining = deadline - Date.now();
@@ -804,7 +808,7 @@ export const rollbackDeployment = async (organizationId: string, projectId: stri
   }
   // Under the project lock, so an approval (which publishes from the version live
   // when it started) either comes first or sees this row and is refused.
-  const deployment = await withPublishLock(projectId, async (tx) =>
+  const createRow = async (tx: Prisma.TransactionClient) =>
     tx.deployment.create({
       data: {
         projectId,
@@ -819,7 +823,7 @@ export const rollbackDeployment = async (organizationId: string, projectId: stri
         commitMessage: `Rollback to v${target.version}`,
         createdById: userId,
       },
-    }),
-  );
+    });
+  const deployment = await withPublishLock(projectId, createRow, 'SHARE', publishLockBounds.totalMs);
   return enqueuePublish(deployment, { deploymentId: deployment.id, projectId, auto: false, locale });
 };

@@ -78,20 +78,16 @@ export const carriesChange = (live: SiteSnapshot, page: SnapshotPage, base: Prop
 };
 
 /**
- * The changed lines, as written, whose variables differ. A diff of what readers
- * see hides these ("Acme" and `{{product}}` look the same), and approving still
- * puts them in the shared draft. A name that is no variable of the live version
- * shows as it is in that diff already.
+ * The changes, as written, to text that has a variable before or after. A diff of
+ * what readers see hides a variable that was added, removed or moved ("Acme" and
+ * `{{product}}` look the same), and approving still puts it in the shared draft.
+ * A name that is no variable of the live version shows as it is in that diff already.
  */
 export const variableLines = (live: SiteSnapshot, base: ProposalText, proposed: ProposalText): DeploymentDiffLine[] => {
   const variables = variablesFromConfig(live.project.config);
-  const used = (text: string) =>
-    [...text.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)]
-      .map(([, key = '']) => key)
-      .filter((key) => Object.hasOwn(variables, key))
-      .join();
+  const hasVariable = (text: string) => [...text.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)].some(([, key = '']) => Object.hasOwn(variables, key));
   const field = (before: string, after: string): DeploymentDiffLine[] =>
-    used(before) === used(after)
+    before === after || !(hasVariable(before) || hasVariable(after))
       ? []
       : [
           ...(before ? [{ type: 'removed' as const, text: before, oldLine: null, newLine: null }] : []),
@@ -103,7 +99,7 @@ export const variableLines = (live: SiteSnapshot, base: ProposalText, proposed: 
     const first = start + shift + 1;
     shift += lines.length - (end - start);
     const removed = before.slice(start, end);
-    if (used(removed.join('\n')) === used(lines.join('\n'))) return [];
+    if (!(hasVariable(removed.join('\n')) || hasVariable(lines.join('\n')))) return [];
     return [
       ...removed.map((text, index) => ({ type: 'removed' as const, text, oldLine: start + index + 1, newLine: null })),
       ...lines.map((text, index) => ({ type: 'added' as const, text, oldLine: null, newLine: first + index })),

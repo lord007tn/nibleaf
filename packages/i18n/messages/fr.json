@@ -5011,6 +5011,7 @@
   "publishes_title": "Publications",
   "publishes_superseded": "Remplacée",
   "publishes_restore": "Restaurer cette version",
+  "publishes_restorebusy": "Une autre modification est en cours d’enregistrement. Réessayez de restaurer cette version dans un instant.",
   "publishes_changessince": "Modifications depuis la version {version}",
   "publishes_settingschanged": "Cette version a aussi modifié les paramètres du site.",
   "publishes_truncated": "Affichage des {shown} premières pages modifiées sur {total}.",

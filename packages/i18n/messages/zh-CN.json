@@ -4925,6 +4925,7 @@
   "publishes_title": "发布记录",
   "publishes_superseded": "已被替换",
   "publishes_restore": "恢复此版本",
+  "publishes_restorebusy": "正在保存另一项更改。请稍后再次尝试恢复此版本。",
   "publishes_changessince": "自版本 {version} 以来的更改",
   "publishes_settingschanged": "此版本还更改了网站设置。",
   "publishes_truncated": "正在显示 {total} 个已更改页面中的前 {shown} 个。",

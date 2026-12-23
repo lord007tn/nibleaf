@@ -4941,6 +4941,7 @@
   "publishes_title": "Publikasi",
   "publishes_superseded": "Digantikan",
   "publishes_restore": "Pulihkan versi ini",
+  "publishes_restorebusy": "Perubahan lain sedang disimpan. Coba pulihkan versi ini lagi sebentar lagi.",
   "publishes_changessince": "Perubahan sejak versi {version}",
   "publishes_settingschanged": "Versi ini juga mengubah pengaturan situs.",
   "publishes_truncated": "Menampilkan {shown} pertama dari {total} halaman yang berubah.",

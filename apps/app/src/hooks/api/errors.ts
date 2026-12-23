@@ -84,3 +84,10 @@ export function friendlyErrorMessage(
   if (error instanceof TypeError) return t('error.network');
   return t(fallbackKey);
 }
+
+/** Why an earlier version could not be restored. The shared `publish:busy`
+ *  message says to publish again, which is not what this person is doing. */
+export const restoreErrorMessage = (t: Translate, error: unknown): string =>
+  error instanceof ApiResponseError && error.code === 'publish:busy'
+    ? t('publishes.restoreBusy')
+    : friendlyErrorMessage(t, error, 'deploy.rollback.error');

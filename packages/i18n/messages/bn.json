@@ -4945,6 +4945,7 @@
   "publishes_title": "প্রকাশনা",
   "publishes_superseded": "প্রতিস্থাপিত",
   "publishes_restore": "এই সংস্করণ ফিরিয়ে আনুন",
+  "publishes_restorebusy": "আরেকটি পরিবর্তন সংরক্ষণ করা হচ্ছে। একটু পরে আবার এই সংস্করণ ফিরিয়ে আনার চেষ্টা করুন।",
   "publishes_changessince": "সংস্করণ {version} থেকে পরিবর্তন",
   "publishes_settingschanged": "এই সংস্করণে সাইটের সেটিংসও বদলেছে।",
   "publishes_truncated": "{total}টি পরিবর্তিত পৃষ্ঠার মধ্যে প্রথম {shown}টি দেখানো হচ্ছে।",

@@ -5042,6 +5042,7 @@
   "publishes_title": "Публикации",
   "publishes_superseded": "Заменена",
   "publishes_restore": "Восстановить эту версию",
+  "publishes_restorebusy": "Сейчас сохраняется другое изменение. Попробуйте восстановить эту версию ещё раз через несколько секунд.",
   "publishes_changessince": "Изменения с версии {version}",
   "publishes_settingschanged": "В этой версии также изменились настройки сайта.",
   "publishes_truncated": "Показаны первые {shown} из {total} изменённых страниц.",

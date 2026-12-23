@@ -4946,6 +4946,7 @@
   "publishes_title": "प्रकाशन",
   "publishes_superseded": "बदला गया",
   "publishes_restore": "यह संस्करण बहाल करें",
+  "publishes_restorebusy": "एक और बदलाव सहेजा जा रहा है। कुछ देर में यह संस्करण फिर से बहाल करने की कोशिश करें।",
   "publishes_changessince": "संस्करण {version} के बाद के बदलाव",
   "publishes_settingschanged": "इस संस्करण ने साइट सेटिंग्स भी बदलीं।",
   "publishes_truncated": "{total} बदले गए पेजों में से पहले {shown} दिखाए जा रहे हैं।",

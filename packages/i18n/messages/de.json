@@ -5011,6 +5011,7 @@
   "publishes_title": "Veröffentlichungen",
   "publishes_superseded": "Ersetzt",
   "publishes_restore": "Diese Version wiederherstellen",
+  "publishes_restorebusy": "Gerade wird eine andere Änderung gespeichert. Versuchen Sie gleich noch einmal, diese Version wiederherzustellen.",
   "publishes_changessince": "Änderungen seit Version {version}",
   "publishes_settingschanged": "Diese Version hat auch Website-Einstellungen geändert.",
   "publishes_truncated": "Die ersten {shown} von {total} geänderten Seiten werden angezeigt.",

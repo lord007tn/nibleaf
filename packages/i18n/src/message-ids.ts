@@ -4967,6 +4967,7 @@ export const MESSAGE_IDS = {
   'publishes.title': 'publishes_title',
   'publishes.superseded': 'publishes_superseded',
   'publishes.restore': 'publishes_restore',
+  'publishes.restoreBusy': 'publishes_restorebusy',
   'publishes.changesSince': 'publishes_changessince',
   'publishes.settingsChanged': 'publishes_settingschanged',
   'publishes.truncated': 'publishes_truncated',

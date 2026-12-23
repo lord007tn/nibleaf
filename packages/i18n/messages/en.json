@@ -5011,6 +5011,7 @@
   "publishes_title": "Publishes",
   "publishes_superseded": "Replaced",
   "publishes_restore": "Restore this version",
+  "publishes_restorebusy": "Another change is being saved. Try restoring this version again in a moment.",
   "publishes_changessince": "Changes since version {version}",
   "publishes_settingschanged": "This version also changed site settings.",
   "publishes_truncated": "Showing the first {shown} of {total} changed pages.",

@@ -5002,6 +5002,7 @@
   "publishes_title": "اشاعتیں",
   "publishes_superseded": "تبدیل شدہ",
   "publishes_restore": "یہ نسخہ بحال کریں",
+  "publishes_restorebusy": "ایک اور تبدیلی محفوظ کی جا رہی ہے۔ کچھ دیر بعد یہ نسخہ دوبارہ بحال کرنے کی کوشش کریں۔",
   "publishes_changessince": "نسخہ {version} کے بعد کی تبدیلیاں",
   "publishes_settingschanged": "اس نسخے میں سائٹ کی ترتیبات بھی تبدیل ہوئیں۔",
   "publishes_truncated": "{total} تبدیل شدہ صفحات میں سے پہلے {shown} دکھائے جا رہے ہیں۔",
