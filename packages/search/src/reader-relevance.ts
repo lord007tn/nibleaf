@@ -31,7 +31,8 @@ const readerTermScore = (term: string, fields: ReturnType<typeof readerSearchFie
   return best;
 };
 
-export const readerRelevanceScore = (query: ReadonlySet<string>, fields: ReturnType<typeof readerSearchFields>): number => {
+/** The average field weight of the query's words, times the share of them found. */
+const coverageScore = (query: ReadonlySet<string>, fields: ReturnType<typeof readerSearchFields>): number => {
   if (query.size === 0) return 0;
   let covered = 0;
   let score = 0;
@@ -41,6 +42,30 @@ export const readerRelevanceScore = (query: ReadonlySet<string>, fields: ReturnT
     score += best;
   }
   return (score / query.size) * (covered / query.size);
+};
+
+const ARABIC_LETTER = /[\u0621-\u064a\u066e-\u06d3\u0750-\u077f\u08a0-\u08ff]/u;
+/** A Latin word of two letters or more, as readerSearchTerms folds it: `webhook`, `oauth2`. */
+const isProductTerm = (term: string): boolean => term.length >= 2 && /^[a-z0-9_]+$/.test(term) && /[a-z]/.test(term);
+
+/** A title that has every product term scores 1, a heading 0.75; a mention in the body, 0.25, stays below the floor. */
+const PRODUCT_TERM_SHARE = 0.25;
+/** Small enough never to lift a page over the floor on its own. */
+const WHOLE_QUESTION_TIEBREAK = 0.01;
+
+/**
+ * How well a page answers a reader's query. An Arabic question that names a
+ * product in Latin letters ("كيف اضبط webhook") is mostly words no page repeats,
+ * which used to drop the very page it names. There the Latin words also count on
+ * their own, and the whole question still orders the pages that have them. A
+ * query in one language only is scored on all its words.
+ */
+export const readerRelevanceScore = (query: ReadonlySet<string>, fields: ReturnType<typeof readerSearchFields>): number => {
+  const score = coverageScore(query, fields);
+  const terms = [...query];
+  const productTerms = new Set(terms.filter(isProductTerm));
+  if (productTerms.size === 0 || !terms.some((term) => ARABIC_LETTER.test(term))) return score;
+  return Math.max(score, coverageScore(productTerms, fields) * PRODUCT_TERM_SHARE) + score * WHOLE_QUESTION_TIEBREAK;
 };
 
 /** Letters in a word: code points, so a character outside the Basic
