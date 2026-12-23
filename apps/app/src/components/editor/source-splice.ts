@@ -662,17 +662,40 @@ function brokenCalls(source: GroupedSource, runs: readonly EditedRun[], textOf: 
   const footnotes = new Set(source.definitions.map(({ label }) => label).filter(isFootnote));
   if (footnotes.size === 0) return broken;
   for (const run of runs) {
-    const now = run.blocks.map((block) => ({ text: textOf(block), calls: writtenCalls(textOf(block)) })).filter(({ calls }) => calls.size > 0);
-    if (now.length === 0) continue;
+    const now = run.blocks.map((block) => ({ text: textOf(block), calls: writtenCalls(textOf(block)) }));
+    /** By footnote, the blocks that say it and are not reported yet, and the first of all. */
+    const saying = new Map<string, number[]>();
+    for (const [at, { calls }] of now.entries())
+      for (const label of calls.keys()) {
+        const same = saying.get(label);
+        if (same) same.push(at);
+        else saying.set(label, [at]);
+      }
+    if (saying.size === 0) continue;
+    const firstSaying = new Map([...saying].map(([label, [first]]) => [label, first]));
+    // As many blocks as there were: each is the one at its place.
+    const isPaired = run.groups.reduce((sum, index) => sum + (source.groups[index]?.count ?? 0), 0) === now.length;
+    let place = 0;
     for (const index of run.groups) {
+      const count = source.groups[index]?.count ?? 0;
+      const own = isPaired ? Array.from({ length: count }, (_, offset) => place + offset) : [];
+      place += count;
       const written = loadedText(source, index);
+      const calls = [...writtenCalls(written).keys()].filter((label) => footnotes.has(label) && saying.has(label));
+      if (calls.length === 0) continue;
       const named = labelsNamed(groupText(source, index));
       const after = labelsNamed(written);
-      const called = [...writtenCalls(written).keys()].filter(
-        (label) => footnotes.has(label) && (named.get(label)?.all ?? 0) > (after.get(label)?.all ?? 0),
-      );
-      const text = now.filter(({ calls }) => called.some((label) => calls.has(label))).map((block) => block.text);
-      if (text.length > 0) broken.set(index, text.join('\n\n'));
+      const called = calls.filter((label) => (named.get(label)?.all ?? 0) > (after.get(label)?.all ?? 0));
+      if (called.length === 0) continue;
+      const found = new Set(own.filter((at) => called.some((label) => now[at]?.calls.has(label))));
+      if (found.size === 0)
+        for (const label of called) {
+          for (const at of saying.get(label) ?? []) found.add(at);
+          saying.set(label, []);
+        }
+      if (found.size === 0) found.add(firstSaying.get(called[0] ?? '') ?? 0);
+      const text = [...found].sort((left, right) => left - right).map((at) => now[at]?.text ?? '');
+      broken.set(index, text.join('\n\n'));
     }
   }
   return broken;

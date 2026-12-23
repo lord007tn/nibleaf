@@ -525,6 +525,16 @@ describe('footnotes', () => {
       expect(rewritten).toEqual([{ before: FIRST, after: now }]);
     });
 
+    it('two such paragraphs next to each other are each reported with their own text', () => {
+      const loaded = load(LIMITS.replace('See the [pricing page][pricing] and the [status page][status].', 'Paid plans hold more[^rows].'));
+      type('10,000 rows', ' [^rows]');
+      type('Paid plans', ' [^rows]');
+      expect(emitPreservingSource(editor, loaded).rewritten).toEqual([
+        { before: FIRST, after: 'A file holds 10,000 rows \\[^rows\\]\\[^rows\\]. A link works for 7 days[^days].' },
+        { before: 'Paid plans hold more[^rows].', after: 'Paid plans \\[^rows\\] hold more\\[^rows\\].' },
+      ]);
+    });
+
     it('when the whole page is saved as before, the review has the original of every call', () => {
       const loaded = load(LIMITS.replace('footnotes\n', 'footnotes\r\n'));
       type('A file holds', ' up to');
