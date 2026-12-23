@@ -12,8 +12,9 @@ export interface SiteLanguage {
   isDefault: boolean;
 }
 
-/** The trigger's markup, shared by the static trigger and the menu's own. */
-export function languageTriggerProps(languages: SiteLanguage[], activeCode: string): ComponentProps<'button'> {
+/** The trigger's markup, shared by the static trigger and the menu's own. `busy`:
+ *  the page is loading in the language just picked. */
+export function languageTriggerProps(languages: SiteLanguage[], activeCode: string, busy = false): ComponentProps<'button'> {
   const active = languages.find((language) => language.code === activeCode);
   const t = siteT(active?.code);
   return {
@@ -22,7 +23,8 @@ export function languageTriggerProps(languages: SiteLanguage[], activeCode: stri
     // script ("English" ↔ "العربية"); the chevron stays pinned at the end.
     // Touch screens get a 44px target; fine pointers keep the compact pill.
     className:
-      'flex h-11 min-w-[7.5rem] cursor-pointer items-center gap-1.5 rounded-full border border-border/70 px-3 font-medium text-muted-foreground text-xs transition-colors hover:bg-muted/60 hover:text-foreground pointer-fine:h-8',
+      'flex h-11 min-w-[7.5rem] cursor-pointer items-center gap-1.5 rounded-full border border-border/70 px-3 font-medium text-muted-foreground text-xs transition-colors hover:bg-muted/60 hover:text-foreground aria-busy:cursor-progress aria-busy:opacity-60 pointer-fine:h-8',
+    'aria-busy': busy || undefined,
     // The name carries the current value, so a screen reader hears "Language: English".
     'aria-label': t('languageCurrent', { language: active?.label ?? activeCode }),
     title: t('changeLanguage'),
@@ -46,10 +48,12 @@ export function languageTriggerProps(languages: SiteLanguage[], activeCode: stri
 export function LanguageSwitcher({
   languages,
   activeCode,
+  busy,
   onChange,
 }: {
   languages: SiteLanguage[];
   activeCode: string;
+  busy?: boolean;
   onChange: (code: string) => void;
 }) {
   const { loaded, start, trigger, failed } = useIntentModule(headerMenusModule);
@@ -57,12 +61,12 @@ export function LanguageSwitcher({
     return null;
   }
   if (loaded) {
-    return <loaded.LanguageMenu languages={languages} activeCode={activeCode} onChange={onChange} start={start} />;
+    return <loaded.LanguageMenu languages={languages} activeCode={activeCode} busy={busy} onChange={onChange} start={start} />;
   }
   return (
     <IntentTrigger failed={failed} lang={activeCode}>
       <button
-        {...languageTriggerProps(languages, activeCode)}
+        {...languageTriggerProps(languages, activeCode, busy)}
         data-slot="dropdown-menu-trigger"
         aria-haspopup="menu"
         aria-expanded={false}
