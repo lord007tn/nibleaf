@@ -19,6 +19,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
   let mintlify: typeof import('./mintlify');
   let ghost: typeof import('./ghost');
   let gitbook: typeof import('./gitbook');
+  let rehearsal: typeof import('./gitbook-rehearsal');
   const ownedOrgs: string[] = [];
 
   beforeAll(async () => {
@@ -28,6 +29,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     mintlify = await import('./mintlify');
     ghost = await import('./ghost');
     gitbook = await import('./gitbook');
+    rehearsal = await import('./gitbook-rehearsal');
   }, 60_000);
   afterAll(async () => {
     if (process.env.NIBLEAF_IMPORT_LOCAL_ONLY === '1') {
@@ -272,5 +274,116 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     } finally {
       await db.prisma.user.delete({ where: { id: user.id } });
     }
+  });
+
+  /** A site and a GitBook repository, with a preview that fails if it changed anything. */
+  const previewable = async () => {
+    const { org, project, main, language } = await fixture();
+    source.files = new Map([
+      ['.gitbook.yaml', 'redirects:\n  old-setup: setup/README.md\n'],
+      ['SUMMARY.md', '* [Home](README.md)\n\n## Guides\n\n* [Setup](setup/README.md "Set up")\n  * [Install](setup/install.md)\n'],
+      ['README.md', '---\ndescription: Start here\n---\n\n# Home\n\nSee [install](setup/install.md#steps).'],
+      ['setup/README.md', '# Setup\n\n{% hint style="info" %}\nRead this.\n{% endhint %}'],
+      ['setup/install.md', '---\nicon: rocket\nhidden: true\n---\n\n# Install\n\n## Steps\n\nRun it.'],
+    ]);
+    const scope = { organizationId: org.id, projectId: project.id };
+    const pages = () => db.prisma.page.findMany({ where: { projectId: project.id }, orderBy: { id: 'asc' } });
+    const state = async () => ({
+      draft: await branches.captureImportDraft(project.id),
+      pages: await pages(),
+      branches: await db.prisma.branch.findMany({ where: { projectId: project.id } }),
+      assets: await db.prisma.asset.count({ where: { projectId: project.id } }),
+      project: await db.prisma.project.findUniqueOrThrow({ where: { id: project.id } }),
+    });
+    const preview = async (replaceExisting = false) => {
+      const before = await state();
+      const report = await rehearsal.rehearseGitBookImport({ ...scope, input: { repo: 'synthetic/docs', replaceExisting } });
+      expect(await state()).toEqual(before);
+      return report;
+    };
+    const run = ({ guard, target }: Awaited<ReturnType<typeof preview>>) =>
+      gitbook.gitbookImporter.run({
+        ...scope,
+        input: { repo: 'synthetic/docs', replaceExisting: target.replaceExisting, expected: guard },
+      });
+    const seed = (slug: string, fields: { title: string; kind?: 'PAGE' | 'GROUP'; content?: string; parentId?: string; path?: string }) =>
+      db.prisma.page.create({ data: { projectId: project.id, branchId: main.id, languageId: language.id, slug, path: slug, ...fields } });
+    return { project, pages, preview, run, seed };
+  };
+  type Previewable = Awaited<ReturnType<typeof previewable>>;
+
+  it.each<[string, (site: Previewable) => Promise<unknown>, boolean]>([
+    ['a first import', async () => undefined, false],
+    [
+      'another import after an edit',
+      async ({ preview, run, project }) => {
+        await run(await preview());
+        await db.prisma.page.updateMany({ where: { projectId: project.id, slug: 'install' }, data: { content: 'Edited here.', title: 'Mine' } });
+      },
+      false,
+    ],
+    [
+      'addresses that are taken',
+      async ({ seed }) => {
+        const group = await seed('setup', { title: 'Something else', kind: 'GROUP' });
+        await seed('setup-2', { title: 'Another page' });
+        await seed('install', { title: 'Existing install', parentId: group.id, path: 'setup/install' });
+      },
+      false,
+    ],
+    [
+      'a draft it replaces',
+      async ({ seed }) => {
+        await seed('home', { title: 'Home', content: 'Old home.' });
+        await seed('old', { title: 'Old page' });
+      },
+      true,
+    ],
+    [
+      'Arabic titles and file names',
+      async ({ seed }) => {
+        source.files = new Map([
+          ['SUMMARY.md', '* [البداية](README.md)\n* [دليل التثبيت](التثبيت.md)\n'],
+          ['README.md', '# البداية\n\nراجع [التثبيت](التثبيت.md).'],
+          ['التثبيت.md', '# دليل التثبيت\n\nشغّله.'],
+        ]);
+        await seed('البداية', { title: 'صفحة موجودة' });
+      },
+      false,
+    ],
+  ])('a GitBook preview writes nothing and predicts the import: %s', async (_case, prepare, replaceExisting) => {
+    const site = await previewable();
+    await prepare(site);
+    const before = await site.pages();
+    const report = await site.preview(replaceExisting);
+    const summary = await site.run(report);
+    const after = await site.pages();
+    const byPath = new Map(after.map((page) => [`/${page.path}`, page]));
+    expect(report.pages.length).toBeGreaterThan(1);
+    for (const page of report.pages) expect(byPath.get(page.path)?.title).toBe(page.title);
+    expect(summary.imported + summary.updated).toBe(report.pages.length);
+    if (!replaceExisting) expect(summary.imported).toBe(report.pages.filter(({ status }) => status === 'new').length);
+    const gone = before.filter((page) => page.kind === 'PAGE' && !byPath.has(`/${page.path}`)).map((page) => `/${page.path}`);
+    expect(report.removed.map(({ path }) => path).sort()).toEqual(gone.sort());
+
+    const again = await site.preview();
+    if (report.pages.some(({ path, plannedPath }) => path !== plannedPath)) {
+      // A page that had to take another address is added once more by the next import, and the preview says so.
+      expect((await site.run(again)).imported).toBe(again.pages.filter(({ status }) => status === 'new').length);
+    } else {
+      // Nothing is left to change, so every field the preview compares was written as predicted.
+      expect(again.pages.filter(({ status }) => status !== 'identical')).toEqual([]);
+    }
+  });
+
+  it('refuses a previewed GitBook import after the draft changed, and leaves the draft alone', async () => {
+    const { pages, preview, run, seed } = await previewable();
+    const page = await seed('home', { title: 'Home', content: 'Before.' });
+    const report = await preview();
+    await db.prisma.page.update({ where: { id: page.id }, data: { content: 'Written after the preview.' } });
+    const edited = await pages();
+    await expect(run(report)).rejects.toMatchObject({ code: 'import:rehearsal_outdated', status: 409 });
+    expect(await pages()).toEqual(edited);
+    expect(await db.prisma.branch.count({ where: { projectId: page.projectId } })).toBe(1);
   });
 });
