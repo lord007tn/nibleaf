@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { LANGUAGE_CATALOG } from '@nibleaf/shared/languages';
 import { InputError, loadDocsFolder } from './docs-folder';
@@ -32,7 +32,8 @@ Exit codes:
 `;
 
 async function readQuestions(file: string): Promise<Question[]> {
-  const details = await stat(file).catch(() => undefined);
+  const details = await lstat(file).catch(() => undefined);
+  if (details?.isSymbolicLink()) throw new InputError(`${file} is a symbolic link, and links are not followed. Replace it with the file.`);
   if (!details?.isFile()) throw new InputError(`There is no questions file at ${file}.`);
   if (details.size > MAX_QUESTIONS_FILE_BYTES) throw new InputError(`${file} is larger than 1 MB, which is the limit.`);
   let content: string;

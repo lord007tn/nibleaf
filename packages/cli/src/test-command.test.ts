@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -225,6 +225,18 @@ describe('questions file', () => {
     const { code, error } = await run(docs(), '--questions', write('q.txt', Buffer.from('\uFEFFdomains', 'utf16le')));
     expect(code).toBe(2);
     expect(error).toContain('is not UTF-8 text');
+  });
+
+  // Creating a link to a file needs extra rights on Windows.
+  it.skipIf(process.platform === 'win32')('refuses a questions file that is a symbolic link', async () => {
+    const link = join(root, 'q.txt');
+    symlinkSync(write('outside/secret.txt', 'secret-value\n'), link);
+    for (const format of [[], ['--json']]) {
+      const { code, out, error } = await run(docs(), '--questions', link, ...format);
+      expect({ code, out }).toEqual({ code: 2, out: '' });
+      expect(error).toContain(`${link} is a symbolic link, and links are not followed.`);
+      expect(error).not.toContain('secret-value');
+    }
   });
 });
 

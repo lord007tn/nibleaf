@@ -205,7 +205,8 @@ always its address on the published site.
 
 One run accepts up to 50 questions of 200 characters, 5,000 Markdown files and
 64 MB of pages. Pages over 2 MB are skipped with a warning. Symbolic links inside
-the folder are not followed, and their paths are listed in a warning.
+the folder are not followed, and their paths are listed in a warning. A questions
+file that is a symbolic link is refused.
 
 With a `docs.json` or `mint.json` in the folder, only pages in its navigation are
 searched, and their components are converted as in a Mintlify import. Hidden
