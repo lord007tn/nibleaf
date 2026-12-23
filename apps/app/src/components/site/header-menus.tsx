@@ -80,7 +80,8 @@ export function VersionMenu({
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuRadioGroup value={active?.slug} onValueChange={(slug) => onChange(String(slug))}>
           {versions.map((version) => (
-            <DropdownMenuRadioItem key={version.id} value={version.slug} className="pointer-coarse:min-h-11">
+            // As for a language: picking a version opens a page.
+            <DropdownMenuRadioItem closeOnClick key={version.id} value={version.slug} className="pointer-coarse:min-h-11">
               <span className="flex-1 truncate">{version.name}</span>
               {version.isDefault ? <span className="text-[10px] text-muted-foreground">{t('defaultVersion')}</span> : null}
             </DropdownMenuRadioItem>
