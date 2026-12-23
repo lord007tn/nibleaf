@@ -31,6 +31,8 @@ import { getSiteFn } from '@/functions/site';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
 import type { ProjectConfig, SiteShell } from '@/hooks/api/types';
 import { runOptionalLoad } from '@/lib/document-recovery';
+import { HydrationIsland } from '@/lib/hydration-modules';
+import { helpPanelModule } from '@/lib/reader-hydration-modules';
 import { boundedText, oneOf, readSearch } from '@/lib/search-params';
 import { useSearchShortcutLabel } from '@/lib/shortcut';
 import { publishedSiteLogo } from '@/lib/site-branding';
@@ -49,7 +51,7 @@ const SECTION_BUDGET_MS = 1000;
 // Only visitors of a private site need this screen's copy.
 const SitePrivateGate = lazy(() => import('@/components/site/site-private-gate'));
 // Only a product's help panel (`?embed=panel`) shows the reader this way.
-const HelpPanelShell = lazy(() => import('@/components/site/help-panel/help-panel-shell'));
+const PANEL_MODULES = [helpPanelModule];
 const HelpPanelUnavailable = lazy(() =>
   import('@/components/site/help-panel/help-panel-shell').then((module) => ({ default: module.HelpPanelUnavailable })),
 );
@@ -602,19 +604,25 @@ function SiteChrome() {
 
   if (embed === 'panel') {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-background" />}>
-        <HelpPanelShell
-          projectId={projectId}
-          siteName={siteName ?? t('documentation')}
-          announcement={announcement}
-          site={site}
-          analytics={{ path: analyticsPath, language: analyticsLanguage, version: resolvedVersionSlug, config }}
-          theme={{ appearance: siteTheme, css: themeCss, direction: isRtl ? 'rtl' : 'ltr', style: chromeStyle, theme: resolvedTheme }}
-          readerContext={readerContext}
-          headerRef={observeHeader}
-          search={showSearch ? searchProps : undefined}
-        />
-      </Suspense>
+      // Not `lazy`: suspending while it hydrates would take the article away, and with it the section the reader came for.
+      <HydrationIsland {...helpPanelModule.marker} modules={PANEL_MODULES} pending={<div className="min-h-screen bg-background" />}>
+        {() => {
+          const HelpPanelShell = helpPanelModule.read();
+          return (
+            <HelpPanelShell
+              projectId={projectId}
+              siteName={siteName ?? t('documentation')}
+              announcement={announcement}
+              site={site}
+              analytics={{ path: analyticsPath, language: analyticsLanguage, version: resolvedVersionSlug, config }}
+              theme={{ appearance: siteTheme, css: themeCss, direction: isRtl ? 'rtl' : 'ltr', style: chromeStyle, theme: resolvedTheme }}
+              readerContext={readerContext}
+              headerRef={observeHeader}
+              search={showSearch ? searchProps : undefined}
+            />
+          );
+        }}
+      </HydrationIsland>
     );
   }
 

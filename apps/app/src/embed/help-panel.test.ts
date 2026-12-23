@@ -277,7 +277,7 @@ describe('when the docs can’t be shown', () => {
     expect(docsLink().hidden).toBe(true);
     vi.advanceTimersByTime(200);
     expect(docsLink().hidden).toBe(false);
-    expect(docsLink().href).toBe('https://docs.acme.test/guide#step');
+    expect(docsLink().href).toBe('https://docs.acme.test/guide?lang=en#step');
     expect(docsLink().target).toBe('_blank');
     expect(find('[role="status"]').textContent).toBe("Help couldn't open here.");
     // Slow rather than blocked: the docs still take over.
@@ -296,12 +296,21 @@ describe('when the docs can’t be shown', () => {
     expect(frame()).not.toBe(first);
   });
 
+  it('links to the docs in the reader’s language, without the panel’s own parameters', () => {
+    load({ linkOnly: true });
+    help().open({ path: '/guide#step', locale: 'ar' });
+    expect(docsLink().href).toBe('https://docs.acme.test/guide?lang=ar#step');
+    document.documentElement.lang = '';
+    help().open({ path: '/guide' });
+    expect(docsLink().href).toBe('https://docs.acme.test/guide');
+  });
+
   it('only links to docs no website may frame, without trying', () => {
     load({ linkOnly: true });
     help().open({ path: '/guide' });
     expect(frame()).toBeNull();
     expect(docsLink().hidden).toBe(false);
-    expect(docsLink().href).toBe('https://docs.acme.test/guide');
+    expect(docsLink().href).toBe('https://docs.acme.test/guide?lang=en');
     expect(find('[role="status"]').textContent).toBe('');
     vi.advanceTimersByTime(60_000);
     expect(panel().dataset.state).toBe('link');
@@ -329,6 +338,17 @@ describe('keyboard and events', () => {
     panel().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(panel().hidden).toBe(true);
     expect(shadow().activeElement).toBe(launcher());
+  });
+
+  it('has a Tab stop on each side of the panel that sends focus back in', () => {
+    load();
+    help().open();
+    const [before, after] = [panel().previousElementSibling, panel().nextElementSibling] as HTMLElement[];
+    // Backwards to its last control, forwards to its beginning. Where they apply is CSS: see the browser test.
+    before?.dispatchEvent(new FocusEvent('focus'));
+    expect(shadow().activeElement).toBe(find('.close'));
+    after?.dispatchEvent(new FocusEvent('focus'));
+    expect(shadow().activeElement).toBe(panel());
   });
 
   it('tells the product when it opens and closes, and nothing more', () => {

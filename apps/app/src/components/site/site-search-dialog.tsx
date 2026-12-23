@@ -145,6 +145,7 @@ export default function SiteSearchDialog({
   filtersEnabled = true,
   onAskAi,
   suggestions = [],
+  besideCloseButton = false,
   returnFocus,
   onFieldReady,
 }: {
@@ -177,6 +178,8 @@ export default function SiteSearchDialog({
   onAskAi?: (question: string) => void;
   /** Pages offered before the reader types and when nothing matches. */
   suggestions?: SiteSearchSuggestion[];
+  /** In a product's help panel, whose own close button lies over the top inline end. */
+  besideCloseButton?: boolean;
   /** Where focus goes when search closes (the element focused before it opened). */
   returnFocus?: RefObject<HTMLElement | null>;
   /** Called once the field has taken what the reader typed, and focus. */
@@ -668,6 +671,7 @@ export default function SiteSearchDialog({
           <div
             className={cn(
               'flex shrink-0 items-center gap-1 border-border/70 border-b ps-4 pe-2 pt-[env(safe-area-inset-top)] sm:pe-3',
+              besideCloseButton && 'pe-14 sm:pe-14',
               // Restyle the shared command input into a borderless, full-width field.
               '[&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]]:p-0',
               '[&_[data-slot=input-group]]:h-14 [&_[data-slot=input-group]]:rounded-none! [&_[data-slot=input-group]]:border-0 [&_[data-slot=input-group]]:bg-transparent! [&_[data-slot=input-group]]:ring-0!',

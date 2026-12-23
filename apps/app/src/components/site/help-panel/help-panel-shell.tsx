@@ -130,7 +130,7 @@ function PanelReader({
               <Outlet />
             </main>
           </div>
-          {search ? <SiteSearch {...search} /> : null}
+          {search ? <SiteSearch {...search} besideCloseButton /> : null}
         </SiteReaderContext.Provider>
       </DocumentationThemeProvider>
     </SiteAnalyticsProvider>

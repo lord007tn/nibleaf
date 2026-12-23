@@ -135,6 +135,98 @@ try {
       }
     });
 
+    await scenario('a product link to a section opens the docs at that section, in the reader’s language', async () => {
+      for (const [lang, width] of [
+        ['en', 1280],
+        ['ar', 1280],
+        ['en', 375],
+        ['ar', 375],
+      ]) {
+        const { context, page } = await open(`${ALLOWED}/?lang=${lang}`, { viewport: { width, height: 800 } });
+        await page.locator('[data-nibleaf-help]').evaluate((link) => {
+          link.dataset.nibleafHelp = '/guides/authentication#common-questions';
+        });
+        await page.locator('[data-nibleaf-help]').click();
+        await ready(page);
+        await docs(page).locator('article h1').waitFor();
+        // Long enough for the page to be drawn again from the top, which is how the section was lost.
+        await page.waitForTimeout(1500);
+        const { top, limit } = await docs(page)
+          .locator('html')
+          .evaluate(() => ({
+            top: document.getElementById(decodeURIComponent(location.hash.slice(1)))?.getBoundingClientRect().top ?? null,
+            limit: window.innerHeight / 2,
+          }));
+        assert.ok(top !== null && top >= 0 && top < limit, `${lang} at ${width}: the section is ${top} px down`);
+        await context.close();
+      }
+    });
+
+    await scenario('the close button never covers the search’s Cancel, which closes only the search', async () => {
+      for (const [lang, width] of [
+        ['en', 1280],
+        ['ar', 1280],
+        ['en', 375],
+        ['ar', 375],
+      ]) {
+        const { context, page } = await open(`${ALLOWED}/?lang=${lang}`, { viewport: { width, height: 800 } });
+        await page.locator('nibleaf-help .launcher').click();
+        await ready(page);
+        await docs(page).locator('header button').click();
+        const cancel = docs(page).locator('[data-theme-surface="search"] button.sm\\:hidden');
+        await cancel.waitFor();
+        const [close, box] = [await page.locator('nibleaf-help .close').boundingBox(), await cancel.boundingBox()];
+        assert.ok(
+          close && box && (box.x + box.width <= close.x || close.x + close.width <= box.x),
+          `${lang} at ${width}: ${JSON.stringify(close)} covers ${JSON.stringify(box)}`,
+        );
+        await cancel.click();
+        await docs(page).locator('[role="dialog"]').waitFor({ state: 'hidden' });
+        assert.equal(await panel(page).isVisible(), true);
+        await context.close();
+      }
+    });
+
+    await scenario('Tab stays in the panel while it covers a phone’s screen, and only then', async () => {
+      const focused = (page) =>
+        page.evaluate(() => {
+          const inner = document.querySelector('nibleaf-help')?.shadowRoot?.activeElement;
+          return inner ? inner.localName + (inner.className ? `.${inner.className}` : '') : (document.activeElement?.localName ?? null);
+        });
+      const { context, page } = await open(ALLOWED, { viewport: { width: 375, height: 800 } });
+      await page.locator('nibleaf-help .launcher').click();
+      await ready(page);
+      await page.locator('nibleaf-help .close').focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await focused(page), 'div.panel');
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await focused(page), 'button.close');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      assert.equal(await focused(page), 'iframe');
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.locator('nibleaf-help .close').focus();
+      await page.keyboard.press('Tab');
+      assert.notEqual(await focused(page), 'div.panel');
+      await page.setViewportSize({ width: 375, height: 800 });
+      assert.equal(
+        await page
+          .locator('nibleaf-help .edge')
+          .first()
+          .evaluate((stop) => getComputedStyle(stop).display),
+        'block',
+      );
+      await page.locator('nibleaf-help .close').click();
+      assert.equal(
+        await page
+          .locator('nibleaf-help .edge')
+          .first()
+          .evaluate((stop) => getComputedStyle(stop).display),
+        'none',
+      );
+      await context.close();
+    });
+
     await scenario('a redirect rule can’t bring sign-in, the dashboard or another site into the panel', async () => {
       for (const rule of ['to-sign-in', 'to-app', 'to-other-site']) {
         const { context, page } = await open(ALLOWED);

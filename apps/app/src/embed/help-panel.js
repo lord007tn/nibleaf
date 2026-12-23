@@ -88,7 +88,8 @@ button,a{align-items:center;border:0;color:inherit;cursor:pointer;display:inline
 iframe{block-size:100%;border:0;display:block;inline-size:100%;visibility:hidden}
 .panel[data-state=ready] iframe{visibility:visible}
 @keyframes open{from{opacity:0}}
-@media (max-width:640px){.panel{border:0;inline-size:100%}}
+.edge{display:none;position:fixed}
+@media (max-width:640px){.panel{border:0;inline-size:100%}.root:has(.panel:not([hidden])) .edge{display:block}}
 @media (prefers-color-scheme:dark){.root{--surface:#18181b;--text:#fafafa;--muted:#a1a1aa;--line:#3f3f46}}
 @media (prefers-reduced-motion:reduce){.panel{animation:none}}
 @media print{.root{display:none}}`);
@@ -100,7 +101,13 @@ iframe{block-size:100%;border:0;display:block;inline-size:100%;visibility:hidden
   const docsLink = element('a', { class: 'docs', target: '_blank', rel: 'noopener' });
   const status = element('div', { class: 'status' }, message, docsLink);
   const panel = element('div', { class: 'panel', role: 'dialog', tabindex: '-1', hidden: '' }, status, closeButton);
-  const root = element('div', { class: 'root' }, launcher, panel);
+  /** A Tab stop beside the open panel, only where it covers the screen: it sends focus back in, never to the product behind. */
+  const edge = (to) => {
+    const stop = element('div', { class: 'edge', tabindex: '0' });
+    stop.addEventListener('focus', () => to.focus());
+    return stop;
+  };
+  const root = element('div', { class: 'root' }, launcher, edge(closeButton), panel, edge(panel));
   shadow.append(root);
 
   const hasLauncher = script.dataset.launcher !== 'none';
@@ -160,8 +167,11 @@ iframe{block-size:100%;border:0;display:block;inline-size:100%;visibility:hidden
   const open = (options = {}) => {
     const path = options.path ?? context.path ?? script.dataset.path;
     localize(options);
-    docsLink.href = pageUrl(path).href;
-    const src = frameUrl(path, localeOf(options));
+    const locale = localeOf(options);
+    const src = frameUrl(path, locale);
+    const link = pageUrl(path);
+    if (locale) link.searchParams.set('lang', locale);
+    docsLink.href = link.href;
     if (CONFIG.linkOnly) show('link');
     // The same page again keeps the reader's place, unless it never opened.
     else if (frameSrc !== src || panel.dataset.state === 'failed') load(src);
