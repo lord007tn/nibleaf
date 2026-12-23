@@ -120,6 +120,8 @@ export function ProposalForm({
         <Input
           aria-describedby={titleMissing ? `${id}-title-error` : undefined}
           aria-invalid={titleMissing || undefined}
+          // Focused from Send, far below: stops under the sticky top bar, with its label.
+          className="scroll-mt-28"
           dir={dir}
           id={`${id}-title`}
           lang={languageCode}
@@ -177,7 +179,7 @@ export function ProposalForm({
             <SelectTrigger
               aria-describedby={approverMissing ? `${id}-approver-error` : undefined}
               aria-invalid={approverMissing || undefined}
-              className="w-full"
+              className="w-full scroll-mt-28"
               id={`${id}-approver`}
               ref={approverRef}
             >

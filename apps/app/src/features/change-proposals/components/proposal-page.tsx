@@ -21,7 +21,7 @@ import { ProposalForm } from './proposal-form';
 import { ProposalFormSkeleton } from './proposal-form-skeleton';
 import { ProposalNotice } from './proposal-notice';
 import { ProposalPeople } from './proposal-people';
-import { ProposalThread } from './proposal-thread';
+import { ProposalEventEntry, ProposalThread } from './proposal-thread';
 
 /** One proposal: what it changes, what was said about it, and the decision. */
 export default function ProposalPage() {
@@ -86,21 +86,26 @@ function EditProposal({ projectId, proposal }: { projectId: string; proposal: Pr
   const update = useUpdateProposal(projectId, proposal.id);
   // What the author opened. A newer revision was not read by them, and the
   // server knows the page's direction only while the proposal is open.
-  const [{ revision, direction }] = useState(proposal);
+  const [{ revision, direction, state, events }] = useState(proposal);
   if (members.isError && !members.data) return <QueryErrorState onRetry={() => void members.refetch()} retrying={members.isFetching} />;
   if (!members.data) return <ProposalFormSkeleton />;
+  // What the approver asked for, until the author sends it again.
+  const request = state === 'returned' ? events.findLast((event) => event.type === 'returned') : undefined;
   return (
-    <ProposalForm
-      approvers={approversFor(members.data.members, proposal.author?.id)}
-      cancel={<Link params={{ projectId, proposalId: proposal.id }} to="/app/projects/$projectId/proposals/$proposalId" />}
-      direction={direction}
-      initial={proposal.text}
-      initialReviewerId={proposal.reviewer?.id}
-      languageCode={proposal.diff.languageCode}
-      onSend={({ note: _, ...values }) => update.mutateAsync({ expectedRevision: revision, ...values })}
-      projectId={projectId}
-      withNote={false}
-    />
+    <>
+      {request ? <ProposalEventEntry event={request} /> : null}
+      <ProposalForm
+        approvers={approversFor(members.data.members, proposal.author?.id)}
+        cancel={<Link params={{ projectId, proposalId: proposal.id }} to="/app/projects/$projectId/proposals/$proposalId" />}
+        direction={direction}
+        initial={proposal.text}
+        initialReviewerId={proposal.reviewer?.id}
+        languageCode={proposal.diff.languageCode}
+        onSend={({ note: _, ...values }) => update.mutateAsync({ expectedRevision: revision, ...values })}
+        projectId={projectId}
+        withNote={false}
+      />
+    </>
   );
 }
 
@@ -160,12 +165,17 @@ function ProposalReview({
   );
 }
 
+/** The published page is gone, or is no longer the one this proposal changes. */
+const NO_LONGER_PUBLISHED: ReadonlySet<Proposal['blocker']> = new Set(['page_not_live', 'page_deleted', 'live_changed']);
+
 /** Which page is published, and nothing else; then where it went. */
 function ProposalScope({ projectId, proposal }: { projectId: string; proposal: Proposal }) {
   const t = useT();
   const { locale } = useLocale();
   const languages = useLanguages(projectId);
-  const { state, deployment, diff, version } = proposal;
+  const { state, blocker, deployment, diff, version } = proposal;
+  // A failed publish leaves the change in the draft, for the next publish of the whole site.
+  const alone = state !== 'withdrawn' && state !== 'publish_failed' && !(blocker && NO_LONGER_PUBLISHED.has(blocker));
   return (
     <div className="flex flex-col gap-1 text-sm">
       {deployment && (state === 'publishing' || state === 'published') ? (
@@ -178,10 +188,12 @@ function ProposalScope({ projectId, proposal }: { projectId: string; proposal: P
             {t(state === 'published' ? 'proposals.publishedIn' : 'proposals.publishingIn', { version: deployment.version })}
           </Link>
         </p>
-      ) : state === 'withdrawn' ? null : (
+      ) : state === 'published' ? (
         // Published without a publish of its own: a later one carried it.
-        <p>{t(state === 'published' ? 'proposals.published' : 'proposals.onlyThisPage')}</p>
-      )}
+        <p>{t('proposals.published')}</p>
+      ) : alone ? (
+        <p>{t('proposals.onlyThisPage')}</p>
+      ) : null}
       <p className="flex flex-wrap items-baseline gap-x-3 text-muted-foreground">
         <span className="break-all font-mono text-xs" dir="ltr">
           /{diff.path}

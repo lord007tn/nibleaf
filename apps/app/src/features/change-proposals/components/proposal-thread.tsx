@@ -14,17 +14,39 @@ import type { ProposalEvent } from '../api/query-options';
 const SHOWN = 20;
 
 type Happened = ProposalEvent & { type: Exclude<ProposalEvent['type'], 'submitted'> };
+const happened = (event: ProposalEvent): event is Happened => event.type !== 'submitted';
+
+/** One thing that happened to the proposal, with what was written. Its sending is in the page's header. */
+export function ProposalEventEntry({ event }: { event: ProposalEvent }) {
+  const t = useT();
+  const fmt = useFormatters();
+  if (!happened(event)) return null;
+  return (
+    <div className="text-sm">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <span>{t(`proposals.event.${event.type}`, { name: isolate(event.user?.name ?? t('editor.history.unknownAuthor')) })}</span>
+        <time className="text-muted-foreground text-xs" dateTime={event.createdAt}>
+          {fmt.dateTime(event.createdAt)}
+        </time>
+      </div>
+      {event.body ? (
+        <p className="mt-1 whitespace-pre-wrap break-words" dir="auto">
+          {event.body}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 /** What happened since the proposal was sent, oldest first, and a comment box.
  *  The page's header already says who sent it. */
 export function ProposalThread({ projectId, proposalId, events: all }: { projectId: string; proposalId: string; events: readonly ProposalEvent[] }) {
   const t = useT();
-  const fmt = useFormatters();
   const id = useId();
   const comment = useCommentOnProposal(projectId, proposalId);
   const [body, setBody] = useState('');
   const [earlier, setEarlier] = useState(false);
-  const events = all.filter((event): event is Happened => event.type !== 'submitted');
+  const events = all.filter(happened);
 
   const add = async (event: FormEvent) => {
     event.preventDefault();
@@ -49,18 +71,8 @@ export function ProposalThread({ projectId, proposalId, events: all }: { project
       ) : null}
       <ol className="flex flex-col gap-4 empty:hidden">
         {(earlier ? events : events.slice(-SHOWN)).map((event) => (
-          <li className="text-sm" key={event.id}>
-            <div className="flex flex-wrap items-baseline gap-x-3">
-              <span>{t(`proposals.event.${event.type}`, { name: isolate(event.user?.name ?? t('editor.history.unknownAuthor')) })}</span>
-              <time className="text-muted-foreground text-xs" dateTime={event.createdAt}>
-                {fmt.dateTime(event.createdAt)}
-              </time>
-            </div>
-            {event.body ? (
-              <p className="mt-1 whitespace-pre-wrap break-words" dir="auto">
-                {event.body}
-              </p>
-            ) : null}
+          <li key={event.id}>
+            <ProposalEventEntry event={event} />
           </li>
         ))}
       </ol>

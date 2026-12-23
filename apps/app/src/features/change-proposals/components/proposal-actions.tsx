@@ -1,12 +1,13 @@
 import { ActionDialog } from '@nibleaf/design-system/components/ui/action-dialog';
 import { Button } from '@nibleaf/design-system/components/ui/button';
+import { FieldError } from '@nibleaf/design-system/components/ui/form-field';
 import { Label } from '@nibleaf/design-system/components/ui/label';
 import { Textarea } from '@nibleaf/design-system/components/ui/textarea';
 import { TooltipButton } from '@nibleaf/design-system/components/ui/tooltip-button';
 import type { MessageKey } from '@nibleaf/i18n';
 import { useT } from '@nibleaf/i18n/react';
 import { Link } from '@tanstack/react-router';
-import { type RefObject, useId, useState } from 'react';
+import { type RefObject, useId, useRef, useState } from 'react';
 import { friendlyErrorMessage } from '@/hooks/api';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
 import { isolate } from '@/lib/bidi';
@@ -57,11 +58,16 @@ export function ProposalActions({
   const [open, setOpen] = useState(false);
   const [refused, setRefused] = useState(false);
   const [comment, setComment] = useState('');
+  const [commentMissing, setCommentMissing] = useState(false);
+  const commentRef = useRef<HTMLTextAreaElement>(null);
+  /** The last press sent nothing: it only pointed at the empty comment. */
+  const stoppedAtComment = useRef(false);
   const { can } = proposal;
 
   const start = (kind: Decision['kind']) => {
     onDecide();
     setRefused(false);
+    setCommentMissing(false);
     setDecision({ kind, revision: proposal.revision, scopeHash: proposal.scopeHash });
     setOpen(true);
   };
@@ -129,10 +135,16 @@ export function ProposalActions({
       <ActionDialog
         {...dialog('return')}
         confirmLabel={t('proposals.return')}
-        errorMessage={(error) => (comment.trim() ? friendlyErrorMessage(t, error, 'proposals.actionFailed') : t('proposals.returnCommentRequired'))}
         initialFocus="content"
+        // The field says it itself.
+        isCurrentAction={({ ok }) => ok || !stoppedAtComment.current}
         onConfirm={run(async ({ revision }) => {
-          if (!comment.trim()) throw new Error('A comment is required.');
+          stoppedAtComment.current = !comment.trim();
+          setCommentMissing(stoppedAtComment.current);
+          if (stoppedAtComment.current) {
+            commentRef.current?.focus();
+            throw new Error('A comment is required.');
+          }
           await sendBack.mutateAsync({ revision, body: comment });
           setComment('');
         })}
@@ -140,7 +152,20 @@ export function ProposalActions({
       >
         <div className="grid gap-2">
           <Label htmlFor={`${id}-return`}>{t('proposals.returnComment')}</Label>
-          <Textarea autoFocus id={`${id}-return`} maxLength={4000} onChange={(event) => setComment(event.target.value)} value={comment} />
+          <Textarea
+            aria-describedby={commentMissing ? `${id}-return-error` : undefined}
+            aria-invalid={commentMissing || undefined}
+            autoFocus
+            id={`${id}-return`}
+            maxLength={4000}
+            onChange={(event) => {
+              setComment(event.target.value);
+              setCommentMissing(false);
+            }}
+            ref={commentRef}
+            value={comment}
+          />
+          <FieldError errors={commentMissing ? [t('proposals.returnCommentRequired')] : []} id={`${id}-return-error`} role="alert" />
         </div>
       </ActionDialog>
       <ActionDialog

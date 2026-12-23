@@ -252,6 +252,24 @@ describe('Proposal', () => {
     expect(dialog()).toBeNull();
   });
 
+  it.each([
+    ['the page is not published', { blocker: 'page_not_live' }],
+    ['the page is deleted', { blocker: 'page_deleted' }],
+    ['the published page changed since', { blocker: 'live_changed' }],
+    ['its publish failed', { state: 'publish_failed', deployment: { id: 'dep-4', version: 4 } }],
+    ['its publish failed and is gone', { state: 'publish_failed' }],
+    ['it was withdrawn', { state: 'withdrawn' }],
+  ])('does not promise to publish only this page when %s', async (_name, extra) => {
+    await show(proposal({ can: approver, ...extra }));
+    expect(host.textContent).not.toContain('proposals.onlyThisPage');
+    expect(host.textContent).toContain('/billing/refunds');
+  });
+
+  it.each(['draft_conflict', 'publish_in_progress', 'checks'])('still says so when approval only has to wait: %s', async (blocker) => {
+    await show(proposal({ can: approver, blocker }));
+    expect(host.textContent).toContain('proposals.onlyThisPage');
+  });
+
   it('lists the failed checks and blocks approval', async () => {
     await show(proposal({ can: approver, blocker: 'checks', checks: [{ code: 'broken-internal-link' }] }));
     expect(host.querySelector('[data-testid="publish-checks"]')).not.toBeNull();
@@ -264,10 +282,27 @@ describe('Proposal', () => {
     await click('proposals.return');
     await click('proposals.return', dialog() ?? document);
     expect(mocks.sendBack).not.toHaveBeenCalled();
-    expect(dialog()?.textContent).toContain('proposals.returnCommentRequired');
+    const field = dialog()?.querySelector('textarea');
+    const error = dialog()?.querySelector('[role="alert"]');
+    expect(error?.textContent).toBe('proposals.returnCommentRequired');
+    expect(dialog()?.querySelector('[data-slot="action-dialog-error"]')).toBeNull();
+    expect(field?.getAttribute('aria-invalid')).toBe('true');
+    expect(field?.getAttribute('aria-describedby')).toBe(error?.id);
+    expect(document.activeElement).toBe(field);
     await type(dialog()?.querySelector('textarea'), 'Say business days');
     await click('proposals.return', dialog() ?? document);
     expect(mocks.sendBack).toHaveBeenCalledWith({ revision: 1, body: 'Say business days' });
+  });
+
+  it('says why a written request could not be sent', async () => {
+    mocks.sendBack.mockRejectedValue(new TypeError('fetch failed'));
+    await show(proposal({ can: approver }));
+    await click('proposals.return');
+    await click('proposals.return', dialog() ?? document);
+    await type(dialog()?.querySelector('textarea'), 'Say business days');
+    await click('proposals.return', dialog() ?? document);
+    expect(dialog()?.querySelector('[data-slot="action-dialog-error"]')?.textContent).toBe('proposals.actionFailed');
+    expect(dialog()?.querySelector('textarea')?.value).toBe('Say business days');
   });
 
   it('withdraws after asking', async () => {
@@ -318,6 +353,32 @@ describe('Proposal', () => {
     expect(host.querySelector<HTMLElement>('[data-testid="form"]')?.dataset.direction).toBe('RTL');
     await click('Refunds take 3 days.');
     expect(mocks.update).toHaveBeenCalledWith({ expectedRevision: 2, content: 'new', reviewerId: 'mona' });
+  });
+
+  it('shows the approver’s latest request above the edit form, until it is answered', async () => {
+    mocks.search.value = { edit: true };
+    const event = { type: 'returned', createdAt: '2026-12-21T10:00:00.000Z', user: { id: 'mona', name: 'Mona' } };
+    const events = [
+      ...proposal().events,
+      { ...event, id: 'e2', body: 'Too short' },
+      { ...event, id: 'e3', type: 'revised', body: null },
+      { ...event, id: 'e4', body: 'Say business days' },
+      { ...event, id: 'e5', type: 'commented', body: 'I agree' },
+    ];
+    await show(proposal({ can: author, state: 'returned', events }));
+    expect(host.textContent).toContain('Say business days');
+    for (const other of ['Too short', 'I agree']) expect(host.textContent).not.toContain(other);
+    const form = host.querySelector('[data-testid="form"]') as HTMLElement;
+    const request = [...host.querySelectorAll('p')].find((item) => item.textContent === 'Say business days') as HTMLElement;
+    expect(request.compareDocumentPosition(form)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('shows no answered request above the edit form', async () => {
+    mocks.search.value = { edit: true };
+    const events = [...proposal().events, { id: 'e2', type: 'returned', body: 'Too short', createdAt: '2026-12-21T10:00:00.000Z', user: null }];
+    await show(proposal({ can: author, state: 'open', events }));
+    expect(host.querySelector('[data-testid="form"]')).not.toBeNull();
+    expect(host.textContent).not.toContain('Too short');
   });
 
   it('shows the proposal, not the form, to someone who may not edit it', async () => {

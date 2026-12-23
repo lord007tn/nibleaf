@@ -5065,7 +5065,7 @@
   "publishes_title": "سجل النشر",
   "publishes_superseded": "سابقة",
   "publishes_restore": "استعادة هذه النسخة",
-  "publishes_restorebusy": "يجري حفظ تغيير آخر الآن. حاول استعادة هذه النسخة مجددًا بعد لحظات.",
+  "publishes_restorebusy": "يجري حفظ تغيير آخر الآن. حاول الاستعادة مجددًا بعد لحظات.",
   "publishes_changessince": "التغييرات منذ النسخة {version}",
   "publishes_settingschanged": "غيّرت هذه النسخة إعدادات الموقع أيضًا.",
   "publishes_truncated": "تُعرض أول {shown} من أصل {total} صفحة تغيّرت.",
