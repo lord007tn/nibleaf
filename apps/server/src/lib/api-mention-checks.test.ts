@@ -1,7 +1,14 @@
 import type { StoredApiChanges } from '@nibleaf/shared/openapi-changes';
 import type { SiteSnapshot, SnapshotPage } from '@nibleaf/shared/site';
 import { describe, expect, it } from 'vitest';
-import { ApiMentionTimeout, collectApiMentionChecks, MENTION_BUDGET_MS, mentionKey } from './api-mention-checks';
+import {
+  ApiMentionTimeout,
+  collectApiMentionChecks,
+  MENTION_BUDGET_MS,
+  MENTION_CACHE_CHARACTERS,
+  mentionCacheCharacters,
+  mentionKey,
+} from './api-mention-checks';
 
 let sequence = 0;
 const page = (content: string, overrides: Partial<SnapshotPage> = {}): SnapshotPage => {
@@ -100,6 +107,70 @@ describe('API mention checks', () => {
     expect(collectApiMentionChecks(snapshot([edited]), stored('charge_id'), none).checks).toHaveLength(1);
     expect(collectApiMentionChecks(snapshot([edited]), stored('order_id'), none).checks).toHaveLength(0);
     expect(collectApiMentionChecks(snapshot([{ ...edited, content: 'payment_id' }]), stored('charge_id'), none).checks).toHaveLength(0);
+  });
+
+  describe('remembering pages', () => {
+    /** How often the clock is read: twice for a remembered page, once at the start and once before the page. */
+    const REMEMBERED = 2;
+    const clockReads = (read: SnapshotPage, changes: StoredApiChanges, siteId = 'site') => {
+      let count = 0;
+      const site = snapshot([read]);
+      const { checks } = collectApiMentionChecks({ ...site, project: { ...site.project, id: siteId } }, changes, none, () => {
+        count += 1;
+        return 0;
+      });
+      return { count, found: checks.length };
+    };
+    const operations = (count: number): StoredApiChanges => ({
+      ...stored(),
+      contentHash: 'one document',
+      changes: Array.from({ length: count }, (_, index) => ({
+        key: `operation-${index}`,
+        change: 'removed',
+        kind: 'operation',
+        name: `GET /long${index}/{id}`,
+        method: 'GET',
+        path: `/long${index}/{id}`,
+      })),
+    });
+    const longPaths = (length: number, note: string) =>
+      page(`${Array.from({ length: 500 }, (_, index) => `GET /long${index}/${'a'.repeat(length)}`).join('\n')}\n${note}`);
+
+    it('searches a page once for the same site and the same change list', () => {
+      const read = page('Call GET https://api.example.com/long0/12 first.');
+      expect(clockReads(read, operations(1)).count).toBeGreaterThan(REMEMBERED);
+      expect(clockReads(read, operations(1))).toEqual({ count: REMEMBERED, found: 1 });
+      expect(clockReads(read, operations(1), 'another site').count).toBeGreaterThan(REMEMBERED);
+    });
+
+    it('searches it again when only the servers or the current paths differ', () => {
+      const read = page('Call GET https://api.example.com/v1/long0/12 first.');
+      const changes = operations(1);
+      expect(clockReads(read, { ...changes, basePaths: ['/v1'] }).found).toBe(1);
+      expect(clockReads(read, changes).found).toBe(0);
+      expect(clockReads(read, { ...changes, basePaths: ['/v1'], hosts: ['api.other.test'] }).found).toBe(0);
+      expect(clockReads(read, { ...changes, basePaths: ['/v1'], livePaths: ['/long0/12'] }).found).toBe(0);
+    });
+
+    it('drops the oldest pages above the limit, and never holds more', () => {
+      const changes = operations(500);
+      const pages = Array.from({ length: 10 }, (_, index) => longPaths(1800, `${index}`));
+      for (const read of pages) {
+        expect(clockReads(read, changes).count).toBeGreaterThan(REMEMBERED);
+        expect(mentionCacheCharacters()).toBeLessThanOrEqual(MENTION_CACHE_CHARACTERS);
+      }
+      expect(mentionCacheCharacters()).toBeGreaterThan(MENTION_CACHE_CHARACTERS / 2);
+      expect(clockReads(pages.at(-1) as SnapshotPage, changes).count).toBe(REMEMBERED);
+      expect(clockReads(pages[0] as SnapshotPage, changes).count).toBeGreaterThan(REMEMBERED);
+    }, 30_000);
+
+    it('does not keep a page whose mentions alone take more than an eighth of it', () => {
+      const huge = longPaths(1985, 'huge');
+      const before = mentionCacheCharacters();
+      expect(clockReads(huge, operations(500)).found).toBe(10);
+      expect(mentionCacheCharacters()).toBe(before);
+      expect(clockReads(huge, operations(500)).count).toBeGreaterThan(REMEMBERED);
+    }, 30_000);
   });
 
   it('lists at most 10 mentions of a page and 200 of a site', () => {

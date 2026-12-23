@@ -27,10 +27,41 @@ export class ApiMentionTimeout extends Error {
 /** Which changes a page mentions, by position in the list, and the text to find. */
 type PageMentions = ReadonlyArray<{ index: number; text: string }>;
 
+/** The most characters the remembered mentions may take, all sites together. */
+export const MENTION_CACHE_CHARACTERS = 8_000_000;
+/** A page with more than this is searched each time: it would push out many others. */
+const MAX_ENTRY_CHARACTERS = MENTION_CACHE_CHARACTERS / 8;
+
 /** The editor re-reads the checks after every autosave, so a page is searched
- *  once per content and change list. Entries are a few short strings. */
-const CACHE_LIMIT = 10_000;
-const cache = new Map<string, PageMentions>();
+ *  once per site, content and change list. A page can mention every change in
+ *  the list, each with a long path, so the entries are bounded by size. */
+const cache = new Map<string, { mentions: PageMentions; characters: number }>();
+let cachedCharacters = 0;
+export const mentionCacheCharacters = (): number => cachedCharacters;
+
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('base64');
+
+/** A copy of its own: a part of a string keeps the whole string, here the page, in memory. */
+const detached = (text: string): string => Buffer.from(text).toString();
+
+function forget(key: string): void {
+  cachedCharacters -= cache.get(key)?.characters ?? 0;
+  cache.delete(key);
+}
+
+/** Keep a page's mentions as the newest entry, and drop the oldest above the limit. */
+function remember(key: string, mentions: PageMentions): void {
+  forget(key);
+  // With a fixed charge for each entry and each mention, so many small ones count too.
+  const characters = mentions.reduce((sum, { text }) => sum + text.length + 50, key.length + 150);
+  if (characters > MAX_ENTRY_CHARACTERS) return;
+  cache.set(key, { mentions, characters });
+  cachedCharacters += characters;
+  for (const oldest of cache.keys()) {
+    if (cachedCharacters <= MENTION_CACHE_CHARACTERS) break;
+    forget(oldest);
+  }
+}
 
 export const mentionKey = (pageId: string, changeKey: string): string => `${pageId}:${changeKey}`;
 
@@ -55,23 +86,24 @@ export function collectApiMentionChecks(
   };
   const served = new Set(publicLanguages(snapshot.project.languages).map((language) => language.code));
   const version = snapshot.project.versions.find((candidate) => candidate.isDefault)?.id;
-  const list = createHash('sha1')
-    .update(JSON.stringify([stored.contentHash, stored.changes.map(({ key }) => key)]))
-    .digest('base64');
+  // The whole list, not only the document's hash: it also holds servers and
+  // changes from earlier documents.
+  const list = sha256(JSON.stringify([snapshot.project.id, stored]));
   const checks: PublishCheck[] = [];
   const intentional: PublishCheck[] = [];
   for (const page of snapshot.pages) {
     if (page.kind !== 'PAGE' || page.hidden || page.versionId !== version || !served.has(page.languageCode)) continue;
     checkTime();
-    const key = `${list}${createHash('sha1').update(page.content).digest('base64')}`;
-    let mentions = cache.get(key);
-    if (mentions) cache.delete(key);
-    else {
+    const key = `${list}${sha256(page.content)}`;
+    let mentions = cache.get(key)?.mentions;
+    if (!mentions) {
       const positions = new Map(stored.changes.map((change, index) => [change.key, index]));
-      mentions = findApiMentions(page.content, stored, checkTime).map(({ change, text }) => ({ index: positions.get(change.key) ?? 0, text }));
+      mentions = findApiMentions(page.content, stored, checkTime).map(({ change, text }) => ({
+        index: positions.get(change.key) ?? 0,
+        text: detached(text),
+      }));
     }
-    cache.set(key, mentions);
-    if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value ?? '');
+    remember(key, mentions);
 
     let shown = 0;
     for (const { index, text } of mentions) {
