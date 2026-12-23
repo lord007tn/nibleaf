@@ -95,16 +95,16 @@ retains its own specification revision.
 ### Pages that mention removed API names
 
 When you save or refresh the document, Nibleaf compares it with the one it
-replaces and records what was removed: operations, parameters, and fields, plus
-fields and parameters whose type changed. The **Publish** dialog then lists the
+replaces and records what was removed, such as operations, parameters, and
+fields, plus fields and parameters whose type changed. The **Publish** dialog then lists the
 draft pages, in every language, that still mention one of them. The first
 comparison needs a previous document, so nothing is listed for a new reference.
 
 | Compared | Not reported |
 | --- | --- |
-| Operations, by method and path. A renamed path parameter is the same path. | Descriptions, examples, status codes, enum values, and required flags. |
-| Parameters, headers, and request and response fields that no longer appear anywhere in the document. | A name that another operation or schema still uses, and standard HTTP headers. |
-| The type of a field or parameter, when it changed the same way everywhere. | Common words such as `name` or `status`, unless the page also shows their operation or schema. |
+| Operations, by method and path. A renamed path parameter is the same path. | Descriptions, examples, status codes, and required flags. |
+| Parameters, headers, request and response fields, enum values, operation IDs, and schema names that no longer appear anywhere in the document. | A name that another operation or schema still uses, and standard HTTP headers. |
+| The type of a field or parameter, when it changed the same way everywhere. | Common words such as `name` or `status`, unless the page uses them in code and shows the path of an operation that had them. |
 
 Matching is exact and case-sensitive. Paths on another host, links, and comments
 are ignored. If a removed name returns in a later document, its mentions
