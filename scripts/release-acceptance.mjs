@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +49,13 @@ export function parseAcceptanceArgs(argv, defaultFrom) {
   if (!SCENARIOS.includes(values.scenario)) throw new Error(`--scenario must be one of ${SCENARIOS.join(', ')}`);
   if (values.revision !== undefined && !/^[0-9a-f]{40}$/.test(values.revision)) throw new Error('--revision must be a full 40-character commit');
   return { image: values.image, from: values.from, scenario: values.scenario, revision: values.revision, output: values.output };
+}
+
+/** A release image is tested with the Compose file its users download; any other image
+ *  with the template the next release will be made from. */
+export function candidateComposePath(image, version) {
+  const tag = /:([\w.-]+)$/.exec(image.split('@', 1)[0])?.[1];
+  return tag === version ? 'release/published/docker-compose.yml' : 'docker-compose.prod.yml';
 }
 
 /** What the shipped Compose file leaves to the operator: loopback ports, a mail
@@ -160,12 +167,24 @@ export function createRecorder({ redact, now = Date.now, log = () => undefined }
   };
 }
 
-/** The restore commands exactly as the operator guide prints them, so a mistake there fails here. */
-export function documentedRestoreCommands(markdown) {
+/** The preparation and restore commands exactly as the operator guide prints them, so a mistake
+ *  there fails here. Only the values the guide tells the operator to set are filled in. */
+export function documentedRestoreCommands(markdown, values) {
   const section = markdown.split(/^## /m).find((part) => part.startsWith('Test a restore'));
-  const blocks = [...(section ?? '').matchAll(/^```bash\n([\s\S]*?)^```/gm)].map((match) => match[1]).filter((block) => block.includes('pg_restore'));
-  if (blocks.length !== 1) throw new Error(`Expected one restore block under "Test a restore" in the backup guide, found ${blocks.length}`);
-  return blocks[0];
+  const blocks = [...(section ?? '').matchAll(/^```bash\n([\s\S]*?)^```/gm)].map((match) => match[1]);
+  const only = (what, text) => {
+    const found = blocks.filter((block) => block.includes(text));
+    if (found.length !== 1) throw new Error(`Expected one ${what} block under "Test a restore" in the backup guide, found ${found.length}`);
+    return found[0];
+  };
+  const restore = only('restore', 'pg_restore');
+  let preparation = only('preparation', 'export COMPOSE_PROJECT_NAME=');
+  for (const [name, value] of Object.entries(values)) {
+    const lines = [...preparation.matchAll(new RegExp(`^((?:export )?${name}=).*$`, 'gm'))];
+    if (lines.length !== 1) throw new Error(`The preparation block must set ${name} once, found ${lines.length}`);
+    preparation = preparation.replace(lines[0][0], () => `${lines[0][1]}'${value.replaceAll("'", "'\\''")}'`);
+  }
+  return `${preparation}${restore}`;
 }
 
 export function assertListedChecksum(checksums, filename, contents) {
@@ -245,8 +264,8 @@ function execute(what, command, args, { cwd, env, timeout = 600_000 } = {}) {
 }
 
 /** One Compose installation in its own directory, as the guided installer leaves it. */
-function installation(directory, project) {
-  const env = { COMPOSE_PROJECT_NAME: project, COMPOSE_FILE: `docker-compose.yml:${OVERRIDE_FILE}` };
+function installation(directory, project, override = OVERRIDE_FILE) {
+  const env = { COMPOSE_PROJECT_NAME: project, COMPOSE_FILE: `docker-compose.yml:${override}` };
   const compose = (what, ...args) => execute(what, 'docker', ['compose', ...args], { cwd: directory, env });
   return {
     directory,
@@ -471,7 +490,9 @@ async function main() {
   };
 
   try {
-    const candidateCompose = await readFile(join(root, 'docker-compose.prod.yml'), 'utf8');
+    const composePath = candidateComposePath(options.image, manifest.version);
+    const candidateCompose = await readFile(join(root, composePath), 'utf8');
+    details.compose = { path: composePath, sha256: sha256(candidateCompose) };
     const candidate = inspectImage(options.image);
     details.image = candidate;
     const revision = options.revision ?? candidate.revision;
@@ -558,17 +579,25 @@ async function main() {
               const files = execute('ls', 'ls', ['backups'], { cwd: stack.directory });
               const match = /^nibleaf-db-(.+)\.dump$/m.exec(files);
               assert.ok(match, 'The backup left no database dump');
+              // backup.sh leaves these two to the operator; the guide names the copies.
+              await copyFile(join(stack.directory, '.env'), join(stack.directory, 'backups', `env-${match[1]}`));
+              await copyFile(join(stack.directory, 'docker-compose.yml'), join(stack.directory, 'backups', `compose-${match[1]}.yml`));
               return match[1];
             });
             restored = await restore.step('restore with the documented commands', async () => {
-              const target = await install(projects.restore, { compose: candidateCompose, image: options.image, version: options.from });
-              await copyFile(join(stack.directory, '.env'), join(target.directory, '.env'));
-              await cp(join(stack.directory, 'backups'), join(target.directory, 'backups'), { recursive: true });
+              // The guide creates the directory, so the override stays outside it.
+              const override = join(workspace, 'compose.restore.json');
+              await writeFile(override, composeOverride({ image: options.image }));
+              const target = installation(join(workspace, projects.restore), projects.restore, override);
               const guide = await readFile(join(root, 'docs', 'self-hosting', 'backups-upgrades.mdx'), 'utf8');
-              execute('The documented restore', 'bash', ['-c', documentedRestoreCommands(guide)], {
-                cwd: target.directory,
-                env: { ...target.env, STAMP: stamp },
+              const commands = documentedRestoreCommands(guide, {
+                STAMP: stamp,
+                COMPOSE_PROJECT_NAME: target.env.COMPOSE_PROJECT_NAME,
+                BACKUPS: join(stack.directory, 'backups'),
+                RESTORE_DIR: target.directory,
               });
+              owned.push(target);
+              execute('The documented restore', 'bash', ['-c', commands], { cwd: workspace });
               return target;
             });
             await restore.step('start the restored installation', () => restored.start());

@@ -202,12 +202,17 @@ request. Keep this order for a release, because a published tag cannot be replac
 
 1. Set `upgradeFrom` in `release/self-host.json` to the oldest release that can
    upgrade straight to the new one.
-2. Run the workflow on the release commit without an image. It builds one.
-3. Publish that commit with the Docker workflow and `image_tag=vX.Y.Z` **before**
+2. Copy the final `docker-compose.prod.yml` to
+   `release/published/docker-compose.yml`, regenerate the hashes and run
+   `pnpm self-host:check`. When the image tag is the version in
+   `release/self-host.json`, acceptance uses this published file. Every other image
+   uses the template. The receipt records the file and its SHA-256.
+3. Run the workflow on the release commit without an image. It builds one.
+4. Publish that commit with the Docker workflow and `image_tag=vX.Y.Z` **before**
    any Cloud deployment of it. A commit already published under its `sha-` tag
    can no longer receive a version tag.
-4. Run the workflow again with the same commit and the published image.
-5. Push the `vX.Y.Z` tag. If the published image fails, fix it and use the next
+5. Run the workflow again with the same commit and the published image.
+6. Push the `vX.Y.Z` tag. If the published image fails, fix it and use the next
    patch version.
 
 ## Marketing HTML and CDN caching
