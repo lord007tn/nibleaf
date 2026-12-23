@@ -41,8 +41,8 @@ the canonical path without guessing from draft content.
   builds its sidebar from the same tree, so the editor, the preview and the
   live site agree (P1-DASH-002, P1-DASH-003).
 - **A live site's overview lists what readers ran into.** **Needs attention** shows
-  up to 10 failed searches, questions Ask AI couldn't answer well, and pages most
-  voters marked not helpful. Each row opens its next step, and dismissing one hides
+  up to 10 failed searches, questions Ask AI couldn't answer well, and pages with
+  fewer than 60% helpful votes. Each row opens its next step, and dismissing one hides
   it for the whole team for 30 days. With nothing to fix, the overview shows page
   views. The figure tiles, recent pages, publish activity and quick links are gone
   from a live site's overview. Adds a table for dismissals, which stores hashes and
