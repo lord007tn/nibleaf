@@ -209,7 +209,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
   /** A site imported once from GitBook, with a comment, a page history entry, an
    *  audience grant and a second version hanging off its pages. */
   const importedGitBook = async () => {
-    const { org, project, main } = await fixture();
+    const { org, project, main, language } = await fixture();
     source.files = new Map([
       ['SUMMARY.md', '* [Home](README.md)\n\n## Guides\n\n* [Setup](setup/README.md)\n  * [Install](setup/install.md)\n'],
       ['README.md', '# Home\n\nFirst home.'],
@@ -229,21 +229,26 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     const install = before.find((page) => page.path === 'setup/install');
     if (!install) throw new Error('The GitBook fixture did not import its nested page.');
     const user = await db.prisma.user.create({ data: { name: 'Synthetic writer', email: `${randomUUID()}@example.test` } });
-    const owned = { projectId: project.id, pageId: install.id };
-    const comment = await db.prisma.comment.create({ data: { ...owned, userId: user.id, body: 'Keep this discussion' } });
-    const revision = await db.prisma.pageRevision.create({
-      data: { ...owned, userId: user.id, title: 'Install', content: 'Earlier text', contentBytes: 19, reason: 'autosave' },
-    });
     const audience = await db.prisma.audience.create({ data: { projectId: project.id, name: 'Partners' } });
-    const grant = await db.prisma.audienceGrant.create({ data: { ...owned, audienceId: audience.id, scopeKey: `PAGE:${install.id}` } });
+    /** Hangs a comment, a history entry and an audience grant on a page, and
+     *  returns a reader of the page each one is on now. */
+    const hangOn = async (pageId: string) => {
+      const owned = { projectId: project.id, pageId };
+      const comment = await db.prisma.comment.create({ data: { ...owned, userId: user.id, body: 'Keep this discussion' } });
+      const revision = await db.prisma.pageRevision.create({
+        data: { ...owned, userId: user.id, title: 'Earlier', content: 'Earlier text', contentBytes: 19, reason: 'autosave' },
+      });
+      const grant = await db.prisma.audienceGrant.create({ data: { ...owned, audienceId: audience.id, scopeKey: `PAGE:${pageId}` } });
+      return async () => ({
+        comment: (await db.prisma.comment.findUnique({ where: { id: comment.id } }))?.pageId,
+        revision: (await db.prisma.pageRevision.findUnique({ where: { id: revision.id } }))?.pageId,
+        grant: (await db.prisma.audienceGrant.findUnique({ where: { id: grant.id } }))?.pageId,
+      });
+    };
+    const attached = await hangOn(install.id);
     const version = await branches.createBranch(project.id, { name: 'v2' });
-    const attached = async () => ({
-      comment: (await db.prisma.comment.findUnique({ where: { id: comment.id } }))?.pageId,
-      revision: (await db.prisma.pageRevision.findUnique({ where: { id: revision.id } }))?.pageId,
-      grant: (await db.prisma.audienceGrant.findUnique({ where: { id: grant.id } }))?.pageId,
-    });
     const versionKnowsItsSource = async () => (await branches.getMergePreview(project.id, version.id)).baselineComplete;
-    return { before, install, user, run, pages, attached, versionKnowsItsSource };
+    return { project, main, language, before, install, user, run, pages, hangOn, attached, versionKnowsItsSource };
   };
 
   it.each([undefined, false])('keeps GitBook pages and what hangs off them on an ordinary re-import (replace=%s)', async (replaceExisting) => {
@@ -256,6 +261,35 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
       expect(after.find((page) => page.id === install.id)?.content).toBe('Second install.');
       expect(await attached()).toEqual({ comment: install.id, revision: install.id, grant: install.id });
       expect(await versionKnowsItsSource()).toBe(true);
+    } finally {
+      await db.prisma.user.delete({ where: { id: user.id } });
+    }
+  });
+
+  it('keeps what hangs off pages the GitBook repository does not have', async () => {
+    const { project, main, language, install, user, run, hangOn, attached } = await importedGitBook();
+    try {
+      const own = await db.prisma.page.create({
+        data: {
+          projectId: project.id,
+          branchId: main.id,
+          languageId: language.id,
+          title: 'Our notes',
+          slug: 'our-notes',
+          path: 'our-notes',
+          content: 'Ours.',
+        },
+      });
+      const ownAttached = await hangOn(own.id);
+      // The repository drops Install, which has its own comment, history and grant.
+      source.files.set('SUMMARY.md', '* [Home](README.md)\n\n## Guides\n\n* [Setup](setup/README.md)\n');
+      source.files.delete('setup/install.md');
+      source.files.set('setup/README.md', '# Setup\n\nSecond setup.');
+      expect(await run()).toMatchObject({ imported: 0, updated: 2 });
+      expect(await ownAttached()).toEqual({ comment: own.id, revision: own.id, grant: own.id });
+      expect(await attached()).toEqual({ comment: install.id, revision: install.id, grant: install.id });
+      const kept = await db.prisma.page.findMany({ where: { id: { in: [own.id, install.id] }, branchId: main.id }, select: { content: true } });
+      expect(kept.map((page) => page.content).sort()).toEqual(['First install.', 'Ours.']);
     } finally {
       await db.prisma.user.delete({ where: { id: user.id } });
     }
