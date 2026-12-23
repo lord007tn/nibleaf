@@ -33,7 +33,11 @@ vi.mock('@/hooks/api/translations', () => ({
   useStartTracking: () => ({ mutateAsync: mocks.startTracking }),
 }));
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children, search }: { children: ReactNode; search: { page: string } }) => <a href={`?page=${search.page}`}>{children}</a>,
+  Link: ({ children, search, lang }: { children: ReactNode; search: { page: string }; lang?: string }) => (
+    <a href={`?page=${search.page}`} lang={lang}>
+      {children}
+    </a>
+  ),
 }));
 vi.mock('@/hooks/api/errors', () => ({ friendlyErrorMessage: (_t: unknown, _error: unknown, fallback: string) => `friendly:${fallback}` }));
 vi.mock('@/components/editor/add-language-dialog', () => ({
@@ -245,6 +249,8 @@ describe('LanguagesSettings', () => {
       expect(languageBadges()).toContain('settings.languages.outdated');
       // One translated language: its name on every row would say nothing.
       expect(pageRows()[0]?.textContent).not.toContain('العربية');
+      // Its title is still in that language, so it gets that language's font.
+      expect(pageRows()[0]?.querySelector('a')?.lang).toBe('ar');
     });
 
     it('names the language of each page when the site has more than one translation', async () => {

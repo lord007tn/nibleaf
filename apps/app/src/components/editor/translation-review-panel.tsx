@@ -86,7 +86,7 @@ export default function TranslationReviewPanel({
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-4 pb-6">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <LastReview review={translation.review} />
-            <Button className="min-h-11" onClick={() => onOpenSource(translation.source.id)} variant="outline">
+            <Button className="ms-auto min-h-11" onClick={() => onOpenSource(translation.source.id)} variant="outline">
               {t('editor.translation.openSource', { language })}
             </Button>
           </div>
@@ -115,16 +115,8 @@ export default function TranslationReviewPanel({
             </div>
           )}
         </div>
-        <div className="flex flex-col gap-2 border-t p-4 sm:flex-row-reverse">
-          <TooltipButton
-            className="min-h-11 sm:flex-1"
-            disabled={waiting || review.isPending}
-            disabledReason={disabledReason}
-            loading={pending('reviewed')}
-            onClick={() => void decide('reviewed')}
-          >
-            {t('editor.translation.markReviewed')}
-          </TooltipButton>
+        {/* On a phone they stack, and a hint opens above its button: the one with a hint comes first, or its hint covers the other. */}
+        <div className="flex flex-col gap-2 border-t p-4 sm:flex-row">
           <TooltipButton
             className="min-h-11 sm:flex-1"
             disabled={waiting || review.isPending}
@@ -135,6 +127,15 @@ export default function TranslationReviewPanel({
             variant="outline"
           >
             {t('editor.translation.markIntentional')}
+          </TooltipButton>
+          <TooltipButton
+            className="min-h-11 sm:flex-1"
+            disabled={waiting || review.isPending}
+            disabledReason={disabledReason}
+            loading={pending('reviewed')}
+            onClick={() => void decide('reviewed')}
+          >
+            {t('editor.translation.markReviewed')}
           </TooltipButton>
         </div>
       </SheetContent>

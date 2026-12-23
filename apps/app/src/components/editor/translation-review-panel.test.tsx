@@ -151,6 +151,15 @@ describe('TranslationReviewPanel', () => {
     expect(mocks.success).toHaveBeenCalledOnce();
   });
 
+  it('puts the button with a hint first, so its hint never opens over the other when they stack', async () => {
+    await render();
+    const [first, second] = [button('editor.translation.markIntentional'), button('editor.translation.markReviewed')];
+    expect(first.compareDocumentPosition(second)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // In the order they are read, whatever the width.
+    expect(first.parentElement).toBe(second.parentElement);
+    expect(first.parentElement?.className).not.toContain('reverse');
+  });
+
   it('server-confirmed: when the source changed meanwhile, shows the new changes and does not send again', async () => {
     mocks.review.mockRejectedValueOnce(
       new ApiResponseError('changed', 409, 'database:conflict', undefined, undefined, undefined, undefined, { reason: 'source_changed' }),

@@ -67,7 +67,8 @@ export function TranslationReviewList({
     >
       <DataList aria-label={t('settings.languages.toReview')}>
         {data.items.slice(0, limit).map((item) => {
-          const language = namesLanguage ? byId.get(item.languageId) : undefined;
+          const pageLanguage = byId.get(item.languageId);
+          const language = namesLanguage ? pageLanguage : undefined;
           return (
             <DataListItem
               badges={item.state === 'outdated' ? <StatusBadge tone="warning">{t('editor.translation.outdated')}</StatusBadge> : null}
@@ -85,6 +86,7 @@ export function TranslationReviewList({
                 <Link
                   className="outline-none after:absolute after:inset-0 after:content-['']"
                   dir="auto"
+                  lang={pageLanguage?.code}
                   params={{ projectId }}
                   search={{ page: item.pageId }}
                   to="/app/projects/$projectId/editor"
