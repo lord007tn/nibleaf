@@ -213,7 +213,7 @@ export interface GitBookConversionContext {
 }
 
 /** A block that does not come across as it was. */
-export type GitBookBlockChange = { kind: 'openapi' | 'condition' | 'unsupported'; name?: string };
+type GitBookBlockChange = { kind: 'openapi' | 'condition' | 'unsupported'; name?: string };
 
 export interface GitBookConversionResult {
   content: string;

@@ -46,6 +46,11 @@ the canonical path without guessing from draft content.
   operators with `/app/docker-entrypoint.sh search-reindex-all` and
   `/app/docker-entrypoint.sh search-alias-switch` instead (#389). Published
   v0.2.1 images keep their original operator commands.
+- A GitBook import is previewed before it changes the draft. **Settings →
+  Import** shows the pages it would add, change and remove, the edits it would
+  overwrite, and the redirects, images, links and content to check, and saves
+  the preview as Markdown or JSON. The import then uses the previewed commit,
+  and imports nothing if the draft changed since.
 
 ### Fixed
 
