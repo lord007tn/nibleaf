@@ -196,7 +196,9 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
 
       budget.check();
       await promoteImportReplacementBranch(projectId, replacementBranch.id, replacementConfig, draft, input.replaceExisting !== true);
-      summary.warnings.push('Replaced the existing draft navigation only after the complete GitBook import succeeded.');
+      if (input.replaceExisting) {
+        summary.warnings.push('Replaced the existing draft navigation only after the complete GitBook import succeeded.');
+      }
       return summary;
     } catch (error) {
       await prisma.branch.deleteMany({ where: { id: replacementBranch.id, projectId, isDefault: false } }).catch(() => undefined);

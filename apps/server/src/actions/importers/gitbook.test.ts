@@ -162,7 +162,8 @@ describe('gitbook importer', () => {
     { replaceExisting: true, preserve: false },
   ])('keeps the existing pages unless asked to replace the draft ($replaceExisting)', async ({ replaceExisting, preserve }) => {
     mem.repoFiles.set('README.md', '# Home\n');
-    await runImport({ replaceExisting });
+    const { warnings } = await runImport({ replaceExisting });
+    expect(warnings.some((warning) => warning.startsWith('Replaced the existing draft navigation'))).toBe(!preserve);
     expect(createImportReplacementBranch).toHaveBeenCalledWith('project', 'gitbook', preserve);
     expect(promoteImportReplacementBranch).toHaveBeenCalledWith('project', 'import-branch', undefined, 'snapshot', preserve);
   });
