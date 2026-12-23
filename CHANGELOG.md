@@ -53,6 +53,13 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- **API reference:** Saving or refreshing an OpenAPI document from a repository file
+  reads the repository connected to that site, also when its organization has other
+  sites with their own repositories. This includes repositories connected on the
+  current Git page; a disconnected repository is no longer read. If a site shares its
+  organization with others and its API reference comes from a repository, refresh it
+  after upgrading, check it, and publish again: readers keep seeing the earlier
+  document until you publish. Restoring an earlier version also restores its document.
 - Site settings → Add-ons stays usable in a tab opened before a deploy that adds
   an add-on: the page leaves out an add-on it doesn't know until it is reloaded.
 - Search on a published site finds the right page when an Arabic question names an English product term, such as `كيف اضبط webhook`.
