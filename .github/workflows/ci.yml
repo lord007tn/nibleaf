@@ -180,6 +180,18 @@ jobs:
         # Cap nested parallelism on a shared 2-core runner. App/server run above.
         run: pnpm exec turbo run test --filter='!@nibleaf/app' --filter='!@nibleaf/server' --concurrency=2 -- --maxWorkers=1
 
+      - name: Build the CLI
+        run: pnpm --filter @nibleaf/cli build
+
+      # The oldest version in the "engines" of packages/cli.
+      - name: Setup Node 22.13
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.13.0
+
+      - name: Run the built CLI on Node 22.13
+        run: node packages/cli/dist/cli.mjs test docs --question "custom domain"
+
   postgres-core:
     name: PostgreSQL core
     runs-on: ubuntu-latest
