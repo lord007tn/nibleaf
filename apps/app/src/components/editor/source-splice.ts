@@ -521,6 +521,9 @@ function settleDefinitions(source: GroupedSource, comparison: Comparison, curren
   const { groups, definitions, uses } = source;
   const kept = new Map(comparison.kept);
   const usedAtLoad = new Set(uses.flatMap(({ used }) => [...used]));
+  const once = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { label } of definitions) (once.has(label) ? repeated : once).add(label);
   for (let pass = 0; definitions.length > 0; pass++) {
     if (pass === MAX_SETTLING) return null;
     const lost: string[] = [];
@@ -539,7 +542,8 @@ function settleDefinitions(source: GroupedSource, comparison: Comparison, curren
       for (let block = first ?? 0; block < (first ?? 0) + count; block++) keptBlocks.add(block);
       // The first footnote with a label is the one readers are shown.
       if (footnote !== undefined && !namedBy.has(footnote)) {
-        usedBy.set(footnote, used);
+        // With another one in a quote or a list, it may not be this one.
+        usedBy.set(footnote, repeated.has(footnote) ? NO_USES.used : used);
         namedBy.set(footnote, named);
       } else {
         if (footnote === undefined) using.push(...used);
