@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { STARTER_FAQ_CONTENT, STARTER_GETTING_STARTED_CONTENT } from '@nibleaf/auth/starter-content';
-import { readerBlocks, readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
+import { lostReaderWords, readerBlocks, readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { createDocument, Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -349,6 +349,120 @@ describe('footnotes', () => {
     expect(readerBlocks(markdown).at(-1)).toBe(readerBlocks(asBefore(loaded)).at(-1));
   });
 
+  const written = (text: string) => ({ before: text, after: text.replaceAll(/\[(\^\w+)\]/g, '\\[$1\\]') });
+  const EDITS = [
+    ['edited', () => type('Keys expire', ' soon')],
+    ['removed', () => remove('Keys expire')],
+  ] as const;
+
+  describe.each(EDITS)('when their only call is %s', (_name, edit) => {
+    it.each([
+      ['two calls that touch', 'Keys expire.[^1][^2]', ['[^1]: After ninety days.', '[^2]: Sooner on request.']],
+      ['three calls that touch', 'Keys expire.[^1][^2][^3]', ['[^1]: After ninety days.', '[^2]: Sooner on request.', '[^3]: Never for owners.']],
+      ['a call and a link that touch', 'Keys expire.[^1][docs](/x)', ['[^1]: After ninety days.']],
+      ['a call and a parenthesis that touch', 'Keys expire.[^1](see below)', ['[^1]: After ninety days.']],
+      ['a call after a code span', 'Keys expire `` ` `` often.[^1]', ['[^1]: After ninety days.']],
+      ['footnotes that call each other', 'Keys expire.[^1]', ['[^1]: After ninety days.[^2]', '[^2]: Sooner on request.']],
+    ])('%s: every footnote stays on the published page', (_case, calls, footnotes) => {
+      const loaded = load(`# Limits\n\nUse _short_ names.\n\n${calls}\n\n${footnotes.join('\n\n')}\n`);
+      edit();
+      const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+      expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
+      expect(markdown).toContain('Use _short_ names.');
+      expect(rewritten).toEqual(footnotes.map(written));
+    });
+
+    // What is left names the footnote, and nothing says whether that is a call: saved as before.
+    it.each([
+      ['a tilde fence', '~~~\nKeys.[^1]\n~~~'],
+      ['a four-backtick fence', '````\nKeys.[^1]\n````'],
+      ['indented code', '    Keys.[^1]'],
+      ['a double-backtick span', 'Write `` Keys.[^1] `` for it.'],
+      ['a backtick span', 'Write `Keys.[^1]` for it.'],
+      ['a link title', 'Read [this](/x "Keys.[^1]") too.'],
+      ['an image description', 'See ![Keys.[^1]](/x.png)'],
+      ['the address of a link', 'Read [this](/x[^1]) too.'],
+      ['a bare address', 'Read https://example.com/keys[^1] too.'],
+      ['a comment', 'See <!-- Keys.[^1] --> this.'],
+      ['an attribute', 'See <Tooltip tip="Keys.[^1]">this</Tooltip>.'],
+      ['an HTML block', '<div>\nKeys.[^1]\n</div>'],
+      ['a table cell past the last column', '| a |\n| - |\n| b | Keys.[^1] |'],
+      ['a footnote that calls itself', '[^2]: Other.[^1]'],
+    ])('and %s names one, it stays on the published page', (_case, block) => {
+      const loaded = load(`# Limits\n\nUse _short_ names.\n\nKeys expire.[^1]\n\n${block}\n\n[^1]: After ninety days.[^2]\n`);
+      edit();
+      const { markdown } = emitPreservingSource(editor, loaded);
+      expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
+    });
+  });
+
+  it('one still called in plain text is kept when another call is edited', () => {
+    const source =
+      'Use _short_ names.\n\nKeys expire.[^1][^2]\n\nRun `keys`, then wait.[^1][^2]\n\n[^1]: After _ninety_ days.\n\n[^2]: Sooner, on request.\n';
+    const loaded = load(source);
+    type('Keys expire', ' soon');
+    expect(emitPreservingSource(editor, loaded)).toEqual({
+      markdown: source.replace('Keys expire.[^1][^2]', 'Keys expire soon.\\[^1\\]\\[^2\\]'),
+      rewritten: [],
+    });
+  });
+
+  it.each([
+    ['a list', '* Listed.[^1]\n* Two\n\n  [^1]: In a list.'],
+    ['a quote', '> Quoted.[^1]\n>\n> [^1]: In a quote.'],
+  ])('one in %s goes with it, and the rest is kept', (_case, block) => {
+    const source = `Use _short_ names.\n\n${block}\n\nThe _end_.\n`;
+    const loaded = load(source);
+    type('ted', 'x');
+    const { markdown, rewritten } = emitPreservingSource(editor, loaded);
+    expect(rewritten).toEqual([]);
+    expect(lostLines(source.replace(block, ''), markdown)).toEqual([]);
+    expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
+  });
+
+  it('one whose only call looks like a footnote itself, further into a paragraph, stays when that is edited', () => {
+    const loaded = load('Use _short_ names.\n\nKeys expire\n    [^1]: soon.\n\n[^1]: After ninety days.\n');
+    type('Keys', ' always');
+    expect(lostReaderWords([asBefore(loaded)], emitPreservingSource(editor, loaded).markdown)).toEqual([]);
+  });
+
+  it('two in one paragraph are both written as text when one is no longer called', () => {
+    const loaded = load(
+      'Use _short_ names.\n\nKeys <kbd>K</kbd> expire.[^1]\n\nLocks too.[^2]\n\n[^1]: After ninety days.\n[^2]: Sooner on request.\n',
+    );
+    type('expire', ' soon');
+    const { markdown } = emitPreservingSource(editor, loaded);
+    expect(markdown).toContain('Use _short_ names.');
+    expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
+  });
+
+  it('indented code that is not theirs is kept when what is before it is edited', () => {
+    const source = `${SOURCE}\nThen run:\n\n    pnpm install\n`;
+    const loaded = load(source);
+    type('Then run', ' this');
+    expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: source.replace('Then run', 'Then run this'), rewritten: [] });
+  });
+
+  it('one called from the second paragraph of another stays when that paragraph leaves its footnote', () => {
+    const source = 'Use _short_ names.\n\nKeys expire.[^1]\n\n[^1]: After ninety days.\n\n    Or sooner.[^2]\n\n[^2]: On request.\n';
+    for (const edit of [
+      () => type('ninety', ' or so'),
+      () => remove('Keys expire'),
+      () => remove('ninety'),
+      () =>
+        editor.view.dispatch(
+          editor.state.tr.insert(
+            editor.state.doc.content.size - editor.state.doc.child(3).nodeSize - editor.state.doc.child(4).nodeSize,
+            editor.schema.node('paragraph', null, editor.schema.text('New.')),
+          ),
+        ),
+    ]) {
+      const loaded = load(source);
+      edit();
+      expect(lostReaderWords([asBefore(loaded)], emitPreservingSource(editor, loaded).markdown)).toEqual([]);
+    }
+  });
+
   describe.each([
     ['an address', 'https://example.com/spec'],
     ['one word', 'Soon'],
@@ -417,6 +531,31 @@ describe('link definitions, which the visual editor never shows', () => {
     const loaded = load(source);
     type('The end', ' now');
     expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('The end', 'The end now'));
+  });
+
+  it.each([
+    ['a tilde fence', '~~~\n[p]\n~~~'],
+    ['indented code', '    [p]'],
+    ['a double-backtick span', 'Write `` [p] `` for it.'],
+  ])('go although %s names them', (_case, block) => {
+    const loaded = load(`Use _short_ names.\n\nSee [the plan][p].\n\n${block}\n\n[p]: https://internal.example/plan\n`);
+    remove('the plan');
+    expect(emitPreservingSource(editor, loaded).markdown).not.toContain('internal.example');
+  });
+
+  it.each([
+    ['further into a paragraph', 'Read\n[p]: it is long.'],
+    ['and in the address of a link', 'Read [p] and [it](/x[p]).'],
+  ])('go when their last use is %s', (_case, use) => {
+    const loaded = load(`Use _short_ names.\n\n${use}\n\n[p]: https://internal.example/plan\n`);
+    remove('Read');
+    expect(emitPreservingSource(editor, loaded).markdown).not.toContain('internal.example');
+  });
+
+  it('go when their label is code', () => {
+    const loaded = load('Use _short_ names.\n\nSee [`keys`].\n\n[`keys`]: https://internal.example/plan\n');
+    remove('See');
+    expect(emitPreservingSource(editor, loaded).markdown).toBe('Use _short_ names.\n');
   });
 
   it('go from a quote nobody edited, which is then written as before', () => {

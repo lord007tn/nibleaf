@@ -80,8 +80,17 @@ interface GroupedSource {
   blocks: readonly WrittenBlock[];
   groups: readonly SourceGroup[];
   definitions: readonly Definition[];
-  /** By group, the labels its links, images and footnote calls use. */
-  uses: ReadonlyArray<ReadonlySet<string>>;
+  uses: readonly LabelUses[];
+}
+
+/** What a group does with the labels the page defines. */
+interface LabelUses {
+  /** Every label it names, also in code, an address or a tag, where that is no use. */
+  named: ReadonlySet<string>;
+  /** Those it certainly uses, for a link, an image or a footnote call. */
+  used: ReadonlySet<string>;
+  /** The footnote it is, when it is one and nothing else. */
+  footnote?: string;
 }
 
 interface MarkdownStorage {
@@ -95,6 +104,9 @@ interface MarkdownStorage {
 export const SPLICE_MAX_BYTES = 64 * 1024;
 
 const NOTHING_REWRITTEN: readonly RewrittenPart[] = [];
+const NO_USES: LabelUses = { named: new Set(), used: new Set() };
+/** How often `settleDefinitions` starts over before it gives up. */
+const MAX_SETTLING = 4;
 const LIST_MARKER = /^\s*(?:[-*+]|\d+[.)])\s/;
 const LINK_DEFINITION = /^ {0,3}\[[^\]]+\]:/;
 const FOOTNOTE = /^ {0,3}\[\^[^\]\s]+\]:/;
@@ -104,12 +116,21 @@ const WRITTEN_AS_TEXT = /^\s*\\\[/;
 const WHOLE_DEFINITION = /^ {0,3}\[[^\]]+\]:[ \t]*(?:<[^<>]*>|\S+)(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$/;
 /** A definition's label, also in a quote or a list item. */
 const DEFINED_LABEL = /^(?:[ \t]|>|[-*+][ \t]|\d+[.)][ \t])*\[((?:\\.|[^\\[\]])+)\]:/;
-/** `[label]`, `[text][label]`, `![alt][label]` and `[^label]`, but not `[text](address)`. */
-const REFERENCE = /\\.|\[((?:\\.|[^\\[\]])+)\](?!\(|\[[^\]])/gs;
-const CODE = /`[^`]*`/g;
+/** `[label]` anywhere, and what follows it: `(` or `[a` make it the text of a link, unless it calls a footnote. */
+const BRACKETS = /\\.|\[((?:\\.|[^\\[\]])+)\](?=(\(|\[[^\]])?)/gs;
+/** A label in a tag or in braces: the serializer may write it otherwise. */
+const MAY_HIDE_LABEL = /<[^<>]*\[|\{[^{}]*\[/;
+/** What can name a footnote and not show its call: that, HTML from the start of a line, an
+ *  image's description, a table row with a cell too many, and math. */
+const MAY_HIDE_CALL = /<[^<>]*\[|\{[^{}]*\[|^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*<|<(?:[!?]|pre|script|style|textarea)|!\[|[$|]/im;
 const FOOTNOTE_LABEL = /\[\^((?:\\.|[^\\[\]\s])+)\]:/g;
 const LINK_LIKE_FOOTNOTE = /\[\^((?:\\.|[^\\[\]\s])+)\]\(/g;
 const INDENTED = /^(?: {4}| {0,3}\t)/;
+/** A blank line, also in a quote. */
+const NO_TEXT = /^[ \t>]*$/;
+/** A link's address, when it has no parenthesis or space in it. */
+const WHOLE_ADDRESS = /\]\([^()\s]*\)/g;
+const ADDRESS = /\]\(|\/\/|www\.|@/i;
 
 const isBlank = (line: string | undefined): boolean => line === undefined || line.trim() === '';
 const lineBreaks = (text: string): number => text.split('\n').length - 1;
@@ -120,15 +141,60 @@ const lineKey = (line: string): string => line.replace(/^\s*\d+[.)]\s/, '').repl
 /** Labels are the same whatever their case and spaces. */
 const labelKey = (label: string): string => label.trim().replace(/\s+/g, ' ').toLowerCase().toUpperCase();
 
-function labelsUsed(text: string): Set<string> {
-  const used = new Set<string>();
-  const uses = text
+const isFootnote = (label: string): boolean => label.startsWith('^');
+
+/** How often a text names each label: in all, and other than as the text of a link. */
+function labelsNamed(text: string): Map<string, { all: number; plain: number }> {
+  const named = new Map<string, { all: number; plain: number }>();
+  // A definition does not use its own label. What looks like one further into a paragraph does.
+  let opens = true;
+  const prose = text
     .split('\n')
-    .map((line) => line.replace(DEFINED_LABEL, ''))
+    .map((line) => {
+      const label = DEFINED_LABEL.exec(line)?.[1];
+      const isDefinition = label !== undefined && !INDENTED.test(line) && (opens || label.startsWith('^'));
+      opens = isDefinition || NO_TEXT.test(line);
+      return isDefinition ? line.replace(DEFINED_LABEL, '') : line;
+    })
     .join('\n')
-    .replace(CODE, ' ');
-  for (const [, label] of uses.matchAll(REFERENCE)) if (label !== undefined) used.add(labelKey(label));
-  return used;
+    // A label can go on after a line break, and a quote's marker is not part of it.
+    .replace(/\n[ \t>]*/g, '\n');
+  for (const [, label, follower] of prose.matchAll(BRACKETS)) {
+    if (label === undefined) continue;
+    const key = labelKey(label);
+    const count = named.get(key) ?? { all: 0, plain: 0 };
+    count.all += 1;
+    if (follower === undefined || (isFootnote(key) && follower !== '(')) count.plain += 1;
+    named.set(key, count);
+  }
+  return named;
+}
+
+/** Whether a label may be in an address, where it is no use: the serializer writes `[` there as `%5B`. */
+const mayNameInAddress = (text: string): boolean =>
+  text.split(/\s+/).some((run) => {
+    const rest = run.replace(WHOLE_ADDRESS, (address) => (address.includes('[') ? address : ']'));
+    return ADDRESS.test(rest.slice(0, Math.max(0, rest.lastIndexOf('['))));
+  });
+
+/**
+ * The labels a group uses, without reading Markdown again. The serializer writes a link with
+ * its address and a footnote call as text (`\[^1\]`), but code as it was: a label its text
+ * names less often than the source does is used at least once.
+ */
+function labelUses(source: string, written: string, own: readonly Definition[], isOneFootnote: boolean): LabelUses {
+  const named = labelsNamed(source);
+  const after = labelsNamed(written);
+  const used = new Set<string>();
+  if (mayNameInAddress(source)) return { named: new Set(named.keys()), used, footnote: isOneFootnote ? own[0]?.label : undefined };
+  // A title in a definition can name a footnote, and the serializer leaves it out.
+  const showsCalls = !MAY_HIDE_CALL.test(source) && (own.length === 0 || isOneFootnote);
+  const showsLabels = !MAY_HIDE_LABEL.test(source);
+  for (const [label, { all, plain }] of named) {
+    const left = after.get(label) ?? { all: 0, plain: 0 };
+    if (isFootnote(label) ? showsCalls && (all > left.all || plain > left.plain) : showsLabels && plain > left.plain) used.add(label);
+  }
+  return { named: new Set(named.keys()), used, footnote: isOneFootnote ? own[0]?.label : undefined };
 }
 
 const joinBlocks = (blocks: readonly WrittenBlock[]): string =>
@@ -281,9 +347,18 @@ function groupSource(source: string, blocks: readonly WrittenBlock[]): GroupedSo
       else if (previous?.group === index) previous.to = line + 1;
     }
   }
-  const uses = groups.map(({ from, to, count }) =>
-    count > 0 && definitions.length > 0 ? labelsUsed(lines.slice(from, to).join('\n')) : new Set<string>(),
-  );
+  const byGroup = new Map<number, Definition[]>();
+  for (const definition of definitions) {
+    const same = byGroup.get(definition.group);
+    if (same) same.push(definition);
+    else byGroup.set(definition.group, [definition]);
+  }
+  const uses = groups.map(({ from, to, block, count }, index): LabelUses => {
+    if (definitions.length === 0) return NO_USES;
+    const own = byGroup.get(index) ?? [];
+    const isOneFootnote = own.length === 1 && own[0]?.from === from && FOOTNOTE.test(lines[from] ?? '');
+    return labelUses(lines.slice(from, to).join('\n'), joinBlocks(blocks.slice(block, block + count)), own, isOneFootnote);
+  });
   return { lines, blocks, groups, definitions, uses };
 }
 
@@ -360,55 +435,88 @@ interface SettledDefinitions {
   sourceOnly: ReadonlyMap<number, string>;
 }
 
+/** Every label that can be reached from `roots`, through the text of the footnotes among them. */
+function reach(roots: Iterable<string>, through: ReadonlyMap<string, ReadonlySet<string>>): Set<string> {
+  const reached = new Set(roots);
+  // A set takes in what is added to it while it is read.
+  for (const label of reached) for (const next of through.get(label) ?? []) reached.add(next);
+  return reached;
+}
+
 /**
  * A definition the page used goes with the last thing that used it: the serializer writes
  * a link with its address, and the editor never shows the definition. One in a kept block
  * takes the block with it: a footnote nothing calls any more is not shown to readers at
  * all, so it is written as the text the editor shows. A definition nothing used stays.
+ *
+ * A footnote calls others only for as long as it is called itself. Null when a definition
+ * may have lost its last use and what is left only may use it: that page is saved as the
+ * serializer writes it.
  */
-function settleDefinitions(source: GroupedSource, comparison: Comparison, current: readonly WrittenBlock[]): SettledDefinitions {
-  const { lines, groups, definitions, uses } = source;
+function settleDefinitions(source: GroupedSource, comparison: Comparison, current: readonly WrittenBlock[]): SettledDefinitions | null {
+  const { groups, definitions, uses } = source;
   const kept = new Map(comparison.kept);
-  const gone = new Set<number>();
-  if (definitions.length > 0) {
-    const byLabel = new Map<string, Definition[]>();
-    for (const definition of definitions) {
-      const same = byLabel.get(definition.label);
-      if (same) same.push(definition);
-      else byLabel.set(definition.label, [definition]);
-    }
-    const usedAtLoad = new Set(uses.flatMap((labels) => [...labels]));
-    const users = new Map<string, number>();
-    const count = (labels: ReadonlySet<string>, by: number) => {
-      for (const label of labels) users.set(label, (users.get(label) ?? 0) + by);
-    };
+  const usedAtLoad = new Set(uses.flatMap(({ used }) => [...used]));
+  for (let pass = 0; definitions.length > 0; pass++) {
+    if (pass === MAX_SETTLING) return null;
+    const lost: string[] = [];
+    const using: string[] = [];
+    const naming: string[] = [];
+    const usedBy = new Map<string, ReadonlySet<string>>();
+    const namedBy = new Map<string, ReadonlySet<string>>();
     const keptBlocks = new Set<number>();
-    for (const [index, first] of kept) {
-      count(uses[index] ?? new Set(), 1);
-      for (let block = first; block < first + (groups[index]?.count ?? 0); block++) keptBlocks.add(block);
+    for (const [index, { count }] of groups.entries()) {
+      const { named, used, footnote } = uses[index] ?? NO_USES;
+      const first = kept.get(index);
+      if (count > 0 && first === undefined) {
+        lost.push(...named);
+        continue;
+      }
+      for (let block = first ?? 0; block < (first ?? 0) + count; block++) keptBlocks.add(block);
+      // The first footnote with a label is the one readers are shown.
+      if (footnote !== undefined && !namedBy.has(footnote)) {
+        usedBy.set(footnote, used);
+        namedBy.set(footnote, named);
+      } else {
+        if (footnote === undefined) using.push(...used);
+        naming.push(...named);
+      }
     }
     // Markup the editor writes as it found it can still use one.
-    for (const [index, { text }] of current.entries()) if (!keptBlocks.has(index)) count(labelsUsed(text), 1);
-    const unused = (label: string) => usedAtLoad.has(label) && (users.get(label) ?? 0) <= 0;
-    const labels = [...byLabel.keys()].filter(unused);
-    for (const label of labels)
-      for (const { group, from, to } of byLabel.get(label) ?? []) {
-        if (groups[group]?.count === 0) for (let line = from; line < to; line++) gone.add(line);
-        if (!kept.delete(group)) continue;
-        count(uses[group] ?? new Set(), -1);
-        for (const used of uses[group] ?? []) if (unused(used) && byLabel.has(used)) labels.push(used);
-      }
+    for (const [index, { text }] of current.entries())
+      if (!keptBlocks.has(index)) for (const [label, { all, plain }] of labelsNamed(text)) if (isFootnote(label) ? all : plain) naming.push(label);
+
+    const affected = reach(lost, namedBy);
+    const stillUsed = reach(using, usedBy);
+    const stillNamed = reach(naming.concat(using), namedBy);
+    const unused = new Set<string>();
+    // One that went with its block needs no decision.
+    const left = new Set(definitions.filter(({ group }) => groups[group]?.count === 0 || kept.has(group)).map(({ label }) => label));
+    for (const label of left) {
+      if (!affected.has(label) || stillUsed.has(label)) continue;
+      if (stillNamed.has(label) || !usedAtLoad.has(label)) return null;
+      unused.add(label);
+    }
+    const undone = definitions.filter(({ group, label }) => unused.has(label) && kept.delete(group));
+    if (undone.length === 0) return { kept, sourceOnly: sourceOnlyText(source, unused) };
   }
-  const sourceOnly = new Map<number, string>();
+  return { kept, sourceOnly: sourceOnlyText(source, new Set()) };
+}
+
+/** The text of each source-only group, without the definitions of the `unused` labels. */
+function sourceOnlyText({ lines, groups, definitions }: GroupedSource, unused: ReadonlySet<string>): Map<number, string> {
+  const gone = new Set<number>();
+  for (const { label, from, to } of definitions) if (unused.has(label)) for (let line = from; line < to; line++) gone.add(line);
+  const left = new Map<number, string>();
   for (const [index, { from, to, count }] of groups.entries()) {
     if (count > 0) continue;
     const text = lines
       .slice(from, to)
       .filter((_line, offset) => !gone.has(from + offset))
       .join('\n');
-    if (text !== '') sourceOnly.set(index, text);
+    if (text !== '') left.set(index, text);
   }
-  return { kept, sourceOnly };
+  return left;
 }
 
 /**
@@ -416,27 +524,32 @@ function settleDefinitions(source: GroupedSource, comparison: Comparison, curren
  * have footnotes, and the editor does not:
  * - `[^1]: /spec` makes `[^1]` a link to the editor, and once its paragraph is written
  *   again, `[^1](/spec)` shows readers a footnote and then "(/spec)";
- * - a footnote takes in the indented block after it, code to the editor, when the block
- *   that was between them is gone (`joined`).
+ * - an indented block after a footnote is part of it, and code to the editor. A footnote
+ *   takes in one that now follows it (`joined`), and one that no longer follows what it did
+ *   (`moved`) may have left its footnote: a call in it is then only code.
  */
-function readsOtherwise({ lines }: GroupedSource, spliced: string, joined: boolean): boolean {
+function readsOtherwise({ lines, groups, uses }: GroupedSource, { page, joined, moved }: SplicedSource): boolean {
   if (joined && lines.some((line) => FOOTNOTE.test(line))) return true;
+  if (moved && groups.some(({ from }, index) => INDENTED.test(lines[from] ?? '') && [...(uses[index]?.named ?? [])].some(isFootnote))) return true;
   const footnotes = new Set<string>();
   for (const line of lines) for (const [, label] of line.matchAll(FOOTNOTE_LABEL)) footnotes.add(labelKey(label ?? ''));
   if (footnotes.size === 0) return false;
-  for (const [, label] of spliced.matchAll(LINK_LIKE_FOOTNOTE)) if (footnotes.has(labelKey(label ?? ''))) return true;
+  for (const [, label] of page.matchAll(LINK_LIKE_FOOTNOTE)) if (footnotes.has(labelKey(label ?? ''))) return true;
   return false;
 }
 
 const sourceText = ({ lines }: GroupedSource, { from, to }: SourceGroup): string => lines.slice(from, to).join('\n');
 
-/** The page with the source of every kept group, and the serializer's text for the rest (LF);
- *  and whether an indented block now follows a kept one it did not follow. */
-function splice(
-  source: GroupedSource,
-  current: readonly WrittenBlock[],
-  { kept, sourceOnly }: SettledDefinitions,
-): { page: string; joined: boolean } {
+interface SplicedSource {
+  page: string;
+  /** Whether a kept indented block now follows a kept block it did not follow. */
+  joined: boolean;
+  /** Whether one no longer follows what it followed. */
+  moved: boolean;
+}
+
+/** The page with the source of every kept group, and the serializer's text for the rest. LF. */
+function splice(source: GroupedSource, current: readonly WrittenBlock[], { kept, sourceOnly }: SettledDefinitions): SplicedSource {
   const { lines, groups } = source;
   const items: Array<{ text: string; lead: string; group?: number }> = [];
   let nextGroup = 0;
@@ -475,8 +588,13 @@ function splice(
       .join('')}`;
   let markdown = '';
   let joined = false;
+  let moved = false;
   for (const [index, item] of items.entries()) {
     const previous = items[index - 1];
+    if (item.group && item.group !== (previous?.group ?? -1) + 1 && INDENTED.test(item.text)) {
+      moved = true;
+      joined ||= previous?.group !== undefined;
+    }
     if (!previous) {
       markdown += item.text;
       continue;
@@ -484,7 +602,6 @@ function splice(
     if (previous.group !== undefined && item.group === previous.group + 1) {
       markdown += gap(groups[previous.group]?.to ?? 0, groups[item.group]?.from ?? 0);
     } else {
-      joined ||= previous.group !== undefined && item.group !== undefined && INDENTED.test(item.text);
       // A block keeps the blank lines it had on the side of an edit, when they still separate it.
       const before = previous.group ?? (item.group === undefined ? undefined : item.group - 1);
       const own = before === undefined ? undefined : groups[before];
@@ -499,7 +616,7 @@ function splice(
   // An edited block that ends in line breaks of its own already ends the page.
   const trail = items.at(-1)?.group === undefined ? (current.at(-1)?.trail ?? '') : '';
   const closing = trail || (end < lines.length ? `\n${lines.slice(end).join('\n')}` : '');
-  return { page: `${opening.join('')}${markdown}${closing}`, joined };
+  return { page: `${opening.join('')}${markdown}${closing}`, joined, moved };
 }
 
 /** Untouched groups the serializer's page writes differently, and source-only ones it leaves out. */
@@ -568,22 +685,24 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
     const current = writtenBlocks(doc, saved);
     const comparison = compareGroups(groups, current);
     const settled = settleDefinitions(groups, comparison, current);
+    const asLoaded = { kept: comparison.kept, sourceOnly: sourceOnlyText(groups, new Set()) };
     const endings = readLineEndings(source);
     const oneEnding = !endings || endings.endings.every((ending) => ending === endings.dominant);
-    if (oneEnding && !exceedsUtf8Bytes(source, SPLICE_MAX_BYTES) && !exceedsUtf8Bytes(saved.markdown, SPLICE_MAX_BYTES)) {
-      const { page: spliced, joined } = splice(groups, current, settled);
+    if (settled && oneEnding && !exceedsUtf8Bytes(source, SPLICE_MAX_BYTES) && !exceedsUtf8Bytes(saved.markdown, SPLICE_MAX_BYTES)) {
+      const splicedSource = splice(groups, current, settled);
+      const spliced = splicedSource.page;
       const reread = (text: string) => {
         const again = createDocument(storage.parser.parse(text), schema);
         return writtenBlocks(again, storage.serializeBlocks(again));
       };
-      if (!readsOtherwise(groups, spliced, joined) && readsAs(reread(spliced), current, () => reread(saved.markdown))) {
+      if (!readsOtherwise(groups, splicedSource) && readsAs(reread(spliced), current, () => reread(saved.markdown))) {
         return {
           markdown: endings ? spliced.replaceAll('\n', endings.dominant) : spliced,
           rewritten: rewrittenParts(groups, comparison, settled, true),
         };
       }
     }
-    return { markdown, rewritten: rewrittenParts(groups, comparison, settled, false) };
+    return { markdown, rewritten: rewrittenParts(groups, comparison, settled ?? asLoaded, false) };
   } catch {
     // The save matters more than its formatting.
     return asWritten;
