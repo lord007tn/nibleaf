@@ -10,7 +10,6 @@ import {
   readerCheckTargetSchema,
   type UpdateReaderCheckBody,
 } from '@nibleaf/validators';
-import { env } from '@/env';
 import { badRequest, conflict, notFound } from '@/errors';
 import { type ReaderCheckResult, readerCheckResult, readerCheckSide, type SavedReaderCheck } from '@/lib/reader-check-results';
 import { buildSearchIndex, estimateIndexBytes, getCachedIndex } from '@/lib/search-cache';
@@ -174,25 +173,53 @@ export type ReaderCheckResults =
       status: 'ready';
       hasLiveVersion: boolean;
       accessMode: 'PUBLIC' | 'WORKSPACE' | 'READERS';
-      /** Readers may also get results that are not keyword matches, which are not checked here. */
-      keywordOnly: boolean;
       results: ReaderCheckResult[];
     };
 
+/** Runs that have not finished, by everything their answer depends on. */
+const unfinishedRuns = new Map<string, Promise<ReaderCheckResults>>();
+/** Settles when the last run in line is done. */
+let lineEnd: Promise<void> = Promise.resolve();
+
 /**
- * Run every saved question through keyword search twice: on the live version and
- * on the draft. The live side uses the same cached index as public search. The
- * draft side is built here and dropped at the end; nothing of it is cached.
+ * Where every saved question lands, live and in the draft. A run is work in the
+ * API process, so this process does one at a time, whichever site asked, and
+ * requests that would get the same answer share one. `draftHash` names the draft
+ * the caller is looking at; without it the request gets a run of its own.
  * The caller authorizes the request: this reads the draft.
  */
-export const getReaderCheckResults = async (projectId: string): Promise<ReaderCheckResults> => {
+export const getReaderCheckResults = async (projectId: string, draftHash?: string): Promise<ReaderCheckResults> => {
   const project = await prisma.project.findUnique({ where: { id: projectId }, select: { accessMode: true } });
   if (!project) throw notFound('project', { id: projectId });
+  const { accessMode } = project;
   const checks = await listReaderChecks(projectId);
-  const summary = { status: 'ready' as const, accessMode: project.accessMode, keywordOnly: env.SEARCH_RUNTIME === 'hybrid' };
-  if (checks.length === 0) return { ...summary, hasLiveVersion: false, results: [] };
+  if (checks.length === 0) return { status: 'ready', accessMode, hasLiveVersion: false, results: [] };
 
-  const [published, draftSnapshot] = await Promise.all([getPublishedForChecks(projectId), getCurrentSnapshot(projectId)]);
+  const published = await getPublishedForChecks(projectId);
+  const key = draftHash ? JSON.stringify([projectId, draftHash, accessMode, published?.deploymentId, checks]) : null;
+  const same = key ? unfinishedRuns.get(key) : undefined;
+  if (same) return same;
+  const run = lineEnd.then(() => runReaderChecks(projectId, accessMode, checks, published));
+  const done = () => {
+    if (key) unfinishedRuns.delete(key);
+  };
+  if (key) unfinishedRuns.set(key, run);
+  lineEnd = run.then(done, done);
+  return run;
+};
+
+/**
+ * Run every question through keyword search twice: on the live version and on
+ * the draft. The live side uses the same cached index as public search. The
+ * draft side is built here and dropped at the end; nothing of it is cached.
+ */
+const runReaderChecks = async (
+  projectId: string,
+  accessMode: Extract<ReaderCheckResults, { status: 'ready' }>['accessMode'],
+  checks: readonly SavedReaderCheck[],
+  published: Awaited<ReturnType<typeof getPublishedForChecks>>,
+): Promise<ReaderCheckResults> => {
+  const draftSnapshot = await getCurrentSnapshot(projectId);
   const live = published ? { ...searchSide(published.snapshot), deploymentId: published.deploymentId } : null;
   const draft = searchSide(draftSnapshot);
 
@@ -210,7 +237,7 @@ export const getReaderCheckResults = async (projectId: string): Promise<ReaderCh
     .map((language) => ({ language, docs: readerSearchDocs(pagesIn(draft.pages, language)) }));
   if (changedDocs.reduce((total, { docs }) => total + estimateIndexBytes(docs), 0) > MAX_DRAFT_INDEX_BYTES) return { status: 'too-large' };
 
-  // One build at a time, so a run never holds the process for several at once.
+  // One build at a time, with a turn for other requests between them.
   const liveIndexes = new Map<string, DocIndex>();
   if (live) {
     const key = `${live.deploymentId}:${live.version.slug}`;
@@ -241,5 +268,5 @@ export const getReaderCheckResults = async (projectId: string): Promise<ReaderCh
     const draftHits = await searchAs(draft, draftIndexes, check, matchDraftSection);
     results.push(readerCheckResult(check, { side: draft.side, hits: draftHits }, live ? { side: live.side, hits: liveHits } : null));
   }
-  return { ...summary, hasLiveVersion: live !== null, results };
+  return { status: 'ready', accessMode, hasLiveVersion: live !== null, results };
 };

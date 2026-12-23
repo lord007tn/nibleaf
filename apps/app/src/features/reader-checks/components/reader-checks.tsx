@@ -1,5 +1,6 @@
 import { Button } from '@nibleaf/design-system/components/ui/button';
 import { DataList, DataListSkeleton } from '@nibleaf/design-system/components/ui/data-list';
+import { Popover, PopoverContent, PopoverDescription, PopoverTrigger } from '@nibleaf/design-system/components/ui/popover';
 import { Skeleton } from '@nibleaf/design-system/components/ui/skeleton';
 import { StatusBadge } from '@nibleaf/design-system/components/ui/status-badge';
 import { TooltipButton } from '@nibleaf/design-system/components/ui/tooltip-button';
@@ -9,7 +10,7 @@ import { useT } from '@nibleaf/i18n/react';
 import { READER_CHECK_LIMIT } from '@nibleaf/validators';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ChevronDown, ExternalLink, Plus } from 'lucide-react';
+import { ChevronDown, ExternalLink, Info, Plus } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
@@ -26,6 +27,7 @@ import { orderChecks, type ReaderCheck, type ReaderCheckLanding, type ReaderChec
 import { ReaderCheckForm } from './reader-check-form';
 
 const FIRST_ROWS = 5;
+const NO_CHECKS: readonly ReaderCheck[] = [];
 
 /** Keeps a title's own direction inside a translated sentence. */
 const isolate = (value: string) => `\u2068${value}\u2069`;
@@ -56,27 +58,30 @@ export function ReaderChecks({ project, stateHash, ready, site, onNavigate }: Re
   const list = useQuery(readerChecksQueryOptions(project.id));
   const pages = useQuery(pagesQueryOptions(project.id));
   const languages = useQuery(languagesQueryOptions(project.id));
-  const saved = list.data ?? [];
+  const saved = list.data ?? NO_CHECKS;
   const run = useQuery({
-    ...readerCheckResultsQueryOptions(project.id, stateHash),
+    ...readerCheckResultsQueryOptions(project.id, stateHash, saved),
     enabled: ready && Boolean(stateHash) && saved.length > 0,
   });
-  /** The open form: a new question, or the id of the one being edited. */
-  const [form, setForm] = useState<'new' | { edit: string } | null>(null);
+  /** The open form: a new question, or the id of the one being edited. The rows
+   *  keep the order they had then, so a finished run can't move or hide the form. */
+  const [form, setForm] = useState<'new' | { edit: string; order: readonly string[] } | null>(null);
   const [showAll, setShowAll] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
 
   const answerPages = (pages.data ?? []).filter((page) => page.kind === 'PAGE');
   // An older API without this feature answers 404: there is nothing to show.
-  const unsupported = list.error instanceof ApiResponseError && list.error.status === 404;
+  const unsupported = list.isLoadingError && list.error instanceof ApiResponseError && list.error.status === 404;
   if (unsupported || (pages.data && answerPages.length === 0)) return null;
 
   const loading = list.isPending || pages.isPending || languages.isPending;
-  const loadFailed = list.isError || pages.isError || languages.isError;
+  // A failed re-read keeps what is on screen, an open form included.
+  const loadFailed = list.isLoadingError || pages.isLoadingError || languages.isLoadingError;
   const results = run.data?.status === 'ready' ? run.data : undefined;
-  const rows = orderChecks(saved, results?.results ?? []);
+  const rows = orderChecks(saved, results?.results ?? [], form !== null && form !== 'new' ? form.order : undefined);
   const visible = showAll ? rows : rows.slice(0, FIRST_ROWS);
-  const waiting = run.data?.status !== 'too-large' && !run.isError;
+  const waiting = run.isPending || (run.isPlaceholderData && results !== undefined);
+  const readersNote = results ? READERS_NOTE[results.accessMode] : null;
 
   const closeForm = (saved: boolean) => {
     const editing = form !== null && form !== 'new' ? form.edit : null;
@@ -91,9 +96,12 @@ export function ReaderChecks({ project, stateHash, ready, site, onNavigate }: Re
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-2" data-testid="reader-checks">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="font-medium text-sm" id={`${id}-heading`}>
-          {t('publish.questions.title')}
-        </h3>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <h3 className="font-medium text-sm" id={`${id}-heading`}>
+            {t('publish.questions.title')}
+          </h3>
+          {saved.length > 0 && readersNote ? <ReadersNote text={t(readersNote)} /> : null}
+        </div>
         <TooltipButton
           disabled={loading || loadFailed || form === 'new' || saved.length >= READER_CHECK_LIMIT}
           disabledReason={saved.length >= READER_CHECK_LIMIT ? t('publish.questions.limit', { count: READER_CHECK_LIMIT }) : undefined}
@@ -110,7 +118,7 @@ export function ReaderChecks({ project, stateHash, ready, site, onNavigate }: Re
         <DataListSkeleton bordered loadingLabel={t('common.loading')} rows={2} withLeading={false} />
       ) : loadFailed ? (
         <RetryLine
-          message={t('publish.questions.failed')}
+          message={t('publish.questions.loadFailed')}
           onRetry={() => {
             for (const query of [list, pages, languages]) if (query.isError) void query.refetch();
           }}
@@ -133,7 +141,7 @@ export function ReaderChecks({ project, stateHash, ready, site, onNavigate }: Re
                     <ReaderCheckRow
                       check={check}
                       onDeleted={() => addButton.current?.focus()}
-                      onEdit={() => setForm({ edit: check.id })}
+                      onEdit={() => setForm({ edit: check.id, order: rows.map((row) => row.check.id) })}
                       onNavigate={onNavigate}
                       project={project}
                       result={result}
@@ -157,36 +165,46 @@ export function ReaderChecks({ project, stateHash, ready, site, onNavigate }: Re
             </p>
           ) : null}
           {saved.length > 0 && run.isError ? (
-            <RetryLine message={t('publish.questions.failed')} onRetry={() => void run.refetch()} retrying={run.isFetching} />
+            <RetryLine
+              message={t(run.error instanceof ApiResponseError && run.error.status === 429 ? 'error.rateLimited' : 'publish.questions.failed')}
+              onRetry={() => void run.refetch()}
+              retrying={run.isFetching}
+            />
           ) : null}
-          {saved.length > 0 ? <Notes run={run.data} /> : null}
+          {saved.length > 0 && run.data?.status === 'too-large' ? (
+            <p className="text-muted-foreground text-xs">{t('publish.questions.tooLarge')}</p>
+          ) : null}
         </>
       )}
     </section>
   );
 }
 
-/** Who the results are for, when they do not hold for every reader. */
-function Notes({ run }: { run: Parameters<typeof noteKeys>[0] }) {
-  const t = useT();
-  return noteKeys(run).map((key) => (
-    <p className="text-muted-foreground text-xs" key={key}>
-      {t(key)}
-    </p>
-  ));
-}
+/** Who the results are for, when they do not hold for every visitor. */
+const READERS_NOTE = {
+  PUBLIC: null,
+  WORKSPACE: 'publish.questions.membersOnly',
+  READERS: 'publish.questions.readersNote',
+} as const satisfies Record<string, MessageKey | null>;
 
-const noteKeys = (
-  run: { status: 'too-large' } | { status: 'ready'; accessMode: 'PUBLIC' | 'WORKSPACE' | 'READERS'; keywordOnly: boolean } | undefined,
-): MessageKey[] => {
-  if (!run) return [];
-  if (run.status === 'too-large') return ['publish.questions.tooLarge'];
-  return [
-    ...(run.accessMode === 'WORKSPACE' ? (['publish.questions.membersOnly'] as const) : []),
-    ...(run.accessMode === 'READERS' ? (['publish.questions.readersNote'] as const) : []),
-    ...(run.keywordOnly ? (['publish.questions.keywordNote'] as const) : []),
-  ];
-};
+/** A tooltip on the heading that also opens by touch. */
+function ReadersNote({ text }: { text: string }) {
+  const t = useT();
+  return (
+    <Popover>
+      <PopoverTrigger
+        aria-label={t('analytics.metric.about', { metric: t('publish.questions.title') })}
+        className="inline-grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        openOnHover
+      >
+        <Info aria-hidden className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label={t('publish.questions.title')} className="w-64 max-w-[calc(100vw-2rem)] p-3">
+        <PopoverDescription className="text-xs">{text}</PopoverDescription>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 function ReaderCheckRow({
   check,
@@ -229,9 +247,9 @@ function ReaderCheckRow({
             <span className="min-w-0 break-words font-medium text-sm" dir="auto">
               {check.question}
             </span>
-            {result && !result.problem && (result.change === 'slipped' || result.change === 'improved') ? (
-              <StatusBadge size="sm" tone={result.change === 'slipped' ? 'warning' : 'success'}>
-                {t(result.change === 'slipped' ? 'publish.questions.slipped' : 'publish.questions.improved')}
+            {result && !result.problem && result.change === 'slipped' ? (
+              <StatusBadge size="sm" tone="warning">
+                {t('publish.questions.slipped')}
               </StatusBadge>
             ) : null}
           </span>
@@ -266,12 +284,13 @@ function ReaderCheckRow({
         </div>
       ) : null}
       <div className="flex flex-col gap-3 px-4 pb-4 sm:px-5" hidden={!open} id={`${toggleId}-details`}>
-        {result ? (
+        {result && (result.live?.lands || result.draft.lands) ? (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
             {result.live ? (
               <Landing
                 label={t('publish.questions.live')}
                 landing={result.live}
+                notFound={result.live.rank === null && result.draft.rank !== null}
                 link={(lands, text) => (
                   <a
                     className="inline-flex max-w-full items-center gap-1 text-primary underline"
@@ -308,30 +327,37 @@ function ReaderCheckRow({
   );
 }
 
-const summaryOf = (t: ReturnType<typeof useT>, { problem, live, draft }: ReaderCheckResult): string => {
+const summaryOf = (t: ReturnType<typeof useT>, { problem, change, live, draft }: ReaderCheckResult): string => {
   if (problem) return t(PROBLEM_TEXT[problem]);
   if (draft.rank === null || !draft.lands) return t('publish.questions.notFound');
-  if (live?.rank && live.rank !== draft.rank) return t('publish.questions.moved', { from: live.rank, to: draft.rank });
+  // A result can slip to another section while its position rises, or the
+  // reverse: then the place it opens is the news, not the position.
+  if (live?.rank && live.rank !== draft.rank && change === (draft.rank > live.rank ? 'slipped' : 'improved'))
+    return t('publish.questions.moved', { from: live.rank, to: draft.rank });
   return t('publish.questions.rank', { rank: draft.rank, place: isolate(draft.lands.section?.title ?? draft.lands.title) });
 };
 
-/** Where search sends a reader in one version of the site. */
+/** Where search sends a reader in one version of the site. `notFound` says that
+ *  the answer is not there, when the row itself doesn't. */
 function Landing({
   label,
   landing,
+  notFound = false,
   link,
 }: {
   label: string;
   landing: ReaderCheckLanding;
+  notFound?: boolean;
   link: (lands: NonNullable<ReaderCheckLanding['lands']>, text: string) => ReactNode;
 }) {
   const t = useT();
   const { lands, rank } = landing;
+  if (!lands && !notFound) return null;
   return (
     <>
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="flex min-w-0 flex-col items-start">
-        {rank === null ? <span>{t('publish.questions.notFound')}</span> : null}
+        {notFound ? <span>{t('publish.questions.notFound')}</span> : null}
         {lands ? link(lands, rank === null ? t('publish.questions.rank', { rank: 1, place: isolate(lands.title) }) : lands.title) : null}
         {lands?.section ? <bdi className="break-words text-muted-foreground">{lands.section.title}</bdi> : null}
       </dd>

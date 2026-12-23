@@ -38,3 +38,6 @@ export const updateReaderCheckBody = createReaderCheckBody
   .partial()
   .refine((body) => Object.values(body).some((value) => value !== undefined), { message: 'Nothing to change.' });
 export type UpdateReaderCheckBody = z.infer<typeof updateReaderCheckBody>;
+
+/** `draft` is the hash of the draft being reviewed: people reviewing the same one share a run. */
+export const readerCheckResultsQuery = z.object({ draft: z.string().min(1).max(128).optional() });

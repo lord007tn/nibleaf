@@ -82,8 +82,8 @@ describe('syncPublishReceipt', () => {
 
   it('drops search question results when a publish goes live, for the unchanged draft too', () => {
     const queryClient = new QueryClient();
-    const results = readerCheckKeys.results('p1', 'draft-hash');
-    const otherSite = readerCheckKeys.results('p2', 'draft-hash');
+    const results = readerCheckKeys.results('p1', 'draft-hash', []);
+    const otherSite = readerCheckKeys.results('p2', 'draft-hash', []);
     for (const key of [results, otherSite, readerCheckKeys.list('p1')]) queryClient.setQueryData(key, []);
     syncPublishReceipt(queryClient, 'p1', [deployment('d1', 'BUILDING')], [deployment('d1', 'READY')]);
     expect(queryClient.getQueryData(results)).toBeUndefined();
