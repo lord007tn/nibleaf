@@ -62,8 +62,29 @@ the canonical path without guessing from draft content.
 - Share the reader search steps (searchable pages, language merge, matched section)
   from `@nibleaf/search`. Public search results do not change.
 
+- Release acceptance: `pnpm release:acceptance` and a weekly workflow install, upgrade, back up and restore a built image; `release/self-host.json` gains `upgradeFrom`. The documented restore now waits for Postgres to start and begins with a separate directory and Compose project, so it cannot stop the live site.
+
 ### Fixed
 
+- Lines of Arabic text on published sites no longer move on Windows when Noto Sans Arabic replaces Segoe UI (#967).
+- Switching language on a published page now opens the translation at the section the reader was in, when both pages have the same headings in the same order (#966).
+- A long sidebar on a published page now shows the current page from the first paint, instead of jumping to it once JavaScript loads (#965).
+- Importing a GitBook repository again keeps your existing pages, with their
+  comments, page history and page access, unless **Replace the current draft
+  with this repository** is on. An ordinary re-import used to delete and
+  recreate every page.
+- A GitBook, Mintlify or Ghost import that runs out of time while saving asks you
+  to try again shortly, instead of showing a general error.
+- **API reference:** Saving or refreshing an OpenAPI document from a repository file
+  reads the repository connected to that site, also when its organization has other
+  sites with their own repositories. This includes repositories connected on the
+  current Git page; a disconnected repository is no longer read. If a site shares its
+  organization with others and its API reference comes from a repository, refresh it
+  after upgrading, check it, and publish again: readers keep seeing the earlier
+  document until you publish. Restoring an earlier version also restores its document.
+- Site settings → Add-ons stays usable in a tab opened before a deploy that adds
+  an add-on: the page leaves out an add-on it doesn't know until it is reloaded.
+- Search on a published site finds the right page when an Arabic question names an English product term, such as `كيف اضبط webhook`.
 - The first account's starter site gets the address `documentation` instead of
   the reserved `docs`, so its General settings save on a fresh install. Sites
   that already have a reserved address keep it: the API judges reservation only
