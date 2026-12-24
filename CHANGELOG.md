@@ -30,6 +30,12 @@ the canonical path without guessing from draft content.
   readers ask, each with the page or section that answers it. The Publish panel shows
   where each one lands in keyword search, on the live site and in the draft, and what
   improved or slipped. The results never block publishing.
+- **Find pages that mention removed API names.** After an OpenAPI document is saved or
+  refreshed, the Publish panel lists the draft pages that still mention an endpoint,
+  parameter or field the new version removed or whose type changed. Fix opens the page at
+  the name; Mark as intentional hides it for the site, and the panel lists marked mentions
+  so an Editor can remove a mark. The first list comes from the first document change
+  after the upgrade. It never blocks publishing.
 
 ### Changed
 

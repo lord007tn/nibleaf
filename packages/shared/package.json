@@ -30,6 +30,8 @@
     "./public-markdown-content": "./src/public-markdown-content.ts",
     "./publish-check-codes": "./src/publish-check-codes.ts",
     "./publish-checks": "./src/publish-checks.ts",
+    "./api-mentions": "./src/api-mentions.ts",
+    "./openapi-changes": "./src/openapi-changes.ts",
     "./redirects": "./src/redirects.ts",
     "./crypto": "./src/crypto.ts",
     "./domains": "./src/domains.ts",
