@@ -355,6 +355,24 @@ describe('Proposal', () => {
     expect(mocks.update).toHaveBeenCalledWith({ expectedRevision: 2, content: 'new', reviewerId: 'mona' });
   });
 
+  it('starts the edit form again when another proposal is shown in its place', async () => {
+    mocks.search.value = { edit: true };
+    await show(proposal({ can: author, revision: 2 }));
+    const other = { id: 'proposal-2', revision: 5, direction: 'RTL', text: { title: 'Prices', description: null, content: 'Other text.' } };
+    await show(proposal({ can: author, ...other }));
+    expect(host.querySelector<HTMLElement>('[data-testid="form"]')?.dataset.direction).toBe('RTL');
+    await click('Other text.');
+    expect(mocks.update).toHaveBeenCalledWith({ expectedRevision: 5, content: 'new', reviewerId: 'mona' });
+  });
+
+  it('does not keep the edit form for another proposal the person may not edit', async () => {
+    mocks.search.value = { edit: true };
+    await show(proposal({ can: author }));
+    await show(proposal({ can: approver, id: 'proposal-2' }));
+    expect(host.querySelector('[data-testid="form"]')).toBeNull();
+    expect(buttons()).toContain('proposals.approve');
+  });
+
   it('shows the approver’s latest request above the edit form, until it is answered', async () => {
     mocks.search.value = { edit: true };
     const event = { type: 'returned', createdAt: '2026-12-21T10:00:00.000Z', user: { id: 'mona', name: 'Mona' } };

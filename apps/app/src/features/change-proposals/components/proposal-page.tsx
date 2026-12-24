@@ -32,8 +32,9 @@ export default function ProposalPage() {
   const proposal = query.data;
   // Once the form is open it stays, even if the proposal is approved meanwhile:
   // sending is refused then, but the author's text is still there to copy.
-  const [editable, setEditable] = useState(false);
-  if (proposal?.can.edit && !editable) setEditable(true);
+  // Kept for that proposal only: another one shown in this place starts again.
+  const [editableId, setEditableId] = useState<string | null>(null);
+  if (proposal?.can.edit && editableId !== proposal.id) setEditableId(proposal.id);
   const back = (
     <Link
       className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
@@ -70,11 +71,12 @@ export default function ProposalPage() {
       </PageContainer>
     );
   }
-  if (edit && editable) {
+  if (edit && editableId === proposal.id) {
     return (
       <PageContainer>
         <PageHeader title={t('proposals.editTitle')} />
-        <EditProposal projectId={projectId} proposal={proposal} />
+        {/* Keyed: a history jump to another proposal must not keep this one's text and revision. */}
+        <EditProposal key={proposal.id} projectId={projectId} proposal={proposal} />
       </PageContainer>
     );
   }
