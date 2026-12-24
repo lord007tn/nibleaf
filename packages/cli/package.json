@@ -1,7 +1,7 @@
 {
   "name": "@nibleaf/cli",
   "version": "0.1.0",
-  "description": "Official CLI for inspecting and fetching agent-readable Nibleaf sites.",
+  "description": "Official CLI for inspecting and fetching agent-readable Nibleaf sites and testing search on a local docs folder.",
   "repository": {
     "type": "git",
     "url": "https://github.com/lord007tn/nibleaf.git",
@@ -20,7 +20,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "publishConfig": {
     "access": "public",
@@ -32,11 +33,13 @@
   "scripts": {
     "build": "tsdown",
     "clean": "git clean -xdf .cache .turbo dist node_modules",
-    "prepublishOnly": "pnpm test && pnpm typecheck && pnpm build",
+    "prepublishOnly": "pnpm --filter @nibleaf/i18n run setup && pnpm test && pnpm typecheck && pnpm build",
     "test": "vitest run --fsModuleCachePath node_modules/.vitest-cache",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@nibleaf/search": "workspace:*",
+    "@nibleaf/shared": "workspace:*",
     "@nibleaf/tsconfig": "workspace:*",
     "@types/node": "^26.6.6",
     "tsdown": "^0.23.7",
