@@ -55,6 +55,7 @@ the canonical path without guessing from draft content.
   v0.2.1 images keep their original operator commands.
 - Share the reader search steps (searchable pages, language merge, matched section)
   from `@nibleaf/search`. Public search results do not change.
+- Add `nibleaf test <docs-folder>` to the source CLI: see which page and section reader search finds for each question, and fix the CLI doing nothing when started through a link.
 
 - Release acceptance: `pnpm release:acceptance` and a weekly workflow install, upgrade, back up and restore a built image; `release/self-host.json` gains `upgradeFrom`. The documented restore now waits for Postgres to start and begins with a separate directory and Compose project, so it cannot stop the live site.
 

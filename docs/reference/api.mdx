@@ -3,8 +3,8 @@ title: 'Nibleaf API and OpenAPI reference'
 description: 'Find the self-hosted server specification, understand browser-session authentication, and separate Nibleaf APIs from published customer API references.'
 audience: 'developers integrating with or extending Nibleaf'
 content_type: 'reference'
-last_reviewed: '2026-11-07'
-verified_against: 'apps/server/src/index.ts, apps/server/src/actions/openapi.ts, apps/server/src/modules, and apps/app/src/components/site/openapi-reference-view.tsx'
+last_reviewed: '2026-12-23'
+verified_against: 'apps/server/src/index.ts, apps/server/src/actions/openapi.ts, apps/server/src/modules, packages/cli/src, and apps/app/src/components/site/openapi-reference-view.tsx'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'reference/api'
@@ -149,9 +149,9 @@ analytics events arrive or email is delivered.
 
 ## Source CLI for public documentation
 
-The CLI inspects and fetches public sites; it does not accept credentials,
-create drafts, publish, migrate, or back up a server. From an installed source
-checkout with Node.js 22.22.2 or newer and pnpm 10.34.9:
+The CLI inspects and fetches public sites, and tests search on a local docs
+folder. It does not accept credentials, create drafts, publish, migrate, or back
+up a server. From an installed source checkout with Node.js 26.13.0 and pnpm 12:
 
 ```bash
 node --import tsx packages/cli/src/cli.ts --help
@@ -172,3 +172,48 @@ exists.
 OpenAPI document. A documentation-only site without an API reference therefore
 gets exit code 1 even if its reader works. Treat the named checks as separate
 evidence; it is not a general production-readiness verdict.
+
+### Test search on a local folder
+
+`test` runs the reader's keyword search on a folder of `.md` and `.mdx` files. It
+uses no network, account or AI, and saves nothing. Run the setup step once per
+checkout:
+
+```bash
+pnpm --filter @nibleaf/i18n run setup
+node --import tsx packages/cli/src/cli.ts test ./docs --question "custom domain => product/custom-domains"
+node --import tsx packages/cli/src/cli.ts test ./docs --questions questions.txt --top 1 --json
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--question <text>` | A question to search for. Can be repeated. |
+| `--questions <file>` | A UTF-8 text file with one question per line. Blank lines and lines starting with `#` are ignored. |
+| `--top <number>` | The lowest position an expected page may have, from 1 to 12. The default is 3. |
+| `--lang <code>` | The language of the pages when `docs.json` does not set it. Without it, the command chooses Arabic or English from the text. |
+| `--json` | Print all 12 results for each question, with section IDs. |
+
+The last `=>` in a question separates it from the page that should answer it.
+Write that page as its file path in the folder, without an extension. This is not
+always its address on the published site.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Every expected page was in position, or no question named one. |
+| 1 | An expected page was missing or too low. |
+| 2 | The command, the questions or the folder could not be used. |
+
+One run accepts up to 50 questions of 200 characters, 5,000 Markdown files and
+64 MB of pages. Pages over 2 MB are skipped with a warning. Symbolic links inside
+the folder are not followed, and their paths are listed in a warning. A questions
+file that is a symbolic link is refused.
+
+With a `docs.json` or `mint.json` in the folder, only pages in its navigation are
+searched, and their components are converted as in a Mintlify import. Hidden
+languages other than the default one, other versions of the whole site and files
+named by `$ref` are left out. Pages that match equally well are listed in
+navigation order, or by file path when there is no navigation.
+
+When the site has several languages, a question with Arabic letters ranks Arabic
+pages first and any other question ranks the default language first. On a
+published site, the language being read comes first.
