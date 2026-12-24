@@ -108,11 +108,6 @@ interface PublishChecksProps {
   checks: readonly PublishCheck[];
   /** Outdated API mentions marked as intentional; absent from an older server. */
   intentional?: readonly PublishCheck[];
-  /** The pages could not be searched for outdated API mentions; absent from an older server. */
-  mentionsUnchecked?: boolean;
-  /** Reads the checks again. */
-  onRetry: () => void;
-  retrying: boolean;
   loading: boolean;
   /** Closes the publish dialog when a Fix link opens the editor. */
   onFix: () => void;
@@ -120,6 +115,17 @@ interface PublishChecksProps {
    *  different versions. */
   versionNames?: ReadonlyMap<string, string>;
 }
+
+/** Only a list that searches for outdated API mentions can miss them, and needs a way to try again. */
+type MentionSearchProps =
+  | { mentionsUnchecked?: undefined; onRetry?: undefined; retrying?: undefined }
+  | {
+      /** The pages could not be searched for outdated API mentions; absent from an older server. */
+      mentionsUnchecked?: boolean;
+      /** Reads the checks again. */
+      onRetry: () => void;
+      retrying: boolean;
+    };
 
 /**
  * The "Checks" part of the publish sheet: a one-line verdict, then the
@@ -134,11 +140,11 @@ export function PublishChecks({
   intentional = NONE,
   mentionsUnchecked = false,
   onRetry,
-  retrying,
+  retrying = false,
   loading,
   onFix,
   versionNames,
-}: PublishChecksProps) {
+}: PublishChecksProps & MentionSearchProps) {
   const t = useT();
   const { count } = useFormatters();
   const headingId = useId();
@@ -210,7 +216,7 @@ export function PublishChecks({
           title={t('publish.checks.allClear')}
         />
       )}
-      {!loading && mentionsUnchecked ? <RetryLine message={t('publish.checks.apiMentionFailed')} onRetry={onRetry} retrying={retrying} /> : null}
+      {!loading && mentionsUnchecked && onRetry ? <RetryLine message={t('publish.checks.apiMentionFailed')} onRetry={onRetry} retrying={retrying} /> : null}
       {!loading && intentional.length > 0 ? (
         <IntentionalMentions
           mentions={intentional}
