@@ -1042,6 +1042,12 @@ importers:
 
   packages/cli:
     devDependencies:
+      '@nibleaf/search':
+        specifier: workspace:*
+        version: link:../search
+      '@nibleaf/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@nibleaf/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig

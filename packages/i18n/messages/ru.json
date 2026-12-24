@@ -199,7 +199,6 @@
   "settings_exports": "Экспорт",
   "settings_git": "Git",
   "settings_openapi": "Справочник API",
-  "settings_openapi_title": "ссылка на OpenAPI",
   "settings_openapi_description": "Опубликуйте интерактивную ссылку Scalar API из документа OpenAPI 3.x.",
   "settings_openapi_configured": "Ссылка на черновик настроена",
   "settings_openapi_publishhint": "Опубликуйте сайт, чтобы опубликовать эту версию",
@@ -225,11 +224,11 @@
   "settings_openapi_sync": "Обновить источник",
   "settings_openapi_saved": "Документ OpenAPI проверен и сохранен.",
   "settings_openapi_synced": "Источник OpenAPI обновлен.",
-  "settings_openapi_deleted": "Ссылка OpenAPI удалена из будущих публикаций.",
+  "settings_openapi_deleted": "Справочник API удалён из будущих публикаций",
   "settings_openapi_filetoolarge": "Размер файлов OpenAPI должен составлять 5 МБ или меньше.",
   "settings_openapi_saveerror": "Не удалось сохранить документ OpenAPI.",
   "settings_openapi_syncerror": "Не удалось обновить источник OpenAPI.",
-  "settings_openapi_deleteerror": "Не удалось удалить ссылку OpenAPI.",
+  "settings_openapi_deleteerror": "Не удалось удалить справочник API.",
   "settings_openapi_deleteconfirm": "Удалить эту ссылку API из будущих публикаций? Текущее динамическое развертывание остается неизменным до тех пор, пока вы не опубликуете его снова.",
   "settings_openapi_edit": "Изменить конфигурацию",
   "settings_openapi_emptytitle": "Опубликовать интерактивную ссылку API",
@@ -4826,6 +4825,46 @@
   "newsite_starter_faq_content": "## Распространённые вопросы\n\nОтветьте на реальный вопрос в нескольких предложениях.\n\n- Объясните, где найти настройки аккаунта.\n- Расскажите, как связаться с вашей командой.\n",
   "newsite_addresslatinhint": "В адресах сайтов используются латинские буквы. Выберите удобный для чтения адрес, например help-center.",
   "newsite_addressunavailable": "Этот адрес зарезервирован или недоступен. Выберите другой адрес.",
+  "publish_checks_apimention": "Устаревшие упоминания API",
+  "publish_checks_apimentionfailed": "Не удалось проверить устаревшие упоминания API.",
+  "publish_checks_apiremoved": "Больше нет в справочнике API",
+  "publish_checks_apitypechanged": "Тип изменён с {from} на {to}",
+  "publish_checks_apitypearray": "массив из {type}",
+  "publish_checks_apisuggestion": "Возможно, новое имя — {name}",
+  "publish_checks_intentional": "Отметить как намеренное",
+  "publish_checks_intentionalfor": "Отметить {name} на странице «{title}» как намеренное",
+  "publish_checks_intentionalall": "Отметить все как намеренные ({count})",
+  "publish_checks_intentionalallconfirm": "Они будут скрыты для всех на этом сайте.",
+  "publish_checks_intentionaldone": "Отмечено как намеренное",
+  "publish_checks_intentionalerror": "Не удалось сохранить. Повторите попытку.",
+  "publish_checks_intentionalcount": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} упоминание, отмеченное как намеренное",
+        "form=few": "{count} упоминания, отмеченные как намеренные",
+        "form=many": "{count} упоминаний, отмеченных как намеренные",
+        "form=*": "{count} упоминания, отмеченных как намеренные"
+      }
+    }
+  ],
+  "publish_checks_intentionalremove": "Снять отметку",
+  "publish_checks_intentionalremovefor": "Снять отметку с {name} на странице «{title}»",
+  "editor_fix_label_apimention": "Устаревшее упоминание API",
+  "settings_openapi_mentions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} страница упоминает удалённые или изменённые имена API",
+        "form=few": "{count} страницы упоминают удалённые или изменённые имена API",
+        "form=many": "{count} страниц упоминают удалённые или изменённые имена API",
+        "form=*": "{count} страницы упоминают удалённые или изменённые имена API"
+      }
+    }
+  ],
+  "settings_openapi_reviewmentions": "Проверить страницы",
   "publish_checks_title": "Проверки",
   "publish_checks_errorcount": [
     {

@@ -187,8 +187,7 @@
   "settings_notifications": "Notifikasi",
   "settings_exports": "Ekspor",
   "settings_git": "Git",
-  "settings_openapi": "API Referensi",
-  "settings_openapi_title": "OpenAPI referensi",
+  "settings_openapi": "Referensi API",
   "settings_openapi_description": "Terbitkan referensi Scalar API interaktif dari dokumen OpenAPI 3.x.",
   "settings_openapi_configured": "Referensi draf dikonfigurasi",
   "settings_openapi_publishhint": "Terbitkan situs agar revisi ini dapat diterapkan",
@@ -214,11 +213,11 @@
   "settings_openapi_sync": "Segarkan sumber",
   "settings_openapi_saved": "OpenAPI dokumen divalidasi dan disimpan",
   "settings_openapi_synced": "OpenAPI sumber disegarkan",
-  "settings_openapi_deleted": "Referensi OpenAPI dihapus dari penerbitan mendatang",
+  "settings_openapi_deleted": "Referensi API dihapus dari penerbitan mendatang",
   "settings_openapi_filetoolarge": "OpenAPI file harus berukuran 5 MB atau lebih kecil.",
   "settings_openapi_saveerror": "Tidak dapat menyimpan dokumen OpenAPI.",
   "settings_openapi_syncerror": "Tidak dapat menyegarkan sumber OpenAPI.",
-  "settings_openapi_deleteerror": "Tidak dapat menghapus referensi OpenAPI.",
+  "settings_openapi_deleteerror": "Tidak dapat menghapus referensi API.",
   "settings_openapi_deleteconfirm": "Hapus referensi API ini dari penerbitan mendatang? Penerapan langsung saat ini tetap tidak berubah hingga Anda menerbitkannya lagi.",
   "settings_openapi_edit": "Edit konfigurasi",
   "settings_openapi_emptytitle": "Terbitkan referensi API interaktif",
@@ -4731,6 +4730,40 @@
   "newsite_starter_faq_content": "## Pertanyaan yang sering diajukan\n\nJawab pertanyaan nyata dalam beberapa kalimat.\n\n- Jelaskan lokasi pengaturan akun.\n- Beri tahu cara menghubungi tim Anda.\n",
   "newsite_addresslatinhint": "Alamat situs menggunakan huruf Latin. Pilih alamat yang mudah dibaca, misalnya help-center.",
   "newsite_addressunavailable": "Alamat ini dicadangkan atau tidak tersedia. Pilih alamat lain.",
+  "publish_checks_apimention": "Penyebutan API yang usang",
+  "publish_checks_apimentionfailed": "Penyebutan API yang usang tidak dapat diperiksa.",
+  "publish_checks_apiremoved": "Tidak ada lagi di referensi API",
+  "publish_checks_apitypechanged": "Tipe berubah dari {from} menjadi {to}",
+  "publish_checks_apitypearray": "array dari {type}",
+  "publish_checks_apisuggestion": "Mungkin berganti nama menjadi {name}",
+  "publish_checks_intentional": "Tandai sebagai disengaja",
+  "publish_checks_intentionalfor": "Tandai {name} di “{title}” sebagai disengaja",
+  "publish_checks_intentionalall": "Tandai semua sebagai disengaja ({count})",
+  "publish_checks_intentionalallconfirm": "Ini menyembunyikannya untuk semua orang di situs ini.",
+  "publish_checks_intentionaldone": "Ditandai sebagai disengaja",
+  "publish_checks_intentionalerror": "Tidak dapat menyimpan. Coba lagi.",
+  "publish_checks_intentionalcount": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} penyebutan yang ditandai sebagai disengaja"
+      }
+    }
+  ],
+  "publish_checks_intentionalremove": "Hapus tanda",
+  "publish_checks_intentionalremovefor": "Hapus tanda dari {name} di “{title}”",
+  "editor_fix_label_apimention": "Penyebutan API yang usang",
+  "settings_openapi_mentions": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} halaman menyebut nama API yang dihapus atau diubah"
+      }
+    }
+  ],
+  "settings_openapi_reviewmentions": "Tinjau halaman",
   "publish_checks_title": "Pemeriksaan",
   "publish_checks_errorcount": [
     {

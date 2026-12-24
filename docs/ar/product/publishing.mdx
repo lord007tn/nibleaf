@@ -4,7 +4,7 @@ description: 'انشر مسوداتك إصدارًا جديدًا من موقع�
 audience: 'مالكو المواقع والمحررون المسؤولون عن الإصدارات'
 content_type: 'how-to'
 last_reviewed: '2026-12-23'
-verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx and deploy-pipeline.tsx, apps/app/src/features/reader-checks, apps/server/src/actions/reader-checks.ts, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
+verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx and deploy-pipeline.tsx, apps/app/src/features/reader-checks, apps/server/src/actions/reader-checks.ts, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/server/src/lib/api-mention-checks.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
 lang: 'ar'
 dir: 'rtl'
 translation_key: 'product/publishing'
@@ -42,6 +42,25 @@ translation_key: 'product/publishing'
 
 لا تمنعك هذه النتائج من النشر أبدًا. وهي تخص البحث بالكلمات المفتاحية لقارئ
 يستطيع فتح كل الصفحات. يمكنك حفظ 50 سؤالًا كحد أقصى لكل موقع.
+
+## تحقّق من أسماء API القديمة
+
+إذا كان لموقعك [مرجع API](/ar/reference/api#مراجع-api-المنشورة-للعملاء)، فقد يجعل
+إصدار جديد منه صفحات أخرى قديمة. بعد حفظ مستند OpenAPI أو تحديثه، تعرض نافذة **نشر**، ضمن **إشارات قديمة إلى
+API**، الصفحات التي ما زالت تذكر نقطة وصول أو معاملًا أو حقلًا أُزيل أو تغيّر نوعه.
+
+- اختر **إصلاح** لفتح الصفحة عند ذلك الاسم.
+- اختر **وضع علامة «مقصود»** إذا كان يجب أن يبقى الاسم في الصفحة، كما في دليل
+  الترحيل. يخفيه ذلك عن جميع أعضاء الموقع.
+
+لمراجعة الإشارات المخفية، افتح نافذة **نشر** واختر السطر الذي يعرض عدد الإشارات التي
+عليها علامة «مقصود»، أسفل الفحوصات. واختر **إزالة العلامة** بجوار إشارة لتظهر مجددًا
+للجميع. يستطيع المحررون والمشرفون فعل ذلك.
+
+إذا تغيّر النوع فقط، فصحّح الصفحة ثم ضع العلامة على الإشارة: ما زال الاسم صالحًا، لذا
+لا يستطيع Nibleaf معرفة أنك حدّثت النص المحيط به.
+
+لا تمنعك هذه الإشارات من النشر أبدًا.
 
 ## انشر
 

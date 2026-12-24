@@ -1,7 +1,9 @@
 import { createJob, QueueNames } from '@nibleaf/bullmq';
 import type { PublishDeploymentJobData } from '@nibleaf/bullmq/jobs/publish';
 import { type Deployment, deliveryPlanSelect, loadDefaultDeliveryPlan, Prisma, prisma } from '@nibleaf/database';
+import { logger } from '@nibleaf/logger';
 import { projectAddonRowsForDelivery } from '@nibleaf/shared/addons';
+import { readApiChanges, type StoredApiChanges } from '@nibleaf/shared/openapi-changes';
 import {
   normalizeRedirectPath,
   type RedirectPair,
@@ -14,8 +16,10 @@ import { buildSnapshot, publishedVersionSlugs, type SiteSnapshot, type SnapshotP
 import type { CreateDeploymentBody } from '@nibleaf/validators';
 import { diffLines } from 'diff';
 import { AppError, badRequest, notFound } from '@/errors';
+import { ApiMentionTimeout, collectApiMentionChecks } from '@/lib/api-mention-checks';
 import { collectPublishChecks, type PublishCheck } from '@/lib/publish-checks';
 import { reviewedSnapshotDigest } from '@/lib/reviewed-snapshot';
+import { getDismissedMentions } from './openapi-mentions';
 import { logPlatformEvent } from './platform-events';
 import { hasRealPageContent } from './project-starters';
 import { assertProjectInOrg } from './projects';
@@ -84,6 +88,10 @@ export interface PendingChanges {
   /** Quality checks for the same snapshot. Warnings leave publishing allowed;
    *  an `error` is something the publish worker would reject. */
   checks: PublishCheck[];
+  /** Outdated API mentions the team marked as intentional. Not in `checks`: nothing to fix. */
+  intentionalApiMentions: PublishCheck[];
+  /** Outdated API mentions could not be looked for, so `checks` says nothing about them. */
+  apiMentionsUnchecked: boolean;
 }
 
 export interface DeploymentDiffLine {
@@ -115,6 +123,8 @@ interface CurrentDraft {
   snapshot: SiteSnapshot;
   rawBodies: { kind: string; content: string }[];
   baselines: { bodyHash: string }[];
+  /** What later spec saves removed or changed, when the site has such a list. */
+  apiChanges?: StoredApiChanges | null;
 }
 
 /** Load the complete effective publish input through one read path and compose the snapshot
@@ -166,7 +176,13 @@ export const getCurrentDraft = async (projectId: string, db: Prisma.TransactionC
     pageRows,
     new Date().toISOString(),
   );
-  return { snapshot, rawBodies: pages.map(({ kind, content }) => ({ kind, content })), baselines: project.starterBaselines };
+  const spec = project.openApiDocument;
+  return {
+    snapshot,
+    rawBodies: pages.map(({ kind, content }) => ({ kind, content })),
+    baselines: project.starterBaselines,
+    apiChanges: spec?.changes ? readApiChanges(spec.changes, spec.contentHash) : null,
+  };
 };
 
 export const getCurrentSnapshot = async (projectId: string, db: Prisma.TransactionClient = prisma): Promise<SiteSnapshot> =>
@@ -409,6 +425,25 @@ export const getDeploymentDiff = async (projectId: string, id: string) => {
   return { deployment: stripSnapshot(deployment), previousDeployment: previousDeployment ? stripSnapshot(previousDeployment) : null, changes };
 };
 
+/** Pages that mention what an API spec change removed. Costs nothing without
+ *  such a change. Advice only: Publish needs the answer this is part of, so a
+ *  failure here, or running out of time, is logged and leaves the advice out
+ *  instead of failing it. */
+const getApiMentionChecks = async (
+  projectId: string,
+  snapshot: SiteSnapshot,
+  changes: StoredApiChanges | null | undefined,
+): Promise<ReturnType<typeof collectApiMentionChecks> & { unchecked: boolean }> => {
+  if (!changes?.changes.length) return { checks: [], intentional: [], unchecked: false };
+  try {
+    return { ...collectApiMentionChecks(snapshot, changes, await getDismissedMentions(projectId)), unchecked: false };
+  } catch (error) {
+    if (error instanceof ApiMentionTimeout) logger.warn({ projectId, elapsedMs: error.elapsedMs }, error.message);
+    else logger.warn({ err: error, projectId }, 'Could not list the pages that mention outdated API names');
+    return { checks: [], intentional: [], unchecked: true };
+  }
+};
+
 /**
  * Diff every current docs version against the last published snapshot, so the
  * publish dialog can show exactly which pages will change (Mintlify-style).
@@ -422,6 +457,8 @@ export const getPendingChanges = async (projectId: string, draft?: CurrentDraft)
   const currentSnapshot = validation.snapshot;
   const current = currentSnapshot.pages.filter((page) => page.kind === 'PAGE');
   const hasRealContent = hasRealPageContent(input.rawBodies, input.baselines);
+  const apiMentions = await getApiMentionChecks(projectId, currentSnapshot, input.apiChanges);
+  const checks = [...collectPublishChecks(currentSnapshot), ...apiMentions.checks];
 
   // No baseline → first publish: every page is new.
   if (!latest?.snapshot) {
@@ -436,7 +473,9 @@ export const getPendingChanges = async (projectId: string, draft?: CurrentDraft)
       lastPublishedAt: null,
       changes: [...current.map((p) => pageSummary(p, 'added')), ...(firstSpecChange ? [firstSpecChange] : [])],
       redirectIssues: validation.issues,
-      checks: collectPublishChecks(currentSnapshot),
+      checks,
+      intentionalApiMentions: apiMentions.intentional,
+      apiMentionsUnchecked: apiMentions.unchecked,
     };
   }
 
@@ -486,7 +525,9 @@ export const getPendingChanges = async (projectId: string, draft?: CurrentDraft)
     lastPublishedAt: latest.completedAt?.toISOString() ?? null,
     changes,
     redirectIssues: validation.issues,
-    checks: collectPublishChecks(currentSnapshot),
+    checks,
+    intentionalApiMentions: apiMentions.intentional,
+    apiMentionsUnchecked: apiMentions.unchecked,
   };
 };
 
