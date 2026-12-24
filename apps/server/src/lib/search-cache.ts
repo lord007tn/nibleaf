@@ -50,6 +50,10 @@ const authorizationScopeKey = (allowedPageIds: ReadonlySet<string> | null): stri
 const cacheKey = (projectId: string, lang: string, version: string, allowedPageIds: ReadonlySet<string> | null): string =>
   `${projectId}:${lang}:${version}:${authorizationScopeKey(allowedPageIds)}`;
 
+/** Build a language's index without reading or writing the cache: the only way to
+ *  index a draft, which must never be reachable from published search. */
+export const buildSearchIndex = (lang: string, docs: SearchDoc[]): Promise<DocIndex> => createDocIndex(docs, oramaLanguageForCode(lang));
+
 /** Get (or build) the cached search index for a project's published deployment,
  *  scoped to a single language. */
 export const getCachedIndex = async (
@@ -71,7 +75,7 @@ export const getCachedIndex = async (
   // with a full-access page list. Concurrent cold queries share one build.
   const scoped = pages.filter((page) => page.languageCode === lang && (allowedPageIds === null || allowedPageIds.has(page.id)));
   const docs = readerSearchDocs(scoped);
-  const index = createDocIndex(docs, oramaLanguageForCode(lang));
+  const index = buildSearchIndex(lang, docs);
   cache.set(mapKey, { key, index, bytes: estimateIndexBytes(docs) });
   try {
     return await index;

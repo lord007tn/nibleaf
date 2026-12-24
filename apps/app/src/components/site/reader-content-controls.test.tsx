@@ -104,6 +104,23 @@ describe('reader content ergonomics', () => {
     expect(announcer()[0]?.textContent).toBe('Copied');
     expect(writeText).toHaveBeenLastCalledWith('const a = 1;\n');
   });
+  it('copies code on an Arabic page byte for byte, with no direction marks added', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const code = "// أرسل الشحنة (v2.1)\nconst path = '/ar/الدليل?tab=cli';\n\tawait send(path); // ثم انتظر";
+    await act(async () =>
+      root.render(
+        <div dir="rtl">
+          <MarkdownRenderer content={`## الإعداد\n\n\`\`\`js\n${code}\n\`\`\``} site={{ projectId: 'test', lang: 'ar' }} />
+        </div>,
+      ),
+    );
+    // Highlighting splits the code into spans; the copy must still be the source.
+    expect(container.querySelectorAll('pre span').length).toBeGreaterThan(0);
+    const button = container.querySelector('pre')?.parentElement?.querySelector<HTMLButtonElement>('button');
+    await act(async () => button?.click());
+    expect(writeText).toHaveBeenLastCalledWith(`${code}\n`);
+  });
   it('preserves heading IDs and text and copies absolute section URLs only in readers', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
