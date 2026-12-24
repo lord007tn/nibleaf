@@ -216,7 +216,9 @@ export function PublishChecks({
           title={t('publish.checks.allClear')}
         />
       )}
-      {!loading && mentionsUnchecked && onRetry ? <RetryLine message={t('publish.checks.apiMentionFailed')} onRetry={onRetry} retrying={retrying} /> : null}
+      {!loading && mentionsUnchecked && onRetry ? (
+        <RetryLine message={t('publish.checks.apiMentionFailed')} onRetry={onRetry} retrying={retrying} />
+      ) : null}
       {!loading && intentional.length > 0 ? (
         <IntentionalMentions
           mentions={intentional}
