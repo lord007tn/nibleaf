@@ -119,7 +119,9 @@
     "shortcuts_editor_page",
     "settings_integrations_group_notifications",
     "settings_exports_formats",
-    "editor_translation_code"
+    "editor_translation_code",
+    "publish_questions_question",
+    "publish_questions_section"
   ],
   "pending": []
 }

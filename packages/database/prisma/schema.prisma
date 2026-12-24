@@ -806,6 +806,7 @@ model Project {
   pendingAssetUploads PendingAssetUpload[]
   assetUploadTombstones AssetUploadTombstone[]
   comments        Comment[]
+  readerChecks    ReaderCheck[]
   analyticsEvents AnalyticsEvent[]
   readers         Reader[]
   audiences       Audience[]
@@ -2124,6 +2125,24 @@ model Comment {
 
   @@index([projectId, pageId])
   @@map("comment")
+}
+
+/// A question readers ask and the pages that answer it. The Publish panel runs
+/// it against the live site and the draft. Advisory: it never blocks a publish.
+model ReaderCheck {
+  id           String   @id @default(cuid())
+  projectId    String
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  question     String
+  languageCode String
+  /// Accepted destinations: [{ pageId, sectionId?, sectionTitle? }]. Page ids are
+  /// soft references: a page in the trash keeps its id and can be restored.
+  targets      Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([projectId, languageCode, question])
+  @@map("reader_check")
 }
 
 /// Platform-level product events (activation funnel: signup_completed,

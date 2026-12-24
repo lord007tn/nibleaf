@@ -3,8 +3,8 @@ title: 'انشر تغييراتك'
 description: 'انشر مسوداتك إصدارًا جديدًا من موقعك، وتحقّق مما يراه القرّاء، وعالج فشل النشر، واستعد الإصدار السابق عند الحاجة.'
 audience: 'مالكو المواقع والمحررون المسؤولون عن الإصدارات'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
-verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx and deploy-pipeline.tsx, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/worker/src/processors/publish.ts, and packages/i18n/messages'
+last_reviewed: '2026-12-23'
+verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx and deploy-pipeline.tsx, apps/app/src/features/reader-checks, apps/server/src/actions/reader-checks.ts, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/worker/src/processors/publish.ts, and packages/i18n/messages'
 lang: 'ar'
 dir: 'rtl'
 translation_key: 'product/publishing'
@@ -23,6 +23,25 @@ translation_key: 'product/publishing'
 - الروابط تفتح الصفحة الصحيحة؛
 - للصور وصف نصي قصير ولا تُظهر معلومات خاصة؛
 - العناوين والأوصاف صحيحة في كل لغة.
+
+## تحقّق مما يجده القرّاء في البحث
+
+احفظ الأسئلة التي يطرحها قرّاؤك، واعرف إلى أين يوصلهم البحث قبل أن تنشر:
+
+1. في المحرّر، اختر **نشر**. ضمن **أسئلة البحث**، اختر **إضافة سؤال**.
+2. اكتب السؤال كما يكتبه القارئ. وإذا كان موقعك بعدة لغات، فاختر لغة القارئ.
+3. اختر الصفحة التي تجيب عنه. ويمكنك اختيار القسم أيضًا.
+4. اختر **حفظ السؤال**.
+
+في كل مرة تفتح فيها **نشر**، يبحث Nibleaf عن كل سؤال في موقعك المنشور وفي
+مسودتك. وتظهر علامة **تراجع** بجانب السؤال الذي تعطي مسودتك نتيجة أسوأ له من
+موقعك المنشور: نزل ترتيب الصفحة، أو لم يعد القرّاء يصلون إلى القسم الصحيح.
+
+اختر سؤالًا لفتح النتيجتين. وإذا غيّرت عنوان القسم الذي يجيب عنه، فاختر **استخدام
+العنوان الجديد**.
+
+لا تمنعك هذه النتائج من النشر أبدًا. وهي تخص البحث بالكلمات المفتاحية لقارئ
+يستطيع فتح كل الصفحات. يمكنك حفظ 50 سؤالًا كحد أقصى لكل موقع.
 
 ## انشر
 

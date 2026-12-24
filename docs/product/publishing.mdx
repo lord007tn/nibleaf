@@ -3,8 +3,8 @@ title: 'Publish your changes'
 description: 'Publish your drafts as a new version of your site, check what readers see, fix a failed publish, and restore the previous version if needed.'
 audience: 'site owners and editors responsible for releases'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
-verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx and deploy-pipeline.tsx, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/worker/src/processors/publish.ts, and packages/i18n/messages'
+last_reviewed: '2026-12-23'
+verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx and deploy-pipeline.tsx, apps/app/src/features/reader-checks, apps/server/src/actions/reader-checks.ts, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/worker/src/processors/publish.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'product/publishing'
@@ -24,6 +24,28 @@ Before you publish, read the pages you changed with **Preview** and check that:
 - links open the right page;
 - images have a short text description and show no private information;
 - titles and descriptions are correct in every language.
+
+## Check what readers find in search
+
+Save the questions your readers ask, and see where search takes them before you
+publish:
+
+1. In the editor, select **Publish**. Under **Search questions**, select **Add
+   question**.
+2. Type the question as a reader would. If your site has several languages,
+   choose the reader's language.
+3. Choose the page that answers it. You can also choose the section.
+4. Select **Save question**.
+
+Each time you open **Publish**, Nibleaf searches your live site and your draft
+for every question. **Slipped** marks a question that your draft answers worse than
+your live site: the page is lower, or readers no longer land on the right section.
+
+Select a question to open both results. If you renamed the section that answers
+it, select **Use new heading**.
+
+These results never stop you from publishing. They cover keyword search for a
+reader who can open every page. You can save up to 50 questions for each site.
 
 ## Publish
 

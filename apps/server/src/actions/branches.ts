@@ -627,6 +627,7 @@ export const mergeBranch = async (
       // A serialization failure or a deadlock with another write: nothing was
       // committed, and trying again is safe.
       if (isRetryable(error)) throw promoteRaced();
+      if (importGuard) return importTransactionFailure(error);
       throw error;
     });
   return main;

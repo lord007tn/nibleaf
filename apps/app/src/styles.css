@@ -5,6 +5,37 @@
 /* Tables, code blocks and task lists, shared with the editor (see the header). */
 @import "./content-blocks.css";
 
+/* Segoe UI, the Arabic face Windows shows until Noto Sans Arabic loads, with
+ * Noto's vertical metrics: its own put each baseline 0.096em lower, so every
+ * line moved when the web font arrived (#967). Letter widths still differ. The
+ * values are the font files' own; arabic-font-fallback.test.ts checks them. One
+ * face per weight, or bold text would be a synthesized regular. A device
+ * without Segoe UI skips these. */
+@font-face {
+  font-family: "Noto Arabic Fallback";
+  font-weight: 400 500;
+  src: local("Segoe UI");
+  ascent-override: 137.4%;
+  descent-override: 73.8%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Noto Arabic Fallback";
+  font-weight: 600;
+  src: local("Segoe UI Semibold");
+  ascent-override: 137.4%;
+  descent-override: 73.8%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Noto Arabic Fallback";
+  font-weight: 700 900;
+  src: local("Segoe UI Bold");
+  ascent-override: 137.4%;
+  descent-override: 73.8%;
+  line-gap-override: 0%;
+}
+
 /* Published documentation theme contract. Components use semantic variables;
  * preset/layout choices are expressed with data attributes so search and future
  * AI surfaces can share tokens without depending on the renderer DOM shape.
@@ -20,7 +51,8 @@
      * taller leading; Latin presets keep the configured sans. */
     --theme-font-arabic:
       "Noto Sans Arabic Variable", "Noto Sans Arabic", "Noto Naskh Arabic",
-      "Segoe UI", "Geeza Pro", "Sakkal Majalla", Tahoma, system-ui, sans-serif;
+      "Noto Arabic Fallback", "Segoe UI", "Geeza Pro", "Sakkal Majalla", Tahoma,
+      system-ui, sans-serif;
     color: var(--theme-foreground);
     background: var(--theme-canvas);
     -webkit-font-smoothing: antialiased;
