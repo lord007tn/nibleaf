@@ -9,7 +9,11 @@ import { isDashboardLocaleRouteId } from '../src/lib/dashboard-locale-routes.ts'
 // freshness (#996) 1,029, and three more open features bring it to about 128,500.
 // A catalog is downloaded only by people who use that language. Splitting it by
 // screen is the real fix when this limit is reached again.
-export const dashboardHomeGzipBudget = 830_000;
+// 830_000 → 840_000: Russian startup measures 828,561 bytes on main dd73243a and
+// 830,087 with the help panel (#1024) on main 0bc44d50, 129,500 of it the catalog.
+// The catalog limit above is reached about 5,500 bytes from here, so it stays the
+// one that stops text growth; this one keeps watching code. Tracked in #1059.
+export const dashboardHomeGzipBudget = 840_000;
 export const dashboardLocaleGzipBudget = 135_000;
 export const dashboardLocales = ['en', 'ar', 'zh-CN', 'hi', 'es', 'fr', 'bn', 'pt-BR', 'ru', 'ur', 'id', 'de'];
 
