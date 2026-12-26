@@ -119,6 +119,9 @@
     "shortcuts_editor_page",
     "settings_integrations_group_notifications",
     "settings_exports_formats",
+    "serverstatus_services",
+    "serverstatus_service_worker_name",
+    "serverstatus_revision",
     "editor_translation_code",
     "publish_questions_question",
     "publish_questions_section"

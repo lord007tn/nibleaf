@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CheckIcon, CopyIcon } from "lucide-react"
+import { CheckIcon, CopyIcon, XIcon } from "lucide-react"
 
 import { Button } from "./button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
@@ -15,7 +15,8 @@ type CopyState = "idle" | "copied" | "failed"
  * Copies `value` to the clipboard (operations/ui-overhaul.md §6). The icon
  * turns into a check for two seconds and `copiedLabel` is announced through a
  * polite live region that is in the DOM from the first render, so screen
- * readers pick up the change. A failed copy announces `failedLabel`.
+ * readers pick up the change. A failed copy turns the icon into a cross and
+ * announces `failedLabel`.
  *
  * Icon-only by default: `label` is the accessible name and the tooltip. Pass
  * `children` for a text button; the visible text is then its name.
@@ -65,7 +66,7 @@ function CopyButton({
   }
 
   const iconOnly = children === undefined || children === null
-  const Icon = state === "copied" ? CheckIcon : CopyIcon
+  const Icon = state === "copied" ? CheckIcon : state === "failed" ? XIcon : CopyIcon
   const announcement = state === "copied" ? copiedLabel : state === "failed" ? (failedLabel ?? "") : ""
 
   const button = (
