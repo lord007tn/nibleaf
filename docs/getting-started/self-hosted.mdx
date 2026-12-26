@@ -4,7 +4,7 @@ description: 'Install the pinned Nibleaf release with the guided installer or Do
 audience: 'operators evaluating or installing self-hosted Nibleaf'
 content_type: 'tutorial'
 last_reviewed: '2026-11-07'
-verified_against: 'scripts/install.sh, docker-compose.prod.yml, and .env.production.example'
+verified_against: 'scripts/install.sh, docker-compose.prod.yml, .env.production.example, and apps/worker/src/processors/email.ts'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'getting-started/self-hosted'
@@ -120,11 +120,48 @@ Expect `migrate` to finish successfully and long-running services to become
 healthy. The worker is unhealthy when mail is required but no mail provider is
 configured. API and worker health checks alone do not prove delivery.
 
-Open `/sign-up` on the `APP_URL` you configured. Create the first owner, receive
-a real sign-in code (or use configured Google sign-in), upload an image, and
-publish two pages. Open both pages while signed out, search for the second
-page, and verify the image URL. Configure routing to maxio port 9000 for the
-storage hostname; only app port 4310 is published by default.
+Then route both hostnames through your reverse proxy. Only app port 4310 is
+published by default, so the storage hostname needs one more step. The
+[Caddy example](/self-hosting/production#set-up-a-reverse-proxy-with-caddy) covers both.
+
+### Check that email works
+
+Skip this step if you sign in only with Google. Open `/sign-up` on the `APP_URL` you
+configured, enter your own address, and request a code. Then read the worker log:
+
+```bash
+docker compose logs --since=10m worker | grep -E 'email sent|email delivery failed|Job failed'
+```
+
+The provider accepted the email when the line ends with this. With Postmark, the
+provider is `postmark`:
+
+```text
+"provider":"smtp","message":"email sent"
+```
+
+If the code still does not arrive, check your spam folder and the provider's
+activity log. The send failed when the line ends with this:
+
+```text
+"provider":"smtp","message":"email delivery failed"
+```
+
+The `Job failed` line with `"name":"send-email"` gives the reason in `error`.
+Correct the mail settings in `.env`, run `docker compose up -d`, and request a new
+code. v0.2.1 also shows an error on the sign-up page. Later images show the code
+screen even when the send fails, so check the log.
+
+### Create the first site
+
+Enter the code to create the first owner. Upload an image and publish two pages.
+Open both pages while signed out, search for the second page, and verify the image
+URL.
+
+**Known issue in v0.2.1:** image uploads fail with the bundled storage. The editor
+shows "This image could not be uploaded." Your installation is not broken. Skip the
+image check and see
+[Uploads fail in the browser](/self-hosting/troubleshooting#uploads-fail-in-the-browser).
 
 If a service fails, keep `.env` and volumes intact, read its first error, and use
 [troubleshooting](/self-hosting/troubleshooting). Do not rerun the installer to

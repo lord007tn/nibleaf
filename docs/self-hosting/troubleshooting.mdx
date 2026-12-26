@@ -119,6 +119,16 @@ volume, remove jobs, or re-run the installer. Follow
 
 ## Uploads fail in the browser
 
+**Known issue in v0.2.1:** every image upload from the browser fails with the bundled
+maxio storage. The editor shows "This image could not be uploaded", and the browser's
+network panel shows a `403` response from the storage hostname. maxio misreads the
+signed upload address, so changing the storage keys or CORS settings does not help. The
+fix is merged and will be in the next release. The fault is
+specific to maxio, so external storage such as R2 or S3 does not have it. Details are in
+[issue #377](https://github.com/lord007tn/nibleaf/issues/377).
+
+For any other version or storage provider, check the settings below.
+
 The browser uses `STORAGE_PUBLIC_ENDPOINT`, not the internal Docker hostname.
 Confirm DNS, TLS, bucket CORS, credentials, path-style mode, and the signed host.
 Open the browser network error and compare its origin with `APP_URL` and
