@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ invalidate: vi.fn() }));
 vi.mock('@tanstack/react-router', () => ({
-  useRouter: () => ({ invalidate: mocks.invalidate }),
+  useRouter: () => ({ invalidate: mocks.invalidate, options: { context: {} } }),
   Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
 }));
 vi.mock('@nibleaf/i18n/standalone', () => ({ useStandaloneT: () => (key: string) => key }));

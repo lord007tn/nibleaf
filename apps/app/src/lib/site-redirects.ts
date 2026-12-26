@@ -1,8 +1,24 @@
 import { normalizeRedirectPath, resolveRedirectTarget } from '@nibleaf/validators/redirects';
 import { redirect } from '@tanstack/react-router';
 import { getSiteFn } from '@/functions/site';
-import { isCustomDomainSite } from '@/lib/site-paths';
+import { helpPanelDocumentSite } from '@/lib/help-panel-guard';
+import { isCustomDomainSite, siteBasePath } from '@/lib/site-paths';
 import { buildSiteRedirectHref } from '@/lib/site-redirect-href';
+
+/**
+ * A full address, for the help panel it is followed from: this site's own pages
+ * stay in panel mode, or their headers would refuse the frame. Any other
+ * address is left as the rule gives it. During SSR the server entry does this
+ * (lib/help-panel-request.server.ts).
+ */
+function keepOwnPagesInPanel(projectId: string, href: string): string {
+  if (helpPanelDocumentSite(projectId) === undefined) return href;
+  const url = new URL(href);
+  const base = siteBasePath(projectId, isCustomDomainSite(projectId));
+  if (url.origin !== window.location.origin || !`${url.pathname}/`.startsWith(`${base}/`) || url.searchParams.has('embed')) return href;
+  url.searchParams.set('embed', 'panel');
+  return url.href;
+}
 
 /**
  * Honor a configured `config.redirects` entry for `path`. Consulted only when a
@@ -39,7 +55,7 @@ export async function redirectIfConfigured(projectId: string, path: string, lang
   // origin (sign-in, the dashboard, another site) inside the page that is open,
   // and its own response headers would never apply.
   if (/^https?:\/\//i.test(to)) {
-    throw redirect({ href: to, statusCode: 308, reloadDocument: true });
+    throw redirect({ href: keepOwnPagesInPanel(projectId, to), statusCode: 308, reloadDocument: true });
   }
   let href: string;
   try {

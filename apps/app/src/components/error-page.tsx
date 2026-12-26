@@ -9,6 +9,8 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
   const t = useStandaloneT();
   const router = useRouter();
   const [retrying, setRetrying] = useState(false);
+  // In a site's help panel, home is that site's: any other page would refuse the frame.
+  const { panelSite } = router.options.context;
   // Set by a loader whose retry cannot succeed in place; its text ships with that loader.
   const reloadLabel = (error as { reloadLabel?: string }).reloadLabel;
   // People read a plain sentence, never an exception's (usually English, technical) text.
@@ -45,7 +47,7 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
           >
             {reloadLabel ?? t('error.tryAgain')}
           </Button>
-          <Button nativeButton={false} render={<Link to="/" />}>
+          <Button nativeButton={false} render={<Link to={panelSite ? `/sites/${panelSite}` : '/'} />}>
             {t('error.backHome')}
           </Button>
         </div>

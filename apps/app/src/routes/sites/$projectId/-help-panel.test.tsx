@@ -16,6 +16,7 @@ vi.mock('@/providers/site-analytics-provider', () => ({
 }));
 vi.mock('@/components/site/site-analytics-consent', () => ({ SiteAnalyticsConsent: mocks.consent, PrivacyChoicesLink: () => null }));
 
+import { ErrorPage } from '@/components/error-page';
 import { helpPanelDocumentSite } from '@/lib/help-panel-guard';
 import { Route as RealRootRoute } from '@/routes/__root';
 import { Route as SplatRoute } from './$';
@@ -37,7 +38,8 @@ const REDIRECTS: Record<string, string> = {
   '/to-sign-in': `${APP}/sign-in`,
   '/to-app': `${APP}/app`,
   '/to-other-site': `${APP}/sites/other/install?embed=panel`,
-  '/to-own-site': `${APP}/sites/docs/billing`,
+  '/to-own-site': `${APP}/sites/docs/billing?v=2#terms`,
+  '/to-look-alike': `${APP}/sites/docs-2/billing`,
   '/to-elsewhere': 'https://elsewhere.example/page',
   '/to-billing': '/billing',
 };
@@ -75,6 +77,7 @@ const shell = (activeLanguage: string): SiteShell =>
 /** The published page API: a path in another language answers in the language that has it. */
 const page = (path: string, language = 'en'): SitePage => {
   const decoded = decodeURIComponent(path);
+  if (decoded === 'broken') throw new Error('The API answered 500.');
   if (REDIRECTS[`/${decoded}`]) throw new ApiResponseError('Page not found.', 404, 'not_found');
   const activeLanguage = Object.keys(PAGES).find((code) => PAGES[code]?.path === decoded) ?? 'en';
   const found = decoded === OTHER.path ? OTHER : PAGES[activeLanguage === language ? language : activeLanguage];
@@ -154,6 +157,7 @@ async function open(url: string, ready = 'article h1') {
     routeTree,
     context: { queryClient, panelSite: helpPanelDocumentSite() },
     history: createMemoryHistory({ initialEntries: [url] }),
+    defaultErrorComponent: ErrorPage,
     defaultNotFoundComponent: () => <p {...{ [FOREIGN]: 'not found' }} />,
     Wrap: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
   });
@@ -265,7 +269,8 @@ describe('a page the panel may not show', () => {
     ['the sign-in page', 'to-sign-in', `${APP}/sign-in`],
     ['the dashboard', 'to-app', `${APP}/app`],
     ['another site, itself in panel mode', 'to-other-site', `${APP}/sites/other/install?embed=panel`],
-    ['this site by its full address', 'to-own-site', `${APP}/sites/docs/billing`],
+    ['this site by its full address, still in panel mode', 'to-own-site', `${APP}/sites/docs/billing?v=2&embed=panel#terms`],
+    ['a site whose id only starts like this one’s', 'to-look-alike', `${APP}/sites/docs-2/billing`],
     ['another website', 'to-elsewhere', 'https://elsewhere.example/page'],
   ])(
     'is loaded as a document when a redirect rule leads to %s',
@@ -359,6 +364,28 @@ describe('a page the panel may not show', () => {
     await vi.waitFor(() => expect(loads).toEqual(['/sign-in']), SLOW_IMPORT);
     expect(container.querySelector(`[${FOREIGN}]`)).toBeNull();
   }, 30_000);
+
+  it('gets no panel parameter from the ordinary reader', async () => {
+    const router = await open('/sites/docs/install');
+    const loads = documentLoads(router);
+    await act(async () => void router.navigate({ href: '/sites/docs/to-own-site' } as never));
+    await vi.waitFor(() => expect(loads).toEqual(['/sites/docs/billing?v=2#terms']), SLOW_IMPORT);
+  }, 30_000);
+
+  it.each([
+    ['/sites/docs/broken?embed=panel', '/sites/docs?embed=panel'],
+    ['/sites/docs/broken', '/'],
+  ])(
+    'is not where “Back home” leads when %s fails',
+    async (url, home) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      await open(url, 'h1');
+      const links = [...container.querySelectorAll('a')].filter((item) => item.textContent === 'Back home');
+      expect(links.map((item) => item.getAttribute('href'))).toEqual([home]);
+    },
+    30_000,
+  );
 
   it('changes nothing for the ordinary reader', async () => {
     const router = await open('/sites/docs/install');
