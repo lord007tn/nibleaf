@@ -28,6 +28,13 @@ export const queryKeys = {
   languages: {
     all: (projectId: string) => ['languages', projectId] as const,
   },
+  translations: {
+    /** Every translation status of a site — use for invalidation. */
+    all: (projectId: string) => ['translations', projectId] as const,
+    overview: (projectId: string) => ['translations', projectId, 'overview'] as const,
+    page: (projectId: string, pageId: string) => ['translations', projectId, 'page', pageId] as const,
+    changes: (projectId: string, pageId: string) => ['translations', projectId, 'page', pageId, 'changes'] as const,
+  },
   branches: {
     all: (projectId: string) => ['branches', projectId] as const,
     mergePreview: (projectId: string, branchId: string) => ['branches', projectId, branchId, 'merge-preview'] as const,

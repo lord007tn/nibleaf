@@ -259,6 +259,10 @@ export class AppError extends Error {
 export const notFound = (entityType: string, details?: Record<string, unknown>) =>
   new AppError({ code: 'database:not_found', entityType, message: `${entityType} not found`, details });
 
+/** The answer for an address that has no route. Also given for a route the
+ *  caller must not learn about, so both read the same. */
+export const routeNotFound = (route: string) => new AppError({ code: 'http:not_found', details: { route } });
+
 export const conflict = (message: string, details?: Record<string, unknown>) => new AppError({ code: 'database:conflict', message, details });
 
 export const badRequest = (message: string, details?: Record<string, unknown>) => new AppError({ code: 'http:bad_request', message, details });

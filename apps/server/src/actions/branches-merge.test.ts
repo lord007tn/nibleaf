@@ -37,6 +37,7 @@ const db = vi.hoisted(() => ({
   pageGitImportSource: { findMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn() },
   language: { findMany: vi.fn() },
   $queryRaw: vi.fn(),
+  $executeRaw: vi.fn(),
   $transaction: vi.fn(),
 }));
 const recompute = vi.hoisted(() => vi.fn());

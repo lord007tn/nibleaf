@@ -73,6 +73,23 @@ export const ensureBucket = async (target?: StorageTarget): Promise<void> => {
   }
 };
 
+/**
+ * Whether the configured bucket answers these credentials, without ever
+ * creating it. Rejects when storage cannot be reached. `denied` does not prove
+ * uploads fail: a key limited to objects may not be allowed this check.
+ */
+export const checkBucket = async (abortSignal?: AbortSignal): Promise<'ok' | 'denied' | 'missing'> => {
+  try {
+    await getS3Client().send(new HeadBucketCommand({ Bucket: getBucket() }), { abortSignal });
+    return 'ok';
+  } catch (error) {
+    if (isNotFound(error)) return 'missing';
+    const status = error instanceof S3ServiceException ? error.$metadata.httpStatusCode : undefined;
+    if (status === 401 || status === 403) return 'denied';
+    throw error;
+  }
+};
+
 export const putObject = async (key: string, body: Buffer | Uint8Array | string, contentType?: string, target?: StorageTarget): Promise<void> => {
   await getS3Client(target).send(new PutObjectCommand({ Bucket: getBucket(target), Key: key, Body: body, ContentType: contentType }));
 };

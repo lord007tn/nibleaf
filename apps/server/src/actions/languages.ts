@@ -1,5 +1,5 @@
 import { Prisma, prisma } from '@nibleaf/database';
-import { isPageTranslation } from '@nibleaf/shared/site';
+import { pairTranslations } from '@nibleaf/shared/translation-freshness';
 import type { CreateLanguageBody, UpdateLanguageBody } from '@nibleaf/validators';
 import { z } from 'zod';
 import { conflict, notFound } from '@/errors';
@@ -32,7 +32,7 @@ export const listLanguagesWithCoverage = async (projectId: string) => {
     listLanguages(projectId),
     prisma.page.findMany({
       where: { projectId, kind: 'PAGE', branch: { isDefault: true } },
-      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true, languageId: true, path: true, translationKey: true },
     }),
   ]);
@@ -41,15 +41,7 @@ export const listLanguagesWithCoverage = async (projectId: string) => {
 
   return languages.map((language) => {
     const languagePages = pages.filter((page) => page.languageId === language.id);
-    const unmatched = language.isDefault ? [] : [...languagePages];
-    let matchedPages = language.isDefault ? sourcePages.length : 0;
-    for (const source of language.isDefault ? [] : sourcePages) {
-      const matchIndex = unmatched.findIndex((candidate) => isPageTranslation(source, candidate));
-      if (matchIndex >= 0) {
-        matchedPages++;
-        unmatched.splice(matchIndex, 1);
-      }
-    }
+    const matchedPages = language.isDefault ? sourcePages.length : pairTranslations(sourcePages, languagePages).size;
     const sourcePageCount = sourcePages.length;
     return {
       ...language,
@@ -58,7 +50,7 @@ export const listLanguagesWithCoverage = async (projectId: string) => {
         sourcePageCount,
         matchedPages,
         missingPages: Math.max(0, sourcePageCount - matchedPages),
-        extraPages: language.isDefault ? 0 : unmatched.length,
+        extraPages: language.isDefault ? 0 : languagePages.length - matchedPages,
         percentage: sourcePageCount === 0 ? null : Math.round((matchedPages / sourcePageCount) * 100),
       },
     };
