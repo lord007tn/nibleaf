@@ -620,6 +620,18 @@ export const upsertOpenApiBody = z
   .strict();
 export type UpsertOpenApiBody = z.infer<typeof upsertOpenApiBody>;
 
+/** Page mentions of a removed or changed API name, to mark as intentional or to
+ *  remove the mark from. Always named one by one: nothing covers a whole site. */
+export const apiMentionsBody = z
+  .object({
+    items: z
+      .array(z.object({ pageId: z.string().min(1).max(100), changeKey: z.string().regex(/^[a-f0-9]{32}$/) }).strict())
+      .min(1)
+      .max(200),
+  })
+  .strict();
+export type ApiMentionsBody = z.infer<typeof apiMentionsBody>;
+
 // ─── Languages ───────────────────────────────────────────────────────────────
 
 export const textDirectionEnum = z.enum(['LTR', 'RTL']);
@@ -1532,6 +1544,8 @@ export type GitConflictResolutionBody = z.infer<typeof gitConflictResolutionBody
 
 export * from './ai';
 export * from './ai-chat';
+export * from './change-proposals';
+export * from './reader-checks';
 
 export const pageHistorySelection = z.object({
   source: z.enum(['revision', 'published']),

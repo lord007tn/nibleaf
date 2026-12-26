@@ -221,12 +221,18 @@ export const useDeleteProject = () => {
   });
 };
 
+/** Settles with the reference's own refetch; what the next publish changes follows. */
+const refreshOpenApi = (qc: QueryClient, projectId: string) => {
+  void qc.invalidateQueries({ queryKey: queryKeys.deployments.changes(projectId) });
+  return qc.invalidateQueries({ queryKey: queryKeys.openapi.detail(projectId) });
+};
+
 export const useUpsertOpenApi = (projectId: string) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: UpsertOpenApiBody) =>
       mutateData(await api.app.projects[':projectId'].openapi.$put({ param: { projectId }, json: body }), 'Could not save the OpenAPI document.'),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.openapi.detail(projectId) }),
+    onSuccess: () => refreshOpenApi(qc, projectId),
   });
 };
 
@@ -235,7 +241,7 @@ export const useSyncOpenApi = (projectId: string) => {
   return useMutation({
     mutationFn: async () =>
       mutateData(await api.app.projects[':projectId'].openapi.sync.$post({ param: { projectId } }), 'Could not refresh the OpenAPI document.'),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.openapi.detail(projectId) }),
+    onSuccess: () => refreshOpenApi(qc, projectId),
   });
 };
 
@@ -244,7 +250,7 @@ export const useDeleteOpenApi = (projectId: string) => {
   return useMutation({
     mutationFn: async () =>
       mutateData(await api.app.projects[':projectId'].openapi.$delete({ param: { projectId } }), 'Could not remove the OpenAPI document.'),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.openapi.detail(projectId) }),
+    onSuccess: () => refreshOpenApi(qc, projectId),
   });
 };
 

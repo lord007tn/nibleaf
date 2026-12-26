@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   checkpointUpdateMany: vi.fn(),
   projectDelete: vi.fn(),
   pageTrashDeleteMany: vi.fn(),
+  changeProposalDeleteMany: vi.fn(),
   revisionsDelete: vi.fn(),
   revisionStatesDelete: vi.fn(),
 }));
@@ -39,6 +40,7 @@ vi.mock('@nibleaf/database', () => ({
         pageRevision: { deleteMany: mocks.revisionsDelete },
         pageRevisionState: { deleteMany: mocks.revisionStatesDelete },
         pageTrash: { deleteMany: mocks.pageTrashDeleteMany },
+        changeProposal: { deleteMany: mocks.changeProposalDeleteMany },
         project: { delete: mocks.projectDelete },
       }),
     project: { findUnique: mocks.projectFindUnique, delete: mocks.projectDelete },
@@ -96,6 +98,9 @@ describe('shared tenant privacy erasure', () => {
     // Trash (deleted page content, comment bodies) is purged explicitly, not only by cascade.
     expect(mocks.pageTrashDeleteMany).toHaveBeenCalledExactlyOnceWith({ where: { projectId: 'project-a' } });
     expect(mocks.pageTrashDeleteMany).toHaveBeenCalledBefore(mocks.projectDelete);
+    // Proposals (page text and comment bodies) too.
+    expect(mocks.changeProposalDeleteMany).toHaveBeenCalledExactlyOnceWith({ where: { projectId: 'project-a' } });
+    expect(mocks.changeProposalDeleteMany).toHaveBeenCalledBefore(mocks.projectDelete);
   });
 
   it('never deletes the relational scope when storage erasure cannot be queued', async () => {

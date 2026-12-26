@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { computeAccessibleDescription, computeAccessibleName, getRole, isInaccessible } from 'dom-accessibility-api';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project, PublishCheck } from '@/hooks/api/types';
-import { PublishModal, reviewRows } from './publish-modal';
+import { PublishModal } from './publish-modal';
 
 const { mutate, showError, preflight, refreshPreflight, retryMembers, domains } = vi.hoisted(() => ({
   domains: { data: [] as object[] },
@@ -24,6 +25,7 @@ const { mutate, showError, preflight, refreshPreflight, retryMembers, domains } 
     changes: undefined as object[] | undefined,
     hasBaseline: true,
     upToDate: false,
+    failed: false,
   },
   refreshPreflight: vi.fn(),
   retryMembers: vi.fn(),
@@ -79,10 +81,38 @@ vi.mock('@/hooks/api', () => ({
     },
     isPending: false,
     isFetching: preflight.isFetching,
-    isError: false,
+    isError: preflight.failed,
     refetch: refreshPreflight,
   }),
 }));
+// Search questions have their own tests and need a query client; one test below mounts them for real.
+const readerChecks = vi.hoisted(() => ({ real: false, props: vi.fn(), run: vi.fn() }));
+vi.mock('@/features/reader-checks/api/query-options', () => ({
+  readerChecksQueryOptions: () => ({
+    queryKey: ['checks'],
+    queryFn: async () => [{ id: 'check-1', question: 'How do I export?', languageCode: 'en', targets: [{ pageId: 'page-a' }] }],
+  }),
+  readerCheckResultsQueryOptions: (_projectId: string, stateHash: string) => ({
+    queryKey: ['results', stateHash],
+    queryFn: readerChecks.run,
+    retry: false,
+  }),
+}));
+vi.mock('@/services/api', () => ({ api: {} }));
+vi.mock('@/hooks/api/query-options', () => ({
+  pagesQueryOptions: () => ({ queryKey: ['pages'], queryFn: async () => [{ id: 'page-a', kind: 'PAGE', title: 'Getting started', path: 'start' }] }),
+  languagesQueryOptions: () => ({ queryKey: ['languages'], queryFn: async () => [{ code: 'en', label: 'English', isDefault: true }] }),
+  pageQueryOptions: () => ({ queryKey: ['page'], queryFn: async () => ({ content: '' }), enabled: false }),
+}));
+vi.mock('@/features/reader-checks/components/reader-checks', async (importOriginal) => {
+  const { ReaderChecks } = await importOriginal<typeof import('@/features/reader-checks/components/reader-checks')>();
+  return {
+    ReaderChecks: (props: Parameters<typeof ReaderChecks>[0]) => {
+      readerChecks.props(props);
+      return readerChecks.real ? <ReaderChecks {...props} /> : null;
+    },
+  };
+});
 vi.mock('@/lib/first-publish-activation', () => ({ readFirstPublishAttribution: () => null }));
 
 const project = { id: 'project-a', name: 'Docs' } as Project;
@@ -92,6 +122,7 @@ describe('publish draft barrier', () => {
   let root: ReturnType<typeof createRoot>;
   beforeEach(() => {
     vi.clearAllMocks();
+    readerChecks.real = false;
     preflight.isFetching = false;
     preflight.issues = [];
     preflight.checks = [];
@@ -104,6 +135,7 @@ describe('publish draft barrier', () => {
     preflight.changes = undefined;
     preflight.hasBaseline = true;
     preflight.upToDate = false;
+    preflight.failed = false;
     domains.data = [];
     refreshPreflight.mockResolvedValue({ data: { redirectIssues: [], reviewedStateHash: 'reviewed-hash' }, isError: false });
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -248,6 +280,86 @@ describe('publish draft barrier', () => {
     expect(isUnavailable(publish)).toBe(false);
     await act(async () => publish.click());
     expect(mutate).toHaveBeenCalledOnce();
+  });
+
+  const slipped = {
+    status: 'ready',
+    hasLiveVersion: true,
+    accessMode: 'PUBLIC',
+    results: [
+      {
+        id: 'check-1',
+        change: 'slipped',
+        problem: null,
+        renamedSection: null,
+        live: { level: 3, rank: 1, lands: null },
+        draft: { level: 0, rank: null, lands: null },
+      },
+    ],
+  };
+  it.each([
+    ['still running', () => new Promise(() => undefined), 'publish.questions.running'],
+    ['failed', () => Promise.reject(new Error('offline')), 'publish.questions.failed'],
+    ['worse than live', async () => slipped, 'publish.questions.slipped'],
+    ['too much to check', async () => ({ status: 'too-large' }), 'publish.questions.tooLarge'],
+  ])('publishes whatever the search questions say: %s', async (_name, run, text) => {
+    readerChecks.real = true;
+    readerChecks.run.mockImplementation(run);
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />
+        </QueryClientProvider>,
+      ),
+    );
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="reader-checks"]')?.textContent).toContain(text));
+    const publish = publishButton();
+    expect(publish?.disabled).toBe(false);
+    await act(async () => publish?.click());
+    expect(mutate).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a half-typed search question through a review of the changes and a failed re-check', async () => {
+    readerChecks.real = true;
+    readerChecks.run.mockResolvedValue(slipped);
+    const client = new QueryClient();
+    const show = () =>
+      act(async () =>
+        root.render(
+          <QueryClientProvider client={client}>
+            <PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />
+          </QueryClientProvider>,
+        ),
+      );
+    const press = (text: string) =>
+      act(async () => [...document.querySelectorAll('button')].find((button) => button.textContent?.includes(text))?.click());
+    await show();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('publish.questions.slipped'));
+    await press('publish.questions.add');
+    const field = document.querySelector<HTMLInputElement>('form input');
+    if (!field) throw new Error('No question field');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, 'Half typed');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await press('publish.reviewDiff');
+    expect(isInaccessible(field)).toBe(true);
+    await press('publish.backToSummary');
+    expect(isInaccessible(field)).toBe(false);
+    preflight.failed = true;
+    await show();
+    expect(document.querySelector<HTMLInputElement>('form input')).toBe(field);
+    expect(field.value).toBe('Half typed');
+  });
+
+  it('checks search questions against the reviewed draft, once the draft is settled', async () => {
+    const show = () => act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
+    preflight.isFetching = true;
+    await show();
+    expect(readerChecks.props).toHaveBeenLastCalledWith(expect.objectContaining({ ready: false }));
+    preflight.isFetching = false;
+    await show();
+    expect(readerChecks.props).toHaveBeenLastCalledWith(expect.objectContaining({ ready: true, stateHash: 'reviewed-hash', project }));
   });
 
   it('disables publishing with the reason while a check error remains', async () => {
@@ -741,19 +853,5 @@ describe('review changes', () => {
     await openReview();
     expect(document.body.textContent).toContain('publish.noLineDiff');
     expect(document.body.textContent).toContain('publish.diffTruncated');
-  });
-});
-
-describe('reviewRows', () => {
-  it('keeps a few lines around each change and collapses long unchanged stretches', () => {
-    const lines = Array.from({ length: 20 }, (_, index) => line('unchanged', `line ${index + 1}`, index + 1, index + 1));
-    lines[10] = line('added', 'new line', null, 11);
-    const rows = reviewRows(lines, 2);
-    expect(rows.map((row) => (row.kind === 'gap' ? '⋯' : row.line.text))).toEqual(['⋯', 'line 9', 'line 10', 'new line', 'line 12', 'line 13', '⋯']);
-  });
-
-  it('shows everything when the changes are close together', () => {
-    const lines = [line('removed', 'a', 1, null), line('unchanged', 'b', 2, 1), line('added', 'c', null, 2)];
-    expect(reviewRows(lines, 1).every((row) => row.kind === 'line')).toBe(true);
   });
 });

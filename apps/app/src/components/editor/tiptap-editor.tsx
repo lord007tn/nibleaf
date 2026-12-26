@@ -492,7 +492,8 @@ function BlockHandle({ editor, dir }: { editor: Editor; dir: 'ltr' | 'rtl' }) {
       .run();
   };
   return (
-    <DragHandle editor={editor} computePositionConfig={computePositionConfig} onNodeChange={handleNodeChange}>
+    // Until the first hover it waits, hidden, at its container's left edge. Without `left`, a right-to-left page hangs it outside that edge and scrolls sideways.
+    <DragHandle className="drag-handle top-0 left-0" editor={editor} computePositionConfig={computePositionConfig} onNodeChange={handleNodeChange}>
       {/* A phone's page has no gutter for it: the handle would sit half off the
           screen, and touch has no hover to reveal it. Phones insert with "/". */}
       <div className="flex items-center gap-0.5 px-1 text-muted-foreground max-sm:hidden" data-block-handle="">
@@ -1100,7 +1101,9 @@ export function TiptapEditor({
   // when its plugin starts, and @tiptap/react drops the first update after that.
   const [menuScroll, setMenuScroll] = useState<{ editor: Editor; target: HTMLElement | undefined } | null>(null);
   useEffect(() => {
-    if (!editor) return;
+    // An editor React shows late (inside `Suspense`) is already destroyed here: useEditor
+    // destroys one not mounted at once. It then makes another, and this runs again for it.
+    if (!editor || editor.isDestroyed) return;
     setMenuScroll({ editor, target: scrollParent(editor.view.dom) ?? undefined });
   }, [editor]);
   const menusReady = editor !== null && menuScroll?.editor === editor;

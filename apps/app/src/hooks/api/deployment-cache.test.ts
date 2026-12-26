@@ -1,5 +1,6 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
+import { readerCheckKeys } from '@/features/reader-checks/api/keys';
 import {
   addressMayFollowTitle,
   newestLiveDeployment,
@@ -77,6 +78,17 @@ describe('syncPublishReceipt', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.deployments.latest('p1') });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.projects.all(), exact: true });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.projects.detail('p1'), exact: true });
+  });
+
+  it('drops search question results when a publish goes live, for the unchanged draft too', () => {
+    const queryClient = new QueryClient();
+    const results = readerCheckKeys.results('p1', 'draft-hash', []);
+    const otherSite = readerCheckKeys.results('p2', 'draft-hash', []);
+    for (const key of [results, otherSite, readerCheckKeys.list('p1')]) queryClient.setQueryData(key, []);
+    syncPublishReceipt(queryClient, 'p1', [deployment('d1', 'BUILDING')], [deployment('d1', 'READY')]);
+    expect(queryClient.getQueryData(results)).toBeUndefined();
+    expect(queryClient.getQueryData(otherSite)).toEqual([]);
+    expect(queryClient.getQueryData(readerCheckKeys.list('p1'))).toEqual([]);
   });
 
   it('re-reads the site when the first list read shows a live publish the site has not counted yet', () => {
