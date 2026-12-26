@@ -170,11 +170,11 @@ export function PublishChecks({
 
   const blocking = errors[0] ? groupKey(errors[0]) : null;
   const [openRow, setOpenRow] = useState(blocking);
-  // A new first error opens, unless another row is being read (or typed in).
+  // A new first error opens, unless a search question may be half typed.
   const [lastBlocking, setLastBlocking] = useState(blocking);
   if (lastBlocking !== blocking) {
     setLastBlocking(blocking);
-    if (openRow !== QUESTIONS && !groups.some((group) => groupKey(group) === openRow)) setOpenRow(blocking);
+    if (openRow !== QUESTIONS && (blocking || !groups.some((group) => groupKey(group) === openRow))) setOpenRow(blocking);
   }
   const rowState = (key: string) => ({
     open: openRow === key,
@@ -260,9 +260,7 @@ export function PublishChecks({
         {questions?.(rowState(QUESTIONS))}
         {warnings.map(row)}
         {loading ? ['a', 'b', 'c'].map((key) => <CheckRowSkeleton key={key} />) : null}
-        {!loading && !failed && checks.length === 0 && !mentionsUnchecked ? (
-          <p className="py-3 text-muted-foreground text-sm">{t('publish.checks.allClear')}</p>
-        ) : null}
+        {!loading && !failed && groups.length === 0 ? <p className="py-3 text-muted-foreground text-sm">{t('publish.checks.allClear')}</p> : null}
       </div>
     </section>
   );

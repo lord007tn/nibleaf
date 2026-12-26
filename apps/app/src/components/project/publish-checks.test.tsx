@@ -119,6 +119,17 @@ describe('the rows', () => {
     expect(button('Questions')?.dataset.questions).toBe('true');
   });
 
+  it('open a blocking group that a new check finds over a warning that was open', async () => {
+    await render(images(1));
+    await toggle('missing-alt');
+    expect(rows()).toEqual([['missing-alt', 'true']]);
+    await render([...images(1), check({ code: 'broken-internal-link', severity: 'error', detail: '/gone' })]);
+    expect(rows()).toEqual([
+      ['broken-internal-link', 'true'],
+      ['missing-alt', 'false'],
+    ]);
+  });
+
   it('are there while the checks load, without a verdict', async () => {
     await render([], { loading: true, questions: () => <p>Questions</p> });
     expect(container.querySelectorAll('[data-testid="check-row-skeleton"]')).toHaveLength(3);

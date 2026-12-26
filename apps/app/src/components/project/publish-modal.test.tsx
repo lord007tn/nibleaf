@@ -408,6 +408,17 @@ describe('publish draft barrier', () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 
+  it('says why when a check found while publishing refuses it', async () => {
+    refreshPreflight.mockResolvedValue({
+      data: { redirectIssues: [], checks: [check({ code: 'broken-internal-link', severity: 'error' })], reviewedStateHash: 'reviewed-hash' },
+      isError: false,
+    });
+    await act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
+    await act(async () => publishButton().click());
+    expect(mutate).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledExactlyOnceWith('publish.checks.blockedReason', expect.anything());
+  });
+
   it('opens the page in the editor from Fix and closes the dialog', async () => {
     preflight.checks = [check({ code: 'broken-internal-link', severity: 'error', detail: '/configuration' })];
     const onOpenChange = vi.fn();

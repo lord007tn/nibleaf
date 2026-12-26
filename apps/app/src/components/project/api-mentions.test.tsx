@@ -176,6 +176,20 @@ describe('outdated API names in the publish panel', () => {
     expect(mocks.success.mock.calls[0]?.[0]).toBe('5 mentions marked as intentional');
   });
 
+  it('keeps the question when marking all fails, so it can be tried again', async () => {
+    mocks.mark.mockRejectedValueOnce(new Error('offline'));
+    await render(['a', 'b', 'c', 'd', 'e'].map((id) => mention(id)));
+    await open();
+    await act(async () => buttons('Mark all as intentional (5)')[0]?.click());
+    await act(async () => buttons('Mark all')[0]?.click());
+    expect(mocks.error).toHaveBeenCalledExactlyOnceWith('Could not save. Try again.', expect.anything());
+    expect(mocks.success).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('Mark all 5 as intentional?');
+    await act(async () => buttons('Mark all')[0]?.click());
+    expect(mocks.mark).toHaveBeenCalledTimes(2);
+    expect(mocks.success).toHaveBeenCalledOnce();
+  });
+
   it('names each type in the interface language', async () => {
     const changes: PublishCheck[] = [
       mention('keys', { change: 'type', from: { names: ['string', 'null'], format: 'uuid' }, to: { names: ['Key'], list: true } }, 'key_id'),
@@ -266,6 +280,8 @@ describe('mentions marked as intentional', () => {
   it('are counted and listed by their row when nothing is left to review', async () => {
     await render([], [mention('links'), mention('keys', {}, 'key_id')]);
     expect(container.querySelector('h4')?.textContent).toBe('Outdated API mentions2 mentions marked as intentional');
+    // Not beside a line that says there are none.
+    expect(container.textContent).not.toContain('or outdated API names');
     await open();
     // The row counts them already: no second line to open.
     expect(toggle()).toBeNull();

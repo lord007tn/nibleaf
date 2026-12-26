@@ -193,6 +193,7 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
       hasCheckErrors(latestPreflight.data.checks)
     ) {
       if (!latestPreflight || latestPreflight.isError || !latestPreflight.data) toast.error(t('publish.preflightFailed'), SHEET_TOAST);
+      else if (hasCheckErrors(latestPreflight.data.checks)) toast.error(t('publish.checks.blockedReason'), SHEET_TOAST);
       publishInFlight.current = false;
       setPreparing(false);
       return;
