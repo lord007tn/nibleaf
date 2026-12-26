@@ -21,6 +21,11 @@ const scriptText = Object.fromEntries(
   ]),
 );
 
+/*
+ * src/embed/help-panel.js runs in someone else's page, so it has no
+ * dependencies, builds its DOM node by node, and never evaluates or inserts
+ * anything it receives. It is served as written, comments included: keep it small.
+ */
 const PLACEHOLDER = "'__HELP_PANEL_CONFIG__'";
 
 export interface HelpPanelScriptOptions {

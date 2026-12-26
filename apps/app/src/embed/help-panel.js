@@ -1,9 +1,4 @@
-/*
- * embed.js: the help panel in a customer's own product. The docs site serves
- * this file (src/lib/help-panel-script.server.ts fills in CONFIG) and it runs in
- * someone else's page, so it has no dependencies, builds its DOM node by node,
- * and never evaluates or inserts anything it receives.
- */
+// Nibleaf's help panel, in a customer's own product (src/lib/help-panel-script.server.ts).
 (() => {
   /** `text`: what the panel says, by language. `base`: the docs' main address,
    *  when it isn't this script's. `linkOnly`: the docs can't be framed at all. */
@@ -101,7 +96,7 @@ iframe{block-size:100%;border:0;display:block;inline-size:100%;visibility:hidden
   const docsLink = element('a', { class: 'docs', target: '_blank', rel: 'noopener' });
   const status = element('div', { class: 'status' }, message, docsLink);
   const panel = element('div', { class: 'panel', role: 'dialog', tabindex: '-1', hidden: '' }, status, closeButton);
-  /** A Tab stop beside the open panel, only where it covers the screen: it sends focus back in, never to the product behind. */
+  /** A Tab stop beside a panel that covers the screen: it sends focus back in, not to the product behind. */
   const edge = (to) => {
     const stop = element('div', { class: 'edge', tabindex: '0' });
     stop.addEventListener('focus', () => to.focus());
@@ -116,6 +111,8 @@ iframe{block-size:100%;border:0;display:block;inline-size:100%;visibility:hidden
   let frameSrc;
   let opener;
   let timer;
+  /** The frame's `ready` messages less its `load`s: below 0, the page now in it is silent. */
+  let reported;
 
   const localize = (options = {}) => {
     text = textFor(localeOf(options));
@@ -130,7 +127,7 @@ iframe{block-size:100%;border:0;display:block;inline-size:100%;visibility:hidden
     closeButton.setAttribute('aria-label', text.close);
     docsLink.textContent = text.docs;
   };
-  /** `dir`: which way the docs read, once they are shown. Their header keeps its own end free for the close button. */
+  /** `dir`: which way the docs read. Their header keeps its end free for the close button. */
   const show = (state, dir = text.rtl ? 'rtl' : 'ltr') => {
     clearTimeout(timer);
     panel.dataset.state = state;
@@ -147,6 +144,7 @@ iframe{block-size:100%;border:0;display:block;inline-size:100%;visibility:hidden
   const load = (src) => {
     show('loading');
     frameSrc = src;
+    reported = 0;
     // A new frame each time, so opening another page adds nothing to the product's history.
     frame?.remove();
     frame = element('iframe', {
@@ -157,6 +155,9 @@ iframe{block-size:100%;border:0;display:block;inline-size:100%;visibility:hidden
       src,
     });
     frame.addEventListener('load', () => {
+      reported = Math.max(reported, 0) - 1;
+      // A page the browser refused never reports.
+      if (reported < 0 && panel.dataset.state === 'ready') show('loading');
       if (panel.dataset.state === 'loading') failAfter(AFTER_LOAD_MS);
     });
     panel.prepend(frame);
@@ -206,8 +207,10 @@ iframe{block-size:100%;border:0;display:block;inline-size:100%;visibility:hidden
   window.addEventListener('message', (event) => {
     if (!frame || event.source !== frame.contentWindow || event.origin !== docs.origin) return;
     if (event.data?.source !== MESSAGE_SOURCE) return;
-    if (event.data.type === 'ready') show('ready', event.data.dir);
-    else if (event.data.type === 'close') close();
+    if (event.data.type === 'ready') {
+      reported = Math.min(reported + 1, 1);
+      show('ready', event.data.dir);
+    } else if (event.data.type === 'close') close();
   });
 
   localize();

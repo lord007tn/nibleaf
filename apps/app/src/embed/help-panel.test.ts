@@ -296,6 +296,46 @@ describe('when the docs can’t be shown', () => {
     expect(frame()).not.toBe(first);
   });
 
+  const documentLoaded = () => frame().dispatchEvent(new Event('load'));
+  /** The docs may report before or after their frame's own `load`. */
+  const showsDocs = {
+    before: () => {
+      say('ready');
+      documentLoaded();
+    },
+    after: () => {
+      documentLoaded();
+      say('ready');
+    },
+  };
+  it.each(['before', 'after'] as const)('opens afresh once its frame went to a page that is refused (docs reported %s they loaded)', (order) => {
+    load();
+    help().open({ path: '/guide' });
+    showsDocs[order]();
+    const refused = frame();
+    documentLoaded();
+    expect(panel().dataset.state).toBe('loading');
+    vi.advanceTimersByTime(5100);
+    expect(docsLink().hidden).toBe(false);
+    help().close();
+    help().open({ path: '/guide' });
+    expect(frame()).not.toBe(refused);
+    showsDocs[order]();
+    expect(panel().dataset.state).toBe('ready');
+  });
+
+  it.each(['before', 'after'] as const)('keeps its frame while other pages of the docs load in it (docs reported %s they loaded)', (order) => {
+    load();
+    help().open({ path: '/guide' });
+    const first = frame();
+    for (let page = 0; page < 3; page++) showsDocs[order]();
+    vi.advanceTimersByTime(60_000);
+    expect(panel().dataset.state).toBe('ready');
+    help().close();
+    help().open({ path: '/guide' });
+    expect(frame()).toBe(first);
+  });
+
   it('links to the docs in the reader’s language, without the panel’s own parameters', () => {
     load({ linkOnly: true });
     help().open({ path: '/guide#step', locale: 'ar' });
