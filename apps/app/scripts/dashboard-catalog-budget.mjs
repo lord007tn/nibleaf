@@ -4,8 +4,13 @@ import { isDashboardLocaleRouteId } from '../src/lib/dashboard-locale-routes.ts'
 // the route budget. English may share the translator/key-map chunk.
 // Paired build on main 4a054cc4: the largest locale startup is 804,409 bytes
 // (Russian); its catalog chunk is 121,690 bytes. Allow modest growth above it.
+// 125_000 → 135_000: new features add text, and nothing else. Russian measures
+// 123,838 bytes on main 74d2718d; server status (#1009) adds 1,405 and translation
+// freshness (#996) 1,029, and three more open features bring it to about 128,500.
+// A catalog is downloaded only by people who use that language. Splitting it by
+// screen is the real fix when this limit is reached again.
 export const dashboardHomeGzipBudget = 830_000;
-export const dashboardLocaleGzipBudget = 125_000;
+export const dashboardLocaleGzipBudget = 135_000;
 export const dashboardLocales = ['en', 'ar', 'zh-CN', 'hi', 'es', 'fr', 'bn', 'pt-BR', 'ru', 'ur', 'id', 'de'];
 
 export function dashboardCatalogChunks(chunks) {
