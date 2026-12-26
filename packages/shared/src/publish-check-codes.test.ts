@@ -9,6 +9,7 @@ describe('publish check Fix target', () => {
       fixTarget: '/configuration',
     });
     expect(publishFixSearch('missing-alt', 'p1', { detail: '/diagram.png' })).toMatchObject({ fixTarget: '/diagram.png' });
+    expect(publishFixSearch('api-mention', 'p1', { detail: 'POST /v1/links' })).toMatchObject({ fixTarget: 'POST /v1/links' });
   });
 
   it('names only the problem for page-level checks, where the page itself is the evidence', () => {

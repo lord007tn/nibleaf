@@ -15,6 +15,7 @@ import { type ReactNode, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
 import { publishedPageUrl } from '@/components/project/deploy-pipeline';
+import { RetryLine } from '@/components/project/retry-line';
 import { friendlyErrorMessage } from '@/hooks/api';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
 import { languagesQueryOptions, pagesQueryOptions } from '@/hooks/api/query-options';
@@ -176,18 +177,6 @@ export function ReaderChecks({ project, stateHash, ready, site, onNavigate }: Re
         </>
       )}
     </section>
-  );
-}
-
-function RetryLine({ message, onRetry, retrying }: { message: string; onRetry: () => void; retrying: boolean }) {
-  const t = useT();
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
-      <p>{message}</p>
-      <Button loading={retrying} onClick={onRetry} size="sm" type="button" variant="outline">
-        {t('error.tryAgain')}
-      </Button>
-    </div>
   );
 }
 

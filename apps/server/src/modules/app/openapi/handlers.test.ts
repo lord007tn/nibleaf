@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   role: 'member' as string,
   getOpenApiDocument: vi.fn(async () => ({ title: 'API Reference' })),
   upsertOpenApiDocument: vi.fn(async () => ({ title: 'API Reference' })),
+  dismissMentions: vi.fn(async () => ({ count: 1 })),
+  restoreMentions: vi.fn(async () => ({ count: 1 })),
 }));
 
 vi.mock('@/actions/projects', () => ({
@@ -32,6 +34,8 @@ vi.mock('@/actions/openapi', () => ({
   syncOpenApiDocument: vi.fn(),
   deleteOpenApiDocument: vi.fn(),
 }));
+
+vi.mock('@/actions/openapi-mentions', () => ({ dismissMentions: mocks.dismissMentions, restoreMentions: mocks.restoreMentions }));
 
 import handlers from './handlers';
 
@@ -91,5 +95,56 @@ describe('OpenAPI project permissions', () => {
     });
     expect(response.status).toBe(200);
     expect(mocks.upsertOpenApiDocument).toHaveBeenCalledWith('org', 'project', expect.objectContaining({ path: 'api-reference' }));
+  });
+});
+
+describe('marking API mentions as intentional', () => {
+  const item = { pageId: 'page', changeKey: 'a'.repeat(32) };
+  const send = (action: 'dismiss' | 'restore', body: unknown, authenticated = true) =>
+    appFor(authenticated).request(`/projects/project/openapi/mentions/${action}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  beforeEach(() => {
+    mocks.role = 'member';
+    vi.clearAllMocks();
+  });
+
+  it('lets an Editor mark and undo, for this site only', async () => {
+    expect((await send('dismiss', { items: [item] })).status).toBe(200);
+    expect(mocks.dismissMentions).toHaveBeenCalledWith('org', 'project', [item]);
+    expect((await send('restore', { items: [item] })).status).toBe(200);
+    expect(mocks.restoreMentions).toHaveBeenLastCalledWith('org', 'project', [item]);
+  });
+
+  it('never removes marks it was not given', async () => {
+    for (const body of [{}, { items: [] }]) expect((await send('restore', body)).status).toBe(422);
+    expect(mocks.restoreMentions).not.toHaveBeenCalled();
+  });
+
+  it('refuses a Viewer, a signed-out caller and someone from outside the site', async () => {
+    for (const action of ['dismiss', 'restore'] as const) {
+      mocks.role = 'viewer';
+      expect((await send(action, { items: [item] })).status).toBe(403);
+      mocks.role = '';
+      expect((await send(action, { items: [item] })).status).toBe(404);
+      expect((await send(action, { items: [item] }, false)).status).toBe(401);
+    }
+    expect(mocks.dismissMentions).not.toHaveBeenCalled();
+    expect(mocks.restoreMentions).not.toHaveBeenCalled();
+  });
+
+  it('refuses an empty, oversized or malformed list', async () => {
+    for (const body of [
+      {},
+      { items: [] },
+      { items: new Array(201).fill(item) },
+      { items: [{ ...item, changeKey: 'x' }] },
+      { items: [{ ...item, projectId: 'other' }] },
+    ]) {
+      expect((await send('dismiss', body)).status).toBe(422);
+    }
+    expect(mocks.dismissMentions).not.toHaveBeenCalled();
   });
 });

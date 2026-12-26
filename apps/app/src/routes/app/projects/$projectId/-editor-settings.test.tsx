@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   role: 'member',
   membersPending: false,
   sessionPending: false,
+  neverPublished: false,
   locale: 'en',
   navigate: vi.fn(),
   prefetch: vi.fn(),
@@ -51,7 +52,7 @@ vi.mock('@/hooks/api', () => ({
   useAiDraftCapability: () => mocks.capability,
   addressMayFollowTitle: () => false,
   friendlyErrorMessage: () => '',
-  pageNeverPublished: () => false,
+  pageNeverPublished: () => mocks.neverPublished,
   pagePublishState: () => 'unchanged',
   queryKeys: { pages: { allForProject: (id: string) => ['pages', id] } },
   useBranches: () => ({}),
@@ -266,6 +267,41 @@ describe('editor site settings permissions', () => {
     loader({ context: { queryClient: {} }, params: { projectId: 'project-1' }, deps: {} });
     const keys = mocks.prefetch.mock.calls.map(([, options]) => (options as { queryKey?: unknown[] } | undefined)?.queryKey?.[0]);
     expect(keys).not.toContain('page-trash');
+  });
+});
+
+describe('proposing a change from the editor', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const banner = () => container.querySelector('[data-testid="view-only-banner"]');
+  const render = () => act(async () => root.render(<Editor />));
+
+  beforeEach(() => {
+    mocks.role = 'viewer';
+    mocks.neverPublished = false;
+    mocks.page = { id: 'page-1', kind: 'PAGE', title: 'Guide', slug: 'guide', content: 'Body', languageId: 'lang-en', parentId: null, order: 0 };
+    mocks.pages = [mocks.page];
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    mocks.role = 'member';
+    mocks.neverPublished = false;
+  });
+
+  it('gives a Viewer, who has no page menu, the action in the view-only note', async () => {
+    await render();
+    expect(banner()?.querySelector('a')?.textContent).toBe('proposals.propose');
+  });
+
+  it('offers nothing for a page readers have never seen', async () => {
+    mocks.neverPublished = true;
+    await render();
+    expect(banner()).not.toBeNull();
+    expect(banner()?.querySelector('a')).toBeNull();
   });
 });
 

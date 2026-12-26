@@ -64,6 +64,8 @@ export const eraseProject = async (projectId: string) => {
     await tx.pageTrash.deleteMany({ where: { projectId: project.id } });
     // Translation reviews hold a copy of the source page's text.
     await tx.pageTranslationReview.deleteMany({ where: { projectId: project.id } });
+    // Proposals hold page text and comment bodies (their events cascade).
+    await tx.changeProposal.deleteMany({ where: { projectId: project.id } });
     await tx.project.delete({ where: { id: project.id } });
   });
   return { organizationId: project.organizationId, projectId: project.id };
