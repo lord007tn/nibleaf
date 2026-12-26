@@ -42,7 +42,7 @@ export const landingMembership = <T extends Membership>(memberships: readonly T[
  * Only what the caller can open now is returned.
  */
 export const getSwitcher = async (userId: string) => {
-  const [memberships, preference, accessibleIds] = await Promise.all([
+  const [memberships, preference, accessibleIds, user] = await Promise.all([
     prisma.member.findMany({
       where: { userId },
       select: {
@@ -55,6 +55,7 @@ export const getSwitcher = async (userId: string) => {
     }),
     prisma.userPreference.findUnique({ where: { userId }, select: { lastOrganizationId: true, recentProjectIds: true } }),
     accessibleProjectIds(userId),
+    prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
   ]);
   const accessible = new Set(accessibleIds);
   const projectOrgs = accessibleIds.length
@@ -100,6 +101,8 @@ export const getSwitcher = async (userId: string) => {
       return [{ ...website, organization: { id: org.id, slug: org.slug, name: org.name } }];
     }),
     landing: landing ? { id: landing.organization.id, slug: landing.organization.slug } : null,
+    /** Only decides which menu entries show; the API checks the role itself. */
+    platformAdmin: user?.role === 'admin',
   };
 };
 

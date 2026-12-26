@@ -1,6 +1,7 @@
 import { aiSelectionSchema } from '@nibleaf/shared/ai';
 import { MAX_ASSET_UPLOAD_BYTES } from '@nibleaf/shared/constants';
 import { isPublicEmailProvider } from '@nibleaf/shared/email-providers';
+import { HELP_PANEL_MAX_ORIGINS } from '@nibleaf/shared/help-panel';
 import { normalizeEmailDomain } from '@nibleaf/shared/join-links';
 import { LANGUAGE_CATALOG } from '@nibleaf/shared/languages';
 import { MCP_KEY_PRESETS, MCP_SCOPES } from '@nibleaf/shared/mcp';
@@ -369,6 +370,10 @@ export const projectConfigSchema = z
         previewDeployments: z.boolean().optional(),
         editUrl: webActionUrlSchema.optional(),
         issueUrl: webActionUrlSchema.optional(),
+        helpPanel: z
+          .object({ allowedOrigins: z.array(z.string()).max(HELP_PANEL_MAX_ORIGINS) })
+          .strict()
+          .optional(),
         consentBanner: z
           .object({
             enabled: z.boolean(),
@@ -1405,9 +1410,22 @@ export const gitbookImportBody = z
       .regex(/^(?!.*(?:^|\/)\.\.(?:\/|$))[\w ./-]*$/, 'Use a folder path inside the repository, such as docs/guides.')
       .optional(),
     replaceExisting: z.boolean().optional(),
+    /** From a preview: import this commit, and only while the draft and default language are still the previewed ones. */
+    expected: z
+      .object({
+        revision: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+        draft: z.string().regex(/^[0-9a-f]{64}$/),
+        language: z.string().min(1).max(64),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type GitbookImportBody = z.infer<typeof gitbookImportBody>;
+
+/** Preview a GitBook import: the import's own fields, writing nothing. */
+export const gitbookRehearsalBody = gitbookImportBody.omit({ expected: true });
+export type GitbookRehearsalBody = z.infer<typeof gitbookRehearsalBody>;
 
 /** A Ghost JSON export posted as the request body. The export is a large,
  *  loosely-versioned document (`db[0].data.posts` …), so only "is a JSON
@@ -1546,6 +1564,7 @@ export * from './ai';
 export * from './ai-chat';
 export * from './change-proposals';
 export * from './reader-checks';
+export * from './reader-problems';
 
 export const pageHistorySelection = z.object({
   source: z.enum(['revision', 'published']),

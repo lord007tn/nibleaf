@@ -85,6 +85,14 @@ describe.skipIf(process.env.ORG_SHELL_INTEGRATION !== '1')('organization shell o
     ]);
     expect(first.landing).toEqual({ id: org.b, slug: org.b });
     expect(first.recent).toEqual([]);
+    expect(first.platformAdmin).toBe(false);
+  });
+
+  it('tells a platform admin apart, from the current role', async () => {
+    await db.prisma.user.update({ where: { id: u[4] ?? '' }, data: { role: 'admin' } });
+    expect((await me.getSwitcher(u[4] ?? '')).platformAdmin).toBe(true);
+    await db.prisma.user.update({ where: { id: u[4] ?? '' }, data: { role: 'user' } });
+    expect((await me.getSwitcher(u[4] ?? '')).platformAdmin).toBe(false);
   });
 
   it('records recent websites and the last org only for what the caller can open', async () => {

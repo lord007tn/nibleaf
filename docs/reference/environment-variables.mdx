@@ -106,6 +106,7 @@ Both variables must be present and non-blank after trimming surrounding whitespa
 | `MARKETING_GA4_ID` | No | Empty | Legacy direct-GA4 fallback for existing self-hosters. It loads only after explicit consent and is ignored when `MARKETING_GTM_ID` is configured. |
 | `RATE_LIMIT_PUBLIC_PER_MIN` | No | `300` | Public site-serving requests per address per minute. |
 | `TRUSTED_PROXY_HOPS` | No | `0` | Number of addresses after the client in `X-Forwarded-For`, private ones included. Set the same value on the app and API; see [how to count them](/self-hosting/troubleshooting#readers-see-too-many-requests). |
+| `RELEASE_CHECK_ENABLED` | No | `true` | Lets [Server status](/self-hosting/server-status#turn-off-update-checks) ask GitHub for the latest release when a server admin opens it. Set `false` on servers without internet access. |
 
 ### GTM container contract
 

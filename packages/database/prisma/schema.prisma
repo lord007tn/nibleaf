@@ -813,6 +813,7 @@ model Project {
   readerChecks    ReaderCheck[]
   changeProposals ChangeProposal[]
   analyticsEvents AnalyticsEvent[]
+  readerProblemDismissals ReaderProblemDismissal[]
   readers         Reader[]
   audiences       Audience[]
   audienceGrants  AudienceGrant[]
@@ -2290,6 +2291,23 @@ model AnalyticsEvent {
   @@index([projectId, createdAt])
   @@index([projectId, type])
   @@map("analytics_event")
+}
+
+/// A reader problem (a failed search, an unanswered question or a badly rated
+/// page) the team dismissed from the website overview. `signalKey` is an opaque
+/// hash: never store a search term, a question or a page path here.
+model ReaderProblemDismissal {
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// "search" | "question" | "page"
+  kind      String
+  signalKey String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@id([projectId, kind, signalKey])
+  @@index([projectId, expiresAt])
+  @@map("reader_problem_dismissal")
 }
 
 /// Website-owned one-way Git configuration. Secret material has its own table.

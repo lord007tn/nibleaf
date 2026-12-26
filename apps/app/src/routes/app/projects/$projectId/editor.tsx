@@ -106,6 +106,8 @@ import { NeverPublishedBanner, PagePublishStateBar, type SaveState, SaveStatus }
 import { modShortcut } from '@/components/editor/shortcut-label';
 import { type ConfigSectionId, ConfigSectionList } from '@/components/editor/site-config-panel';
 import { LanguageDropTarget, PageTreeDndProvider, SortablePageTree, shownRowName } from '@/components/editor/sortable-page-tree';
+import { SourceRewriteNotice } from '@/components/editor/source-rewrite-notice';
+import type { RewrittenPart } from '@/components/editor/source-splice';
 import { type EditorDraftHandle, TiptapEditor } from '@/components/editor/tiptap-editor';
 import { TranslationStatusBar } from '@/components/editor/translation-status-bar';
 import { detectUnsupportedMdxTags } from '@/components/editor/unsupported-mdx';
@@ -568,6 +570,8 @@ function EditorPage() {
   // document by an unserialized edit. `draftRef` follows each serialization at
   // once (`setEditorContent`), so a save or flush reads the current text.
   const editorDraftRef = useRef<EditorDraftHandle | null>(null);
+  // Markdown the last save changed in blocks the writer did not edit.
+  const [sourceRewrite, setSourceRewrite] = useState<readonly RewrittenPart[]>([]);
   const draftRef = useRef({ synced, draft: { title, content }, page });
   // The editor's last serialization, to tell its changes to `content` from others'.
   const editorEmittedRef = useRef<string | null>(null);
@@ -2714,6 +2718,7 @@ function EditorPage() {
                         value={content}
                         onChange={canEditContent ? setEditorContent : ignoreEdit}
                         onEdit={onEditorEdit}
+                        onSourceRewrite={setSourceRewrite}
                         draftRef={editorDraftRef}
                         editable={canEditContent}
                         className={effectiveMode === 'wysiwyg' ? 'min-h-0 flex-1' : undefined}
@@ -2746,6 +2751,16 @@ function EditorPage() {
                   />
                 )}
               </div>
+              <SourceRewriteNotice
+                key={page.id}
+                // While a save is failing, nothing was changed yet.
+                parts={canEditContent && effectiveMode !== 'markdown' && status !== 'error' && status !== 'offline' ? sourceRewrite : []}
+                onOpenHistory={() => void runAfterSavingDraft({ action: () => setHistoryForId(page.id) })}
+                onEditSource={() => {
+                  if (commentMode) toggleCommentMode();
+                  setEditorMode('markdown');
+                }}
+              />
               {/* Under the text: it arrives after the page, and must not move what is being written. */}
               <TranslationStatusBar
                 canReview={canEditContent}

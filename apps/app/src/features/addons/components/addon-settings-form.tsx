@@ -39,13 +39,15 @@ import {
   urlTemplateValues,
 } from '../model/addons';
 import type { AddonWrites } from './addons-settings';
+import { HelpPanelForm } from './help-panel-form';
 
-type Props = { addon: ProjectAddon; projectId: string; status: AdminStatus; writes: AddonWrites };
+export type AddonFormProps = { addon: ProjectAddon; projectId: string; status: AdminStatus; writes: AddonWrites };
 
 /** The add-on's settings, when it has any: one explicit-save form registered with the page's save bar. */
-export function AddonSettingsForm(props: Props) {
+export function AddonSettingsForm(props: AddonFormProps) {
   const kind = addonSettingsKind(props.addon.id);
   if (kind === 'feedback') return <FeedbackForm {...props} />;
+  if (kind === 'helpPanel') return <HelpPanelForm {...props} />;
   if (kind === 'consent') return <ConsentForm {...props} />;
   if (kind === 'urlTemplate' && isUrlTemplateAddon(props.addon.id)) return <UrlTemplateForm {...props} addonId={props.addon.id} />;
   return null;
@@ -57,8 +59,8 @@ export function AddonSettingsForm(props: Props) {
  * registered with the page's SaveRegion, so the bar shows only while
  * something changed and the leave guard sees it.
  */
-function useAddonDraft<T extends DraftValues>(
-  { addon, projectId, writes }: Props,
+export function useAddonDraft<T extends DraftValues>(
+  { addon, projectId, writes }: AddonFormProps,
   toValues: (config: Record<string, unknown>) => T,
   toConfig: (values: T) => Record<string, unknown>,
 ) {
@@ -110,7 +112,7 @@ function useAddonDraft<T extends DraftValues>(
  * switch row above, no inner card), as a `<form>` so Enter in a single-line
  * field saves this add-on through the page's save bar.
  */
-function AddonFormFrame({
+export function AddonFormFrame({
   addon,
   draft,
   formProps,
@@ -160,7 +162,7 @@ function AddonFormFrame({
 }
 
 /** The visible reason when the settings are closed for a reason (not merely locked while access loads). */
-function settingsReason(t: ReturnType<typeof useT>, props: Props): string | undefined {
+export function settingsReason(t: ReturnType<typeof useT>, props: AddonFormProps): string | undefined {
   const decision = settingsDecision(props.addon, props.status);
   return decision.kind === 'denied' ? t(decision.reason) : undefined;
 }
@@ -198,7 +200,7 @@ function OptionSelect({
   );
 }
 
-function FeedbackForm(props: Props) {
+function FeedbackForm(props: AddonFormProps) {
   const t = useT();
   const { form, draft, formProps } = useAddonDraft(props, feedbackValues, feedbackConfig);
   const disabled = settingsDecision(props.addon, props.status).kind !== 'allowed';
@@ -222,7 +224,7 @@ function FeedbackForm(props: Props) {
   );
 }
 
-function UrlTemplateForm({ addonId, ...props }: Props & { addonId: UrlTemplateAddonId }) {
+function UrlTemplateForm({ addonId, ...props }: AddonFormProps & { addonId: UrlTemplateAddonId }) {
   const t = useT();
   const { form, draft, formProps } = useAddonDraft(props, urlTemplateValues, urlTemplateConfig);
   const disabled = settingsDecision(props.addon, props.status).kind !== 'allowed';
@@ -258,7 +260,7 @@ function UrlTemplateForm({ addonId, ...props }: Props & { addonId: UrlTemplateAd
   );
 }
 
-function ConsentForm(props: Props) {
+function ConsentForm(props: AddonFormProps) {
   const t = useT();
   const { form, draft, formProps } = useAddonDraft(props, consentValues, consentConfig);
   const disabled = settingsDecision(props.addon, props.status).kind !== 'allowed';

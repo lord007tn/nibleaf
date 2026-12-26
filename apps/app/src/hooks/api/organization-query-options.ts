@@ -48,6 +48,8 @@ export interface SwitcherData {
   recent: RecentWebsite[];
   /** Where `/app` lands (§5.4.3); null when the person belongs to no organization. */
   landing: { id: string; slug: string } | null;
+  /** Runs this server, so Account shows Server status. The API checks the role itself. */
+  platformAdmin: boolean;
 }
 
 export interface OrganizationDetail {

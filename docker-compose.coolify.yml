@@ -131,6 +131,8 @@ x-service-env: &service-env
   # https://docs.nibleaf.com/self-hosting/troubleshooting#readers-see-too-many-requests
   TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
   DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
+  # Set to false on servers without internet access.
+  RELEASE_CHECK_ENABLED: ${RELEASE_CHECK_ENABLED:-true}
   MARKETING_GTM_ID: ${MARKETING_GTM_ID:-}
   MARKETING_GA4_ID: ${MARKETING_GA4_ID:-}
   # Shared secret letting the app's SSR proxy attribute published-site traffic

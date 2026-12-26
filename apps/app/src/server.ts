@@ -3,6 +3,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { requestInterfaceLocale, withInterfaceLocale } from '@nibleaf/i18n/request-locale';
 import { clientIpFromForwardedFor } from '@nibleaf/shared/client-ip';
+import { helpPanelOrigins } from '@nibleaf/shared/help-panel';
 import {
   canonicalPathFromMarkdownAlias,
   decodePublishedPathname,
@@ -22,6 +23,8 @@ import { z } from 'zod';
 import { serverEnv } from '@/env.server';
 import { contentSecurityPolicy } from '@/lib/content-security-policy';
 import { observeCrawlerResponse } from '@/lib/crawler-hits';
+import { helpPanelLanguageTarget, helpPanelRedirect, isHelpPanelSearch } from '@/lib/help-panel-request.server';
+import { helpPanelScriptResponse } from '@/lib/help-panel-script.server';
 import { marketingHashResponse } from '@/lib/marketing-csp.server';
 import { marketingLlms, marketingLlmsFull, marketingPricingMarkdown } from '@/lib/marketing-llms';
 import { agentFriendlyNotFoundMarkdown, marketingMarkdownResponse } from '@/lib/marketing-markdown';
@@ -311,6 +314,9 @@ interface SiteMeta {
   primaryDomain: string | null;
   isPrivate: boolean;
   languages: PathLanguage[];
+  /** Websites that may frame this site's help panel. Empty when the add-on is
+   *  off, and for any site that isn't public. */
+  helpPanelOrigins: string[];
 }
 
 const siteMetaCache = new Map<string, { meta: SiteMeta | null; at: number }>();
@@ -361,7 +367,7 @@ async function loadSiteMeta(projectId: string, requestHasCredentials: boolean): 
               languages: z.array(z.object({ code: z.string(), isDefault: z.boolean(), pathPrefix: z.string().optional() })).optional(),
               project: z
                 .object({
-                  config: z.looseObject({ visibility: z.string().optional() }).nullable().optional(),
+                  config: z.looseObject({ visibility: z.string().optional(), addons: z.unknown().optional() }).nullable().optional(),
                   primaryDomain: z.string().nullable(),
                 })
                 .optional(),
@@ -372,10 +378,12 @@ async function loadSiteMeta(projectId: string, requestHasCredentials: boolean): 
       const project = parsed.success ? parsed.data.data?.project : undefined;
       if (project) {
         const primary = project.primaryDomain?.trim().toLowerCase() ?? '';
+        const addons = z.object({ helpPanel: z.object({ allowedOrigins: z.unknown() }) }).safeParse(project.config?.addons);
         meta = {
           languages: parsed.success ? (parsed.data.data?.languages ?? []) : [],
           primaryDomain: primary || null,
-          isPrivate: (project.config as { visibility?: string } | null)?.visibility === 'private',
+          isPrivate: project.config?.visibility === 'private',
+          helpPanelOrigins: project.config?.visibility === 'public' && addons.success ? helpPanelOrigins(addons.data.helpPanel.allowedOrigins) : [],
         };
       }
     }
@@ -687,48 +695,47 @@ const varyOnInterfaceLocale = (headers: Headers): void => {
 };
 
 /** Custom server responses bypass Nitro route rules, so apply the same baseline
- *  here as a final wrapper. Preserve any stricter route-specific value. */
-async function withSecurityHeaders(response: Response | Promise<Response>, nonce: string, localized: boolean): Promise<Response> {
-  const res = await response;
-  try {
+ *  here as a final wrapper. Preserve any stricter route-specific value.
+ *  `frameAncestors` is read once the response exists: only a help panel page of
+ *  a site that allows it has any, and only that page drops `X-Frame-Options`,
+ *  which can't name another website. */
+async function withSecurityHeaders(
+  response: Response | Promise<Response>,
+  nonce: string,
+  localized: boolean,
+  frameAncestors: () => readonly string[],
+): Promise<Response> {
+  const secure = (res: Response): Response | Promise<Response> => {
+    const isHtml = (res.headers.get('content-type') || '').includes('text/html');
+    const ancestors = isHtml ? frameAncestors() : [];
     res.headers.set('x-nibleaf-revision', REVISION);
     for (const [name, value] of Object.entries(APP_SECURITY_HEADERS)) {
       if (!res.headers.has(name)) {
         res.headers.set(name, value);
       }
     }
-    if ((res.headers.get('content-type') || '').includes('text/html')) {
-      if (res.status === 404 && !res.headers.has('X-Robots-Tag')) {
-        res.headers.set('X-Robots-Tag', 'noindex, nofollow');
-      }
-      res.headers.set('Content-Security-Policy', contentSecurityPolicy(nonce));
-      if (nonce === '') return marketingHashResponse(encodePublicRouteManifestResponse(res));
-      // A CSP nonce must be unique each time the policy is transmitted. Never
-      // allow an intermediary to replay HTML and its nonce from a shared cache.
-      res.headers.set('cache-control', 'private, no-store');
-      if (localized) varyOnInterfaceLocale(res.headers);
-      return encodePublicRouteManifestResponse(res);
+    if (!isHtml) return res;
+    if (ancestors.length) {
+      res.headers.delete('X-Frame-Options');
+      res.headers.set('X-Robots-Tag', 'noindex');
     }
-    return res;
+    if (res.status === 404 && !res.headers.has('X-Robots-Tag')) {
+      res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    }
+    res.headers.set('Content-Security-Policy', contentSecurityPolicy(nonce, ancestors));
+    if (nonce === '') return marketingHashResponse(encodePublicRouteManifestResponse(res));
+    // A CSP nonce must be unique each time the policy is transmitted. Never
+    // allow an intermediary to replay HTML and its nonce from a shared cache.
+    res.headers.set('cache-control', 'private, no-store');
+    if (localized) varyOnInterfaceLocale(res.headers);
+    return encodePublicRouteManifestResponse(res);
+  };
+  const res = await response;
+  try {
+    return secure(res);
   } catch {
-    const wrapped = new Response(res.body, res);
-    wrapped.headers.set('x-nibleaf-revision', REVISION);
-    for (const [name, value] of Object.entries(APP_SECURITY_HEADERS)) {
-      if (!wrapped.headers.has(name)) {
-        wrapped.headers.set(name, value);
-      }
-    }
-    if ((wrapped.headers.get('content-type') || '').includes('text/html')) {
-      if (wrapped.status === 404 && !wrapped.headers.has('X-Robots-Tag')) {
-        wrapped.headers.set('X-Robots-Tag', 'noindex, nofollow');
-      }
-      wrapped.headers.set('Content-Security-Policy', contentSecurityPolicy(nonce));
-      if (nonce === '') return marketingHashResponse(encodePublicRouteManifestResponse(wrapped));
-      wrapped.headers.set('cache-control', 'private, no-store');
-      if (localized) varyOnInterfaceLocale(wrapped.headers);
-      return encodePublicRouteManifestResponse(wrapped);
-    }
-    return wrapped;
+    // Immutable headers (a redirect, a fetched response): copy, then apply.
+    return secure(new Response(res.body, res));
   }
 }
 
@@ -747,6 +754,11 @@ function withoutClientSiteOrigin(request: Request): Request {
   sanitized.headers.delete('x-nibleaf-site-origin');
   return sanitized;
 }
+
+/** The one exception to "no other website may frame us": responses to a help
+ *  panel request, and the websites that site's Admin listed. Kept beside the
+ *  request rather than in an internal header, so it can't reach a client. */
+const helpPanelAncestors = new WeakMap<Request, readonly string[]>();
 
 const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) => {
   const request = withoutClientSiteOrigin(incoming);
@@ -888,13 +900,44 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
     return response;
   };
 
+  const isPanel = isGetLike && isHelpPanelSearch(url.searchParams);
+  /** The published site this request reads, or null for every page the app owns. */
+  const publishedProjectId = async (): Promise<string | null> => {
+    if (isCustomDomain) return isAppOwnedPath(url.pathname) ? null : resolveHost(bare);
+    return /^\/sites\/([^/]+)(?:\/|$)/.exec(url.pathname)?.[1] ?? null;
+  };
+  const panelOrigins = async (): Promise<readonly string[]> => {
+    if (!(isPanel && isDocumentPath(url.pathname))) return [];
+    const projectId = await publishedProjectId();
+    // Read fresh: an add-on or website removed a moment ago must stop framing now.
+    return projectId ? ((await requestSiteMeta(projectId, true))?.helpPanelOrigins ?? []) : [];
+  };
+
   const serve = async (): Promise<Response> => {
+    if (isGetLike && (isCustomDomain ? url.pathname === '/embed.js' : /^\/sites\/[^/]+\/embed\.js$/.test(url.pathname))) {
+      const projectId = await publishedProjectId();
+      if (projectId) {
+        const meta = await requestSiteMeta(projectId);
+        const primary = meta && !meta.isPrivate && meta.primaryDomain !== bare ? meta.primaryDomain : null;
+        return helpPanelScriptResponse({ base: primary ? `https://${primary}` : undefined, linkOnly: !meta?.helpPanelOrigins.length });
+      }
+    }
     if (isGetLike) {
       const match = /^\/sites\/([^/]+)(?:\/(.*))?$/.exec(url.pathname);
       const projectId = isCustomDomain && !isAppOwnedPath(url.pathname) ? await resolveHost(bare) : match?.[1];
       if (projectId && (isDocumentPath(url.pathname) || url.pathname.endsWith('/changelog/rss.xml'))) {
         let meta = await requestSiteMeta(projectId);
         const path = isCustomDomain ? url.pathname.slice(1) : (match?.[2] ?? '');
+        if (isPanel && meta?.helpPanelOrigins.length) {
+          const location = helpPanelLanguageTarget({
+            path,
+            languages: meta.languages,
+            basePath: isCustomDomain ? '' : `/sites/${projectId}`,
+            search: url.searchParams,
+          });
+          // Not permanent: the languages a site has, and so this answer, can change.
+          if (location) return new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store' } });
+        }
         let target = legacySiteLanguageTarget({
           path,
           languages: meta?.languages ?? [],
@@ -1064,7 +1107,19 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
     authorization: request.headers.get('authorization'),
     userAgent: request.headers.get('user-agent') ?? undefined,
   };
-  return publishedRequestAuth.run(requestAuth, serve);
+  return publishedRequestAuth.run(requestAuth, async () => {
+    const origins = await panelOrigins();
+    const response = await serve();
+    // An old address the site redirects still opens in the panel.
+    const location = origins.length && response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
+    if (location) {
+      const headers = new Headers(response.headers);
+      headers.set('location', helpPanelRedirect(location, url.origin));
+      return new Response(null, { status: response.status, headers });
+    }
+    if (origins.length && (response.status < 400 || response.status === 404)) helpPanelAncestors.set(incoming, origins);
+    return response;
+  });
 };
 
 const crawlerProjectForRequest = async (request: Request): Promise<string | null> => {
@@ -1160,6 +1215,7 @@ const handleRequest: RequestHandler<Register> = async (request, ...rest) => {
           ),
           nonce,
           interfaceLocale !== null,
+          () => helpPanelAncestors.get(renderRequest) ?? [],
         ),
         request.method,
       ),

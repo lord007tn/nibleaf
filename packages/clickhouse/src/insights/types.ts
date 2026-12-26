@@ -116,6 +116,26 @@ export type SearchTermsVisibility =
   /** Private / reader-restricted sites never store raw terms. */
   | 'private_site';
 
+/** Search terms that keep failing, for the website overview. */
+export interface FailedSearchTerms {
+  meta: InsightsMeta;
+  terms: {
+    /** Opaque query hash prefix, as `SearchTermRow.termId`. */
+    termId: string;
+    term: string;
+    visits: number;
+    zeroResults: number;
+    /** Searches with results where none was opened; 0 unless nobody opened one. */
+    noClicks: number;
+  }[];
+}
+
+/** Votes on pages most readers did not find helpful, for the website overview. */
+export interface PageFeedbackVotes {
+  meta: InsightsMeta;
+  pages: { path: string; helpful: number; notHelpful: number; voters: number }[];
+}
+
 export interface SearchTermRow {
   /** Normalized term text, or null when hidden (see `SearchTermsVisibility`). */
   term: string | null;

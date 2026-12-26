@@ -72,8 +72,59 @@ const WORDS = [
 ];
 const LANGUAGES = ['js', 'ts', 'bash', 'md', 'python', ''];
 
-export function serializerCorpus(seed = SERIALIZER_CORPUS_SEED, size = SERIALIZER_CORPUS_SIZE): CorpusCase[] {
+/**
+ * Blocks whose meaning is on another line, for the source guard (source-splice.ts): link
+ * definitions, used and unused, footnotes and setext headings. Labels are the page's own.
+ */
+function referenceBlocks(next: () => number): string[] {
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T;
+  const blocks: string[] = [];
+  for (let label = 1; label <= 1 + Math.floor(next() * 3); label++) {
+    const text = pick(['the page', 'دليل', 'snake_case', '_words_']);
+    blocks.push(
+      ...pick([
+        [`See [${text}][r${label}] first.`, `[r${label}]: https://example.com/r${label}`],
+        [`See [r${label}] and [${text}][R${label}].`, `[r${label}]: /r${label} "A title"`],
+        [`![${text}][r${label}]`, `[r${label}]: </r ${label}.png>`],
+        [`Keys expire.[^${label}]`, `[^${label}]: After ninety ${text}.`],
+        [`Keys expire.[^${label}]`, `[^${label}]: See [${text}](/guide), ${text}.\n\n    ${text} again.`],
+        [`See the spec.[^${label}]`, `[^${label}]: https://example.com/spec-${label}`],
+        [`See the spec.[^n${label}] And more.[^n${label}]`, `[^n${label}]: Soon`],
+        [`Keys expire.[^a${label}][^b${label}]`, `[^a${label}]: After ninety ${text}.`, `[^b${label}]: Sooner on ${text}.`],
+        [`Keys expire.[^${label}]`, `~~~md\nKeys expire.[^${label}]\n~~~`, `[^${label}]: After ninety ${text}.`],
+        [`~~~\n[r${label}]\n~~~`, `See [${text}][r${label}] first.`, `[r${label}]: /r${label}`],
+        [`* Listed.[^${label}]\n* Two\n\n  [^${label}]: In a list, ${text}.`],
+        [`* Listed.[^${label}]\n* Two`, `[^${label}]: Under a list, ${text}.`],
+        [`> Quoted.[^${label}]\n>\n> [^${label}]: In a quote, ${text}.`],
+        [`Keys expire.[^${label}]`, `> _Quoted_.\n>\n> [^${label}]: In a quote, ${text}.`],
+        [`Keys.[^a${label}]`, `Locks.[^b${label}]`, `[^a${label}]: First ${text}.\n[^b${label}]: Second ${text}.`],
+        [`Keys expire.[^${label}]`, `[^${label}]: First ${text}.\n\n    Then[^n${label}] ${text}.`, `[^n${label}]: Nested ${text}.`],
+        [`[r${label}]: /unused\n[//]: # (a comment)`],
+        [`A ${text} title\n===`],
+        [`A ${text} section\n---`],
+      ]),
+    );
+  }
+  return blocks;
+}
+
+/** Short pages with a footnote nothing calls right above one that is called, and some text deleted: now and then, that call. */
+function uncalledAbovePages(next: () => number, from: number): CorpusCase[] {
+  return Array.from({ length: 150 }, (_, page) => ({
+    index: from + page,
+    source: `${['Use _short_ names.', 'Keys expire.[^low]', ...referenceBlocks(next), '[^up]: Old note.\n[^low]: After ninety days.'].join('\n\n')}\n`,
+    edits: [{ kind: 'delete', from: Math.floor(next() * 1e6), length: 1 + Math.floor(next() * 16) }],
+  }));
+}
+
+/**
+ * `references` adds `referenceBlocks` to each page, from a random stream of their own: the
+ * recorded pages and edits stay as they are without it. It also adds `uncalledAbovePages`
+ * after them.
+ */
+export function serializerCorpus(seed = SERIALIZER_CORPUS_SEED, size = SERIALIZER_CORPUS_SIZE, { references = false } = {}): CorpusCase[] {
   const next = random(seed);
+  const nextReference = random(seed ^ 0x5_0c_e5);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T;
   const chance = (p: number) => next() < p;
   const words = (count: number) => Array.from({ length: count }, () => pick(WORDS)).join(' ');
@@ -158,6 +209,15 @@ export function serializerCorpus(seed = SERIALIZER_CORPUS_SEED, size = SERIALIZE
   const cases: CorpusCase[] = [];
   for (let index = 0; index < size; index++) {
     const blocks = Array.from({ length: 1 + Math.floor(next() * 8) }, () => block(0));
+    if (references) {
+      const added = referenceBlocks(nextReference);
+      // In order, so that a definition can be far from what uses it.
+      let at = 0;
+      for (const block of added) {
+        at += Math.floor(nextReference() * (blocks.length - at + 1));
+        blocks.splice(at++, 0, block);
+      }
+    }
     const source = blocks.join(pick(['\n\n', '\n\n', '\n\n\n'])) + pick(['', '\n', '\n\n']);
     const edits: CorpusEdit[] = [];
     // About a third of the pages are saved as loaded; the rest get one to three edits.
@@ -173,6 +233,7 @@ export function serializerCorpus(seed = SERIALIZER_CORPUS_SEED, size = SERIALIZE
     }
     cases.push({ index, source, edits });
   }
+  if (references) cases.push(...uncalledAbovePages(random(seed ^ 0x0_ca_11), size));
   return cases;
 }
 

@@ -35,6 +35,7 @@ import projectSettings from './project-settings/handlers';
 import projects from './projects/handlers';
 import readerAccess from './reader-access/handlers';
 import readerChecks from './reader-checks/handlers';
+import readerProblems from './reader-problems/handlers';
 import workspace from './workspace/handlers';
 
 const app = new Hono<HonoEnv>()
@@ -62,6 +63,7 @@ const app = new Hono<HonoEnv>()
   .route('/projects/:projectId/assets', assets)
   .route('/projects/:projectId/analytics', analytics)
   .route('/projects/:projectId/ai-conversations', aiConversations)
+  .route('/projects/:projectId/reader-problems', readerProblems)
   .route('/projects/:projectId/comments', comments)
   .route('/projects/:projectId/change-proposals', changeProposals)
   .route('/projects/:projectId/reader-checks', readerChecks)

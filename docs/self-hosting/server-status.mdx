@@ -1,0 +1,97 @@
+---
+title: 'Check the server status'
+description: 'Give yourself the server admin role, then see the running version, waiting migrations, and which services work.'
+audience: 'self-hosted Nibleaf operators'
+content_type: 'how-to'
+last_reviewed: '2026-12-23'
+verified_against: 'docker-entrypoint.sh, apps/server/src/scripts/grant-admin.ts, apps/server/src/actions/server-status.ts, apps/server/src/actions/release-check.ts, packages/bullmq/src/heartbeat.ts, and packages/database/src/migration-status.ts'
+lang: 'en'
+dir: 'ltr'
+translation_key: 'self-hosting/server-status'
+---
+
+**Account settings → Server status** shows server admins the running version,
+whether migrations are waiting, and which services are set up and working. The
+page and the `grant-admin` command are not in v0.2.1; they need a later image.
+
+## Give yourself the server admin role
+
+A new installation has no server admin. Sign in to the dashboard once so your
+account exists, then run this from the deployment directory with your own
+address. In a guided-installer directory, omit `-f docker-compose.prod.yml`:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T server /app/docker-entrypoint.sh grant-admin you@example.com
+```
+
+Reload the dashboard and open **Account settings → Server status**. The role
+also opens the optional admin app, which can read and change every
+organization, so give it only to people who run the server. Organization Owners
+and Admins do not have it. To take it away:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T server /app/docker-entrypoint.sh grant-admin you@example.com user
+```
+
+Anyone without the role sees no menu entry, and the API answers them as if the
+page did not exist.
+
+## Read the version
+
+A release image shows its version and the commit it was built from. An image
+built from a commit shows **Unreleased build** and the commit, which matches the
+`sha-` tag of the image.
+
+## Read the services
+
+Each row links to its guide. Problems move to the top and say what to fix.
+
+| Status | Meaning |
+| --- | --- |
+| Working | The service answered a check just now. |
+| Up to date | The database answered, and every migration in this image has run. |
+| Set up | Its settings are present. Nibleaf does not test email, OpenRouter, or Cloudflare, because that would send mail or cost money. |
+| Needs attention | The service answered, but something must be fixed. |
+| Not responding | The service did not answer within two seconds, or the worker has not reported for 90 seconds. |
+| Not set up | The service is optional and has no settings. |
+| Unknown | There is nothing to judge the service by. |
+
+**Automatic HTTPS** is listed only with `CUSTOM_DOMAIN_PROVIDER=cloudflare-saas`.
+With the default `ingress`, your reverse proxy handles certificates and Nibleaf
+cannot check them.
+
+The page never shows hosts, credentials, or a service's own error text. The API
+logs which check failed, also without them; the service's own logs have the
+detail.
+
+## When the worker is unknown
+
+The worker reports its state through Redis every 30 seconds. A worker from an
+image without this page never reports, so right after an upgrade its status is
+**Unknown** until the new worker starts. If it stays unknown, check that the
+worker runs the same image as the API:
+
+```bash
+docker compose -f docker-compose.prod.yml ps server worker
+docker compose -f docker-compose.prod.yml logs --since=15m worker
+```
+
+## Turn off update checks
+
+When a server admin opens the page, the API downloads one public file from
+GitHub that names the latest release. The request contains nothing about your
+installation; like any request, it reveals the server's IP address. The answer
+is kept for six hours. Without internet access the page says the check failed
+and everything else still works.
+
+To stop the request, set this in `.env` and recreate the API container:
+
+```bash
+RELEASE_CHECK_ENABLED=false
+```
+
+## What the page does not show
+
+Nibleaf does not record backups or restores, so the page cannot tell you whether
+you have a recent backup. Follow [back up and restore](/self-hosting/backups-upgrades)
+and test a restore yourself.

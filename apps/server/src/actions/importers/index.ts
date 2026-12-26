@@ -3,6 +3,7 @@ import { gitbookImporter } from './gitbook';
 import { mintlifyImporter } from './mintlify';
 import type { ImporterSource, ImporterSourceId } from './types';
 
+export { rehearseGitBookImport } from './gitbook-rehearsal';
 export type { ImporterSource, ImporterSourceId, ImportSummary } from './types';
 
 /**

@@ -3,8 +3,8 @@ title: 'Publish your changes'
 description: 'Publish your drafts as a new version of your site, check what readers see, fix a failed publish, and restore the previous version if needed.'
 audience: 'site owners and editors responsible for releases'
 content_type: 'how-to'
-last_reviewed: '2026-12-23'
-verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx and deploy-pipeline.tsx, apps/app/src/features/reader-checks, apps/server/src/actions/reader-checks.ts, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/server/src/lib/api-mention-checks.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
+last_reviewed: '2026-12-26'
+verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx, publish-checks.tsx and deploy-pipeline.tsx, apps/app/src/features/reader-checks, apps/server/src/actions/reader-checks.ts, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/server/src/lib/api-mention-checks.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'product/publishing'
@@ -25,20 +25,28 @@ Before you publish, read the pages you changed with **Preview** and check that:
 - images have a short text description and show no private information;
 - titles and descriptions are correct in every language.
 
+## Read the checks
+
+Select **Publish** in the editor. Under **Checks**, each kind of problem is one
+row with the number found. Select a row to see the pages and fix them. Warnings
+don't stop you from publishing. Errors do, and their row is first and already
+open.
+
 ## Check what readers find in search
 
 Save the questions your readers ask, and see where search takes them before you
 publish:
 
-1. In the editor, select **Publish**. Under **Search questions**, select **Add
-   question**.
+1. In the editor, select **Publish**. Under **Checks**, open **Search
+   questions** and select **Add question**.
 2. Type the question as a reader would. If your site has several languages,
    choose the reader's language.
 3. Choose the page that answers it. You can also choose the section.
 4. Select **Save question**.
 
 Each time you open **Publish**, Nibleaf searches your live site and your draft
-for every question. **Slipped** marks a question that your draft answers worse than
+for every question. The **Search questions** row says how many need attention.
+**Slipped** marks a question that your draft answers worse than
 your live site: the page is lower, or readers no longer land on the right section.
 
 Select a question to open both results. If you renamed the section that answers
@@ -55,12 +63,12 @@ the OpenAPI document, **Publish** lists the pages that still mention an endpoint
 a parameter, or a field that was removed or whose type changed, under **Outdated
 API mentions**.
 
-- Select **Fix** to open the page at that name.
+- Select the name to open the page at it.
 - Select **Mark as intentional** if the page should keep it, for example in a
   migration guide. This hides it for everyone on the site.
 
-To review hidden mentions, open **Publish** and select the line that counts the
-mentions marked as intentional, below the checks. Select **Remove mark** beside
+To review hidden mentions, open **Publish** and then **Outdated API mentions**. The
+mentions marked as intentional are under the others. Select **Remove mark** beside
 one to list it again for everyone. Editors and Admins can do both.
 
 If only the type changed, correct the page and then mark the mention: the name

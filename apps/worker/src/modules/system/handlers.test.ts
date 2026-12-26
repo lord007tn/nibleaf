@@ -14,7 +14,7 @@ vi.mock('@getworkbench/hono', async () => {
 });
 vi.mock('../../env', () => ({ env: mocks.env }));
 
-import app, { setWorkerReady } from './handlers';
+import app, { inspectHeartbeat, setWorkerReady } from './handlers';
 
 beforeEach(() => {
   mocks.connected.mockReset();
@@ -68,4 +68,16 @@ it.each([
   const response = await app.request('/health');
   expect(response.status).toBe(status);
   expect(await response.json()).toMatchObject({ email: { status: email, provider: 'none', required } });
+});
+
+it('reports the same readiness in the heartbeat as in health, without connection details', async () => {
+  setWorkerReady(true);
+  mocks.connected.mockResolvedValue([{ queue: 'email', ready: false, reason: 'blocking-client-not-ready' }]);
+  expect(await inspectHeartbeat()).toEqual({ revision: 'development', queues: 'unavailable', email: 'postmark' });
+
+  mocks.connected.mockResolvedValue([{ queue: 'email', ready: true, reason: 'ready' }]);
+  mocks.env.POSTMARK_API_KEY = ' ';
+  expect(await inspectHeartbeat()).toEqual({ revision: 'development', queues: 'ok', email: 'misconfigured' });
+  mocks.env.EMAIL_DELIVERY_REQUIRED = false;
+  expect(await inspectHeartbeat()).toMatchObject({ email: 'disabled' });
 });

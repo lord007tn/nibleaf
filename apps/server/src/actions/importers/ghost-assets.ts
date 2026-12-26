@@ -143,8 +143,8 @@ export class RemoteAssetMigrator {
   private readonly capMessage: string;
 
   constructor(
-    private readonly projectId: string,
-    private readonly namespace = 'ghost',
+    protected readonly projectId: string,
+    protected readonly namespace = 'ghost',
     private readonly maxDownloads = MAX_REMOTE_ASSETS,
     private readonly checkBudget: () => void = () => undefined,
     /** Largest image accepted, counted in decoded bytes. Tests lower it. */
@@ -159,7 +159,7 @@ export class RemoteAssetMigrator {
     return reasons.slice(0, limit).join('; ');
   }
 
-  private migrate(source: string): Promise<string> {
+  protected migrate(source: string): Promise<string> {
     const cached = this.cache.get(source);
     if (cached) return cached;
     const pending = (async () => {
@@ -219,6 +219,23 @@ export class RemoteAssetMigrator {
         (reference) => replacements.get(reference.value) ?? reference.value,
       ),
     );
+  }
+}
+
+/** For an import preview: points images already in project storage at their
+ * copy, and downloads nothing. `uncopied` holds the source URLs an import
+ * would still have to fetch. */
+export class RehearsalAssetMigrator extends RemoteAssetMigrator {
+  readonly uncopied = new Set<string>();
+
+  protected override async migrate(source: string): Promise<string> {
+    if (this.uncopied.has(source)) return source;
+    const stored = URL.canParse(source)
+      ? await findImportedAsset(this.projectId, importIdForSource(this.namespace, source), filenameFromUrl(new URL(source)))
+      : null;
+    if (stored) return stored.url;
+    this.uncopied.add(source);
+    return source;
   }
 }
 

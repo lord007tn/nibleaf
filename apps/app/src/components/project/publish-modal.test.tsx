@@ -12,6 +12,7 @@ const { mutate, showError, preflight, refreshPreflight, retryMembers, domains } 
   mutate: vi.fn(),
   showError: vi.fn(),
   preflight: {
+    loading: false,
     isFetching: false,
     role: 'admin',
     membersPending: false,
@@ -70,16 +71,18 @@ vi.mock('@/hooks/api', () => ({
   }),
   usePendingChanges: () => ({
     // One edited page: publishing is only offered when there is something to publish.
-    data: {
-      changes: preflight.changes ?? [pendingChange],
-      redirectIssues: preflight.issues,
-      checks: preflight.checks,
-      hasBaseline: preflight.hasBaseline,
-      upToDate: preflight.upToDate,
-      lastVersion: preflight.hasBaseline ? 3 : null,
-      reviewedStateHash: 'reviewed-hash',
-    },
-    isPending: false,
+    data: preflight.loading
+      ? undefined
+      : {
+          changes: preflight.changes ?? [pendingChange],
+          redirectIssues: preflight.issues,
+          checks: preflight.checks,
+          hasBaseline: preflight.hasBaseline,
+          upToDate: preflight.upToDate,
+          lastVersion: preflight.hasBaseline ? 3 : null,
+          reviewedStateHash: 'reviewed-hash',
+        },
+    isPending: preflight.loading,
     isFetching: preflight.isFetching,
     isError: preflight.failed,
     refetch: refreshPreflight,
@@ -123,6 +126,7 @@ describe('publish draft barrier', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     readerChecks.real = false;
+    preflight.loading = false;
     preflight.isFetching = false;
     preflight.issues = [];
     preflight.checks = [];
@@ -216,7 +220,7 @@ describe('publish draft barrier', () => {
     const publish = [...document.querySelectorAll('button')].find((button) => button.textContent === 'publish.now');
     await act(async () => publish?.click());
     expect(mutate).not.toHaveBeenCalled();
-    expect(showError).toHaveBeenCalledWith('publish.reviewChanged');
+    expect(showError).toHaveBeenCalledWith('publish.reviewChanged', expect.anything());
   });
 
   const check = (overrides: Partial<PublishCheck>): PublishCheck => ({
@@ -234,6 +238,13 @@ describe('publish draft barrier', () => {
     if (!publish) throw new Error('Publish action was not rendered');
     return publish;
   };
+  /** Each check's row, in order, and whether it is open. */
+  const checkRows = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-check-group]')].map((group) => [
+      group.dataset.checkGroup,
+      group.querySelector('button')?.getAttribute('aria-expanded'),
+    ]);
+  const toggleCheck = (code: string) => act(async () => document.querySelector<HTMLButtonElement>(`[data-check-group="${code}"] button`)?.click());
   const isUnavailable = (button: HTMLButtonElement) => button.disabled || button.getAttribute('aria-disabled') === 'true';
   /** The disabled reason assistive tech reads (the button's last description). */
   const reasonOf = (button: HTMLButtonElement) => {
@@ -259,22 +270,23 @@ describe('publish draft barrier', () => {
     expect(fixes.map((link) => new URL(link.getAttribute('href') ?? '', 'https://app.test').searchParams.get('page'))).toEqual(['page-1', 'page-2']);
   });
 
-  it('lists warnings by type with a summary and still publishes', async () => {
+  it('opens with every check closed when nothing blocks, and still publishes', async () => {
     preflight.checks = [
       check({}),
       check({ detail: '/screenshot.png' }),
       check({ code: 'untitled-page', pageId: 'page-c', title: 'Untitled', path: 'untitled', detail: '' }),
     ];
     await act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
-    const checks = document.querySelector('[data-testid="publish-checks"]');
-    expect(checks?.textContent).toContain('publish.checks.warningCount · publish.checks.stillAllowed');
-    const groups = [...(checks?.querySelectorAll('h4') ?? [])].map((heading) => heading.textContent);
-    expect(groups).toEqual(['publish.checks.untitledPage', 'publish.checks.missingAlt']);
-    // Each image is its own thing to fix, with its own Fix; with no error, every group is open.
-    const rows = [...(checks?.querySelectorAll('[data-slot="data-list-item"]') ?? [])].filter((row) => !row.closest('[hidden]'));
-    expect(rows).toHaveLength(3);
-    expect(rows[1]?.textContent).toContain('/diagram.png');
-    expect(rows[2]?.textContent).toContain('/screenshot.png');
+    expect(checkRows()).toEqual([
+      ['untitled-page', 'false'],
+      ['missing-alt', 'false'],
+    ]);
+    // Each image is its own thing to fix, with its own Fix.
+    await toggleCheck('missing-alt');
+    const rows = [...document.querySelectorAll('[data-check-group] [data-row]')];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.textContent).toContain('/diagram.png');
+    expect(rows[1]?.textContent).toContain('/screenshot.png');
 
     const publish = publishButton();
     expect(isUnavailable(publish)).toBe(false);
@@ -335,6 +347,7 @@ describe('publish draft barrier', () => {
       act(async () => [...document.querySelectorAll('button')].find((button) => button.textContent?.includes(text))?.click());
     await show();
     await vi.waitFor(() => expect(document.body.textContent).toContain('publish.questions.slipped'));
+    await press('publish.questions.title');
     await press('publish.questions.add');
     const field = document.querySelector<HTMLInputElement>('form input');
     if (!field) throw new Error('No question field');
@@ -342,6 +355,10 @@ describe('publish draft barrier', () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, 'Half typed');
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    // Closing the row, or opening another, keeps it too.
+    await press('publish.questions.title');
+    expect(isInaccessible(field)).toBe(true);
+    await press('publish.questions.title');
     await press('publish.reviewDiff');
     expect(isInaccessible(field)).toBe(true);
     await press('publish.backToSummary');
@@ -369,7 +386,7 @@ describe('publish draft barrier', () => {
       root.render(<PublishModal beforePublish={beforePublish} onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />),
     );
     const checks = document.querySelector('[data-testid="publish-checks"]');
-    expect(checks?.textContent).toContain('publish.checks.errorCount · publish.checks.warningCount · publish.checks.mustFix');
+    expect(checks?.textContent).toContain('publish.checks.errorCount');
     expect(checks?.textContent).toContain('/configuration');
     const publish = publishButton();
     expect(isUnavailable(publish)).toBe(true);
@@ -389,6 +406,17 @@ describe('publish draft barrier', () => {
     await act(async () => publishButton().click());
     expect(refreshPreflight).toHaveBeenCalledOnce();
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('says why when a check found while publishing refuses it', async () => {
+    refreshPreflight.mockResolvedValue({
+      data: { redirectIssues: [], checks: [check({ code: 'broken-internal-link', severity: 'error' })], reviewedStateHash: 'reviewed-hash' },
+      isError: false,
+    });
+    await act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
+    await act(async () => publishButton().click());
+    expect(mutate).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledExactlyOnceWith('publish.checks.blockedReason', expect.anything());
   });
 
   it('opens the page in the editor from Fix and closes the dialog', async () => {
@@ -415,7 +443,10 @@ describe('publish draft barrier', () => {
       check({ code: 'untitled-page', detail: '' }),
     ];
     await act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
-    const fixes = [...document.querySelectorAll<HTMLAnchorElement>('[data-testid="publish-checks"] a')];
+    const links = () => [...document.querySelectorAll<HTMLAnchorElement>('[data-testid="publish-checks"] a')];
+    const fixes = links();
+    await toggleCheck('untitled-page');
+    fixes.push(...links());
     const hrefs = fixes.map((link) => new URL(link.getAttribute('href') ?? '', 'https://app.test').searchParams);
     expect(hrefs.map((params) => [params.get('fix'), params.get('fixTarget')])).toEqual([
       ['broken-internal-link', '/configuration'],
@@ -424,35 +455,60 @@ describe('publish draft barrier', () => {
     ]);
   });
 
-  it('leads with the errors: warning groups start collapsed to their name and count while an error remains', async () => {
-    preflight.checks = [check({ code: 'broken-internal-link', severity: 'error', detail: '/configuration' }), check({}), check({ detail: '/b.png' })];
+  it('leads with what blocks publishing, open, and closes it when another row opens', async () => {
+    preflight.checks = [check({}), check({ detail: '/b.png' }), check({ code: 'broken-internal-link', severity: 'error', detail: '/configuration' })];
     await act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
-    const groups = [...document.querySelectorAll<HTMLElement>('[data-check-group]')];
-    const toggle = (group: HTMLElement) => group.querySelector<HTMLButtonElement>('button[aria-expanded]');
-    expect(groups.map((group) => [group.dataset.checkGroup, toggle(group)?.getAttribute('aria-expanded')])).toEqual([
+    expect(checkRows()).toEqual([
       ['broken-internal-link', 'true'],
       ['missing-alt', 'false'],
     ]);
-    const warnings = groups[1] as HTMLElement;
-    expect(warnings.querySelector('h4')?.textContent).toBe('publish.checks.missingAlt');
-    expect(toggle(warnings)?.textContent).toBe('publish.checks.show');
-    await act(async () => toggle(warnings)?.click());
-    expect(toggle(warnings)?.getAttribute('aria-expanded')).toBe('true');
-    expect([...warnings.querySelectorAll('[data-slot="data-list-item"]')].filter((row) => !row.closest('[hidden]'))).toHaveLength(2);
+    await toggleCheck('missing-alt');
+    expect(checkRows()).toEqual([
+      ['broken-internal-link', 'false'],
+      ['missing-alt', 'true'],
+    ]);
   });
 
-  // Sol review of #616: fixing the last error left the warnings folded.
-  it('opens the warning groups again once the last error is fixed', async () => {
+  it('leaves the warnings closed once the last error is fixed', async () => {
     preflight.checks = [check({ code: 'broken-internal-link', severity: 'error', detail: '/configuration' }), check({})];
     await act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
-    const warningToggle = () =>
-      document.querySelector<HTMLElement>('[data-check-group="missing-alt"]')?.querySelector<HTMLButtonElement>('button[aria-expanded]');
-    expect(warningToggle()?.getAttribute('aria-expanded')).toBe('false');
     // The re-check after the fix: only the warning is left.
     preflight.checks = [check({})];
     await act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
-    expect(warningToggle()?.getAttribute('aria-expanded')).toBe('true');
+    expect(checkRows()).toEqual([['missing-alt', 'false']]);
     expect(isUnavailable(publishButton())).toBe(false);
+  });
+
+  it('holds a place for the changes and the checks while the first check runs', async () => {
+    preflight.loading = true;
+    preflight.isFetching = true;
+    preflight.checks = [check({})];
+    await act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
+    expect(document.getElementById('publish-changes-heading')?.textContent).toBe('publish.changes');
+    expect(document.querySelectorAll('[data-testid="check-row-skeleton"]')).toHaveLength(3);
+    expect(document.querySelector('[data-testid="publish-empty"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('publish.checks.allClear');
+  });
+
+  it('lists five changed pages, then five more each time, and names what they are', async () => {
+    const pages = Array.from({ length: 12 }, (_, index) => ({ ...pendingChange, id: `p${index}`, path: `p${String(index).padStart(2, '0')}` }));
+    preflight.changes = pages;
+    await act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
+    const lines = () => [...document.querySelectorAll('section[aria-labelledby="publish-changes-heading"] [data-row]')];
+    const more = () => [...document.querySelectorAll('button')].find((button) => button.textContent === 'publish.showMore');
+    expect(document.getElementById('publish-changes-heading')?.textContent).toBe('publish.pagesChanged');
+    expect(lines()).toHaveLength(5);
+    await act(async () => more()?.click());
+    expect(lines()).toHaveLength(10);
+    // A line has no control of its own, so it takes the focus itself.
+    expect(document.activeElement).toBe(lines()[5]);
+    await act(async () => more()?.click());
+    expect(lines()).toHaveLength(12);
+    expect(more()).toBeUndefined();
+    // A navigation group is not a page.
+    preflight.changes = [...pages, { ...pendingChange, id: 'g', kind: 'GROUP', path: 'guides' }];
+    await act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
+    expect(document.getElementById('publish-changes-heading')?.textContent).toBe('pending.count');
   });
 
   it('keeps Publish and Cancel outside the one scroll region, with no scroller inside it', async () => {
@@ -462,10 +518,10 @@ describe('publish draft barrier', () => {
     expect(body?.className).toContain('overflow-y-auto');
     expect(body?.contains(publishButton())).toBe(false);
     expect(body?.querySelector('[data-slot="scroll-area"], [class*="overflow-y-auto"], [class*="max-h-"]')).toBeNull();
-    // Checks come before the list of changes.
+    // What will be published comes first, then the checks.
     const checks = body?.querySelector('[data-testid="publish-checks"]');
     const changes = document.getElementById('publish-changes-heading');
-    expect(checks && changes && checks.compareDocumentPosition(changes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(checks && changes && changes.compareDocumentPosition(checks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each(['admin', 'owner'])('links %s directly to the Redirects subsection', async (role) => {
@@ -554,7 +610,7 @@ describe('publish draft barrier', () => {
     if (!publish) throw new Error('Publish action was not rendered');
     await act(async () => publish.click());
     expect(mutate).not.toHaveBeenCalled();
-    expect(showError).toHaveBeenCalledWith('editor.saveError');
+    expect(showError).toHaveBeenCalledWith('editor.saveError', expect.anything());
     expect(publish.disabled).toBe(false);
     await act(async () => publish.click());
     expect(mutate).toHaveBeenCalledOnce();
@@ -670,12 +726,10 @@ describe('publish draft barrier', () => {
     const renderModal = () => act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
     const group = { ...pendingChange, id: 'group-a', kind: 'GROUP', status: 'added', title: 'Guides', path: 'guides' };
 
-    it('says a never-published site with no pages is not published yet, and explains why Publish is unavailable', async () => {
+    it('says a never-published site needs a page first, and explains why Publish is unavailable', async () => {
       preflight.hasBaseline = false;
       preflight.changes = [group];
       await renderModal();
-      expect(document.body.textContent).toContain('overview.live.unavailable');
-      expect(document.body.textContent).toContain('publish.firstPublishHint');
       expect(document.body.textContent).not.toContain('publish.none');
       expect(document.querySelector('[data-testid="publish-empty"]')?.textContent).toBe('publish.addPageFirst');
       const publish = buttonNamed('publish.now');
@@ -689,7 +743,7 @@ describe('publish draft barrier', () => {
       preflight.hasBaseline = false;
       preflight.changes = [group, { ...pendingChange, status: 'added' }];
       await renderModal();
-      expect(document.body.textContent).toContain('publish.firstPublish');
+      expect(document.body.textContent).toContain('publish.firstPublishHint');
       expect(document.body.textContent).not.toContain('publish.none');
       const publish = buttonNamed('publish.now');
       expect(isUnavailable(publish)).toBe(false);
@@ -702,8 +756,7 @@ describe('publish draft barrier', () => {
       preflight.changes = [];
       preflight.upToDate = true;
       await renderModal();
-      expect(document.querySelector('[data-testid="publish-empty"]')?.textContent).toBe('publish.nonepublish.upToDate');
-      expect(document.body.textContent).not.toContain('overview.live.unavailable');
+      expect(document.querySelector('[data-testid="publish-empty"]')?.textContent).toBe('publish.upToDate');
       const publish = buttonNamed('publish.now');
       expect(isUnavailable(publish)).toBe(true);
       expect(computeAccessibleDescription(publish)).toBe('publish.upToDate');
@@ -749,6 +802,21 @@ describe('publish draft barrier', () => {
       expect(buttonNamed('publish.now')).toBe(publish);
       expect(document.activeElement).toBe(publish);
       expect(publish.getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it.each([
+      ['the errors are known at once', false],
+      ['the first check finds them', true],
+    ])('opens on the row to fix, not on the disabled Publish, when %s', async (_name, checking) => {
+      preflight.checks = [check({ code: 'broken-internal-link', severity: 'error', detail: '/gone' })];
+      preflight.isFetching = checking;
+      await renderModal();
+      await settle();
+      preflight.isFetching = false;
+      await renderModal();
+      await settle();
+      expect(document.activeElement).toBe(document.querySelector('[data-check-group="broken-internal-link"] button'));
+      expect(isUnavailable(buttonNamed('publish.now'))).toBe(true);
     });
 
     it('opens on the explained, still-focusable action when there is nothing to publish', async () => {

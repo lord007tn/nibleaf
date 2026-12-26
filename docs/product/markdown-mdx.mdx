@@ -3,8 +3,8 @@ title: 'Markdown and MDX component reference'
 description: 'Look up the Markdown formatting, callouts, components, math, and diagrams Nibleaf supports, with the attributes each component accepts.'
 audience: 'documentation authors who edit pages as Markdown'
 content_type: 'reference'
-last_reviewed: '2026-11-07'
-verified_against: 'packages/shared/src/documentation-components.ts, apps/app/src/components/site/mdx-config.ts, apps/app/src/components/site/mdx/, apps/app/src/components/markdown.tsx, apps/app/src/components/editor/extensions/callout.ts, apps/app/src/components/editor/unsupported-mdx.ts, and apps/worker/src/exports/render.ts'
+last_reviewed: '2026-12-23'
+verified_against: 'packages/shared/src/documentation-components.ts, apps/app/src/components/site/mdx-config.ts, apps/app/src/components/site/mdx/, apps/app/src/components/markdown.tsx, apps/app/src/components/editor/extensions/callout.ts, apps/app/src/components/editor/unsupported-mdx.ts, apps/app/src/components/editor/source-splice.ts, and apps/worker/src/exports/render.ts'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'product/markdown-mdx'
@@ -145,3 +145,7 @@ page. If a page uses a component that isn't in this reference, the visual editor
 keeps it exactly as written and lets you edit the content around it. Nibleaf
 can't promise to display custom components, so check the published page and
 prefer the components listed here.
+
+The visual editor also keeps the formatting of blocks you don't edit, such as
+`_italic_` text, `*` lists, aligned tables, and reference links. A link
+definition is removed with the last text that used it.

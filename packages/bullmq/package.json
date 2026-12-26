@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./heartbeat": "./src/heartbeat.ts",
     "./keys": "./src/keys.ts",
     "./queues": "./src/queues/index.ts",
     "./workers": "./src/workers/index.ts",

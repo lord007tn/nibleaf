@@ -1,42 +1,20 @@
 import { Badge } from '@nibleaf/design-system/components/ui/badge';
 import { Button } from '@nibleaf/design-system/components/ui/button';
 import { Skeleton } from '@nibleaf/design-system/components/ui/skeleton';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@nibleaf/design-system/components/ui/table';
 import { cn } from '@nibleaf/design-system/lib/utils';
 import { useT } from '@nibleaf/i18n/react';
+import type { QueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import {
-  ArrowRight,
-  BarChart3,
-  Check,
-  Copy,
-  CreditCard,
-  Eye,
-  FileText,
-  Globe2,
-  Link2Off,
-  type LucideIcon,
-  PenLine,
-  Plug,
-  Rocket,
-  Settings as SettingsIcon,
-  SpellCheck,
-  TriangleAlert,
-  Users,
-  X,
-} from 'lucide-react';
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { Check, Copy, Eye, FileText, Globe2, Link2Off, PenLine, Rocket, SpellCheck, TriangleAlert, X } from 'lucide-react';
+import { useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { compareDelta } from '@/components/analytics/insights/metrics';
-import { STAT_GRID, StatCard } from '@/components/analytics/stat-card';
-import { ViewsAreaChart } from '@/components/analytics/views-area-chart';
 import { InlineSkeleton } from '@/components/inline-skeleton';
 import { ViewOnlyBanner } from '@/components/project/view-only-notice';
 import { QueryErrorState } from '@/components/query-error-state';
-import { PageStatusBadge, PendingChangesNotice } from '@/features/publish/components/pending-changes';
-import { pageLiveStatus } from '@/features/publish/model/pending';
-import { recentPages, siteOverview } from '@/features/site-overview/model/overview';
+import { readerProblemsQueryOptions } from '@/features/site-overview/api/query-options';
+import { OverviewMain } from '@/features/site-overview/components/overview-main';
+import { siteOverview } from '@/features/site-overview/model/overview';
 import type { AnalyticsRange, Deployment } from '@/hooks/api';
 import {
   friendlyErrorMessage,
@@ -49,9 +27,8 @@ import {
   useProjectMembers,
   usePublishAnyway,
 } from '@/hooks/api';
-import { useProjectAnalytics } from '@/hooks/api/analytics';
 import { analyticsTimezone, projectAnalyticsQueryOptions } from '@/hooks/api/analytics/query-options';
-import { domainsQueryOptions, projectMembersQueryOptions } from '@/hooks/api/query-options';
+import { domainsQueryOptions, projectMembersQueryOptions, projectQueryOptions } from '@/hooks/api/query-options';
 import { useProjectAdminStatus } from '@/hooks/use-project-admin-status';
 import { prefetchRouteData } from '@/integrations/tanstack-query/query-client';
 import { isolate } from '@/lib/bidi';
@@ -64,104 +41,88 @@ import { canonicalSiteBase } from '@/lib/site-seo';
 
 const DEFAULT_ANALYTICS_RANGE: AnalyticsRange = '30d';
 
+/** Only a live site shows them, so this waits for the site (already on its way) to say whether it is. */
+async function prefetchReaderProblems(queryClient: QueryClient, projectId: string) {
+  // Like prefetchRouteData: nothing is prefetched while server rendering, and the page's own query reports a failure.
+  if (typeof window === 'undefined') return;
+  const project = await queryClient.ensureQueryData(projectQueryOptions(projectId)).catch(() => undefined);
+  if ((project?.readyPublishes ?? 0) > 0) prefetchRouteData(queryClient, readerProblemsQueryOptions(projectId));
+}
+
 export const Route = createFileRoute('/app/projects/$projectId/')({
   // The site layout's loader already starts the site, pages and publishes; add
-  // what only the overview shows (team size, live address).
+  // what only the overview shows (the person's role, live address, reader problems, traffic).
   loader: ({ context: { queryClient }, params: { projectId } }) => {
     prefetchRouteData(queryClient, projectMembersQueryOptions(projectId));
     prefetchRouteData(queryClient, domainsQueryOptions(projectId));
+    void prefetchReaderProblems(queryClient, projectId);
+    // Most sites have nothing to fix and show their traffic, so it isn't left waiting for that answer.
     prefetchRouteData(queryClient, projectAnalyticsQueryOptions(projectId, DEFAULT_ANALYTICS_RANGE, analyticsTimezone()));
   },
   component: SiteOverviewPage,
 });
 
 const ACTIVITY_SKELETON_ROWS = ['a', 'b', 'c'];
-const RECENT_PAGE_SKELETON_ROWS = ['a', 'b', 'c', 'd'];
+const HEADER_LINK = 'inline-flex items-center break-all text-primary hover:underline pointer-coarse:min-h-11';
 
-/** Per-site dashboard: the hub each site opens to (stats, traffic, recent pages,
- *  and quick links). The full-page editor lives at /editor. */
+/** What each site opens to: what readers of a live site ran into, or the steps to a first publish. */
 function SiteOverviewPage() {
   const { projectId } = Route.useParams();
   const t = useT();
   const { date } = useFormatters();
-  const [range, setRange] = useState<AnalyticsRange>(DEFAULT_ANALYTICS_RANGE);
-  const { data: project, isPending: projectPending } = useProject(projectId);
-  const pagesQuery = usePages(projectId);
-  const { data: pages, isPending: pagesPending } = pagesQuery;
+  const { data: project, isPending: projectPending, isFetching: projectFetching, refetch: refetchProject } = useProject(projectId);
+  const { data: pages } = usePages(projectId);
   const membersQuery = useProjectMembers(projectId);
-  const { data: members, isPending: membersPending } = membersQuery;
   const deploymentsQuery = useDeployments(projectId);
   const { data: deployments, isPending: deploymentsPending } = deploymentsQuery;
-  const { data: domains } = useDomains(projectId);
+  const { data: domains, isPending: domainsPending } = useDomains(projectId);
   // Domain settings are for Admins; while that's unknown, show neither variant.
   const { status: settingsAccess, edit: editAccess } = useProjectAdminStatus(projectId);
   // Viewers read the site: they open the pages to read, and nothing here offers them a publish.
   const viewOnly = editAccess === 'viewOnly';
-  const analyticsQuery = useProjectAnalytics(projectId, range);
-  const { data: analytics, isPending: analyticsPending, isError: analyticsError } = analyticsQuery;
-  // The same check the top bar's Publish count reads: what the live site is missing.
-  const { data: pendingChanges } = usePendingChanges(projectId);
 
-  const overview = siteOverview({
-    project,
-    projectPending,
-    pages,
-    pagesError: pagesQuery.isError,
-    members,
-    membersError: membersQuery.isError,
-    deployments,
-    deploymentsPending,
-    deploymentsError: deploymentsQuery.isError,
-    domains,
-    analytics,
-    analyticsError,
-    viewOnly,
-  });
-  const { pagesFailed, membersFailed, deploymentsFailed, latestDeployment, failedDeployment, liveDomain, connectingDomain, analyticsUnknown } =
-    overview;
-  const canManageSettings = settingsAccess === 'admin';
+  const { publishing, membersFailed, deploymentsFailed, latestDeployment, failedDeployment, liveDomain, connectingDomain, showFirstPublishNudge } =
+    siteOverview({
+      project,
+      projectPending,
+      members: membersQuery.data,
+      membersError: membersQuery.isError,
+      deployments,
+      deploymentsPending,
+      deploymentsError: deploymentsQuery.isError,
+      domains,
+      viewOnly,
+    });
   // The publish dialog uses this same resolver, including its internal URL fallback.
   const liveHref = canonicalSiteBase(projectId, { slug: project?.slug, primaryDomain: liveDomain });
-  // Against the equal window right before this one; hidden when either side isn't known.
-  const viewsDelta = overview.viewsComparison ? compareDelta(overview.viewsComparison, 'count') : null;
-  const recent = useMemo(() => recentPages(pages), [pages]);
 
   return (
     <div className="w-full min-w-0 px-4 py-6 sm:px-6 sm:py-8 xl:px-10">
-      {/* One announcement for the page; the regions still loading are only marked aria-busy. */}
-      {projectPending || deploymentsPending || pagesPending ? (
-        <p className="sr-only" role="status">
-          {t('common.loading')}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          {/* The site name, not a generic "Overview" that flips to the name a moment later. */}
-          <h1 className="font-semibold text-2xl tracking-tight">
-            {projectPending ? (
-              <>
-                <span className="sr-only">{t('overview.title')}</span>
-                <InlineSkeleton className="h-8 w-48" />
-              </>
-            ) : (
-              (project?.name ?? t('overview.title'))
-            )}
-          </h1>
-          <p className="mt-1 text-muted-foreground text-sm">{t('overview.subtitle')}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Before the first publish there's nothing live to visit, so offer the
-              draft preview instead of a link to an empty site. */}
-          {overview.publishing === 'live' ? (
-            <Button
-              nativeButton={false}
-              render={<a href={liveHref} target="_blank" rel="noreferrer" aria-label={t('overview.viewSite')} />}
-              size="sm"
-              variant="outline"
-            >
-              <Eye className="size-3.5" /> {t('overview.viewSite')}
-            </Button>
-          ) : overview.publishing === 'neverPublished' ? (
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        {/* The site name, not a generic "Overview" that flips to the name a moment later. */}
+        <h1 className="min-w-0 break-words font-semibold text-2xl tracking-tight">
+          {projectPending ? (
+            <>
+              <span className="sr-only">{t('overview.title')}</span>
+              <InlineSkeleton className="h-8 w-48" />
+            </>
+          ) : (
+            (project?.name ?? t('overview.title'))
+          )}
+        </h1>
+        {publishing === 'live' ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-1 text-sm">
+            {/* An address reads left to right, in an RTL page too. */}
+            <a className={HEADER_LINK} dir="ltr" href={liveHref} rel="noreferrer" target="_blank">
+              {liveHref.replace(/^https?:\/\//, '')}
+            </a>
+            <Link className={HEADER_LINK} params={{ projectId }} to="/app/projects/$projectId/analytics">
+              {t('overview.viewAnalytics')}
+            </Link>
+          </div>
+        ) : publishing === 'neverPublished' ? (
+          // Nothing is live to visit yet, so offer the draft preview instead of a link to an empty site.
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               nativeButton={false}
               render={<Link aria-label={t('project.previewDraftAria')} params={{ projectId }} to="/app/projects/$projectId/preview" />}
@@ -170,12 +131,12 @@ function SiteOverviewPage() {
             >
               <Eye className="size-3.5" /> {t('project.preview')}
             </Button>
-          ) : null}
-          <Button nativeButton={false} render={<Link params={{ projectId }} to="/app/projects/$projectId/editor" />} size="sm">
-            {viewOnly ? <FileText className="size-3.5" /> : <PenLine className="size-3.5" />}{' '}
-            {viewOnly ? t('overview.viewPages') : t('overview.openEditor')}
-          </Button>
-        </div>
+            <Button nativeButton={false} render={<Link params={{ projectId }} to="/app/projects/$projectId/editor" />} size="sm">
+              {viewOnly ? <FileText className="size-3.5" /> : <PenLine className="size-3.5" />}{' '}
+              {viewOnly ? t('overview.viewPages') : t('overview.openEditor')}
+            </Button>
+          </div>
+        ) : null}
       </div>
       {viewOnly ? <ViewOnlyBanner className="mt-5 rounded-lg border" /> : null}
 
@@ -185,13 +146,13 @@ function SiteOverviewPage() {
 
       {/* First-publish nudge: shown until the site has one READY deployment.
           Hidden while the latest attempt is FAILED (the failure card leads). */}
-      {overview.showFirstPublishNudge ? (
+      {showFirstPublishNudge ? (
         <PublishNudge
           projectId={projectId}
           settingsAccess={settingsAccess}
           permissionError={
             membersFailed ? (
-              <p className="mt-1 flex flex-wrap items-center gap-x-1 text-xs">
+              <p className="mt-1 flex flex-wrap items-center gap-x-1 text-xs" role="alert">
                 <span>{t('overview.nudge.permissionsError')}</span>
                 <Button
                   className="h-auto px-0 py-0 text-xs underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
@@ -209,393 +170,140 @@ function SiteOverviewPage() {
         />
       ) : null}
 
-      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <div className="min-w-0 rounded-xl border border-border bg-card p-5">
-          <div className="flex items-center gap-3">
-            <span className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary">
-              <Globe2 className="size-4" />
-            </span>
-            <div className="min-w-0">
-              <div className="font-semibold text-sm">{t('overview.live.title')}</div>
-              {overview.liveCard === 'live' ? (
-                <>
-                  {/* An address reads left to right and loses its end, not its "https://", when it is too long, in an RTL page too. */}
-                  <a
-                    className="block truncate text-left font-mono text-primary text-sm hover:underline rtl:text-right"
-                    dir="ltr"
-                    href={liveHref}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    {liveDomain ?? liveHref}
-                  </a>
-                  {connectingDomain ? (
-                    <p className="mt-1 break-words text-muted-foreground text-xs">
-                      {t('overview.live.domainConnecting', { domain: isolate(connectingDomain) })}
-                      {settingsAccess === 'admin' ? (
-                        <>
-                          {' '}
-                          <Link
-                            className="font-medium text-primary hover:underline"
-                            params={{ projectId }}
-                            search={{ section: 'domain' }}
-                            to="/app/projects/$projectId/settings"
-                          >
-                            {t('overview.live.finishSetup')}
-                          </Link>
-                        </>
-                      ) : settingsAccess === 'notAdmin' ? (
-                        ` ${t('overview.live.askAdmin')}`
-                      ) : null}
-                    </p>
-                  ) : null}
-                </>
-              ) : overview.liveCard === 'loading' ? (
-                <Skeleton className="mt-1 h-4 w-40" />
-              ) : overview.liveCard === 'loadError' ? (
-                <p className="text-muted-foreground text-sm">{t('overview.live.loadError')}</p>
-              ) : (
-                <>
-                  <div className="flex items-start gap-2">
-                    <p className="min-w-0 break-words text-muted-foreground text-sm">{t('overview.live.willBeLiveAt', { url: isolate(liveHref) })}</p>
-                    <Button
-                      aria-label={t('deploy.copyAddress')}
-                      className="shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-                      onClick={async () => {
-                        if (await copyToClipboard(liveHref)) toast.success(t('settings.apiKeys.urlCopied'));
-                        else toast.error(t('settings.members.copyFailed'));
-                      }}
-                      size="icon-sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <Copy aria-hidden="true" className="size-3.5" />
-                    </Button>
-                  </div>
-                  <p className="mt-1 text-muted-foreground text-xs">
-                    {t('overview.live.availableAfterPublish')}{' '}
-                    <Link
-                      className="font-medium text-primary hover:underline"
-                      params={{ projectId }}
-                      search={{ publish: true }}
-                      to="/app/projects/$projectId/editor"
-                    >
-                      {t('project.publish')}
-                    </Link>
-                  </p>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-5">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="font-semibold text-sm">{t('overview.activity.title')}</h2>
+      {publishing === 'neverPublished' ? (
+        <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+          <div className="min-w-0 rounded-xl border border-border bg-card p-5">
             <div className="flex items-center gap-3">
-              {latestDeployment ? (
-                <Badge variant={deploymentStatusVariant(latestDeployment.status)}>{deploymentStatusLabel(latestDeployment.status, t)}</Badge>
-              ) : null}
-              {/* The full history: every publish, what each changed, and Restore. */}
-              <Link
-                className="text-primary text-xs hover:underline"
-                data-testid="activity-view-all"
-                params={{ projectId }}
-                to="/app/projects/$projectId/publishes"
-              >
-                {t('overview.activity.viewAll')}
-              </Link>
+              <span className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary">
+                <Globe2 className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="font-semibold text-sm">{t('overview.live.title')}</div>
+                <div className="flex items-start gap-2">
+                  <p className="min-w-0 break-words text-muted-foreground text-sm">{t('overview.live.willBeLiveAt', { url: isolate(liveHref) })}</p>
+                  <Button
+                    aria-label={t('deploy.copyAddress')}
+                    className="shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    onClick={async () => {
+                      if (await copyToClipboard(liveHref)) toast.success(t('settings.apiKeys.urlCopied'));
+                      else toast.error(t('settings.members.copyFailed'));
+                    }}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Copy aria-hidden="true" className="size-3.5" />
+                  </Button>
+                </div>
+                <p className="mt-1 text-muted-foreground text-xs">
+                  {t('overview.live.availableAfterPublish')}{' '}
+                  <Link
+                    className="font-medium text-primary hover:underline"
+                    params={{ projectId }}
+                    search={{ publish: true }}
+                    to="/app/projects/$projectId/editor"
+                  >
+                    {t('project.publish')}
+                  </Link>
+                </p>
+              </div>
             </div>
           </div>
-          <PendingChangesNotice className="mb-3" projectId={projectId} viewOnly={viewOnly} />
-          <div aria-busy={deploymentsPending || undefined} className="flex flex-col gap-2">
-            {deploymentsPending ? (
-              <>
-                {/* Shaped like an activity line: version, message, date. */}
-                {ACTIVITY_SKELETON_ROWS.map((row) => (
-                  <div aria-hidden className="flex h-5 items-center justify-between gap-3" key={row}>
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <Skeleton className="h-4 w-8 shrink-0" />
-                      <Skeleton className="h-4 w-1/2" />
+          <div className="rounded-xl border border-border bg-card p-5">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="font-semibold text-sm">{t('overview.activity.title')}</h2>
+              <div className="flex items-center gap-3">
+                {latestDeployment ? (
+                  <Badge variant={deploymentStatusVariant(latestDeployment.status)}>{deploymentStatusLabel(latestDeployment.status, t)}</Badge>
+                ) : null}
+                {/* The full history: every publish, what each changed, and Restore. */}
+                <Link
+                  className="text-primary text-xs hover:underline"
+                  data-testid="activity-view-all"
+                  params={{ projectId }}
+                  to="/app/projects/$projectId/publishes"
+                >
+                  {t('overview.activity.viewAll')}
+                </Link>
+              </div>
+            </div>
+            <div aria-busy={deploymentsPending || undefined} className="flex flex-col gap-2">
+              {deploymentsPending ? (
+                <>
+                  <p className="sr-only" role="status">
+                    {t('common.loading')}
+                  </p>
+                  {/* Shaped like an activity line: version, message, date. */}
+                  {ACTIVITY_SKELETON_ROWS.map((row) => (
+                    <div aria-hidden className="flex h-5 items-center justify-between gap-3" key={row}>
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <Skeleton className="h-4 w-8 shrink-0" />
+                        <Skeleton className="h-4 w-1/2" />
+                      </div>
+                      <Skeleton className="h-3 w-16 shrink-0" />
                     </div>
-                    <Skeleton className="h-3 w-16 shrink-0" />
-                  </div>
-                ))}
-              </>
-            ) : null}
-            {deploymentsFailed ? <QueryErrorState onRetry={() => void deploymentsQuery.refetch()} retrying={deploymentsQuery.isFetching} /> : null}
-            {(deployments ?? []).slice(0, 3).map((deployment) => (
-              // Each line opens that version: what it changed, and Restore.
-              <Link
-                className="-mx-1.5 flex items-center justify-between gap-3 rounded-md px-1.5 text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
-                data-testid="activity-row"
-                key={deployment.id}
-                params={{ projectId, deploymentId: deployment.id }}
-                to="/app/projects/$projectId/publishes/$deploymentId"
-              >
-                {/* The version tag is code (always LTR); commit messages are free
+                  ))}
+                </>
+              ) : null}
+              {deploymentsFailed ? <QueryErrorState onRetry={() => void deploymentsQuery.refetch()} retrying={deploymentsQuery.isFetching} /> : null}
+              {(deployments ?? []).slice(0, 3).map((deployment) => (
+                // Each line opens that version: what it changed, and Restore.
+                <Link
+                  className="-mx-1.5 flex items-center justify-between gap-3 rounded-md px-1.5 text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
+                  data-testid="activity-row"
+                  key={deployment.id}
+                  params={{ projectId, deploymentId: deployment.id }}
+                  to="/app/projects/$projectId/publishes/$deploymentId"
+                >
+                  {/* The version tag is code (always LTR); commit messages are free
                     text in whatever language the author wrote, so they resolve
                     their own direction and truncate on their own end. */}
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="shrink-0 font-medium" dir="ltr">
-                    v{deployment.version}
-                  </span>
-                  {/* Only a publish that went live reads "Published docs"; a failed or
-                      in-flight attempt says so. */}
-                  {deployment.status === 'READY' ? null : (
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="shrink-0 font-medium" dir="ltr">
+                      v{deployment.version}
+                    </span>
+                    {/* None of these went live: a site with a finished publish shows its readers instead. */}
                     <Badge className="shrink-0" variant={deploymentStatusVariant(deployment.status)}>
                       {deploymentStatusLabel(deployment.status, t)}
                     </Badge>
-                  )}
-                  {deployment.commitMessage || deployment.status === 'READY' ? (
-                    <span className="min-w-0 truncate text-muted-foreground" dir="auto">
-                      {deployment.commitMessage || t('overview.activity.publish')}
-                    </span>
-                  ) : null}
-                </div>
-                <span className="shrink-0 text-muted-foreground text-xs">{date(deployment.completedAt ?? deployment.createdAt)}</span>
-              </Link>
-            ))}
-            {deployments && deployments.length === 0 ? <p className="text-muted-foreground text-sm">{t('overview.activity.empty')}</p> : null}
+                    {deployment.commitMessage ? (
+                      <span className="min-w-0 truncate text-muted-foreground" dir="auto">
+                        {deployment.commitMessage}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="shrink-0 text-muted-foreground text-xs">{date(deployment.completedAt ?? deployment.createdAt)}</span>
+                </Link>
+              ))}
+              {deployments && deployments.length === 0 ? <p className="text-muted-foreground text-sm">{t('overview.activity.empty')}</p> : null}
+            </div>
           </div>
         </div>
-      </div>
+      ) : null}
 
-      {/* KPI cards */}
-      <div className={cn('mt-6', STAT_GRID)}>
-        <StatCard
-          label={t('overview.stats.pages')}
-          value={overview.pageCount}
-          icon={<FileText className="size-4" />}
-          link={<Link className={TILE_LINK} aria-label={t('overview.stats.pages')} params={{ projectId }} to="/app/projects/$projectId/editor" />}
-          loading={pagesPending && !pagesFailed}
-        />
-        <StatCard
-          label={t('overview.stats.members')}
-          value={overview.memberCount}
-          icon={<Users className="size-4" />}
-          link={
-            <Link
-              className={TILE_LINK}
-              aria-label={t('overview.stats.members')}
-              params={{ projectId }}
-              search={{ section: 'members' }}
-              to="/app/projects/$projectId/settings"
-            />
-          }
-          loading={membersPending && !membersFailed}
-        />
-        <StatCard
-          label={t('overview.stats.deploys')}
-          value={overview.publishCount}
-          icon={<Rocket className="size-4" />}
-          link={
-            <Link className={TILE_LINK} aria-label={t('overview.stats.deploys')} params={{ projectId }} to="/app/projects/$projectId/publishes" />
-          }
-          loading={projectPending}
-        />
-        <StatCard
-          label={t('overview.stats.pageviews')}
-          value={overview.totalViews}
-          icon={<BarChart3 className="size-4" />}
-          delta={viewsDelta}
-          hint={viewsDelta ? t('analytics.vsPrevious') : undefined}
-          link={
-            <Link className={TILE_LINK} aria-label={t('overview.stats.pageviews')} params={{ projectId }} to="/app/projects/$projectId/analytics" />
-          }
-          loading={analyticsPending}
-          refreshing={analyticsQuery.isPlaceholderData}
-        />
-      </div>
-
-      {/* Traffic chart */}
-      <div className="mt-6 flex flex-col gap-4">
-        {/* A failed request and an analytics outage (a successful "unavailable" response) both retry in place. */}
-        {analyticsUnknown ? (
+      {publishing === 'unknown' ? (
+        <div className="mt-6">
           <QueryErrorState
-            description={analyticsError ? undefined : t('analytics.state.unavailable.body')}
-            onRetry={() => void analyticsQuery.refetch()}
-            retrying={analyticsQuery.isFetching}
-            title={analyticsError ? undefined : t('analytics.state.unavailable.title')}
+            onRetry={() => {
+              void refetchProject();
+              void deploymentsQuery.refetch();
+            }}
+            retrying={projectFetching || deploymentsQuery.isFetching}
+            title={t('overview.live.loadError')}
           />
-        ) : null}
-        <ViewsAreaChart
-          title={t('overview.viewsTitle')}
-          description={t('overview.viewsDesc')}
-          data={analytics?.timeseries ?? []}
-          range={range}
-          onRangeChange={setRange}
-          loading={analyticsPending}
-          refreshing={analyticsQuery.isPlaceholderData}
-          unavailable={analyticsUnknown}
-          // "Publish a site and share it" reads wrong once the site is live.
-          empty={overview.publishing === 'live' ? t('overview.viewsEmptyLive') : undefined}
+        </div>
+      ) : (
+        <OverviewMain
+          className="mt-6"
+          connectingDomain={connectingDomain}
+          domainsPending={domainsPending}
+          // Another site starts from its own first rows and range.
+          key={projectId}
+          initialRange={DEFAULT_ANALYTICS_RANGE}
+          live={publishing === 'loading' ? undefined : publishing === 'live'}
+          projectId={projectId}
         />
-      </div>
-
-      <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        {/* Recent pages */}
-        <div className="min-w-0 rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between border-border border-b px-5 py-3.5">
-            <h2 className="font-semibold text-sm">{t('overview.recentPages')}</h2>
-            <Link
-              className="flex items-center gap-1 text-primary text-xs hover:underline"
-              params={{ projectId }}
-              to="/app/projects/$projectId/editor"
-            >
-              {viewOnly ? t('overview.viewPages') : t('overview.openEditor')} <ArrowRight className="size-3 rtl:-scale-x-100" />
-            </Link>
-          </div>
-          {pagesFailed ? (
-            <div className="p-4">
-              <QueryErrorState onRetry={() => void pagesQuery.refetch()} retrying={pagesQuery.isFetching} />
-            </div>
-          ) : pagesPending ? (
-            <div aria-busy="true">
-              <Table aria-hidden>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('overview.col.page')}</TableHead>
-                    <TableHead>{t('overview.col.status')}</TableHead>
-                    <TableHead className="text-end">{t('overview.col.updated')}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {/* Shaped like a recent-page row: icon and title, status, then the date. */}
-                  {RECENT_PAGE_SKELETON_ROWS.map((row) => (
-                    <TableRow key={row}>
-                      <TableCell>
-                        <div className="flex items-center gap-2.5">
-                          <Skeleton className="size-3.5 shrink-0 rounded-sm" />
-                          <Skeleton className="h-4 w-1/2" />
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Skeleton className="h-4 w-14" />
-                      </TableCell>
-                      <TableCell>
-                        <Skeleton className="ms-auto h-3 w-16" />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          ) : recent.length === 0 ? (
-            <p className="px-5 py-8 text-center text-muted-foreground text-sm">{t('overview.noPages')}</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('overview.col.page')}</TableHead>
-                  <TableHead>{t('overview.col.status')}</TableHead>
-                  <TableHead className="text-end">{t('overview.col.updated')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {recent.map((page) => {
-                  const status = pageLiveStatus(page.id, pendingChanges);
-                  return (
-                    <TableRow key={page.id} className="relative">
-                      <TableCell>
-                        {/* A real link to this page in the editor: keyboard, middle-click and
-                          screen readers all work, and the whole row stays clickable. */}
-                        <Link
-                          className="flex items-center gap-2.5 rounded-sm outline-none after:absolute after:inset-0 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-                          params={{ projectId }}
-                          search={{ page: page.id }}
-                          to="/app/projects/$projectId/editor"
-                        >
-                          <FileText className="size-3.5 shrink-0 text-muted-foreground" />
-                          {/* The icon stays on the interface's side; the title takes its own direction and
-                              alignment, so an Arabic title sits right in an English table (AUTH-39). */}
-                          <span className="min-w-0 flex-1 truncate text-start font-medium" dir="auto">
-                            {page.config?.sidebarTitle?.trim() || page.title}
-                          </span>
-                        </Link>
-                      </TableCell>
-                      <TableCell>{status ? <PageStatusBadge status={status} /> : null}</TableCell>
-                      <TableCell className="text-end text-muted-foreground text-xs">{date(page.updatedAt)}</TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </div>
-
-        {/* Manage quick links */}
-        <div className="flex flex-col gap-3">
-          <h2 className="font-semibold text-sm">{t('overview.manage')}</h2>
-          <ManageRow icon={BarChart3} title={t('overview.link.analytics')} desc={t('overview.link.analyticsDesc')}>
-            <Link
-              aria-label={t('overview.link.analytics')}
-              className="absolute inset-0 rounded-xl"
-              params={{ projectId }}
-              to="/app/projects/$projectId/analytics"
-            />
-          </ManageRow>
-          <ManageRow icon={Users} title={t('overview.link.members')} desc={t('overview.link.membersDesc')}>
-            <Link
-              aria-label={t('overview.link.members')}
-              className="absolute inset-0 rounded-xl"
-              params={{ projectId }}
-              search={{ section: 'members' }}
-              to="/app/projects/$projectId/settings"
-            />
-          </ManageRow>
-          {membersFailed ? (
-            <QueryErrorState onRetry={() => void membersQuery.refetch()} retrying={membersQuery.isFetching} />
-          ) : settingsAccess === 'pending' ? (
-            <div aria-busy="true" className="space-y-3">
-              <Skeleton aria-hidden className="h-20 w-full rounded-xl" />
-              <Skeleton aria-hidden className="h-20 w-full rounded-xl" />
-              <Skeleton aria-hidden className="h-20 w-full rounded-xl" />
-            </div>
-          ) : (
-            <>
-              <ManageRow
-                icon={Plug}
-                title={t('overview.link.integrations')}
-                desc={t(canManageSettings ? 'overview.link.integrationsDesc' : 'overview.settings.askAdmin')}
-              >
-                {canManageSettings ? (
-                  <Link
-                    aria-label={t('overview.link.integrations')}
-                    className="absolute inset-0 rounded-xl"
-                    params={{ projectId }}
-                    search={{ section: 'integrations' }}
-                    to="/app/projects/$projectId/settings"
-                  />
-                ) : null}
-              </ManageRow>
-              <ManageRow
-                icon={CreditCard}
-                title={t('overview.link.billing')}
-                desc={t(canManageSettings ? 'overview.link.billingDesc' : 'overview.settings.askAdmin')}
-              >
-                {canManageSettings ? (
-                  <Link
-                    aria-label={t('overview.link.billing')}
-                    className="absolute inset-0 rounded-xl"
-                    params={{ projectId }}
-                    search={{ section: 'plan' }}
-                    to="/app/projects/$projectId/settings"
-                  />
-                ) : null}
-              </ManageRow>
-              <ManageRow icon={SettingsIcon} title={t('overview.link.settings')} desc={t('overview.link.settingsDesc')}>
-                <Link
-                  aria-label={t('overview.link.settings')}
-                  className="absolute inset-0 rounded-xl"
-                  params={{ projectId }}
-                  search={{ section: canManageSettings ? 'general' : 'languages' }}
-                  to="/app/projects/$projectId/settings"
-                />
-              </ManageRow>
-            </>
-          )}
-        </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -872,23 +580,5 @@ function NudgeStep({
       </div>
       {children}
     </li>
-  );
-}
-
-/** A KPI tile's link: stretched over the tile, named after it. */
-const TILE_LINK = 'absolute inset-0 rounded-xl';
-
-function ManageRow({ icon: Icon, title, desc, children }: { icon: LucideIcon; title: string; desc: string; children: React.ReactNode }) {
-  return (
-    <div className="relative flex items-start gap-3 rounded-xl border border-border bg-card p-3.5 transition-colors focus-within:ring-3 focus-within:ring-ring/50 hover:bg-muted/40 [&_a]:outline-none">
-      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-        <Icon className="size-4" />
-      </span>
-      <div className="min-w-0 leading-snug">
-        <div className="font-medium text-sm">{title}</div>
-        <div className="mt-0.5 text-muted-foreground text-xs">{desc}</div>
-      </div>
-      {children}
-    </div>
   );
 }

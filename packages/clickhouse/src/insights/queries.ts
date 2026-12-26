@@ -9,6 +9,7 @@ import {
   emptySearchInsights,
 } from './empty';
 import { readPageDetail, readPages } from './pages';
+import { readFailedSearchTerms, readPageFeedbackVotes } from './problems';
 import { InsightsReader, type InsightsScope, SEARCH_TERM_VISIBILITY_THRESHOLD } from './reader';
 import { readAiVisibility, readFeedback, readOverview, readPerformance } from './reports';
 import { readSearch } from './search';
@@ -42,3 +43,15 @@ export const querySearchInsights = (scope: InsightsScope) =>
 export const queryFeedbackInsights = (scope: InsightsScope) => query(scope, readFeedback, (s) => emptyFeedbackInsights(s.meta));
 export const queryAiVisibilityInsights = (scope: InsightsScope) => query(scope, readAiVisibility, (s) => emptyAiVisibilityInsights(s.meta));
 export const queryPerformanceInsights = (scope: InsightsScope) => query(scope, readPerformance, (s) => emptyPerformanceInsights(s.meta));
+export const queryFailedSearchTerms = (scope: InsightsScope, limit: number) =>
+  query(
+    scope,
+    (reader) => readFailedSearchTerms(reader, limit),
+    (s) => ({ meta: s.meta, terms: [] }),
+  );
+export const queryPageFeedbackVotes = (scope: InsightsScope, paths: string[], limit: number) =>
+  query(
+    scope,
+    (reader) => readPageFeedbackVotes(reader, paths, limit),
+    (s) => ({ meta: s.meta, pages: [] }),
+  );

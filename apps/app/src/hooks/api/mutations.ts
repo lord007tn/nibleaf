@@ -200,6 +200,8 @@ export const useUpdateProjectConfig = (projectId: string) => {
       Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.projects.all() }),
         qc.invalidateQueries({ queryKey: queryKeys.projects.detail(projectId) }),
+        // What the site keeps (search terms, questions) decides what the overview lists and offers to turn on.
+        qc.invalidateQueries({ queryKey: queryKeys.readerProblems.all(projectId) }),
       ]),
   });
 };

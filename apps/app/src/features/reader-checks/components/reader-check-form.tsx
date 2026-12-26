@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useId, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { SHEET_TOAST } from '@/components/project/check-row';
 import { friendlyErrorMessage } from '@/hooks/api';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
 import { pageQueryOptions } from '@/hooks/api/query-options';
@@ -41,7 +42,7 @@ export function ReaderCheckForm({
   pages: readonly PageNode[];
   languages: readonly Language[];
   check?: ReaderCheck;
-  onClose: (saved: boolean) => void;
+  onClose: () => void;
 }) {
   const t = useT();
   const id = useId();
@@ -65,12 +66,12 @@ export function ReaderCheckForm({
     try {
       if (check) await update.mutateAsync({ id: check.id, ...body });
       else await create.mutateAsync(body);
-      onClose(true);
+      onClose();
     } catch (error) {
       const reason = error instanceof ApiResponseError ? error.reason : undefined;
       if (reason === 'reader_check_duplicate') setDuplicate(true);
-      else if (reason === 'reader_check_limit') toast.error(t('publish.questions.limit', { count: READER_CHECK_LIMIT }));
-      else toast.error(friendlyErrorMessage(t, error, 'publish.questions.saveFailed'));
+      else if (reason === 'reader_check_limit') toast.error(t('publish.questions.limit', { count: READER_CHECK_LIMIT }), SHEET_TOAST);
+      else toast.error(friendlyErrorMessage(t, error, 'publish.questions.saveFailed'), SHEET_TOAST);
     }
   };
 
@@ -80,7 +81,7 @@ export function ReaderCheckForm({
     event.preventDefault();
     // Only the form closes, not the Publish panel around it.
     event.stopPropagation();
-    onClose(false);
+    onClose();
   };
 
   const chosen = targets.map(({ target }) => JSON.stringify([target.pageId, target.sectionId]));
@@ -88,7 +89,7 @@ export function ReaderCheckForm({
 
   return (
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: it only watches the Escape its fields' keydowns bubble up; Cancel does the same.
-    <form className="flex flex-col gap-4 px-4 py-4 sm:px-5" onKeyDown={cancelOnEscape} onSubmit={save}>
+    <form className="flex flex-col gap-4 py-2" onKeyDown={cancelOnEscape} onSubmit={save}>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-question`}>{t('publish.questions.question')}</Label>
         <Input
@@ -158,7 +159,7 @@ export function ReaderCheckForm({
         <Button disabled={!complete} loading={saving} size="sm" type="submit" variant="outline">
           {t('publish.questions.save')}
         </Button>
-        <Button onClick={() => onClose(false)} size="sm" type="button" variant="ghost">
+        <Button onClick={onClose} size="sm" type="button" variant="ghost">
           {t('common.cancel')}
         </Button>
       </div>

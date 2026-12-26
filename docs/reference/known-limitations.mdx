@@ -40,6 +40,10 @@ including groups and pages. Larger sources need an explicit split-and-reconcile
 plan; a successful import summary is not proof that the original site is at or
 below the boundary.
 
+Only the GitBook importer can preview an import before it changes the draft.
+Mintlify, Ghost, and public Git imports write to the draft directly. The preview
+does not open images hosted on other sites.
+
 Before using a Git-centered workflow, test pull, push, conflict reconciliation,
 branch protection, and preview behavior with the same provider and repository
 shape you will use. Name one authoritative source and document recovery when

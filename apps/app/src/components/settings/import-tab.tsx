@@ -16,8 +16,10 @@ import { ArrowUpRight, BookOpen, ChevronDown, DownloadCloud, Ghost, GitBranch, L
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
+import { ImportRehearsal } from '@/features/site-import/components/import-rehearsal';
 import { useGhostImportCommand } from '@/features/site-import/components/use-ghost-import';
 import { useRepositoryImportCommand } from '@/features/site-import/components/use-repository-import';
+import { useRepositoryRehearsalCommand } from '@/features/site-import/components/use-repository-rehearsal';
 import { isRepositoryImportProvider, type RepositoryImportProvider } from '@/features/site-import/model/repository-import';
 import type { ContentImportSummary } from '@/hooks/api';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
@@ -153,6 +155,7 @@ function Field({
 /**
  * Settings → Import (AUTH-24): the page first asks where the content lives
  * now, then shows only that source's fields, with Import at the end of them.
+ * GitBook has Preview import there instead, and Import on the preview.
  */
 export function ImportTab({ projectId }: { projectId?: string }) {
   const t = useT();
@@ -170,7 +173,12 @@ export function ImportTab({ projectId }: { projectId?: string }) {
   const repository = useRepositoryImportCommand({ projectId: projectId ?? '', provider: isRepoSource(source) ? source : null });
   const ghost = useGhostImportCommand({ projectId: projectId ?? '', open: source === 'ghost', file: ghostFile, ghostUrl });
 
+  const preview = useRepositoryRehearsalCommand({ projectId: projectId ?? '', open: source === 'gitbook' });
+  const previewButton = useRef<HTMLButtonElement>(null);
+
   const pending = repository.busy || ghost.busy;
+  // The fields of a preview that is being made or imported stay as they were.
+  const locked = source === 'gitbook' && (preview.busy || (pending && preview.shown !== null));
   const pageRef = useRef<HTMLDivElement>(null);
   const showingResult = result !== null;
   const shownResult = useRef(showingResult);
@@ -202,31 +210,40 @@ export function ImportTab({ projectId }: { projectId?: string }) {
   };
   const handleSuccess = (summary: ContentImportSummary) => {
     setErrors({});
+    preview.clear();
     setResult(summary);
     toast.success(t('settings.import.success'));
   };
+  /** What an import and a preview are refused for alike. */
+  const sharedRefusal = (error: unknown): string | undefined => {
+    if (!(error instanceof ApiResponseError)) return undefined;
+    if (error.code === 'import:in_progress') return t('settings.import.inProgress');
+    if (error.code === 'import:busy') return t('settings.import.busy');
+    if (error.code === 'import:incomplete') {
+      return `${t('settings.import.incomplete')}${error.path ? ` (${error.sourceFile ? `${error.sourceFile}: ` : ''}${error.path})` : ''}`;
+    }
+    if (error.code === 'import:limit') {
+      return error.limit === undefined ? t('settings.import.limit') : t('settings.import.nodeLimit', { limit: error.limit });
+    }
+    return undefined;
+  };
+  const handlePreviewError = (error: unknown) => {
+    toast.error(sharedRefusal(error) ?? t(importMayStillRun(error) ? 'settings.import.rehearsal.unfinished' : 'settings.import.rehearsal.error'));
+  };
   const handleError = (error: unknown) => {
-    if (error instanceof ApiResponseError) {
-      if (error.code === 'import:in_progress') {
-        toast.error(t('settings.import.inProgress'));
-        return;
+    const known = sharedRefusal(error);
+    if (known) {
+      toast.error(known);
+      return;
+    }
+    if (error instanceof ApiResponseError && error.status === 409) {
+      if (source === 'gitbook') {
+        // The draft is no longer the one that was previewed, and the pressed Import goes with the report.
+        flushSync(preview.clear);
+        previewButton.current?.focus();
       }
-      if (error.code === 'import:busy') {
-        toast.error(t('settings.import.busy'));
-        return;
-      }
-      if (error.code === 'import:incomplete') {
-        toast.error(`${t('settings.import.incomplete')}${error.path ? ` (${error.sourceFile ? `${error.sourceFile}: ` : ''}${error.path})` : ''}`);
-        return;
-      }
-      if (error.code === 'import:limit') {
-        toast.error(error.limit === undefined ? t('settings.import.limit') : t('settings.import.nodeLimit', { limit: error.limit }));
-        return;
-      }
-      if (error.status === 409) {
-        toast.error(t('settings.import.conflict'));
-        return;
-      }
+      toast.error(t(error.code === 'import:rehearsal_outdated' ? 'settings.import.rehearsal.outdated' : 'settings.import.conflict'));
+      return;
     }
     if (importMayStillRun(error)) {
       toast.error(t('settings.import.mayStillRun'), { duration: 20_000 });
@@ -240,8 +257,15 @@ export function ImportTab({ projectId }: { projectId?: string }) {
     toast.error(t('settings.import.error'));
   };
 
+  const runPreview = () => preview.start({ repo, branch, sourceUrl, path: spacePath, replaceExisting }, { refused, failed: handlePreviewError });
   const runImport = () => {
-    if (!projectId) return;
+    if (!projectId || preview.busy) return;
+    if (source === 'gitbook') {
+      if (!preview.shown) return;
+      const { request, report } = preview.shown;
+      repository.startPreviewed(request, report.guard, { refused, succeeded: handleSuccess, failed: handleError });
+      return;
+    }
     if (isRepoSource(source)) {
       // One owner sends what the form holds now (replaceExisting included), and reports only into the panel it started in.
       repository.start({ repo, branch, sourceUrl, path: spacePath, replaceExisting }, { refused, succeeded: handleSuccess, failed: handleError });
@@ -261,14 +285,30 @@ export function ImportTab({ projectId }: { projectId?: string }) {
   const importButton = (
     <Button
       // Busy keeps focus on the button, so a keyboard press doesn't drop it to the page.
-      focusableWhenDisabled={pending}
-      loading={pending}
-      loadingText={t('settings.import.running')}
+      focusableWhenDisabled={pending || preview.busy}
+      loading={pending || preview.busy}
+      loadingText={t(preview.busy ? 'settings.import.rehearsal.running' : 'settings.import.running')}
       onClick={runImport}
       type="button"
     >
       <DownloadCloud className="size-4" />
       {t('settings.import.run')}
+    </Button>
+  );
+  // An import started from the preview shows on its Import button; any other shows here.
+  const previewWaits = preview.busy || (pending && !preview.shown);
+  const previewImportButton = (
+    <Button
+      disabled={pending}
+      focusableWhenDisabled={previewWaits}
+      loading={previewWaits}
+      loadingText={t(preview.busy ? 'settings.import.rehearsal.running' : 'settings.import.running')}
+      onClick={runPreview}
+      ref={previewButton}
+      type="button"
+      variant={preview.shown ? 'outline' : 'default'}
+    >
+      {t(preview.shown ? 'settings.import.rehearsal.again' : 'settings.import.rehearsal.run')}
     </Button>
   );
 
@@ -327,7 +367,8 @@ export function ImportTab({ projectId }: { projectId?: string }) {
           {isRepoSource(source) ? (
             <SettingsSection
               description={t(`settings.import.${source}.description`)}
-              footer={<p className="text-xs leading-relaxed">{t('settings.import.summaryHint')}</p>}
+              // GitBook's preview says exactly what is added, replaced and removed.
+              footer={source === 'gitbook' ? null : <p className="text-xs leading-relaxed">{t('settings.import.summaryHint')}</p>}
               title={t(`settings.import.${source}.title`)}
             >
               <SettingsSectionBody className="flex flex-col gap-4">
@@ -338,9 +379,11 @@ export function ImportTab({ projectId }: { projectId?: string }) {
                       aria-invalid={errors.repo ? true : undefined}
                       className="font-mono"
                       dir="ltr"
+                      disabled={locked}
                       id="import-repo"
                       onChange={(event) => {
                         setRepo(event.target.value);
+                        preview.clear();
                         clearError('repo');
                       }}
                       placeholder="github.com/acme/docs"
@@ -355,8 +398,12 @@ export function ImportTab({ projectId }: { projectId?: string }) {
                         aria-describedby={describedBy}
                         className="font-mono"
                         dir="ltr"
+                        disabled={locked}
                         id="import-branch"
-                        onChange={(event) => setBranch(event.target.value)}
+                        onChange={(event) => {
+                          setBranch(event.target.value);
+                          preview.clear();
+                        }}
                         placeholder="main"
                         value={branch}
                       />
@@ -368,10 +415,11 @@ export function ImportTab({ projectId }: { projectId?: string }) {
                         aria-describedby={describedBy}
                         aria-invalid={errors.sourceUrl ? true : undefined}
                         dir="ltr"
-                        disabled={pending}
+                        disabled={pending || locked}
                         id="import-source-url"
                         onChange={(event) => {
                           setSourceUrl(event.target.value);
+                          preview.clear();
                           clearError('sourceUrl');
                         }}
                         placeholder="https://help.example.com"
@@ -382,29 +430,44 @@ export function ImportTab({ projectId }: { projectId?: string }) {
                   </Field>
                 </div>
                 {source === 'gitbook' ? (
-                  <Field hint={t('settings.import.gitbook.pathHint')} id="import-gitbook-path" label={t('settings.import.gitbook.path')}>
+                  <Field id="import-gitbook-path" label={t('settings.import.gitbook.path')}>
                     {(describedBy) => (
                       <Input
                         aria-describedby={describedBy}
                         className="font-mono"
                         dir="ltr"
+                        disabled={locked}
                         id="import-gitbook-path"
-                        onChange={(event) => setSpacePath(event.target.value)}
+                        onChange={(event) => {
+                          setSpacePath(event.target.value);
+                          preview.clear();
+                        }}
                         placeholder="docs"
                         value={spacePath}
                       />
                     )}
                   </Field>
                 ) : null}
-                <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2.5">
+                <div className="flex items-center justify-between gap-4">
                   <Label className="leading-snug" htmlFor="import-replace">
                     {t('settings.import.mintlify.replaceExisting')}
                   </Label>
-                  <Switch checked={replaceExisting} id="import-replace" onCheckedChange={setReplaceExisting} />
+                  <Switch
+                    checked={replaceExisting}
+                    disabled={locked}
+                    id="import-replace"
+                    onCheckedChange={(checked) => {
+                      setReplaceExisting(checked);
+                      preview.clear();
+                    }}
+                  />
                 </div>
-                <div className="flex justify-end">{importButton}</div>
+                <div className="flex justify-end">{source === 'gitbook' ? previewImportButton : importButton}</div>
               </SettingsSectionBody>
             </SettingsSection>
+          ) : null}
+          {source === 'gitbook' && preview.shown ? (
+            <ImportRehearsal importing={pending} key={preview.shown.report.createdAt} onImport={runImport} report={preview.shown.report} />
           ) : null}
 
           {source === 'ghost' ? (

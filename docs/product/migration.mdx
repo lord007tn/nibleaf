@@ -106,12 +106,45 @@ secrets or private content.
 
 ### Import from GitBook
 
-Enter the Git Sync **GitHub repository** and an optional **Branch (optional)**. If
-the repository holds several GitBook spaces, also enter the
-**Space folder (optional)**, for example `docs/guides`. The
-**Replace the current draft with this repository** switch works the same way as
-for Mintlify. Then select **Import**. GitBook sections become sidebar headings and
-keep their GitBook addresses.
+1. Enter the Git Sync **GitHub repository**, and a **Branch (optional)**. If the
+   repository holds several GitBook spaces, also enter the
+   **Space folder (optional)**, for example `docs/guides`.
+2. Decide whether to turn on **Replace the current draft with this repository**.
+   With it on, Nibleaf creates every page again: comments, page history and page
+   access on your current pages are deleted.
+3. Select **Preview import**. This reads the repository and changes nothing on
+   your site.
+4. Read the preview. To keep a copy, select **Download** and choose Markdown or
+   JSON.
+5. Select **Import**.
+
+The import uses the commit you previewed, even if the repository has newer
+commits. If your draft changed after the preview, nothing is imported and you
+are asked to preview again.
+
+The preview lists:
+
+- files that are missing or too large, which you must fix in the repository
+  before you can import
+- pages edited in Nibleaf since the last import whose edits would be overwritten
+- pages that would be removed
+- new and changed pages, how many stay the same, and new pages that would get
+  another address because theirs, or their parent's, is already in use
+- redirects, images that weren't found, broken links, and content that changes
+  because Nibleaf has no equivalent
+- files that wouldn't be imported, settings in `.gitbook.yaml` that would be
+  ignored, and pages missing a translation
+
+The preview can't check everything:
+
+- Page addresses are worked out from `SUMMARY.md`. Compare a few with your
+  GitBook site.
+- Images hosted on other sites are listed but not opened.
+- Edits made through Git aren't listed as edits you will lose. Neither are edits
+  made in a version that another version was created from, if you promote that
+  other version.
+
+GitBook sections become sidebar headings and keep their GitBook addresses.
 
 ### Import from Ghost
 
@@ -148,9 +181,9 @@ An import can change or remove pages in your draft:
 - **An ordinary import overwrites matching pages.** When an imported page has the
   same address and place in the navigation as an existing page, Nibleaf replaces
   that page's title and text with the source version. Edits you made to it in
-  Nibleaf are lost. Pages that aren't in the source are kept, except untouched
-  starter placeholder pages, such as an unedited welcome page, which the import
-  removes.
+  Nibleaf are lost; for GitBook, the preview lists the pages concerned. Pages
+  that aren't in the source are kept, except untouched starter placeholder pages,
+  such as an unedited welcome page, which the import removes.
 - **An import with Replace the current draft with this repository turned on**
   (Mintlify and GitBook) replaces your whole draft with the repository. Pages
   that aren't in the repository are deleted.

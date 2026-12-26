@@ -88,7 +88,7 @@ describe('neighbouring untitled GitBook embeds (#599)', () => {
     ['list fence', `- Item\n\n  \`\`\`md\n  ${first}${second}\n  \`\`\``],
     ['indented code', `Example:\n\n    ${first}${second}`],
   ])('preserves %s bytes and does not report literal embeds', (_name, source) => {
-    expect(convert(source)).toEqual({ content: source, warnings: [], issues: [] });
+    expect(convert(source)).toEqual({ content: source, warnings: [], changes: [], issues: [] });
   });
 });
 

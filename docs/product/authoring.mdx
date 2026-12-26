@@ -4,14 +4,13 @@ description: 'Write pages in the visual editor, organize them into groups, revie
 audience: 'writers, editors, and documentation reviewers'
 content_type: 'how-to'
 last_reviewed: '2026-12-23'
-verified_against: 'apps/app/src/routes/app/projects/$projectId/editor.tsx, apps/app/src/components/editor (save-status, sortable-page-tree, page-settings-dialog, comments-panel, branch-switcher, ai-assist), apps/server/src/actions/branches.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
+verified_against: 'apps/app/src/routes/app/projects/$projectId/editor.tsx, apps/app/src/components/editor (save-status, sortable-page-tree, page-settings-dialog, comments-panel, branch-switcher, ai-assist, source-splice, source-rewrite-notice), apps/server/src/actions/branches.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'product/authoring'
 ---
 
-To write documentation, open your site and select **Editor** in the sidebar, or
-**Open editor** on the site overview. The editor has your page list on one side
+To write documentation, open your site and select **Editor** in the sidebar. The editor has your page list on one side
 and the page you are writing in the middle. Everything you type is a draft until
 you publish.
 
@@ -38,6 +37,13 @@ Both views edit the same page. If a page contains a component the visual editor
 does not recognize, it keeps that block exactly as written and lets you edit
 everything around it. To change that block, use **Edit as Markdown (advanced)**.
 See [Markdown and MDX](/product/markdown-mdx) for what you can write.
+
+The visual editor changes only the blocks you edit. A block is a paragraph, a
+heading, or a whole list, table, or component: changing one cell can reformat
+the rest of that table. Everything else on the page keeps its original Markdown.
+If the editor can't keep it, such as on a very long page, your changes are still
+saved and a message appears. Select **Review changes** to compare the original
+and saved Markdown, copy the original, or open **History**.
 
 ## Organize pages
 

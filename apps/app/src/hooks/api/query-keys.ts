@@ -97,6 +97,9 @@ export const queryKeys = {
     /** Everyone on the sites the signed-in person administers (the People page). */
     people: () => ['members', 'people'] as const,
   },
+  readerProblems: {
+    all: (projectId: string) => ['reader-problems', projectId] as const,
+  },
   readerAccess: {
     detail: (projectId: string) => ['reader-access', projectId] as const,
   },

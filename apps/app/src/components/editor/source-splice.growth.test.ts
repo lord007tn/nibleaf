@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+import { growthMs, growthTestsEnabled, linearGrowthLimit } from '@nibleaf/shared/testing/growth';
+import { Editor } from '@tiptap/core';
+import { describe, expect, it } from 'vitest';
+import { emitPreservingSource } from './source-splice';
+import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-editor';
+
+/** `n` sections a save by the serializer alone rewrites all of. */
+const drifting = (n: number) =>
+  Array.from({ length: n }, (_, index) => `Section ${index}\n---------\n\nSome _words_ in section ${index}.\n\n* One\n* Two\n`).join('\n');
+
+/** `n` footnotes, each called by the one before it, with a link definition each. */
+const chained = (n: number) =>
+  `Start[^0] _here_.\n\n${Array.from({ length: n }, (_, index) => `[^${index}]: See [${index}][n${index}] and[^${index + 1}]\n\n[n${index}]: /n${index}\n`).join('\n')}`;
+
+/** `n` paragraphs that call a footnote each. */
+const calling = (n: number) =>
+  `Start _here_.\n\n${Array.from({ length: n }, (_, index) => `Limit ${index} applies.[^${index % 9}]\n`).join('\n')}\n${Array.from({ length: 9 }, (_, index) => `[^${index}]: See rule ${index}.\n`).join('\n')}`;
+
+type Edit = (editor: Editor) => void;
+const typeLetter: Edit = (editor) => editor.view.dispatch(editor.state.tr.insertText('x', 2));
+/** The call in `Start[^0]`. */
+const deleteFirstCall: Edit = (editor) => editor.view.dispatch(editor.state.tr.delete(6, 10));
+const typeInEveryCaller =
+  (typed: string): Edit =>
+  (editor) => {
+    const { tr } = editor.state;
+    editor.state.doc.forEach((node, offset) => {
+      if (node.textContent.startsWith('Limit')) tr.insertText(typed, tr.mapping.map(offset + 2));
+    });
+    editor.view.dispatch(tr);
+  };
+
+/** The page of `n` sections after an edit: a letter typed in it. */
+const edited = (n: number, page = drifting, edit = typeLetter) => {
+  const editor = new Editor({ element: document.createElement('div'), extensions: buildEditorExtensions() });
+  const source = page(n);
+  seedMarkdown(editor, source);
+  const loaded = { source, serialized: getMarkdown(editor), doc: editor.state.doc };
+  edit(editor);
+  // A fresh `loaded` each time: grouping the source is timed too, though it runs once per load.
+  return { size: source.length, emit: () => emitPreservingSource(editor, { ...loaded }), source, destroy: () => editor.destroy() };
+};
+
+// Timing bounds, run on their own (pnpm test:growth; see @nibleaf/shared/testing/growth).
+describe.runIf(growthTestsEnabled)('source splice growth', () => {
+  it('keeps the source of a page of 800 sections in one pass, against 200', () => {
+    const small = edited(200);
+    const large = edited(800);
+    try {
+      expect(large.emit().markdown.split('\n').slice(2)).toEqual(large.source.split('\n').slice(3));
+      const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
+      expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+    } finally {
+      small.destroy();
+      large.destroy();
+    }
+  }, 120_000);
+
+  it('takes back a chain of 800 footnotes nothing calls any more in one pass, against 200', () => {
+    const small = edited(200, chained, deleteFirstCall);
+    const large = edited(800, chained, deleteFirstCall);
+    try {
+      expect(large.emit().markdown).not.toMatch(/^\[/m);
+      const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
+      expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+    } finally {
+      small.destroy();
+      large.destroy();
+    }
+  }, 120_000);
+
+  it.each([
+    ['keeps', 'x', 800, 0],
+    // Typed calls make every one uncertain, and the 9 footnotes are text then too.
+    ['reports', '[^0][^1][^2][^3][^4][^5][^6][^7][^8]', 0, 809],
+  ])(
+    '%s the calls of 800 edited paragraphs in one pass, against 200',
+    (_name, typed, kept, reported) => {
+      const small = edited(200, calling, typeInEveryCaller(typed));
+      const large = edited(800, calling, typeInEveryCaller(typed));
+      try {
+        const { markdown, rewritten } = large.emit();
+        expect(rewritten).toHaveLength(reported);
+        expect(markdown.split('applies.[^').length - 1).toBe(kept);
+        const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
+        expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+      } finally {
+        small.destroy();
+        large.destroy();
+      }
+    },
+    120_000,
+  );
+});

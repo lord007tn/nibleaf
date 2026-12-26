@@ -16,6 +16,8 @@ import {
   unsuspendUser,
 } from '@/actions/admin';
 import { getActivationFunnel } from '@/actions/platform-events';
+import { checkRelease } from '@/actions/release-check';
+import { getServerStatus } from '@/actions/server-status';
 import type { HonoEnv } from '@/lib/hono/context';
 import { getContextUserOrThrow } from '@/lib/hono/context';
 import { validator } from '@/lib/hono/validate';
@@ -58,6 +60,14 @@ const app = new Hono<HonoEnv>()
   .get('/funnel', ...adminRoutes.funnel, async (ctx) => {
     ctx.header('Cache-Control', 'private, no-store');
     return ctx.json({ data: await getActivationFunnel() }, 200);
+  })
+  .get('/server-status', ...adminRoutes.serverStatus, async (ctx) => {
+    ctx.header('Cache-Control', 'private, no-store');
+    return ctx.json({ data: await getServerStatus() }, 200);
+  })
+  .get('/release-check', ...adminRoutes.releaseCheck, async (ctx) => {
+    ctx.header('Cache-Control', 'private, no-store');
+    return ctx.json({ data: await checkRelease() }, 200);
   })
   .get('/users', ...adminRoutes.users, validator('query', userListQuery), async (ctx) =>
     ctx.json({ data: await listAdminUsers(ctx.req.valid('query')) }, 200),

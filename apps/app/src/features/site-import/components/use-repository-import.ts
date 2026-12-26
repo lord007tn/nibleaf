@@ -1,8 +1,14 @@
 import type { MessageKey } from '@nibleaf/i18n';
+import type { ImportRehearsal } from '@nibleaf/shared/import-rehearsal';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ContentImportSummary } from '@/hooks/api';
 import { useRepositoryImport } from '../api/repository-import';
-import { type RepositoryImportFields, type RepositoryImportProvider, repositoryImportRequest } from '../model/repository-import';
+import {
+  type GitbookImportRequest,
+  type RepositoryImportFields,
+  type RepositoryImportProvider,
+  repositoryImportRequest,
+} from '../model/repository-import';
 
 /** How one press is reported. Each is called at most once, and only into the panel the press started in. */
 export type RepositoryImportReport = {
@@ -50,11 +56,11 @@ export function useRepositoryImportCommand({ projectId, provider }: { projectId:
     };
   }, [projectId, provider]);
 
-  const start = (fields: Omit<RepositoryImportFields, 'provider'>, report: RepositoryImportReport) => {
+  const send = (prepare: (provider: RepositoryImportProvider) => ReturnType<typeof repositoryImportRequest>, report: RepositoryImportReport) => {
     if (owner.current?.projectId === projectId || repository.isPending()) return;
     const startedPanel = panel.current;
     if (!provider || startedPanel?.projectId !== projectId || startedPanel.provider !== provider) return;
-    const { request, refusal } = repositoryImportRequest(projectId, { ...fields, provider });
+    const { request, refusal } = prepare(provider);
     if (refusal) {
       report.refused(refusal);
       return;
@@ -74,5 +80,13 @@ export function useRepositoryImportCommand({ projectId, provider }: { projectId:
     );
   };
 
-  return { busy: ownedFor === projectId || repository.pending, start };
+  return {
+    busy: ownedFor === projectId || repository.pending,
+    /** Imports the fields as they are now. */
+    start: (fields: Omit<RepositoryImportFields, 'provider'>, report: RepositoryImportReport) =>
+      send((provider) => repositoryImportRequest(projectId, { ...fields, provider }), report),
+    /** Imports exactly what was previewed, whatever the form holds now. */
+    startPreviewed: (request: GitbookImportRequest, guard: ImportRehearsal['guard'], report: RepositoryImportReport) =>
+      send(() => ({ request: { ...request, body: { ...request.body, expected: guard } } }), report),
+  };
 }
