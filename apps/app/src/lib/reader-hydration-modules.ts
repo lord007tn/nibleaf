@@ -23,6 +23,11 @@ export const richMarkdownModule = hydrationModule('markdown-rich', () => import(
  *  the article renderer too, for the same reason. */
 export const mathMarkdownModule = hydrationModule('markdown-math', () => import('@/components/markdown').then((module) => module.loadMathMarkdown()));
 
+/** The reader inside a product's help panel: only pages with `?embed=panel`. */
+export const helpPanelModule = hydrationModule('help-panel', () =>
+  import('@/components/site/help-panel/help-panel-shell').then((module) => module.default),
+);
+
 const HIGHLIGHT_KEY_PREFIX = 'hljs-';
 const highlightModules = new Map<string, HydrationModule<Record<string, LanguageFn>>>();
 
@@ -95,5 +100,5 @@ export const loadServerRenderedReaderModules = (root: ParentNode) => {
   }
   // Keys come from the server's own markup, and only name lazy languages.
   const grammars = [...languages].map((name) => highlightLanguageModule(name as LazyHighlightLanguage));
-  return loadServerRenderedModules(root, [articleMarkdownModule, richMarkdownModule, mathMarkdownModule, ...grammars]);
+  return loadServerRenderedModules(root, [helpPanelModule, articleMarkdownModule, richMarkdownModule, mathMarkdownModule, ...grammars]);
 };

@@ -26,6 +26,19 @@ the canonical path without guessing from draft content.
 
 ### Added
 
+- **Help panel.** A new add-on puts a Help button in your own product that opens
+  your published docs beside it, at the page and section you choose, in the
+  person's language, with search. An Admin lists the websites that may show it
+  under Settings → Add-ons; every other page and website still refuses framing.
+  Private docs show only a link. `X-Frame-Options` is now set by the app server
+  for pages and by the route rules for files and the API proxy: if a proxy of
+  yours adds that header itself, the panel stays blocked. **Release this at least
+  one version after the Add-ons page fix (#1006), never in the same one:** a
+  dashboard tab opened before that fix fails on Settings → Add-ons as soon as the
+  server lists this add-on, until the tab is reloaded.
+- **A redirect rule to a full address opens it as a new page.** A rule whose
+  target is a complete `https://` address, even on the same website, now always
+  loads that page from the server instead of switching to it inside the open one.
 - **See which translations are behind their source page.** Nibleaf keeps the
   source text each translation was last reviewed against and marks the
   translation out of date when that text changes. The editor shows what changed

@@ -3,6 +3,7 @@ import { siteContentT } from '@nibleaf/i18n/site-content';
 import { Link, X, ZoomIn } from 'lucide-react';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { withoutEmbedParams } from '@/lib/site-paths';
 
 let liveRegion: HTMLElement | null = null;
 
@@ -30,7 +31,7 @@ export function SectionLink({ id, language }: { id: string; language?: string })
   const t = siteContentT(language);
   async function copy() {
     try {
-      const url = new URL(window.location.href);
+      const url = new URL(withoutEmbedParams(window.location.href));
       url.hash = id;
       await navigator.clipboard.writeText(url.href);
       announce(t('copied'));

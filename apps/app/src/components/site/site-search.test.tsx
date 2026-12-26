@@ -527,6 +527,7 @@ describe('published reader search', () => {
       root.render(<SearchShell onClose={onClose} placeholder="Search documentation…" label="Search documentation" cancelLabel="Cancel" rtl />),
     );
     const field = container.querySelector('input');
+    expect(field?.parentElement?.className).toContain('pe-2');
     expect(document.activeElement).toBe(field);
     // It is a named modal of its own while the dialog code loads.
     const shellDialog = container.querySelector('[role="dialog"]');
@@ -538,6 +539,20 @@ describe('published reader search', () => {
     const cancel = [...container.querySelectorAll('button')].find((button) => button.textContent === 'Cancel');
     await act(async () => cancel?.click());
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves room beside Cancel for a help panel’s close button, also while its code loads', async () => {
+    await render({ onAskAi: undefined, besideCloseButton: true });
+    const cancel = [...document.querySelectorAll('button')].find((button) => button.textContent === 'searchCancel');
+    expect(cancel?.parentElement?.className).toContain('pe-14');
+    expect(cancel?.parentElement?.className).not.toMatch(/\bpe-[23]\b/);
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () =>
+      root.render(<SearchShell onClose={vi.fn()} placeholder="Search" label="Search" cancelLabel="Cancel" rtl={false} besideCloseButton />),
+    );
+    expect(container.querySelector('input')?.parentElement?.className).toContain('pe-14');
   });
 
   it('labels a result from another published language', async () => {

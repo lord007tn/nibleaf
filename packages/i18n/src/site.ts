@@ -197,9 +197,10 @@ type SiteContractKey = Extract<MessageKey, `site.${string}`>;
 /** The Arabic marketing pages' head copy. Those routes load it lazily
  * (apps/app/src/lib/arabic-marketing-copy.ts) so it stays out of every reader's first load. */
 type SiteMarketingHeadKey = `arabic${'Landing' | 'Platforms'}${string}`;
+type SiteHelpPanelKey = `help${'Button' | 'Close' | 'OpenDocs' | 'Unavailable'}`;
 /** Reader keys `siteT` covers: all but those of the lazily loaded search dialog
  * (./site-search), article renderer (./site-content), page actions
- * (./site-page-actions), AI chat panel (./site-chat)
+ * (./site-page-actions), help panel (./site-help-panel), AI chat panel (./site-chat)
  * and private-site screen (./site-access). */
 export type SiteMessageKey = Exclude<
   SiteContractKey extends `site.${infer Key}` ? Key : never,
@@ -209,6 +210,7 @@ export type SiteMessageKey = Exclude<
   | SiteChatMessageKey
   | SiteChatPluralKey
   | SiteAccessMessageKey
+  | SiteHelpPanelKey
   | SiteMarketingHeadKey
 >;
 type SiteVariableKey = keyof typeof siteVariableMessages;

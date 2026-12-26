@@ -9,6 +9,9 @@ import {
   consentValues,
   feedbackConfig,
   feedbackValues,
+  helpPanelConfig,
+  helpPanelProblem,
+  helpPanelValues,
   isUrlTemplateAddon,
   privacyUrlProblem,
   readOnlyNote,
@@ -122,12 +125,44 @@ describe('access', () => {
   });
 });
 
+describe('the help panel', () => {
+  const panel = (config: Record<string, unknown>, enabled = false) => toggleDecision(addon({ id: 'help-panel', config, enabled }), 'admin', false);
+
+  it('turns on only once a website is saved, and always turns off', () => {
+    expect(panel({})).toEqual({ kind: 'denied', reason: 'settings.addons.helpPanel.needsWebsite' });
+    expect(panel({ allowedOrigins: [] })).toEqual({ kind: 'denied', reason: 'settings.addons.helpPanel.needsWebsite' });
+    expect(panel({ allowedOrigins: ['https://app.example.com'] })).toEqual({ kind: 'allowed' });
+    expect(panel({ allowedOrigins: [] }, true)).toEqual({ kind: 'allowed' });
+  });
+
+  it('edits the websites one per line and sends them as a list', () => {
+    expect(helpPanelValues({ allowedOrigins: ['https://a.example', 'https://b.example'] })).toEqual({
+      websites: 'https://a.example\nhttps://b.example',
+    });
+    expect(helpPanelValues({ allowedOrigins: 'https://a.example' })).toEqual({ websites: '' });
+    expect(helpPanelConfig({ websites: ' https://a.example \n\n https://b.example ' })).toEqual({
+      allowedOrigins: ['https://a.example', 'https://b.example'],
+    });
+  });
+
+  it('names the first website that is wrong, as the server would', () => {
+    expect(helpPanelProblem('')).toBeUndefined();
+    expect(helpPanelProblem('https://app.example.com\nhttp://localhost:3000')).toBeUndefined();
+    for (const website of ['app.example.com', 'http://app.example.com', 'https://*.example.com', 'https://app.example.com/path', '*']) {
+      expect(helpPanelProblem(`https://good.example\n${website}`)).toEqual({ kind: 'invalid', website });
+      expect(addonConfigSchemas['help-panel'].safeParse({ allowedOrigins: [website] }).success).toBe(false);
+    }
+    expect(helpPanelProblem(Array.from({ length: 21 }, (_, index) => `https://${index}.example`).join('\n'))).toEqual({ kind: 'tooMany' });
+  });
+});
+
 describe('addonSettingsKind', () => {
   it('gives the four configurable add-ons a form and the rest none', () => {
     expect(Object.fromEntries(ADDON_IDS.map((id) => [id, addonSettingsKind(id)]))).toEqual({
       feedback: 'feedback',
       'edit-suggestions': 'urlTemplate',
       'issue-links': 'urlTemplate',
+      'help-panel': 'helpPanel',
       'consent-banner': 'consent',
       'ci-checks': null,
       'broken-links': null,
