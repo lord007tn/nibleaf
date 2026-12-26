@@ -102,14 +102,12 @@
   "project_publish": "Publier",
   "project_allsites": "Tous les sites",
   "publish_title": "Publier les modifications",
-  "publish_subtitle": "Les lecteurs verront vos modifications une fois la publication terminée.",
   "publish_changes": "Changements",
   "publish_checking": "Vérification des modifications…",
   "publish_none": "Aucun changement depuis la dernière publication.",
   "publish_nonehint": "Aucun article n’a changé depuis la dernière publication. Vous pouvez quand même publier pour appliquer des changements de paramètres, comme les redirections.",
   "publish_addpagefirst": "Ajoutez une page avant de publier.",
   "publish_uptodate": "Tout le contenu de ce site est déjà en ligne.",
-  "publish_sinceversion": "Version publiée {version}",
   "publish_firstpublish": "Première publication",
   "publish_firstpublishhint": "Publier votre site pour la première fois.",
   "publish_added": "Nouveau",
@@ -117,7 +115,6 @@
   "publish_removed": "Supprimé",
   "publish_more": "+{count} plus",
   "publish_whatchanged": "Note pour votre équipe (facultatif)",
-  "publish_messageplaceholder": "Ex. : mise à jour de la politique de remboursement",
   "publish_now": "Publier maintenant",
   "publish_failed": "La publication n’a pas abouti. Votre brouillon est conservé. Réessayez.",
   "publish_reviewdiff": "Vérifier les modifications",
@@ -128,7 +125,6 @@
   "publish_difftruncated": "Cette page comporte de nombreuses modifications : seule la première partie est affichée.",
   "publish_unchangedhidden": "Lignes inchangées masquées",
   "publish_redirectsblocked": "Les redirections doivent être corrigées avant la publication",
-  "publish_redirectsblockedhint": "Aucune modification ne sera mise en ligne tant que chaque redirection ne pointera directement vers une page publiée valide ou une URL externe autorisée.",
   "publish_preflightfailed": "La validation de publication n'est pas disponible",
   "publish_preflightfailedhint": "Fermez cette boîte de dialogue et réessayez. La publication reste désactivée jusqu'à ce que la configuration actuelle puisse être vérifiée.",
   "overview_title": "Présentation du site",
@@ -4800,7 +4796,6 @@
   "newsite_addressunavailable": "Cette adresse est réservée ou indisponible. Choisissez une autre adresse.",
   "publish_checks_apimention": "Mentions d’API obsolètes",
   "publish_checks_apimentionfailed": "Impossible de vérifier les mentions d’API obsolètes.",
-  "publish_checks_apiremoved": "Ne figure plus dans la référence API",
   "publish_checks_apitypechanged": "Type modifié de {from} à {to}",
   "publish_checks_apitypearray": "tableau de {type}",
   "publish_checks_apisuggestion": "Peut-être renommé en {name}",
@@ -4808,7 +4803,6 @@
   "publish_checks_intentionalfor": "Marquer {name} sur « {title} » comme intentionnel",
   "publish_checks_intentionalall": "Tout marquer comme intentionnel ({count})",
   "publish_checks_intentionalallconfirm": "Elles seront masquées pour toutes les personnes de ce site.",
-  "publish_checks_intentionaldone": "Marqué comme intentionnel",
   "publish_checks_intentionalerror": "Enregistrement impossible. Réessayez.",
   "publish_checks_intentionalcount": [
     {
@@ -4855,17 +4849,10 @@
       }
     }
   ],
-  "publish_checks_stillallowed": "la publication reste possible",
-  "publish_checks_mustfix": "corrigez les erreurs pour publier",
-  "publish_checks_allclear": "Toutes les vérifications sont réussies",
-  "publish_checks_allclearhint": "Aucun lien cassé, aucune image sans texte alternatif, aucune page sans titre ni caractère résiduel.",
+  "publish_checks_allclear": "Aucun lien cassé, aucune image sans texte alternatif, aucune page sans titre, aucun caractère résiduel ni nom d’API obsolète.",
   "publish_checks_fix": "Corriger",
   "publish_checks_fixproblem": "Corriger « {title} » : {problem}",
-  "publish_checks_show": "Afficher ({count})",
-  "publish_checks_hide": "Masquer",
   "publish_checks_blockedreason": "Corrigez les erreurs listées dans Vérifications avant de publier.",
-  "publish_checks_error": "Erreur",
-  "publish_checks_warning": "Avertissement",
   "publish_checks_duplicateof": "Même titre que {path}",
   "publish_checks_pathtoolong": "Adresse du lien trop longue (plus de 2 048 caractères)",
   "publish_checks_brokenlink": "Liens cassés",
@@ -4907,6 +4894,60 @@
   "publish_checks_markdownlimitnestingtags": "La ligne {line} imbrique {count} balises (limite {limit}).",
   "publish_checks_videoposterhidden": "Images d’aperçu de vidéo provenant d’autres sites",
   "publish_checks_videoposterhiddenhint": "Les lecteurs ne voient pas ces images d’aperçu : seule une image téléversée sur ce site s’affiche, pour que rien ne se charge avant la lecture. La vidéo reste lisible.",
+  "publish_pageschanged": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} page modifiée",
+        "form=*": "{count} pages modifiées"
+      }
+    }
+  ],
+  "publish_showmore": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Afficher {count} de plus",
+        "form=*": "Afficher {count} de plus"
+      }
+    }
+  ],
+  "publish_checks_notchecked": "Non vérifié",
+  "publish_checks_apimentionhint": "Ces noms ont été retirés de la référence API ou ont changé de type.",
+  "publish_checks_markall": "Tout marquer",
+  "publish_checks_markallquestion": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Marquer {count} mention comme intentionnelle ?",
+        "form=*": "Marquer les {count} mentions comme intentionnelles ?"
+      }
+    }
+  ],
+  "publish_questions_slippedcount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} sur {total} en recul",
+        "form=*": "{count} sur {total} en recul"
+      }
+    }
+  ],
+  "publish_questions_attentioncount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} sur {total} à vérifier",
+        "form=*": "{count} sur {total} à vérifier"
+      }
+    }
+  ],
+  "publish_questions_noproblems": "Aucun problème",
   "publish_questions_title": "Questions de recherche",
   "publish_questions_add": "Ajouter une question",
   "publish_questions_save": "Enregistrer la question",
@@ -4934,7 +4975,6 @@
   "publish_questions_sectionmissing": "La section a été retirée",
   "publish_questions_renamed": "La section s’appelle maintenant {title}",
   "publish_questions_useheading": "Utiliser le nouveau titre",
-  "publish_questions_showmore": "Afficher plus",
   "publish_questions_running": "Vérification des questions…",
   "publish_questions_failed": "Impossible de vérifier les questions.",
   "publish_questions_loadfailed": "Impossible de charger les questions.",

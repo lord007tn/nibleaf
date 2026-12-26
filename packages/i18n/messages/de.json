@@ -102,14 +102,12 @@
   "project_publish": "Veröffentlichen",
   "project_allsites": "Alle Seiten",
   "publish_title": "Änderungen veröffentlichen",
-  "publish_subtitle": "Leser sehen Ihre Änderungen, sobald die Veröffentlichung abgeschlossen ist.",
   "publish_changes": "Änderungen",
   "publish_checking": "Auf Änderungen prüfen…",
   "publish_none": "Keine Änderungen seit der letzten Veröffentlichung.",
   "publish_nonehint": "Seit der letzten Veröffentlichung wurden keine Artikel geändert. Sie können trotzdem veröffentlichen, um Einstellungsänderungen wie Weiterleitungen zu übernehmen.",
   "publish_addpagefirst": "Fügen Sie vor dem Veröffentlichen eine Seite hinzu.",
   "publish_uptodate": "Alles auf dieser Website ist bereits online.",
-  "publish_sinceversion": "Veröffentlichte Version {version}",
   "publish_firstpublish": "Erstveröffentlichung",
   "publish_firstpublishhint": "Veröffentlichen Sie Ihre Website zum ersten Mal.",
   "publish_added": "Neu",
@@ -117,7 +115,6 @@
   "publish_removed": "Entfernt",
   "publish_more": "+{count} mehr",
   "publish_whatchanged": "Notiz für Ihr Team (optional)",
-  "publish_messageplaceholder": "z. B. Rückerstattungsrichtlinie aktualisiert",
   "publish_now": "Jetzt veröffentlichen",
   "publish_failed": "Die Veröffentlichung wurde nicht abgeschlossen. Ihr Entwurf ist sicher. Versuchen Sie es erneut.",
   "publish_reviewdiff": "Änderungen prüfen",
@@ -128,7 +125,6 @@
   "publish_difftruncated": "Diese Seite hat viele Änderungen, daher wird nur der erste Teil angezeigt.",
   "publish_unchangedhidden": "Unveränderte Zeilen ausgeblendet",
   "publish_redirectsblocked": "Weiterleitungen müssen vor der Veröffentlichung behoben werden",
-  "publish_redirectsblockedhint": "Es werden keine Änderungen wirksam, bis jede Weiterleitung direkt auf eine gültige veröffentlichte Seite oder eine zulässige externe URL verweist.",
   "publish_preflightfailed": "Die Veröffentlichungsvalidierung ist nicht verfügbar",
   "publish_preflightfailedhint": "Schließen Sie dieses Dialogfeld und versuchen Sie es erneut. Die Veröffentlichung bleibt deaktiviert, bis die aktuelle Konfiguration überprüft werden kann.",
   "overview_title": "Site-Übersicht",
@@ -4800,7 +4796,6 @@
   "newsite_addressunavailable": "Diese Adresse ist reserviert oder nicht verfügbar. Wählen Sie eine andere Adresse.",
   "publish_checks_apimention": "Veraltete API-Erwähnungen",
   "publish_checks_apimentionfailed": "Veraltete API-Erwähnungen konnten nicht geprüft werden.",
-  "publish_checks_apiremoved": "Nicht mehr in der API-Referenz",
   "publish_checks_apitypechanged": "Typ von {from} in {to} geändert",
   "publish_checks_apitypearray": "Array aus {type}",
   "publish_checks_apisuggestion": "Möglicherweise umbenannt in {name}",
@@ -4808,7 +4803,6 @@
   "publish_checks_intentionalfor": "{name} auf „{title}“ als beabsichtigt markieren",
   "publish_checks_intentionalall": "Alle als beabsichtigt markieren ({count})",
   "publish_checks_intentionalallconfirm": "Dadurch werden sie für alle auf dieser Website ausgeblendet.",
-  "publish_checks_intentionaldone": "Als beabsichtigt markiert",
   "publish_checks_intentionalerror": "Speichern nicht möglich. Versuchen Sie es erneut.",
   "publish_checks_intentionalcount": [
     {
@@ -4855,17 +4849,10 @@
       }
     }
   ],
-  "publish_checks_stillallowed": "Veröffentlichen ist weiterhin möglich",
-  "publish_checks_mustfix": "Fehler beheben, um zu veröffentlichen",
-  "publish_checks_allclear": "Alle Prüfungen bestanden",
-  "publish_checks_allclearhint": "Keine defekten Links, Bilder ohne Alternativtext, Seiten ohne Titel oder übrig gebliebenen Zeichen.",
+  "publish_checks_allclear": "Keine defekten Links, Bilder ohne Alternativtext, Seiten ohne Titel, übrig gebliebenen Zeichen oder veralteten API-Namen.",
   "publish_checks_fix": "Beheben",
   "publish_checks_fixproblem": "„{title}“ korrigieren: {problem}",
-  "publish_checks_show": "Anzeigen ({count})",
-  "publish_checks_hide": "Ausblenden",
   "publish_checks_blockedreason": "Beheben Sie die Fehler unter „Prüfungen“, bevor Sie veröffentlichen.",
-  "publish_checks_error": "Fehler",
-  "publish_checks_warning": "Warnung",
   "publish_checks_duplicateof": "Gleicher Titel wie {path}",
   "publish_checks_pathtoolong": "Linkadresse zu lang (über 2.048 Zeichen)",
   "publish_checks_brokenlink": "Defekte Links",
@@ -4907,6 +4894,60 @@
   "publish_checks_markdownlimitnestingtags": "Zeile {line} verschachtelt {count} Tags (Limit {limit}).",
   "publish_checks_videoposterhidden": "Video-Vorschaubilder von anderen Websites",
   "publish_checks_videoposterhiddenhint": "Leser sehen diese Vorschaubilder nicht: Angezeigt wird nur ein auf diese Website hochgeladenes Vorschaubild, damit vor dem Abspielen nichts geladen wird. Das Video lässt sich weiterhin abspielen.",
+  "publish_pageschanged": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} Seite geändert",
+        "form=*": "{count} Seiten geändert"
+      }
+    }
+  ],
+  "publish_showmore": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} weiteren Eintrag anzeigen",
+        "form=*": "{count} weitere anzeigen"
+      }
+    }
+  ],
+  "publish_checks_notchecked": "Nicht geprüft",
+  "publish_checks_apimentionhint": "Diese Namen wurden aus der API-Referenz entfernt oder haben einen anderen Typ.",
+  "publish_checks_markall": "Alle markieren",
+  "publish_checks_markallquestion": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Alle {count} als beabsichtigt markieren?",
+        "form=*": "Alle {count} als beabsichtigt markieren?"
+      }
+    }
+  ],
+  "publish_questions_slippedcount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} von {total} schlechter",
+        "form=*": "{count} von {total} schlechter"
+      }
+    }
+  ],
+  "publish_questions_attentioncount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} von {total} braucht Aufmerksamkeit",
+        "form=*": "{count} von {total} brauchen Aufmerksamkeit"
+      }
+    }
+  ],
+  "publish_questions_noproblems": "Keine Probleme",
   "publish_questions_title": "Suchfragen",
   "publish_questions_add": "Frage hinzufügen",
   "publish_questions_save": "Frage speichern",
@@ -4934,7 +4975,6 @@
   "publish_questions_sectionmissing": "Der Abschnitt wurde entfernt",
   "publish_questions_renamed": "Der Abschnitt heißt jetzt {title}",
   "publish_questions_useheading": "Neue Überschrift verwenden",
-  "publish_questions_showmore": "Mehr anzeigen",
   "publish_questions_running": "Fragen werden geprüft…",
   "publish_questions_failed": "Die Fragen konnten nicht geprüft werden.",
   "publish_questions_loadfailed": "Die Fragen konnten nicht geladen werden.",

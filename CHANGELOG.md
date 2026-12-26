@@ -72,6 +72,12 @@ the canonical path without guessing from draft content.
 
 - Release acceptance: `pnpm release:acceptance` and a weekly workflow install, upgrade, back up and restore a built image; `release/self-host.json` gains `upgradeFrom`. The documented restore now waits for Postgres to start and begins with a separate directory and Compose project, so it cannot stop the live site.
 
+- **The Publish sheet fits on one screen.** The changed pages come first. Each check,
+  the search questions included, is one row with its result, and opens in place, one
+  at a time. Long lists show five more at a time, "Mark all as intentional" asks in the
+  row instead of in a second dialog, and search questions keep their place when their
+  results arrive.
+
 ### Fixed
 
 - Lines of Arabic text on published sites no longer move on Windows when Noto Sans Arabic replaces Segoe UI (#967).

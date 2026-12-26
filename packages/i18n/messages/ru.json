@@ -104,14 +104,12 @@
   "project_publish": "Опубликовать",
   "project_allsites": "Все сайты",
   "publish_title": "Опубликовать изменения",
-  "publish_subtitle": "Читатели увидят изменения после завершения публикации.",
   "publish_changes": "Изменения",
   "publish_checking": "Проверка изменений…",
   "publish_none": "Никаких изменений с момента последней публикации.",
   "publish_nonehint": "С последней публикации статьи не менялись. Вы всё равно можете опубликовать сайт, чтобы применить изменения настроек, например перенаправления.",
   "publish_addpagefirst": "Добавьте страницу перед публикацией.",
   "publish_uptodate": "Всё на этом сайте уже опубликовано.",
-  "publish_sinceversion": "Опубликованная версия {version}",
   "publish_firstpublish": "Первая публикация",
   "publish_firstpublishhint": "Публикация вашего сайта впервые.",
   "publish_added": "Новый",
@@ -119,7 +117,6 @@
   "publish_removed": "Удален",
   "publish_more": "+{count} ещё",
   "publish_whatchanged": "Заметка для команды (необязательно)",
-  "publish_messageplaceholder": "Например: обновлена политика возврата",
   "publish_now": "Опубликовать сейчас",
   "publish_failed": "Публикация не завершена. Черновик сохранён. Попробуйте снова.",
   "publish_reviewdiff": "Проверить изменения",
@@ -130,7 +127,6 @@
   "publish_difftruncated": "На этой странице много изменений, поэтому показана только первая часть.",
   "publish_unchangedhidden": "Неизменённые строки скрыты",
   "publish_redirectsblocked": "Перед публикацией необходимо исправить перенаправления.",
-  "publish_redirectsblockedhint": "Никакие изменения не вступят в силу до тех пор, пока каждое перенаправление не будет указывать непосредственно на действительную опубликованную страницу или разрешенный внешний URL-адрес.",
   "publish_preflightfailed": "Проверка публикации недоступна",
   "publish_preflightfailedhint": "Закройте это диалоговое окно и повторите попытку. Публикация остается отключенной до тех пор, пока не будет проверена текущая конфигурация.",
   "overview_title": "Обзор сайта",
@@ -4827,7 +4823,6 @@
   "newsite_addressunavailable": "Этот адрес зарезервирован или недоступен. Выберите другой адрес.",
   "publish_checks_apimention": "Устаревшие упоминания API",
   "publish_checks_apimentionfailed": "Не удалось проверить устаревшие упоминания API.",
-  "publish_checks_apiremoved": "Больше нет в справочнике API",
   "publish_checks_apitypechanged": "Тип изменён с {from} на {to}",
   "publish_checks_apitypearray": "массив из {type}",
   "publish_checks_apisuggestion": "Возможно, новое имя — {name}",
@@ -4835,7 +4830,6 @@
   "publish_checks_intentionalfor": "Отметить {name} на странице «{title}» как намеренное",
   "publish_checks_intentionalall": "Отметить все как намеренные ({count})",
   "publish_checks_intentionalallconfirm": "Они будут скрыты для всех на этом сайте.",
-  "publish_checks_intentionaldone": "Отмечено как намеренное",
   "publish_checks_intentionalerror": "Не удалось сохранить. Повторите попытку.",
   "publish_checks_intentionalcount": [
     {
@@ -4890,17 +4884,10 @@
       }
     }
   ],
-  "publish_checks_stillallowed": "публикация по-прежнему доступна",
-  "publish_checks_mustfix": "исправьте ошибки, чтобы опубликовать",
-  "publish_checks_allclear": "Все проверки пройдены",
-  "publish_checks_allclearhint": "Нет битых ссылок, изображений без альтернативного текста, страниц без названия и лишних символов.",
+  "publish_checks_allclear": "Нет битых ссылок, изображений без альтернативного текста, страниц без названия, лишних символов и устаревших имён API.",
   "publish_checks_fix": "Исправить",
   "publish_checks_fixproblem": "Исправить «{title}»: {problem}",
-  "publish_checks_show": "Показать ({count})",
-  "publish_checks_hide": "Скрыть",
   "publish_checks_blockedreason": "Перед публикацией исправьте ошибки из раздела «Проверки».",
-  "publish_checks_error": "Ошибка",
-  "publish_checks_warning": "Предупреждение",
   "publish_checks_duplicateof": "То же название, что у {path}",
   "publish_checks_pathtoolong": "Слишком длинный адрес ссылки (более 2048 символов)",
   "publish_checks_brokenlink": "Битые ссылки",
@@ -4942,6 +4929,70 @@
   "publish_checks_markdownlimitnestingtags": "Строка {line}: уровней вложенности тегов — {count} (ограничение {limit}).",
   "publish_checks_videoposterhidden": "Обложки видео с других сайтов",
   "publish_checks_videoposterhiddenhint": "Читатели не видят эти обложки: показывается только обложка, загруженная на этот сайт, чтобы до нажатия кнопки воспроизведения ничего не загружалось. Видео по-прежнему воспроизводится.",
+  "publish_pageschanged": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Изменена {count} страница",
+        "form=few": "Изменены {count} страницы",
+        "form=many": "Изменено {count} страниц",
+        "form=*": "Изменено {count} страницы"
+      }
+    }
+  ],
+  "publish_showmore": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Показать ещё {count}",
+        "form=few": "Показать ещё {count}",
+        "form=many": "Показать ещё {count}",
+        "form=*": "Показать ещё {count}"
+      }
+    }
+  ],
+  "publish_checks_notchecked": "Не проверено",
+  "publish_checks_apimentionhint": "Эти имена удалены из справочника API или у них изменился тип.",
+  "publish_checks_markall": "Отметить все",
+  "publish_checks_markallquestion": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Отметить {count} как намеренное?",
+        "form=few": "Отметить все {count} как намеренные?",
+        "form=many": "Отметить все {count} как намеренные?",
+        "form=*": "Отметить все {count} как намеренные?"
+      }
+    }
+  ],
+  "publish_questions_slippedcount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Хуже: {count} из {total}",
+        "form=few": "Хуже: {count} из {total}",
+        "form=many": "Хуже: {count} из {total}",
+        "form=*": "Хуже: {count} из {total}"
+      }
+    }
+  ],
+  "publish_questions_attentioncount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Требуют внимания: {count} из {total}",
+        "form=few": "Требуют внимания: {count} из {total}",
+        "form=many": "Требуют внимания: {count} из {total}",
+        "form=*": "Требуют внимания: {count} из {total}"
+      }
+    }
+  ],
+  "publish_questions_noproblems": "Проблем нет",
   "publish_questions_title": "Вопросы для поиска",
   "publish_questions_add": "Добавить вопрос",
   "publish_questions_save": "Сохранить вопрос",
@@ -4969,7 +5020,6 @@
   "publish_questions_sectionmissing": "Раздел удалён",
   "publish_questions_renamed": "Раздел теперь называется {title}",
   "publish_questions_useheading": "Использовать новый заголовок",
-  "publish_questions_showmore": "Показать ещё",
   "publish_questions_running": "Проверяем вопросы…",
   "publish_questions_failed": "Не удалось проверить вопросы.",
   "publish_questions_loadfailed": "Не удалось загрузить вопросы.",

@@ -135,14 +135,12 @@
   "project_publish": "Publish",
   "project_allsites": "All sites",
   "publish_title": "Publish changes",
-  "publish_subtitle": "Readers will see your changes when publishing finishes.",
   "publish_changes": "Changes",
   "publish_checking": "Checking for changes…",
   "publish_none": "No changes since the last publish.",
   "publish_nonehint": "No article changes since your last publish. You can still publish to apply settings changes, such as redirects.",
   "publish_addpagefirst": "Add a page before publishing.",
   "publish_uptodate": "Everything on this site is already live.",
-  "publish_sinceversion": "Published version {version}",
   "publish_firstpublish": "First publish",
   "publish_firstpublishhint": "Publishing your site for the first time.",
   "publish_added": "New",
@@ -150,7 +148,6 @@
   "publish_removed": "Removed",
   "publish_more": "+{count} more",
   "publish_whatchanged": "Note for your team (optional)",
-  "publish_messageplaceholder": "e.g. Updated the refund policy",
   "publish_now": "Publish now",
   "publish_failed": "Publishing did not finish. Your draft is safe. Try again.",
   "publish_reviewdiff": "Review changes",
@@ -161,7 +158,6 @@
   "publish_difftruncated": "This page has many changes, so only the first part is shown.",
   "publish_unchangedhidden": "Unchanged lines hidden",
   "publish_redirectsblocked": "Redirects must be fixed before publishing",
-  "publish_redirectsblockedhint": "Fix the listed redirect issues before publishing.",
   "publish_preflightfailed": "Publish validation is unavailable",
   "publish_preflightfailedhint": "Close this dialog and try again. Publishing stays disabled until the current configuration can be checked.",
   "overview_title": "Site overview",
@@ -4800,7 +4796,6 @@
   "newsite_addressunavailable": "This address is reserved or unavailable. Choose another address.",
   "publish_checks_apimention": "Outdated API mentions",
   "publish_checks_apimentionfailed": "Could not check for outdated API mentions.",
-  "publish_checks_apiremoved": "No longer in the API reference",
   "publish_checks_apitypechanged": "Type changed from {from} to {to}",
   "publish_checks_apitypearray": "array of {type}",
   "publish_checks_apisuggestion": "Possibly renamed to {name}",
@@ -4808,7 +4803,6 @@
   "publish_checks_intentionalfor": "Mark {name} on “{title}” as intentional",
   "publish_checks_intentionalall": "Mark all as intentional ({count})",
   "publish_checks_intentionalallconfirm": "This hides them for everyone on this site.",
-  "publish_checks_intentionaldone": "Marked as intentional",
   "publish_checks_intentionalerror": "Could not save. Try again.",
   "publish_checks_intentionalcount": [
     {
@@ -4855,17 +4849,10 @@
       }
     }
   ],
-  "publish_checks_stillallowed": "publishing is still allowed",
-  "publish_checks_mustfix": "fix the errors to publish",
-  "publish_checks_allclear": "All checks passed",
-  "publish_checks_allclearhint": "No broken links, images without alt text, untitled pages or leftover characters.",
+  "publish_checks_allclear": "No broken links, images without alt text, untitled pages, leftover characters or outdated API names.",
   "publish_checks_fix": "Fix",
   "publish_checks_fixproblem": "Fix “{title}”: {problem}",
-  "publish_checks_show": "Show ({count})",
-  "publish_checks_hide": "Hide",
   "publish_checks_blockedreason": "Fix the errors under Checks before publishing.",
-  "publish_checks_error": "Error",
-  "publish_checks_warning": "Warning",
   "publish_checks_duplicateof": "Same title as {path}",
   "publish_checks_pathtoolong": "Link address too long (over 2,048 characters)",
   "publish_checks_brokenlink": "Broken links",
@@ -4907,6 +4894,60 @@
   "publish_checks_markdownlimitnestingtags": "Line {line} nests {count} tags (limit {limit}).",
   "publish_checks_videoposterhidden": "Video posters from other sites",
   "publish_checks_videoposterhiddenhint": "Readers don’t see these poster images: only a poster uploaded to this site is shown, so nothing loads before they press play. The video still plays.",
+  "publish_pageschanged": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} page changed",
+        "form=*": "{count} pages changed"
+      }
+    }
+  ],
+  "publish_showmore": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Show {count} more",
+        "form=*": "Show {count} more"
+      }
+    }
+  ],
+  "publish_checks_notchecked": "Not checked",
+  "publish_checks_apimentionhint": "These names were removed from the API reference or changed type.",
+  "publish_checks_markall": "Mark all",
+  "publish_checks_markallquestion": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Mark all {count} as intentional?",
+        "form=*": "Mark all {count} as intentional?"
+      }
+    }
+  ],
+  "publish_questions_slippedcount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} of {total} slipped",
+        "form=*": "{count} of {total} slipped"
+      }
+    }
+  ],
+  "publish_questions_attentioncount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} of {total} needs attention",
+        "form=*": "{count} of {total} need attention"
+      }
+    }
+  ],
+  "publish_questions_noproblems": "No problems",
   "publish_questions_title": "Search questions",
   "publish_questions_add": "Add question",
   "publish_questions_save": "Save question",
@@ -4934,7 +4975,6 @@
   "publish_questions_sectionmissing": "The section was removed",
   "publish_questions_renamed": "The section is now called {title}",
   "publish_questions_useheading": "Use new heading",
-  "publish_questions_showmore": "Show more",
   "publish_questions_running": "Checking questions…",
   "publish_questions_failed": "Could not check the questions.",
   "publish_questions_loadfailed": "Could not load the questions.",

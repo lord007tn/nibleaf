@@ -93,14 +93,12 @@
   "project_publish": "发布",
   "project_allsites": "所有网站",
   "publish_title": "发布更改",
-  "publish_subtitle": "发布完成后，读者即可看到你的更改。",
   "publish_changes": "更改",
   "publish_checking": "正在检查更改…",
   "publish_none": "自上次发布以来没有更改。",
   "publish_nonehint": "自上次发布以来没有文章更改。你仍然可以发布，以应用重定向等设置更改。",
   "publish_addpagefirst": "发布前请先添加一个页面。",
   "publish_uptodate": "此网站的所有内容都已上线。",
-  "publish_sinceversion": "已发布版本 {version}",
   "publish_firstpublish": "首次发布",
   "publish_firstpublishhint": "第一次发布你的网站。",
   "publish_added": "新增",
@@ -108,7 +106,6 @@
   "publish_removed": "已删除",
   "publish_more": "还有 {count} 项",
   "publish_whatchanged": "给团队的备注（选填）",
-  "publish_messageplaceholder": "例如：更新了退款政策",
   "publish_now": "立即发布",
   "publish_failed": "发布未完成。草稿已保存，请重试。",
   "publish_reviewdiff": "查看更改",
@@ -119,7 +116,6 @@
   "publish_difftruncated": "此页面改动较多，仅显示前一部分。",
   "publish_unchangedhidden": "未更改的行已隐藏",
   "publish_redirectsblocked": "发布前必须修复重定向",
-  "publish_redirectsblockedhint": "在每个重定向直接指向有效的已发布页面或允许的外部 URL 之前，任何更改都不会生效。",
   "publish_preflightfailed": "发布验证不可用",
   "publish_preflightfailedhint": "关闭此对话框并重试。在检查当前配置之前，发布将保持禁用状态。",
   "overview_title": "网站概览",
@@ -4716,7 +4712,6 @@
   "newsite_addressunavailable": "此地址已保留或不可用。请选择其他地址。",
   "publish_checks_apimention": "过时的 API 提及",
   "publish_checks_apimentionfailed": "无法检查过时的 API 提及。",
-  "publish_checks_apiremoved": "已不在 API 参考中",
   "publish_checks_apitypechanged": "类型已从 {from} 更改为 {to}",
   "publish_checks_apitypearray": "{type} 数组",
   "publish_checks_apisuggestion": "可能已重命名为 {name}",
@@ -4724,7 +4719,6 @@
   "publish_checks_intentionalfor": "将“{title}”中的 {name} 标记为有意保留",
   "publish_checks_intentionalall": "全部标记为有意保留 ({count})",
   "publish_checks_intentionalallconfirm": "这会对此网站的所有人隐藏这些提及。",
-  "publish_checks_intentionaldone": "已标记为有意保留",
   "publish_checks_intentionalerror": "无法保存。请重试。",
   "publish_checks_intentionalcount": [
     {
@@ -4763,17 +4757,10 @@
       }
     }
   ],
-  "publish_checks_stillallowed": "仍可发布",
-  "publish_checks_mustfix": "请先修复错误再发布",
-  "publish_checks_allclear": "所有检查均已通过",
-  "publish_checks_allclearhint": "没有损坏的链接、缺少替代文本的图片、无标题页面或残留字符。",
+  "publish_checks_allclear": "没有损坏的链接、缺少替代文本的图片、无标题页面、残留字符或过时的 API 名称。",
   "publish_checks_fix": "修复",
   "publish_checks_fixproblem": "修复“{title}”：{problem}",
-  "publish_checks_show": "显示（{count}）",
-  "publish_checks_hide": "收起",
   "publish_checks_blockedreason": "发布前请先修复“检查”中列出的错误。",
-  "publish_checks_error": "错误",
-  "publish_checks_warning": "警告",
   "publish_checks_duplicateof": "与 {path} 标题相同",
   "publish_checks_pathtoolong": "链接地址过长（超过 2048 个字符）",
   "publish_checks_brokenlink": "损坏的链接",
@@ -4815,6 +4802,55 @@
   "publish_checks_markdownlimitnestingtags": "第 {line} 行嵌套了 {count} 层标签（上限 {limit}）。",
   "publish_checks_videoposterhidden": "来自其他网站的视频封面",
   "publish_checks_videoposterhiddenhint": "读者看不到这些封面图片：只会显示上传到本站的封面，这样在按下播放前不会加载任何内容。视频仍可正常播放。",
+  "publish_pageschanged": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} 个页面有更改"
+      }
+    }
+  ],
+  "publish_showmore": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "再显示 {count} 项"
+      }
+    }
+  ],
+  "publish_checks_notchecked": "未检查",
+  "publish_checks_apimentionhint": "这些名称已从 API 参考中移除，或类型已更改。",
+  "publish_checks_markall": "全部标记",
+  "publish_checks_markallquestion": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "将全部 {count} 处标记为有意保留？"
+      }
+    }
+  ],
+  "publish_questions_slippedcount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{total} 个中有 {count} 个下降"
+      }
+    }
+  ],
+  "publish_questions_attentioncount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{total} 个中有 {count} 个需要关注"
+      }
+    }
+  ],
+  "publish_questions_noproblems": "没有问题",
   "publish_questions_title": "搜索问题",
   "publish_questions_add": "添加问题",
   "publish_questions_save": "保存问题",
@@ -4842,7 +4878,6 @@
   "publish_questions_sectionmissing": "该章节已被移除",
   "publish_questions_renamed": "该章节现在名为{title}",
   "publish_questions_useheading": "使用新标题",
-  "publish_questions_showmore": "显示更多",
   "publish_questions_running": "正在检查问题…",
   "publish_questions_failed": "无法检查这些问题。",
   "publish_questions_loadfailed": "无法加载这些问题。",
