@@ -5244,5 +5244,55 @@
   "settings_appearance_preview_mode": "Mode de couleur de l’aperçu",
   "settings_seo_description": "L’apparence de votre site dans les résultats de recherche et lors du partage de ses pages.",
   "settings_redirects_empty": "Aucune redirection pour l’instant",
-  "settings_variables_empty": "Aucune variable pour l’instant"
+  "settings_variables_empty": "Aucune variable pour l’instant",
+  "settings_languages_outdated": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} obsolète",
+        "form=*": "{count} obsolètes"
+      }
+    }
+  ],
+  "settings_languages_starttracking": "Commencer le suivi dès aujourd’hui",
+  "settings_languages_starttracking_title": "Commencer le suivi de {label} dès aujourd’hui ?",
+  "settings_languages_starttracking_description": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Nibleaf considérera que {count} page correspond à la source telle qu’elle est aujourd’hui et la signalera comme obsolète lorsque la source changera. Elle n’est pas marquée comme relue pour autant.",
+        "form=*": "Nibleaf considérera que {count} pages correspondent à la source telle qu’elle est aujourd’hui et les signalera comme obsolètes lorsque la source changera. Elles ne sont pas marquées comme relues pour autant."
+      }
+    }
+  ],
+  "settings_languages_toreview": "Traductions à relire",
+  "settings_languages_toreview_shown": "Affichage des {shown} premières sur {total}",
+  "settings_languages_showmore": "Afficher plus",
+  "editor_translation_outdated": "Obsolète",
+  "editor_translation_outdatedbar": "Cette traduction est obsolète : la page source ({language}) a changé.",
+  "editor_translation_unreviewedbar": "Cette traduction n’a pas été relue par rapport à la page source ({language}).",
+  "editor_translation_seechanges": "Voir les changements",
+  "editor_translation_review": "Relire la traduction",
+  "editor_translation_opensource": "Ouvrir la page source ({language})",
+  "editor_translation_reviewedby": "Relue par {name}, le {date}",
+  "editor_translation_reviewedon": "Relue le {date}",
+  "editor_translation_intentionalby": "Marquée comme volontairement différente par {name}, le {date}",
+  "editor_translation_intentionalon": "Marquée comme volontairement différente, le {date}",
+  "editor_translation_trackedsince": "Suivie depuis le {date}. Pas encore relue.",
+  "editor_translation_check": "À vérifier",
+  "editor_translation_numbers": "Nombres",
+  "editor_translation_labels": "Textes en gras",
+  "editor_translation_code": "Code",
+  "editor_translation_links": "Liens",
+  "editor_translation_more": "{count} de plus",
+  "editor_translation_changes": "Changements dans la page source ({language})",
+  "editor_translation_nobaseline": "Aucune version antérieure à comparer. Lisez les deux pages, puis marquez cette traduction.",
+  "editor_translation_unchanged": "La page source ({language}) n’a pas changé.",
+  "editor_translation_sourcechanged": "La page source ({language}) a encore changé. Vérifiez les derniers changements, puis marquez cette traduction.",
+  "editor_translation_viewonly": "Vous devez avoir un accès en modification pour relire une traduction.",
+  "editor_translation_markreviewed": "Marquer comme relue",
+  "editor_translation_markintentional": "Marquer comme volontairement différente",
+  "editor_translation_intentionalhint": "Pour une traduction qui n’a pas à correspondre. Elle redeviendra obsolète si la page source ({language}) change."
 }

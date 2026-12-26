@@ -13,6 +13,18 @@ const languagesRoutes = {
     description: "List a project's languages and default-branch translation coverage.",
     responses: ok,
   }),
+  translationStatus: createRouteConfig({
+    guard: [isAuthenticated, requireProjectMember()],
+    tags: ['languages'],
+    description: 'List the default-branch translations that are out of date or not reviewed.',
+    responses: ok,
+  }),
+  startTracking: createRouteConfig({
+    guard: [...editor],
+    tags: ['languages'],
+    description: "Track a language's unreviewed translations against the source pages as they are now, without marking them reviewed.",
+    responses: ok,
+  }),
   create: createRouteConfig({
     guard: [...editor],
     tags: ['languages'],

@@ -107,6 +107,7 @@ import { modShortcut } from '@/components/editor/shortcut-label';
 import { type ConfigSectionId, ConfigSectionList } from '@/components/editor/site-config-panel';
 import { LanguageDropTarget, PageTreeDndProvider, SortablePageTree, shownRowName } from '@/components/editor/sortable-page-tree';
 import { type EditorDraftHandle, TiptapEditor } from '@/components/editor/tiptap-editor';
+import { TranslationStatusBar } from '@/components/editor/translation-status-bar';
 import { detectUnsupportedMdxTags } from '@/components/editor/unsupported-mdx';
 import { aiAssistPageId, useAiAssistSession } from '@/components/editor/use-ai-assist-session';
 import { useDeletePageFlow } from '@/components/editor/use-delete-page';
@@ -149,6 +150,7 @@ import {
   projectMembersQueryOptions,
 } from '@/hooks/api/query-options';
 import { prefetchScopedPages } from '@/hooks/api/route-prefetch';
+import { usePageTranslation } from '@/hooks/api/translations';
 import { prefetchRouteData } from '@/integrations/tanstack-query/query-client';
 import { PublishControl } from '@/layouts/project';
 import { draftPreviewHref } from '@/lib/draft-preview';
@@ -160,6 +162,7 @@ import { typographyVars } from '@/lib/typography';
 import { useSession } from '@/services/auth-client';
 
 const PageHistoryPanel = lazy(() => import('@/components/editor/page-history-panel'));
+const TranslationReviewPanel = lazy(() => import('@/components/editor/translation-review-panel'));
 
 export const Route = createFileRoute('/app/projects/$projectId/editor')({
   // Deep links from the dashboard: `?page=<id>` opens a specific page (e.g. a
@@ -277,6 +280,7 @@ function EditorPage() {
   const { data: domains } = useDomains(projectId);
   const [moveForId, setMoveForId] = useState<string | null>(null);
   const [historyForId, setHistoryForId] = useState<string | null>(null);
+  const [translationReviewForId, setTranslationReviewForId] = useState<string | null>(null);
   const uploadAsset = useUploadAsset(projectId);
   const deleteAsset = useDeleteAsset(projectId);
   const reorderPages = useReorderPages(projectId);
@@ -547,6 +551,8 @@ function EditorPage() {
   // The active page's language drives the editor/preview text direction.
   const activeLanguage = useMemo(() => languages?.find((l) => l.id === page?.languageId), [languages, page?.languageId]);
   const activeLangDir: 'ltr' | 'rtl' = activeLanguage?.direction === 'RTL' ? 'rtl' : 'ltr';
+  // Only a page in another language than the default one has a source to compare with.
+  const { data: translation } = usePageTranslation(projectId, activeLanguage?.isDefault === false ? page?.id : undefined);
 
   // Load the selected page into the local draft. Re-seed when switching pages, OR
   // when a NEWER server copy arrives while the draft is still clean (matches what
@@ -1963,6 +1969,11 @@ function EditorPage() {
                   <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => setHistoryForId(page.id) })}>
                     <History /> {t('editor.history.title')}
                   </DropdownMenuItem>
+                  {translation?.source ? (
+                    <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => setTranslationReviewForId(page.id) })}>
+                      <Languages /> {t('editor.translation.review')}
+                    </DropdownMenuItem>
+                  ) : null}
                   {canProposePage ? (
                     <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => proposeChange(page.id) })}>
                       <FileDiff /> {t('proposals.propose')}
@@ -2331,6 +2342,22 @@ function EditorPage() {
               />
             </Suspense>
           ) : null}
+          {translation?.source && page && translationReviewForId === page.id ? (
+            <Suspense fallback={null}>
+              <TranslationReviewPanel
+                key={page.id}
+                canReview={canEditContent}
+                onClose={() => setTranslationReviewForId(null)}
+                onOpenSource={(sourcePageId) => {
+                  setTranslationReviewForId(null);
+                  openNode(sourcePageId);
+                }}
+                pageId={page.id}
+                projectId={projectId}
+                translation={{ ...translation, source: translation.source }}
+              />
+            </Suspense>
+          ) : null}
           <AddLanguageDialog projectId={projectId} open={addLangOpen} onOpenChange={setAddLangOpen} onCreated={() => setAddLangOpen(false)} />
           {langSettings ? (
             <LanguageSettingsDialog
@@ -2596,6 +2623,11 @@ function EditorPage() {
                     <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => setHistoryForId(page.id) })}>
                       <History /> {t('editor.history.title')}
                     </DropdownMenuItem>
+                    {translation?.source ? (
+                      <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => setTranslationReviewForId(page.id) })}>
+                        <Languages /> {t('editor.translation.review')}
+                      </DropdownMenuItem>
+                    ) : null}
                     {canProposePage ? (
                       <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => proposeChange(page.id) })}>
                         <FileDiff /> {t('proposals.propose')}
@@ -2714,6 +2746,12 @@ function EditorPage() {
                   />
                 )}
               </div>
+              {/* Under the text: it arrives after the page, and must not move what is being written. */}
+              <TranslationStatusBar
+                canReview={canEditContent}
+                onReview={() => void runAfterSavingDraft({ action: () => setTranslationReviewForId(page.id) })}
+                translation={translation}
+              />
             </section>
           ) : (
             <EmptyCanvas

@@ -134,7 +134,9 @@
     "settings_git_productionbranch",
     "settings_import_mintlify_branch",
     "settings_import_summary_branch",
-    "shortcuts_editor_text"
+    "shortcuts_editor_text",
+    "editor_translation_code",
+    "editor_translation_links"
   ],
   "pending": []
 }

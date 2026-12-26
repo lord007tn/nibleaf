@@ -26,6 +26,13 @@ the canonical path without guessing from draft content.
 
 ### Added
 
+- **See which translations are behind their source page.** Nibleaf keeps the
+  source text each translation was last reviewed against and marks the
+  translation out of date when that text changes. The editor shows what changed
+  and lets an Editor mark the page as reviewed or as different on purpose;
+  Settings → Languages lists the translations to review. Existing translations
+  start as not reviewed, and **Start tracking from today** sets a starting point
+  for them without marking them reviewed.
 - **Propose a change to one published page.** Anyone on a site can now propose a
   correction to a published page and name an Editor to approve it. This is the
   first thing Viewers can write: proposals, and comments on them. **Approve and
