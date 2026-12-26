@@ -8,6 +8,7 @@ import { SiteReaderContext, type SiteReaderContextValue } from '@/components/sit
 import { preloadSiteSearch, SiteSearch } from '@/components/site/site-search';
 import type { SiteShell } from '@/hooks/api/types';
 import { postToProduct } from '@/lib/help-panel';
+import { redirectToHelpPanelTarget } from '@/lib/help-panel-target';
 import { siteNavigationHref } from '@/lib/site-link-navigation';
 import { withoutEmbedParams } from '@/lib/site-paths';
 import { SiteAnalyticsProvider } from '@/providers/site-analytics-provider';
@@ -38,7 +39,7 @@ const pointAtOpenPage = (event: { currentTarget: HTMLAnchorElement }) => {
  * slim header instead of the site's own chrome. Analytics and chat scripts a
  * site adds, its banner, footer and switchers stay on the docs site.
  */
-export default function HelpPanelShell({ site, ...props }: { site: SiteShell } & Omit<ComponentProps<typeof PanelReader>, 'allowedOrigins'>) {
+function HelpPanelShell({ site, ...props }: { site: SiteShell } & Omit<ComponentProps<typeof PanelReader>, 'allowedOrigins'>) {
   if (!usePanelAccess(props.projectId, site))
     return <HelpPanelUnavailable lang={props.readerContext.lang ?? 'en'} direction={props.theme.direction} />;
   return <PanelReader {...props} allowedOrigins={site.project.config?.addons?.helpPanel?.allowedOrigins ?? []} />;
@@ -143,7 +144,7 @@ function PanelReader({
  * here. Never the private site's sign-in form. A frame in another website must
  * not ask for credentials, so the reader signs in on the docs site itself.
  */
-export function HelpPanelUnavailable({ lang, direction }: { lang: string; direction: 'ltr' | 'rtl' }) {
+function HelpPanelUnavailable({ lang, direction }: { lang: string; direction: 'ltr' | 'rtl' }) {
   return (
     <div className="grid min-h-screen place-items-center bg-background p-6" lang={lang} dir={direction}>
       <a
@@ -160,3 +161,6 @@ export function HelpPanelUnavailable({ lang, direction }: { lang: string; direct
     </div>
   );
 }
+
+/** Everything only a help panel needs, in the one chunk only a help panel loads (helpPanelModule). */
+export default { Shell: HelpPanelShell, Unavailable: HelpPanelUnavailable, redirectToTarget: redirectToHelpPanelTarget };

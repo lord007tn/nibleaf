@@ -89,6 +89,11 @@ describe('help panel websites', () => {
     expect(schema.safeParse({ allowedOrigins: ['https://app.example.com', bad] }).success).toBe(false);
   });
 
+  it('names the website it refuses', () => {
+    const result = schema.safeParse({ allowedOrigins: ['https://app.example.com', 'https://*.example.com'] });
+    expect(result.error?.issues.map(({ path }) => path)).toEqual([['allowedOrigins', 1]]);
+  });
+
   it('refuses more websites than the maximum, and unknown settings', () => {
     const many = Array.from({ length: HELP_PANEL_MAX_ORIGINS + 1 }, (_, index) => `https://a${index}.example`);
     expect(schema.safeParse({ allowedOrigins: many }).success).toBe(false);

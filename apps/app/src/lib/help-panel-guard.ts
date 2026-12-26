@@ -22,12 +22,12 @@ export function helpPanelDocumentSite(customDomainProjectId?: string): string | 
  * document, and its own headers decide.
  */
 export function keepHelpPanelToItsSite({
-  panelSite,
+  context: { panelSite },
   location,
   matches,
   preload,
 }: {
-  panelSite: string | undefined;
+  context: { panelSite?: string };
   location: ParsedLocation;
   matches: ReadonlyArray<{ routeId: unknown; params: unknown; search: unknown }>;
   preload: boolean;

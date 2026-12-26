@@ -6,7 +6,7 @@ import { siteT } from '@nibleaf/i18n/site';
 import { analyticsConsentPolicy } from '@nibleaf/shared/analytics-consent';
 import { blockDirection } from '@nibleaf/shared/script-direction';
 import { parseSiteLanguagePath } from '@nibleaf/shared/site-language-prefix';
-import { createFileRoute, Outlet, redirect, retainSearchParams, useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
+import { createFileRoute, Outlet, redirect, useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { BookOpen, ExternalLink, Link2, Moon, Search, Sun } from 'lucide-react';
 import { lazy, type MouseEvent, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readAskSearch } from '@/components/site/ai-chat/ask-search';
@@ -65,7 +65,8 @@ export const Route = createFileRoute('/sites/$projectId')({
   // `embed` and `section` come from a product's help panel (src/embed/help-panel.js).
   validateSearch: (search) => readSearch(search, { lang: boundedText(1), ask: readAskSearch, embed: oneOf(['panel']), section: boundedText(1, 200) }),
   // The panel stays a panel from page to page; nothing else in the address does.
-  search: { middlewares: [retainSearchParams(['embed'])] },
+  // Not `retainSearchParams`: its module would load with every page of the app.
+  search: { middlewares: [({ search, next }) => ({ ...(search.embed && { embed: search.embed }), ...next(search) })] },
   loaderDeps: ({ search }) => ({ lang: search.lang }),
   // The language now lives in the pathname. Refresh the shell on path changes
   // so client navigation resolves the same language/version as SSR.
@@ -366,8 +367,8 @@ function SiteChrome() {
     const shelllessLocale = resolveLocale(lang) ?? 'en';
     if (embed === 'panel') {
       return helpPanel(() => {
-        const { HelpPanelUnavailable } = helpPanelModule.read();
-        return <HelpPanelUnavailable lang={shelllessLocale} direction={isRtlLocale(shelllessLocale) ? 'rtl' : 'ltr'} />;
+        const { Unavailable } = helpPanelModule.read();
+        return <Unavailable lang={shelllessLocale} direction={isRtlLocale(shelllessLocale) ? 'rtl' : 'ltr'} />;
       });
     }
     if (unavailable === 'private') {
@@ -606,9 +607,9 @@ function SiteChrome() {
 
   if (embed === 'panel') {
     return helpPanel(() => {
-      const { default: HelpPanelShell } = helpPanelModule.read();
+      const { Shell } = helpPanelModule.read();
       return (
-        <HelpPanelShell
+        <Shell
           projectId={projectId}
           siteName={siteName ?? t('documentation')}
           announcement={announcement}

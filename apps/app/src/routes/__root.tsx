@@ -18,7 +18,7 @@ export interface RouterContext {
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
-  beforeLoad: ({ context: { panelSite }, location, matches, preload }) => keepHelpPanelToItsSite({ panelSite, location, matches, preload }),
+  beforeLoad: (options): void => keepHelpPanelToItsSite(options),
   head: ({ matches }) => {
     const document = [{ charSet: 'utf-8' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }];
     // A published docs site carries its own name, icon and theme color (see

@@ -1,5 +1,6 @@
 import { matchSection } from '@nibleaf/shared/section-match';
 import type { QueryClient } from '@tanstack/react-query';
+import { redirect } from '@tanstack/react-router';
 import { sitePageQueryOptions } from '@/hooks/api/site-query-options';
 import type { SitePage } from '@/hooks/api/types';
 import { isPublicReaderSite } from '@/lib/reader-site-access';
@@ -11,7 +12,7 @@ import { siteHref, siteLanguageParam } from '@/lib/site-paths';
  * another address in the reader's language, and its sections other ids there.
  * Only the panel loads this.
  */
-export async function helpPanelTarget({
+async function helpPanelTarget({
   projectId,
   page,
   language,
@@ -46,4 +47,10 @@ export async function helpPanelTarget({
     .catch(() => null);
   const id = source ? matchSection(source.page.headings, page.page.headings, section) : null;
   return id ? `${hrefOf(page.page.path, page.activeLanguage)}?embed=panel#${encodeURIComponent(id)}` : null;
+}
+
+/** Sends the panel there, when it is somewhere else. */
+export async function redirectToHelpPanelTarget(input: Parameters<typeof helpPanelTarget>[0]): Promise<void> {
+  const href = await helpPanelTarget(input);
+  if (href) throw redirect({ href, statusCode: 302, replace: true });
 }

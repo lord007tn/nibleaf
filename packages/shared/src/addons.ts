@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { HELP_PANEL_MAX_ORIGINS, helpPanelOrigins, parseHelpPanelOrigin } from './help-panel';
+import { HELP_PANEL_MAX_ORIGINS, parseHelpPanelOrigin } from './help-panel';
 import { type EffectivePlan, evaluateCapability, type PlanAssignmentState, type PlanPolicy, resolveEffectivePlan } from './plan-policy';
 
 export const ADDON_GROUPS = ['engagement', 'privacy', 'publishing'] as const;
@@ -92,16 +92,18 @@ const urlTemplateSchema = (allowedPlaceholders: readonly string[]) =>
 
 /** Websites as an Admin typed them, saved as exact origins. One bad entry refuses the save. */
 const allowedOriginsSchema = z
-  .array(z.string().max(300))
+  .array(
+    z
+      .string()
+      .max(300)
+      .transform((value, context) => {
+        const origin = parseHelpPanelOrigin(value);
+        if (!origin) context.addIssue({ code: 'custom', message: 'Enter a website as https://host, without a path or wildcard.' });
+        return origin ?? '';
+      }),
+  )
   .max(HELP_PANEL_MAX_ORIGINS)
-  .transform((values, context) => {
-    const origins = values.map((value, index) => {
-      const origin = parseHelpPanelOrigin(value);
-      if (!origin) context.addIssue({ code: 'custom', message: 'Enter a website as https://host, without a path or wildcard.', path: [index] });
-      return origin ?? '';
-    });
-    return [...new Set(origins)];
-  });
+  .transform((origins) => [...new Set(origins)]);
 
 const emptyConfigSchema = z.object({}).strict();
 
@@ -337,7 +339,6 @@ export const projectConfigWithAddons = (rawConfig: unknown, rows: readonly Proje
   const editSuggestions = state('edit-suggestions');
   const issueLinks = state('issue-links');
   const helpPanel = state('help-panel');
-  const allowedOrigins = helpPanel.enabled ? helpPanelOrigins(helpPanel.config.allowedOrigins) : [];
   const consent = state('consent-banner');
   const ciChecks = state('ci-checks');
   const brokenLinks = state('broken-links');
@@ -355,7 +356,7 @@ export const projectConfigWithAddons = (rawConfig: unknown, rows: readonly Proje
       ...(editSuggestions.config.urlTemplate ? { editUrl: editSuggestions.config.urlTemplate } : {}),
       issueLinks: issueLinks.enabled,
       ...(issueLinks.config.urlTemplate ? { issueUrl: issueLinks.config.urlTemplate } : {}),
-      ...(allowedOrigins.length > 0 ? { helpPanel: { allowedOrigins } } : {}),
+      ...(helpPanel.enabled && helpPanel.config.allowedOrigins.length > 0 ? { helpPanel: helpPanel.config } : {}),
       consentBanner: { enabled: consent.enabled, ...consent.config },
       ciChecks: ciChecks.enabled,
       brokenLinks: brokenLinks.enabled,

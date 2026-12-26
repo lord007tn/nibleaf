@@ -144,9 +144,8 @@ export const Route = createFileRoute('/sites/$projectId/$')({
       throw redirect({ href, statusCode: 302 });
     }
     if (deps.embed) {
-      const { helpPanelTarget } = await import('@/lib/help-panel-target');
-      const href = await helpPanelTarget({ projectId: params.projectId, page, language: lang, section: deps.section, queryClient });
-      if (href) throw redirect({ href, statusCode: 302, replace: true });
+      const { redirectToTarget } = await import('@/lib/reader-hydration-modules').then((module) => module.helpPanelModule.load());
+      await redirectToTarget({ projectId: params.projectId, page, language: lang, section: deps.section, queryClient });
     }
     // The article renders in one pass, never a fallback first. Imported here,
     // not at the top: this loader is in every route's first load.

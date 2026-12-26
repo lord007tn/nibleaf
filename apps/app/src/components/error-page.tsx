@@ -47,7 +47,7 @@ export function ErrorPage({ error, reset }: ErrorComponentProps) {
           >
             {reloadLabel ?? t('error.tryAgain')}
           </Button>
-          <Button nativeButton={false} render={<Link to={panelSite ? `/sites/${panelSite}` : '/'} />}>
+          <Button nativeButton={false} render={<Link to={(panelSite ? `/sites/${panelSite}` : '/') as '/'} />}>
             {t('error.backHome')}
           </Button>
         </div>
