@@ -32,15 +32,16 @@ Treat it like a password.
 
 1. Open **Settings → Ask AI**.
 2. Under **What powers Ask AI**, find **Your OpenAI key** or **Your OpenRouter
-   key**. Select **Add key** and paste your key into **API key**.
+   key**. Select **Add key** and paste your key into **API key**. You see only the
+   key options your Nibleaf host supports.
 3. Select **Verify key and load models**. Nibleaf checks the key with your
    provider without generating an answer.
 4. Choose an **Answer model**, then select **Save changes**.
 5. Choose **Your OpenAI key** or **Your OpenRouter key** as the source.
 6. Turn on **Let readers ask AI**.
 
-The card now shows **Key works**. The status beside the switch shows **Preparing**
-while Nibleaf reads your docs, then **On**. Saving a key on its own does not turn
+The card now shows **Key works**. The status beside the switch shows **On**, or
+**Preparing** first if Nibleaf still has to read your docs. Saving a key on its own does not turn
 AI answers on. You always turn on **Let readers ask AI** yourself.
 
 The settings apply to this site only.
@@ -60,8 +61,12 @@ version:
 - **Docs ready for AI** means answers can use your published pages.
 - **Preparing your docs for AI** means Nibleaf is still reading your pages.
 - **Docs not prepared for AI yet** or **Preparing your docs failed** means your
-  pages can't be used yet. Select **Prepare now**.
+  pages can't be used yet. Publish your site and choose a source that works, or
+  fix the one you chose. Then select **Prepare now** if it is offered.
 - **Not published yet** means the site has no published version yet.
+
+Preparing your docs does not turn answers on. Readers get answers only when
+**Let readers ask AI** is also on.
 
 Nibleaf prepares your docs again after each publish. Once Ask AI is on, select
 **Try it on your site** to try it yourself.
@@ -105,6 +110,6 @@ your own key. If you reach it, wait for it to reset.
 | The provider refused these credentials. | Check that you copied the whole key, that it is active, and that your provider account has credit. |
 | No compatible answer models were listed for this connection. | Check which models your provider account can use. |
 | These settings changed in another session. | Someone else changed the Ask AI settings. Refresh the page, then try again. |
-| Preparing your docs for AI | Wait. Answers start on their own when it is done. |
-| Saving keys needs this server’s encryption key. | Keys can't be saved on this server yet. Ask your Nibleaf host. |
-| Ask AI isn’t available on this Nibleaf server yet. | AI answers are not set up on this server. Self-hosters: see [Operate hybrid search and grounded answers](/self-hosting/search-ai). |
+| Preparing your docs for AI | Wait. If **Let readers ask AI** is on, answers start when your docs are ready. If it is off, turn it on when you want readers to get answers. |
+| Neither **Your OpenAI key** nor **Your OpenRouter key** appears under **What powers Ask AI**. | This server can't store keys yet. Ask your Nibleaf host to set the server's encryption key for saved credentials, `INTEGRATION_CREDENTIAL_ENCRYPTION_KEY`. |
+| Ask AI isn’t available on this Nibleaf server yet. | AI answers are not set up on this server, or it offers no source to choose. Ask your Nibleaf host. Self-hosters: see [Operate hybrid search and grounded answers](/self-hosting/search-ai). |
