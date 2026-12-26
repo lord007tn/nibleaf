@@ -107,7 +107,7 @@ export const changedSiteSettings = (current: SnapshotProject, published: Snapsho
  *  from that same snapshot, the site settings that differ, and its digest. */
 export const readPublishState = async (
   projectId: string,
-): Promise<{ pending: PendingChanges; settings: string[]; digest: string; snapshot: SiteSnapshot }> => {
+): Promise<{ pending: PendingChanges; settings: string[]; digest: string; snapshot: SiteSnapshot; newestVersion: number | null }> => {
   // Read the newest version BEFORE the snapshot: a deployment created in
   // between then makes a later recompute differ (fail closed), never match.
   const newestVersion = (await listDeployments(projectId))[0]?.version ?? null;
@@ -120,7 +120,7 @@ export const readPublishState = async (
     select: { snapshot: true },
   });
   const settings = changedSiteSettings(snapshot.project, (published?.snapshot as unknown as SiteSnapshot | null)?.project);
-  return { pending, settings, digest: publishStateDigest(snapshot, pending.lastVersion, newestVersion), snapshot };
+  return { pending, settings, digest: publishStateDigest(snapshot, pending.lastVersion, newestVersion), snapshot, newestVersion };
 };
 
 /** Where readers see the site, resolved like the dashboard overview: a live

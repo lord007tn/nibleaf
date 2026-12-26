@@ -73,6 +73,20 @@ describe('localized notification payloads', () => {
     expect(generic.body).toContain(locale === 'en' ? 'left feedback' : 'ملاحظاته');
   });
 
+  it.each(['en', 'ar'] as const)('names the page, the person and the site of a proposal in %s', (locale) => {
+    const t = (key: Parameters<typeof translateFn>[0], variables?: Parameters<typeof translateFn>[1]) => translateFn(key, variables, locale);
+    const params = { projectName: 'Fixture', pageTitle: 'الاسترداد', actorName: 'Sara' };
+    const titles = ['requested', 'returned', 'commented', 'approved'].map((event) => {
+      const text = notificationText(t, item({ type: `proposal_${event}`, params }), locale);
+      expect(text.title).toContain('\u2068الاسترداد\u2069');
+      expect(text.body).toContain('\u2068Sara\u2069');
+      expect(text.body).toContain('\u2068Fixture\u2069');
+      return text.title;
+    });
+    expect(new Set(titles).size).toBe(4);
+    expect(notificationText(t, item({ type: 'proposal_approved', params: { pageTitle: 4 } }), locale).title).toBe('Stored title');
+  });
+
   it.each(['en', 'ar'] as const)('gives role-appropriate redirect advice in %s', (locale) => {
     const t = (key: Parameters<typeof translateFn>[0], variables?: Parameters<typeof translateFn>[1]) => translateFn(key, variables, locale);
     const failure = item({ type: 'deploy_failed', params: { projectName: 'Fixture', details: 'Redirect cycle detected' } });

@@ -59,6 +59,10 @@ model User {
   joinLinkRedemptions JoinLinkRedemption[]
   pageRevisions PageRevision[]
   pageRevisionStates PageRevisionState[]
+  changeProposalsAuthored ChangeProposal[] @relation("ChangeProposalAuthor")
+  changeProposalsToReview ChangeProposal[] @relation("ChangeProposalReviewer")
+  changeProposalsApproved ChangeProposal[] @relation("ChangeProposalApprover")
+  changeProposalEvents    ChangeProposalEvent[]
 
   @@map("user")
 }
@@ -805,6 +809,7 @@ model Project {
   assetUploadTombstones AssetUploadTombstone[]
   comments        Comment[]
   readerChecks    ReaderCheck[]
+  changeProposals ChangeProposal[]
   analyticsEvents AnalyticsEvent[]
   readerProblemDismissals ReaderProblemDismissal[]
   readers         Reader[]
@@ -1737,6 +1742,7 @@ model Deployment {
 
   exportSnapshots ExportSnapshot[]
   searchIndexRuns SearchIndexRun[]
+  changeProposals ChangeProposal[]
 
   @@unique([projectId, version])
   @@index([projectId, status])
@@ -2128,6 +2134,70 @@ model ReaderCheck {
 
   @@unique([projectId, languageCode, question])
   @@map("reader_check")
+}
+
+/// A change to one published page, kept apart from the shared draft until a
+/// named Editor approves it. Approving publishes this page only.
+model ChangeProposal {
+  id              String       @id @default(cuid())
+  projectId       String
+  project         Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// No foreign key: the proposal stays readable after its page is deleted.
+  pageId          String
+  pagePath        String
+  languageCode    String
+  /// The live version the text was based on.
+  baseVersion     Int
+  baseTitle       String
+  baseDescription String?
+  baseContent     String
+  title           String
+  description     String?
+  content         String
+  note            String?
+  /// OPEN | RETURNED | APPROVED | WITHDRAWN
+  status          String       @default("OPEN")
+  /// Goes up on every edit of the proposed text. An approval names one revision.
+  revision        Int          @default(1)
+  authorId        String?
+  author          User?        @relation("ChangeProposalAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  reviewerId      String?
+  reviewer        User?        @relation("ChangeProposalReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  approvedById    String?
+  approvedBy      User?        @relation("ChangeProposalApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt      DateTime?
+  /// The publish the approval created (the newest one after a retry).
+  deploymentId    String?
+  deployment      Deployment?  @relation(fields: [deploymentId], references: [id], onDelete: SetNull)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  events          ChangeProposalEvent[]
+
+  @@index([projectId, status, updatedAt])
+  @@index([authorId])
+  @@index([reviewerId])
+  @@index([approvedById])
+  @@index([deploymentId])
+  @@map("change_proposal")
+}
+
+/// A proposal's comments and its audit trail, in one ordered list.
+model ChangeProposalEvent {
+  id         String         @id @default(cuid())
+  proposalId String
+  proposal   ChangeProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// submitted | revised | commented | returned | approved | withdrawn
+  type       String
+  body       String?
+  /// The proposal's revision when this happened.
+  revision   Int
+  createdAt  DateTime       @default(now())
+
+  @@index([proposalId, createdAt])
+  @@index([userId])
+  @@map("change_proposal_event")
 }
 
 /// Platform-level product events (activation funnel: signup_completed,

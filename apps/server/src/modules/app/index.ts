@@ -8,6 +8,7 @@ import analytics from './analytics/handlers';
 import apiKeys from './api-keys/handlers';
 import assets from './assets/handlers';
 import branches from './branches/handlers';
+import changeProposals from './change-proposals/handlers';
 import comments from './comments/handlers';
 import connectedApps from './connected-apps/handlers';
 import deployments from './deployments/handlers';
@@ -64,6 +65,7 @@ const app = new Hono<HonoEnv>()
   .route('/projects/:projectId/ai-conversations', aiConversations)
   .route('/projects/:projectId/reader-problems', readerProblems)
   .route('/projects/:projectId/comments', comments)
+  .route('/projects/:projectId/change-proposals', changeProposals)
   .route('/projects/:projectId/reader-checks', readerChecks)
   .route('/projects/:projectId/openapi', openapi)
   .route('/projects/:projectId/members', projectMembers)

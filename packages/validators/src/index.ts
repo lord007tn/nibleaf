@@ -1544,6 +1544,7 @@ export type GitConflictResolutionBody = z.infer<typeof gitConflictResolutionBody
 
 export * from './ai';
 export * from './ai-chat';
+export * from './change-proposals';
 export * from './reader-checks';
 export * from './reader-problems';
 

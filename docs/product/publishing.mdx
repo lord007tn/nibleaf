@@ -4,7 +4,7 @@ description: 'Publish your drafts as a new version of your site, check what read
 audience: 'site owners and editors responsible for releases'
 content_type: 'how-to'
 last_reviewed: '2026-12-23'
-verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx and deploy-pipeline.tsx, apps/app/src/features/reader-checks, apps/server/src/actions/reader-checks.ts, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/server/src/lib/api-mention-checks.ts, apps/worker/src/processors/publish.ts, and packages/i18n/messages'
+verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx and deploy-pipeline.tsx, apps/app/src/features/reader-checks, apps/server/src/actions/reader-checks.ts, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/server/src/lib/api-mention-checks.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'product/publishing'
@@ -85,6 +85,10 @@ to apply settings changes, such as redirects.
 Publishing includes everyone's unpublished changes on the site and every
 [documentation version](/product/authoring#manage-documentation-versions), not
 only your own edits. Check the list before you publish.
+
+To correct one page without publishing everything else,
+[propose a change](/product/authoring#propose-a-change-to-a-published-page). An
+Editor who approves the proposal publishes that page only.
 
 ## Check what readers see
 
