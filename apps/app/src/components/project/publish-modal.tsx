@@ -12,6 +12,7 @@ import { Link } from '@tanstack/react-router';
 import { ArrowLeft, FileText, type LucideIcon, Minus, Pencil, Plus, Rocket, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { ReaderChecks } from '@/features/reader-checks/components/reader-checks';
 import { friendlyErrorMessage, useBranches, useDomains, usePendingChanges, usePublish } from '@/hooks/api';
 import { pickLiveDomain } from '@/hooks/api/domain-state';
 import type { Deployment, PendingChange, Project, PublishCheck } from '@/hooks/api/types';
@@ -319,6 +320,11 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
 
   // Saving the draft, re-checking and sending the publish read as one action.
   const publishing = preparing || publish.isPending;
+  const site = {
+    slug: project.slug,
+    // Only a domain readers can open (ownership, DNS and HTTPS).
+    primaryDomain: domains.data ? pickLiveDomain(domains.data)?.domain : undefined,
+  };
   const changeKey = useCallback((change: PendingChange) => `${change.id}:${change.status}`, []);
   const selectedChange = sorted.find((change) => changeKey(change) === selectedKey) ?? sorted[0] ?? null;
 
@@ -443,7 +449,9 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
               </div>
             </section>
           </div>
-        ) : (
+        ) : null}
+        {/* Only hidden during a review: a half-typed search question must still be there after it. */}
+        <div className="flex min-h-0 flex-1 flex-col" hidden={reviewing && selectedChange !== null}>
           <div className="min-h-0 flex-1 overflow-y-auto" data-testid="publish-body">
             <div className="flex flex-col gap-6 px-5 py-5 sm:px-6">
               <div className="flex items-center gap-3 rounded-xl border border-border px-4 py-3">
@@ -453,11 +461,7 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
                   {/* A web address reads left to right in every language (otherwise Arabic
                       shows "…/docs.example.com" with the scheme clipped). */}
                   <div className="truncate text-start font-mono text-muted-foreground text-xs" dir="ltr">
-                    {canonicalSiteBase(project.id, {
-                      slug: project.slug,
-                      // Only a domain readers can open (ownership, DNS and HTTPS).
-                      primaryDomain: domains.data ? pickLiveDomain(domains.data)?.domain : undefined,
-                    })}
+                    {canonicalSiteBase(project.id, site)}
                   </div>
                 </div>
                 {neverPublished ? (
@@ -525,10 +529,26 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
               {preflightFailed ? null : (
                 <PublishChecks
                   checks={checks}
+                  intentional={pending?.intentionalApiMentions}
                   loading={loadingChanges}
+                  mentionsUnchecked={pending?.apiMentionsUnchecked}
                   onFix={() => handleOpenChange(false)}
+                  onRetry={() => void refreshPreflight()}
                   projectId={project.id}
+                  retrying={refreshingChanges}
                   versionNames={versionNames}
+                />
+              )}
+
+              {/* Advisory: its results never reach publishBlockedReason. A failed
+                  re-check keeps it: it may hold a half-typed question. */}
+              {preflightFailed && !pending ? null : (
+                <ReaderChecks
+                  onNavigate={() => handleOpenChange(false)}
+                  project={project}
+                  ready={!checkingChanges}
+                  site={site}
+                  stateHash={pending?.reviewedStateHash}
                 />
               )}
 
@@ -638,7 +658,7 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
               </div>
             </div>
           </div>
-        )}
+        </div>
 
         {!reviewing ? (
           <SheetFooter className="mt-0 shrink-0 flex-row gap-2.5 border-border border-t px-5 py-4 sm:px-6">

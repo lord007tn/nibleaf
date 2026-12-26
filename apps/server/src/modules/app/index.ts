@@ -33,6 +33,7 @@ import projectMembers from './project-members/handlers';
 import projectSettings from './project-settings/handlers';
 import projects from './projects/handlers';
 import readerAccess from './reader-access/handlers';
+import readerChecks from './reader-checks/handlers';
 import readerProblems from './reader-problems/handlers';
 import workspace from './workspace/handlers';
 
@@ -63,6 +64,7 @@ const app = new Hono<HonoEnv>()
   .route('/projects/:projectId/ai-conversations', aiConversations)
   .route('/projects/:projectId/reader-problems', readerProblems)
   .route('/projects/:projectId/comments', comments)
+  .route('/projects/:projectId/reader-checks', readerChecks)
   .route('/projects/:projectId/openapi', openapi)
   .route('/projects/:projectId/members', projectMembers)
   .route('/projects/:projectId/join-links', joinLinks)

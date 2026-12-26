@@ -24,6 +24,19 @@ Owner-side Copy link and saved-conversation links keep the compatibility query
 form when published path metadata is unavailable; the reader redirects them to
 the canonical path without guessing from draft content.
 
+### Added
+
+- **Check search questions before publishing.** Editors can save up to 50 questions
+  readers ask, each with the page or section that answers it. The Publish panel shows
+  where each one lands in keyword search, on the live site and in the draft, and what
+  improved or slipped. The results never block publishing.
+- **Find pages that mention removed API names.** After an OpenAPI document is saved or
+  refreshed, the Publish panel lists the draft pages that still mention an endpoint,
+  parameter or field the new version removed or whose type changed. Fix opens the page at
+  the name; Mark as intentional hides it for the site, and the panel lists marked mentions
+  so an Editor can remove a mark. The first list comes from the first document change
+  after the upgrade. It never blocks publishing.
+
 ### Changed
 
 - **Live sites list navigation in the author's order.** The reader used to put
@@ -56,11 +69,28 @@ the canonical path without guessing from draft content.
   v0.2.1 images keep their original operator commands.
 - Share the reader search steps (searchable pages, language merge, matched section)
   from `@nibleaf/search`. Public search results do not change.
+- Add `nibleaf test <docs-folder>` to the source CLI: see which page and section reader search finds for each question, and fix the CLI doing nothing when started through a link.
 
 - Release acceptance: `pnpm release:acceptance` and a weekly workflow install, upgrade, back up and restore a built image; `release/self-host.json` gains `upgradeFrom`. The documented restore now waits for Postgres to start and begins with a separate directory and Compose project, so it cannot stop the live site.
 
 ### Fixed
 
+- Lines of Arabic text on published sites no longer move on Windows when Noto Sans Arabic replaces Segoe UI (#967).
+- Switching language on a published page now opens the translation at the section the reader was in, when both pages have the same headings in the same order (#966).
+- A long sidebar on a published page now shows the current page from the first paint, instead of jumping to it once JavaScript loads (#965).
+- Importing a GitBook repository again keeps your existing pages, with their
+  comments, page history and page access, unless **Replace the current draft
+  with this repository** is on. An ordinary re-import used to delete and
+  recreate every page.
+- A GitBook, Mintlify or Ghost import that runs out of time while saving asks you
+  to try again shortly, instead of showing a general error.
+- **API reference:** Saving or refreshing an OpenAPI document from a repository file
+  reads the repository connected to that site, also when its organization has other
+  sites with their own repositories. This includes repositories connected on the
+  current Git page; a disconnected repository is no longer read. If a site shares its
+  organization with others and its API reference comes from a repository, refresh it
+  after upgrading, check it, and publish again: readers keep seeing the earlier
+  document until you publish. Restoring an earlier version also restores its document.
 - Site settings → Add-ons stays usable in a tab opened before a deploy that adds
   an add-on: the page leaves out an add-on it doesn't know until it is reloaded.
 - Search on a published site finds the right page when an Arabic question names an English product term, such as `كيف اضبط webhook`.
