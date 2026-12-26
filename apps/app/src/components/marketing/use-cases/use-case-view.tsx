@@ -19,14 +19,24 @@ const labels = {
   ar: { requirements: 'المتطلبات: ', github: 'GitHub' },
 } as const;
 
-function Heading({ id, copy }: { id?: string; copy: { eyebrow?: string; title: string; body?: string } }) {
+function Heading({ id, copy }: { id?: string; copy: { eyebrow?: string; title: string; body?: string; bodyHref?: string } }) {
   return (
     <div className="max-w-3xl">
       {copy.eyebrow && <Eyebrow>{copy.eyebrow}</Eyebrow>}
       <h2 id={id} className={`${copy.eyebrow ? 'mt-3 ' : ''}${title}`}>
         {copy.title}
       </h2>
-      {copy.body && <p className={`mt-4 ${body}`}>{copy.body}</p>}
+      {copy.body && (
+        <p className={`mt-4 ${body}`}>
+          {copy.bodyHref ? (
+            <a className="underline underline-offset-4" href={copy.bodyHref}>
+              {copy.body}
+            </a>
+          ) : (
+            copy.body
+          )}
+        </p>
+      )}
     </div>
   );
 }

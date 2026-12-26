@@ -10,8 +10,15 @@ describe('competitor facts', () => {
     expect(serialized).toContain('1 project, unlimited versions');
     expect(serialized).not.toContain('Unlimited projects');
     expect(serialized).not.toContain('on-premise');
-    expect(serialized).toContain('Ask AI Lite is included on Pro/Enterprise');
-    expect(serialized).toContain('https://docs.readme.com/main/docs/ask-ai');
+    expect(serialized).toContain('Starter includes Ask AI');
+    expect(serialized).toContain('Enterprise adds the Ask AI API');
+  });
+
+  it('distinguishes free domains from paid AI and authentication features', () => {
+    const gitbook = comparisons.find((page) => page.slug === 'nibleaf-vs-gitbook');
+    expect(gitbook?.competitorPricing.rows[0]?.includes).toContain('custom domain');
+    expect(gitbook?.competitorPricing.rows[1]?.plan).toBe('Premium');
+    expect(serialized).not.toMatch(/Essential|free Starter|\$65 per site|\$249 per site/i);
   });
 
   it('states current Nibleaf capabilities with rollout and infrastructure boundaries', () => {

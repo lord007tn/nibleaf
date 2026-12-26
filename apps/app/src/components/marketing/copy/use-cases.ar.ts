@@ -116,6 +116,7 @@ export const useCasesAr: Record<UseCaseSlug, UseCaseCopy> = {
       },
       {
         id: 'bilingual-help-center',
+        bodyHref: 'https://docs.nibleaf.com/ar/use-nibleaf/arabic-rtl',
         eyebrow: 'العربية والإنجليزية',
         title: 'مركز مساعدة واحد بلغتين.',
         body: 'لكل لغة شجرة صفحات خاصة بها، واتجاه من اليمين إلى اليسار، وبحث يفهم العربية، فيلقى عميلك العربي المساعدة نفسها التي يلقاها غيره.',
@@ -251,6 +252,7 @@ export const useCasesAr: Record<UseCaseSlug, UseCaseCopy> = {
       },
       {
         id: 'translations',
+        bodyHref: 'https://docs.nibleaf.com/ar/use-nibleaf/arabic-rtl',
         eyebrow: 'اللغات',
         title: 'كل اللغات على الإيقاع نفسه.',
         body: 'لكل لغة شجرة صفحات خاصة بها، والصفحات المترجمة مرتبطة ببعضها، فيصل القارئ ومحرك البحث إلى النسخة الصحيحة.',
@@ -394,6 +396,7 @@ export const useCasesAr: Record<UseCaseSlug, UseCaseCopy> = {
       },
       {
         id: 'self-host-versions',
+        bodyHref: 'https://docs.nibleaf.com/ar/getting-started/self-hosted',
         eyebrow: 'الاستضافة الذاتية والإصدارات',
         title: 'شغّله حيث تعمل شيفرتك.',
         body: 'المنتج كله مفتوح المصدر بترخيص AGPL-3.0، مع مُثبِّت Docker Compose لخوادمك، ووثائق مستقلة لكل إصدار من الواجهة البرمجية.',

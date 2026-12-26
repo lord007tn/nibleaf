@@ -12,7 +12,9 @@ describe('Arabic marketing pages', () => {
     expect(html).toContain('Docusaurus');
     expect(html).toContain('Material for MkDocs');
     expect(html).toContain('Apidog');
-    expect(html).toContain('7 نوفمبر 2026');
+    expect(html).toContain('27 ديسمبر 2026');
+    expect(html).toContain('Premium');
+    expect(html).toContain('$125');
     expect(html).toContain('https://www.mintlify.com/pricing');
     expect(html).toContain('https://gitbook.com/docs/manage-your-site/customization/extra-configuration');
     expect(html).toContain('https://gitbook.com/docs/manage-your-site/site-structure/variants');

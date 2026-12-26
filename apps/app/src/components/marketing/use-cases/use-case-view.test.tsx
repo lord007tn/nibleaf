@@ -52,6 +52,9 @@ describe.each(pages)('%s use-case pages', (lang, Page, copies, alternate, altern
     expect(root.querySelector(`a[href="${alternate(slug)}"][hreflang="${alternateLang}"]`)).not.toBeNull();
 
     const main = root.querySelector('main') as HTMLElement;
+    const docs = lang === 'ar' ? 'https://docs.nibleaf.com/ar' : 'https://docs.nibleaf.com';
+    const guide = slug === 'api-docs' ? 'getting-started/self-hosted' : 'use-nibleaf/arabic-rtl';
+    expect(main.querySelector(`a[href="${docs}/${guide}"]`)).not.toBeNull();
     expect(main.querySelectorAll('a[href="/sign-up"]').length).toBeGreaterThanOrEqual(2);
     // Arabic pages link to the Arabic self-hosting page (P2-MKT-002).
     expect(main.querySelectorAll(`a[href="${lang === 'ar' ? '/ar/self-hosting' : '/self-hosting'}"]`).length).toBeGreaterThanOrEqual(2);

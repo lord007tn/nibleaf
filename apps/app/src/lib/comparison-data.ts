@@ -11,7 +11,7 @@ import { ENTITY_SENTENCE } from '@/lib/marketing-seo';
  */
 
 /** Date the competitor pricing pages were last checked. */
-export const AS_OF = 'November 7, 2026';
+export const AS_OF = 'December 27, 2026';
 
 type FeatureValue = 'yes' | 'no' | 'partial' | 'planned' | 'unknown';
 
@@ -128,23 +128,27 @@ const mintlifyPricing: PricingTable = {
   asOf: AS_OF,
   rows: [
     {
-      plan: 'Starter',
+      plan: 'Free',
       price: 'Free',
-      includes: 'Five editor seats, custom domain, web editor, authentication, MCP server, API playground.',
+      includes: 'Five editors, custom domain, web editor, private team authentication, MCP server and API playground.',
+    },
+    {
+      plan: 'Starter',
+      price: '$150/month billed annually ($180/month billed monthly)',
+      includes: 'Ten editors, writing agent, Autopilot, preview deployments and 5,000 credits per month.',
     },
     {
       plan: 'Pro',
       price: '$450/month billed annually ($540/month billed monthly)',
-      includes: 'Everything in Starter, unlimited editor seats, agent, assistant, Autopilot, preview deployments, and admin APIs.',
+      includes: 'Unlimited editors, Assistant, password protection, platform and agent analytics, admin APIs and 10,000 credits per month.',
     },
     {
       plan: 'Enterprise',
       price: 'Custom',
-      includes:
-        'Automations, SSO, SCIM & RBAC, performance SLA, advanced insights, enterprise security, migration and support. The pricing page lists self-hosting on Enterprise only; native multi-repository projects and Bitbucket Cloud also need Enterprise. Static export is available by request on Enterprise.',
+      includes: 'Automations, SSO, SCIM, role-based permissions, advanced insights, performance SLA, multi-repo support, migration and self-hosting.',
     },
   ],
-  note: 'Mintlify meters AI features with credits — its pricing page lists 10,000 credits/month included and $0.01 per credit for overages. Enterprise static export produces independent HTML/CSS/JS output by request. A headless custom frontend is a separate option that can use managed content, search, and AI services.',
+  note: 'Starter and Pro overages cost $0.01 per credit. Enterprise credits are custom. Mintlify also offers static export by request and headless frontends that use managed services.',
 };
 
 const gitbookPricing: PricingTable = {
@@ -156,17 +160,17 @@ const gitbookPricing: PricingTable = {
     {
       plan: 'Free',
       price: '$0 per site/month',
-      includes: '1 user. Block-based editor, GitHub & GitLab sync, API playgrounds, preview deployments. No custom domain.',
+      includes: 'One user, custom domain, block editor, GitHub and GitLab sync, API playgrounds, preview deployments and page views.',
     },
     {
-      plan: 'Essential',
-      price: '$65 per site/month + $12 per user/month (billed annually)',
-      includes: 'Custom domain, AI Assistant Ask, analytics & user feedback, site redirects.',
+      plan: 'Premium',
+      price: '$125 per site/month + $12 per user/month (billed annually)',
+      includes: 'AI Assistant with 5,000 credits, advanced insights, search insights, user feedback and redirects.',
     },
     {
       plan: 'Ultimate',
-      price: '$249 per site/month + $12 per user/month (billed annually)',
-      includes: 'Everything in Essential, plus AI Assistant Chat, authenticated access, adaptive content.',
+      price: '$250 per site/month + $12 per user/month (billed annually)',
+      includes: 'Authenticated access, adaptive content, Assistant customization and 10,000 credits.',
     },
     {
       plan: 'Enterprise',
@@ -174,7 +178,7 @@ const gitbookPricing: PricingTable = {
       includes: 'SAML SSO, white-glove migration, custom integrations, dedicated support.',
     },
   ],
-  note: 'GitBook shows all amounts as monthly costs under annual billing, advertised as “2 months free”. Confirm current translation availability and charges with GitBook.',
+  note: 'With monthly billing, Premium costs $150 and Ultimate costs $300 per site per month, plus $15 per user per month.',
 };
 
 const readmePricing: PricingTable = {
@@ -186,7 +190,7 @@ const readmePricing: PricingTable = {
     {
       plan: 'Starter',
       price: 'Free',
-      includes: '1 project, Markdown guides, API reference, 1 published version, custom domain, bi-directional sync, llms.txt, MCP server.',
+      includes: '1 project, Markdown guides, API reference, 1 published version, custom domain, bi-directional sync, usage analytics and MCP server.',
     },
     {
       plan: 'Pro',
@@ -199,7 +203,7 @@ const readmePricing: PricingTable = {
       includes: 'SSO/OAuth, audit logs, user roles and access control, no ReadMe branding, and dedicated support.',
     },
   ],
-  note: 'Ask AI Lite is included on Pro/Enterprise with the default model and without customization, model selection, analytics, or API access. Full Ask AI is a $150/month add-on; its API requires Enterprise. See https://docs.readme.com/main/docs/ask-ai (checked November 7, 2026).',
+  note: 'Starter includes Ask AI. Pro adds custom Ask AI and a year of history. Enterprise adds the Ask AI API.',
 };
 
 const docusaurusPricing: PricingTable = {
@@ -237,7 +241,7 @@ export const nibleafVsMintlify: Comparison = {
       feature: 'Public self-hosting',
       nibleaf: yes('AGPL-3.0 source and Docker Compose deployment configuration'),
       competitor: partial(
-        'Self-hosting is listed on Enterprise only; Enterprise static export by request; headless frontends can use managed services',
+        'Enterprise offers self-hosting. Mintlify also supports static export by request and headless frontends with managed services.',
       ),
     },
     {
@@ -248,9 +252,9 @@ export const nibleafVsMintlify: Comparison = {
     {
       feature: 'Free plan',
       nibleaf: yes('Cloud free during beta'),
-      competitor: yes('Free Starter plan'),
+      competitor: yes('Five editors'),
     },
-    { feature: 'Custom domains', nibleaf: yes(), competitor: yes('Included on free Starter') },
+    { feature: 'Custom domains', nibleaf: yes(), competitor: yes('Included on Free') },
     {
       feature: 'Arabic & RTL with per-language page trees',
       nibleaf: yes('Built in from day one'),
@@ -261,9 +265,7 @@ export const nibleafVsMintlify: Comparison = {
       nibleaf: yes(
         'First-party analytics. Docs-owner insights (search gaps, feedback, AI crawler activity and web vitals; optional ClickHouse when self-hosting) are available on Nibleaf Cloud and in self-hosted v0.2.1.',
       ),
-      competitor: partial(
-        'Analytics on Pro/Enterprise, including traffic, search, assistant, and feedback; Advanced insights is a separate Enterprise item',
-      ),
+      competitor: partial('Platform and agent analytics start on Pro. Advanced insights require Enterprise.'),
     },
     {
       feature: 'Markdown export & portability',
@@ -274,9 +276,9 @@ export const nibleafVsMintlify: Comparison = {
     {
       feature: 'OpenAPI playground / API try-it',
       nibleaf: yes('OpenAPI 3.x references powered by Scalar'),
-      competitor: yes('Included on free Starter'),
+      competitor: yes('Included on Free'),
     },
-    { feature: 'Preview deployments', nibleaf: yes('Immutable previews for GitHub draft pull requests'), competitor: yes('Pro plan') },
+    { feature: 'Preview deployments', nibleaf: yes('Immutable previews for GitHub draft pull requests'), competitor: yes('From Starter') },
     { feature: 'Changelog RSS', nibleaf: yes('RSS 2.0 feed for every published changelog'), competitor: yes('Subscribable changelog feed') },
     {
       feature: 'Real-time multi-user editing',
@@ -286,7 +288,7 @@ export const nibleafVsMintlify: Comparison = {
     {
       feature: 'Git providers',
       nibleaf: partial('Two-way GitHub workflow; public GitLab and generic Git imports are one-way'),
-      competitor: yes('GitHub and GitLab; Bitbucket Cloud and native multi-repository projects are Enterprise-only'),
+      competitor: yes('GitHub, GitLab and Bitbucket Cloud. Multi-repo projects require Enterprise.'),
     },
     {
       feature: 'Custom components, CSS, and JavaScript',
@@ -296,27 +298,27 @@ export const nibleafVsMintlify: Comparison = {
     {
       feature: 'Reader personalization and adaptive content',
       nibleaf: partial('Private readers, audiences, page grants, and JWT group mapping without adaptive content'),
-      competitor: yes('Authentication, personalization, and adaptive content options'),
+      competitor: yes('Private team access on Free, passwords on Pro, OAuth, JWT and personalization on Enterprise'),
     },
     {
       feature: 'Third-party integrations and platform webhooks',
       nibleaf: partial('GA4, Plausible, Git webhooks, and API access'),
-      competitor: yes('Lists integrations, webhooks, and websockets; confirm the required integration and plan'),
+      competitor: yes('Webhooks and websockets start on Pro. Integrations are listed on Enterprise.'),
     },
     {
       feature: 'AI assistant & agent',
       nibleaf: partial(
         'Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Ask AI needs a workspace or instance AI provider key, per-site opt-in, and the Qdrant service when self-hosting. Owner insights need optional ClickHouse when self-hosting. The editor writing assistant uses the instance key. The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters.',
       ),
-      competitor: yes('Pro plan, metered by credits'),
+      competitor: yes('Writing agent from Starter, Assistant from Pro'),
     },
     { feature: 'SSO / SCIM', nibleaf: planned(), competitor: yes('Enterprise plan') },
   ],
   pickCompetitor: {
     title: 'When to pick Mintlify instead',
     reasons: [
-      'You want a managed AI assistant and agent on Pro, with credit-based usage. Nibleaf Ask AI requires a configured provider and site opt-in.',
-      'You need real-time co-editing or GitLab workflows, or, on Enterprise, Bitbucket Cloud, multi-repository projects, or self-hosting.',
+      'You want a writing agent on Starter or a managed Assistant on Pro. Nibleaf Ask AI requires a configured provider and site opt-in.',
+      'You need real-time co-editing, GitLab or Bitbucket Cloud workflows, or Enterprise features such as multi-repo projects and self-hosting.',
       'You need arbitrary custom components and runtime CSS or JavaScript, adaptive content, or a broad catalog of managed integrations.',
       'You need SSO, SCIM, and enterprise compliance guarantees today.',
     ],
@@ -332,7 +334,7 @@ export const nibleafVsMintlify: Comparison = {
     ],
   },
   verdict: [
-    'Mintlify is the more mature product today. Its free Starter plan includes a custom domain, web editor, MCP server, and API playground; Pro adds its assistant and agent. It documents Arabic localization, headless frontends using managed services, and Enterprise static export by request, and its pricing page lists self-hosting on Enterprise. Validate the RTL editing and reader layouts your team needs in a trial.',
+    'Mintlify is the more mature product today. Free includes a custom domain, web editor, MCP server and API playground. Starter adds previews and a writing agent. Pro adds Assistant. Mintlify documents Arabic localization, headless frontends and static export by request. Test RTL editing and reader layouts in a trial.',
     'Nibleaf is strongest on full-stack self-hosting, browser-based Markdown editing, multilingual and RTL authoring, a focused bidirectional GitHub workflow, and self-hostable OpenAPI references powered by Scalar. Mintlify remains ahead on real-time collaboration, provider breadth, custom runtime components, integrations, personalization, and enterprise identity governance.',
   ],
   faqs: [
@@ -346,7 +348,7 @@ export const nibleafVsMintlify: Comparison = {
     },
     {
       q: 'How much does Mintlify cost?',
-      a: 'As of November 7, 2026, Mintlify has a free Starter plan, Pro at $450/month billed annually ($540/month billed monthly), and custom-priced Enterprise. AI features are metered with credits — 10,000/month included, then $0.01 per credit. See mintlify.com/pricing for current numbers.',
+      a: 'As of December 27, 2026, Mintlify offers Free and custom Enterprise plans. Starter and Pro cost $150 and $450 per month with annual billing, or $180 and $540 with monthly billing.',
     },
     {
       q: 'Can I migrate docs from Mintlify to Nibleaf?',
@@ -370,7 +372,7 @@ export const nibleafVsGitbook: Comparison = {
   heading: 'Nibleaf vs GitBook',
   breadcrumbName: 'Nibleaf vs GitBook',
   directAnswer: [
-    'GitBook is a polished hosted docs platform priced per site plus per user. Nibleaf is a documentation platform with a free cloud beta, Markdown export, and Arabic/RTL support. GitBook also publishes its reader renderer under GPLv3, but its workspace and editor remain part of the hosted service.',
+    'GitBook offers a free site for one user. Premium and Ultimate charge per site and per user. Nibleaf is a documentation platform with a free cloud beta, Markdown export, and Arabic/RTL support. GitBook also publishes its reader renderer under GPLv3, but its workspace and editor remain part of the hosted service.',
     ENTITY_SENTENCE,
   ],
   competitorPricing: gitbookPricing,
@@ -388,12 +390,12 @@ export const nibleafVsGitbook: Comparison = {
     {
       feature: 'Custom domain on the free plan',
       nibleaf: yes('Included in the free beta'),
-      competitor: no('From Essential — $65 per site/month, billed annually'),
+      competitor: yes('Included on Free'),
     },
     {
       feature: 'No per-seat fees',
       nibleaf: yes('Cloud is free during beta'),
-      competitor: no('$12 per user/month on paid plans'),
+      competitor: no('$12 per user/month billed annually or $15 monthly on Premium and Ultimate'),
     },
     {
       feature: 'Arabic & RTL with per-language page trees',
@@ -406,7 +408,7 @@ export const nibleafVsGitbook: Comparison = {
     {
       feature: 'Built-in analytics',
       nibleaf: yes('Included, privacy-friendly'),
-      competitor: partial('Page views on every plan; search analytics and feedback from Essential'),
+      competitor: partial('Page views on every plan. Search insights and feedback start on Premium.'),
     },
     {
       feature: 'Markdown export & portability',
@@ -435,7 +437,7 @@ export const nibleafVsGitbook: Comparison = {
       nibleaf: partial(
         'Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Ask AI needs a workspace or instance AI provider key, per-site opt-in, and the Qdrant service when self-hosting. Owner insights need optional ClickHouse when self-hosting. The editor writing assistant uses the instance key.',
       ),
-      competitor: yes('AI search from Essential; chat assistant from Ultimate'),
+      competitor: yes('AI search and answers from Premium, with usage credits'),
     },
     { feature: 'SAML SSO', nibleaf: planned(), competitor: yes('Enterprise plan') },
   ],
@@ -451,7 +453,6 @@ export const nibleafVsGitbook: Comparison = {
   pickNibleaf: {
     title: 'When to pick Nibleaf',
     reasons: [
-      'You want a custom domain without paying $65 per site/month plus $12 per user/month (GitBook Essential pricing, billed annually, as of November 7, 2026).',
       'You need the full editor, publishing pipeline, and reader to be deployable together. GitBook self-hosts only its published-site renderer.',
       'You want RTL-aware authoring, language-specific page trees, and Arabic search; verify the equivalent GitBook workflow with representative content.',
       'You want your content to stay plain Markdown you can export and move any time.',
@@ -464,11 +465,11 @@ export const nibleafVsGitbook: Comparison = {
   faqs: [
     {
       q: 'Is Nibleaf a good alternative to GitBook?',
-      a: 'It can be for teams that want a block-style editor over Markdown, Arabic/RTL support, full-stack self-hosting, GitHub pull-request previews, and private readers. Nibleaf includes custom domains and analytics in its free cloud beta, while GitBook gates custom domains behind Essential at $65 per site/month plus $12 per user/month, billed annually, as of November 7, 2026. GitBook offers two-way GitLab sync, adaptive content, managed Ask/Chat, and enterprise SSO; Nibleaf also has Ask AI with provider and opt-in prerequisites.',
+      a: 'It can be for teams that want a block editor over Markdown, Arabic and RTL support, full-stack self-hosting, GitHub pull-request previews and private readers. GitBook offers two-way GitLab sync, adaptive content, managed AI answers and enterprise SSO. Nibleaf Ask AI requires a provider key and site opt-in.',
     },
     {
       q: 'How much does GitBook cost?',
-      a: 'As of November 7, 2026: Free ($0, 1 user, no custom domain), Essential at $65 per site/month plus $12 per user/month, Ultimate at $249 per site/month plus $12 per user/month, and custom-priced Enterprise with SAML SSO. Amounts are monthly costs under annual billing, which is advertised as two months free. See gitbook.com/pricing for current numbers.',
+      a: 'As of December 27, 2026, GitBook Free includes one user and a custom domain. With annual billing, Premium costs $125 and Ultimate costs $250 per site per month, plus $12 per user per month. Enterprise pricing is custom.',
     },
     {
       q: 'Can I self-host GitBook?',
@@ -632,9 +633,9 @@ const starlightEntry: AlternativeEntry = {
 
 const scalarEntry: AlternativeEntry = {
   name: 'Scalar',
-  url: 'https://scalar.com',
+  url: 'https://scalar.com/pricing',
   description:
-    'API-first documentation: interactive references generated from OpenAPI/AsyncAPI documents, Markdown/MDX guides, and two-way git sync. Its API client is open source (MIT), and its pricing page lists Free, Pro, Business, and Enterprise plans.',
+    'API-first documentation: interactive references generated from OpenAPI/AsyncAPI documents, Markdown/MDX guides, and two-way git sync. Its API client is open source (MIT), and its plans are Free, Pro, Business and Enterprise. Publishing a docs site requires a paid plan after the seven-day trial.',
   bestFor: 'Teams whose documentation is primarily an API reference.',
 };
 
@@ -642,7 +643,7 @@ const gitbookEntry: AlternativeEntry = {
   name: 'GitBook',
   url: 'https://www.gitbook.com',
   description:
-    'Polished hosted docs platform with a block-based editor and GitHub/GitLab sync. Free for one user without a custom domain; custom domains from $65 per site/month plus $12 per user/month, billed annually, as of November 7, 2026.',
+    'GitBook Free includes one user, a custom domain, a block editor and GitHub and GitLab sync. Premium adds AI search and Ultimate adds authenticated access.',
   bestFor: 'Teams that want a managed, all-in-one docs tool and are happy with SaaS pricing.',
 };
 
@@ -650,7 +651,7 @@ const mintlifyEntry: AlternativeEntry = {
   name: 'Mintlify',
   url: 'https://www.mintlify.com',
   description:
-    'Managed documentation platform with a generous free Starter plan (custom domain, web editor, API playground), Pro with an assistant, agent, and previews, and Enterprise with SSO, self-hosting, and static export by request. Headless frontends can use managed services. As of November 7, 2026.',
+    'Mintlify Free includes a custom domain, web editor and API playground. Starter adds a writing agent and previews, Pro adds Assistant and Enterprise offers SSO and self-hosting. Mintlify also supports headless frontends and static export by request.',
   bestFor: 'API-heavy startup docs where AI tooling and an API playground matter most.',
 };
 
@@ -676,7 +677,7 @@ export const mintlifyAlternatives: AlternativesRoundup = {
     },
     {
       q: 'What is the best free alternative to Mintlify?',
-      a: 'Docusaurus and Starlight are free software, with hosting costs determined by where you deploy the static output. Nibleaf Cloud is free while in beta. Mintlify itself has a free Starter plan, so compare workflows and limits rather than price alone.',
+      a: 'Docusaurus and Starlight are free software, with hosting costs determined by where you deploy the static output. Nibleaf Cloud is free while in beta. Mintlify also offers a Free plan.',
     },
     {
       q: 'Why would I switch away from Mintlify?',
@@ -711,7 +712,7 @@ export const gitbookAlternatives: AlternativesRoundup = {
     },
     {
       q: 'What is the cheapest GitBook alternative with a custom domain?',
-      a: 'GitBook gates custom domains behind Essential at $65 per site/month plus $12 per user/month, billed annually, as of November 7, 2026. Nibleaf includes custom domains in its free cloud beta, and Mintlify’s free Starter plan includes one. Static generators support custom domains through the host you choose.',
+      a: 'GitBook Free and Mintlify Free both include a custom domain. Nibleaf includes custom domains in its free cloud beta. Static generators support custom domains through your host.',
     },
     {
       q: 'Can I self-host a GitBook alternative?',
@@ -746,7 +747,7 @@ export const readmeAlternatives: AlternativesRoundup = {
     },
     {
       q: 'How much does ReadMe cost?',
-      a: 'As of November 7, 2026: a free Starter plan (1 project, API reference, custom domain), Pro at $250/month billed annually for 1 project, and custom-priced Enterprise. Ask AI Lite is included on Pro/Enterprise with the default model and without customization, model selection, analytics, or API access. Full Ask AI is a $150/month add-on; its API requires Enterprise. See https://docs.readme.com/main/docs/ask-ai (checked November 7, 2026). See readme.com/pricing for current numbers.',
+      a: 'As of December 27, 2026, ReadMe Starter is free for one project with an API reference, custom domain and Ask AI. Pro costs $250 per month billed annually for one project. Enterprise has custom annual pricing.',
     },
     {
       q: 'Does Nibleaf have an interactive API reference like ReadMe?',
