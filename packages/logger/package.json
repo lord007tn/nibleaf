@@ -14,13 +14,13 @@
   },
   "dependencies": {
     "@t3-oss/env-core": "^0.13.11",
-    "evlog": "^2.36.0",
+    "evlog": "^2.41.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nibleaf/tsconfig": "workspace:*",
-    "@types/node": "^26.6.6",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }
