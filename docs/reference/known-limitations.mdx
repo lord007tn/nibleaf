@@ -3,8 +3,8 @@ title: 'Known limitations and product boundaries'
 description: 'Evaluate Nibleaf honestly against beta operations, identity, Git workflows, API portals, exports, private readers, and search requirements.'
 audience: 'technical evaluators, operators, and documentation leads'
 content_type: 'reference'
-last_reviewed: '2026-11-07'
-verified_against: 'release/self-host.json, workspace-ai.ts, ai.ts, packages/cli/src/index.ts, packages/bullmq/src/jobs/ai-conversations.ts, and current reader source'
+last_reviewed: '2026-12-23'
+verified_against: 'release/self-host.json, workspace-ai.ts, ai.ts, api-mention-checks.ts, packages/cli/src/index.ts, packages/bullmq/src/jobs/ai-conversations.ts, and current reader source'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'reference/known-limitations'
@@ -60,6 +60,12 @@ HTTP(S) references. A server-side try-it proxy is not provided. Test one
 representative specification, large schemas, code samples, mobile navigation,
 keyboard use, CORS, authentication, and the browser try-it path before choosing
 Nibleaf for an API-first portal.
+
+The [list of pages that mention removed API names](/reference/api#pages-that-mention-removed-api-names)
+matches exact names only. It reads the default documentation version, not page
+titles or descriptions, and it does not notice changes in meaning. Nibleaf does
+not watch the source: a URL or repository document changes only when someone
+selects **Refresh source**.
 
 Never publish live credentials inside an OpenAPI example. A reader-side try-it
 request also depends on the documented API accepting the documentation origin.

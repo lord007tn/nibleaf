@@ -124,6 +124,7 @@ it.each([
   ['', true],
   ['/analytics', true],
   ['/publishes', true],
+  ['/proposals', true],
   ['/settings', true],
   // The draft preview has Publish in its own bar.
   ['/preview', false],
@@ -139,6 +140,7 @@ it.each([
   ['', 'en:project.overview · Long site name / دليل المنتج · Nibleaf'],
   ['/analytics/search', 'en:analytics.tab.search · Long site name / دليل المنتج · Nibleaf'],
   ['/publishes', 'en:publishes.title · Long site name / دليل المنتج · Nibleaf'],
+  ['/proposals/proposal-1', 'en:proposals.title · Long site name / دليل المنتج · Nibleaf'],
   ['/settings', 'en:project.settings · Long site name / دليل المنتج · Nibleaf'],
 ])('titles the site page %j as section · site · Nibleaf', async (path, title) => {
   mocks.locale = 'en';

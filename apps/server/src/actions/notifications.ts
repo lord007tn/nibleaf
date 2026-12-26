@@ -1,7 +1,7 @@
 import { type Prisma, prisma } from '@nibleaf/database';
 import { effectiveSiteRole } from '@nibleaf/shared/rbac';
 import type { MarkNotificationsReadBody } from '@nibleaf/validators';
-import { accessibleProjectIds } from '@/lib/access';
+import { accessibleProjectIds, activeSiteRole } from '@/lib/access';
 
 /**
  * Workspace notification preferences live as a JSON blob on `Organization.metadata`
@@ -80,6 +80,23 @@ export async function createNotificationsForOrgMembers(
       })),
   });
   return { created: result.count };
+}
+
+/** Notify one person about a site they can still open. Best-effort at the call
+ *  sites, like the fan-out above. */
+export async function notifySiteMember(projectId: string, userId: string, input: NotificationInput): Promise<void> {
+  if (!(await activeSiteRole(projectId, userId))) return;
+  await prisma.notification.create({
+    data: {
+      userId,
+      projectId,
+      type: input.type,
+      title: input.title,
+      body: input.body ?? null,
+      ...(input.params ? { params: input.params } : {}),
+      href: input.href ?? null,
+    },
+  });
 }
 
 /**

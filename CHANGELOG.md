@@ -24,6 +24,26 @@ Owner-side Copy link and saved-conversation links keep the compatibility query
 form when published path metadata is unavailable; the reader redirects them to
 the canonical path without guessing from draft content.
 
+### Added
+
+- **Propose a change to one published page.** Anyone on a site can now propose a
+  correction to a published page and name an Editor to approve it. This is the
+  first thing Viewers can write: proposals, and comments on them. **Approve and
+  publish** publishes that page only and leaves everyone's unpublished changes as
+  drafts. Nobody can approve their own proposal, Owners included. "Publish
+  anyway" on a failed publish is now refused once a newer publish is live or
+  running, because it would put the older version back.
+- **Check search questions before publishing.** Editors can save up to 50 questions
+  readers ask, each with the page or section that answers it. The Publish panel shows
+  where each one lands in keyword search, on the live site and in the draft, and what
+  improved or slipped. The results never block publishing.
+- **Find pages that mention removed API names.** After an OpenAPI document is saved or
+  refreshed, the Publish panel lists the draft pages that still mention an endpoint,
+  parameter or field the new version removed or whose type changed. Fix opens the page at
+  the name; Mark as intentional hides it for the site, and the panel lists marked mentions
+  so an Editor can remove a mark. The first list comes from the first document change
+  after the upgrade. It never blocks publishing.
+
 ### Changed
 
 - **Live sites list navigation in the author's order.** The reader used to put
@@ -53,11 +73,15 @@ the canonical path without guessing from draft content.
   and imports nothing if the draft changed since.
 - Share the reader search steps (searchable pages, language merge, matched section)
   from `@nibleaf/search`. Public search results do not change.
+- Add `nibleaf test <docs-folder>` to the source CLI: see which page and section reader search finds for each question, and fix the CLI doing nothing when started through a link.
 
 - Release acceptance: `pnpm release:acceptance` and a weekly workflow install, upgrade, back up and restore a built image; `release/self-host.json` gains `upgradeFrom`. The documented restore now waits for Postgres to start and begins with a separate directory and Compose project, so it cannot stop the live site.
 
 ### Fixed
 
+- Lines of Arabic text on published sites no longer move on Windows when Noto Sans Arabic replaces Segoe UI (#967).
+- Switching language on a published page now opens the translation at the section the reader was in, when both pages have the same headings in the same order (#966).
+- A long sidebar on a published page now shows the current page from the first paint, instead of jumping to it once JavaScript loads (#965).
 - Importing a GitBook repository again keeps your existing pages, with their
   comments, page history and page access, unless **Replace the current draft
   with this repository** is on. An ordinary re-import used to delete and

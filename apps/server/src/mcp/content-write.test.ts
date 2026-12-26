@@ -1446,6 +1446,8 @@ describe('preview and publish', () => {
       { message: 'Refund policy update (via MCP key "Support bot")' },
       'en',
       expect.objectContaining({ project: expect.objectContaining({ id: 'project-1' }), pages: expect.any(Array) }),
+      // The newest publish seen before the snapshot, so one created since then is noticed under the lock.
+      null,
     );
     expect(published.structuredContent.data).toMatchObject({
       deploymentId: 'deployment-1',

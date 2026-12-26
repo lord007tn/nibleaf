@@ -31,6 +31,16 @@ export type ErrorCode =
   | 'mcp:publish_blocked'
   | 'mcp:publish_in_progress'
   | 'publish:busy'
+  | 'proposal:page_not_live'
+  | 'proposal:page_deleted'
+  | 'proposal:revision_changed'
+  | 'proposal:closed'
+  | 'proposal:live_changed'
+  | 'proposal:draft_conflict'
+  | 'proposal:reviewer_invalid'
+  | 'proposal:not_reviewer'
+  | 'proposal:no_changes'
+  | 'proposal:too_many_open'
   | 'validation:failed'
   | 'page:revision_conflict'
   | 'page:address_conflict'
@@ -129,6 +139,16 @@ const ERROR_STATUS = {
   'mcp:publish_in_progress': 409,
   // A publish gave up waiting for a concurrent change (the project lock); retry shortly.
   'publish:busy': 409,
+  'proposal:page_not_live': 409,
+  'proposal:page_deleted': 409,
+  'proposal:revision_changed': 409,
+  'proposal:closed': 409,
+  'proposal:live_changed': 409,
+  'proposal:draft_conflict': 409,
+  'proposal:reviewer_invalid': 400,
+  'proposal:not_reviewer': 403,
+  'proposal:no_changes': 400,
+  'proposal:too_many_open': 409,
   'validation:failed': 422,
   'page:revision_conflict': 409,
   'page:address_conflict': 409,

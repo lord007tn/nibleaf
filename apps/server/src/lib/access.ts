@@ -26,6 +26,18 @@ export const resolveSiteAccess = async (userId: string, projectId: string) => {
   return { project, organizationId: project.organizationId, role };
 };
 
+/** Someone's current role on a site, or null when they have no access or their
+ *  account is suspended. Takes a transaction, so a write can decide on the role
+ *  that holds while it commits. */
+export const activeSiteRole = async (projectId: string, userId: string, db: Prisma.TransactionClient = prisma): Promise<MemberRole | null> => {
+  const [row] = await db.$queryRaw<Array<{ role: MemberRole | null }>>(Prisma.sql`
+    SELECT ${siteRole()} AS role FROM project p ${siteJoins()} JOIN "user" u ON u.id = m."userId"
+    WHERE p.id = ${projectId} AND m."userId" = ${userId} AND NOT u.banned AND u."suspendedAt" IS NULL
+      AND ${siteRole()} IN ('owner', 'admin', 'member', 'viewer')
+  `);
+  return row?.role ?? null;
+};
+
 export const resolveOrgAccess = async (userId: string, organizationId: string) => {
   const member = await prisma.member.findUnique({ where: { organizationId_userId: { organizationId, userId } }, select: { orgRole: true } });
   if (!member) throw notFound('organization', { id: organizationId });

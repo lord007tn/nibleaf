@@ -27,23 +27,26 @@ function useTakeFocus(focusTrigger: boolean) {
 export function LanguageMenu({
   languages,
   activeCode,
+  busy,
   onChange,
   start,
 }: {
   languages: SiteLanguage[];
   activeCode: string;
+  busy?: boolean;
   onChange: (code: string) => void;
   start: IntentStart;
 }) {
   const trigger = useTakeFocus(start.focusTrigger);
   return (
     <DropdownMenu defaultOpen={start.defaultOpen}>
-      <DropdownMenuTrigger ref={trigger} render={<button {...languageTriggerProps(languages, activeCode)} />} />
+      <DropdownMenuTrigger ref={trigger} render={<button {...languageTriggerProps(languages, activeCode, busy)} />} />
       <DropdownMenuContent align="end" className="w-44">
         {/* A radio group: the current language is announced as checked and marked (PUB-014). */}
         <DropdownMenuRadioGroup value={activeCode} onValueChange={(code) => onChange(String(code))}>
           {languages.map((language) => (
-            <DropdownMenuRadioItem key={language.code} value={language.code} className="pointer-coarse:min-h-11">
+            // Picking a language opens a page: the menu closes, so focus can move to that page.
+            <DropdownMenuRadioItem closeOnClick key={language.code} value={language.code} className="pointer-coarse:min-h-11">
               <span className="flex-1" dir={language.direction === 'RTL' ? 'rtl' : 'ltr'} lang={language.code}>
                 {language.label}
               </span>
@@ -77,7 +80,8 @@ export function VersionMenu({
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuRadioGroup value={active?.slug} onValueChange={(slug) => onChange(String(slug))}>
           {versions.map((version) => (
-            <DropdownMenuRadioItem key={version.id} value={version.slug} className="pointer-coarse:min-h-11">
+            // As for a language: picking a version opens a page.
+            <DropdownMenuRadioItem closeOnClick key={version.id} value={version.slug} className="pointer-coarse:min-h-11">
               <span className="flex-1 truncate">{version.name}</span>
               {version.isDefault ? <span className="text-[10px] text-muted-foreground">{t('defaultVersion')}</span> : null}
             </DropdownMenuRadioItem>
