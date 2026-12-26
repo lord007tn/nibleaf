@@ -569,6 +569,35 @@ describe('one owner from reading a Ghost file to sending the import', () => {
     expect(posts()).toHaveLength(1);
   });
 
+  it.each([
+    ['an export with nothing published', { reason: 'ghost_empty' }, () => t('settings.import.reason.ghostEmpty')],
+    [
+      'languages the site does not have',
+      { reason: 'languages_missing', languages: ['ar', 'fr'] },
+      () => t('settings.import.reason.languagesMissing', { languages: 'ar, fr' }),
+    ],
+    ['anything else, without the server text', undefined, () => t('settings.import.error')],
+  ])('gives the reason for %s', async (_case, details, message) => {
+    await tab('site-a');
+    await readyGhost();
+    mocks.ghost.mockImplementationOnce(async () => json(400, { error: { code: 'http:bad_request', message: 'Server text', details } }));
+    await press(importButton());
+    await read().finish(JSON.stringify(EXPORT));
+    expect(errors()).toEqual([message()]);
+  });
+
+  it('says under the file that the server found it too large', async () => {
+    await tab('site-a');
+    await readyGhost();
+    mocks.ghost.mockImplementationOnce(async () =>
+      json(400, { error: { code: 'http:bad_request', message: 'Too large', details: { reason: 'file_too_large' } } }),
+    );
+    await press(importButton());
+    await read().finish(JSON.stringify(EXPORT));
+    expect(errors()).toEqual([]);
+    expect(fieldError('import-ghost-file')).toBe(t('settings.import.ghost.tooLarge'));
+  });
+
   it('keeps the existing Arabic copy for busy and a read failure', async () => {
     mocks.locale = 'ar';
     await tab('site-a');

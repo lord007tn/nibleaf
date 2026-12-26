@@ -27,8 +27,14 @@ describe('Mintlify JSON references', () => {
   });
 
   it('rejects traversal, missing files, and circular references with coded errors', async () => {
-    await expect(resolve({ $ref: '../private.json' }, {})).rejects.toMatchObject({ code: 'import:unsupported' });
-    await expect(resolve({ $ref: './missing.json' }, {})).rejects.toMatchObject({ code: 'import:not_found' });
+    await expect(resolve({ $ref: '../private.json' }, {})).rejects.toMatchObject({
+      code: 'import:unsupported',
+      details: { reason: 'unsupported_reference', reference: '../private.json' },
+    });
+    await expect(resolve({ $ref: './missing.json' }, {})).rejects.toMatchObject({
+      code: 'import:not_found',
+      details: { path: 'missing.json' },
+    });
     await expect(
       resolve({ $ref: './a.json' }, { 'a.json': JSON.stringify({ $ref: './b.json' }), 'b.json': JSON.stringify({ $ref: './a.json' }) }),
     ).rejects.toBeInstanceOf(ImportError);

@@ -60,12 +60,8 @@ export function AuthLayout({ children, subtitle, notice }: { children: ReactNode
             ))}
           </ul>
         </div>
-        <div className="relative flex items-center gap-2 text-white/55 text-xs">
-          <span className="size-1.5 rounded-full bg-emerald-400" />
-          {t('auth.brand.status')}
-          <span className="ms-auto inline-flex items-center gap-1 font-mono text-white/40">
-            <ShieldCheck className="size-3" /> {t('auth.brand.openSource')}
-          </span>
+        <div className="relative flex items-center justify-end gap-1 font-mono text-white/40 text-xs">
+          <ShieldCheck className="size-3" /> {t('auth.brand.openSource')}
         </div>
       </div>
 

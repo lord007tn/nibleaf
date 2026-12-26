@@ -69,22 +69,35 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
 
     const configPath = findMintlifyConfigPath([...blobs]);
     if (!configPath) {
-      throw badRequest('No docs.json or mint.json found — is this a Mintlify docs repository?');
+      throw badRequest('No docs.json or mint.json found — is this a Mintlify docs repository?', { reason: 'mintlify_config_missing' });
     }
     const rawConfig = await loadText(configPath);
     if (rawConfig === null) {
-      throw badRequest(`Could not download ${configPath} from the repository.`);
+      throw new ImportError({
+        code: 'import:incomplete',
+        message: `Could not download ${configPath} from the repository.`,
+        details: { path: configPath },
+      });
     }
     let parsedConfig: unknown;
     try {
       parsedConfig = JSON.parse(rawConfig);
     } catch (error) {
-      throw new ImportError({ code: 'import:invalid_document', message: `Could not parse ${configPath} — it is not valid JSON.`, cause: error });
+      throw new ImportError({
+        code: 'import:invalid_document',
+        message: `Could not parse ${configPath} — it is not valid JSON.`,
+        details: { reason: 'invalid_json', path: configPath },
+        cause: error,
+      });
     }
     const resolvedConfig = await resolveMintlifyReferences(parsedConfig, configPath, blobs, loadText);
     const checkedConfig = importDocumentSchema.safeParse(resolvedConfig);
     if (!checkedConfig.success) {
-      throw new ImportError({ code: 'import:invalid_document', message: `Could not parse ${configPath} — it is not valid JSON.` });
+      throw new ImportError({
+        code: 'import:invalid_document',
+        message: `Could not parse ${configPath} — it is not valid JSON.`,
+        details: { reason: 'invalid_json', path: configPath },
+      });
     }
     const config = checkedConfig.data;
 
@@ -142,7 +155,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         const { nodes, warnings: navWarnings } = parseMintlifyNavigation(config);
         summary.warnings.push(...navWarnings);
         if (nodes.length === 0) {
-          throw badRequest(`${configPath} has an empty navigation — nothing to import.`);
+          throw badRequest(`${configPath} has an empty navigation — nothing to import.`, { reason: 'no_pages' });
         }
         chromeNodes = nodes;
         await importNavigation(nodes, defaultTarget, undefined, input.replaceExisting !== true, repository, baseDir, blobs, assets, summary, state);
