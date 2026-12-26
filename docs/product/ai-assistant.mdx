@@ -3,7 +3,7 @@ title: 'Answer reader questions with Ask AI'
 description: 'Let readers ask your published docs questions in a chat, then use their questions and ratings to find and fill gaps in your documentation.'
 audience: 'documentation owners and site admins'
 content_type: 'how-to'
-last_reviewed: '2026-12-23'
+last_reviewed: '2026-12-27'
 verified_against: 'apps/app/src/components/site/ai-chat, apps/app/src/components/ai-conversations, apps/app/src/features/site-search/components/search-settings.tsx, apps/app/src/features/site-ai, apps/server/src/actions/site-chat.ts and workspace-ai.ts, apps/server/src/modules/app/ai-conversations/routes.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -21,17 +21,16 @@ guessing.
 You need to be the site's Owner or an Admin.
 
 1. Publish your site at least once.
-2. Open **Settings → Smart AI**, connect a provider or use the one your Nibleaf
-   host provides, and select **Enable with this provider**. See
+2. Open **Settings → Ask AI** and choose a source under **What powers Ask AI**. See
    [Connect your own AI provider](/product/smart-ai).
-3. Wait until the **Published search index** card says the index is ready.
+3. Turn on **Let readers ask AI**, then wait until **Is it working?** shows **Docs
+   ready for AI**.
 
 Ask AI then appears on your published site. Nibleaf updates what it knows after
 every publish.
 
-To turn it off, select **Turn off workspace AI** in **Settings → Smart AI**.
-Where your server offers it, you can also set **Grounded AI answers** to
-**Disabled** in **Settings → Search**. Ordinary search keeps working either way.
+To turn it off, turn off **Let readers ask AI** in **Settings → Ask AI**. Ordinary
+search keeps working.
 
 ## What readers see
 
@@ -91,7 +90,7 @@ It has three views:
   that starts with the question and open it in the editor. Rewrite the question in
   your own words before you publish.
 
-The site overview also lists these questions, together with failed searches and
+The site's **Overview** page also lists these questions, together with failed searches and
 pages readers didn't find helpful; see [Fix what needs attention](/product/analytics#fix-what-needs-attention).
 
 Admins and Owners can select **Delete conversation**. Deleted conversations

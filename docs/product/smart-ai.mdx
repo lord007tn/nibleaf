@@ -3,14 +3,14 @@ title: 'Connect your own AI provider'
 description: 'Use your own OpenAI or OpenRouter key to power Ask AI answers on your published docs and AI assist in the editor, choose a model, and keep the search index ready.'
 audience: 'site owners and admins'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
-verified_against: 'apps/app/src/components/project-settings/smart-ai-section.tsx, apps/app/src/hooks/api/workspace-ai.ts, apps/server/src/actions/workspace-ai.ts, apps/server/src/actions/ai.ts, apps/server/src/lib/ai-quota.ts, apps/server/src/lib/ai-search/runtime.ts, packages/search/src/workspace.ts, apps/worker/src/processors/publish.ts, and packages/i18n/messages'
+last_reviewed: '2026-12-27'
+verified_against: 'apps/app/src/features/site-ai, apps/app/src/hooks/api/workspace-ai.ts, apps/server/src/actions/workspace-ai.ts, apps/server/src/actions/ai.ts, apps/server/src/lib/ai-quota.ts, apps/server/src/lib/ai-search/runtime.ts, packages/search/src/workspace.ts, apps/worker/src/processors/publish.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'product/smart-ai'
 ---
 
-**Smart AI** connects your site to an AI provider so readers can use
+The **Ask AI** settings connect your site to an AI provider so readers can use
 [Ask AI](/product/ai-assistant) on your published docs, and writers can use
 **AI assist** in the editor. You can bring your own
 provider key, so usage is billed to your own provider account, or use the
@@ -30,46 +30,49 @@ Treat it like a password.
 
 ## Connect your own provider key
 
-1. Open **Settings → Smart AI**.
-2. On the **OpenAI** or **OpenRouter** card, paste your key into **API key**.
+1. Open **Settings → Ask AI**.
+2. Under **What powers Ask AI**, find **Your OpenAI key** or **Your OpenRouter
+   key**. Select **Add key** and paste your key into **API key**.
 3. Select **Verify key and load models**. Nibleaf checks the key with your
    provider without generating an answer.
 4. Choose an **Answer model**, then select **Save changes**.
-5. Select **Enable with this provider**.
+5. Choose **Your OpenAI key** or **Your OpenRouter key** as the source.
+6. Turn on **Let readers ask AI**.
 
-The card now shows **Selected for this workspace**, and the status at the top
-shows **AI answers enabled**. Saving a key on its own does not turn AI on. You
-always choose **Enable with this provider** yourself.
+The card now shows **Key works**. The status beside the switch shows **Preparing**
+while Nibleaf reads your docs, then **On**. Saving a key on its own does not turn
+AI answers on. You always turn on **Let readers ask AI** yourself.
 
 The settings apply to this site only.
 
 ## Use the provider from your Nibleaf host
 
-If your Nibleaf host set up a provider, the page shows an
-**Instance-managed provider** card. Select **Enable with this provider** on that
-card to use it instead of your own key. When you select your own provider,
-Nibleaf uses only your key.
+If your Nibleaf host set up a provider, the page shows
+**Nibleaf AI** under **What powers Ask AI**. Choose it to use it instead of your
+own key, then turn on **Let readers ask AI** if it is off. When you choose your own
+key, Ask AI uses only that key.
 
 ## Keep the search index ready
 
-The **Published search index** card shows whether Ask AI can read your latest
-published version:
+The **Is it working?** section shows whether Ask AI can read your latest published
+version:
 
-- "The published index is ready" means answers can use your published pages.
-- "The index is not ready yet" means Nibleaf is still reading your pages, or the
-  last attempt failed. Select **Build or refresh index**.
-- "Publish your documentation first" means the site has no published version yet.
+- **Docs ready for AI** means answers can use your published pages.
+- **Preparing your docs for AI** means Nibleaf is still reading your pages.
+- **Docs not prepared for AI yet** or **Preparing your docs failed** means your
+  pages can't be used yet. Select **Prepare now**.
+- **Not published yet** means the site has no published version yet.
 
-Nibleaf rebuilds the index after each publish. Use **Refresh** to update the
-status, and **Open published documentation** to try Ask AI yourself.
+Nibleaf prepares your docs again after each publish. Once Ask AI is on, select
+**Try it on your site** to try it yourself.
 
 ## Replace or remove a key
 
-- **Replace a key:** paste the new key, tick
-  **I want to replace this workspace's stored key.**, select
+- **Replace a key:** select **Manage key** on the key's card, paste the new key, tick
+  **I want to replace this site’s stored key.**, select
   **Verify key and load models**, then **Save changes**. To keep the stored key, leave
   **API key** empty.
-- **Turn off AI:** select **Turn off workspace AI**. Ask AI disappears from your
+- **Turn off AI answers:** turn off **Let readers ask AI**. Ask AI disappears from your
   site, ordinary search keeps working, and your stored key is kept so you can
   turn it back on later.
 
@@ -88,8 +91,9 @@ API key instead.
 The editor's **AI assist** uses your site's selected connection when it is
 usable: your draft and instructions are sent to that provider to write the text.
 If the site has no usable connection, AI assist uses the provider from your
-Nibleaf host, when one is set up. Selecting **Turn off workspace AI** also turns
-off AI assist.
+Nibleaf host, when one is set up. Turning off **Let readers ask AI** does not turn
+off AI assist while the source you chose still works. If that source no longer
+works when you turn the switch off, AI assist is turned off too.
 
 Drafting has a daily limit shared by the workspace, including requests made with
 your own key. If you reach it, wait for it to reset.
@@ -100,7 +104,7 @@ your own key. If you reach it, wait for it to reset.
 | --- | --- |
 | The provider refused these credentials. | Check that you copied the whole key, that it is active, and that your provider account has credit. |
 | No compatible answer models were listed for this connection. | Check which models your provider account can use. |
-| These settings changed in another session. | Someone else changed Smart AI. Refresh the page, then try again. |
-| Indexing is already running. | Wait, then select **Refresh**. |
-| Your administrator needs to configure credential encryption. | Keys can't be saved on this server yet. Ask your Nibleaf host. |
-| Semantic search infrastructure is not configured. | AI answers are not set up on this server. Self-hosters: see [Operate hybrid search and grounded answers](/self-hosting/search-ai). |
+| These settings changed in another session. | Someone else changed the Ask AI settings. Refresh the page, then try again. |
+| Preparing your docs for AI | Wait. Answers start on their own when it is done. |
+| Saving keys needs this server’s encryption key. | Keys can't be saved on this server yet. Ask your Nibleaf host. |
+| Ask AI isn’t available on this Nibleaf server yet. | AI answers are not set up on this server. Self-hosters: see [Operate hybrid search and grounded answers](/self-hosting/search-ai). |
