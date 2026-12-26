@@ -227,26 +227,51 @@ try {
       await context.close();
     });
 
+    /** Follows a link in the open panel to an address the site redirects. */
+    const followRule = (page, rule) =>
+      docs(page)
+        .locator('article')
+        .evaluate((article, href) => {
+          const link = document.createElement('a');
+          link.href = href;
+          article.append(link);
+          link.click();
+        }, `/sites/preview-help/${rule}`);
+
     await scenario('a redirect rule can’t bring sign-in, the dashboard or another site into the panel', async () => {
       for (const rule of ['to-sign-in', 'to-app', 'to-other-site']) {
         const { context, page } = await open(ALLOWED);
         await page.locator('nibleaf-help .launcher').click();
         await ready(page);
-        await docs(page)
-          .locator('article')
-          .evaluate((article, href) => {
-            const link = document.createElement('a');
-            link.href = href;
-            article.append(link);
-            link.click();
-          }, `/sites/preview-help/${rule}`);
+        await followRule(page, rule);
         // The browser asks for the page, and refuses to show it: an error page takes the frame.
         const deadline = Date.now() + 20_000;
         const refusedFrame = () => page.frames().some((frame) => frame.url().startsWith('chrome-error:'));
         while (!refusedFrame() && Date.now() < deadline) await page.waitForTimeout(100);
         assert.ok(refusedFrame(), `${rule} left the frame at ${page.frames().map((frame) => frame.url())}`);
+        // The panel gives up on that page, offers a link, and opens the docs afresh the next time.
+        await page.locator('nibleaf-help [role="dialog"][data-state="failed"]').waitFor({ timeout: 10_000 });
+        await page.locator('nibleaf-help .close').click();
+        await page.locator('nibleaf-help .launcher').click();
+        await ready(page);
+        await docs(page).locator('article h1').waitFor();
         await context.close();
       }
+    });
+
+    await scenario('a redirect rule to the docs’ own full address stays in the panel', async () => {
+      const { context, page } = await open(ALLOWED);
+      await page.locator('nibleaf-help .launcher').click();
+      await ready(page);
+      await followRule(page, 'to-own-site');
+      const frame = page.frames().find((candidate) => candidate.parentFrame());
+      await frame.waitForURL(`${APP}/sites/preview-help/getting-started/quickstart?embed=panel`, { timeout: 20_000 });
+      await ready(page);
+      await docs(page).locator('article h1').waitFor();
+      // Longer than a page that never reports is given.
+      await page.waitForTimeout(6000);
+      assert.equal(await panel(page).getAttribute('data-state'), 'ready');
+      await context.close();
     });
 
     // The root route's guard (lib/help-panel-guard.ts), without a redirect rule's

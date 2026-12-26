@@ -16,7 +16,7 @@
  *   preview-consent     "harbor" that asks for analytics consent (native, no third-party
  *                       scripts) and offers Ask AI (the launcher; no answer is ever requested)
  *   preview-help        "harbor" whose help panel https://app.example.com and http://localhost:4320 may show.
- *                       Its redirect rules lead to sign-in, the dashboard, another site and another website
+ *                       Its redirect rules lead to sign-in, the dashboard, another site, another website and its own full address
  *   preview-help-en     the same in English only, and preview-help-ar in Arabic only
  *   preview-help-moved  the same with the custom domain help.localhost
  *   preview-unset       "harbor" whose owner never picked light or dark (follows the reader's device)
@@ -1123,6 +1123,7 @@ const HELP_REDIRECTS = {
   '/to-app': `${APP_URL}/app`,
   '/to-other-site': `${APP_URL}/sites/preview-harbor?embed=panel`,
   '/to-elsewhere': 'https://elsewhere.example/page',
+  '/to-own-site': `${APP_URL}/sites/preview-help/getting-started/quickstart`,
 };
 
 const PROJECTS = {
