@@ -102,14 +102,12 @@
   "project_publish": "Publicar",
   "project_allsites": "Todos los sitios",
   "publish_title": "Publicar cambios",
-  "publish_subtitle": "Los lectores verán tus cambios cuando termine la publicación.",
   "publish_changes": "Cambios",
   "publish_checking": "Comprobando cambios...",
   "publish_none": "No hay cambios desde la última publicación.",
   "publish_nonehint": "No hay cambios en los artículos desde la última publicación. Aun así, puedes publicar para aplicar cambios de configuración, como las redirecciones.",
   "publish_addpagefirst": "Añade una página antes de publicar.",
   "publish_uptodate": "Todo lo de este sitio ya está publicado.",
-  "publish_sinceversion": "Versión publicada {version}",
   "publish_firstpublish": "Primera publicación",
   "publish_firstpublishhint": "Publicar su sitio por primera vez.",
   "publish_added": "Nuevo",
@@ -117,7 +115,6 @@
   "publish_removed": "Eliminado",
   "publish_more": "+{count} más",
   "publish_whatchanged": "Nota para tu equipo (opcional)",
-  "publish_messageplaceholder": "p. ej., Política de reembolsos actualizada",
   "publish_now": "Publicar ahora",
   "publish_failed": "La publicación no terminó. Tu borrador está guardado. Inténtalo de nuevo.",
   "publish_reviewdiff": "Revisar cambios",
@@ -128,7 +125,6 @@
   "publish_difftruncated": "Esta página tiene muchos cambios, así que solo se muestra la primera parte.",
   "publish_unchangedhidden": "Líneas sin cambios ocultas",
   "publish_redirectsblocked": "Las redirecciones deben corregirse antes de publicar",
-  "publish_redirectsblockedhint": "No se aplicarán cambios hasta que cada redireccionamiento apunte directamente a una página publicada válida o una URL externa permitida.",
   "publish_preflightfailed": "La validación de publicación no está disponible",
   "publish_preflightfailedhint": "Cierre este cuadro de diálogo e inténtelo de nuevo. La publicación permanece deshabilitada hasta que se pueda verificar la configuración actual.",
   "overview_title": "Descripción general del sitio",
@@ -4846,7 +4842,6 @@
   "newsite_addressunavailable": "Esta dirección está reservada o no está disponible. Elige otra dirección.",
   "publish_checks_apimention": "Menciones de API desactualizadas",
   "publish_checks_apimentionfailed": "No se pudieron comprobar las menciones de API desactualizadas.",
-  "publish_checks_apiremoved": "Ya no está en la referencia de API",
   "publish_checks_apitypechanged": "El tipo cambió de {from} a {to}",
   "publish_checks_apitypearray": "array de {type}",
   "publish_checks_apisuggestion": "Posiblemente ahora se llama {name}",
@@ -4854,7 +4849,6 @@
   "publish_checks_intentionalfor": "Marcar {name} en “{title}” como intencional",
   "publish_checks_intentionalall": "Marcar todo como intencional ({count})",
   "publish_checks_intentionalallconfirm": "Esto las oculta para todas las personas de este sitio.",
-  "publish_checks_intentionaldone": "Marcado como intencional",
   "publish_checks_intentionalerror": "No se pudo guardar. Inténtalo de nuevo.",
   "publish_checks_intentionalcount": [
     {
@@ -4901,17 +4895,10 @@
       }
     }
   ],
-  "publish_checks_stillallowed": "aún puedes publicar",
-  "publish_checks_mustfix": "corrige los errores para publicar",
-  "publish_checks_allclear": "Todas las comprobaciones superadas",
-  "publish_checks_allclearhint": "No hay enlaces rotos, imágenes sin texto alternativo, páginas sin título ni caracteres sobrantes.",
+  "publish_checks_allclear": "No hay enlaces rotos, imágenes sin texto alternativo, páginas sin título, caracteres sobrantes ni nombres de API desactualizados.",
   "publish_checks_fix": "Corregir",
   "publish_checks_fixproblem": "Corregir «{title}»: {problem}",
-  "publish_checks_show": "Mostrar ({count})",
-  "publish_checks_hide": "Ocultar",
   "publish_checks_blockedreason": "Corrige los errores de Comprobaciones antes de publicar.",
-  "publish_checks_error": "Error",
-  "publish_checks_warning": "Advertencia",
   "publish_checks_duplicateof": "Mismo título que {path}",
   "publish_checks_pathtoolong": "Dirección del enlace demasiado larga (más de 2048 caracteres)",
   "publish_checks_brokenlink": "Enlaces rotos",
@@ -4953,6 +4940,60 @@
   "publish_checks_markdownlimitnestingtags": "La línea {line} anida {count} etiquetas (límite {limit}).",
   "publish_checks_videoposterhidden": "Portadas de vídeo de otros sitios",
   "publish_checks_videoposterhiddenhint": "Los lectores no ven estas imágenes de portada: solo se muestra una portada subida a este sitio, para que nada se cargue antes de pulsar reproducir. El vídeo se sigue reproduciendo.",
+  "publish_pageschanged": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} página modificada",
+        "form=*": "{count} páginas modificadas"
+      }
+    }
+  ],
+  "publish_showmore": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Mostrar {count} más",
+        "form=*": "Mostrar {count} más"
+      }
+    }
+  ],
+  "publish_checks_notchecked": "Sin comprobar",
+  "publish_checks_apimentionhint": "Estos nombres se eliminaron de la referencia de API o cambiaron de tipo.",
+  "publish_checks_markall": "Marcar todo",
+  "publish_checks_markallquestion": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "¿Marcar {count} como intencional?",
+        "form=*": "¿Marcar las {count} como intencionales?"
+      }
+    }
+  ],
+  "publish_questions_slippedcount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} de {total} empeoró",
+        "form=*": "{count} de {total} empeoraron"
+      }
+    }
+  ],
+  "publish_questions_attentioncount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} de {total} requiere atención",
+        "form=*": "{count} de {total} requieren atención"
+      }
+    }
+  ],
+  "publish_questions_noproblems": "Sin problemas",
   "publish_questions_title": "Preguntas de búsqueda",
   "publish_questions_add": "Añadir pregunta",
   "publish_questions_save": "Guardar pregunta",
@@ -4980,7 +5021,6 @@
   "publish_questions_sectionmissing": "Se quitó la sección",
   "publish_questions_renamed": "La sección ahora se llama {title}",
   "publish_questions_useheading": "Usar el nuevo título",
-  "publish_questions_showmore": "Mostrar más",
   "publish_questions_running": "Comprobando las preguntas…",
   "publish_questions_failed": "No se pudieron comprobar las preguntas.",
   "publish_questions_loadfailed": "No se pudieron cargar las preguntas.",

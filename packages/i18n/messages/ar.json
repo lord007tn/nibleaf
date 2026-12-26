@@ -139,14 +139,12 @@
   "project_publish": "نشر",
   "project_allsites": "كل المواقع",
   "publish_title": "نشر التغييرات",
-  "publish_subtitle": "سيرى القرّاء تغييراتك فور اكتمال النشر.",
   "publish_changes": "التغييرات",
   "publish_checking": "جارٍ التحقق من التغييرات…",
   "publish_none": "لا توجد تغييرات منذ آخر نشر.",
   "publish_nonehint": "لا توجد تغييرات على المقالات منذ آخر نشر. يمكنك النشر مع ذلك لتطبيق تغييرات الإعدادات، مثل عمليات إعادة التوجيه.",
   "publish_addpagefirst": "أضف صفحة قبل النشر.",
   "publish_uptodate": "كل ما في هذا الموقع منشور بالفعل.",
-  "publish_sinceversion": "النسخة المنشورة {version}",
   "publish_firstpublish": "أول نشر",
   "publish_firstpublishhint": "يتم نشر موقعك للمرة الأولى.",
   "publish_added": "جديد",
@@ -154,7 +152,6 @@
   "publish_removed": "محذوف",
   "publish_more": "+{count} أخرى",
   "publish_whatchanged": "ملاحظة لفريقك (اختياري)",
-  "publish_messageplaceholder": "مثال: تحديث سياسة الاسترداد",
   "publish_now": "انشر الآن",
   "publish_failed": "لم يكتمل النشر. مسودتك محفوظة. حاول مجددًا.",
   "publish_reviewdiff": "مراجعة التغييرات",
@@ -165,7 +162,6 @@
   "publish_difftruncated": "في هذه الصفحة تغييرات كثيرة، لذا يُعرض الجزء الأول منها فقط.",
   "publish_unchangedhidden": "أسطر لم تتغيّر مخفية",
   "publish_redirectsblocked": "يجب إصلاح عمليات إعادة التوجيه قبل النشر",
-  "publish_redirectsblockedhint": "أصلح مشكلات إعادة التوجيه المذكورة قبل النشر.",
   "publish_preflightfailed": "التحقق قبل النشر غير متاح",
   "publish_preflightfailedhint": "أغلق هذه النافذة وحاول مرة أخرى. سيبقى النشر معطلاً حتى يتم التحقق من الإعدادات الحالية.",
   "overview_title": "نظرة عامة على الموقع",
@@ -4892,7 +4888,6 @@
   "newsite_addressunavailable": "هذا العنوان محجوز أو غير متاح. اختر عنواناً آخر.",
   "publish_checks_apimention": "إشارات قديمة إلى API",
   "publish_checks_apimentionfailed": "تعذّر فحص الإشارات القديمة إلى API.",
-  "publish_checks_apiremoved": "لم يعد موجودًا في مرجع API",
   "publish_checks_apitypechanged": "تغيّر النوع من {from} إلى {to}",
   "publish_checks_apitypearray": "مصفوفة من {type}",
   "publish_checks_apisuggestion": "ربما أصبح اسمه {name}",
@@ -4900,7 +4895,6 @@
   "publish_checks_intentionalfor": "وضع علامة «مقصود» على {name} في «{title}»",
   "publish_checks_intentionalall": "وضع علامة «مقصود» على الكل ({count})",
   "publish_checks_intentionalallconfirm": "سيؤدي هذا إلى إخفائها عن جميع أعضاء هذا الموقع.",
-  "publish_checks_intentionaldone": "وُضعت علامة «مقصود»",
   "publish_checks_intentionalerror": "تعذّر الحفظ. حاول مرة أخرى.",
   "publish_checks_intentionalcount": [
     {
@@ -4963,17 +4957,10 @@
       }
     }
   ],
-  "publish_checks_stillallowed": "ما زال النشر متاحًا",
-  "publish_checks_mustfix": "أصلح الأخطاء لتتمكن من النشر",
-  "publish_checks_allclear": "نجحت كل الفحوصات",
-  "publish_checks_allclearhint": "لا توجد روابط معطلة أو صور بلا نص بديل أو صفحات بلا عنوان أو رموز زائدة.",
+  "publish_checks_allclear": "لا توجد روابط معطلة أو صور بلا نص بديل أو صفحات بلا عنوان أو رموز زائدة أو أسماء API قديمة.",
   "publish_checks_fix": "إصلاح",
   "publish_checks_fixproblem": "إصلاح «{title}»: {problem}",
-  "publish_checks_show": "عرض ({count})",
-  "publish_checks_hide": "إخفاء",
   "publish_checks_blockedreason": "أصلح الأخطاء الظاهرة في الفحوصات قبل النشر.",
-  "publish_checks_error": "خطأ",
-  "publish_checks_warning": "تحذير",
   "publish_checks_duplicateof": "العنوان نفسه مستخدم في {path}",
   "publish_checks_pathtoolong": "عنوان الرابط طويل جدًا (أكثر من 2048 حرفًا)",
   "publish_checks_brokenlink": "روابط معطلة",
@@ -5015,6 +5002,80 @@
   "publish_checks_markdownlimitnestingtags": "السطر {line}: مستويات تداخل الوسوم {count} (الحد {limit}).",
   "publish_checks_videoposterhidden": "صور غلاف فيديو من مواقع أخرى",
   "publish_checks_videoposterhiddenhint": "لا يرى القرّاء صور الغلاف هذه: لا تظهر إلا صورة غلاف مرفوعة إلى هذا الموقع، كي لا يُحمَّل شيء قبل الضغط على تشغيل. يبقى الفيديو قابلًا للتشغيل.",
+  "publish_pageschanged": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لم تتغيّر أي صفحة",
+        "form=one": "تغيّرت صفحة واحدة",
+        "form=two": "تغيّرت صفحتان",
+        "form=few": "تغيّرت {count} صفحات",
+        "form=many": "تغيّرت {count} صفحة",
+        "form=*": "تغيّرت {count} صفحة"
+      }
+    }
+  ],
+  "publish_showmore": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لا عناصر أخرى",
+        "form=one": "عرض عنصر آخر",
+        "form=two": "عرض عنصرين آخرين",
+        "form=few": "عرض {count} عناصر أخرى",
+        "form=many": "عرض {count} عنصرًا آخر",
+        "form=*": "عرض {count} عنصر آخر"
+      }
+    }
+  ],
+  "publish_checks_notchecked": "لم يتم الفحص",
+  "publish_checks_apimentionhint": "حُذفت هذه الأسماء من مرجع API أو تغيّر نوعها.",
+  "publish_checks_markall": "وضع العلامة على الكل",
+  "publish_checks_markallquestion": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لا توجد إشارات لوضع علامة عليها.",
+        "form=one": "هل تريد وضع علامة «مقصود» على إشارة واحدة؟",
+        "form=two": "هل تريد وضع علامة «مقصود» على الإشارتين؟",
+        "form=few": "هل تريد وضع علامة «مقصود» على {count} إشارات؟",
+        "form=many": "هل تريد وضع علامة «مقصود» على {count} إشارة؟",
+        "form=*": "هل تريد وضع علامة «مقصود» على {count} إشارة؟"
+      }
+    }
+  ],
+  "publish_questions_slippedcount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لم يتراجع أي سؤال من {total}",
+        "form=one": "تراجع سؤال واحد من {total}",
+        "form=two": "تراجع سؤالان من {total}",
+        "form=few": "تراجعت {count} أسئلة من {total}",
+        "form=many": "تراجع {count} سؤالًا من {total}",
+        "form=*": "تراجع {count} سؤال من {total}"
+      }
+    }
+  ],
+  "publish_questions_attentioncount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لا يحتاج أي سؤال من {total} إلى مراجعة",
+        "form=one": "سؤال واحد من {total} يحتاج إلى مراجعة",
+        "form=two": "سؤالان من {total} يحتاجان إلى مراجعة",
+        "form=few": "{count} أسئلة من {total} تحتاج إلى مراجعة",
+        "form=many": "{count} سؤالًا من {total} يحتاج إلى مراجعة",
+        "form=*": "{count} سؤال من {total} يحتاج إلى مراجعة"
+      }
+    }
+  ],
+  "publish_questions_noproblems": "لا مشكلات",
   "publish_questions_title": "أسئلة البحث",
   "publish_questions_add": "إضافة سؤال",
   "publish_questions_save": "حفظ السؤال",
@@ -5042,7 +5103,6 @@
   "publish_questions_sectionmissing": "أُزيل القسم",
   "publish_questions_renamed": "أصبح عنوان القسم {title}",
   "publish_questions_useheading": "استخدام العنوان الجديد",
-  "publish_questions_showmore": "عرض المزيد",
   "publish_questions_running": "جارٍ فحص الأسئلة…",
   "publish_questions_failed": "تعذّر فحص الأسئلة.",
   "publish_questions_loadfailed": "تعذّر تحميل الأسئلة.",

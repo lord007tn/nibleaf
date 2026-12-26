@@ -93,14 +93,12 @@
   "project_publish": "Terbitkan",
   "project_allsites": "Semua situs",
   "publish_title": "Terbitkan perubahan",
-  "publish_subtitle": "Pembaca akan melihat perubahan setelah penerbitan selesai.",
   "publish_changes": "Perubahan",
   "publish_checking": "Memeriksa perubahan…",
   "publish_none": "Tidak ada perubahan sejak publikasi terakhir.",
   "publish_nonehint": "Tidak ada perubahan artikel sejak publikasi terakhir. Anda tetap bisa menerbitkan untuk menerapkan perubahan pengaturan, seperti pengalihan.",
   "publish_addpagefirst": "Tambahkan halaman sebelum menerbitkan.",
   "publish_uptodate": "Semua isi situs ini sudah tayang.",
-  "publish_sinceversion": "Versi terbit {version}",
   "publish_firstpublish": "Publikasi pertama",
   "publish_firstpublishhint": "Terbitkan situs Anda untuk pertama kalinya.",
   "publish_added": "Baru",
@@ -108,7 +106,6 @@
   "publish_removed": "Dihapus",
   "publish_more": "+{count} lainnya",
   "publish_whatchanged": "Catatan untuk tim (opsional)",
-  "publish_messageplaceholder": "mis. Memperbarui kebijakan pengembalian dana",
   "publish_now": "Terbitkan sekarang",
   "publish_failed": "Penerbitan belum selesai. Draf Anda aman. Coba lagi.",
   "publish_reviewdiff": "Tinjau perubahan",
@@ -119,7 +116,6 @@
   "publish_difftruncated": "Halaman ini memiliki banyak perubahan, jadi hanya bagian pertama yang ditampilkan.",
   "publish_unchangedhidden": "Baris yang tidak berubah disembunyikan",
   "publish_redirectsblocked": "Pengalihan harus diperbaiki sebelum diterbitkan",
-  "publish_redirectsblockedhint": "Tidak ada perubahan yang akan diterapkan sampai setiap pengalihan mengarah langsung ke halaman publikasi yang valid atau URL eksternal yang diizinkan.",
   "publish_preflightfailed": "Validasi publikasi tidak tersedia",
   "publish_preflightfailedhint": "Tutup dialog ini dan coba lagi. Penerbitan tetap dinonaktifkan hingga konfigurasi saat ini dapat diperiksa.",
   "overview_title": "Ikhtisar situs",
@@ -4778,7 +4774,6 @@
   "newsite_addressunavailable": "Alamat ini dicadangkan atau tidak tersedia. Pilih alamat lain.",
   "publish_checks_apimention": "Penyebutan API yang usang",
   "publish_checks_apimentionfailed": "Penyebutan API yang usang tidak dapat diperiksa.",
-  "publish_checks_apiremoved": "Tidak ada lagi di referensi API",
   "publish_checks_apitypechanged": "Tipe berubah dari {from} menjadi {to}",
   "publish_checks_apitypearray": "array dari {type}",
   "publish_checks_apisuggestion": "Mungkin berganti nama menjadi {name}",
@@ -4786,7 +4781,6 @@
   "publish_checks_intentionalfor": "Tandai {name} di “{title}” sebagai disengaja",
   "publish_checks_intentionalall": "Tandai semua sebagai disengaja ({count})",
   "publish_checks_intentionalallconfirm": "Ini menyembunyikannya untuk semua orang di situs ini.",
-  "publish_checks_intentionaldone": "Ditandai sebagai disengaja",
   "publish_checks_intentionalerror": "Tidak dapat menyimpan. Coba lagi.",
   "publish_checks_intentionalcount": [
     {
@@ -4829,17 +4823,10 @@
       }
     }
   ],
-  "publish_checks_stillallowed": "penerbitan tetap bisa dilakukan",
-  "publish_checks_mustfix": "perbaiki kesalahan untuk menerbitkan",
-  "publish_checks_allclear": "Semua pemeriksaan lolos",
-  "publish_checks_allclearhint": "Tidak ada tautan rusak, gambar tanpa teks alternatif, halaman tanpa judul, atau karakter sisa.",
+  "publish_checks_allclear": "Tidak ada tautan rusak, gambar tanpa teks alternatif, halaman tanpa judul, karakter sisa, atau nama API usang.",
   "publish_checks_fix": "Perbaiki",
   "publish_checks_fixproblem": "Perbaiki “{title}”: {problem}",
-  "publish_checks_show": "Tampilkan ({count})",
-  "publish_checks_hide": "Sembunyikan",
   "publish_checks_blockedreason": "Perbaiki kesalahan di Pemeriksaan sebelum menerbitkan.",
-  "publish_checks_error": "Kesalahan",
-  "publish_checks_warning": "Peringatan",
   "publish_checks_duplicateof": "Judulnya sama dengan {path}",
   "publish_checks_pathtoolong": "Alamat tautan terlalu panjang (lebih dari 2048 karakter)",
   "publish_checks_brokenlink": "Tautan rusak",
@@ -4881,6 +4868,55 @@
   "publish_checks_markdownlimitnestingtags": "Baris {line} menyusun {count} tag bertingkat (batas {limit}).",
   "publish_checks_videoposterhidden": "Poster video dari situs lain",
   "publish_checks_videoposterhiddenhint": "Pembaca tidak melihat gambar poster ini: hanya poster yang diunggah ke situs ini yang ditampilkan, agar tidak ada yang dimuat sebelum tombol putar ditekan. Videonya tetap bisa diputar.",
+  "publish_pageschanged": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} halaman berubah"
+      }
+    }
+  ],
+  "publish_showmore": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "Tampilkan {count} lagi"
+      }
+    }
+  ],
+  "publish_checks_notchecked": "Belum diperiksa",
+  "publish_checks_apimentionhint": "Nama-nama ini dihapus dari referensi API atau berubah tipe.",
+  "publish_checks_markall": "Tandai semua",
+  "publish_checks_markallquestion": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "Tandai semua {count} sebagai disengaja?"
+      }
+    }
+  ],
+  "publish_questions_slippedcount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} dari {total} menurun"
+      }
+    }
+  ],
+  "publish_questions_attentioncount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} dari {total} perlu diperiksa"
+      }
+    }
+  ],
+  "publish_questions_noproblems": "Tidak ada masalah",
   "publish_questions_title": "Pertanyaan pencarian",
   "publish_questions_add": "Tambah pertanyaan",
   "publish_questions_save": "Simpan pertanyaan",
@@ -4908,7 +4944,6 @@
   "publish_questions_sectionmissing": "Bagian telah dihapus",
   "publish_questions_renamed": "Bagian ini sekarang bernama {title}",
   "publish_questions_useheading": "Gunakan judul baru",
-  "publish_questions_showmore": "Tampilkan lebih banyak",
   "publish_questions_running": "Memeriksa pertanyaan…",
   "publish_questions_failed": "Pertanyaan tidak dapat diperiksa.",
   "publish_questions_loadfailed": "Tidak dapat memuat pertanyaan.",

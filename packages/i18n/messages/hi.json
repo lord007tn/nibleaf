@@ -93,14 +93,12 @@
   "project_publish": "प्रकाशित करें",
   "project_allsites": "सभी साइटें",
   "publish_title": "बदलाव प्रकाशित करें",
-  "publish_subtitle": "प्रकाशन पूरा होने पर पाठक आपके बदलाव देखेंगे।",
   "publish_changes": "बदलाव",
   "publish_checking": "बदलावों की जाँच हो रही है…",
   "publish_none": "पिछले प्रकाशन के बाद से कोई बदलाव नहीं।",
   "publish_nonehint": "पिछली बार प्रकाशित करने के बाद किसी लेख में बदलाव नहीं हुआ है। रीडायरेक्ट जैसे सेटिंग बदलाव लागू करने के लिए आप फिर भी प्रकाशित कर सकते हैं।",
   "publish_addpagefirst": "प्रकाशित करने से पहले एक पेज जोड़ें।",
   "publish_uptodate": "इस साइट की हर चीज़ पहले से लाइव है।",
-  "publish_sinceversion": "प्रकाशित संस्करण {version}",
   "publish_firstpublish": "पहला प्रकाशन",
   "publish_firstpublishhint": "पहली बार अपनी साइट प्रकाशित कर रहे हैं।",
   "publish_added": "नया",
@@ -108,7 +106,6 @@
   "publish_removed": "हटा दिया गया",
   "publish_more": "+{count} और",
   "publish_whatchanged": "टीम के लिए नोट (वैकल्पिक)",
-  "publish_messageplaceholder": "जैसे: रिफ़ंड नीति अपडेट की",
   "publish_now": "अभी प्रकाशित करें",
   "publish_failed": "प्रकाशन पूरा नहीं हुआ। आपका ड्राफ़्ट सुरक्षित है। फिर कोशिश करें।",
   "publish_reviewdiff": "बदलावों की समीक्षा करें",
@@ -119,7 +116,6 @@
   "publish_difftruncated": "इस पेज में कई बदलाव हैं, इसलिए केवल पहला हिस्सा दिखाया गया है।",
   "publish_unchangedhidden": "बिना बदली पंक्तियाँ छिपी हैं",
   "publish_redirectsblocked": "प्रकाशन से पहले रीडायरेक्ट को ठीक किया जाना चाहिए",
-  "publish_redirectsblockedhint": "कोई भी परिवर्तन तब तक लाइव नहीं होगा जब तक कि प्रत्येक रीडायरेक्ट सीधे एक वैध प्रकाशित पेज या अनुमत बाहरी URL पर इंगित न हो।",
   "publish_preflightfailed": "प्रकाशन सत्यापन अनुपलब्ध है",
   "publish_preflightfailedhint": "इस संवाद को बंद करें और पुनः प्रयास करें। जब तक वर्तमान कॉन्फ़िगरेशन की जाँच नहीं हो जाती तब तक प्रकाशन अक्षम रहता है।",
   "overview_title": "साइट अवलोकन",
@@ -4781,7 +4777,6 @@
   "newsite_addressunavailable": "यह पता आरक्षित है या उपलब्ध नहीं है। कोई दूसरा पता चुनें।",
   "publish_checks_apimention": "पुराने API उल्लेख",
   "publish_checks_apimentionfailed": "पुराने API उल्लेखों की जाँच नहीं हो सकी।",
-  "publish_checks_apiremoved": "अब API संदर्भ में नहीं है",
   "publish_checks_apitypechanged": "प्रकार {from} से {to} हो गया",
   "publish_checks_apitypearray": "{type} का ऐरे",
   "publish_checks_apisuggestion": "शायद नया नाम {name} है",
@@ -4789,7 +4784,6 @@
   "publish_checks_intentionalfor": "“{title}” पर {name} को जानबूझकर रखा गया चिह्नित करें",
   "publish_checks_intentionalall": "सभी को जानबूझकर रखा गया चिह्नित करें ({count})",
   "publish_checks_intentionalallconfirm": "इससे ये इस साइट के सभी लोगों के लिए छिप जाएँगे।",
-  "publish_checks_intentionaldone": "जानबूझकर रखा गया चिह्नित किया गया",
   "publish_checks_intentionalerror": "सहेजा नहीं जा सका। फिर से कोशिश करें।",
   "publish_checks_intentionalcount": [
     {
@@ -4836,17 +4830,10 @@
       }
     }
   ],
-  "publish_checks_stillallowed": "प्रकाशित करना अब भी संभव है",
-  "publish_checks_mustfix": "प्रकाशित करने के लिए त्रुटियाँ ठीक करें",
-  "publish_checks_allclear": "सभी जाँचें पास हो गईं",
-  "publish_checks_allclearhint": "कोई टूटा लिंक, बिना वैकल्पिक टेक्स्ट वाली इमेज, बिना शीर्षक वाला पेज या बचे हुए अक्षर नहीं हैं।",
+  "publish_checks_allclear": "कोई टूटा लिंक, बिना वैकल्पिक टेक्स्ट वाली इमेज, बिना शीर्षक वाला पेज, बचे हुए अक्षर या पुराने API नाम नहीं हैं।",
   "publish_checks_fix": "ठीक करें",
   "publish_checks_fixproblem": "“{title}” ठीक करें: {problem}",
-  "publish_checks_show": "दिखाएँ ({count})",
-  "publish_checks_hide": "छिपाएँ",
   "publish_checks_blockedreason": "प्रकाशित करने से पहले जाँचें में दी गई त्रुटियाँ ठीक करें।",
-  "publish_checks_error": "त्रुटि",
-  "publish_checks_warning": "चेतावनी",
   "publish_checks_duplicateof": "{path} जैसा ही शीर्षक",
   "publish_checks_pathtoolong": "लिंक का पता बहुत लंबा है (2048 से अधिक वर्ण)",
   "publish_checks_brokenlink": "टूटे लिंक",
@@ -4888,6 +4875,60 @@
   "publish_checks_markdownlimitnestingtags": "पंक्ति {line}: टैग के नेस्टिंग स्तर {count} (सीमा {limit})।",
   "publish_checks_videoposterhidden": "दूसरी साइटों के वीडियो पोस्टर",
   "publish_checks_videoposterhiddenhint": "पाठकों को ये पोस्टर इमेज नहीं दिखतीं: केवल इस साइट पर अपलोड किया गया पोस्टर दिखाया जाता है, ताकि प्ले दबाने से पहले कुछ लोड न हो। वीडियो फिर भी चलता है।",
+  "publish_pageschanged": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} पेज बदला",
+        "form=*": "{count} पेज बदले"
+      }
+    }
+  ],
+  "publish_showmore": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} और दिखाएँ",
+        "form=*": "{count} और दिखाएँ"
+      }
+    }
+  ],
+  "publish_checks_notchecked": "जाँच नहीं हुई",
+  "publish_checks_apimentionhint": "ये नाम API संदर्भ से हटा दिए गए हैं या इनका प्रकार बदल गया है।",
+  "publish_checks_markall": "सभी चिह्नित करें",
+  "publish_checks_markallquestion": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "सभी {count} को जानबूझकर रखा गया चिह्नित करें?",
+        "form=*": "सभी {count} को जानबूझकर रखा गया चिह्नित करें?"
+      }
+    }
+  ],
+  "publish_questions_slippedcount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{total} में से {count} नीचे गया",
+        "form=*": "{total} में से {count} नीचे गए"
+      }
+    }
+  ],
+  "publish_questions_attentioncount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{total} में से {count} पर ध्यान दें",
+        "form=*": "{total} में से {count} पर ध्यान दें"
+      }
+    }
+  ],
+  "publish_questions_noproblems": "कोई समस्या नहीं",
   "publish_questions_title": "खोज के प्रश्न",
   "publish_questions_add": "प्रश्न जोड़ें",
   "publish_questions_save": "प्रश्न सहेजें",
@@ -4915,7 +4956,6 @@
   "publish_questions_sectionmissing": "सेक्शन हटा दिया गया",
   "publish_questions_renamed": "सेक्शन का नाम अब {title} है",
   "publish_questions_useheading": "नया शीर्षक इस्तेमाल करें",
-  "publish_questions_showmore": "और दिखाएँ",
   "publish_questions_running": "प्रश्नों की जाँच हो रही है…",
   "publish_questions_failed": "प्रश्नों की जाँच नहीं हो सकी।",
   "publish_questions_loadfailed": "प्रश्न लोड नहीं हो सके।",

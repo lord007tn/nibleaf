@@ -102,14 +102,12 @@
   "project_publish": "شائع کریں",
   "project_allsites": "تمام سائٹس",
   "publish_title": "تبدیلیاں شائع کریں",
-  "publish_subtitle": "اشاعت مکمل ہونے پر قارئین آپ کی تبدیلیاں دیکھ سکیں گے۔",
   "publish_changes": "تبدیلیاں",
   "publish_checking": "تبدیلیوں کی جانچ ہو رہی ہے…",
   "publish_none": "آخری اشاعت کے بعد سے کوئی تبدیلی نہیں ہوئی۔",
   "publish_nonehint": "پچھلی اشاعت کے بعد کسی مضمون میں تبدیلی نہیں ہوئی۔ ری ڈائریکٹس جیسی ترتیبات کی تبدیلیاں لاگو کرنے کے لیے آپ پھر بھی شائع کر سکتے ہیں۔",
   "publish_addpagefirst": "شائع کرنے سے پہلے ایک صفحہ شامل کریں۔",
   "publish_uptodate": "اس سائٹ کی ہر چیز پہلے ہی لائیو ہے۔",
-  "publish_sinceversion": "شائع شدہ نسخہ {version}",
   "publish_firstpublish": "پہلے شائع کریں",
   "publish_firstpublishhint": "آپ کی سائٹ کو پہلی بار شائع کرنا۔",
   "publish_added": "نیا",
@@ -117,7 +115,6 @@
   "publish_removed": "ہٹا دیا گیا",
   "publish_more": "+{count} مزید",
   "publish_whatchanged": "ٹیم کے لیے نوٹ (اختیاری)",
-  "publish_messageplaceholder": "مثلاً: رقم کی واپسی کی پالیسی تازہ کی",
   "publish_now": "ابھی شائع کریں",
   "publish_failed": "اشاعت مکمل نہیں ہوئی۔ آپ کا مسودہ محفوظ ہے۔ دوبارہ کوشش کریں۔",
   "publish_reviewdiff": "تبدیلیوں کا جائزہ لیں",
@@ -128,7 +125,6 @@
   "publish_difftruncated": "اس صفحے میں بہت سی تبدیلیاں ہیں، اس لیے صرف پہلا حصہ دکھایا گیا ہے۔",
   "publish_unchangedhidden": "غیر تبدیل شدہ سطریں چھپی ہوئی ہیں",
   "publish_redirectsblocked": "شائع کرنے سے پہلے ری ڈائریکٹ کو درست کرنا ضروری ہے",
-  "publish_redirectsblockedhint": "کوئی تبدیلی لائیو نہیں ہوگی جب تک کہ ہر ری ڈائریکٹ کسی درست شائع شدہ صفحہ یا اجازت یافتہ بیرونی URL کی طرف اشارہ نہ کرے۔",
   "publish_preflightfailed": "اشاعت کی توثیق دستیاب نہیں ہے",
   "publish_preflightfailedhint": "اس ڈائیلاگ کو بند کریں اور دوبارہ کوشش کریں۔ اشاعت اس وقت تک غیر فعال رہتی ہے جب تک کہ موجودہ کنفیگریشن کو چیک نہ کیا جائے۔",
   "overview_title": "سائٹ کا جائزہ",
@@ -4837,7 +4833,6 @@
   "newsite_addressunavailable": "یہ پتہ محفوظ ہے یا دستیاب نہیں ہے۔ کوئی دوسرا پتہ منتخب کریں۔",
   "publish_checks_apimention": "API کے پرانے حوالے",
   "publish_checks_apimentionfailed": "API کے پرانے حوالوں کی جانچ نہیں ہو سکی۔",
-  "publish_checks_apiremoved": "اب API حوالہ میں موجود نہیں",
   "publish_checks_apitypechanged": "قسم {from} سے {to} ہو گئی",
   "publish_checks_apitypearray": "{type} کی فہرست",
   "publish_checks_apisuggestion": "شاید نیا نام {name} ہے",
@@ -4845,7 +4840,6 @@
   "publish_checks_intentionalfor": "“{title}” پر {name} کو دانستہ کے طور پر نشان زد کریں",
   "publish_checks_intentionalall": "سب کو دانستہ کے طور پر نشان زد کریں ({count})",
   "publish_checks_intentionalallconfirm": "اس سے یہ اس سائٹ کے تمام افراد کے لیے چھپ جائیں گے۔",
-  "publish_checks_intentionaldone": "دانستہ کے طور پر نشان زد ہو گیا",
   "publish_checks_intentionalerror": "محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
   "publish_checks_intentionalcount": [
     {
@@ -4892,17 +4886,10 @@
       }
     }
   ],
-  "publish_checks_stillallowed": "شائع کرنا اب بھی ممکن ہے",
-  "publish_checks_mustfix": "شائع کرنے کے لیے خرابیاں ٹھیک کریں",
-  "publish_checks_allclear": "تمام جانچ کامیاب رہی",
-  "publish_checks_allclearhint": "کوئی ٹوٹا ہوا لنک، متبادل متن کے بغیر تصویر، بغیر عنوان کا صفحہ یا فالتو حروف نہیں ہیں۔",
+  "publish_checks_allclear": "کوئی ٹوٹا ہوا لنک، متبادل متن کے بغیر تصویر، بغیر عنوان کا صفحہ، فالتو حروف یا پرانے API نام نہیں ہیں۔",
   "publish_checks_fix": "ٹھیک کریں",
   "publish_checks_fixproblem": "“{title}” درست کریں: {problem}",
-  "publish_checks_show": "دکھائیں ({count})",
-  "publish_checks_hide": "چھپائیں",
   "publish_checks_blockedreason": "شائع کرنے سے پہلے جانچ میں دی گئی خرابیاں ٹھیک کریں۔",
-  "publish_checks_error": "خرابی",
-  "publish_checks_warning": "انتباہ",
   "publish_checks_duplicateof": "{path} جیسا ہی عنوان",
   "publish_checks_pathtoolong": "لنک کا پتہ بہت لمبا ہے (2048 حروف سے زیادہ)",
   "publish_checks_brokenlink": "ٹوٹے ہوئے لنکس",
@@ -4944,6 +4931,60 @@
   "publish_checks_markdownlimitnestingtags": "سطر {line}: ٹیگز کی نیسٹنگ کے درجے {count} (حد {limit})۔",
   "publish_checks_videoposterhidden": "دوسری سائٹوں کے ویڈیو پوسٹر",
   "publish_checks_videoposterhiddenhint": "قارئین کو یہ پوسٹر تصاویر نظر نہیں آتیں: صرف اس سائٹ پر اپ لوڈ کیا گیا پوسٹر دکھایا جاتا ہے، تاکہ پلے دبانے سے پہلے کچھ لوڈ نہ ہو۔ ویڈیو پھر بھی چلتی ہے۔",
+  "publish_pageschanged": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} صفحہ تبدیل ہوا",
+        "form=*": "{count} صفحات تبدیل ہوئے"
+      }
+    }
+  ],
+  "publish_showmore": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "مزید {count} دکھائیں",
+        "form=*": "مزید {count} دکھائیں"
+      }
+    }
+  ],
+  "publish_checks_notchecked": "جانچ نہیں ہوئی",
+  "publish_checks_apimentionhint": "یہ نام API حوالہ سے ہٹا دیے گئے ہیں یا ان کی قسم بدل گئی ہے۔",
+  "publish_checks_markall": "سب کو نشان زد کریں",
+  "publish_checks_markallquestion": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "تمام {count} کو دانستہ کے طور پر نشان زد کریں؟",
+        "form=*": "تمام {count} کو دانستہ کے طور پر نشان زد کریں؟"
+      }
+    }
+  ],
+  "publish_questions_slippedcount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{total} میں سے {count} نیچے گیا",
+        "form=*": "{total} میں سے {count} نیچے گئے"
+      }
+    }
+  ],
+  "publish_questions_attentioncount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{total} میں سے {count} توجہ طلب",
+        "form=*": "{total} میں سے {count} توجہ طلب"
+      }
+    }
+  ],
+  "publish_questions_noproblems": "کوئی مسئلہ نہیں",
   "publish_questions_title": "تلاش کے سوالات",
   "publish_questions_add": "سوال شامل کریں",
   "publish_questions_save": "سوال محفوظ کریں",
@@ -4971,7 +5012,6 @@
   "publish_questions_sectionmissing": "حصہ ہٹا دیا گیا",
   "publish_questions_renamed": "حصے کا نام اب {title} ہے",
   "publish_questions_useheading": "نیا عنوان استعمال کریں",
-  "publish_questions_showmore": "مزید دکھائیں",
   "publish_questions_running": "سوالات کی جانچ ہو رہی ہے…",
   "publish_questions_failed": "سوالات کی جانچ نہیں ہو سکی۔",
   "publish_questions_loadfailed": "سوالات لوڈ نہیں ہو سکے۔",
