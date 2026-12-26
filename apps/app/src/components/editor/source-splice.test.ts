@@ -484,6 +484,27 @@ describe('footnotes', () => {
     expect(lostReaderWords([asBefore(loaded)], markdown)).toEqual([]);
   });
 
+  // A footnote takes in the line after it, so text there is hidden when nothing calls that footnote.
+  describe.each([
+    ['edited out', () => removeAfter('Keys expire')],
+    ['removed', () => remove('Keys expire')],
+  ])('of two in one paragraph, when the call to the lower one is %s', (_name, edit) => {
+    it.each([
+      ['is called by nothing', '[^a]: Old note.\n[^b]: After ninety days.', []],
+      [
+        'is called only by one nothing calls',
+        '[^a]: Old note.\n[^b]: After ninety days.\n\n[^c]: Look at this one.[^a]',
+        ['Look', 'at', 'this', 'one'],
+      ],
+      ['has the label of an earlier one', '> [^a]: In a quote.\n\nMore.[^a]\n\n[^a]: Old note.\n[^b]: After ninety days.', []],
+    ])('both stay on the published page although the upper one %s', (_case, footnotes, neverShown) => {
+      const loaded = load(`Use _short_ names.\n\nKeys expire.[^b]\n\n${footnotes}\n`);
+      edit();
+      // A footnote nothing called when the page was loaded, in a paragraph of its own, stays as it was.
+      expect(lostReaderWords([asBefore(loaded)], emitPreservingSource(editor, loaded).markdown)).toEqual(neverShown);
+    });
+  });
+
   // The page the browser check used (#1012).
   describe('on a page with two, one called twice', () => {
     const LIMITS =

@@ -27,9 +27,9 @@ const { parser, serializer } = (
 ).markdown;
 const FALLBACKS = 50;
 /** Pages where a footnote the editor reads as a link was written as one: always saved as before. */
-const FOOTNOTE_FALLBACKS = 47;
+const FOOTNOTE_FALLBACKS = 54;
 /** Pages where a definition may have lost its last use, or a footnote its second paragraph. */
-const UNSURE_FALLBACKS = 35;
+const UNSURE_FALLBACKS = 40;
 /** Of all those, the pages with no footnote and no link definition. */
 const ORDINARY_FALLBACKS = 8;
 /**
@@ -40,7 +40,7 @@ const ORDINARY_FALLBACKS = 8;
  */
 const READ_OTHERWISE = [447, 763];
 /** Footnote calls readers still have in a block the writer edited, where the serializer's page has only text. All but one: the count was 1 when no call was kept. */
-const CALLS_KEPT = 29;
+const CALLS_KEPT = 55;
 const LINK_LIKE_FOOTNOTE = /\[\^[^\]]+\]\(/;
 
 /** The labels readers follow and define, footnotes' starting with `^`, and the text right after a footnote's marker. */

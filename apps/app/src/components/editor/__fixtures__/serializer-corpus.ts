@@ -108,9 +108,19 @@ function referenceBlocks(next: () => number): string[] {
   return blocks;
 }
 
+/** Short pages with a footnote nothing calls right above one that is called, and some text deleted: now and then, that call. */
+function uncalledAbovePages(next: () => number, from: number): CorpusCase[] {
+  return Array.from({ length: 150 }, (_, page) => ({
+    index: from + page,
+    source: `${['Use _short_ names.', 'Keys expire.[^low]', ...referenceBlocks(next), '[^up]: Old note.\n[^low]: After ninety days.'].join('\n\n')}\n`,
+    edits: [{ kind: 'delete', from: Math.floor(next() * 1e6), length: 1 + Math.floor(next() * 16) }],
+  }));
+}
+
 /**
  * `references` adds `referenceBlocks` to each page, from a random stream of their own: the
- * recorded pages and edits stay as they are without it.
+ * recorded pages and edits stay as they are without it. It also adds `uncalledAbovePages`
+ * after them.
  */
 export function serializerCorpus(seed = SERIALIZER_CORPUS_SEED, size = SERIALIZER_CORPUS_SIZE, { references = false } = {}): CorpusCase[] {
   const next = random(seed);
@@ -223,6 +233,7 @@ export function serializerCorpus(seed = SERIALIZER_CORPUS_SEED, size = SERIALIZE
     }
     cases.push({ index, source, edits });
   }
+  if (references) cases.push(...uncalledAbovePages(random(seed ^ 0x0_ca_11), size));
   return cases;
 }
 

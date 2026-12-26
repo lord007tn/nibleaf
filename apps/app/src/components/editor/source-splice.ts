@@ -785,7 +785,7 @@ function settleDefinitions(
     for (const group of new Set(
       definitions.filter(({ group, label }) => unused.has(label) && kept.has(group)).map((definition) => definition.group),
     )) {
-      const text = partFootnotes(source, group, unused);
+      const text = partFootnotes(source, group, unused, (label) => stillUsed.has(label) && !repeated.has(label));
       if (text !== null) {
         parted.set(group, text);
         continue;
@@ -799,12 +799,23 @@ function settleDefinitions(
   return { kept, parted, sourceOnly: sourceOnlyText(source, new Set()) };
 }
 
-/** The source of footnotes on neighbouring lines, one paragraph to the editor, with the `unused` ones as text. Null when it is anything else, or none is left. */
-function partFootnotes({ lines, groups, definitionsIn }: GroupedSource, index: number, unused: ReadonlySet<string>): string | null {
+/**
+ * The source of footnotes on neighbouring lines, one paragraph to the editor, with the
+ * `unused` ones as text. Null when it is anything else, or none is left. Also when one that
+ * is left may not be shown to readers: it takes in the text on the lines after it, which
+ * would then be hidden with it.
+ */
+function partFootnotes(
+  { lines, groups, definitionsIn }: GroupedSource,
+  index: number,
+  unused: ReadonlySet<string>,
+  isShown: (label: string) => boolean,
+): string | null {
   const group = groups[index];
   const own = definitionsIn.get(index) ?? [];
   if (group?.count !== 1 || own[0]?.from !== group.from) return null;
   if (own.every(({ label }) => unused.has(label)) || !own.every(({ from }) => FOOTNOTE.test(lines[from] ?? ''))) return null;
+  if (!own.every(({ label }) => unused.has(label) || isShown(label))) return null;
   const text = lines.slice(group.from, group.to);
   for (const { label, from } of own)
     if (unused.has(label)) text[from - group.from] = (lines[from] ?? '').replace(/\[(\^[^\]\s]+)\]/, (_match, name: string) => `\\[${name}\\]`);

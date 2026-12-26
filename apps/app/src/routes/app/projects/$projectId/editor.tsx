@@ -2420,7 +2420,7 @@ function EditorPage() {
             <PageCanvasSkeleton status={t('editor.openingPage')} />
           ) : activeId && page ? (
             /* Main area: page editor */
-            <section className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <section className="flex min-h-0 min-w-0 flex-1 flex-col">
               {(status === 'error' || status === 'offline') && !conflictHeld ? (
                 <div
                   role="alert"
