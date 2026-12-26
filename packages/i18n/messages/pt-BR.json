@@ -5285,5 +5285,55 @@
   "settings_appearance_preview_mode": "Modo de cor da prévia",
   "settings_seo_description": "Como seu site aparece nos resultados de busca e quando suas páginas são compartilhadas.",
   "settings_redirects_empty": "Nenhum redirecionamento ainda",
-  "settings_variables_empty": "Nenhuma variável ainda"
+  "settings_variables_empty": "Nenhuma variável ainda",
+  "settings_languages_outdated": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} desatualizada",
+        "form=*": "{count} desatualizadas"
+      }
+    }
+  ],
+  "settings_languages_starttracking": "Começar a acompanhar a partir de hoje",
+  "settings_languages_starttracking_title": "Começar a acompanhar {label} a partir de hoje?",
+  "settings_languages_starttracking_description": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "O Nibleaf vai considerar que {count} página corresponde à origem como ela está hoje e vai mostrá-la como desatualizada quando a origem mudar. Isso não a marca como revisada.",
+        "form=*": "O Nibleaf vai considerar que {count} páginas correspondem à origem como ela está hoje e vai mostrá-las como desatualizadas quando a origem mudar. Isso não as marca como revisadas."
+      }
+    }
+  ],
+  "settings_languages_toreview": "Traduções para revisar",
+  "settings_languages_toreview_shown": "Mostrando as primeiras {shown} de {total}",
+  "settings_languages_showmore": "Mostrar mais",
+  "editor_translation_outdated": "Desatualizada",
+  "editor_translation_outdatedbar": "Esta tradução está desatualizada: a página de origem ({language}) mudou.",
+  "editor_translation_unreviewedbar": "Esta tradução não foi revisada em relação à página de origem ({language}).",
+  "editor_translation_seechanges": "Ver o que mudou",
+  "editor_translation_review": "Revisar tradução",
+  "editor_translation_opensource": "Abrir a página de origem ({language})",
+  "editor_translation_reviewedby": "Revisada por {name}, {date}",
+  "editor_translation_reviewedon": "Revisada em {date}",
+  "editor_translation_intentionalby": "Marcada como diferente de propósito por {name}, {date}",
+  "editor_translation_intentionalon": "Marcada como diferente de propósito, {date}",
+  "editor_translation_trackedsince": "Acompanhada desde {date}. Ainda não revisada.",
+  "editor_translation_check": "O que verificar",
+  "editor_translation_numbers": "Números",
+  "editor_translation_labels": "Textos em negrito",
+  "editor_translation_code": "Código",
+  "editor_translation_links": "Links",
+  "editor_translation_more": "Mais {count}",
+  "editor_translation_changes": "Mudanças na página de origem ({language})",
+  "editor_translation_nobaseline": "Não há uma versão anterior para comparar. Leia as duas páginas e depois marque esta tradução.",
+  "editor_translation_unchanged": "A página de origem ({language}) não mudou.",
+  "editor_translation_sourcechanged": "A página de origem ({language}) mudou de novo. Verifique as últimas mudanças e depois marque esta tradução.",
+  "editor_translation_viewonly": "Você precisa de acesso de edição para revisar uma tradução.",
+  "editor_translation_markreviewed": "Marcar como revisada",
+  "editor_translation_markintentional": "Marcar como diferente de propósito",
+  "editor_translation_intentionalhint": "Para uma tradução que não precisa corresponder. Ela volta a aparecer como desatualizada se a página de origem ({language}) mudar."
 }

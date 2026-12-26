@@ -1559,3 +1559,11 @@ export const pageHistoryQuery = z.object({
 });
 export type PageHistoryQuery = z.infer<typeof pageHistoryQuery>;
 export const restorePageHistoryBody = pageHistorySelection.extend({ expectedUpdatedAt: z.iso.datetime({ offset: true }) });
+
+/** A person's decision about one translation, for the exact source text they were shown. */
+export const reviewTranslationBody = z.object({
+  decision: z.enum(['reviewed', 'intentional']),
+  sourcePageId: z.string().min(1).max(200),
+  expectedSourceHash: z.string().regex(/^[a-f0-9]{32}$/),
+});
+export type ReviewTranslationBody = z.infer<typeof reviewTranslationBody>;
