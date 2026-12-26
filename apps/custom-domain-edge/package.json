@@ -12,11 +12,11 @@
     "typecheck": "cf workers types && tsc --noEmit"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.0-rc.3",
+    "@cloudflare/vite-plugin": "2.2.3",
     "@nibleaf/tsconfig": "workspace:*",
-    "cf": "1.0.0-rc.4",
-    "typescript": "^7.0.2",
-    "vite": "8.3.8",
-    "vitest": "^5.1.1"
+    "cf": "1.3.0",
+    "typescript": "^7.1.2",
+    "vite": "8.4.5",
+    "vitest": "^5.1.2"
   }
 }

@@ -20,7 +20,7 @@
     "seed:demo": "tsx ./scripts/seed-demo.ts"
   },
   "dependencies": {
-    "@clickhouse/client": "1.25.0",
+    "@clickhouse/client": "1.26.0",
     "@nibleaf/database": "workspace:*",
     "@nibleaf/logger": "workspace:*",
     "@nibleaf/usage": "workspace:*",
@@ -30,10 +30,10 @@
   "devDependencies": {
     "@nibleaf/shared": "workspace:*",
     "@nibleaf/tsconfig": "workspace:*",
-    "@types/node": "^26.6.6",
-    "tsx": "4.23.15",
-    "tsdown": "^0.23.7",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "@types/node": "^26.6.12",
+    "tsx": "4.23.16",
+    "tsdown": "^0.23.11",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }
