@@ -123,23 +123,25 @@ export function InlineConfirm({
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => cancel.current?.focus(), []);
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <p className="me-1 text-sm" role="status">
+    <div className="flex flex-col gap-2">
+      <p className="text-sm" role="status">
         {question}
       </p>
-      <Button
-        className="pointer-coarse:min-h-11"
-        loading={loading}
-        onClick={onConfirm}
-        size="sm"
-        type="button"
-        variant={destructive ? 'destructive' : 'outline'}
-      >
-        {confirmLabel}
-      </Button>
-      <Button className="pointer-coarse:min-h-11" disabled={loading} onClick={onCancel} ref={cancel} size="sm" type="button" variant="ghost">
-        {cancelLabel}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          className="pointer-coarse:min-h-11"
+          loading={loading}
+          onClick={onConfirm}
+          size="sm"
+          type="button"
+          variant={destructive ? 'destructive' : 'outline'}
+        >
+          {confirmLabel}
+        </Button>
+        <Button className="pointer-coarse:min-h-11" disabled={loading} onClick={onCancel} ref={cancel} size="sm" type="button" variant="ghost">
+          {cancelLabel}
+        </Button>
+      </div>
     </div>
   );
 }

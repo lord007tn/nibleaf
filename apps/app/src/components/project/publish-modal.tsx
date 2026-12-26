@@ -147,6 +147,11 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
   // focus, so the dialog itself holds it (never the optional note) and hands it to
   // the action once the check settles, unless the person has moved on already.
   const handedFocus = useRef(false);
+  // What a check error blocks is fixed in its open row, so focus starts there.
+  const focusStart = useCallback(
+    () => (checksBlock && popup.current?.querySelector<HTMLElement>('[data-check-group] button[aria-expanded="true"]')) || primaryAction.current,
+    [checksBlock],
+  );
   useEffect(() => {
     if (!open) {
       handedFocus.current = false;
@@ -155,8 +160,8 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
     if (checkingChanges || handedFocus.current) return;
     handedFocus.current = true;
     const active = document.activeElement;
-    if (!active || active === document.body || active === popup.current) primaryAction.current?.focus();
-  }, [open, checkingChanges]);
+    if (!active || active === document.body || active === popup.current || active === primaryAction.current) focusStart()?.focus();
+  }, [open, checkingChanges, focusStart]);
 
   const doPublish = async () => {
     if (publishInFlight.current || publishBlocked) {
@@ -271,8 +276,8 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
         )}
         data-testid="publish-sheet"
         initialFocus={() => {
-          const action = primaryAction.current;
-          return action && !action.disabled ? action : popup.current;
+          const start = focusStart();
+          return start && !start.matches(':disabled') ? start : popup.current;
         }}
         ref={popup}
         showCloseButton={false}

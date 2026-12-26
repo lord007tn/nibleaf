@@ -804,6 +804,21 @@ describe('publish draft barrier', () => {
       expect(publish.getAttribute('aria-disabled')).toBeNull();
     });
 
+    it.each([
+      ['the errors are known at once', false],
+      ['the first check finds them', true],
+    ])('opens on the row to fix, not on the disabled Publish, when %s', async (_name, checking) => {
+      preflight.checks = [check({ code: 'broken-internal-link', severity: 'error', detail: '/gone' })];
+      preflight.isFetching = checking;
+      await renderModal();
+      await settle();
+      preflight.isFetching = false;
+      await renderModal();
+      await settle();
+      expect(document.activeElement).toBe(document.querySelector('[data-check-group="broken-internal-link"] button'));
+      expect(isUnavailable(buttonNamed('publish.now'))).toBe(true);
+    });
+
     it('opens on the explained, still-focusable action when there is nothing to publish', async () => {
       preflight.changes = [];
       preflight.upToDate = true;
