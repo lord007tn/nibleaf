@@ -27,9 +27,8 @@ export type RepositoryImportFields = {
 };
 
 /** A repository import as sent. It names the site it is for, whatever the page shows by the time it settles. */
-export type RepositoryImportRequest =
-  | { projectId: string; provider: 'mintlify'; body: MintlifyImportBody }
-  | { projectId: string; provider: 'gitbook'; body: GitbookImportBody };
+export type RepositoryImportRequest = { projectId: string; provider: 'mintlify'; body: MintlifyImportBody } | GitbookImportRequest;
+export type GitbookImportRequest = { projectId: string; provider: 'gitbook'; body: GitbookImportBody };
 
 export const isRepositoryImportProvider = (value: unknown): value is RepositoryImportProvider => value === 'mintlify' || value === 'gitbook';
 
@@ -63,6 +62,17 @@ export const repositoryImportRequest = (
   if (fields.provider === 'mintlify') return { request: { projectId, provider: 'mintlify', body } };
   const path = fields.path.trim().replace(/^\/+|\/+$/g, '');
   return { request: { projectId, provider: 'gitbook', body: { ...body, ...(path ? { path } : {}) } } };
+};
+
+/** {@link repositoryImportRequest} for GitBook, whose request a preview keeps and Import sends. */
+export const gitbookImportRequest = (
+  projectId: string,
+  fields: Omit<RepositoryImportFields, 'provider'>,
+): { request: GitbookImportRequest; refusal?: never } | { request?: never; refusal: MessageKey } => {
+  const { request, refusal } = repositoryImportRequest(projectId, { ...fields, provider: 'gitbook' });
+  if (refusal) return { refusal };
+  if (request.provider !== 'gitbook') throw new Error('A GitBook import was prepared for another source.');
+  return { request };
 };
 
 /** Whether a pending request (as the mutation cache holds it) is a repository import for this site. */

@@ -1,6 +1,8 @@
 import { posix } from 'node:path';
 import { slugify } from '@nibleaf/shared';
+import type { ImportRehearsal, ImportRehearsalSkipped } from '@nibleaf/shared/import-rehearsal';
 import { closesMarkdownFence, type MarkdownFence, openingMarkdownFence } from '@nibleaf/shared/markdown-code';
+import { MAX_REDIRECT_RULES, type RedirectPair, validateRedirectGraph } from '@nibleaf/shared/redirects';
 import { parse as parseYaml } from 'yaml';
 import { humanize, stableHash } from './content';
 import { plainGitBookText, safeDecodeUri } from './gitbook-markdown';
@@ -81,6 +83,7 @@ export const parseGitBookConfig = (
     try {
       const parsed = parseYaml(raw);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed as Record<string, unknown>;
+      else if (parsed) throw new TypeError('GitBook settings are a YAML mapping.');
     } catch {
       warnings.push(`${configPath} is not valid YAML — GitBook defaults were used.`);
     }
@@ -135,8 +138,12 @@ const linkDestination = (destination: string): { target: string; label?: string 
 
 /** SUMMARY.md → sections of nested pages. Link targets resolve relative to
  * the summary file and are returned root-relative. */
-export const parseGitBookSummary = (markdown: string, summaryPath = 'SUMMARY.md'): { sections: GitBookSection[]; warnings: string[] } => {
+export const parseGitBookSummary = (
+  markdown: string,
+  summaryPath = 'SUMMARY.md',
+): { sections: GitBookSection[]; warnings: string[]; skipped: ImportRehearsalSkipped[] } => {
   const warnings: string[] = [];
+  const skipped: ImportRehearsalSkipped[] = [];
   const sections: GitBookSection[] = [{ nodes: [] }];
   const seen = new Set<string>();
   const summaryDirectory = directoryOf(summaryPath);
@@ -175,19 +182,23 @@ export const parseGitBookSummary = (markdown: string, summaryPath = 'SUMMARY.md'
 
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) {
       warnings.push(`SUMMARY.md links to the external URL "${target}" — external navigation links are not imported.`);
+      skipped.push({ path: target, reason: 'external' });
       continue;
     }
     const path = joinInside(summaryDirectory, safeDecodeUri(target.split('#', 1)[0] ?? target));
     if (!path || !isMarkdown(path)) {
       warnings.push(`SUMMARY.md entry "${title}" does not point to a Markdown page and was skipped.`);
+      skipped.push({ path: target, reason: 'not_markdown' });
       continue;
     }
     if (seen.has(path) && target.includes('#')) {
       warnings.push(`SUMMARY.md shortcut "${title}" links to a section of "${path}" — section shortcuts are not imported as sidebar entries.`);
+      skipped.push({ path: target, reason: 'section_link' });
       continue;
     }
     if (seen.has(path)) {
       warnings.push(`SUMMARY.md lists "${path}" more than once — only the first entry was imported.`);
+      skipped.push({ path, reason: 'duplicate' });
       continue;
     }
     seen.add(path);
@@ -195,18 +206,22 @@ export const parseGitBookSummary = (markdown: string, summaryPath = 'SUMMARY.md'
     siblings.push(node);
     stack.push({ indent, children: node.children });
   }
-  return { sections: sections.filter((section) => section.nodes.length > 0), warnings };
+  return { sections: sections.filter((section) => section.nodes.length > 0), warnings, skipped };
 };
 
 const IGNORED_SEGMENT = /^(?:\.|_|node_modules$)/;
 
-/** No SUMMARY.md: folders become pages (their README) or groups, files sorted by name. */
-export const inferGitBookNavigation = (paths: readonly string[], root: string, readme: string, summary: string): GitBookSection[] => {
-  const files = paths
+/** The space's Markdown files, root-relative and sorted by name, without its table of contents and private folders. */
+export const gitBookMarkdownFiles = (paths: readonly string[], root: string, summary: string): string[] =>
+  paths
     .filter((path) => isMarkdown(path) && (!root || path.startsWith(`${root}/`)))
     .map((path) => (root ? path.slice(root.length + 1) : path))
     .filter((path) => path !== summary && !path.split('/').some((segment) => IGNORED_SEGMENT.test(segment)))
     .sort((a, b) => a.localeCompare(b));
+
+/** No SUMMARY.md: folders become pages (their README) or groups, files sorted by name. */
+export const inferGitBookNavigation = (paths: readonly string[], root: string, readme: string, summary: string): GitBookSection[] => {
+  const files = gitBookMarkdownFiles(paths, root, summary);
   const fileSet = new Set(files);
 
   const build = (directory: string): GitBookNavNode[] => {
@@ -257,6 +272,8 @@ export interface PlannedGitBookNode {
   label?: string;
   slug: string;
   route: string;
+  /** The address it would have if no other page in the repository asked for the same one. */
+  wantedRoute: string;
   /** SUMMARY.md section — a virtual nav category that does not change URLs. */
   category?: string;
   categoryOrder?: number;
@@ -283,10 +300,11 @@ export const planGitBookNavigation = (
   const routes = new Map<string, string>();
   const warnings: string[] = [];
 
-  const plan = (nodes: readonly GitBookNavNode[], parentSegments: string[], used: Map<string, string>): PlannedGitBookNode[] =>
+  const plan = (nodes: readonly GitBookNavNode[], parentSegments: string[], used: Map<string, string>, parentWanted = ''): PlannedGitBookNode[] =>
     nodes.map((node) => {
       const identity = node.kind === 'page' ? node.path : `group:${node.title}`;
       let slug = node.kind === 'page' ? pageSlug(node, readme) : slugify(node.title) || `group-${stableHash(node.title)}`;
+      const wantedRoute = `${parentWanted}/${slug}`;
       const claimedBy = used.get(slug);
       if (claimedBy !== undefined && claimedBy !== identity) {
         const fallback = (node.kind === 'page' ? slugify(withoutExtension(node.path).split('/').join('-')) : '') || `${slug}-${stableHash(identity)}`;
@@ -312,7 +330,8 @@ export const planGitBookNavigation = (
         ...(node.kind === 'page' && node.label ? { label: node.label } : {}),
         slug,
         route,
-        children: plan(node.children, segments, new Map()),
+        wantedRoute,
+        children: plan(node.children, segments, new Map(), wantedRoute),
       };
     });
 
@@ -328,22 +347,43 @@ export const planGitBookNavigation = (
   return { nodes, routes, warnings };
 };
 
-/** `.gitbook.yaml` redirects → project redirects, for destinations that were imported. */
-export const mapGitBookRedirects = (
+/**
+ * What becomes of the `.gitbook.yaml` redirects: they fill the site's redirects
+ * only when it has none, and only when every one of them is valid. `apply` is
+ * the list to save, if any; `rules` says what happens to each.
+ */
+export const planGitBookRedirects = (
   redirects: GitBookSpaceConfig['redirects'],
   routes: ReadonlyMap<string, string>,
-): { redirects: Array<{ from: string; to: string }>; warnings: string[] } => {
-  const mapped: Array<{ from: string; to: string }> = [];
+  siteHasRedirects: boolean,
+): { apply?: RedirectPair[]; rules: ImportRehearsal['redirects']; warnings: string[] } => {
+  const mapped: RedirectPair[] = [];
+  const rules: ImportRehearsal['redirects'] = [];
   const warnings: string[] = [];
   for (const redirect of redirects) {
     const destination = joinInside(redirect.to.split('#', 1)[0] ?? redirect.to);
     const route = destination === undefined ? undefined : routes.get(withoutExtension(destination) || '.');
     if (!route) {
       warnings.push(`Redirect "${redirect.from}" → "${redirect.to}" was skipped: the destination page was not imported.`);
+      rules.push({ ...redirect, status: 'no_destination' });
       continue;
     }
     const from = `/${redirect.from.replace(/^\/+|\/+$/g, '').replace(/\.md$/i, '')}`;
     if (from !== route) mapped.push({ from, to: route });
   }
-  return { redirects: mapped, warnings };
+  const kept = mapped.slice(0, MAX_REDIRECT_RULES);
+  if (mapped.length > kept.length) warnings.push(`Only the first ${MAX_REDIRECT_RULES} redirects were imported.`);
+  let status: ImportRehearsal['redirects'][number]['status'] = 'applied';
+  if (redirects.length > 0 && siteHasRedirects) {
+    status = 'kept_existing';
+    warnings.push('Kept your existing redirects; redirects from .gitbook.yaml were not applied.');
+  } else if (kept.length > 0) {
+    const [issue] = validateRedirectGraph(kept).issues;
+    if (issue) {
+      status = 'invalid';
+      warnings.push(`Redirects from .gitbook.yaml were not applied: ${issue.message}`);
+    } else warnings.push(`Applied ${kept.length} redirect${kept.length === 1 ? '' : 's'} from .gitbook.yaml.`);
+  }
+  rules.push(...mapped.map((rule, index) => ({ ...rule, status: status === 'applied' && index >= kept.length ? ('over_limit' as const) : status })));
+  return { ...(status === 'applied' && kept.length > 0 ? { apply: kept } : {}), rules, warnings };
 };

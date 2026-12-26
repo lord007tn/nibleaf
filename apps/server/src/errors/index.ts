@@ -76,6 +76,7 @@ export type ErrorCode =
   | 'import:limit'
   | 'import:busy'
   | 'import:in_progress'
+  | 'import:rehearsal_outdated'
   | 'provider:unavailable'
   | 'usage:invalid_period'
   | 'usage:unavailable'
@@ -184,6 +185,7 @@ const ERROR_STATUS = {
   'import:limit': 422,
   'import:busy': 503,
   'import:in_progress': 409,
+  'import:rehearsal_outdated': 409,
   'provider:unavailable': 502,
   'usage:invalid_period': 400,
   'usage:unavailable': 503,
