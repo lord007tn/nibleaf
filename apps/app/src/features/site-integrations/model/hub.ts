@@ -31,9 +31,7 @@ const HUB_GROUPS: ReadonlyArray<{ id: HubGroupId; providers: readonly Integratio
 
 /** What a card says under the name once something is connected. */
 export type CardLine =
-  | { kind: 'syncing'; repository: string; branch: string }
-  | { kind: 'tracking'; id: string }
-  | { kind: 'posts'; label: string | null };
+  { kind: 'syncing'; repository: string; branch: string } | { kind: 'tracking'; id: string } | { kind: 'posts'; label: string | null };
 
 /**
  * A card's state. Binary and plain: either a status (Connected, Paused, Not

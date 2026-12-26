@@ -114,7 +114,7 @@ const takeLinks = (text: string, found: Found): string => {
   const nextAngle = forwardIndexOf(text, '>');
   let out = '';
   let from = 0;
-  for (;;) {
+  while (true) {
     const open = text.indexOf('](', from);
     if (open === -1) break;
     const start = open + 2;
@@ -159,7 +159,7 @@ const isWordCharacter = (character: string | undefined) => character !== undefin
 const takeLabels = (text: string, marker: '**' | '__', found: Found) => {
   const next = forwardIndexOf(text, marker);
   let from = 0;
-  for (;;) {
+  while (true) {
     const open = next(from);
     if (open === -1) return;
     const start = open + 2;

@@ -21,13 +21,7 @@ import { assertProjectAccess, assertProjectInOrg } from './projects';
 /** Why a meter has no number. The UI names the cause; "Unknown" is never shown
  *  without one (production audit WORKSPACE-19). */
 export type UsageUnavailableReason =
-  | 'metering_disabled'
-  | 'query_failed'
-  | 'delayed'
-  | 'catching_up'
-  | 'tokens_incomplete'
-  | 'not_measured'
-  | 'seats_unavailable';
+  'metering_disabled' | 'query_failed' | 'delayed' | 'catching_up' | 'tokens_incomplete' | 'not_measured' | 'seats_unavailable';
 
 type SnapshotMeterKey = 'editor_seat' | 'asset_storage_byte' | 'custom_domain' | 'published_page';
 type SummaryMeterKey = SnapshotMeterKey | MeterKey;

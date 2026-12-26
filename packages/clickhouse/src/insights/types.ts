@@ -72,18 +72,7 @@ export type TrafficChannel = 'direct' | 'search' | 'ai_assistant' | 'social' | '
 
 /** Normalized AI assistant that referred a human visitor (chatgpt.com, perplexity.ai, …). */
 export type AiAssistantSource =
-  | 'chatgpt'
-  | 'perplexity'
-  | 'claude'
-  | 'gemini'
-  | 'copilot'
-  | 'deepseek'
-  | 'grok'
-  | 'meta_ai'
-  | 'mistral'
-  | 'you'
-  | 'phind'
-  | 'other_ai';
+  'chatgpt' | 'perplexity' | 'claude' | 'gemini' | 'copilot' | 'deepseek' | 'grok' | 'meta_ai' | 'mistral' | 'you' | 'phind' | 'other_ai';
 
 export type PageAttentionReason =
   /** Readers often press "not helpful". */

@@ -475,7 +475,7 @@ export const convertGitBookMarkdown = (source: string, context: GitBookConversio
           let offset = 0;
           mediaPrefix = '';
           mediaHasListMarker = false;
-          for (;;) {
+          while (true) {
             const prefix = importContainerPrefix(line.slice(offset));
             offset += prefix.length;
             mediaPrefix += prefix;

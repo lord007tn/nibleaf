@@ -321,7 +321,7 @@ export const costReportingFetch =
       const decoder = new TextDecoder();
       let text = '';
       const reader = scan.getReader();
-      for (;;) {
+      while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         text += decoder.decode(value, { stream: true });

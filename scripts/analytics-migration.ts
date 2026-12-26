@@ -68,7 +68,7 @@ const payloadFor = (event: {
 const backfill = async (): Promise<void> => {
   let cursor: string | undefined = arg('after');
   let migrated = 0;
-  for (;;) {
+  while (true) {
     const rows = await prisma.analyticsEvent.findMany({
       where: projectFilter ? { projectId: projectFilter } : undefined,
       orderBy: { id: 'asc' },
@@ -133,7 +133,7 @@ const reconcile = async (): Promise<void> => {
     let cursor: string | undefined;
     let relational = 0;
     let clickhouse = 0;
-    for (;;) {
+    while (true) {
       const rows = await prisma.analyticsEvent.findMany({
         where: { projectId: project.id },
         select: { id: true },

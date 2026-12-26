@@ -210,7 +210,9 @@ function CreateStep({
           )}
         </form.Field>
         <div className="flex flex-col gap-1.5">
-          <Label id="api-key-expiry-label">{t('settings.apiKeys.expiry')}</Label>
+          <Label htmlFor="api-key-expiry" id="api-key-expiry-label">
+            {t('settings.apiKeys.expiry')}
+          </Label>
           <Select
             disabled={create.isPending}
             items={expiryOptions}
@@ -220,7 +222,7 @@ function CreateStep({
             }}
             value={String(expiryDays)}
           >
-            <SelectTrigger aria-labelledby="api-key-expiry-label" className="w-full sm:w-40">
+            <SelectTrigger aria-labelledby="api-key-expiry-label" className="w-full sm:w-40" id="api-key-expiry">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

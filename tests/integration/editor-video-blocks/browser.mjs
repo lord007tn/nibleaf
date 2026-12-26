@@ -83,7 +83,7 @@ const cleanup = () => {
 };
 
 let lock;
-for (;;) {
+while (true) {
   try {
     lock = await acquireDevstackLock(`feat/editor-video-blocks\n${ROOT}`, { onInterrupt: cleanup });
     break;

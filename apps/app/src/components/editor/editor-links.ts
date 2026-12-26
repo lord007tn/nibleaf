@@ -24,11 +24,7 @@ import { sectionFragment } from './editor-sections';
  *   be a page, so it can be followed (`resolveAsync` loads what it needs).
  */
 export type EditorLinkTarget =
-  | { kind: 'web' }
-  | { kind: 'page'; pageId: string; anchor?: string }
-  | { kind: 'missing' }
-  | { kind: 'other' }
-  | { kind: 'unknown' };
+  { kind: 'web' } | { kind: 'page'; pageId: string; anchor?: string } | { kind: 'missing' } | { kind: 'other' } | { kind: 'unknown' };
 
 /** What the page editor offers its links: resolution and opening a page. */
 export interface EditorLinks {

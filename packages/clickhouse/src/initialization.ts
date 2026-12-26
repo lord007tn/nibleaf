@@ -169,7 +169,7 @@ export async function runClickHouseBootMigrations(
   let attempt = 0;
   try {
     if (keys().ANALYTICS_MODE === 'disabled' || !keys().CLICKHOUSE_MIGRATE_ON_BOOT) return;
-    for (;;) {
+    while (true) {
       healthCache = new WeakMap();
       migrating = true;
       try {

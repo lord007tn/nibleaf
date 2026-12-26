@@ -106,12 +106,7 @@ export const issuerRefusal = (
 // ─── Ownership transfer ──────────────────────────────────────────────────────
 
 export type OwnershipTransferRejection =
-  | 'actor_not_found'
-  | 'actor_not_owner'
-  | 'target_is_actor'
-  | 'target_not_found'
-  | 'target_already_owner'
-  | 'target_not_admin';
+  'actor_not_found' | 'actor_not_owner' | 'target_is_actor' | 'target_not_found' | 'target_already_owner' | 'target_not_admin';
 
 /** `demote` → every current owner becomes admin; `promote` → the target becomes owner. */
 export type OwnershipTransferPlan = { ok: true; demote: string[]; promote: string } | { ok: false; reason: OwnershipTransferRejection };

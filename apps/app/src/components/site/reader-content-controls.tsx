@@ -157,7 +157,6 @@ export function ContentImage({ language, className, ...props }: ComponentProps<'
           </button>
           {/* A dialog is not phrasing content, so it must not live inside the image's paragraph. */}
           {createPortal(
-            // biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape already closes the native dialog; the click only handles the backdrop.
             <dialog
               ref={dialog}
               className="reader-image-dialog"

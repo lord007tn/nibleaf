@@ -198,13 +198,13 @@
 }
 
 /* Lists (task lists: content-blocks.css) */
-.pl-editor .ProseMirror ul:not([data-type="taskList"]),
-.pl-editor .ProseMirror ol {
-  padding-inline-start: 1.4em;
-}
 .pl-editor .ProseMirror ul,
 .pl-editor .ProseMirror ol {
   margin: 0.4em 0;
+}
+.pl-editor .ProseMirror ul:not([data-type="taskList"]),
+.pl-editor .ProseMirror ol {
+  padding-inline-start: 1.4em;
 }
 .pl-editor .ProseMirror ul:not([data-type="taskList"]) {
   list-style: disc;
@@ -214,6 +214,7 @@
 }
 .pl-editor .ProseMirror li {
   margin: 0.2em 0;
+  unicode-bidi: isolate;
 }
 .pl-editor .ProseMirror li::marker {
   color: var(--color-primary);
@@ -713,9 +714,6 @@
    direction, or the column's align attribute); a cell's paragraphs follow it. */
 .pl-editor .ProseMirror :is(td, th) > [data-auto-direction] {
   text-align: inherit;
-}
-.pl-editor .ProseMirror li {
-  unicode-bidi: isolate;
 }
 
 .pl-editor:not(.pl-editor-document) {

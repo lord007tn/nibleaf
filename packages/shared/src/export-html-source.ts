@@ -308,7 +308,7 @@ export const readExportHtml = (source: string, options: ReadOptions = {}): Expor
     const location = inlineCode.get(token);
     if (location) {
       let at = start + token.markup.length;
-      for (;;) {
+      while (true) {
         const next = location.indexOf('`', at);
         if (next < 0) {
           end = location.length;

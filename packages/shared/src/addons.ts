@@ -15,14 +15,7 @@ export const ADDON_IDS = [
   'preview-deployments',
 ] as const;
 export type AddonId =
-  | 'feedback'
-  | 'edit-suggestions'
-  | 'issue-links'
-  | 'consent-banner'
-  | 'ci-checks'
-  | 'broken-links'
-  | 'grammar-linter'
-  | 'preview-deployments';
+  'feedback' | 'edit-suggestions' | 'issue-links' | 'consent-banner' | 'ci-checks' | 'broken-links' | 'grammar-linter' | 'preview-deployments';
 
 export const addonIdSchema = z.enum(ADDON_IDS);
 

@@ -495,14 +495,14 @@
 
   /* First child adds no space above. Last so it wins ties. */
   .typeset
-  > :where(:first-child):not(
-    :where(
-      .not-typeset,
-      [data-not-typeset],
-      .not-typeset *,
-      [data-not-typeset] *
-    )
-  ),
+    > :where(:first-child):not(
+      :where(
+        .not-typeset,
+        [data-not-typeset],
+        .not-typeset *,
+        [data-not-typeset] *
+      )
+    ),
   .typeset
     > :where(:first-child)
     > :where(:first-child):not(
@@ -584,6 +584,10 @@
 [data-scroll-region][data-fade-end] {
   --scroll-fade-end: var(--scroll-fade-size);
 }
+[data-scroll-region]:focus-visible {
+  outline: 2px solid var(--ring, currentColor);
+  outline-offset: -2px;
+}
 [data-scroll-region]:is([data-fade-start], [data-fade-end]):not(
   :focus-visible,
   :has(:focus-visible)
@@ -595,10 +599,6 @@
     #000 calc(100% - var(--scroll-fade-end)),
     transparent
   );
-}
-[data-scroll-region]:focus-visible {
-  outline: 2px solid var(--ring, currentColor);
-  outline-offset: -2px;
 }
 @media print {
   [data-scroll-region] {

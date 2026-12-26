@@ -8,6 +8,10 @@
   },
   "files": {
     "includes": [
+      // Keep Markdown and YAML outside the formatter and linter as in Biome 2.5.
+      "!**/*.md",
+      "!**/*.yml",
+      "!**/*.yaml",
       "!**/dist",
       "!**/.output",
       "!**/.nitro",
@@ -25,6 +29,22 @@
   // Email templates run directly through tsx in production, where JSX uses the
   // classic runtime and requires React to remain in scope.
   "overrides": [
+    {
+      // Biome 2.6 conflates distinct escaped surrogate pairs in the frozen slash queries.
+      "includes": [
+        "apps/app/src/components/editor/__fixtures__/slash-no-match-main.json"
+      ],
+      "linter": {
+        "rules": { "suspicious": { "noDuplicateObjectKeys": "off" } }
+      }
+    },
+    {
+      // This comparison must keep the original for (;;) loops from main.
+      "includes": [
+        "packages/shared/src/__fixtures__/export-main-reference-code/{export-html-source,export-structure}.ts"
+      ],
+      "linter": { "rules": { "complexity": { "useWhile": "off" } } }
+    },
     {
       // Clipboard regression inputs deliberately contain empty bookmark anchors
       // and source aria-level/whitespace. They are parser data, not application UI.
@@ -68,7 +88,13 @@
     "enabled": true,
     "rules": {
       "preset": "recommended",
+      // Keep the Ultracite 7 policy for existing code when adopting the 8.x presets.
       "suspicious": {
+        "noDuplicateSelectors": "off",
+        "noEmptyObjectKeys": "off",
+        "noImportCycles": "off",
+        "noLoopFunc": "off",
+        "useBaseline": "off",
         "noAlert": "off",
         "noBitwiseOperators": "off",
         "noConsole": "off",
@@ -81,6 +107,13 @@
         "useAwait": "off"
       },
       "style": {
+        "noExcessiveClassesPerFile": "off",
+        "useDomQuerySelector": "off",
+        "useImportsFirst": "off",
+        "useNamedCaptureGroup": "off",
+        "useReduceTypeParameter": "off",
+        "useThisInClassMethods": "off",
+        "useUnicodeRegex": "off",
         "noExportedImports": "off",
         "noIncrementDecrement": "off",
         "noNegationElse": "off",
@@ -96,9 +129,12 @@
         "useErrorCause": "off",
         "useFilenamingConvention": "off",
         "useForOf": "off",
-        "useNamingConvention": "off"
+        "useNamingConvention": "off",
+        "useImportType": { "level": "error", "options": { "style": "auto" } }
       },
       "complexity": {
+        "useMathMinMax": "off",
+        "useRegexpTest": "off",
         "noExcessiveCognitiveComplexity": "off",
         "noForEach": "off",
         "noRedundantDefaultExport": "off",
@@ -106,6 +142,7 @@
         "useSimplifiedLogicExpression": "off"
       },
       "performance": {
+        "useDomNodeTextContent": "off",
         "noAwaitInLoops": "off",
         "noBarrelFile": "off",
         "noDelete": "off",
@@ -118,10 +155,12 @@
         "useKeyWithClickEvents": "off"
       },
       "correctness": {
+        "noComponentHookFactories": "off",
+        "noUndeclaredDependencies": "off",
         "useImageSize": "off"
       },
       "nursery": {
-        "useSortedClasses": "off"
+        "useTailwindSortedClasses": "off"
       }
     }
   },

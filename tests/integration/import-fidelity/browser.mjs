@@ -80,7 +80,7 @@ const cleanup = () => {
 };
 
 let lock;
-for (;;) {
+while (true) {
   try {
     lock = await acquireDevstackLock(`fix/import-fidelity\n${ROOT}`, { onInterrupt: cleanup });
     break;

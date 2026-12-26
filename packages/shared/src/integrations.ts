@@ -55,18 +55,7 @@ export const INTEGRATION_PROVIDER_IDS = [
 ] as const satisfies readonly IntegrationProviderId[];
 
 export type IntegrationCapability =
-  | 'read'
-  | 'write'
-  | 'events'
-  | 'health'
-  | 'webhooks'
-  | 'content'
-  | 'deployments'
-  | 'generation'
-  | 'search'
-  | 'delivery'
-  | 'analytics'
-  | 'assets';
+  'read' | 'write' | 'events' | 'health' | 'webhooks' | 'content' | 'deployments' | 'generation' | 'search' | 'delivery' | 'analytics' | 'assets';
 
 export type IntegrationSettingsSection = 'git' | 'integrations' | 'ai';
 

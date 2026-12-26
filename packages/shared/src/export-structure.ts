@@ -114,7 +114,7 @@ export const captureExportStructure = (
     const cursors = streams.map(() => 0);
     const literal: Array<{ from: number; to: number; run: number }> = [];
     let component: { from: number; to: number; run: number; active: boolean } | undefined;
-    for (;;) {
+    while (true) {
       let selected = -1;
       for (let at = 0; at < streams.length; at++) {
         const candidate = streams[at]?.[cursors[at] ?? 0];

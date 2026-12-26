@@ -47,7 +47,7 @@ const cleanup = () => {
   return cleaning;
 };
 let lock;
-for (;;) {
+while (true) {
   try {
     // An interrupt stops the services and browser, then releases the lock.
     lock = await acquireDevstackLock('fix/editor-p2-batch', { onInterrupt: cleanup });
