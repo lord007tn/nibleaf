@@ -5,6 +5,7 @@ import {
   pageHistorySelection,
   reorderPagesBody,
   restorePageHistoryBody,
+  reviewTranslationBody,
   updatePageBody,
 } from '@nibleaf/validators';
 import { Hono } from 'hono';
@@ -22,6 +23,7 @@ import {
   updatePage,
 } from '@/actions/pages';
 import { assertProjectInOrg } from '@/actions/projects';
+import { getPageTranslation, getTranslationChanges, reviewTranslation } from '@/actions/translation-reviews';
 import { getContextLocale, getContextOrganizationIdOrThrow, getContextUserOrThrow, type HonoEnv } from '@/lib/hono/context';
 import { validator } from '@/lib/hono/validate';
 import pagesRoutes from './routes';
@@ -69,6 +71,18 @@ const app = new Hono<HonoEnv>()
   .get('/:id/history/compare', ...pagesRoutes.get, validator('query', pageHistorySelection), async (ctx) => {
     const projectId = await projectScope(ctx);
     return ctx.json({ data: await comparePageHistory(projectId, ctx.req.param('id'), ctx.req.valid('query')) }, 200);
+  })
+  .get('/:id/translation', ...pagesRoutes.translation, async (ctx) => {
+    const projectId = await projectScope(ctx);
+    return ctx.json({ data: await getPageTranslation(projectId, ctx.req.param('id')) }, 200);
+  })
+  .get('/:id/translation/changes', ...pagesRoutes.translationChanges, async (ctx) => {
+    const projectId = await projectScope(ctx);
+    return ctx.json({ data: await getTranslationChanges(projectId, ctx.req.param('id')) }, 200);
+  })
+  .post('/:id/translation/review', ...pagesRoutes.reviewTranslation, validator('json', reviewTranslationBody), async (ctx) => {
+    const projectId = await projectScope(ctx);
+    return ctx.json({ data: await reviewTranslation(projectId, ctx.req.param('id'), ctx.req.valid('json'), getContextUserOrThrow().id) }, 200);
   })
   .post('/:id/duplicate', ...pagesRoutes.duplicate, async (ctx) => {
     const projectId = await projectScope(ctx);

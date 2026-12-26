@@ -38,3 +38,15 @@ test('creates one tracking issue when no exact title exists, preserving failure 
   assert.equal(calls[1].args[1], 'create');
   assert.match(calls[1].body, /synthetic failure/);
 });
+test('another scheduled check tracks its failures under its own title', () => {
+  const calls = [];
+  const gh = (args, body) => {
+    calls.push({ args, body });
+    return JSON.stringify([{ number: 2, title: 'Self-host restore drill failures', state: 'OPEN' }]);
+  };
+  reportRestoreFailure({ ...input, title: 'Release acceptance failures', subject: 'Release acceptance' }, gh);
+  assert.ok(calls[0].args.includes('"Release acceptance failures" in:title'));
+  assert.deepEqual(calls[1].args.slice(0, 2), ['issue', 'create']);
+  assert.ok(calls[1].args.includes('Release acceptance failures'));
+  assert.match(calls[1].body, /^Release acceptance failed: https:/);
+});

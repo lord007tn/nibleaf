@@ -3,8 +3,8 @@ title: 'Publish Arabic and right-to-left docs'
 description: 'Add Arabic or another language to your site, link each page to its translation, and check right-to-left layout, mixed text, and search.'
 audience: 'writers and reviewers publishing Arabic documentation'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
-verified_against: 'apps/app/src/components/editor/add-language-dialog.tsx, language-settings-dialog.tsx and page-settings-dialog.tsx, apps/app/src/features/site-languages/components/languages-settings.tsx and site-general/components/general-settings.tsx, packages/search/src/arabic.ts, and packages/i18n/messages'
+last_reviewed: '2026-12-23'
+verified_against: 'apps/app/src/components/editor/add-language-dialog.tsx, language-settings-dialog.tsx and page-settings-dialog.tsx, apps/app/src/features/site-languages/components/languages-settings.tsx, apps/app/src/components/editor/translation-review-panel.tsx, apps/server/src/actions/translation-reviews.ts and site-general/components/general-settings.tsx, packages/search/src/arabic.ts, packages/shared/src/section-match.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'product/arabic-rtl'
@@ -46,15 +46,50 @@ English can match `/البدء` in Arabic.
 
 Only link real translations. Don't create empty copies just to fill the list.
 
+## Keep sections in the same order
+
+When a reader switches language in the middle of a page, the translated page
+opens at the same section. This works when both pages have the same headings, at
+the same levels and in the same order. The heading text can differ.
+
+If the headings differ around that section, the page opens at the closest parent
+section that matches. If none matches, it opens at the top.
+
 ## Track translation coverage
 
 **Settings → Languages** shows how many default-language pages each language
 covers, and how many are missing. From there you can also:
 
 - **Make default** to change the language visitors see first;
-- switch off **Serve … on the published site** to hide a language from readers
-  while you keep working on it;
+- **Hide on site** to hide a language from readers while you keep working on it,
+  and **Show on site** to bring it back;
 - **Delete language**, which permanently deletes the language and all its pages.
+
+## Keep translations up to date
+
+Nibleaf keeps the text of the source page, in your default language, that each
+translation was last reviewed against. When the title, description or body of the
+source changes after that, the translation is marked **Out of date**.
+
+**Settings → Languages** lists the **Translations to review**: the ones that are
+out of date, then the ones nobody has reviewed. Select one to open it.
+
+1. In the editor, select **See what changed** below the page, or **Review
+   translation** in the page menu. You see the changed passages of the source,
+   and the numbers, bold labels, code and links that changed.
+2. Update the translation if it needs it.
+3. Select **Mark as reviewed**. If the translation isn't meant to match, select
+   **Mark as different on purpose** instead. Either choice holds until the source
+   changes again.
+
+If the source changes while you are reviewing, Nibleaf doesn't save your choice.
+It shows the new changes so you can check them first.
+
+Translations you already had start as not reviewed. To hear about changes without
+reviewing every page first, open a language's menu in **Settings → Languages** and
+select **Start tracking from today**. This doesn't mark the pages as reviewed.
+
+Editors and above can mark translations. Viewers can see what changed.
 
 ## Check mixed Arabic and English text
 
@@ -89,3 +124,11 @@ Also check that unrelated words do not match.
 
 Ask AI follows the reader's language too; see
 [Answer reader questions with Ask AI](/product/ai-assistant).
+
+## Name products in titles and headings
+
+Readers often ask in Arabic and write the product name in English, such as
+`كيف اضبط webhook`. Search finds the pages that have `webhook` in the title or a
+heading, even when the other words are not on the page. Pages that match more of
+the question come first. A mention only in the body of a page is not enough for a
+long question, so put the product name in the title or a heading.

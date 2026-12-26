@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { markdownLineKinds } from '@nibleaf/shared/markdown-code';
 import { stripMarkdownLinks } from '@nibleaf/shared/utils';
 import { lightStemArabicToken, normalizeArabicSearchText } from './arabic';
-import type { SearchHit } from './index';
+import type { SearchHit } from './keyword';
 
 const TOKEN = /[\p{L}\p{M}\p{N}_+.#@:/\\-]+/gu;
 const ARABIC = /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/u;

@@ -620,6 +620,18 @@ export const upsertOpenApiBody = z
   .strict();
 export type UpsertOpenApiBody = z.infer<typeof upsertOpenApiBody>;
 
+/** Page mentions of a removed or changed API name, to mark as intentional or to
+ *  remove the mark from. Always named one by one: nothing covers a whole site. */
+export const apiMentionsBody = z
+  .object({
+    items: z
+      .array(z.object({ pageId: z.string().min(1).max(100), changeKey: z.string().regex(/^[a-f0-9]{32}$/) }).strict())
+      .min(1)
+      .max(200),
+  })
+  .strict();
+export type ApiMentionsBody = z.infer<typeof apiMentionsBody>;
+
 // ─── Languages ───────────────────────────────────────────────────────────────
 
 export const textDirectionEnum = z.enum(['LTR', 'RTL']);
@@ -1393,9 +1405,22 @@ export const gitbookImportBody = z
       .regex(/^(?!.*(?:^|\/)\.\.(?:\/|$))[\w ./-]*$/, 'Use a folder path inside the repository, such as docs/guides.')
       .optional(),
     replaceExisting: z.boolean().optional(),
+    /** From a preview: import this commit, and only while the draft and default language are still the previewed ones. */
+    expected: z
+      .object({
+        revision: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+        draft: z.string().regex(/^[0-9a-f]{64}$/),
+        language: z.string().min(1).max(64),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type GitbookImportBody = z.infer<typeof gitbookImportBody>;
+
+/** Preview a GitBook import: the import's own fields, writing nothing. */
+export const gitbookRehearsalBody = gitbookImportBody.omit({ expected: true });
+export type GitbookRehearsalBody = z.infer<typeof gitbookRehearsalBody>;
 
 /** A Ghost JSON export posted as the request body. The export is a large,
  *  loosely-versioned document (`db[0].data.posts` …), so only "is a JSON
@@ -1532,6 +1557,9 @@ export type GitConflictResolutionBody = z.infer<typeof gitConflictResolutionBody
 
 export * from './ai';
 export * from './ai-chat';
+export * from './change-proposals';
+export * from './reader-checks';
+export * from './reader-problems';
 
 export const pageHistorySelection = z.object({
   source: z.enum(['revision', 'published']),
@@ -1545,3 +1573,11 @@ export const pageHistoryQuery = z.object({
 });
 export type PageHistoryQuery = z.infer<typeof pageHistoryQuery>;
 export const restorePageHistoryBody = pageHistorySelection.extend({ expectedUpdatedAt: z.iso.datetime({ offset: true }) });
+
+/** A person's decision about one translation, for the exact source text they were shown. */
+export const reviewTranslationBody = z.object({
+  decision: z.enum(['reviewed', 'intentional']),
+  sourcePageId: z.string().min(1).max(200),
+  expectedSourceHash: z.string().regex(/^[a-f0-9]{32}$/),
+});
+export type ReviewTranslationBody = z.infer<typeof reviewTranslationBody>;

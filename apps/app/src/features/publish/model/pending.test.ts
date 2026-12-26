@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasUnpublishedChanges, pageLiveStatus, pendingState } from './pending';
+import { hasUnpublishedChanges, pendingState } from './pending';
 
 const live = { hasBaseline: true, lastVersion: 3, upToDate: true, changes: [] };
 
@@ -37,28 +37,5 @@ describe('pendingState', () => {
     const state = pendingState(live);
     expect(state).toEqual({ kind: 'upToDate', liveVersion: 3 });
     expect(hasUnpublishedChanges(state)).toBe(false);
-  });
-});
-
-describe('pageLiveStatus', () => {
-  const pending = {
-    ...live,
-    upToDate: false,
-    changes: [
-      { id: 'new', status: 'added' },
-      { id: 'edited', status: 'modified' },
-    ],
-  };
-  it.each([
-    ['new', 'draft'],
-    ['edited', 'changed'],
-    ['untouched', 'live'],
-  ])('%s → %s', (pageId, status) => {
-    expect(pageLiveStatus(pageId, pending)).toBe(status);
-  });
-
-  it('calls every page a draft before the first publish, and is silent while unknown', () => {
-    expect(pageLiveStatus('untouched', { ...pending, hasBaseline: false })).toBe('draft');
-    expect(pageLiveStatus('untouched', undefined)).toBeUndefined();
   });
 });

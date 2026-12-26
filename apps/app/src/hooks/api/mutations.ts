@@ -200,6 +200,8 @@ export const useUpdateProjectConfig = (projectId: string) => {
       Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.projects.all() }),
         qc.invalidateQueries({ queryKey: queryKeys.projects.detail(projectId) }),
+        // What the site keeps (search terms, questions) decides what the overview lists and offers to turn on.
+        qc.invalidateQueries({ queryKey: queryKeys.readerProblems.all(projectId) }),
       ]),
   });
 };
@@ -221,12 +223,18 @@ export const useDeleteProject = () => {
   });
 };
 
+/** Settles with the reference's own refetch; what the next publish changes follows. */
+const refreshOpenApi = (qc: QueryClient, projectId: string) => {
+  void qc.invalidateQueries({ queryKey: queryKeys.deployments.changes(projectId) });
+  return qc.invalidateQueries({ queryKey: queryKeys.openapi.detail(projectId) });
+};
+
 export const useUpsertOpenApi = (projectId: string) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: UpsertOpenApiBody) =>
       mutateData(await api.app.projects[':projectId'].openapi.$put({ param: { projectId }, json: body }), 'Could not save the OpenAPI document.'),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.openapi.detail(projectId) }),
+    onSuccess: () => refreshOpenApi(qc, projectId),
   });
 };
 
@@ -235,7 +243,7 @@ export const useSyncOpenApi = (projectId: string) => {
   return useMutation({
     mutationFn: async () =>
       mutateData(await api.app.projects[':projectId'].openapi.sync.$post({ param: { projectId } }), 'Could not refresh the OpenAPI document.'),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.openapi.detail(projectId) }),
+    onSuccess: () => refreshOpenApi(qc, projectId),
   });
 };
 
@@ -244,7 +252,7 @@ export const useDeleteOpenApi = (projectId: string) => {
   return useMutation({
     mutationFn: async () =>
       mutateData(await api.app.projects[':projectId'].openapi.$delete({ param: { projectId } }), 'Could not remove the OpenAPI document.'),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.openapi.detail(projectId) }),
+    onSuccess: () => refreshOpenApi(qc, projectId),
   });
 };
 
@@ -305,8 +313,14 @@ export const useUpdatePage = (projectId: string) => {
     onSuccess: (data, { pageId, body }) => {
       // Saves can resolve out of order (an autosave and a rename from the tree),
       // so a response never replaces a newer revision already in the cache.
+      const previousKey = qc.getQueryData<Page>(queryKeys.pages.detail(projectId, pageId))?.translationKey;
       qc.setQueryData<Page>(queryKeys.pages.detail(projectId, pageId), (cached) => newerRevision(cached, data));
       const structural = data.addressChanged || body.slug !== undefined || body.parentId !== undefined;
+      // The key and the address decide which page this one translates. Not for
+      // any other save: this runs on every autosave.
+      if (structural || (body.translationKey !== undefined && body.translationKey !== previousKey)) {
+        void qc.invalidateQueries({ queryKey: queryKeys.translations.all(projectId) });
+      }
       if (structural) {
         void qc.invalidateQueries({ queryKey: queryKeys.pages.allForProject(projectId) });
         if (data.addressChanged) void qc.invalidateQueries({ queryKey: queryKeys.projects.detail(projectId) });
@@ -796,7 +810,12 @@ export const useUpdateLanguage = (projectId: string) => {
         await api.app.projects[':projectId'].languages[':id'].$patch({ param: { projectId, id }, json: body }),
         'Could not update the language.',
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.languages.all(projectId) }),
+    // A new default language is a new source for every translation.
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.languages.all(projectId) }),
+        qc.invalidateQueries({ queryKey: queryKeys.translations.all(projectId) }),
+      ]),
   });
 };
 
@@ -807,6 +826,7 @@ export const useDeleteLanguage = (projectId: string) => {
       mutateData(await api.app.projects[':projectId'].languages[':id'].$delete({ param: { projectId, id } }), 'Could not delete the language.'),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.languages.all(projectId) });
+      qc.invalidateQueries({ queryKey: queryKeys.translations.all(projectId) });
       qc.invalidateQueries({ queryKey: queryKeys.pages.allForProject(projectId) });
       qc.invalidateQueries({ queryKey: queryKeys.projects.detail(projectId) });
     },

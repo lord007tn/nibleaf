@@ -24,12 +24,10 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@nibleaf/logger', () => ({ logger: { warn: mocks.warn, info: vi.fn(), debug: vi.fn(), error: vi.fn() } }));
 
-vi.mock('@nibleaf/database', () => ({
-  // The canonical free plan as seeded in production: no entitlement rows.
-  deliveryPlanSelect: {},
-  loadDefaultDeliveryPlan: async () => ({ key: 'free', active: true, entitlements: [] }),
-  Prisma: { DbNull: null },
-  prisma: {
+vi.mock('@nibleaf/database', () => {
+  const prisma = {
+    $queryRaw: async () => [],
+    $transaction: (work: (tx: unknown) => Promise<unknown>) => work(prisma),
     project: { findUnique: mocks.projectFindUnique },
     deployment: {
       findFirst: mocks.deploymentFindFirst,
@@ -38,8 +36,15 @@ vi.mock('@nibleaf/database', () => ({
       create: mocks.deploymentCreate,
       aggregate: mocks.deploymentAggregate,
     },
-  },
-}));
+  };
+  return {
+    // The canonical free plan as seeded in production: no entitlement rows.
+    deliveryPlanSelect: {},
+    loadDefaultDeliveryPlan: async () => ({ key: 'free', active: true, entitlements: [] }),
+    Prisma: { DbNull: null },
+    prisma,
+  };
+});
 vi.mock('@nibleaf/search', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nibleaf/search')>()),
   searchDocs: vi.fn(async () => []),

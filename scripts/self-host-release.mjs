@@ -57,6 +57,36 @@ export function assertReadmeInstallInstructions(readme, command) {
   }
 }
 
+const VERSION = /^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+
+/** Semantic version order: negative when `a` is older than `b`. Build metadata does not count. */
+export function compareReleaseVersions(a, b) {
+  const [left, right] = [a, b].map((version) => {
+    const match = VERSION.exec(version);
+    if (!match) throw new Error(`Invalid release version: ${version}`);
+    return { core: match.slice(1, 4).map(Number), prerelease: match[4]?.split('.') };
+  });
+  for (let index = 0; index < 3; index++) if (left.core[index] !== right.core[index]) return left.core[index] - right.core[index];
+  if (!(left.prerelease && right.prerelease)) return Number(Boolean(right.prerelease)) - Number(Boolean(left.prerelease));
+  for (let index = 0; index < Math.max(left.prerelease.length, right.prerelease.length); index++) {
+    const [x, y] = [left.prerelease[index], right.prerelease[index]];
+    if (x === y) continue;
+    if (x === undefined || y === undefined) return x === undefined ? -1 : 1;
+    const [xNumeric, yNumeric] = [/^\d+$/.test(x), /^\d+$/.test(y)];
+    if (xNumeric && yNumeric) return Number(x) - Number(y);
+    if (xNumeric !== yNumeric) return xNumeric ? -1 : 1;
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+/** `upgradeFrom` is the oldest release that can upgrade straight to this one. */
+export function assertUpgradeFrom({ version, upgradeFrom }) {
+  if (!VERSION.test(upgradeFrom ?? '')) throw new Error(`release/self-host.json upgradeFrom must be a release version, got: ${upgradeFrom}`);
+  if (compareReleaseVersions(upgradeFrom, version) > 0)
+    throw new Error(`release/self-host.json upgradeFrom ${upgradeFrom} is newer than the release ${version}`);
+}
+
 export async function buildSelfHostRelease() {
   const [manifestSource, installerTemplate, compose, readme] = await Promise.all([
     readFile(manifestPath, 'utf8'),
@@ -65,8 +95,8 @@ export async function buildSelfHostRelease() {
     readFile(readmePath, 'utf8'),
   ]);
   const manifest = JSON.parse(manifestSource);
-  if (!/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(manifest.version))
-    throw new Error(`Invalid self-host release version: ${manifest.version}`);
+  if (!VERSION.test(manifest.version)) throw new Error(`Invalid self-host release version: ${manifest.version}`);
+  assertUpgradeFrom(manifest);
 
   const composeDigest = sha256(compose);
   const installer = renderInstaller(installerTemplate, manifest.version, composeDigest);
@@ -80,7 +110,12 @@ export async function buildSelfHostRelease() {
   assertReadmeInstallInstructions(readme, command);
 
   return {
-    actualManifest: { version: manifest.version, installerSha256: installerDigest, composeSha256: composeDigest },
+    actualManifest: {
+      version: manifest.version,
+      upgradeFrom: manifest.upgradeFrom,
+      installerSha256: installerDigest,
+      composeSha256: composeDigest,
+    },
     command,
     compose,
     installer,
@@ -90,7 +125,7 @@ export async function buildSelfHostRelease() {
 }
 
 export function assertManifestMatches({ actualManifest, manifest }) {
-  for (const field of ['version', 'installerSha256', 'composeSha256']) {
+  for (const field of ['version', 'upgradeFrom', 'installerSha256', 'composeSha256']) {
     if (manifest[field] !== actualManifest[field]) throw new Error(`release/self-host.json ${field} is stale: expected ${actualManifest[field]}`);
   }
 }

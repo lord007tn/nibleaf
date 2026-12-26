@@ -25,6 +25,7 @@ import {
   ChevronRight,
   Code2,
   Eye,
+  FileDiff,
   FolderPlus,
   History,
   Keyboard,
@@ -105,12 +106,17 @@ import { NeverPublishedBanner, PagePublishStateBar, type SaveState, SaveStatus }
 import { modShortcut } from '@/components/editor/shortcut-label';
 import { type ConfigSectionId, ConfigSectionList } from '@/components/editor/site-config-panel';
 import { LanguageDropTarget, PageTreeDndProvider, SortablePageTree, shownRowName } from '@/components/editor/sortable-page-tree';
+import { SourceRewriteNotice } from '@/components/editor/source-rewrite-notice';
+import type { RewrittenPart } from '@/components/editor/source-splice';
 import { type EditorDraftHandle, TiptapEditor } from '@/components/editor/tiptap-editor';
+import { TranslationStatusBar } from '@/components/editor/translation-status-bar';
 import { detectUnsupportedMdxTags } from '@/components/editor/unsupported-mdx';
 import { aiAssistPageId, useAiAssistSession } from '@/components/editor/use-ai-assist-session';
 import { useDeletePageFlow } from '@/components/editor/use-delete-page';
 import { useMediaQuery } from '@/components/editor/use-media-query';
 import { AccessUnknownBanner, ViewOnlyBadge, ViewOnlyBanner } from '@/components/project/view-only-notice';
+import { useSiteAccess } from '@/features/site-access/api/hooks';
+import { decide } from '@/features/site-access/model/access';
 import type { Deployment, Language, Page, PageNode } from '@/hooks/api';
 import {
   addressMayFollowTitle,
@@ -146,6 +152,7 @@ import {
   projectMembersQueryOptions,
 } from '@/hooks/api/query-options';
 import { prefetchScopedPages } from '@/hooks/api/route-prefetch';
+import { usePageTranslation } from '@/hooks/api/translations';
 import { prefetchRouteData } from '@/integrations/tanstack-query/query-client';
 import { PublishControl } from '@/layouts/project';
 import { draftPreviewHref } from '@/lib/draft-preview';
@@ -157,6 +164,7 @@ import { typographyVars } from '@/lib/typography';
 import { useSession } from '@/services/auth-client';
 
 const PageHistoryPanel = lazy(() => import('@/components/editor/page-history-panel'));
+const TranslationReviewPanel = lazy(() => import('@/components/editor/translation-review-panel'));
 
 export const Route = createFileRoute('/app/projects/$projectId/editor')({
   // Deep links from the dashboard: `?page=<id>` opens a specific page (e.g. a
@@ -229,6 +237,7 @@ function EditorPage() {
   // Viewers read the site here: the canvas is read-only and write controls are
   // disabled or absent. While the role is unknown nothing can be typed either,
   // so a Viewer never writes a draft the server would refuse to save.
+  const siteAccess = useSiteAccess(projectId);
   const editAccess = resolveProjectEditAccess(currentMember?.role, permissionsPending, membersError && !memberData);
   const canEditContent = editAccess === 'edit';
   const viewOnly = editAccess === 'viewOnly';
@@ -273,6 +282,7 @@ function EditorPage() {
   const { data: domains } = useDomains(projectId);
   const [moveForId, setMoveForId] = useState<string | null>(null);
   const [historyForId, setHistoryForId] = useState<string | null>(null);
+  const [translationReviewForId, setTranslationReviewForId] = useState<string | null>(null);
   const uploadAsset = useUploadAsset(projectId);
   const deleteAsset = useDeleteAsset(projectId);
   const reorderPages = useReorderPages(projectId);
@@ -374,6 +384,9 @@ function EditorPage() {
   // pending-changes answer arrives, including right after a publish went live.
   const siteNeverPublished = pendingChanges?.hasBaseline === false;
   const pageState = page ? pagePublishState(page.id, pendingChanges) : null;
+  // A proposal changes what readers see now, so the page has to be published.
+  const canProposePage =
+    page?.kind === 'PAGE' && !pageNeverPublished(page.id, pendingChanges) && decide(siteAccess, { type: 'site.content.propose' }).kind === 'allowed';
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [requestedRailTab, setRailTab] = useState<'comments' | 'ai'>('comments');
@@ -540,6 +553,8 @@ function EditorPage() {
   // The active page's language drives the editor/preview text direction.
   const activeLanguage = useMemo(() => languages?.find((l) => l.id === page?.languageId), [languages, page?.languageId]);
   const activeLangDir: 'ltr' | 'rtl' = activeLanguage?.direction === 'RTL' ? 'rtl' : 'ltr';
+  // Only a page in another language than the default one has a source to compare with.
+  const { data: translation } = usePageTranslation(projectId, activeLanguage?.isDefault === false ? page?.id : undefined);
 
   // Load the selected page into the local draft. Re-seed when switching pages, OR
   // when a NEWER server copy arrives while the draft is still clean (matches what
@@ -555,6 +570,8 @@ function EditorPage() {
   // document by an unserialized edit. `draftRef` follows each serialization at
   // once (`setEditorContent`), so a save or flush reads the current text.
   const editorDraftRef = useRef<EditorDraftHandle | null>(null);
+  // Markdown the last save changed in blocks the writer did not edit.
+  const [sourceRewrite, setSourceRewrite] = useState<readonly RewrittenPart[]>([]);
   const draftRef = useRef({ synced, draft: { title, content }, page });
   // The editor's last serialization, to tell its changes to `content` from others'.
   const editorEmittedRef = useRef<string | null>(null);
@@ -657,6 +674,8 @@ function EditorPage() {
     (id: string) => void navigate({ to: '/app/projects/$projectId/editor', params: { projectId }, search: { page: id } }),
     [navigate, projectId],
   );
+  const proposeChange = (pageId: string) =>
+    void navigate({ to: '/app/projects/$projectId/proposals/new', params: { projectId }, search: { pageId } });
   const aiAssistSession = useAiAssistSession({
     projectId,
     pageId: aiAssistPageId({ switching, activeId, loadedPageId: page?.id, syncedPageId: synced?.id }),
@@ -1954,6 +1973,16 @@ function EditorPage() {
                   <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => setHistoryForId(page.id) })}>
                     <History /> {t('editor.history.title')}
                   </DropdownMenuItem>
+                  {translation?.source ? (
+                    <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => setTranslationReviewForId(page.id) })}>
+                      <Languages /> {t('editor.translation.review')}
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canProposePage ? (
+                    <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => proposeChange(page.id) })}>
+                      <FileDiff /> {t('proposals.propose')}
+                    </DropdownMenuItem>
+                  ) : null}
                   {canEditContent ? (
                     <DropdownMenuItem onClick={() => setShortcutsOpen(true)}>
                       <Keyboard />
@@ -1999,7 +2028,22 @@ function EditorPage() {
           </DropdownMenu>
         </div>
       </header>
-      {viewOnly ? <ViewOnlyBanner /> : null}
+      {viewOnly ? (
+        <ViewOnlyBanner
+          action={
+            page && canProposePage ? (
+              <Button
+                nativeButton={false}
+                render={<Link params={{ projectId }} search={{ pageId: page.id }} to="/app/projects/$projectId/proposals/new" />}
+                size="sm"
+                variant="outline"
+              >
+                {t('proposals.propose')}
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : null}
       {editAccess === 'unknown' ? <AccessUnknownBanner onRetry={() => void retryMembers()} retrying={membersFetching} /> : null}
       {siteNeverPublished && view === 'content' ? (
         <NeverPublishedBanner />
@@ -2302,6 +2346,22 @@ function EditorPage() {
               />
             </Suspense>
           ) : null}
+          {translation?.source && page && translationReviewForId === page.id ? (
+            <Suspense fallback={null}>
+              <TranslationReviewPanel
+                key={page.id}
+                canReview={canEditContent}
+                onClose={() => setTranslationReviewForId(null)}
+                onOpenSource={(sourcePageId) => {
+                  setTranslationReviewForId(null);
+                  openNode(sourcePageId);
+                }}
+                pageId={page.id}
+                projectId={projectId}
+                translation={{ ...translation, source: translation.source }}
+              />
+            </Suspense>
+          ) : null}
           <AddLanguageDialog projectId={projectId} open={addLangOpen} onOpenChange={setAddLangOpen} onCreated={() => setAddLangOpen(false)} />
           {langSettings ? (
             <LanguageSettingsDialog
@@ -2567,6 +2627,16 @@ function EditorPage() {
                     <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => setHistoryForId(page.id) })}>
                       <History /> {t('editor.history.title')}
                     </DropdownMenuItem>
+                    {translation?.source ? (
+                      <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => setTranslationReviewForId(page.id) })}>
+                        <Languages /> {t('editor.translation.review')}
+                      </DropdownMenuItem>
+                    ) : null}
+                    {canProposePage ? (
+                      <DropdownMenuItem onClick={() => void runAfterSavingDraft({ action: () => proposeChange(page.id) })}>
+                        <FileDiff /> {t('proposals.propose')}
+                      </DropdownMenuItem>
+                    ) : null}
                     <DropdownMenuItem onClick={() => setShortcutsOpen(true)}>
                       <Keyboard />
                       <span className="flex-1">{t('shortcuts.title')}</span>
@@ -2648,6 +2718,7 @@ function EditorPage() {
                         value={content}
                         onChange={canEditContent ? setEditorContent : ignoreEdit}
                         onEdit={onEditorEdit}
+                        onSourceRewrite={setSourceRewrite}
                         draftRef={editorDraftRef}
                         editable={canEditContent}
                         className={effectiveMode === 'wysiwyg' ? 'min-h-0 flex-1' : undefined}
@@ -2680,6 +2751,22 @@ function EditorPage() {
                   />
                 )}
               </div>
+              <SourceRewriteNotice
+                key={page.id}
+                // While a save is failing, nothing was changed yet.
+                parts={canEditContent && effectiveMode !== 'markdown' && status !== 'error' && status !== 'offline' ? sourceRewrite : []}
+                onOpenHistory={() => void runAfterSavingDraft({ action: () => setHistoryForId(page.id) })}
+                onEditSource={() => {
+                  if (commentMode) toggleCommentMode();
+                  setEditorMode('markdown');
+                }}
+              />
+              {/* Under the text: it arrives after the page, and must not move what is being written. */}
+              <TranslationStatusBar
+                canReview={canEditContent}
+                onReview={() => void runAfterSavingDraft({ action: () => setTranslationReviewForId(page.id) })}
+                translation={translation}
+              />
             </section>
           ) : (
             <EmptyCanvas

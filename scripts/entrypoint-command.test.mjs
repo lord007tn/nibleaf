@@ -56,13 +56,13 @@ esac
 `,
   );
   chmodSync(fakeNode, 0o755);
-  const start = (env = {}) =>
-    spawnSync('/bin/sh', ['docker-entrypoint.sh', 'server'], {
+  const run = (args, env = {}) =>
+    spawnSync('/bin/sh', ['docker-entrypoint.sh', ...args], {
       cwd: root,
       encoding: 'utf8',
       env: { PATH: `${join(root, 'bin')}:${process.env.PATH}`, NIBLEAF_MIGRATE_RETRY_DELAY_S: '0', ...env },
     });
-  return { start, calls: () => readFileSync(log, 'utf8').trim().split('\n') };
+  return { run, start: (env) => run(['server'], env), calls: () => readFileSync(log, 'utf8').trim().split('\n') };
 };
 
 test('migrate-on-start applies migrations before the API starts', posixOnly, () => {
@@ -101,4 +101,11 @@ test('without NIBLEAF_MIGRATE_ON_START the API starts without migrating', posixO
   const result = box.start();
   assert.equal(result.status, 0, result.stderr);
   assert.ok(box.calls().every((call) => !call.includes('migrate deploy')));
+});
+
+test('grant-admin forwards its arguments to the role script', posixOnly, () => {
+  const box = sandbox(0);
+  const result = box.run(['grant-admin', 'owner@example.com', 'user']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(box.calls(), ['--import tsx src/scripts/grant-admin.ts owner@example.com user']);
 });

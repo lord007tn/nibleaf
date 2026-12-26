@@ -3,24 +3,29 @@ import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigg
 import { cn } from '@nibleaf/design-system/lib/utils';
 import { useT } from '@nibleaf/i18n/react';
 import { Eye } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 /**
  * A full-width note for a Viewer: what they can do here and who to ask for
  * more. Shown once per screen, above the content, so disabled controls below
- * it never look broken.
+ * it never look broken. `action` is what a Viewer can do instead of editing.
  */
-export function ViewOnlyBanner({ className }: { className?: string }) {
+export function ViewOnlyBanner({ action, className }: { action?: ReactNode; className?: string }) {
   const t = useT();
   return (
     <div
-      className={cn('flex items-start gap-2.5 border-border border-b bg-muted/50 px-4 py-2.5 text-[13px] leading-snug', className)}
+      className={cn('flex flex-wrap items-start gap-x-4 gap-y-2 border-border border-b bg-muted/50 px-4 py-2.5 text-[13px] leading-snug', className)}
       data-testid="view-only-banner"
       role="status"
     >
-      <Eye aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <p className="min-w-0">
-        <span className="font-semibold">{t('access.viewOnly.title')}</span> <span className="text-muted-foreground">{t('access.viewOnly.body')}</span>
-      </p>
+      <div className="flex min-w-0 flex-1 basis-64 items-start gap-2.5">
+        <Eye aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <p className="min-w-0">
+          <span className="font-semibold">{t('access.viewOnly.title')}</span>{' '}
+          <span className="text-muted-foreground">{t('access.viewOnly.body')}</span>
+        </p>
+      </div>
+      {action}
     </div>
   );
 }

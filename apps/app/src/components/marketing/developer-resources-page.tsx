@@ -33,7 +33,7 @@ export function DeveloperResourcesPage({ stars = 0 }: { stars?: number }) {
     {
       icon: Terminal,
       title: 'Nibleaf CLI (source only)',
-      body: 'The CLI is not published to npm yet. You can build it from the public repository to inspect a site’s machine-readable endpoints and fetch pages as Markdown.',
+      body: 'The CLI is not published to npm yet. You can build it from the public repository to inspect a site’s machine-readable endpoints, fetch pages as Markdown and test search on a local docs folder.',
       href: 'https://github.com/lord007tn/nibleaf/tree/main/packages/cli',
       label: 'View the CLI source',
     },

@@ -1,7 +1,7 @@
 /**
  * What the site's next publish would change, in the words the dashboard shows
- * outside the editor (P1-DASH-005): the top bar's Publish count, Overview's
- * activity line, the Publishes page's draft row, and Recent pages' status.
+ * outside the editor (P1-DASH-005): the top bar's Publish count and the
+ * Publishes page's draft row.
  * Pure logic; tested in `pending.test.ts`.
  */
 interface PendingLike {
@@ -33,19 +33,3 @@ export function pendingState(pending: PendingLike | undefined): PendingState {
 /** Whether the live site is behind the drafts. */
 export const hasUnpublishedChanges = (state: PendingState): state is Extract<PendingState, { kind: 'changes' | 'siteOnly' }> =>
   state.kind === 'changes' || state.kind === 'siteOnly';
-
-export type PageLiveStatus = 'draft' | 'changed' | 'live';
-
-/**
- * A page's status against the live site: never published (the site was never
- * published, or the check lists the page as new), changed since the live
- * version, or live as drafted. Unknown: undefined. The same rules as the
- * editor's `pagePublishState` / `pageNeverPublished` (hooks/api/deployment-cache).
- */
-export function pageLiveStatus(pageId: string, pending: PendingLike | undefined): PageLiveStatus | undefined {
-  if (!pending) return undefined;
-  if (!pending.hasBaseline) return 'draft';
-  const change = pending.changes.find((candidate) => candidate.id === pageId);
-  if (!change) return 'live';
-  return change.status === 'added' ? 'draft' : 'changed';
-}

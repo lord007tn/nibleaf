@@ -1,8 +1,8 @@
-import { ghostImportBody, gitbookImportBody, mintlifyImportBody } from '@nibleaf/validators';
+import { ghostImportBody, gitbookImportBody, gitbookRehearsalBody, mintlifyImportBody } from '@nibleaf/validators';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { trackProjectEvent } from '@/actions/analytics';
-import { type ImportSummary, importers } from '@/actions/importers';
+import { type ImportSummary, importers, rehearseGitBookImport } from '@/actions/importers';
 import { createNotificationsForOrgMembers } from '@/actions/notifications';
 import { badRequest } from '@/errors';
 import { getContextOrganizationIdOrThrow, getContextUserOrThrow, type HonoEnv } from '@/lib/hono/context';
@@ -82,6 +82,12 @@ const app = new Hono<HonoEnv>()
     );
     await notifyImportCompleted(projectId, user.id, 'GitBook', summary);
     return ctx.json({ data: summary }, 200);
+  })
+  // Takes the import's own slot, so a preview and an import never run together on one site.
+  .post('/gitbook/rehearsal', ...importsRoutes.gitbookRehearsal, limitImport('gitbook'), validator('json', gitbookRehearsalBody), async (ctx) => {
+    const organizationId = getContextOrganizationIdOrThrow();
+    const projectId = ctx.req.param('projectId') ?? '';
+    return ctx.json({ data: await rehearseGitBookImport({ organizationId, projectId, input: ctx.req.valid('json') }) }, 200);
   })
   .post(
     '/ghost',

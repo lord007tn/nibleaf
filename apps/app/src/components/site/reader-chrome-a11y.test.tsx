@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownRenderer } from '@/components/markdown';
 import RichMarkdown from '@/components/markdown-rich';
-import { LanguageMenu } from '@/components/site/header-menus';
+import { LanguageMenu, VersionMenu } from '@/components/site/header-menus';
 import { DOCUMENTATION_THEME_TEMPLATES } from './documentation-theme-provider';
 
 const languages = [
@@ -41,6 +41,28 @@ describe('language menu', () => {
     ]);
     await act(async () => (items[0] as HTMLElement).click());
     expect(onChange).toHaveBeenCalledWith('en');
+    // It closes, so the page it opens can take keyboard focus (#966).
+    await act(async () => {
+      await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
+    });
+    act(() => root.unmount());
+  });
+
+  it('closes the version menu beside it after a pick too', async () => {
+    const root = createRoot(document.body.appendChild(document.createElement('div')));
+    const onChange = vi.fn();
+    const versions = [
+      { id: 'v2', name: 'v2', slug: 'v2', isDefault: true },
+      { id: 'v1', name: 'v1', slug: 'v1', isDefault: false },
+    ];
+    await act(async () =>
+      root.render(<VersionMenu versions={versions} activeSlug="v2" onChange={onChange} start={{ defaultOpen: true, focusTrigger: false }} />),
+    );
+    await act(async () => document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')[1]?.click());
+    expect(onChange).toHaveBeenCalledWith('v1');
+    await act(async () => {
+      await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
+    });
     act(() => root.unmount());
   });
 });

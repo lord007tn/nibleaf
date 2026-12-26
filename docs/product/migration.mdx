@@ -3,8 +3,8 @@ title: 'Move your docs to Nibleaf'
 description: 'Import documentation from Mintlify, GitBook, Ghost, or a public Git repository, check that nothing was lost, and switch over without breaking links.'
 audience: 'documentation owners planning a platform migration'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
-verified_against: 'apps/app/src/components/settings/import-tab.tsx and git-tab.tsx, apps/server/src/actions/importers, apps/server/src/actions/importers/content.ts, and packages/i18n/messages'
+last_reviewed: '2026-12-23'
+verified_against: 'apps/app/src/components/settings/import-tab.tsx and git-tab.tsx, apps/server/src/actions/importers, apps/server/src/actions/importers/content.ts, packages/cli/src, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'product/migration'
@@ -24,6 +24,54 @@ you have checked the new one and know how to switch back.
   switching back if needed.
 - Consider importing into a new, separate site first, so you can practice
   without touching your live docs.
+
+## Test search before you move
+
+If you have your docs in a folder on your computer, you can see which pages
+Nibleaf's search finds for your readers' questions before you import anything.
+The command sends nothing and saves nothing, so it also works for private docs.
+
+You need Git, Node.js 26.13.0 and pnpm 12. The command runs from the Nibleaf
+source code. It isn't on npm.
+
+1. Create a text file with one question on each line. To name the page that
+   should answer a question, add `=>` and the page's file path without its
+   extension:
+
+   ```text
+   How do I download a copy of my docs? => product/exports
+   كيف أنزّل نسخة من التوثيق؟ => ar/product/exports
+   custom domain
+   ```
+
+2. Run the command with your docs folder and your questions file:
+
+   ```bash
+   git clone https://github.com/lord007tn/nibleaf.git
+   cd nibleaf
+   pnpm install
+   pnpm --filter @nibleaf/i18n run setup
+   node --import tsx packages/cli/src/cli.ts test ../my-docs --questions ../questions.txt
+   ```
+
+For each question you see the first three pages, the section each one opens, and
+the position of the page you named. The question passes when that page is in the
+first three results. Edit a heading or a title and run the command again to
+compare.
+
+A low position is a reason to look at the page. Another page may also be a good
+answer.
+
+The results can differ from your site after an import:
+
+- The command tests keyword search only. It doesn't test Ask AI.
+- If the folder has a `docs.json` or `mint.json`, only the pages in its
+  navigation are searched, in the default version. An import can add other pages
+  that they link to.
+- The command doesn't convert GitBook blocks, which an import from GitBook does.
+
+For every option and the exit codes, see
+[Test search on a local folder](/reference/api#test-search-on-a-local-folder).
 
 ## Choose your source
 
@@ -58,12 +106,45 @@ secrets or private content.
 
 ### Import from GitBook
 
-Enter the Git Sync **GitHub repository** and an optional **Branch (optional)**. If
-the repository holds several GitBook spaces, also enter the
-**Space folder (optional)**, for example `docs/guides`. The
-**Replace the current draft with this repository** switch works the same way as
-for Mintlify. Then select **Import**. GitBook sections become sidebar headings and
-keep their GitBook addresses.
+1. Enter the Git Sync **GitHub repository**, and a **Branch (optional)**. If the
+   repository holds several GitBook spaces, also enter the
+   **Space folder (optional)**, for example `docs/guides`.
+2. Decide whether to turn on **Replace the current draft with this repository**.
+   With it on, Nibleaf creates every page again: comments, page history and page
+   access on your current pages are deleted.
+3. Select **Preview import**. This reads the repository and changes nothing on
+   your site.
+4. Read the preview. To keep a copy, select **Download** and choose Markdown or
+   JSON.
+5. Select **Import**.
+
+The import uses the commit you previewed, even if the repository has newer
+commits. If your draft changed after the preview, nothing is imported and you
+are asked to preview again.
+
+The preview lists:
+
+- files that are missing or too large, which you must fix in the repository
+  before you can import
+- pages edited in Nibleaf since the last import whose edits would be overwritten
+- pages that would be removed
+- new and changed pages, how many stay the same, and new pages that would get
+  another address because theirs, or their parent's, is already in use
+- redirects, images that weren't found, broken links, and content that changes
+  because Nibleaf has no equivalent
+- files that wouldn't be imported, settings in `.gitbook.yaml` that would be
+  ignored, and pages missing a translation
+
+The preview can't check everything:
+
+- Page addresses are worked out from `SUMMARY.md`. Compare a few with your
+  GitBook site.
+- Images hosted on other sites are listed but not opened.
+- Edits made through Git aren't listed as edits you will lose. Neither are edits
+  made in a version that another version was created from, if you promote that
+  other version.
+
+GitBook sections become sidebar headings and keep their GitBook addresses.
 
 ### Import from Ghost
 
@@ -100,9 +181,9 @@ An import can change or remove pages in your draft:
 - **An ordinary import overwrites matching pages.** When an imported page has the
   same address and place in the navigation as an existing page, Nibleaf replaces
   that page's title and text with the source version. Edits you made to it in
-  Nibleaf are lost. Pages that aren't in the source are kept, except untouched
-  starter placeholder pages, such as an unedited welcome page, which the import
-  removes.
+  Nibleaf are lost; for GitBook, the preview lists the pages concerned. Pages
+  that aren't in the source are kept, except untouched starter placeholder pages,
+  such as an unedited welcome page, which the import removes.
 - **An import with Replace the current draft with this repository turned on**
   (Mintlify and GitBook) replaces your whole draft with the repository. Pages
   that aren't in the repository are deleted.

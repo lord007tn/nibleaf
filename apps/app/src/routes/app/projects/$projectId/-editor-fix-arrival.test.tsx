@@ -13,6 +13,7 @@
  *   decorations only (never in the saved Markdown).
  */
 
+import { findTargetRanges } from '@nibleaf/shared/api-mentions';
 // The publish checks' own reading of a page: the oracle for every count (and loaded here, so the bar's lazy import is ready).
 import { collectPageContentFacts, type PageContentFacts } from '@nibleaf/shared/page-content-facts';
 import type { PublishCheckCode } from '@nibleaf/shared/publish-check-codes';
@@ -90,6 +91,7 @@ vi.mock('@/hooks/api', async () => ({
   useDomains: () => ({}),
   pickLiveDomain: () => undefined,
 }));
+vi.mock('@/hooks/api/translations', () => ({ usePageTranslation: () => ({ data: undefined }) }));
 vi.mock('@/hooks/api/query-options', () => ({
   aiDraftCapabilityQueryOptions: (id: string) => ({ queryKey: ['workspace-ai', id, 'draft-capability'] }),
   commentsQueryOptions: vi.fn(),
@@ -1012,6 +1014,78 @@ describe('P1-ED-002: a finding inside a block the visual editor keeps as written
     await act(async () => editSource?.click());
     // The visual editor gives way to the Markdown source (mocked here).
     expect(container.querySelector('.ProseMirror')).toBeNull();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('a mention of an outdated API name', () => {
+  const NAME = 'domain_id';
+  const visit = async (content: string, target: string, visits: number) => {
+    await open(content, { fix: 'api-mention', fixTarget: target });
+    const places: string[] = [];
+    for (let index = 0; index < visits; index += 1) {
+      expect(status()).toContain(count(index + 1, visits));
+      const current = editor();
+      if (!current) throw new Error('No editor');
+      const { $from } = current.state.selection;
+      const inline = current.state.doc.rangeHasMark(
+        current.state.selection.from,
+        current.state.selection.to,
+        current.state.schema.marks.code as never,
+      );
+      places.push(`${$from.parent.type.name}${inline ? '+code' : ''}:${place()}`);
+      await act(async () => button('editor.fix.next')?.click());
+      await advance(0);
+    }
+    return places;
+  };
+
+  it.each([
+    {
+      name: 'prose, inline code, a table and a code block',
+      target: NAME,
+      content: `Send domain_id first.\n\nThen \`domain_id\` again.\n\n| Field | Use |\n| --- | --- |\n| \`domain_id\` | The domain |\n\n\`\`\`json\n{ "url": "x", "domain_id": 4 }\n\`\`\``,
+      places: ['paragraph:domain_id', 'paragraph+code:domain_id', 'paragraph+code:domain_id', 'codeBlock:domain_id'],
+    },
+    {
+      name: 'an Arabic paragraph, after an image in the line',
+      target: NAME,
+      content: 'أرسل ![صورة](/images/a.png) الحقل `domain_id` مع الطلب.',
+      places: ['paragraph+code:domain_id'],
+    },
+    {
+      name: 'a path in a request, never the longer path beside it',
+      target: '/v1/links/bulk',
+      content: 'Call `/v1/links/bulk/status` or `/v1/links/bulk`.\n\n```bash\ncurl -X POST https://api.example.com/v1/links/bulk\n```',
+      places: ['paragraph+code:/v1/links/bulk', 'codeBlock:/v1/links/bulk'],
+    },
+  ])(
+    '$name: selects exactly the name, counts what the check counts, and saves nothing',
+    async ({ target, content, places }) => {
+      expect(findTargetRanges(content, target)).toHaveLength(places.length);
+      expect(await visit(content, target, places.length)).toEqual(places);
+      expect(droppedFix()?.replace).toBe(true);
+      await advance(20_000);
+      expect(mocks.update).not.toHaveBeenCalled();
+    },
+    ROUTE_TEST_TIMEOUT,
+  );
+
+  it('marks a component kept as written, without selecting it', async () => {
+    await open('Intro.\n\n<Unknown>\n\nSend `domain_id`.\n\n</Unknown>', { fix: 'api-mention', fixTarget: NAME });
+    expect(status()).toContain(count(1, 1));
+    expect(place()).toBe('inside');
+    expect(document.activeElement).toBe(button('editor.editSource'));
+  });
+
+  it('offers Edit as Markdown when the name is where the visual editor shows no text', async () => {
+    const content = 'Intro.\n\n<Card title="Send domain_id with the request">\n  Details.\n</Card>';
+    expect(findTargetRanges(content, NAME)).toHaveLength(1);
+    await open(content, { fix: 'api-mention', fixTarget: NAME });
+    expect(status()).toContain(`editor.fix.placed ${JSON.stringify({ placed: 0, total: 1 })}`);
+    expect(document.activeElement).toBe(button('editor.editSource'));
+    await act(async () => button('editor.editSource')?.click());
+    expect(container.querySelector('[data-testid="markdown-source"]')).not.toBeNull();
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });

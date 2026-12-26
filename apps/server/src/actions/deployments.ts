@@ -1,7 +1,9 @@
 import { createJob, QueueNames } from '@nibleaf/bullmq';
 import type { PublishDeploymentJobData } from '@nibleaf/bullmq/jobs/publish';
 import { type Deployment, deliveryPlanSelect, loadDefaultDeliveryPlan, Prisma, prisma } from '@nibleaf/database';
+import { logger } from '@nibleaf/logger';
 import { projectAddonRowsForDelivery } from '@nibleaf/shared/addons';
+import { readApiChanges, type StoredApiChanges } from '@nibleaf/shared/openapi-changes';
 import {
   normalizeRedirectPath,
   type RedirectPair,
@@ -14,8 +16,10 @@ import { buildSnapshot, publishedVersionSlugs, type SiteSnapshot, type SnapshotP
 import type { CreateDeploymentBody } from '@nibleaf/validators';
 import { diffLines } from 'diff';
 import { AppError, badRequest, notFound } from '@/errors';
+import { ApiMentionTimeout, collectApiMentionChecks } from '@/lib/api-mention-checks';
 import { collectPublishChecks, type PublishCheck } from '@/lib/publish-checks';
 import { reviewedSnapshotDigest } from '@/lib/reviewed-snapshot';
+import { getDismissedMentions } from './openapi-mentions';
 import { logPlatformEvent } from './platform-events';
 import { hasRealPageContent } from './project-starters';
 import { assertProjectInOrg } from './projects';
@@ -84,9 +88,13 @@ export interface PendingChanges {
   /** Quality checks for the same snapshot. Warnings leave publishing allowed;
    *  an `error` is something the publish worker would reject. */
   checks: PublishCheck[];
+  /** Outdated API mentions the team marked as intentional. Not in `checks`: nothing to fix. */
+  intentionalApiMentions: PublishCheck[];
+  /** Outdated API mentions could not be looked for, so `checks` says nothing about them. */
+  apiMentionsUnchecked: boolean;
 }
 
-interface DeploymentDiffLine {
+export interface DeploymentDiffLine {
   type: 'added' | 'removed' | 'unchanged';
   text: string;
   oldLine: number | null;
@@ -115,6 +123,8 @@ interface CurrentDraft {
   snapshot: SiteSnapshot;
   rawBodies: { kind: string; content: string }[];
   baselines: { bodyHash: string }[];
+  /** What later spec saves removed or changed, when the site has such a list. */
+  apiChanges?: StoredApiChanges | null;
 }
 
 /** Load the complete effective publish input through one read path and compose the snapshot
@@ -166,7 +176,13 @@ export const getCurrentDraft = async (projectId: string, db: Prisma.TransactionC
     pageRows,
     new Date().toISOString(),
   );
-  return { snapshot, rawBodies: pages.map(({ kind, content }) => ({ kind, content })), baselines: project.starterBaselines };
+  const spec = project.openApiDocument;
+  return {
+    snapshot,
+    rawBodies: pages.map(({ kind, content }) => ({ kind, content })),
+    baselines: project.starterBaselines,
+    apiChanges: spec?.changes ? readApiChanges(spec.changes, spec.contentHash) : null,
+  };
 };
 
 export const getCurrentSnapshot = async (projectId: string, db: Prisma.TransactionClient = prisma): Promise<SiteSnapshot> =>
@@ -243,7 +259,11 @@ const splitDiffLines = (value: string): string[] => {
   return lines;
 };
 
-const contentDiff = (before: string, after: string): Pick<DeploymentPageDiff, 'additions' | 'deletions' | 'lines' | 'truncated'> => {
+const contentDiff = (
+  before: string,
+  after: string,
+  maxLines = MAX_DIFF_LINES,
+): Pick<DeploymentPageDiff, 'additions' | 'deletions' | 'lines' | 'truncated'> => {
   const lines: DeploymentDiffLine[] = [];
   let oldLine = 1;
   let newLine = 1;
@@ -260,7 +280,7 @@ const contentDiff = (before: string, after: string): Pick<DeploymentPageDiff, 'a
       if (type === 'removed') {
         deletions += 1;
       }
-      if (lines.length < MAX_DIFF_LINES) {
+      if (lines.length < maxLines) {
         lines.push({
           type,
           text,
@@ -311,10 +331,15 @@ const changedFields = (current: SnapshotPage, previous: SnapshotPage): string[] 
   return fields;
 };
 
-const pageSummary = (page: SnapshotPage, status: DeploymentPageDiff['status'], previous?: SnapshotPage): DeploymentPageDiff => {
+export const pageSummary = (
+  page: SnapshotPage,
+  status: DeploymentPageDiff['status'],
+  previous?: SnapshotPage,
+  maxLines?: number,
+): DeploymentPageDiff => {
   const before = previous?.content ?? '';
   const after = status === 'removed' ? '' : page.content;
-  const diff = contentDiff(before, after);
+  const diff = contentDiff(before, after, maxLines);
   return {
     id: page.id,
     title: page.title,
@@ -400,6 +425,25 @@ export const getDeploymentDiff = async (projectId: string, id: string) => {
   return { deployment: stripSnapshot(deployment), previousDeployment: previousDeployment ? stripSnapshot(previousDeployment) : null, changes };
 };
 
+/** Pages that mention what an API spec change removed. Costs nothing without
+ *  such a change. Advice only: Publish needs the answer this is part of, so a
+ *  failure here, or running out of time, is logged and leaves the advice out
+ *  instead of failing it. */
+const getApiMentionChecks = async (
+  projectId: string,
+  snapshot: SiteSnapshot,
+  changes: StoredApiChanges | null | undefined,
+): Promise<ReturnType<typeof collectApiMentionChecks> & { unchecked: boolean }> => {
+  if (!changes?.changes.length) return { checks: [], intentional: [], unchecked: false };
+  try {
+    return { ...collectApiMentionChecks(snapshot, changes, await getDismissedMentions(projectId)), unchecked: false };
+  } catch (error) {
+    if (error instanceof ApiMentionTimeout) logger.warn({ projectId, elapsedMs: error.elapsedMs }, error.message);
+    else logger.warn({ err: error, projectId }, 'Could not list the pages that mention outdated API names');
+    return { checks: [], intentional: [], unchecked: true };
+  }
+};
+
 /**
  * Diff every current docs version against the last published snapshot, so the
  * publish dialog can show exactly which pages will change (Mintlify-style).
@@ -413,6 +457,8 @@ export const getPendingChanges = async (projectId: string, draft?: CurrentDraft)
   const currentSnapshot = validation.snapshot;
   const current = currentSnapshot.pages.filter((page) => page.kind === 'PAGE');
   const hasRealContent = hasRealPageContent(input.rawBodies, input.baselines);
+  const apiMentions = await getApiMentionChecks(projectId, currentSnapshot, input.apiChanges);
+  const checks = [...collectPublishChecks(currentSnapshot), ...apiMentions.checks];
 
   // No baseline → first publish: every page is new.
   if (!latest?.snapshot) {
@@ -427,7 +473,9 @@ export const getPendingChanges = async (projectId: string, draft?: CurrentDraft)
       lastPublishedAt: null,
       changes: [...current.map((p) => pageSummary(p, 'added')), ...(firstSpecChange ? [firstSpecChange] : [])],
       redirectIssues: validation.issues,
-      checks: collectPublishChecks(currentSnapshot),
+      checks,
+      intentionalApiMentions: apiMentions.intentional,
+      apiMentionsUnchecked: apiMentions.unchecked,
     };
   }
 
@@ -477,7 +525,9 @@ export const getPendingChanges = async (projectId: string, draft?: CurrentDraft)
     lastPublishedAt: latest.completedAt?.toISOString() ?? null,
     changes,
     redirectIssues: validation.issues,
-    checks: collectPublishChecks(currentSnapshot),
+    checks,
+    intentionalApiMentions: apiMentions.intentional,
+    apiMentionsUnchecked: apiMentions.unchecked,
   };
 };
 
@@ -492,7 +542,8 @@ export const publishLockBounds = {
   /** Waiting for the project lock. A structural page save holds it about
    *  0.2 s (a 313-page address change in pages.address-changes.postgres.test),
    *  at most STRUCTURAL_UPDATE_TIMEOUT_MS (30 s); a Git apply up to a minute.
-   *  After 10 s the writer gets a retryable error instead of a hung request. */
+   *  After 10 s the writer gets a retryable error instead of a hung request.
+   *  A rollback waits up to `totalMs` instead: people need it in an emergency. */
   lockTimeoutMs: 10_000,
   /** Any one statement under the lock. The largest is the snapshot's page
    *  read: about 10 ms for 202 pages and 0.2 s for 2,000 pages of 20 kB
@@ -527,7 +578,7 @@ const publishBoundExceeded = (error: unknown): boolean => {
   return cause?.originalCode === '55P03' || cause?.originalCode === '57014';
 };
 
-/** Run `work` holding the project row FOR SHARE, within publishLockBounds;
+/** Run `work` holding the project row (FOR SHARE by default), within publishLockBounds;
  *  exceeding them is a retryable `publish:busy`. A version conflict (P2002)
  *  runs it again from the start, inside the same overall deadline.
  *
@@ -536,9 +587,21 @@ const publishBoundExceeded = (error: unknown): boolean => {
  *  with them but not with other publishes, saves that do not move a page, or
  *  inserts that reference the project. `work` only reads and inserts a
  *  deployment row, locking no page or deployment row, so a transaction
- *  waiting on this one holds nothing it needs. */
-export const withPublishLock = <T>(projectId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> => {
-  const { lockTimeoutMs, statementTimeoutMs, poolWaitMs, totalMs } = publishLockBounds;
+ *  waiting on this one holds nothing it needs.
+ *
+ *  `work` that also writes a page (approving a change proposal) asks for
+ *  `NO KEY UPDATE`, the lock structural page writes take, and then locks its
+ *  page row: the same project-then-page order. Every publish and rollback of an
+ *  existing site creates its row through here, so none can do it in between. */
+export const withPublishLock = <T>(
+  projectId: string,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+  lock: 'SHARE' | 'NO KEY UPDATE' = 'SHARE',
+  lockTimeoutMs = publishLockBounds.lockTimeoutMs,
+): Promise<T> => {
+  const { poolWaitMs, totalMs } = publishLockBounds;
+  // Waiting for the lock is a statement too, so a shorter limit would end it.
+  const statementTimeoutMs = Math.max(lockTimeoutMs, publishLockBounds.statementTimeoutMs);
   const deadline = Date.now() + totalMs;
   return retryVersionConflicts(async () => {
     const remaining = deadline - Date.now();
@@ -550,7 +613,8 @@ export const withPublishLock = <T>(projectId: string, work: (tx: Prisma.Transact
           // set_config(…, true) is SET LOCAL with bind parameters: this transaction only.
           await tx.$queryRaw`SELECT set_config('lock_timeout', ${`${within(lockTimeoutMs)}ms`}, true) AS lock_timeout,
             set_config('statement_timeout', ${`${within(statementTimeoutMs)}ms`}, true) AS statement_timeout`;
-          await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR SHARE`;
+          if (lock === 'SHARE') await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR SHARE`;
+          else await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR NO KEY UPDATE`;
           return await work(tx);
         },
         { maxWait: within(poolWaitMs), timeout: remaining },
@@ -580,9 +644,6 @@ async function retryVersionConflicts<T>(create: () => Promise<T>): Promise<T> {
     }
   }
 }
-
-const createWithNextVersion = <T>(projectId: string, build: (version: number) => Promise<T>): Promise<T> =>
-  retryVersionConflicts(async () => build(await nextDeploymentVersion(prisma, projectId)));
 
 /** A redirect target as the router compares it: normalized path and query,
  *  without the fragment (it lands on the same page). */
@@ -653,6 +714,19 @@ const reviewedAddressesStale = async (tx: Prisma.TransactionClient, projectId: s
 const reviewStale = () =>
   new AppError({ code: 'mcp:preview_stale', message: 'Your site changed since you reviewed it. Review the changes again before publishing.' });
 
+/** A publish that has not settled: waiting, building, or failed with an automatic retry ahead. */
+export const unsettledPublish: Prisma.DeploymentWhereInput = {
+  OR: [{ status: { in: ['PENDING', 'BUILDING'] } }, { status: 'FAILED', completedAt: null }],
+};
+
+/** Whether a newer version is live or on its way. Publishing an older failed
+ *  input again would then take that newer content off the site. */
+const supersededBy = async (tx: Prisma.TransactionClient, projectId: string, version: number): Promise<boolean> =>
+  (await tx.deployment.findFirst({
+    where: { projectId, version: { gt: version }, OR: [{ status: 'READY' }, unsettledPublish] },
+    select: { id: true },
+  })) !== null;
+
 /** Dashboard publish options. `skipGrammarChecks` lets the user publish past the
  *  grammar linter after reviewing its findings — broken links still block. */
 export interface PublishDeploymentBody extends CreateDeploymentBody {
@@ -662,7 +736,7 @@ export interface PublishDeploymentBody extends CreateDeploymentBody {
 
 /** A terminal enqueue failure is visible immediately and cannot be activated by
  * a delayed queue acknowledgement. The worker claims PENDING atomically. */
-const enqueuePublish = async (deployment: Deployment, data: PublishDeploymentJobData) => {
+export const enqueuePublish = async (deployment: Deployment, data: PublishDeploymentJobData) => {
   try {
     await createJob(QueueNames.PUBLISH, { name: 'publish-deployment', data }, { jobId: `publish-${deployment.id}` });
   } catch (cause) {
@@ -678,6 +752,15 @@ const enqueuePublish = async (deployment: Deployment, data: PublishDeploymentJob
   return deployment;
 };
 
+/** A site the moderators took down publishes nothing, by any route. */
+export const assertNotTakenDown = (project: { id: string; takedownAt: Date | null }) => {
+  if (project.takedownAt) {
+    throw badRequest('This site has been taken down by the platform moderators and cannot be published. Contact support@nibleaf.com.', {
+      projectId: project.id,
+    });
+  }
+};
+
 /** Create a PENDING deployment and enqueue the publish job for the worker to build. */
 export const createDeployment = async (
   organizationId: string,
@@ -686,23 +769,26 @@ export const createDeployment = async (
   body: PublishDeploymentBody,
   locale?: string,
   approvedSnapshot?: SiteSnapshot,
+  /** The newest publish (null: none) that existed before `approvedSnapshot` was
+   *  read. A publish created since then makes that input stale. */
+  newestVersion?: number | null,
 ) => {
   const project = await assertProjectInOrg(organizationId, projectId);
-  if (project.takedownAt) {
-    throw badRequest('This site has been taken down by the platform moderators and cannot be published. Contact support@nibleaf.com.', { projectId });
-  }
+  assertNotTakenDown(project);
   // Validate before version allocation, then persist this exact input for the
   // worker. It repeats checks against the immutable input rather than new drafts.
   let reviewedInput = approvedSnapshot;
+  let reviewedVersion: number | undefined;
   if (body.reviewedDeploymentId) {
     const reviewed = await prisma.deployment.findFirst({
       where: { id: body.reviewedDeploymentId, projectId, status: 'FAILED' },
-      select: { approvedSnapshot: true },
+      select: { approvedSnapshot: true, version: true },
     });
     if (!reviewed?.approvedSnapshot) {
       throw new AppError({ code: 'mcp:preview_stale', message: 'Review the changes again before publishing.' });
     }
     reviewedInput = reviewed.approvedSnapshot as unknown as SiteSnapshot;
+    reviewedVersion = reviewed.version;
   }
   // The input is read and the PENDING row created under the project lock, in
   // one transaction (withPublishLock: lock order and bounds there). A
@@ -715,6 +801,8 @@ export const createDeployment = async (
   // addresses are re-checked under it instead. Held for the read and the
   // insert only; the worker builds after the commit.
   const deployment = await withPublishLock(projectId, async (tx) => {
+    if (newestVersion !== undefined && (await nextDeploymentVersion(tx, projectId)) !== (newestVersion ?? 0) + 1) throw reviewStale();
+    if (reviewedVersion !== undefined && (await supersededBy(tx, projectId, reviewedVersion))) throw reviewStale();
     if (reviewedInput && (await reviewedAddressesStale(tx, projectId, reviewedInput))) throw reviewStale();
     const redirectValidation = validateSnapshotRedirects(reviewedInput ?? (await getCurrentSnapshot(projectId, tx)));
     if (redirectValidation.issues.length > 0) {
@@ -751,9 +839,7 @@ export const createDeployment = async (
 /** Re-publish a previous READY deployment's snapshot as a new deployment. */
 export const rollbackDeployment = async (organizationId: string, projectId: string, deploymentId: string, userId: string, locale?: string) => {
   const project = await assertProjectInOrg(organizationId, projectId);
-  if (project.takedownAt) {
-    throw badRequest('This site has been taken down by the platform moderators and cannot be published. Contact support@nibleaf.com.', { projectId });
-  }
+  assertNotTakenDown(project);
   const target = await prisma.deployment.findFirst({ where: { id: deploymentId, projectId } });
   if (!target) {
     throw notFound('deployment', { id: deploymentId });
@@ -761,11 +847,13 @@ export const rollbackDeployment = async (organizationId: string, projectId: stri
   if (target.status !== 'READY' || !target.snapshot) {
     throw badRequest('Only a published deployment with a snapshot can be rolled back to.', { id: deploymentId });
   }
-  const deployment = await createWithNextVersion(projectId, (version) =>
-    prisma.deployment.create({
+  // Under the project lock, so an approval (which publishes from the version live
+  // when it started) either comes first or sees this row and is refused.
+  const createRow = async (tx: Prisma.TransactionClient) =>
+    tx.deployment.create({
       data: {
         projectId,
-        version,
+        version: await nextDeploymentVersion(tx, projectId),
         status: 'PENDING',
         snapshot: target.snapshot as Prisma.InputJsonValue,
         assetReferenceIndex: target.assetReferenceIndex ?? Prisma.DbNull,
@@ -776,7 +864,7 @@ export const rollbackDeployment = async (organizationId: string, projectId: stri
         commitMessage: `Rollback to v${target.version}`,
         createdById: userId,
       },
-    }),
-  );
+    });
+  const deployment = await withPublishLock(projectId, createRow, 'SHARE', publishLockBounds.totalMs);
   return enqueuePublish(deployment, { deploymentId: deployment.id, projectId, auto: false, locale });
 };

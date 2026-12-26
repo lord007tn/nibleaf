@@ -8,12 +8,15 @@ const mocks = vi.hoisted(() => ({
   role: 'member',
   membersPending: false,
   sessionPending: false,
+  neverPublished: false,
   locale: 'en',
   navigate: vi.fn(),
   prefetch: vi.fn(),
   schedule: vi.fn(),
   pages: [] as Array<Record<string, unknown>>,
   page: undefined as Record<string, unknown> | undefined,
+  languages: undefined as Array<Record<string, unknown>> | undefined,
+  translation: undefined as Record<string, unknown> | undefined,
   capability: { isPending: false, data: undefined } as {
     isPending: boolean;
     isError?: boolean;
@@ -49,12 +52,12 @@ vi.mock('@/hooks/api', () => ({
   useAiDraftCapability: () => mocks.capability,
   addressMayFollowTitle: () => false,
   friendlyErrorMessage: () => '',
-  pageNeverPublished: () => false,
+  pageNeverPublished: () => mocks.neverPublished,
   pagePublishState: () => 'unchanged',
   queryKeys: { pages: { allForProject: (id: string) => ['pages', id] } },
   useBranches: () => ({}),
   useOpenApiConfiguration: () => ({}),
-  useLanguages: () => ({}),
+  useLanguages: () => ({ data: mocks.languages }),
   usePages: () => ({ data: mocks.pages, isPending: false }),
   usePage: () => ({ data: mocks.page }),
   usePendingChanges: () => ({}),
@@ -67,6 +70,9 @@ vi.mock('@/hooks/api', () => ({
   useDuplicatePage: () => ({ mutate: vi.fn(), isPending: false }),
   useDomains: () => ({}),
   pickLiveDomain: () => undefined,
+}));
+vi.mock('@/hooks/api/translations', () => ({
+  usePageTranslation: (_projectId: string, pageId?: string) => ({ data: pageId ? mocks.translation : undefined }),
 }));
 vi.mock('@/hooks/api/query-options', () => ({
   aiDraftCapabilityQueryOptions: (id: string) => ({ queryKey: ['workspace-ai', id, 'draft-capability'] }),
@@ -264,6 +270,41 @@ describe('editor site settings permissions', () => {
   });
 });
 
+describe('proposing a change from the editor', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const banner = () => container.querySelector('[data-testid="view-only-banner"]');
+  const render = () => act(async () => root.render(<Editor />));
+
+  beforeEach(() => {
+    mocks.role = 'viewer';
+    mocks.neverPublished = false;
+    mocks.page = { id: 'page-1', kind: 'PAGE', title: 'Guide', slug: 'guide', content: 'Body', languageId: 'lang-en', parentId: null, order: 0 };
+    mocks.pages = [mocks.page];
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    mocks.role = 'member';
+    mocks.neverPublished = false;
+  });
+
+  it('gives a Viewer, who has no page menu, the action in the view-only note', async () => {
+    await render();
+    expect(banner()?.querySelector('a')?.textContent).toBe('proposals.propose');
+  });
+
+  it('offers nothing for a page readers have never seen', async () => {
+    mocks.neverPublished = true;
+    await render();
+    expect(banner()).not.toBeNull();
+    expect(banner()?.querySelector('a')).toBeNull();
+  });
+});
+
 describe('editor AI assist availability', () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -348,5 +389,52 @@ describe('editor AI assist availability', () => {
     await render();
     expect(aiTab()).toBeDefined();
     expect(container.querySelector('[data-testid="ai-tab-placeholder"]')).toBeNull();
+  });
+});
+
+describe('editor translation status', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const page = { id: 'page-1', kind: 'PAGE', title: 'دليل', slug: 'guide', content: 'Body', languageId: 'lang-ar', parentId: null, order: 0 };
+  const render = () => act(async () => root.render(<Editor />));
+  const bar = () => container.querySelector<HTMLElement>('[data-testid="translation-status-bar"]');
+
+  beforeEach(() => {
+    mocks.role = 'member';
+    mocks.locale = 'en';
+    mocks.pages = [page];
+    mocks.page = page;
+    mocks.languages = [
+      { id: 'lang-en', code: 'en', label: 'English', direction: 'LTR', isDefault: true },
+      { id: 'lang-ar', code: 'ar', label: 'العربية', direction: 'RTL', isDefault: false },
+    ];
+    mocks.translation = undefined;
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    mocks.languages = undefined;
+    mocks.translation = undefined;
+  });
+
+  it.each(['outdated', 'unreviewed'])('arrives under the text when %s, so nothing being written moves', async (state) => {
+    await render();
+    const text = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Test document"]');
+    if (!text) throw new Error('Editor document was not rendered');
+    const section = text.closest('section');
+    const before = [...(section?.children ?? [])];
+    text.focus();
+    expect(bar()).toBeNull();
+
+    mocks.translation = { state, source: { id: 'page-0', label: 'English', direction: 'LTR' }, review: null };
+    await render();
+    // Everything that was there keeps its place, and the bar is added after it.
+    expect([...(section?.children ?? [])]).toEqual([...before, bar()]);
+    // The text is among them. The source notice keeps a place after it, so the text is not always last.
+    expect(before.some((child) => child.contains(text))).toBe(true);
+    expect(document.activeElement).toBe(text);
   });
 });

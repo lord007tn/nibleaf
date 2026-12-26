@@ -3,8 +3,8 @@ title: 'Known limitations and product boundaries'
 description: 'Evaluate Nibleaf honestly against beta operations, identity, Git workflows, API portals, exports, private readers, and search requirements.'
 audience: 'technical evaluators, operators, and documentation leads'
 content_type: 'reference'
-last_reviewed: '2026-11-07'
-verified_against: 'release/self-host.json, workspace-ai.ts, ai.ts, packages/cli/src/index.ts, packages/bullmq/src/jobs/ai-conversations.ts, and current reader source'
+last_reviewed: '2026-12-23'
+verified_against: 'release/self-host.json, translation-reviews.ts, workspace-ai.ts, ai.ts, api-mention-checks.ts, packages/cli/src/index.ts, packages/bullmq/src/jobs/ai-conversations.ts, and current reader source'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'reference/known-limitations'
@@ -40,6 +40,10 @@ including groups and pages. Larger sources need an explicit split-and-reconcile
 plan; a successful import summary is not proof that the original site is at or
 below the boundary.
 
+Only the GitBook importer can preview an import before it changes the draft.
+Mintlify, Ghost, and public Git imports write to the draft directly. The preview
+does not open images hosted on other sites.
+
 Before using a Git-centered workflow, test pull, push, conflict reconciliation,
 branch protection, and preview behavior with the same provider and repository
 shape you will use. Name one authoritative source and document recovery when
@@ -56,6 +60,12 @@ HTTP(S) references. A server-side try-it proxy is not provided. Test one
 representative specification, large schemas, code samples, mobile navigation,
 keyboard use, CORS, authentication, and the browser try-it path before choosing
 Nibleaf for an API-first portal.
+
+The [list of pages that mention removed API names](/reference/api#pages-that-mention-removed-api-names)
+matches exact names only. It reads the default documentation version, not page
+titles or descriptions, and it does not notice changes in meaning. Nibleaf does
+not watch the source: a URL or repository document changes only when someone
+selects **Refresh source**.
 
 Never publish live credentials inside an OpenAPI example. A reader-side try-it
 request also depends on the documented API accepting the documentation origin.
@@ -94,6 +104,12 @@ content automatically or guarantee parity between languages. The Languages
 settings report default-branch coverage using explicit translation keys and the
 same-path fallback used by published `hreflang`; operators still own translation
 quality and cutover parity.
+
+Coverage counts linked pages. Whether a translation is out of date is separate:
+Nibleaf reports that the title, description or body of the source page changed
+since the last review, not whether the translation is correct. Search titles and
+descriptions, and sidebar titles, are not tracked. A translation restored from
+Trash starts as not reviewed.
 
 ## Capability and integration boundaries
 

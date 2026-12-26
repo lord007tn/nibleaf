@@ -59,6 +59,11 @@ model User {
   joinLinkRedemptions JoinLinkRedemption[]
   pageRevisions PageRevision[]
   pageRevisionStates PageRevisionState[]
+  pageTranslationReviews PageTranslationReview[]
+  changeProposalsAuthored ChangeProposal[] @relation("ChangeProposalAuthor")
+  changeProposalsToReview ChangeProposal[] @relation("ChangeProposalReviewer")
+  changeProposalsApproved ChangeProposal[] @relation("ChangeProposalApprover")
+  changeProposalEvents    ChangeProposalEvent[]
 
   @@map("user")
 }
@@ -797,6 +802,7 @@ model Project {
   pages           Page[]
   starterBaselines ProjectStarterBaseline[]
   pageTrash       PageTrash[]
+  pageTranslationReviews PageTranslationReview[]
   deployments     Deployment[]
   domains         Domain[]
   apiKeys         ApiKey[]
@@ -804,7 +810,10 @@ model Project {
   pendingAssetUploads PendingAssetUpload[]
   assetUploadTombstones AssetUploadTombstone[]
   comments        Comment[]
+  readerChecks    ReaderCheck[]
+  changeProposals ChangeProposal[]
   analyticsEvents AnalyticsEvent[]
+  readerProblemDismissals ReaderProblemDismissal[]
   readers         Reader[]
   audiences       Audience[]
   audienceGrants  AudienceGrant[]
@@ -821,6 +830,7 @@ model Project {
   exportJobs      ExportJob[]
   exportSchedules ExportSchedule[]
   openApiDocument OpenApiDocument?
+  openApiMentionDismissals OpenApiMentionDismissal[]
   gitConnection   GitConnection?
   gitPreviews     GitPreview[]
   searchIndexRuns SearchIndexRun[]
@@ -902,10 +912,27 @@ model OpenApiDocument {
   sourcePath  String?
   document    Json
   contentHash String
+  /// What later saves removed or retyped, for pages that may still mention it
+  /// (StoredApiChanges in @nibleaf/shared/openapi-changes). Ignored when its
+  /// contentHash differs from this row's. Never enters a snapshot.
+  changes     Json?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
   @@map("openapi_document")
+}
+
+/// A page's mention of a removed or changed API name that the team keeps on
+/// purpose. `pageId` has no foreign key: a page restored from Trash keeps it.
+model OpenApiMentionDismissal {
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  pageId    String
+  changeKey String
+  createdAt DateTime @default(now())
+
+  @@id([projectId, pageId, changeKey])
+  @@map("openapi_mention_dismissal")
 }
 
 /// A content branch within a project (git-style, DB-backed). `main` is the
@@ -1379,6 +1406,7 @@ model Page {
   comments       Comment[]
   audienceGrants AudienceGrant[]
   gitImportSource PageGitImportSource?
+  translationReview PageTranslationReview?
 
   @@index([projectId, languageId, path])
   @@index([projectId, parentId])
@@ -1444,6 +1472,37 @@ model PageGitImportSource {
 
   @@unique([projectId, branchId, languageId, path])
   @@map("page_git_import_source")
+}
+
+/// The source text a translated page was last checked against. One row per
+/// translation; no row means "not reviewed". Whether a translation is out of
+/// date is never stored: it is computed by comparing `sourceHash` with the
+/// source page as it is now (apps/server/src/lib/translation-fingerprint.ts).
+/// Private to the dashboard: never in a published snapshot, export or search.
+model PageTranslationReview {
+  pageId            String   @id
+  page              Page     @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  projectId         String
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Which page was the source. Deliberately not a foreign key: a trashed and
+  /// restored source keeps its id, and the hash decides whether it changed.
+  sourcePageId      String
+  sourceHash        String
+  sourceTitle       String
+  sourceDescription String?
+  /// Null when the source was over 512 KB: still tracked, but not comparable.
+  sourceContent     String?
+  /// 'reviewed' | 'intentional' (different on purpose) | 'baseline' (tracking
+  /// started from this text; nobody reviewed it)
+  decision          String
+  reviewedById      String?
+  reviewedBy        User?    @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt        DateTime
+
+  @@index([projectId])
+  @@index([sourcePageId])
+  @@index([reviewedById])
+  @@map("page_translation_review")
 }
 
 // ─── Private reader access ──────────────────────────────────────────────────
@@ -1717,6 +1776,7 @@ model Deployment {
 
   exportSnapshots ExportSnapshot[]
   searchIndexRuns SearchIndexRun[]
+  changeProposals ChangeProposal[]
 
   @@unique([projectId, version])
   @@index([projectId, status])
@@ -2092,6 +2152,88 @@ model Comment {
   @@map("comment")
 }
 
+/// A question readers ask and the pages that answer it. The Publish panel runs
+/// it against the live site and the draft. Advisory: it never blocks a publish.
+model ReaderCheck {
+  id           String   @id @default(cuid())
+  projectId    String
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  question     String
+  languageCode String
+  /// Accepted destinations: [{ pageId, sectionId?, sectionTitle? }]. Page ids are
+  /// soft references: a page in the trash keeps its id and can be restored.
+  targets      Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([projectId, languageCode, question])
+  @@map("reader_check")
+}
+
+/// A change to one published page, kept apart from the shared draft until a
+/// named Editor approves it. Approving publishes this page only.
+model ChangeProposal {
+  id              String       @id @default(cuid())
+  projectId       String
+  project         Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// No foreign key: the proposal stays readable after its page is deleted.
+  pageId          String
+  pagePath        String
+  languageCode    String
+  /// The live version the text was based on.
+  baseVersion     Int
+  baseTitle       String
+  baseDescription String?
+  baseContent     String
+  title           String
+  description     String?
+  content         String
+  note            String?
+  /// OPEN | RETURNED | APPROVED | WITHDRAWN
+  status          String       @default("OPEN")
+  /// Goes up on every edit of the proposed text. An approval names one revision.
+  revision        Int          @default(1)
+  authorId        String?
+  author          User?        @relation("ChangeProposalAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  reviewerId      String?
+  reviewer        User?        @relation("ChangeProposalReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  approvedById    String?
+  approvedBy      User?        @relation("ChangeProposalApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt      DateTime?
+  /// The publish the approval created (the newest one after a retry).
+  deploymentId    String?
+  deployment      Deployment?  @relation(fields: [deploymentId], references: [id], onDelete: SetNull)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  events          ChangeProposalEvent[]
+
+  @@index([projectId, status, updatedAt])
+  @@index([authorId])
+  @@index([reviewerId])
+  @@index([approvedById])
+  @@index([deploymentId])
+  @@map("change_proposal")
+}
+
+/// A proposal's comments and its audit trail, in one ordered list.
+model ChangeProposalEvent {
+  id         String         @id @default(cuid())
+  proposalId String
+  proposal   ChangeProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// submitted | revised | commented | returned | approved | withdrawn
+  type       String
+  body       String?
+  /// The proposal's revision when this happened.
+  revision   Int
+  createdAt  DateTime       @default(now())
+
+  @@index([proposalId, createdAt])
+  @@index([userId])
+  @@map("change_proposal_event")
+}
+
 /// Platform-level product events (activation funnel: signup_completed,
 /// page_edited, publish_clicked, publish_ready, publish_failed). Not tied to a
 /// single site — powers the apps/admin funnel card. userId/projectId are plain
@@ -2149,6 +2291,23 @@ model AnalyticsEvent {
   @@index([projectId, createdAt])
   @@index([projectId, type])
   @@map("analytics_event")
+}
+
+/// A reader problem (a failed search, an unanswered question or a badly rated
+/// page) the team dismissed from the website overview. `signalKey` is an opaque
+/// hash: never store a search term, a question or a page path here.
+model ReaderProblemDismissal {
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// "search" | "question" | "page"
+  kind      String
+  signalKey String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@id([projectId, kind, signalKey])
+  @@index([projectId, expiresAt])
+  @@map("reader_problem_dismissal")
 }
 
 /// Website-owned one-way Git configuration. Secret material has its own table.

@@ -118,6 +118,15 @@ const ACCOUNT_SCOPED_WRITES: Record<string, string> = {
   'POST /mcp-oauth/grants': 'checked per site in createMcpOAuthGrant: a Viewer role offers no MCP preset (see shared mcp tests)',
 };
 
+/** Site writes a Viewer may make: they can propose a change, never publish one.
+ *  Each one says why. Returning and approving a proposal are not here. */
+const VIEWER_ALLOWED_WRITES: Record<string, string> = {
+  'POST /projects/:projectId/change-proposals': 'proposing writes a private copy; the shared draft and the live site stay as they are',
+  'PATCH /projects/:projectId/change-proposals/:id': 'the action refuses anyone but the author (see change-proposals.test.ts)',
+  'POST /projects/:projectId/change-proposals/:id/comments': 'a comment on a proposal',
+  'POST /projects/:projectId/change-proposals/:id/withdraw': 'the action refuses anyone but the author or a site Admin',
+};
+
 /** Reads below Editor/Admin because they reveal credentials or admin-only
  *  configuration. A Viewer sees settings read-only, never these. */
 const VIEWER_DENIED_READS = [
@@ -173,6 +182,7 @@ describe('dashboard API permission matrix', () => {
     const keys = new Set(routes.map(({ method, path }) => `${method} ${path}`));
     for (const key of [
       ...Object.keys(ACCOUNT_SCOPED_WRITES),
+      ...Object.keys(VIEWER_ALLOWED_WRITES),
       ...VIEWER_DENIED_READS,
       ...ORG_ADMIN_ONLY_SITE_ROUTES,
       ...ORG_MEMBER_ROUTES,
@@ -218,8 +228,26 @@ describe('dashboard API permission matrix', () => {
   });
 
   const writes = routes.filter(
-    ({ method, path }) => WRITE_METHODS.has(method) && !path.startsWith('/organizations') && !ACCOUNT_SCOPED_WRITES[`${method} ${path}`],
+    ({ method, path }) =>
+      WRITE_METHODS.has(method) &&
+      !path.startsWith('/organizations') &&
+      !ACCOUNT_SCOPED_WRITES[`${method} ${path}`] &&
+      !VIEWER_ALLOWED_WRITES[`${method} ${path}`],
   );
+
+  it('keeps deciding on a proposal an Editor action', () => {
+    const keys = writes.map(({ method, path }) => `${method} ${path}`);
+    expect(keys).toContain('POST /projects/:projectId/change-proposals/:id/approve');
+    expect(keys).toContain('POST /projects/:projectId/change-proposals/:id/return');
+  });
+
+  it.each(Object.keys(VIEWER_ALLOWED_WRITES))('a Viewer passes the guard at %s', async (key) => {
+    state.orgRole = 'member';
+    state.organizationId = 'org-1';
+    state.role = MemberRole.VIEWER;
+    const [method = '', path = ''] = key.split(' ');
+    expect((await call(method, path)).code, key).not.toBe('auth:insufficient_role');
+  });
 
   it.each(writes)('a Viewer cannot $method $path', async ({ method, path }) => {
     state.orgRole = 'member';

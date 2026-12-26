@@ -18,7 +18,7 @@ describe('marketing sitemap', () => {
       '/ar/self-hosting': '2026-11-14',
       '/about': '2026-11-07',
       '/contact': '2026-08-15',
-      '/developers': '2026-11-07',
+      '/developers': '2026-12-23',
       '/use-cases/support-teams': '2026-11-07',
       '/use-cases/product-docs': '2026-11-07',
       '/use-cases/api-docs': '2026-11-07',

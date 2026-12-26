@@ -95,7 +95,7 @@ vi.mock('./persistence', () => ({
   },
 }));
 
-import { promoteImportReplacementBranch } from '../branches';
+import { createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
 import { gitbookImporter } from './gitbook';
 
 const runImport = (input: Partial<GitbookImportBody> = {}): Promise<ImportSummary> =>
@@ -152,7 +152,21 @@ describe('gitbook importer', () => {
         redirects: [{ from: '/old-setup', to: '/guides/setup' }],
       },
       'snapshot',
+      true,
+      expect.arrayContaining([guides?.id, setup?.id]),
     );
+  });
+
+  it.each([
+    { replaceExisting: undefined, preserve: true },
+    { replaceExisting: false, preserve: true },
+    { replaceExisting: true, preserve: false },
+  ])('keeps the existing pages unless asked to replace the draft ($replaceExisting)', async ({ replaceExisting, preserve }) => {
+    mem.repoFiles.set('README.md', '# Home\n');
+    const { warnings } = await runImport({ replaceExisting });
+    expect(warnings.some((warning) => warning.startsWith('Replaced the existing draft navigation'))).toBe(!preserve);
+    expect(createImportReplacementBranch).toHaveBeenCalledWith('project', 'gitbook', preserve);
+    expect(promoteImportReplacementBranch).toHaveBeenCalledWith('project', 'import-branch', undefined, 'snapshot', preserve, expect.any(Array));
   });
 
   it('infers navigation from folders when SUMMARY.md is absent', async () => {

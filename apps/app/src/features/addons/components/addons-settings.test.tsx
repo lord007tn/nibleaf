@@ -242,6 +242,14 @@ describe('AddonsSettings', () => {
     expect(container.querySelector('h3, h4, article')).toBeNull();
   });
 
+  it('leaves out an add-on a newer server sends to a tab opened before a deploy', async () => {
+    const newer = { ...addonById('feedback'), id: 'from-a-newer-server' as ProjectAddon['id'], config: { anything: ['x'] } };
+    await serverSends([newer, ...addons]);
+    expect(container.querySelectorAll('[role="switch"]')).toHaveLength(addons.length);
+    expect(switchFor('settings.addons.feedback.title').getAttribute('aria-checked')).toBe('true');
+    expect(container.textContent).not.toContain('from-a-newer-server');
+  });
+
   it('renders localized option labels instead of raw add-on enum tokens', () => {
     expect(container.textContent).toContain('بعد محتوى الصفحة');
     expect(container.textContent).toContain('بطاقة');

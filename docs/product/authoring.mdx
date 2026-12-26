@@ -3,15 +3,14 @@ title: 'Write and organize pages'
 description: 'Write pages in the visual editor, organize them into groups, review changes with comments and preview, and manage documentation versions safely.'
 audience: 'writers, editors, and documentation reviewers'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
-verified_against: 'apps/app/src/routes/app/projects/$projectId/editor.tsx, apps/app/src/components/editor (save-status, sortable-page-tree, page-settings-dialog, comments-panel, branch-switcher, ai-assist), apps/server/src/actions/branches.ts, apps/worker/src/processors/publish.ts, and packages/i18n/messages'
+last_reviewed: '2026-12-23'
+verified_against: 'apps/app/src/routes/app/projects/$projectId/editor.tsx, apps/app/src/components/editor (save-status, sortable-page-tree, page-settings-dialog, comments-panel, branch-switcher, ai-assist, source-splice, source-rewrite-notice), apps/server/src/actions/branches.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'product/authoring'
 ---
 
-To write documentation, open your site and select **Editor** in the sidebar, or
-**Open editor** on the site overview. The editor has your page list on one side
+To write documentation, open your site and select **Editor** in the sidebar. The editor has your page list on one side
 and the page you are writing in the middle. Everything you type is a draft until
 you publish.
 
@@ -38,6 +37,13 @@ Both views edit the same page. If a page contains a component the visual editor
 does not recognize, it keeps that block exactly as written and lets you edit
 everything around it. To change that block, use **Edit as Markdown (advanced)**.
 See [Markdown and MDX](/product/markdown-mdx) for what you can write.
+
+The visual editor changes only the blocks you edit. A block is a paragraph, a
+heading, or a whole list, table, or component: changing one cell can reformat
+the rest of that table. Everything else on the page keeps its original Markdown.
+If the editor can't keep it, such as on a very long page, your changes are still
+saved and a message appears. Select **Review changes** to compare the original
+and saved Markdown, copy the original, or open **History**.
 
 ## Organize pages
 
@@ -85,6 +91,42 @@ page to its translations. See [Arabic and right-to-left docs](/product/arabic-rt
    allow pop-ups for Nibleaf if nothing happens.
 4. When you are ready, select **Publish** and use **Review changes** to see
    exactly what changed on each page before you publish.
+
+## Propose a change to a published page
+
+A proposal asks an Editor to correct one published page. Anyone on the site can
+send one, Viewers included. Your changes stay in the proposal: the site's draft
+does not change until the proposal is approved.
+
+1. Open the page in the editor and select **Propose a change**. If you can edit
+   the site, it is under **More options**.
+2. Change the title, description or text.
+3. Choose an **Approver**: someone else who can edit the site. You can add a
+   note.
+4. Select **Send proposal**.
+
+The approver gets a notification. They open the proposal, read what changes, and
+choose one of these:
+
+- **Approve and publish** publishes this page only. Nobody else's unpublished
+  changes go live with it. The change is also added to the page's draft, so your
+  next full publish keeps it.
+- **Return proposal** sends it back with a comment. You can then select **Edit
+  proposal** and send it again.
+
+Nobody can approve their own proposal, not even the Owner. If the proposal
+changed after the approver opened it, Nibleaf asks them to review it again.
+
+A proposal can't be approved while:
+
+- the published page has changed since you wrote it. Start again from the
+  current page;
+- the page's draft has different edits to the same lines. Publish or undo those
+  edits first;
+- another publish is running.
+
+If the page comes from Git, change its file there too. A later import can
+otherwise undo the change.
 
 ## Get writing help from AI
 

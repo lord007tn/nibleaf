@@ -180,6 +180,18 @@ jobs:
         # Cap nested parallelism on a shared 2-core runner. App/server run above.
         run: pnpm exec turbo run test --filter='!@nibleaf/app' --filter='!@nibleaf/server' --concurrency=2 -- --maxWorkers=1
 
+      - name: Build the CLI
+        run: pnpm --filter @nibleaf/cli build
+
+      # The oldest version in the "engines" of packages/cli.
+      - name: Setup Node 22.13
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.13.0
+
+      - name: Run the built CLI on Node 22.13
+        run: node packages/cli/dist/cli.mjs test docs --question "custom domain"
+
   postgres-core:
     name: PostgreSQL core
     runs-on: ubuntu-latest
@@ -255,6 +267,12 @@ jobs:
           POSTGRES_URL: postgresql://nibleaf:nibleaf@127.0.0.1:5432/nibleaf
           BRANCH_PROMOTE_INTEGRATION: "1"
         run: pnpm --filter @nibleaf/server exec vitest run src/actions/branches.postgres.test.ts
+
+      - name: Verify saved search questions (limit under concurrent saves, duplicates)
+        env:
+          POSTGRES_URL: postgresql://nibleaf:nibleaf@127.0.0.1:5432/nibleaf
+          READER_CHECKS_POSTGRES: "1"
+        run: pnpm --filter @nibleaf/server exec vitest run src/actions/reader-checks.postgres.test.ts
 
       - name: Verify page history bounds, restore conflicts and erasure
         env:
@@ -434,11 +452,28 @@ jobs:
           DATA_INTEGRITY_POSTGRES: "1"
         run: pnpm --filter @nibleaf/server exec vitest run src/actions/data-integrity.postgres.test.ts src/actions/git/git-sync.postgres.test.ts src/actions/git/workflow.connect.postgres.test.ts src/mcp/placement.postgres.test.ts --maxWorkers=1
 
+      - name: Verify outdated API mentions (concurrent spec saves, site isolation)
+        env:
+          POSTGRES_URL: postgresql://nibleaf:nibleaf@127.0.0.1:5432/nibleaf
+          OPENAPI_MENTIONS_POSTGRES: "1"
+        run: pnpm --filter @nibleaf/server exec vitest run src/actions/openapi-mentions.postgres.test.ts --maxWorkers=1
+
       - name: Verify page Trash (restore races, schema drift, erasure)
         env:
           POSTGRES_URL: postgresql://nibleaf:nibleaf@127.0.0.1:5432/nibleaf
           PAGE_TRASH_POSTGRES: "1"
         run: pnpm --filter @nibleaf/server exec vitest run src/actions/page-trash.postgres.test.ts --maxWorkers=1
+
+      - name: Verify translation reviews (source changes, versions, link rewrites, isolation)
+        env:
+          POSTGRES_URL: postgresql://nibleaf:nibleaf@127.0.0.1:5432/nibleaf
+          TRANSLATION_REVIEW_POSTGRES: "1"
+        run: pnpm --filter @nibleaf/server exec vitest run src/actions/translation-reviews.postgres.test.ts --maxWorkers=1
+      - name: Verify change proposals (one-page publish, approval races, draft merge)
+        env:
+          POSTGRES_URL: postgresql://nibleaf:nibleaf@127.0.0.1:5432/nibleaf
+          CHANGE_PROPOSALS_POSTGRES: "1"
+        run: pnpm --filter @nibleaf/server exec vitest run src/actions/change-proposals.postgres.test.ts --maxWorkers=1
 
       - name: Verify the publish history (access, paging, bounded change summaries)
         env:

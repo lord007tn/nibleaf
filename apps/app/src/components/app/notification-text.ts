@@ -7,6 +7,13 @@ import { failureMessageKey } from '../failure-message';
 type Translate = (key: MessageKey, variables?: MessageVariables) => string;
 const isolate = (value: string) => `\u2068${value}\u2069`;
 
+const PROPOSAL_TITLES: Partial<Record<string, MessageKey>> = {
+  proposal_requested: 'notifications.proposal.requested',
+  proposal_returned: 'notifications.proposal.returned',
+  proposal_commented: 'notifications.proposal.commented',
+  proposal_approved: 'notifications.proposal.approved',
+};
+
 const notificationParams = (value: unknown) =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 
@@ -76,6 +83,13 @@ export function notificationText(t: Translate, item: NotificationItem, locale = 
     return {
       title: t('notifications.accessRequest.title', { requester: isolate(params.requester), project: isolate(params.projectName) }),
       body: typeof params.note === 'string' && params.note ? params.note : t('notifications.accessRequest.body'),
+    };
+  }
+  const proposalTitle = PROPOSAL_TITLES[item.type];
+  if (proposalTitle && typeof params?.pageTitle === 'string' && typeof params.actorName === 'string') {
+    return {
+      title: t(proposalTitle, { page: isolate(params.pageTitle) }),
+      body: t('notifications.proposal.body', { name: isolate(params.actorName), project: isolate(String(params.projectName ?? '')) }),
     };
   }
   // Old rows and unknown event types remain readable after an additive upgrade.

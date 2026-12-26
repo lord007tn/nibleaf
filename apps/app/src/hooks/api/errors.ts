@@ -23,6 +23,17 @@ const API_ERROR_MESSAGE_KEYS = new Map<string, MessageKey>([
   ['branch:baseline_missing', 'error.branchBaselineMissing'],
   ['promote_raced', 'error.promoteRaced'],
   ['branch:promote_blocked', 'error.promoteBlocked'],
+  ['proposal:page_not_live', 'proposals.notPublished'],
+  ['proposal:page_deleted', 'proposals.pageDeleted'],
+  ['publish_running', 'proposals.publishRunning'],
+  ['proposal:revision_changed', 'proposals.changed'],
+  ['proposal:closed', 'proposals.error.closed'],
+  ['proposal:live_changed', 'proposals.error.liveChanged'],
+  ['proposal:draft_conflict', 'proposals.draftConflict'],
+  ['proposal:too_many_open', 'proposals.error.tooManyOpen'],
+  ['proposal:reviewer_invalid', 'proposals.error.approverInvalid'],
+  ['proposal:no_changes', 'proposals.error.noChanges'],
+  ['proposal:not_reviewer', 'proposals.error.notApprover'],
 ]);
 
 /**
@@ -73,3 +84,10 @@ export function friendlyErrorMessage(
   if (error instanceof TypeError) return t('error.network');
   return t(fallbackKey);
 }
+
+/** Why an earlier version could not be restored. The shared `publish:busy`
+ *  message says to publish again, which is not what this person is doing. */
+export const restoreErrorMessage = (t: Translate, error: unknown): string =>
+  error instanceof ApiResponseError && error.code === 'publish:busy'
+    ? t('publishes.restoreBusy')
+    : friendlyErrorMessage(t, error, 'deploy.rollback.error');

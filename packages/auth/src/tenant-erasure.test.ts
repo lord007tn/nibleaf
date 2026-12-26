@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   checkpointUpdateMany: vi.fn(),
   projectDelete: vi.fn(),
   pageTrashDeleteMany: vi.fn(),
+  translationReviewsDelete: vi.fn(),
+  changeProposalDeleteMany: vi.fn(),
   revisionsDelete: vi.fn(),
   revisionStatesDelete: vi.fn(),
 }));
@@ -39,6 +41,8 @@ vi.mock('@nibleaf/database', () => ({
         pageRevision: { deleteMany: mocks.revisionsDelete },
         pageRevisionState: { deleteMany: mocks.revisionStatesDelete },
         pageTrash: { deleteMany: mocks.pageTrashDeleteMany },
+        pageTranslationReview: { deleteMany: mocks.translationReviewsDelete },
+        changeProposal: { deleteMany: mocks.changeProposalDeleteMany },
         project: { delete: mocks.projectDelete },
       }),
     project: { findUnique: mocks.projectFindUnique, delete: mocks.projectDelete },
@@ -91,11 +95,16 @@ describe('shared tenant privacy erasure', () => {
     expect(mocks.revisionsDelete).toHaveBeenCalledExactlyOnceWith({ where: { projectId: 'project-a' } });
     expect(mocks.revisionStatesDelete).toHaveBeenCalledExactlyOnceWith({ where: { projectId: 'project-a' } });
     expect(mocks.revisionsDelete).toHaveBeenCalledBefore(mocks.projectDelete);
+    expect(mocks.translationReviewsDelete).toHaveBeenCalledExactlyOnceWith({ where: { projectId: 'project-a' } });
+    expect(mocks.translationReviewsDelete).toHaveBeenCalledBefore(mocks.projectDelete);
     expect(mocks.deleteProjectUsage).toHaveBeenCalledBefore(mocks.createJob);
     expect(Math.max(...mocks.createJob.mock.invocationCallOrder)).toBeLessThan(mocks.projectDelete.mock.invocationCallOrder[0] ?? 0);
     // Trash (deleted page content, comment bodies) is purged explicitly, not only by cascade.
     expect(mocks.pageTrashDeleteMany).toHaveBeenCalledExactlyOnceWith({ where: { projectId: 'project-a' } });
     expect(mocks.pageTrashDeleteMany).toHaveBeenCalledBefore(mocks.projectDelete);
+    // Proposals (page text and comment bodies) too.
+    expect(mocks.changeProposalDeleteMany).toHaveBeenCalledExactlyOnceWith({ where: { projectId: 'project-a' } });
+    expect(mocks.changeProposalDeleteMany).toHaveBeenCalledBefore(mocks.projectDelete);
   });
 
   it('never deletes the relational scope when storage erasure cannot be queued', async () => {

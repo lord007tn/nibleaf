@@ -81,3 +81,8 @@ for each page of `list-item-lead-emptied.test.ts` (a chain of list markers whose
 text is deleted), the save's fixed point and reload checks, the characters lost and added, and
 whether the reload held a rule or code block. All three are recorded by
 `list-item-leads-main.generate.mjs`, which runs the three tests against main's editor.
+
+`developer-pages.ts` holds invented pages in the Markdown styles developers write by hand or
+with Prettier, English and Arabic, with how many of each page's lines the serializer alone does
+not write back. `source-splice.test.ts` edits every block of every page and checks that only that
+block's lines change (`source-splice.ts`).

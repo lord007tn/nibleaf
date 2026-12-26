@@ -1,6 +1,6 @@
-import { createDocIndex, oramaLanguageForCode, type SearchDoc, searchDocs, stripMarkdown } from '@nibleaf/search';
 import { describe, expect, it } from 'vitest';
-import { mergeLanguageSearchHits } from './search-language-merge';
+import { createDocIndex, oramaLanguageForCode, type SearchDoc, searchDocs, stripMarkdown } from './keyword';
+import { localizeSearchHits, mergeLanguageSearchHits, readerSearchDocs } from './reader-results';
 
 const doc = (id: string, title: string, markdown: string): SearchDoc => ({
   id,
@@ -118,5 +118,74 @@ describe('merging multilingual search results', () => {
       const merged = mergeLanguageSearchHits([results('ar', 3, 90), results('fr', 3, 80), results('de', 3, 70)], 3, 'en');
       expect(merged.map((item) => item.id)).toEqual(['ar-1', 'de-1', 'fr-1']);
     });
+  });
+});
+
+describe('the pages reader search can find', () => {
+  const page = {
+    id: 'keys',
+    kind: 'PAGE',
+    title: 'Keys',
+    path: 'keys',
+    languageCode: 'en',
+    description: null,
+    content: '',
+    icon: null,
+    hidden: false,
+    config: null,
+  } as const;
+
+  it('leaves out groups, hidden pages and pages set to noindex', () => {
+    const docs = readerSearchDocs([
+      page,
+      { ...page, id: 'group', kind: 'GROUP' },
+      { ...page, id: 'hidden', hidden: true },
+      { ...page, id: 'noindex', config: { seo: { noindex: true } } },
+    ]);
+    expect(docs.map((item) => item.id)).toEqual(['keys']);
+  });
+
+  it('indexes the sidebar label with the headings, and names an untitled page', () => {
+    const [found] = readerSearchDocs([{ ...page, title: '', content: '## Rotate a key\n\nEvery quarter.', config: { sidebarTitle: 'API keys' } }]);
+    expect(found).toMatchObject({ title: 'Untitled', headings: 'API keys Rotate a key' });
+  });
+});
+
+describe('localizing search results', () => {
+  const hit = (id: string) => ({ id, title: id, path: id, description: '', snippet: 'page start', score: 1 });
+  const perLanguage = [
+    { language: 'en', result: { hits: [hit('en-1')] } },
+    { language: 'ar', result: { hits: [hit('ar-1')] } },
+  ];
+  const pages = [
+    { id: 'en-1', title: 'Export', content: '## Schedule\n\nRun it nightly.' },
+    { id: 'ar-1', title: 'تصدير', content: 'مقدمة فقط' },
+  ];
+
+  it('merges languages and opens each hit at the section it matched', () => {
+    expect(localizeSearchHits(perLanguage, { query: 'nightly', limit: 5, preferredLanguage: 'ar', pages })).toEqual([
+      { ...hit('ar-1'), language: 'ar' },
+      { ...hit('en-1'), language: 'en', section: { id: 'schedule', title: 'Schedule' }, snippet: 'Run it nightly.' },
+    ]);
+  });
+
+  it('uses the caller’s section match, and keeps a hit whose page is gone', () => {
+    const matched: string[] = [];
+    const hits = localizeSearchHits(perLanguage, {
+      query: 'nightly',
+      limit: 5,
+      preferredLanguage: 'en',
+      pages: pages.slice(0, 1),
+      matchSection: (page) => {
+        matched.push(page.id);
+        return { section: { id: 'cached', title: 'Cached' }, snippet: '' };
+      },
+    });
+    expect(matched).toEqual(['en-1']);
+    // An empty section preview keeps the hit's own snippet.
+    expect(hits).toEqual([
+      { ...hit('en-1'), language: 'en', section: { id: 'cached', title: 'Cached' } },
+      { ...hit('ar-1'), language: 'ar' },
+    ]);
   });
 });

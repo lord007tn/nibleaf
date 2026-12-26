@@ -61,7 +61,7 @@ import {
 import type { MarkdownNodeSpec } from 'tiptap-markdown';
 import { CodeBlockMenu } from './code-block-menu';
 import { type CommentAnchor, EditorBubbleMenu, LinkEditorPanel } from './editor-bubble-menu';
-import { isUserDocChange, type LoadedMarkdown, markdownToEmit, redrawTransaction } from './editor-change-origin';
+import { isUserDocChange, redrawTransaction } from './editor-change-origin';
 import { type EditorLinks, useEditorLinks } from './editor-links';
 import { seedPageContent } from './editor-sections';
 import { AlignedTable, AlignedTableCell, AlignedTableHeader } from './extensions/aligned-table';
@@ -90,6 +90,7 @@ import { MenuScrollTargetContext, scrollParent, useMenuScrollTarget } from './me
 import { pageLanguageText } from './page-language-messages';
 import { SourceParagraph } from './paragraph-source';
 import { withShortcut } from './shortcut-label';
+import { emitPreservingSource, type LoadedPage, type RewrittenPart } from './source-splice';
 import { TableBubbleMenu } from './table-menu';
 import './tiptap.css';
 import { MOD_K_OWNER_ATTRIBUTE } from '@/lib/mod-k-owner';
@@ -491,7 +492,8 @@ function BlockHandle({ editor, dir }: { editor: Editor; dir: 'ltr' | 'rtl' }) {
       .run();
   };
   return (
-    <DragHandle editor={editor} computePositionConfig={computePositionConfig} onNodeChange={handleNodeChange}>
+    // Until the first hover it waits, hidden, at its container's left edge. Without `left`, a right-to-left page hangs it outside that edge and scrolls sideways.
+    <DragHandle className="drag-handle top-0 left-0" editor={editor} computePositionConfig={computePositionConfig} onNodeChange={handleNodeChange}>
       {/* A phone's page has no gutter for it: the handle would sit half off the
           screen, and touch has no hover to reveal it. Phones insert with "/". */}
       <div className="flex items-center gap-0.5 px-1 text-muted-foreground max-sm:hidden" data-block-handle="">
@@ -855,6 +857,9 @@ interface TiptapEditorProps {
    * replaced or unmounted, and whenever the owner calls `draftRef.current.flush()`.
    */
   onEdit?: () => void;
+  /** Called when the Markdown a save writes differently in blocks the writer did not
+   *  edit changes; empty when all of it is kept (see source-splice.ts). */
+  onSourceRewrite?: (parts: readonly RewrittenPart[]) => void;
   /** Set while the editor is mounted (see `EditorDraftHandle`). */
   draftRef?: MutableRefObject<EditorDraftHandle | null>;
   /** Upload a pasted/dropped/picked image, returning its hosted URL (or null). */
@@ -906,11 +911,14 @@ export function TiptapEditor({
   variant = 'visual',
   titleSlot,
   onEdit,
+  onSourceRewrite,
   draftRef,
 }: TiptapEditorProps) {
   const lastEmitted = useRef<string>(value);
-  // The Markdown last seeded and its serialization: an edit back to it emits the source.
-  const loaded = useRef<LoadedMarkdown | null>(null);
+  // The page last seeded, for each editor instance: an edit emits its source for the blocks
+  // the edit left alone. React's StrictMode makes a second editor that is never shown, and
+  // it is seeded last; its document must not stand in for that of the one being edited.
+  const loaded = useRef(new WeakMap<Editor, LoadedPage>());
   // Latest `value`, read inside deferred seeding so a re-seed queued before a
   // newer value arrived never re-applies the stale one.
   const valueRef = useRef(value);
@@ -925,17 +933,28 @@ export function TiptapEditor({
     emitTimer.current = undefined;
     pendingEdit.current = null;
   }, []);
+  const onSourceRewriteRef = useRef(onSourceRewrite);
+  onSourceRewriteRef.current = onSourceRewrite;
+  const rewritten = useRef<readonly RewrittenPart[]>([]);
+  const reportRewritten = useCallback((parts: readonly RewrittenPart[]) => {
+    const last = rewritten.current;
+    if (parts.length === last.length && parts.every((part, index) => part.before === last[index]?.before && part.after === last[index]?.after))
+      return;
+    rewritten.current = parts;
+    onSourceRewriteRef.current?.(parts);
+  }, []);
   /** Serialize a deferred edit and hand it to `onChange`, as an eager edit is. */
   const emitPendingEdit = useCallback(() => {
     const pendingEditor = pendingEdit.current;
     dropPendingEdit();
     if (!pendingEditor) return;
-    const markdown = markdownToEmit(loaded.current, getMarkdown(pendingEditor));
+    const { markdown, rewritten: parts } = emitPreservingSource(pendingEditor, loaded.current.get(pendingEditor) ?? null);
     lastEmitted.current = markdown;
     // An editor created before the owner re-renders seeds this, not the stale value.
     valueRef.current = markdown;
     onChangeRef.current(markdown);
-  }, [dropPendingEdit]);
+    reportRewritten(parts);
+  }, [dropPendingEdit, reportRewritten]);
   const onUploadRef = useRef(onUpload);
   const editorRef = useRef<Editor | null>(null);
   // Comment state read by the CommentDecorations plugin + the click handler.
@@ -1006,7 +1025,8 @@ export function TiptapEditor({
           }
           seedMarkdown(editor, valueRef.current);
           lastEmitted.current = getMarkdown(editor);
-          loaded.current = { source: valueRef.current, serialized: lastEmitted.current };
+          loaded.current.set(editor, { source: valueRef.current, serialized: lastEmitted.current, doc: editor.state.doc });
+          reportRewritten([]);
         });
       },
       onUpdate: ({ editor, transaction }) => {
@@ -1021,9 +1041,10 @@ export function TiptapEditor({
           notifyEdit();
           return;
         }
-        const markdown = markdownToEmit(loaded.current, getMarkdown(editor));
+        const { markdown, rewritten: parts } = emitPreservingSource(editor, loaded.current.get(editor) ?? null);
         lastEmitted.current = markdown;
         onChangeRef.current(markdown);
+        reportRewritten(parts);
       },
       editorProps: {
         attributes: {
@@ -1080,7 +1101,9 @@ export function TiptapEditor({
   // when its plugin starts, and @tiptap/react drops the first update after that.
   const [menuScroll, setMenuScroll] = useState<{ editor: Editor; target: HTMLElement | undefined } | null>(null);
   useEffect(() => {
-    if (!editor) return;
+    // An editor React shows late (inside `Suspense`) is already destroyed here: useEditor
+    // destroys one not mounted at once. It then makes another, and this runs again for it.
+    if (!editor || editor.isDestroyed) return;
     setMenuScroll({ editor, target: scrollParent(editor.view.dom) ?? undefined });
   }, [editor]);
   const menusReady = editor !== null && menuScroll?.editor === editor;
@@ -1101,11 +1124,12 @@ export function TiptapEditor({
       queueMicrotask(() => {
         if (!editor.isDestroyed) {
           seedMarkdown(editor, valueRef.current);
-          loaded.current = { source: valueRef.current, serialized: getMarkdown(editor) };
+          loaded.current.set(editor, { source: valueRef.current, serialized: getMarkdown(editor), doc: editor.state.doc });
+          reportRewritten([]);
         }
       });
     }
-  }, [value, editor, dropPendingEdit]);
+  }, [value, editor, dropPendingEdit, reportRewritten]);
 
   // The owner's handle on a deferred edit. Unmounting serializes it first: this
   // runs before the owner's own unmount effects, which save the draft.
@@ -1117,8 +1141,15 @@ export function TiptapEditor({
       draftRef.current = null;
     };
   }, [draftRef, emitPendingEdit]);
-  // Without a handle, still serialize a deferred edit when the editor unmounts.
-  useLayoutEffect(() => () => emitPendingEdit(), [emitPendingEdit]);
+  // Without a handle, still serialize a deferred edit when the editor unmounts. What it
+  // reported goes with it: the next editor loads the page as it is then.
+  useLayoutEffect(
+    () => () => {
+      emitPendingEdit();
+      reportRewritten([]);
+    },
+    [emitPendingEdit, reportRewritten],
+  );
 
   // Keep editability in sync. Review mode stays contenteditable so ProseMirror
   // receives exact text selections; mutation handlers above make it read-only.

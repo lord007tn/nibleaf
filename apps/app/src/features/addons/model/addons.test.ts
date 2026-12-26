@@ -47,6 +47,12 @@ describe('addonGroups', () => {
     expect(addonGroups([addon()]).map((group) => group.id)).toEqual(['engagement']);
     expect(addonGroups([])).toEqual([]);
   });
+
+  it('leaves out an add-on this build does not know, and a group left with none', () => {
+    const newer = { id: 'from-a-newer-server' as AddonLike['id'] };
+    const groups = addonGroups([addon(newer), addon(), addon({ ...newer, group: 'privacy' })]);
+    expect(groups.map((group) => [group.id, group.addons.map((item) => item.id)])).toEqual([['engagement', ['feedback']]]);
+  });
 });
 
 describe('addonBadges', () => {

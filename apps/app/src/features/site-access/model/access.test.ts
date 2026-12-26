@@ -23,6 +23,7 @@ const nobody = ['denied', 'denied', 'denied', 'denied'] as const;
 const cases: { name: string; action: SiteAction; expected: readonly string[] }[] = [
   { name: 'settings', action: { type: 'site.settings.manage' }, expected: adminOnly },
   { name: 'content', action: { type: 'site.content.edit' }, expected: editorOnly },
+  { name: 'propose', action: { type: 'site.content.propose' }, expected: ['allowed', 'allowed', 'allowed', 'allowed'] },
   { name: 'members', action: { type: 'site.members.manage' }, expected: adminOnly },
   { name: 'domain', action: { type: 'site.domain.manage' }, expected: adminOnly },
   { name: 'delete', action: { type: 'site.delete' }, expected: adminOnly },

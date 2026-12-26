@@ -30,8 +30,9 @@ vi.mock('@/hooks/api/publish-history', () => ({
   usePublishHistoryDetail: () => mocks.detail(),
 }));
 const pendingFixture = vi.hoisted(() => ({ value: undefined as unknown }));
-vi.mock('@/hooks/api', () => ({
+vi.mock('@/hooks/api', async () => ({
   friendlyErrorMessage: (_t: unknown, _error: unknown, key: string) => key,
+  restoreErrorMessage: (await vi.importActual<typeof import('@/hooks/api/errors')>('@/hooks/api/errors')).restoreErrorMessage,
   useDeployments: () => mocks.deployments(),
   usePendingChanges: () => ({ data: pendingFixture.value }),
   useProject: () => ({ data: { id: 'site-1', slug: 'docs', name: 'Docs' } }),
@@ -46,6 +47,7 @@ vi.mock('../project/deploy-pipeline', async (importActual) => ({
   },
 }));
 
+import { ApiResponseError } from '@/hooks/api/client-helpers';
 import PublishVersionPage from './publish-version-page';
 import PublishesPage from './publishes-page';
 
@@ -294,6 +296,20 @@ describe('Publish version page', () => {
     expect(restore).toBeDefined();
     await act(async () => restore?.click());
     expect(document.querySelector('[data-slot="action-dialog"]')?.textContent).toContain('deploy.rollback.confirmDesc(2)');
+  });
+
+  it('keeps the dialog open to try again when another change holds the site, in words about restoring', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mocks.rollback.mockRejectedValue(new ApiResponseError('busy', 409, 'publish:busy'));
+    mocks.detail.mockReturnValue(detail(item(2, 'READY'), { id: 'dep-3', version: 3 }, summary()));
+    await showVersion('dep-2');
+    await act(async () => [...host.querySelectorAll('button')].find((button) => button.textContent === 'publishes.restore')?.click());
+    const dialog = () => document.querySelector('[data-slot="action-dialog"]');
+    const confirm = () => [...(dialog()?.querySelectorAll('button') ?? [])].find((button) => button.textContent?.startsWith('publishes.restore'));
+    await act(async () => confirm()?.click());
+    expect(dialog()?.textContent).toContain('publishes.restoreBusy');
+    await act(async () => confirm()?.click());
+    expect(mocks.rollback).toHaveBeenCalledTimes(2);
   });
 
   it('says how many changes the capped list leaves out', async () => {

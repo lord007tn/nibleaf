@@ -1,4 +1,5 @@
 import type { MessageKey } from '@nibleaf/i18n';
+import type { TextZone } from '@nibleaf/shared/api-mentions';
 import type { PageContentFacts } from '@nibleaf/shared/page-content-facts';
 import { isLocatablePublishCheck, type LOCATABLE_PUBLISH_CHECK_CODES, type PublishCheckCode } from '@nibleaf/shared/publish-check-codes';
 import { readerEmbedSource } from '@nibleaf/shared/reader-embeds';
@@ -20,7 +21,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
  *   replacing or deleting the selection removes only the finding. A finding
  *   inside a block the editor keeps as written (an MDX module, an unsupported
  *   component, raw HTML) is only marked and scrolled to, never selected: the
- *   block holds other content. Code is never a place.
+ *   block holds other content. Code is a place only for an API mention.
  * A finding that can't be placed is still counted: the bar says how many were
  * highlighted, never a smaller total.
  */
@@ -59,6 +60,7 @@ export const FIX_LABELS: Record<PublishCheckCode, MessageKey> = {
   'missing-alt': 'editor.fix.label.missingAlt',
   'untitled-page': 'editor.fix.label.untitledPage',
   'stray-characters': 'editor.fix.label.strayCharacters',
+  'api-mention': 'editor.fix.label.apiMention',
   'unreadable-slug': 'editor.fix.label.unreadableSlug',
   'empty-page': 'editor.fix.label.emptyPage',
   'duplicate-title': 'editor.fix.label.duplicateTitle',
@@ -82,7 +84,8 @@ export const FIX_EXPLANATIONS: Partial<Record<PublishCheckCode, MessageKey>> = {
   'blog-root-group': 'editor.fix.explain.blogRootGroup',
 };
 
-type LocatableCode = (typeof LOCATABLE_PUBLISH_CHECK_CODES)[number];
+/** Checks read from the page's rendered facts. An API mention is found by its own rules, in code too. */
+type LocatableCode = Exclude<(typeof LOCATABLE_PUBLISH_CHECK_CODES)[number], 'api-mention'>;
 
 /** Where each locatable check's evidence comes from in the check's reading of a page. */
 const FACT_FIELDS = {
@@ -103,6 +106,8 @@ const loadFacts = () => {
   factsModule ??= import('@nibleaf/shared/page-content-facts');
   return factsModule;
 };
+/** The API mention rules, once `loadFixCounter` has loaded them. */
+let mentionsModule: typeof import('@nibleaf/shared/api-mentions') | undefined;
 /** How many findings of one check, with one evidence, a piece of Markdown holds, by the check's own reading. */
 export type FixCounter = (markdown: string) => number;
 
@@ -118,6 +123,11 @@ const factsMemo = new Map<string, PageContentFacts>();
 export async function loadFixCounter(code: PublishCheckCode, target: string): Promise<FixCounter | null> {
   if (!isLocatablePublishCheck(code)) return null;
   try {
+    if (code === 'api-mention') {
+      mentionsModule = await import('@nibleaf/shared/api-mentions');
+      const { findTargetRanges } = mentionsModule;
+      return (markdown) => findTargetRanges(markdown, target).length;
+    }
     const { collectPageContentFacts } = await loadFacts();
     const field = FACT_FIELDS[code as LocatableCode];
     return (markdown) => {
@@ -257,6 +267,41 @@ function strayRange(paragraph: PMNode, pos: number, target: string): FixMatch | 
 }
 
 /**
+ * Where an API name or path is written, code included. Each block's text is read
+ * by the check's own rules; what is not text counts as one other character, so
+ * offsets in the text are positions in the block.
+ */
+function findMentionMatches(doc: PMNode, target: string, findTargetRanges: NonNullable<typeof mentionsModule>['findTargetRanges']): FixMatch[] {
+  const matches: FixMatch[] = [];
+  doc.descendants((node, pos) => {
+    if (OPAQUE.has(node.type.name)) {
+      for (const _ of findTargetRanges(String(node.attrs.source ?? ''), target)) {
+        matches.push({ from: pos, to: pos + node.nodeSize, node: true, inside: true });
+      }
+      return false;
+    }
+    if (!node.isTextblock) return true;
+    let text = '';
+    const zones: TextZone[] = [];
+    node.forEach((child) => {
+      const start = text.length;
+      text += child.isText ? (child.text ?? '') : '\uFFFC'.repeat(child.nodeSize);
+      const kind = node.type.spec.code ? 'code' : isCode(child) ? 'span' : 'prose';
+      const last = zones.at(-1);
+      // Formatting inside a word or a code span splits the text, not the name.
+      if (last?.kind === kind) last.end = text.length;
+      else zones.push({ start, end: text.length, kind });
+    });
+    for (const [start, end] of findTargetRanges(text, target, zones)) {
+      matches.push({ from: pos + 1 + start, to: pos + 1 + end, node: false, inside: false });
+    }
+    // Go on into a component kept as source inside the line.
+    return true;
+  });
+  return matches.sort((a, b) => a.from - b.from);
+}
+
+/**
  * Where each finding of `code` with evidence `target` is in `doc`, in document
  * order: the exact range of each (a link's text, the stray characters, an
  * unclosed iframe's opening tag) or its node (an image, an embed, a component,
@@ -267,6 +312,7 @@ function strayRange(paragraph: PMNode, pos: number, target: string): FixMatch | 
 export function findFixMatches(doc: PMNode, code: PublishCheckCode, rawTarget: string, counter?: FixCounter): FixMatch[] {
   const target = rawTarget.trim();
   if (!target || !isLocatablePublishCheck(code)) return [];
+  if (code === 'api-mention') return mentionsModule ? findMentionMatches(doc, target, mentionsModule.findTargetRanges) : [];
   const locatable = code as LocatableCode;
   const matches: FixMatch[] = [];
   doc.descendants((node, pos) => {

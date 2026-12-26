@@ -1,10 +1,11 @@
 import { type ServerType, serve } from '@hono/node-server';
 import { isQueueEnabled, QueueNames, scheduleExportMaintenance } from '@nibleaf/bullmq';
+import { startWorkerHeartbeat } from '@nibleaf/bullmq/heartbeat';
 import { bootWorkers, closeQueueEvents, closeQueues, closeWorkers } from '@nibleaf/bullmq/workers';
 import { closeClickHouseClients, initializeClickHouseFn, startClickHouseBootMigrations } from '@nibleaf/clickhouse';
 import { logger } from '@nibleaf/logger';
 import { env } from './env';
-import systemApp, { setWorkerReady } from './modules/system/handlers';
+import systemApp, { inspectHeartbeat, setWorkerReady } from './modules/system/handlers';
 import { startPendingAssetUploadSweeper } from './pending-asset-uploads';
 import { processors } from './processors';
 import { startDeploymentReaper } from './reaper';
@@ -21,6 +22,7 @@ process.on('uncaughtException', (error) => {
 let server: ServerType | null = null;
 let reaperTimer: NodeJS.Timeout | null = null;
 let assetUploadTimer: NodeJS.Timeout | null = null;
+let stopHeartbeat: (() => void) | null = null;
 let stopping = false;
 
 async function main() {
@@ -40,6 +42,12 @@ async function main() {
   reaperTimer = startDeploymentReaper();
   assetUploadTimer = startPendingAssetUploadSweeper();
   setWorkerReady(true);
+  stopHeartbeat = startWorkerHeartbeat(inspectHeartbeat, (error) =>
+    logger.warn(
+      { error: error instanceof Error ? error.name : 'unknown' },
+      'Worker heartbeat not written; Server status may show the worker as not responding',
+    ),
+  );
   logger.info('Queue workers started');
 }
 
@@ -49,6 +57,7 @@ async function cleanup() {
     clearInterval(reaperTimer);
   }
   if (assetUploadTimer) clearInterval(assetUploadTimer);
+  stopHeartbeat?.();
   await Promise.allSettled([closeWorkers(), closeQueueEvents(), closeQueues(), closeClickHouseClients()]);
   server?.close();
 }

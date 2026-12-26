@@ -8,7 +8,7 @@ import { Link } from '@tanstack/react-router';
 import { Check, ExternalLink, Globe2, Loader2, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { friendlyErrorMessage, useDeployments, useDomains, useLiveDeployments, useRollback } from '@/hooks/api';
+import { restoreErrorMessage, useDeployments, useDomains, useLiveDeployments, useRollback } from '@/hooks/api';
 import { isPublishRetrying, rollbackTarget } from '@/hooks/api/deployment-cache';
 import { pickLiveDomain } from '@/hooks/api/domain-state';
 import type { Deployment, DeploymentStatus, Project } from '@/hooks/api/types';
@@ -227,7 +227,7 @@ export function DeployPipeline({
       onSuccess: (queued) => {
         setRestoration({ id: queued.id, targetId, version, projectId: project.id, sourceId: trackedDeploymentId });
       },
-      onError: (error) => toast.error(friendlyErrorMessage(t, error, 'deploy.rollback.error')),
+      onError: (error) => toast.error(restoreErrorMessage(t, error)),
     });
   };
 

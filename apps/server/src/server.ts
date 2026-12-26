@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { contextStorage } from 'hono/context-storage';
 import { requestId } from 'hono/request-id';
 import { env } from './env';
-import { AppError } from './errors';
+import { routeNotFound } from './errors';
 import { errorMiddleware } from './errors/handler';
 import { protectPrivateDeliveryFailureResponse } from './lib/delivery-cache';
 import type { HonoEnv } from './lib/hono/context';
@@ -18,7 +18,7 @@ baseApp.use('*', observabilityMiddleware());
 baseApp.route('/', middlewares);
 
 baseApp.notFound((ctx) => {
-  throw new AppError({ code: 'http:not_found', details: { route: ctx.req.path } });
+  throw routeNotFound(ctx.req.path);
 });
 
 baseApp.onError((err, ctx) =>

@@ -24,8 +24,41 @@ Owner-side Copy link and saved-conversation links keep the compatibility query
 form when published path metadata is unavailable; the reader redirects them to
 the canonical path without guessing from draft content.
 
+### Added
+
+- **See which translations are behind their source page.** Nibleaf keeps the
+  source text each translation was last reviewed against and marks the
+  translation out of date when that text changes. The editor shows what changed
+  and lets an Editor mark the page as reviewed or as different on purpose;
+  Settings → Languages lists the translations to review. Existing translations
+  start as not reviewed, and **Start tracking from today** sets a starting point
+  for them without marking them reviewed.
+- **Propose a change to one published page.** Anyone on a site can now propose a
+  correction to a published page and name an Editor to approve it. This is the
+  first thing Viewers can write: proposals, and comments on them. **Approve and
+  publish** publishes that page only and leaves everyone's unpublished changes as
+  drafts. Nobody can approve their own proposal, Owners included. "Publish
+  anyway" on a failed publish is now refused once a newer publish is live or
+  running, because it would put the older version back.
+- **Check search questions before publishing.** Editors can save up to 50 questions
+  readers ask, each with the page or section that answers it. The Publish panel shows
+  where each one lands in keyword search, on the live site and in the draft, and what
+  improved or slipped. The results never block publishing.
+- **Find pages that mention removed API names.** After an OpenAPI document is saved or
+  refreshed, the Publish panel lists the draft pages that still mention an endpoint,
+  parameter or field the new version removed or whose type changed. Fix opens the page at
+  the name; Mark as intentional hides it for the site, and the panel lists marked mentions
+  so an Editor can remove a mark. The first list comes from the first document change
+  after the upgrade. It never blocks publishing.
+
 ### Changed
 
+- **The visual editor keeps the Markdown of blocks you don't edit.** One edit used
+  to rewrite `_italic_`, `*` lists, padded tables, setext headings and reference
+  links across the whole page. Now only the edited blocks change, and a link
+  definition goes with the last text that used it. When the original can't be
+  kept (a page over 64 KB, mixed line endings), the page is saved as before and
+  a notice shows what else changed.
 - **Live sites list navigation in the author's order.** The reader used to put
   every group ahead of the pages beside it, so a site's sidebar and its home
   page could differ from the editor's page tree. Groups and pages now keep the
@@ -40,15 +73,63 @@ the canonical path without guessing from draft content.
   block, so it no longer reads as part of that group. The draft preview now
   builds its sidebar from the same tree, so the editor, the preview and the
   live site agree (P1-DASH-002, P1-DASH-003).
+- **A live site's overview lists what readers ran into.** **Needs attention** shows
+  up to 10 failed searches, questions Ask AI couldn't answer well, and pages with
+  fewer than 60% helpful votes. Each row opens its next step, and dismissing one hides
+  it for the whole team for 30 days. Admins also see a custom domain that isn't connected
+  yet. With nothing to fix, the overview shows page views. The figure tiles, recent
+  pages and quick links are gone from every site's overview; publish activity is
+  gone once a site is live. Adds a table for dismissals, which stores hashes and
+  dates only (#1010).
 - Move container services and the contributor toolchain to Node 26.13.0 after
   qualifying the Ghost importer renderer family (#51).
 - Container images after v0.2.1 omit pnpm and other package managers. Run search
   operators with `/app/docker-entrypoint.sh search-reindex-all` and
   `/app/docker-entrypoint.sh search-alias-switch` instead (#389). Published
   v0.2.1 images keep their original operator commands.
+- A GitBook import is previewed before it changes the draft. **Settings →
+  Import** shows the pages it would add, change and remove, the edits it would
+  overwrite, and the redirects, images, links and content to check, and saves
+  the preview as Markdown or JSON. The import then uses the previewed commit,
+  and imports nothing if the draft changed since.
+- Add **Server status** to account settings for server admins: the running
+  version, waiting migrations, which services work, and whether a newer release
+  exists (`RELEASE_CHECK_ENABLED=false` turns that check off). Grant the role with
+  `docker compose exec -T server /app/docker-entrypoint.sh grant-admin you@example.com`
+  (#959).
+- Share the reader search steps (searchable pages, language merge, matched section)
+  from `@nibleaf/search`. Public search results do not change.
+- Add `nibleaf test <docs-folder>` to the source CLI: see which page and section reader search finds for each question, and fix the CLI doing nothing when started through a link.
+
+- Release acceptance: `pnpm release:acceptance` and a weekly workflow install, upgrade, back up and restore a built image; `release/self-host.json` gains `upgradeFrom`. The documented restore now waits for Postgres to start and begins with a separate directory and Compose project, so it cannot stop the live site.
+
+- **The Publish sheet fits on one screen.** The changed pages come first. Each check,
+  the search questions included, is one row with its result, and opens in place, one
+  at a time. Long lists show five more at a time, "Mark all as intentional" asks in the
+  row instead of in a second dialog, and search questions keep their place when their
+  results arrive.
 
 ### Fixed
 
+- Lines of Arabic text on published sites no longer move on Windows when Noto Sans Arabic replaces Segoe UI (#967).
+- Switching language on a published page now opens the translation at the section the reader was in, when both pages have the same headings in the same order (#966).
+- A long sidebar on a published page now shows the current page from the first paint, instead of jumping to it once JavaScript loads (#965).
+- Importing a GitBook repository again keeps your existing pages, with their
+  comments, page history and page access, unless **Replace the current draft
+  with this repository** is on. An ordinary re-import used to delete and
+  recreate every page.
+- A GitBook, Mintlify or Ghost import that runs out of time while saving asks you
+  to try again shortly, instead of showing a general error.
+- **API reference:** Saving or refreshing an OpenAPI document from a repository file
+  reads the repository connected to that site, also when its organization has other
+  sites with their own repositories. This includes repositories connected on the
+  current Git page; a disconnected repository is no longer read. If a site shares its
+  organization with others and its API reference comes from a repository, refresh it
+  after upgrading, check it, and publish again: readers keep seeing the earlier
+  document until you publish. Restoring an earlier version also restores its document.
+- Site settings → Add-ons stays usable in a tab opened before a deploy that adds
+  an add-on: the page leaves out an add-on it doesn't know until it is reloaded.
+- Search on a published site finds the right page when an Arabic question names an English product term, such as `كيف اضبط webhook`.
 - The first account's starter site gets the address `documentation` instead of
   the reserved `docs`, so its General settings save on a fresh install. Sites
   that already have a reserved address keep it: the API judges reservation only

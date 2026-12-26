@@ -5,7 +5,7 @@
  * `components/addons-settings.tsx`; tested in `addons.test.ts`.
  */
 import type { MessageKey } from '@nibleaf/i18n';
-import { ADDON_GROUPS, ADDON_REGISTRY, type AddonGroup, type AddonId, addonConfigSchemas } from '@nibleaf/shared/addons';
+import { ADDON_GROUPS, ADDON_REGISTRY, type AddonGroup, type AddonId, addonConfigSchemas, isAddonId } from '@nibleaf/shared/addons';
 
 /** The parts of a server add-on these rules read. */
 export type AddonLike = {
@@ -39,11 +39,13 @@ export const ADDON_GROUP_TEXT: Record<AddonGroup, { title: MessageKey; descripti
 
 /**
  * The add-ons by group, in the registry's group order and the server's add-on
- * order. A group with no add-ons is left out. (The server lists every
- * registered add-on, so today none is ever empty.)
+ * order. A group with no add-ons is left out, and so is an add-on this build
+ * doesn't know: a tab left open during a deploy can receive one from a newer
+ * server, and has no name or settings to show for it.
  */
-export function addonGroups<T extends Pick<AddonLike, 'group'>>(addons: readonly T[]): Array<{ id: AddonGroup; addons: T[] }> {
-  return ADDON_GROUPS.map((id) => ({ id, addons: addons.filter((addon) => addon.group === id) })).filter((group) => group.addons.length > 0);
+export function addonGroups<T extends Pick<AddonLike, 'id' | 'group'>>(addons: readonly T[]): Array<{ id: AddonGroup; addons: T[] }> {
+  const known = addons.filter((addon) => isAddonId(addon.id));
+  return ADDON_GROUPS.map((id) => ({ id, addons: known.filter((addon) => addon.group === id) })).filter((group) => group.addons.length > 0);
 }
 
 // ─── Badges ─────────────────────────────────────────────────────────────────

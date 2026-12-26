@@ -30,6 +30,7 @@ import { VersionSwitcher } from '@/components/site/version-switcher';
 import { getSiteFn } from '@/functions/site';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
 import type { ProjectConfig, SiteShell } from '@/hooks/api/types';
+import { runOptionalLoad } from '@/lib/document-recovery';
 import { boundedText, readSearch } from '@/lib/search-params';
 import { useSearchShortcutLabel } from '@/lib/shortcut';
 import { publishedSiteLogo } from '@/lib/site-branding';
@@ -41,6 +42,9 @@ import { siteIconHref } from '@/lib/site-seo';
 import { readSiteStorage, writeSiteStorage } from '@/lib/site-storage';
 import { projectThemeCss, projectThemeStyle, resolveProjectTheme, siteAppearance } from '@/lib/site-theme';
 import { SiteAnalyticsProvider } from '@/providers/site-analytics-provider';
+
+/** How long a language switch may look for the reader's section, downloads included, before it opens the top of the page. */
+const SECTION_BUDGET_MS = 1000;
 
 // Only visitors of a private site need this screen's copy.
 const SitePrivateGate = lazy(() => import('@/components/site/site-private-gate'));
@@ -163,6 +167,9 @@ function SiteChrome() {
   });
   const [searchOpen, setSearchOpen] = useState(false);
   const [pageAlternates, setPageAlternates] = useState<SiteLanguageAlternate[]>([]);
+  // The latest language pick, so an earlier one still loading gives way to it.
+  const languageChoice = useRef(0);
+  const [languageBusy, setLanguageBusy] = useState(false);
   const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState<number>();
   const observeHeader = useCallback((node: HTMLDivElement | null) => {
     if (!node) {
@@ -421,18 +428,60 @@ function SiteChrome() {
   );
 
   const changeLanguage = (code: string) => {
-    const targetLanguage = siteLanguageParam(code, defaultLanguage);
-    const alternate = pageAlternates.find((item) => item.code === code && item.path);
-    if (!isChangelog && alternate?.path) {
-      navigate({ href: siteHref(projectId, alternate.path, { lang: targetLanguage, version: activeVersionPrefix, languages, defaultLanguage }) });
+    languageChoice.current += 1;
+    const choice = languageChoice.current;
+    setLanguageBusy(false);
+    // Another page is still opening, and the reader picks the language of the one they are on: stay on it.
+    const { location, resolvedLocation } = router.state;
+    if (code === analyticsLanguage && resolvedLocation && resolvedLocation.href !== location.href) {
+      navigate({ href: resolvedLocation.href });
       return;
     }
+    if (code === activeLanguage?.code) return;
+    const targetLanguage = siteLanguageParam(code, defaultLanguage);
+    const alternate = isChangelog ? undefined : pageAlternates.find((item) => item.code === code && item.path);
     // No known translation path (the changelog, the API reference, a 404, an
     // untranslated page, or alternates not reported yet): keep the reader on
     // the same URL, version prefix included, in the other language. A
     // search-only navigate from this layout route would resolve to the site
     // root instead.
-    navigate({ href: siteHref(projectId, currentPath, { lang: targetLanguage, languages, defaultLanguage }) });
+    const href = alternate?.path
+      ? siteHref(projectId, alternate.path, { lang: targetLanguage, version: activeVersionPrefix, languages, defaultLanguage })
+      : siteHref(projectId, currentPath, { lang: targetLanguage, languages, defaultLanguage });
+    // Only a documentation page reports alternates, and only it has sections to keep.
+    if (isChangelog || pageAlternates.length === 0) {
+      navigate({ href });
+      return;
+    }
+    const startedOn = router.state.location;
+    const isLatest = () => languageChoice.current === choice;
+    // False once the reader picks another language or opens another page.
+    const isWanted = () => {
+      const { pathname: openPath, searchStr } = router.state.location;
+      return isLatest() && openPath === startedOn.pathname && searchStr === startedOn.searchStr;
+    };
+    const openTop = () => (isWanted() ? navigate({ href }) : undefined);
+    const timeout = new Promise<undefined>((resolve) => setTimeout(resolve, SECTION_BUDGET_MS));
+    Promise.race([runOptionalLoad(() => import('@/lib/language-section')), timeout])
+      .then((module) =>
+        // No module: it is slow, or it failed beside a prefetch (lib/chunk-reload.ts).
+        module
+          ? module.openLanguageAtSection({
+              router,
+              projectId,
+              href,
+              language: targetLanguage,
+              languages,
+              readerLanguage: activeLanguage?.code,
+              timeout,
+              isWanted,
+              setBusy: (busy) => {
+                if (isLatest()) setLanguageBusy(busy);
+              },
+            })
+          : openTop(),
+      )
+      .catch(openTop);
   };
   const changeVersion = (slug: string) => {
     const defaultVersion = versions.find((item) => item.isDefault);
@@ -673,7 +722,7 @@ function SiteChrome() {
 
                   <div className="ms-auto flex shrink-0 items-center justify-end gap-1 sm:gap-1.5">
                     <div className="hidden items-center gap-1.5 sm:flex">
-                      <LanguageSwitcher languages={languages} activeCode={activeLanguage?.code ?? ''} onChange={changeLanguage} />
+                      <LanguageSwitcher languages={languages} activeCode={activeLanguage?.code ?? ''} busy={languageBusy} onChange={changeLanguage} />
                       <VersionSwitcher versions={versions} activeSlug={activeVersion} onChange={changeVersion} lang={activeLanguage?.code} />
                     </div>
                     <button
@@ -768,6 +817,7 @@ function SiteChrome() {
                   version={activeVersionPrefix}
                   toggleLabel={t('toggleSubpages')}
                   label={t('docsPages')}
+                  revealBeforeHydration={{ nonce: router.options.ssr?.nonce }}
                 />
               </>
             }

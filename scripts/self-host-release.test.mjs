@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { assertReadmeInstallInstructions, linksToLatestRelease, markdownLinkTargets, verifiedInstallCommand } from './self-host-release.mjs';
+import {
+  assertManifestMatches,
+  assertReadmeInstallInstructions,
+  assertUpgradeFrom,
+  buildSelfHostRelease,
+  compareReleaseVersions,
+  linksToLatestRelease,
+  markdownLinkTargets,
+  verifiedInstallCommand,
+} from './self-host-release.mjs';
 
 const LATEST = 'https://github.com/lord007tn/nibleaf/releases/latest';
 
@@ -75,5 +84,33 @@ describe('README installer command check', () => {
 
   it('still requires a valid release link or generated install command', () => {
     assert.throws(() => assertReadmeInstallInstructions('No installation instructions.', command), /must link to the latest release/);
+  });
+});
+
+describe('upgradeFrom in the release manifest', () => {
+  it('orders releases by semantic version', () => {
+    const ordered = ['v0.2.1', 'v0.3.0-rc.1', 'v0.3.0-rc.2', 'v0.3.0-rc.10', 'v0.3.0-rc.a', 'v0.3.0', 'v0.10.0', 'v1.0.0'];
+    for (let index = 1; index < ordered.length; index++) {
+      assert.ok(compareReleaseVersions(ordered[index - 1], ordered[index]) < 0, `${ordered[index - 1]} < ${ordered[index]}`);
+      assert.ok(compareReleaseVersions(ordered[index], ordered[index - 1]) > 0, `${ordered[index]} > ${ordered[index - 1]}`);
+    }
+    assert.equal(compareReleaseVersions('v0.3.0', 'v0.3.0+build.7'), 0);
+  });
+
+  it('accepts the release itself or an older one', () => {
+    for (const upgradeFrom of ['v0.2.1', 'v0.3.0-rc.1', 'v0.3.0']) assert.doesNotThrow(() => assertUpgradeFrom({ version: 'v0.3.0', upgradeFrom }));
+  });
+
+  it('rejects a missing, malformed or newer version', () => {
+    for (const upgradeFrom of [undefined, '', '0.2.1', 'v0.2', 'latest'])
+      assert.throws(() => assertUpgradeFrom({ version: 'v0.3.0', upgradeFrom }), /must be a release version/);
+    assert.throws(() => assertUpgradeFrom({ version: 'v0.3.0', upgradeFrom: 'v0.3.1' }), /is newer than the release/);
+  });
+
+  it('is published with the release assets and checked against the manifest', async () => {
+    const release = await buildSelfHostRelease();
+    assert.equal(release.actualManifest.upgradeFrom, release.manifest.upgradeFrom);
+    assert.doesNotThrow(() => assertManifestMatches(release));
+    assert.throws(() => assertManifestMatches({ ...release, manifest: { ...release.manifest, upgradeFrom: 'v0.1.0' } }), /upgradeFrom is stale/);
   });
 });

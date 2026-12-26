@@ -59,6 +59,9 @@ import { Route as AppProjectsProjectIdAnalyticsFeedbackRouteImport } from './rou
 import { Route as AppProjectsProjectIdAnalyticsPagesRouteImport } from './routes/app/projects/$projectId/analytics.pages'
 import { Route as AppProjectsProjectIdAnalyticsPerformanceRouteImport } from './routes/app/projects/$projectId/analytics.performance'
 import { Route as AppProjectsProjectIdAnalyticsSearchRouteImport } from './routes/app/projects/$projectId/analytics.search'
+import { Route as AppProjectsProjectIdProposalsIndexRouteImport } from './routes/app/projects/$projectId/proposals.index'
+import { Route as AppProjectsProjectIdProposalsProposalIdRouteImport } from './routes/app/projects/$projectId/proposals.$proposalId'
+import { Route as AppProjectsProjectIdProposalsNewRouteImport } from './routes/app/projects/$projectId/proposals.new'
 import { Route as AppProjectsProjectIdPublishesIndexRouteImport } from './routes/app/projects/$projectId/publishes.index'
 import { Route as AppProjectsProjectIdPublishesDeploymentIdRouteImport } from './routes/app/projects/$projectId/publishes.$deploymentId'
 
@@ -323,6 +326,24 @@ const AppProjectsProjectIdAnalyticsSearchRoute =
     path: '/search',
     getParentRoute: () => AppProjectsProjectIdAnalyticsRoute,
   } as any)
+const AppProjectsProjectIdProposalsIndexRoute =
+  AppProjectsProjectIdProposalsIndexRouteImport.update({
+    id: '/proposals/',
+    path: '/proposals/',
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
+  } as any)
+const AppProjectsProjectIdProposalsProposalIdRoute =
+  AppProjectsProjectIdProposalsProposalIdRouteImport.update({
+    id: '/proposals/$proposalId',
+    path: '/proposals/$proposalId',
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
+  } as any)
+const AppProjectsProjectIdProposalsNewRoute =
+  AppProjectsProjectIdProposalsNewRouteImport.update({
+    id: '/proposals/new',
+    path: '/proposals/new',
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
+  } as any)
 const AppProjectsProjectIdPublishesIndexRoute =
   AppProjectsProjectIdPublishesIndexRouteImport.update({
     id: '/publishes/',
@@ -384,8 +405,11 @@ export interface FileRoutesByFullPath {
   '/app/projects/$projectId/analytics/pages': typeof AppProjectsProjectIdAnalyticsPagesRoute
   '/app/projects/$projectId/analytics/performance': typeof AppProjectsProjectIdAnalyticsPerformanceRoute
   '/app/projects/$projectId/analytics/search': typeof AppProjectsProjectIdAnalyticsSearchRoute
+  '/app/projects/$projectId/proposals/$proposalId': typeof AppProjectsProjectIdProposalsProposalIdRoute
+  '/app/projects/$projectId/proposals/new': typeof AppProjectsProjectIdProposalsNewRoute
   '/app/projects/$projectId/publishes/$deploymentId': typeof AppProjectsProjectIdPublishesDeploymentIdRoute
   '/app/projects/$projectId/analytics/': typeof AppProjectsProjectIdAnalyticsIndexRoute
+  '/app/projects/$projectId/proposals/': typeof AppProjectsProjectIdProposalsIndexRoute
   '/app/projects/$projectId/publishes/': typeof AppProjectsProjectIdPublishesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -432,8 +456,11 @@ export interface FileRoutesByTo {
   '/app/projects/$projectId/analytics/pages': typeof AppProjectsProjectIdAnalyticsPagesRoute
   '/app/projects/$projectId/analytics/performance': typeof AppProjectsProjectIdAnalyticsPerformanceRoute
   '/app/projects/$projectId/analytics/search': typeof AppProjectsProjectIdAnalyticsSearchRoute
+  '/app/projects/$projectId/proposals/$proposalId': typeof AppProjectsProjectIdProposalsProposalIdRoute
+  '/app/projects/$projectId/proposals/new': typeof AppProjectsProjectIdProposalsNewRoute
   '/app/projects/$projectId/publishes/$deploymentId': typeof AppProjectsProjectIdPublishesDeploymentIdRoute
   '/app/projects/$projectId/analytics': typeof AppProjectsProjectIdAnalyticsIndexRoute
+  '/app/projects/$projectId/proposals': typeof AppProjectsProjectIdProposalsIndexRoute
   '/app/projects/$projectId/publishes': typeof AppProjectsProjectIdPublishesIndexRoute
 }
 export interface FileRoutesById {
@@ -487,8 +514,11 @@ export interface FileRoutesById {
   '/app/projects/$projectId/analytics/pages': typeof AppProjectsProjectIdAnalyticsPagesRoute
   '/app/projects/$projectId/analytics/performance': typeof AppProjectsProjectIdAnalyticsPerformanceRoute
   '/app/projects/$projectId/analytics/search': typeof AppProjectsProjectIdAnalyticsSearchRoute
+  '/app/projects/$projectId/proposals/$proposalId': typeof AppProjectsProjectIdProposalsProposalIdRoute
+  '/app/projects/$projectId/proposals/new': typeof AppProjectsProjectIdProposalsNewRoute
   '/app/projects/$projectId/publishes/$deploymentId': typeof AppProjectsProjectIdPublishesDeploymentIdRoute
   '/app/projects/$projectId/analytics/': typeof AppProjectsProjectIdAnalyticsIndexRoute
+  '/app/projects/$projectId/proposals/': typeof AppProjectsProjectIdProposalsIndexRoute
   '/app/projects/$projectId/publishes/': typeof AppProjectsProjectIdPublishesIndexRoute
 }
 export interface FileRouteTypes {
@@ -541,8 +571,11 @@ export interface FileRouteTypes {
     | '/app/projects/$projectId/analytics/pages'
     | '/app/projects/$projectId/analytics/performance'
     | '/app/projects/$projectId/analytics/search'
+    | '/app/projects/$projectId/proposals/$proposalId'
+    | '/app/projects/$projectId/proposals/new'
     | '/app/projects/$projectId/publishes/$deploymentId'
     | '/app/projects/$projectId/analytics/'
+    | '/app/projects/$projectId/proposals/'
     | '/app/projects/$projectId/publishes/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -589,8 +622,11 @@ export interface FileRouteTypes {
     | '/app/projects/$projectId/analytics/pages'
     | '/app/projects/$projectId/analytics/performance'
     | '/app/projects/$projectId/analytics/search'
+    | '/app/projects/$projectId/proposals/$proposalId'
+    | '/app/projects/$projectId/proposals/new'
     | '/app/projects/$projectId/publishes/$deploymentId'
     | '/app/projects/$projectId/analytics'
+    | '/app/projects/$projectId/proposals'
     | '/app/projects/$projectId/publishes'
   id:
     | '__root__'
@@ -643,8 +679,11 @@ export interface FileRouteTypes {
     | '/app/projects/$projectId/analytics/pages'
     | '/app/projects/$projectId/analytics/performance'
     | '/app/projects/$projectId/analytics/search'
+    | '/app/projects/$projectId/proposals/$proposalId'
+    | '/app/projects/$projectId/proposals/new'
     | '/app/projects/$projectId/publishes/$deploymentId'
     | '/app/projects/$projectId/analytics/'
+    | '/app/projects/$projectId/proposals/'
     | '/app/projects/$projectId/publishes/'
   fileRoutesById: FileRoutesById
 }
@@ -1021,6 +1060,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectIdAnalyticsSearchRouteImport
       parentRoute: typeof AppProjectsProjectIdAnalyticsRoute
     }
+    '/app/projects/$projectId/proposals/': {
+      id: '/app/projects/$projectId/proposals/'
+      path: '/proposals'
+      fullPath: '/app/projects/$projectId/proposals/'
+      preLoaderRoute: typeof AppProjectsProjectIdProposalsIndexRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
+    }
+    '/app/projects/$projectId/proposals/$proposalId': {
+      id: '/app/projects/$projectId/proposals/$proposalId'
+      path: '/proposals/$proposalId'
+      fullPath: '/app/projects/$projectId/proposals/$proposalId'
+      preLoaderRoute: typeof AppProjectsProjectIdProposalsProposalIdRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
+    }
+    '/app/projects/$projectId/proposals/new': {
+      id: '/app/projects/$projectId/proposals/new'
+      path: '/proposals/new'
+      fullPath: '/app/projects/$projectId/proposals/new'
+      preLoaderRoute: typeof AppProjectsProjectIdProposalsNewRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
+    }
     '/app/projects/$projectId/publishes/': {
       id: '/app/projects/$projectId/publishes/'
       path: '/publishes'
@@ -1124,7 +1184,10 @@ interface AppProjectsProjectIdRouteRouteChildren {
   AppProjectsProjectIdPreviewRoute: typeof AppProjectsProjectIdPreviewRoute
   AppProjectsProjectIdSettingsRoute: typeof AppProjectsProjectIdSettingsRoute
   AppProjectsProjectIdIndexRoute: typeof AppProjectsProjectIdIndexRoute
+  AppProjectsProjectIdProposalsProposalIdRoute: typeof AppProjectsProjectIdProposalsProposalIdRoute
+  AppProjectsProjectIdProposalsNewRoute: typeof AppProjectsProjectIdProposalsNewRoute
   AppProjectsProjectIdPublishesDeploymentIdRoute: typeof AppProjectsProjectIdPublishesDeploymentIdRoute
+  AppProjectsProjectIdProposalsIndexRoute: typeof AppProjectsProjectIdProposalsIndexRoute
   AppProjectsProjectIdPublishesIndexRoute: typeof AppProjectsProjectIdPublishesIndexRoute
 }
 
@@ -1137,8 +1200,14 @@ const AppProjectsProjectIdRouteRouteChildren: AppProjectsProjectIdRouteRouteChil
     AppProjectsProjectIdPreviewRoute: AppProjectsProjectIdPreviewRoute,
     AppProjectsProjectIdSettingsRoute: AppProjectsProjectIdSettingsRoute,
     AppProjectsProjectIdIndexRoute: AppProjectsProjectIdIndexRoute,
+    AppProjectsProjectIdProposalsProposalIdRoute:
+      AppProjectsProjectIdProposalsProposalIdRoute,
+    AppProjectsProjectIdProposalsNewRoute:
+      AppProjectsProjectIdProposalsNewRoute,
     AppProjectsProjectIdPublishesDeploymentIdRoute:
       AppProjectsProjectIdPublishesDeploymentIdRoute,
+    AppProjectsProjectIdProposalsIndexRoute:
+      AppProjectsProjectIdProposalsIndexRoute,
     AppProjectsProjectIdPublishesIndexRoute:
       AppProjectsProjectIdPublishesIndexRoute,
   }

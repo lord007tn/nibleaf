@@ -1,6 +1,5 @@
-import { createDocIndex, type DocIndex, oramaLanguageForCode, type SearchDoc } from '@nibleaf/search';
-import { displayTitle } from '@nibleaf/shared/page-title';
-import { extractHeadings, type SnapshotPage } from '@nibleaf/shared/site';
+import { createDocIndex, type DocIndex, oramaLanguageForCode, readerSearchDocs, type SearchDoc } from '@nibleaf/search';
+import type { SnapshotPage } from '@nibleaf/shared/site';
 import { LruCache } from './lru';
 
 interface Entry {
@@ -51,22 +50,9 @@ const authorizationScopeKey = (allowedPageIds: ReadonlySet<string> | null): stri
 const cacheKey = (projectId: string, lang: string, version: string, allowedPageIds: ReadonlySet<string> | null): string =>
   `${projectId}:${lang}:${version}:${authorizationScopeKey(allowedPageIds)}`;
 
-const docsFromPages = (pages: SnapshotPage[]): SearchDoc[] =>
-  pages
-    // Exclude pages we serve `<meta robots noindex>` for, so in-product search
-    // never surfaces a page we've told crawlers to ignore.
-    .filter((page) => page.kind === 'PAGE' && !page.hidden && !page.config?.seo?.noindex)
-    .map((page) => ({
-      id: page.id,
-      title: displayTitle(page),
-      path: page.path,
-      description: page.description ?? '',
-      // Include the sidebar label (if it differs from the title) so a search for
-      // the short nav label still finds the page.
-      headings: [page.config?.sidebarTitle?.trim(), ...extractHeadings(page.content).map((heading) => heading.text)].filter(Boolean).join(' '),
-      content: page.content,
-      icon: page.icon ?? undefined,
-    }));
+/** Build a language's index without reading or writing the cache: the only way to
+ *  index a draft, which must never be reachable from published search. */
+export const buildSearchIndex = (lang: string, docs: SearchDoc[]): Promise<DocIndex> => createDocIndex(docs, oramaLanguageForCode(lang));
 
 /** Get (or build) the cached search index for a project's published deployment,
  *  scoped to a single language. */
@@ -88,8 +74,8 @@ export const getCachedIndex = async (
   // Enforce grants here too: callers must not be able to warm a scoped cache
   // with a full-access page list. Concurrent cold queries share one build.
   const scoped = pages.filter((page) => page.languageCode === lang && (allowedPageIds === null || allowedPageIds.has(page.id)));
-  const docs = docsFromPages(scoped);
-  const index = createDocIndex(docs, oramaLanguageForCode(lang));
+  const docs = readerSearchDocs(scoped);
+  const index = buildSearchIndex(lang, docs);
   cache.set(mapKey, { key, index, bytes: estimateIndexBytes(docs) });
   try {
     return await index;

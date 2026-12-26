@@ -326,6 +326,15 @@ export function revealCurrentNavLink(nav: HTMLElement): void {
   else if (target.bottom > frame.bottom) viewport.scrollTop += target.bottom - frame.bottom + margin;
 }
 
+/** `revealCurrentNavLink` for the server's HTML: it runs while the page is still
+ * parsing, right after the nav, so a long sidebar first paints at the current
+ * page instead of jumping there once JavaScript loads (#965). Written by hand,
+ * not taken from the function's source, which a build renames; the tests run
+ * both over the same layouts. It takes no input, and like the banner's script
+ * (site-banner.tsx) it is inert when React renders it in the browser. */
+export const revealCurrentNavLinkScript =
+  "(function(){try{var s=document.currentScript,n=s&&s.previousElementSibling,l=n&&n.matches('nav[data-site-nav]')&&n.querySelector('a[aria-current=\"page\"]');if(!l||l.closest('[hidden]'))return;var r=/^(auto|scroll)$/,v=n.parentElement,c;for(;v&&v!==document.body;v=v.parentElement){c=getComputedStyle(v);if(r.test(c.overflowY)&&v.scrollHeight>v.clientHeight||r.test(c.overflowX)&&v.scrollWidth>v.clientWidth)break}if(!v||v===document.body)return;var f=v.getBoundingClientRect(),t=l.getBoundingClientRect();if(t.top<f.top)v.scrollTop-=f.top-t.top+24;else if(t.bottom>f.bottom)v.scrollTop+=t.bottom-f.bottom+24}catch(_){}})();";
+
 export function SiteNav({
   nodes,
   projectId,
@@ -334,6 +343,7 @@ export function SiteNav({
   version,
   toggleLabel,
   label,
+  revealBeforeHydration,
 }: {
   nodes: NavNode[];
   projectId: string;
@@ -343,6 +353,9 @@ export function SiteNav({
   toggleLabel: string;
   /** Accessible name that tells this page list apart from the header links. */
   label?: string;
+  /** Set on the nav the server renders in view: scrolls to the current page
+   *  before hydration, in an inline script with this CSP nonce. */
+  revealBeforeHydration?: { nonce?: string };
 }) {
   const navRef = useRef<HTMLElement>(null);
   // Sections expand in their own effects, so wait a frame for that render
@@ -355,11 +368,22 @@ export function SiteNav({
     return () => cancelAnimationFrame(frame);
   }, [currentPath]);
   return (
-    <nav data-site-nav="" aria-label={label} ref={navRef}>
-      <noscript>
-        <style>{SHOW_SUBPAGES_WITHOUT_SCRIPT}</style>
-      </noscript>
-      <NavItems nodes={nodes} projectId={projectId} currentPath={currentPath} depth={0} lang={lang} version={version} toggleLabel={toggleLabel} />
-    </nav>
+    <>
+      <nav data-site-nav="" aria-label={label} ref={navRef}>
+        <noscript>
+          <style>{SHOW_SUBPAGES_WITHOUT_SCRIPT}</style>
+        </noscript>
+        <NavItems nodes={nodes} projectId={projectId} currentPath={currentPath} depth={0} lang={lang} version={version} toggleLabel={toggleLabel} />
+      </nav>
+      {/* Browsers blank the nonce attribute after parsing, hence the suppressed warning. */}
+      {revealBeforeHydration ? (
+        <script
+          nonce={revealBeforeHydration.nonce}
+          suppressHydrationWarning
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: a constant script with no input.
+          dangerouslySetInnerHTML={{ __html: revealCurrentNavLinkScript }}
+        />
+      ) : null}
+    </>
   );
 }

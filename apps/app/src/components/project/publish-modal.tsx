@@ -1,23 +1,27 @@
-import { NibleafMark } from '@nibleaf/design-system/brand';
 import { Button } from '@nibleaf/design-system/components/ui/button';
 import { Input } from '@nibleaf/design-system/components/ui/input';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@nibleaf/design-system/components/ui/sheet';
-import { SkeletonListRow } from '@nibleaf/design-system/components/ui/skeleton';
-import { StatusBadge } from '@nibleaf/design-system/components/ui/status-badge';
+import { Skeleton } from '@nibleaf/design-system/components/ui/skeleton';
 import { TooltipButton } from '@nibleaf/design-system/components/ui/tooltip-button';
 import { cn } from '@nibleaf/design-system/lib/utils';
 import type { MessageKey } from '@nibleaf/i18n';
-import { useT } from '@nibleaf/i18n/react';
+import { useLocale } from '@nibleaf/i18n/react';
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft, FileText, type LucideIcon, Minus, Pencil, Plus, Rocket, TriangleAlert } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, type LucideIcon, Minus, Pencil, Plus, Rocket } from 'lucide-react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { ChangeLines } from '@/features/publish/components/change-lines';
+import { ReaderChecks } from '@/features/reader-checks/components/reader-checks';
 import { friendlyErrorMessage, useBranches, useDomains, usePendingChanges, usePublish } from '@/hooks/api';
 import { pickLiveDomain } from '@/hooks/api/domain-state';
 import type { Deployment, PendingChange, Project, PublishCheck } from '@/hooks/api/types';
 import { useProjectAdminStatus } from '@/hooks/use-project-admin-status';
 import { type FirstPublishAttribution, readFirstPublishAttribution } from '@/lib/first-publish-activation';
+import { useFormatters } from '@/lib/format';
+import { languageName } from '@/lib/language-name';
 import { canonicalSiteBase } from '@/lib/site-seo';
+import { PagePath } from './api-mentions';
+import { ROW_STEP, SHEET_TOAST, ShowMore } from './check-row';
 import { PublishChecks } from './publish-checks';
 import { RedirectIssue } from './redirect-issue';
 
@@ -39,108 +43,13 @@ const STATUS_META: Record<PendingChange['status'], { icon: LucideIcon; dot: stri
   removed: { icon: Minus, dot: 'bg-rose-500', chip: 'text-rose-600 dark:text-rose-400', labelKey: 'publish.removed', order: 2 },
 };
 
-type ChangeLine = PendingChange['lines'][number];
-export type ReviewRow = { kind: 'line'; line: ChangeLine } | { kind: 'gap'; key: string };
-
-/** The changed lines of a page with a few unchanged lines around each change.
- *  Longer unchanged stretches collapse into a gap, so a one-word fix in a long
- *  article is on screen at once instead of somewhere in the whole page. */
-export const reviewRows = (lines: readonly ChangeLine[], context = 3): ReviewRow[] => {
-  const keep = lines.map(() => false);
-  lines.forEach((line, index) => {
-    if (line.type === 'unchanged') return;
-    for (let near = Math.max(0, index - context); near <= Math.min(lines.length - 1, index + context); near++) keep[near] = true;
-  });
-  const rows: ReviewRow[] = [];
-  let skipped = false;
-  lines.forEach((line, index) => {
-    if (!keep[index]) {
-      skipped = true;
-      return;
-    }
-    if (skipped) rows.push({ kind: 'gap', key: `gap-${index}` });
-    skipped = false;
-    rows.push({ kind: 'line', line });
-  });
-  if (skipped) rows.push({ kind: 'gap', key: 'gap-end' });
-  return rows;
-};
-
-const LINE_META = {
-  added: {
-    marker: '+',
-    labelKey: 'publish.added',
-    row: 'border-emerald-500 bg-emerald-500/10 text-foreground',
-    mark: 'text-emerald-700 dark:text-emerald-400',
-  },
-  removed: {
-    marker: '−',
-    labelKey: 'publish.removed',
-    row: 'border-rose-500 bg-rose-500/10 text-foreground',
-    mark: 'text-rose-700 dark:text-rose-400',
-  },
-} as const satisfies Record<'added' | 'removed', { marker: string; labelKey: MessageKey; row: string; mark: string }>;
-
-/** What changed in one page's text, line by line. Theme tokens only (readable in
- *  light and dark), each line takes its own direction (an Arabic sentence in an
- *  English page reads right to left and the reverse), and an added/removed line
- *  says so in words for screen readers, not only by colour and sign. */
-function ChangeLines({ change }: { change: PendingChange }) {
-  const t = useT();
-  const hasTextChanges = change.lines.some((line) => line.type !== 'unchanged');
-  return (
-    <div className="overflow-hidden rounded-lg border border-border bg-background text-sm leading-6">
-      {hasTextChanges ? (
-        reviewRows(change.lines).map((row) => {
-          if (row.kind === 'gap') {
-            return (
-              // Screen readers hear that lines were skipped, not a silent jump.
-              <div className="border-border border-y bg-muted/60 text-center text-muted-foreground leading-5" key={row.key}>
-                <span aria-hidden>⋯</span>
-                <span className="sr-only">{t('publish.unchangedHidden')}</span>
-              </div>
-            );
-          }
-          const { line } = row;
-          const meta = line.type === 'unchanged' ? null : LINE_META[line.type];
-          return (
-            <div
-              className={cn(
-                'grid grid-cols-[2.75rem_1.5rem_minmax(0,1fr)] border-s-2 pe-3',
-                meta ? meta.row : 'border-transparent text-muted-foreground',
-              )}
-              key={`${line.type}-${line.oldLine ?? 'x'}-${line.newLine ?? 'x'}`}
-            >
-              <span aria-hidden className="select-none pe-2 text-end font-mono text-muted-foreground/70 text-xs tabular-nums">
-                {line.newLine ?? line.oldLine ?? ''}
-              </span>
-              <span className={cn('select-none text-center font-mono', meta?.mark)}>
-                {meta ? (
-                  <>
-                    <span aria-hidden>{meta.marker}</span>
-                    <span className="sr-only">{t(meta.labelKey)}</span>
-                  </>
-                ) : null}
-              </span>
-              <span className="min-w-0 whitespace-pre-wrap break-words" dir="auto">
-                {line.text || ' '}
-              </span>
-            </div>
-          );
-        })
-      ) : (
-        <p className="px-3 py-8 text-center text-muted-foreground text-sm">{t('publish.noLineDiff')}</p>
-      )}
-      {change.truncated ? <p className="border-border border-t px-3 py-2 text-muted-foreground text-xs">{t('publish.diffTruncated')}</p> : null}
-    </div>
-  );
-}
-
-/** The publish sheet: the checks first, then which pages will change since the
- *  last deploy (with a line-by-line review), then an optional note. A side
- *  sheet, full height, so the checks have room and Publish never scrolls away. */
+/** The publish sheet, on one screen: which pages will change since the last
+ *  deploy (with a line-by-line review), one row per check, then an optional
+ *  note. A side sheet, full height, so Publish never scrolls away. */
 export function PublishModal({ project, open, onOpenChange, onPublished, beforePublish }: PublishModalProps) {
-  const t = useT();
+  const { locale, t } = useLocale();
+  const { count: plural } = useFormatters();
+  const changesId = useId();
   const publish = usePublish(project.id);
   const domains = useDomains(project.id);
   const redirectRole = useProjectAdminStatus(open ? project.id : undefined);
@@ -155,6 +64,7 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
 
   const [message, setMessage] = useState('');
   const [reviewing, setReviewing] = useState(false);
+  const [shownChanges, setShownChanges] = useState(ROW_STEP);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
   const publishInFlight = useRef(false);
@@ -179,6 +89,7 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
       attemptToken.current += 1;
       publishInFlight.current = false;
       setPreparing(false);
+      setShownChanges(ROW_STEP);
     }
   }, [open]);
 
@@ -191,8 +102,8 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
     onOpenChange(nextOpen);
   };
 
-  // Sort: added → modified → removed, then by path, and only show language chips
-  // when the site is multilingual (otherwise the code is just noise).
+  // Sort: added → modified → removed, then by path, and only name the language
+  // when the site is multilingual (otherwise it is just noise).
   const { sorted, multiLang } = useMemo(() => {
     const changes = pending?.changes ?? [];
     const langs = new Set(changes.map((c) => c.languageCode).filter(Boolean));
@@ -209,7 +120,6 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
   const checkingChanges = loadingChanges || refreshingChanges;
   // A check error is something the publish would fail on; warnings never block.
   const checksBlock = !checkingChanges && hasCheckErrors(checks);
-  const hasBaseline = pending?.hasBaseline ?? true;
   const neverPublished = pending?.hasBaseline === false;
   // An empty page list is not always "nothing to publish": the list only compares
   // pages, while settings, redirects and languages also ship with a publish. The
@@ -237,6 +147,11 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
   // focus, so the dialog itself holds it (never the optional note) and hands it to
   // the action once the check settles, unless the person has moved on already.
   const handedFocus = useRef(false);
+  // What a check error blocks is fixed in its open row, so focus starts there.
+  const focusStart = useCallback(
+    () => (checksBlock && popup.current?.querySelector<HTMLElement>('[data-check-group] button[aria-expanded="true"]')) || primaryAction.current,
+    [checksBlock],
+  );
   useEffect(() => {
     if (!open) {
       handedFocus.current = false;
@@ -245,8 +160,8 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
     if (checkingChanges || handedFocus.current) return;
     handedFocus.current = true;
     const active = document.activeElement;
-    if (!active || active === document.body || active === popup.current) primaryAction.current?.focus();
-  }, [open, checkingChanges]);
+    if (!active || active === document.body || active === popup.current || active === primaryAction.current) focusStart()?.focus();
+  }, [open, checkingChanges, focusStart]);
 
   const doPublish = async () => {
     if (publishInFlight.current || publishBlocked) {
@@ -266,7 +181,7 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
       }
     } catch {
       if (!isCurrentAttempt()) return;
-      toast.error(t('editor.saveError'));
+      toast.error(t('editor.saveError'), SHEET_TOAST);
       publishInFlight.current = false;
       setPreparing(false);
       return;
@@ -282,13 +197,14 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
       (latestPreflight.data.redirectIssues?.length ?? 0) > 0 ||
       hasCheckErrors(latestPreflight.data.checks)
     ) {
-      if (!latestPreflight || latestPreflight.isError || !latestPreflight.data) toast.error(t('publish.preflightFailed'));
+      if (!latestPreflight || latestPreflight.isError || !latestPreflight.data) toast.error(t('publish.preflightFailed'), SHEET_TOAST);
+      else if (hasCheckErrors(latestPreflight.data.checks)) toast.error(t('publish.checks.blockedReason'), SHEET_TOAST);
       publishInFlight.current = false;
       setPreparing(false);
       return;
     }
     if (pending?.reviewedStateHash && latestPreflight.data.reviewedStateHash !== pending.reviewedStateHash) {
-      toast.error(t('publish.reviewChanged'));
+      toast.error(t('publish.reviewChanged'), SHEET_TOAST);
       publishInFlight.current = false;
       setPreparing(false);
       return;
@@ -307,7 +223,7 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
           onOpenChange(false);
           onPublished(deployment, firstPublishAttribution);
         },
-        onError: (error) => toast.error(friendlyErrorMessage(t, error, 'publish.failed')),
+        onError: (error) => toast.error(friendlyErrorMessage(t, error, 'publish.failed'), SHEET_TOAST),
         onSettled: () => {
           if (!isCurrentAttempt()) return;
           publishInFlight.current = false;
@@ -319,6 +235,11 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
 
   // Saving the draft, re-checking and sending the publish read as one action.
   const publishing = preparing || publish.isPending;
+  const site = {
+    slug: project.slug,
+    // Only a domain readers can open (ownership, DNS and HTTPS).
+    primaryDomain: domains.data ? pickLiveDomain(domains.data)?.domain : undefined,
+  };
   const changeKey = useCallback((change: PendingChange) => `${change.id}:${change.status}`, []);
   const selectedChange = sorted.find((change) => changeKey(change) === selectedKey) ?? sorted[0] ?? null;
 
@@ -334,6 +255,16 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
     }
   }, [sorted, selectedKey, changeKey]);
 
+  const hasChanges = count > 0 && !(neverPublished && !hasPages);
+  // Navigation groups change too: only call them pages when they all are.
+  const changesTitle = !hasChanges
+    ? t('publish.changes')
+    : neverPublished
+      ? t('publish.firstPublishHint')
+      : sorted.every((change) => change.kind === 'PAGE')
+        ? t('publish.pagesChanged', plural(count))
+        : t('pending.count', plural(count));
+
   // One scroll region between a fixed header and footer: Publish and Cancel stay
   // on screen, and the checks are never a scroller inside a scroller.
   return (
@@ -345,8 +276,8 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
         )}
         data-testid="publish-sheet"
         initialFocus={() => {
-          const action = primaryAction.current;
-          return action && !action.disabled ? action : popup.current;
+          const start = focusStart();
+          return start && !start.matches(':disabled') ? start : popup.current;
         }}
         ref={popup}
         showCloseButton={false}
@@ -375,7 +306,14 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
           ) : (
             <>
               <SheetTitle className="font-semibold text-base tracking-tight">{t('publish.title')}</SheetTitle>
-              <SheetDescription>{t(neverPublished ? 'publish.firstPublishHint' : 'publish.subtitle')}</SheetDescription>
+              <SheetDescription className="flex flex-wrap items-baseline gap-x-3">
+                <bdi>{project.name}</bdi>
+                {/* A web address reads left to right in every language (otherwise Arabic
+                    shows "…/docs.example.com" with the scheme clipped). */}
+                <span className="break-all font-mono text-xs" dir="ltr">
+                  {canonicalSiteBase(project.id, site)}
+                </span>
+              </SheetDescription>
             </>
           )}
         </SheetHeader>
@@ -443,37 +381,15 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
               </div>
             </section>
           </div>
-        ) : (
+        ) : null}
+        {/* Only hidden during a review: a half-typed search question must still be there after it. */}
+        <div className="flex min-h-0 flex-1 flex-col" hidden={reviewing && selectedChange !== null}>
           <div className="min-h-0 flex-1 overflow-y-auto" data-testid="publish-body">
-            <div className="flex flex-col gap-6 px-5 py-5 sm:px-6">
-              <div className="flex items-center gap-3 rounded-xl border border-border px-4 py-3">
-                <NibleafMark className="size-8 shrink-0" />
-                <div className="min-w-0 leading-tight">
-                  <div className="truncate font-semibold text-sm">{project.name}</div>
-                  {/* A web address reads left to right in every language (otherwise Arabic
-                      shows "…/docs.example.com" with the scheme clipped). */}
-                  <div className="truncate text-start font-mono text-muted-foreground text-xs" dir="ltr">
-                    {canonicalSiteBase(project.id, {
-                      slug: project.slug,
-                      // Only a domain readers can open (ownership, DNS and HTTPS).
-                      primaryDomain: domains.data ? pickLiveDomain(domains.data)?.domain : undefined,
-                    })}
-                  </div>
-                </div>
-                {neverPublished ? (
-                  <StatusBadge className="ms-auto shrink-0" size="sm">
-                    {t('overview.live.unavailable')}
-                  </StatusBadge>
-                ) : null}
-              </div>
-
+            <div className="flex min-h-full flex-col gap-6 px-5 py-4 sm:px-6">
               {redirectIssues.length > 0 ? (
-                <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
-                  <div className="flex items-center gap-2 font-semibold text-destructive text-sm">
-                    <TriangleAlert className="size-4" /> {t('publish.redirectsBlocked')}
-                  </div>
-                  <p className="mt-1 text-muted-foreground text-xs">{t('publish.redirectsBlockedHint')}</p>
-                  <ul className="mt-3 space-y-1.5 text-xs">
+                <div role="alert">
+                  <p className="font-medium text-destructive text-sm">{t('publish.redirectsBlocked')}</p>
+                  <ul className="mt-2 space-y-1.5 text-sm">
                     {redirectIssues.map((issue) => (
                       <RedirectIssue issue={issue} key={`${issue.code}-${issue.rowIndexes.join('-')}-${issue.sequence.join('-')}`} />
                     ))}
@@ -513,122 +429,117 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
               ) : null}
 
               {preflightFailed ? (
-                <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4" role="alert">
-                  <div className="flex items-center gap-2 font-semibold text-destructive text-sm">
-                    <TriangleAlert className="size-4" /> {t('publish.preflightFailed')}
-                  </div>
-                  <p className="mt-1 text-muted-foreground text-xs">{t('publish.preflightFailedHint')}</p>
+                <div role="alert">
+                  <p className="font-medium text-destructive text-sm">{t('publish.preflightFailed')}</p>
+                  <p className="mt-1 text-muted-foreground text-sm">{t('publish.preflightFailedHint')}</p>
                 </div>
               ) : null}
 
-              {/* The safety net comes first: what would break, then what will change. */}
-              {preflightFailed ? null : (
+              {/* What this publish will push live. */}
+              {preflightFailed && !pending ? null : (
+                <section aria-labelledby="publish-changes-heading">
+                  <div className="flex min-h-11 items-center justify-between gap-3">
+                    <h3 className="font-medium text-sm" id="publish-changes-heading">
+                      {changesTitle}
+                    </h3>
+                    {hasChanges ? (
+                      <Button
+                        className="shrink-0 pointer-coarse:min-h-11"
+                        disabled={checkingChanges}
+                        onClick={() => setReviewing(true)}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        {t('publish.reviewDiff')}
+                      </Button>
+                    ) : null}
+                  </div>
+                  {checkingChanges ? (
+                    <p className="sr-only" role="status">
+                      {t('publish.checking')}
+                    </p>
+                  ) : null}
+                  {loadingChanges ? (
+                    <div aria-busy="true" className="divide-y divide-border">
+                      {['w-32', 'w-24', 'w-40'].map((width) => (
+                        <div aria-hidden className="flex min-h-10 items-center justify-between gap-4" key={width}>
+                          <Skeleton className={cn('h-4', width)} />
+                          <Skeleton className="h-3 w-28" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : hasChanges ? (
+                    <div className="flex flex-col gap-2">
+                      <ul
+                        aria-busy={refreshingChanges || undefined}
+                        className={cn('divide-y divide-border transition-opacity', refreshingChanges && 'opacity-60')}
+                        id={changesId}
+                      >
+                        {sorted.slice(0, shownChanges).map((change) => (
+                          <li
+                            className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 rounded-sm py-1.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                            data-row
+                            key={changeKey(change)}
+                            tabIndex={-1}
+                          >
+                            <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+                              <bdi className={cn('min-w-0 break-words', change.status === 'removed' && 'text-muted-foreground line-through')}>
+                                {change.title || change.path}
+                              </bdi>
+                              {change.status === 'removed' ? <span className="text-destructive">{t('publish.removed')}</span> : null}
+                              {multiLang && change.languageCode ? (
+                                <span className="text-muted-foreground">{languageName(change.languageCode, undefined, locale)}</span>
+                              ) : null}
+                            </span>
+                            <PagePath path={change.path} />
+                          </li>
+                        ))}
+                      </ul>
+                      <ShowMore listId={changesId} onShow={setShownChanges} shown={shownChanges} total={count} />
+                    </div>
+                  ) : (
+                    <p className="text-muted-foreground text-sm" data-testid="publish-empty">
+                      {t(neverPublished ? 'publish.addPageFirst' : pending?.upToDate ? 'publish.upToDate' : 'publish.noneHint')}
+                    </p>
+                  )}
+                </section>
+              )}
+
+              {/* A failed re-check keeps the search questions: one may be half typed. */}
+              {preflightFailed && !pending ? null : (
                 <PublishChecks
                   checks={checks}
+                  failed={preflightFailed}
+                  intentional={pending?.intentionalApiMentions}
                   loading={loadingChanges}
+                  mentionsUnchecked={pending?.apiMentionsUnchecked}
                   onFix={() => handleOpenChange(false)}
+                  onRetry={() => void refreshPreflight()}
                   projectId={project.id}
+                  // Advisory: their results never reach publishBlockedReason.
+                  questions={(row) => (
+                    <ReaderChecks
+                      onNavigate={() => handleOpenChange(false)}
+                      project={project}
+                      ready={!checkingChanges}
+                      site={site}
+                      stateHash={pending?.reviewedStateHash}
+                      {...row}
+                    />
+                  )}
+                  retrying={refreshingChanges}
                   versionNames={versionNames}
                 />
               )}
 
-              {/* Changes diff — what this publish will push live. */}
-              <section aria-labelledby="publish-changes-heading" className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="font-medium text-sm" id="publish-changes-heading">
-                    {t('publish.changes')}
-                  </h3>
-                  {refreshingChanges && !loadingChanges ? (
-                    // Re-checking a diff that is already on screen: a quiet note, not a skeleton.
-                    <span className="text-muted-foreground text-xs" role="status">
-                      {t('publish.checking')}
-                    </span>
-                  ) : !checkingChanges && !nothingToPublish && count > 0 ? (
-                    <span className="text-muted-foreground text-xs">
-                      {hasBaseline
-                        ? pending?.lastVersion != null
-                          ? t('publish.sinceVersion', { version: pending.lastVersion })
-                          : null
-                        : t('publish.firstPublish')}
-                    </span>
-                  ) : null}
-                </div>
-
-                {loadingChanges ? (
-                  <div aria-busy="true" className="rounded-xl border border-border px-3">
-                    <p className="sr-only" role="status">
-                      {t('publish.checking')}
-                    </p>
-                    {['a', 'b', 'c'].map((row) => (
-                      <SkeletonListRow className="min-h-11" key={row} />
-                    ))}
-                  </div>
-                ) : count === 0 || (neverPublished && !hasPages) ? (
-                  <div className="rounded-xl border border-border border-dashed px-4 py-5 text-center" data-testid="publish-empty">
-                    {neverPublished ? (
-                      // Never published, and no page to put online yet.
-                      <p className="font-medium text-sm">{t('publish.addPageFirst')}</p>
-                    ) : pending?.upToDate ? (
-                      <>
-                        <p className="font-medium text-sm">{t('publish.none')}</p>
-                        <p className="mt-0.5 text-muted-foreground text-xs">{t('publish.upToDate')}</p>
-                      </>
-                    ) : (
-                      // No page changed, but something that ships with a publish did (redirects, settings).
-                      <p className="text-muted-foreground text-xs">{t('publish.noneHint')}</p>
-                    )}
-                  </div>
-                ) : (
-                  <ul
-                    aria-busy={refreshingChanges || undefined}
-                    className={cn('divide-y divide-border rounded-xl border border-border transition-opacity', refreshingChanges && 'opacity-60')}
-                  >
-                    {sorted.map((change) => {
-                      const meta = STATUS_META[change.status];
-                      const Icon = meta.icon;
-                      return (
-                        <li key={`${change.id}-${change.status}`} className="flex items-center gap-2.5 px-3 py-2">
-                          <span className={cn('grid size-5 shrink-0 place-items-center rounded-full text-white', meta.dot)}>
-                            <Icon className="size-3" strokeWidth={2.5} />
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span
-                              className={cn(
-                                'block truncate font-medium text-sm',
-                                change.status === 'removed' && 'text-muted-foreground line-through',
-                              )}
-                            >
-                              <bdi>{change.title || change.path}</bdi>
-                            </span>
-                            <span className="block truncate text-start font-mono text-muted-foreground text-xs" dir="ltr">
-                              /{change.path}
-                            </span>
-                          </span>
-                          {multiLang && change.languageCode ? (
-                            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground text-xs uppercase">
-                              {change.languageCode}
-                            </span>
-                          ) : null}
-                          <span className={cn('shrink-0 font-medium text-xs', meta.chip)}>{t(meta.labelKey)}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                {!checkingChanges && !nothingToPublish && count > 0 ? (
-                  <Button type="button" variant="outline" className="justify-center" onClick={() => setReviewing(true)}>
-                    <FileText className="size-4" /> {t('publish.reviewDiff')}
-                  </Button>
-                ) : null}
-              </section>
-
-              <div className="flex flex-col gap-2">
+              {/* At the end of the sheet, so checks that arrive above don't push it down. */}
+              <div className="mt-auto flex flex-col gap-2">
                 <label className="font-medium text-sm" htmlFor="publish-message">
                   {t('publish.whatChanged')}
                 </label>
                 <Input
                   id="publish-message"
-                  placeholder={t('publish.messagePlaceholder')}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   onKeyDown={(e) => {
@@ -638,13 +549,15 @@ export function PublishModal({ project, open, onOpenChange, onPublished, beforeP
               </div>
             </div>
           </div>
-        )}
+        </div>
 
         {!reviewing ? (
           <SheetFooter className="mt-0 shrink-0 flex-row gap-2.5 border-border border-t px-5 py-4 sm:px-6">
-            <SheetClose render={<Button variant="outline" className="flex-none px-4" size="lg" />}>{t('common.cancel')}</SheetClose>
+            <SheetClose render={<Button variant="outline" className="flex-none px-4 pointer-coarse:min-h-11" size="lg" />}>
+              {t('common.cancel')}
+            </SheetClose>
             <TooltipButton
-              className="flex-1"
+              className="flex-1 pointer-coarse:min-h-11"
               disabled={publishBlocked}
               disabledReason={publishBlockedReason}
               loading={publishing}

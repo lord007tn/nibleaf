@@ -113,7 +113,7 @@ createRoot(document.getElementById('root')).render(<RouterProvider router={route
 );
 
 const SHOTS = [
-  { name: 'dialog', view: 'dialog', ready: '[data-capture="dialog"] li, [data-capture="dialog"] [role="listitem"], [data-capture="dialog"] a' },
+  { name: 'dialog', view: 'dialog', ready: '[data-capture="dialog"] button[aria-expanded]' },
   { name: 'reader', view: 'reader', ready: '[data-capture="reader"] .typeset' },
 ];
 const detail = phase === 'before' ? 'nesting' : 'nesting:9:70:tags';
@@ -150,7 +150,7 @@ try {
         await page.goto(`http://harness.test/index.html?lang=${lang}&view=${shot.view}&detail=${encodeURIComponent(detail)}`);
         await page.waitForSelector(shot.ready, { timeout: 30_000 });
         if (shot.view === 'dialog') {
-          // Open every group, so the warning's own text shows.
+          // One group is open at a time: end on the limit, the last one, so its own text shows.
           for (const toggle of await page.$$('[data-capture="dialog"] button[aria-expanded="false"]')) await toggle.click();
         } else if (phase === 'after') await page.waitForSelector('[data-capture="reader"] h2 >> nth=1');
         await page.waitForTimeout(400);

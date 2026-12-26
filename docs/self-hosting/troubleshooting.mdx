@@ -14,6 +14,10 @@ Start with the failed user outcome and the first relevant error. Preserve the
 current `.env`, database, storage, and logs before recreating services. Do not
 delete volumes or run a clean reset as a troubleshooting shortcut.
 
+If the dashboard opens and your image is later than v0.2.1, look at
+[Server status](/self-hosting/server-status) first: it names the service that
+fails and any waiting migrations.
+
 ## Collect a safe diagnostic snapshot
 
 Run from the deployment directory. In a guided-installer directory, omit

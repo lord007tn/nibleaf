@@ -1,6 +1,6 @@
 import { prisma } from '@nibleaf/database';
 import type { MiddlewareHandler } from 'hono';
-import { forbidden } from '@/errors';
+import { forbidden, routeNotFound } from '@/errors';
 import { getContextUserOrThrow, type HonoEnv } from '@/lib/hono/context';
 
 /**
@@ -15,5 +15,17 @@ export const isAdmin: MiddlewareHandler<HonoEnv> = async (_ctx, next) => {
   if (user?.role !== 'admin') {
     throw forbidden('Admin access required.');
   }
+  await next();
+};
+
+/**
+ * Gate a route only platform admins may know about: everyone else, signed in or
+ * not, gets the answer of an address that has no route. Stands alone, because
+ * `isAuthenticated` would answer 401.
+ */
+export const isAdminOrNotFound: MiddlewareHandler<HonoEnv> = async (ctx, next) => {
+  const id = ctx.get('user')?.id;
+  const user = id ? await prisma.user.findUnique({ where: { id }, select: { role: true, banned: true, suspendedAt: true } }) : null;
+  if (user?.role !== 'admin' || user.banned || user.suspendedAt) throw routeNotFound(ctx.req.path);
   await next();
 };

@@ -27,12 +27,13 @@ export const PUBLISH_CHECK_CODES = [
   'home-untranslated',
   'blog-root-group',
   'markdown-parse-limit',
+  'api-mention',
 ] as const;
 
 export type PublishCheckCode = (typeof PUBLISH_CHECK_CODES)[number];
 
 /** Checks whose evidence is a thing on the page the editor can find: a link
- *  href, an image or poster src, a video or embed address, or stray text. */
+ *  href, an image or poster src, a video or embed address, stray text, or an API name. */
 export const LOCATABLE_PUBLISH_CHECK_CODES = [
   'broken-internal-link',
   'missing-alt',
@@ -42,6 +43,7 @@ export const LOCATABLE_PUBLISH_CHECK_CODES = [
   'embed-untitled',
   'embed-unclosed',
   'stray-characters',
+  'api-mention',
 ] as const satisfies readonly PublishCheckCode[];
 
 const locatable: ReadonlySet<PublishCheckCode> = new Set(LOCATABLE_PUBLISH_CHECK_CODES);

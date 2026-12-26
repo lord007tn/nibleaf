@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { cleanSearchText, createDocIndex, foldSearchText, normalizeArabicSearchText, readerSearchTerms, type SearchDoc, searchDocs } from './index';
+import {
+  cleanSearchText,
+  createDocIndex,
+  foldSearchText,
+  normalizeArabicSearchText,
+  readerRelevanceScore,
+  readerSearchFields,
+  readerSearchTerms,
+  type SearchDoc,
+  searchDocs,
+} from './index';
 
 const doc = (id: string, title: string, content = ''): SearchDoc => ({ id, title, path: id, content, headings: '', description: '' });
 const reader = { relevance: 'reader' as const };
@@ -129,6 +139,79 @@ describe('published reader relevance', () => {
     expect(invoice?.snippet).not.toMatch(/\\-|jpg\)|\[!|---|<b>|\]\(/);
     expect(cleanSearchText(content)).toContain('To extend reservations use Settings. Save.');
     expect(cleanSearchText('<section><button>Invoice</button></section>')).toBe('Invoice');
+  });
+});
+
+// Arabic questions about a product usually name it in Latin letters, among
+// words no page repeats ("how do I", "I want to"). The product term decides.
+describe('Arabic questions that name an English product term', () => {
+  const arabicPages = [
+    doc('webhook', 'إعداد webhook', 'أضف عنوان الاستقبال ثم احفظ.'),
+    doc('billing', 'الفواتير', 'حمّل الفاتورة من الحساب. يصل إشعار webhook عند الدفع.'),
+    doc('members', 'الأعضاء', 'ادعُ زملاءك إلى الفريق.'),
+  ];
+  const englishPages = [
+    doc('webhook', 'Set up a webhook', 'Add the receiving address, then save.'),
+    doc('billing', 'Billing', 'Download the invoice. A webhook is sent on payment.'),
+    doc('members', 'Members', 'Invite your team.'),
+  ];
+  const ids = async (pages: SearchDoc[], query: string, language?: 'arabic') =>
+    (await searchDocs(await createDocIndex(pages, language), query, reader)).map((hit) => hit.id);
+
+  it.each(['اضبط webhook', 'كيف اضبط webhook', 'وش اسوي عشان افعل webhook'])('finds the page the product term names: %s', async (query) => {
+    expect(await ids(arabicPages, query, 'arabic')).toEqual(['webhook']);
+    expect(await ids(englishPages, query)).toEqual(['webhook']);
+  });
+
+  it('finds the page when the term is in a heading or starts a title word', async () => {
+    const heading = { ...doc('heading', 'الإشعارات', 'أضف عنوان الاستقبال.'), headings: 'التحقق من webhook' };
+    expect(await ids([heading, doc('members', 'الأعضاء')], 'كيف اتحقق من ال webhook عندي', 'arabic')).toEqual(['heading']);
+    expect(await ids([doc('plural', 'كل webhooks')], 'كيف اضبط webhook عندي', 'arabic')).toEqual(['plural']);
+  });
+
+  it('ranks a page that also matches the Arabic words first', async () => {
+    const pages = [doc('list', 'قائمة webhook'), doc('delete', 'حذف webhook', 'كيف تحذف عنوان الاستقبال.')];
+    expect(await ids(pages, 'كيف حذف webhook', 'arabic')).toEqual(['delete', 'list']);
+    // Also when the question is so long that both pages rest on the product term.
+    const long = [doc('a', 'قائمة webhook'), doc('b', 'حذف webhook')];
+    expect(await ids(long, 'لو سمحت وش اسوي عشان اقدر حذف webhook', 'arabic')).toEqual(['b', 'a']);
+  });
+
+  it('needs every product term in the title or headings', async () => {
+    expect(await ids([doc('webhook', 'إعداد webhook')], 'كيف اربط webhook مع zapier', 'arabic')).toEqual([]);
+  });
+
+  it('still answers nothing when no term is on the site', async () => {
+    expect(await ids(arabicPages, 'كيف اضبط xqzv', 'arabic')).toEqual([]);
+    expect(await ids(arabicPages, 'xqzv nonsense', 'arabic')).toEqual([]);
+  });
+
+  // The formula every query used before: average field weight times the share of words found.
+  it('scores a question in one language exactly as before', () => {
+    const before = (terms: Set<string>, fields: ReturnType<typeof readerSearchFields>) => {
+      const weights = [...terms].map((term) =>
+        Math.max(
+          0,
+          ...fields.map(({ terms: words, weight }) => {
+            if (words.has(term)) return weight;
+            return term.length >= 3 && [...words].some((word) => word.startsWith(term)) ? weight * 0.75 : 0;
+          }),
+        ),
+      );
+      const total = weights.reduce((sum, weight) => sum + weight, 0);
+      return (total / terms.size) * (weights.filter((weight) => weight > 0).length / terms.size);
+    };
+    const queries = {
+      english: ['webhook', 'set up a webhook', 'how do I set up a webhook', 'invoice payment', 'webhook 401', 'v2 api', 'café webhook'],
+      arabic: ['الفاتورة', 'كيف احمل الفاتورة', 'وش اسوي عشان ادعو الأعضاء', 'إشعار عند الدفع', 'خطأ 401', 'x الفاتورة'],
+    };
+    for (const page of [...arabicPages, ...englishPages]) {
+      for (const query of [...queries.english, ...queries.arabic]) {
+        const terms = readerSearchTerms(query);
+        const fields = readerSearchFields(page);
+        expect(readerRelevanceScore(terms, fields), `${query} on ${page.title}`).toBe(before(terms, fields));
+      }
+    }
   });
 });
 

@@ -184,6 +184,37 @@ isolated `nibleaf-selfhost` project, checks app/worker/analytics health and runs
 the analytics migrator while the worker runs, then removes its own stack.
 It uses the compatible v0.2.1 image; publishing new assets remains a release action.
 
+### Prove the release before tagging it
+
+`pnpm release:acceptance` runs an operator's journey on a built image: a fresh
+install, then an upgrade from the previous release, then a backup and a restore
+with the [documented commands](/self-hosting/backups-upgrades#test-a-restore). At
+each stage it signs in, publishes a page, searches for it and downloads a file.
+It uses its own `nibleaf-acceptance-*` Compose projects and removes them. It
+needs Docker Compose, Bash and Python 3, and never builds or publishes an image:
+
+```bash
+pnpm release:acceptance -- --image ghcr.io/lord007tn/nibleaf:vX.Y.Z --from v0.2.1
+```
+
+The **Release acceptance** workflow runs the same script weekly on `main` and on
+request. Keep this order for a release, because a published tag cannot be replaced:
+
+1. Set `upgradeFrom` in `release/self-host.json` to the oldest release that can
+   upgrade straight to the new one.
+2. Copy the final `docker-compose.prod.yml` to
+   `release/published/docker-compose.yml`, regenerate the hashes and run
+   `pnpm self-host:check`. When the image tag is the version in
+   `release/self-host.json`, acceptance uses this published file. Every other image
+   uses the template. The receipt records the file and its SHA-256.
+3. Run the workflow on the release commit without an image. It builds one.
+4. Publish that commit with the Docker workflow and `image_tag=vX.Y.Z` **before**
+   any Cloud deployment of it. A commit already published under its `sha-` tag
+   can no longer receive a version tag.
+5. Run the workflow again with the same commit and the published image.
+6. Push the `vX.Y.Z` tag. If the published image fails, fix it and use the next
+   patch version.
+
 ## Marketing HTML and CDN caching
 
 Allowlisted marketing pages on `nibleaf.com` now use hash-based script CSP and

@@ -8,6 +8,7 @@ import { type ChangeEvent, type ComponentProps, useId, useRef, useState } from '
 import { toast } from 'sonner';
 import { Field, Segmented, useSectionScope } from '@/components/project-settings/shared';
 import type { ProjectThemeImportResult } from '@/hooks/api';
+import { downloadText } from '@/lib/download-text';
 import { useThemeExchange } from '../api/hooks';
 import { readTemplateText, type ThemeValues, themeValues } from '../model/theme';
 import type { Operation } from './theme-writes';
@@ -17,15 +18,6 @@ type ImportMode = 'merge' | 'replace';
 
 /** A server answer, with the template it was for. Shown only while the text and mode it was asked with are unchanged. */
 type Shown = { template: unknown; result: ProjectThemeImportResult };
-
-const downloadText = (fileName: string, contents: string) => {
-  const href = URL.createObjectURL(new Blob([contents], { type: 'application/json;charset=utf-8' }));
-  const anchor = document.createElement('a');
-  anchor.href = href;
-  anchor.download = fileName;
-  anchor.click();
-  URL.revokeObjectURL(href);
-};
 
 /**
  * Theme templates: export what the server stores, and import a template in two
@@ -229,7 +221,7 @@ export function ThemeExchange({
     try {
       const { json } = await exchange.exportTemplate();
       if (!mounted.current) return;
-      downloadText(`${slug || 'nibleaf'}-theme.json`, json);
+      downloadText(`${slug || 'nibleaf'}-theme.json`, json, 'application/json');
       toast.success(t('settings.theme.exported'));
     } catch {
       if (mounted.current) toast.error(t('settings.theme.exportError'));
