@@ -379,6 +379,8 @@ class LinearMarkdownSerializerState extends SerializerState {
     lastChildIndex?: number;
     listTight?: boolean;
   }> = [];
+  /** The output's length after each top-level block: where its text ends (`serializeBlocks`). */
+  readonly blockEnds: number[] = [];
   private readonly offsets = new WeakMap<object, number[]>();
   private readonly writtenHeadings = new WeakSet<StructuredHtmlSource>();
   private closedOwner: SerializedLineOwner | null = null;
@@ -604,6 +606,7 @@ class LinearMarkdownSerializerState extends SerializerState {
         container.lastChildIndex = index;
       }
     }
+    if (this.path.length === 0) this.blockEnds.push(this.output.length);
   }
 
   override markString(mark: Mark, open: boolean, parent: PMNode, index: number): string {
@@ -667,7 +670,14 @@ type MarkdownStorageLike = {
   /** The line endings of the Markdown the document was last set from (line-endings.ts). */
   lineEndings: SourceLineEndings | null;
   serializePositioned(content: PMNode): SerializedPage;
+  serializeBlocks(doc: PMNode): SerializedBlocks;
 };
+
+/** A page's Markdown (LF) and where the text of each top-level block ends in it. */
+export interface SerializedBlocks {
+  readonly markdown: string;
+  readonly ends: readonly number[];
+}
 
 type SetContent = (content: unknown, ...rest: unknown[]) => (props: { editor: Editor }) => boolean;
 interface LineEndingReset {
@@ -861,14 +871,20 @@ export const LinearMarkdown = Markdown.extend({
     storage.lineEndings = lineEndings;
     const { serializer } = storage;
     const scanDelims = scanDelimsOf(this.editor);
+    const newState = () => new LinearMarkdownSerializerState(serializer.nodes, serializer.marks, { hardBreakNodeName: 'hardBreak' }, scanDelims);
     const serialize = (content: PMNode | Fragment, positions: boolean): SerializedPage => {
-      const state = new LinearMarkdownSerializerState(serializer.nodes, serializer.marks, { hardBreakNodeName: 'hardBreak' }, scanDelims);
+      const state = newState();
       if (positions) state.output.trackLines();
       state.renderContent(content as PMNode);
       return { markdown: state.output.toString(), lines: positions ? positionedLines(state.output.ownedPieces()) : [] };
     };
     serializer.serialize = (content) => serialize(content, false).markdown;
     storage.serializePositioned = (content) => serialize(content, true);
+    storage.serializeBlocks = (doc) => {
+      const state = newState();
+      state.renderContent(doc);
+      return { markdown: state.output.toString(), ends: state.blockEnds };
+    };
     // Only the whole page is saved with the source's endings; a copied slice keeps LF.
     storage.getMarkdown = () => {
       const endings = lineEndingsKey.getState(this.editor.state);

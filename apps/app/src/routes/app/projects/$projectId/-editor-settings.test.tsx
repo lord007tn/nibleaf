@@ -433,7 +433,8 @@ describe('editor translation status', () => {
     await render();
     // Everything that was there keeps its place, and the bar is added after it.
     expect([...(section?.children ?? [])]).toEqual([...before, bar()]);
-    expect(before.at(-1)?.contains(text)).toBe(true);
+    // The text is among them. The source notice keeps a place after it, so the text is not always last.
+    expect(before.some((child) => child.contains(text))).toBe(true);
     expect(document.activeElement).toBe(text);
   });
 });

@@ -67,6 +67,7 @@
     "./page-title": "./src/page-title.ts",
     "./page-icons": "./src/page-icons.ts",
     "./testing/growth": "./src/testing/growth.ts",
+    "./testing/reader-tree": "./src/testing/reader-tree.ts",
     "./testing/fence-cases": "./src/testing/fence-cases.ts",
     "./testing/markdown-parse-budget-cases": "./src/testing/markdown-parse-budget-cases.ts",
     "./testing/markdown-code.main-reference": "./src/testing/markdown-code.main-reference.ts",
