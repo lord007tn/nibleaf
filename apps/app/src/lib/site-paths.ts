@@ -83,3 +83,11 @@ export function siteHref(projectId: string, path = '', options?: SiteHrefOptions
   const search = params.toString();
   return `${prefix}${fullPath || (prefix ? '' : '/')}${search ? `?${search}` : ''}${fragment}`;
 }
+
+/** The ordinary docs address of the page a help panel shows, for a link the reader keeps. */
+export function withoutEmbedParams(href: string): string {
+  const url = new URL(href);
+  url.searchParams.delete('embed');
+  url.searchParams.delete('section');
+  return url.href;
+}

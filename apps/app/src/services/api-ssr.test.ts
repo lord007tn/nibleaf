@@ -20,6 +20,8 @@ vi.mock('got', () => ({ default: mocks.got }));
 // Marketing article modules are unrelated to reader credential forwarding and
 // otherwise make each isolated server-entry import compile every translation.
 vi.mock('@/lib/blog', () => ({ BLOG_ENTRIES: [] }));
+// So is the help panel's script, which carries messages in every language.
+vi.mock('@/lib/help-panel-script.server', () => ({ helpPanelScriptResponse: vi.fn() }));
 vi.mock('@/env.server', () => ({
   serverEnv: {
     APP_URL: 'http://public-dashboard.example:4410',
