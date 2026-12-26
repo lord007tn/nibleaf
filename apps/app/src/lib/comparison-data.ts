@@ -11,7 +11,7 @@ import { ENTITY_SENTENCE } from '@/lib/marketing-seo';
  */
 
 /** Date the competitor pricing pages were last checked. */
-export const AS_OF = 'December 27, 2026';
+const AS_OF = 'December 27, 2026';
 
 type FeatureValue = 'yes' | 'no' | 'partial' | 'planned' | 'unknown';
 
@@ -140,7 +140,7 @@ const mintlifyPricing: PricingTable = {
     {
       plan: 'Pro',
       price: '$450/month billed annually ($540/month billed monthly)',
-      includes: 'Unlimited editors, Assistant, password protection, platform and agent analytics, admin APIs and 10,000 credits per month.',
+      includes: 'Starter features, unlimited editors, Assistant, passwords, analytics, admin APIs and 10,000 credits per month.',
     },
     {
       plan: 'Enterprise',
@@ -148,7 +148,7 @@ const mintlifyPricing: PricingTable = {
       includes: 'Automations, SSO, SCIM, role-based permissions, advanced insights, performance SLA, multi-repo support, migration and self-hosting.',
     },
   ],
-  note: 'Starter and Pro overages cost $0.01 per credit. Enterprise credits are custom. Mintlify also offers static export by request and headless frontends that use managed services.',
+  note: 'Starter and Pro overages cost $0.01 per credit. Enterprise credits are custom. Mintlify also offers static HTML, CSS and JavaScript export by request and headless frontends that use managed services.',
 };
 
 const gitbookPricing: PricingTable = {
@@ -170,7 +170,7 @@ const gitbookPricing: PricingTable = {
     {
       plan: 'Ultimate',
       price: '$250 per site/month + $12 per user/month (billed annually)',
-      includes: 'Authenticated access, adaptive content, Assistant customization and 10,000 credits.',
+      includes: 'Premium features, authenticated access, adaptive content, Assistant customization and 10,000 credits.',
     },
     {
       plan: 'Enterprise',
@@ -178,7 +178,7 @@ const gitbookPricing: PricingTable = {
       includes: 'SAML SSO, white-glove migration, custom integrations, dedicated support.',
     },
   ],
-  note: 'With monthly billing, Premium costs $150 and Ultimate costs $300 per site per month, plus $15 per user per month.',
+  note: 'GitBook advertises two months free with annual billing. With monthly billing, Premium costs $150 and Ultimate costs $300 per site per month, plus $15 per user per month.',
 };
 
 const readmePricing: PricingTable = {
@@ -190,7 +190,8 @@ const readmePricing: PricingTable = {
     {
       plan: 'Starter',
       price: 'Free',
-      includes: '1 project, Markdown guides, API reference, 1 published version, custom domain, bi-directional sync, usage analytics and MCP server.',
+      includes:
+        '1 project, Markdown guides, API reference, 1 published version, custom domain, two-way sync, usage analytics, llms.txt and MCP server.',
     },
     {
       plan: 'Pro',
