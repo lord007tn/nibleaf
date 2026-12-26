@@ -12,6 +12,7 @@ import { createQueryClient } from '@/integrations/tanstack-query/query-client';
 import { reloadOnceOnChunkLoadFailure } from '@/lib/chunk-reload';
 import { hydratedCustomDomainProjectId, rewriteCustomDomainInput, rewriteCustomDomainOutput } from '@/lib/custom-domain-rewrite';
 import { currentRouteNeedsDashboardLocale, holdHydrationForDashboardLocale, trackDashboardLocaleRouter } from '@/lib/dashboard-locale-boot';
+import { helpPanelDocumentSite } from '@/lib/help-panel-guard';
 import { ssrNonce } from '@/lib/ssr-nonce.server';
 import { routeTree } from './routeTree.gen';
 
@@ -58,7 +59,7 @@ export function getRouter() {
   const queryClient = createQueryClient();
   const router = createTanStackRouter({
     routeTree,
-    context: { queryClient },
+    context: { queryClient, panelSite: helpPanelDocumentSite(customDomainProjectId) },
     Wrap: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
     // Start captures the hydration nonce before invoking the stream callback.
     ssr: { nonce: requestNonce() },
