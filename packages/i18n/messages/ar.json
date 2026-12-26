@@ -5038,6 +5038,7 @@
   "overview_attention_onereader": "ربما من قارئ واحد",
   "overview_attention_domainnotconnected": "لم يكتمل ربط النطاق بعد",
   "overview_attention_partial": "تعذّر التحقق من بعض نشاط القرّاء.",
+  "overview_attention_unread": "تعذّر التحقق من نشاط القرّاء.",
   "overview_attention_zeroresults": [
     {
       "declarations": ["input count", "input form"],

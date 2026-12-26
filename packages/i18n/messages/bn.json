@@ -4899,6 +4899,7 @@
   "overview_attention_onereader": "সম্ভবত একজন পাঠকের কাছ থেকে",
   "overview_attention_domainnotconnected": "ডোমেইন এখনও সংযুক্ত হয়নি",
   "overview_attention_partial": "পাঠকদের কিছু কার্যকলাপ যাচাই করা যায়নি।",
+  "overview_attention_unread": "পাঠকদের কার্যকলাপ যাচাই করা যায়নি।",
   "overview_attention_zeroresults": [
     {
       "declarations": ["input count", "input form"],

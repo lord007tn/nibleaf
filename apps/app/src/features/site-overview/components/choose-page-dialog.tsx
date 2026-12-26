@@ -53,10 +53,10 @@ export function ChoosePageDialog({
             const language = page.languageId ? languageLabel(page.languageId) : undefined;
             return (
               <CommandItem key={page.id} keywords={[title, page.slug]} onSelect={() => onChoose(page.id)} value={page.id}>
-                <span className="min-w-0 truncate">
+                <span className="min-w-0 flex-1 truncate">
                   <bdi>{title}</bdi>
                 </span>
-                {language ? <span className="ms-auto shrink-0 text-muted-foreground text-xs">{language}</span> : null}
+                {language ? <span className="shrink-0 text-muted-foreground text-xs">{language}</span> : null}
               </CommandItem>
             );
           })}

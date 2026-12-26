@@ -121,6 +121,7 @@ export const MESSAGE_IDS = {
   'overview.attention.oneReader': 'overview_attention_onereader',
   'overview.attention.domainNotConnected': 'overview_attention_domainnotconnected',
   'overview.attention.partial': 'overview_attention_partial',
+  'overview.attention.unread': 'overview_attention_unread',
   'overview.attention.zeroResults': 'overview_attention_zeroresults',
   'overview.attention.noClicks': 'overview_attention_noclicks',
   'overview.attention.unanswered': 'overview_attention_unanswered',

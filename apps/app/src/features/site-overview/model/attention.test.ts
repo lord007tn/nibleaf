@@ -1,6 +1,6 @@
 import type { ReaderProblem } from '@nibleaf/validators';
 import { describe, expect, it } from 'vitest';
-import { attentionActions, attentionCoverage, attentionRows, missingTerm, repeatsQuestion } from './attention';
+import { attentionActions, attentionCoverage, attentionRows, missingTerm, nothingRead, repeatsQuestion } from './attention';
 
 const page = (id: string, match: ReaderProblem['pages'][number]['match'] = 'similar_title') => ({ id, title: `Page ${id}`, language: 'en', match });
 const problem = (overrides: Partial<ReaderProblem> = {}): ReaderProblem => ({
@@ -106,6 +106,22 @@ describe('attentionRows', () => {
     const rows = attentionRows(many(5, false), false);
     expect([rows.repeated.length, rows.once.length, rows.more]).toEqual([0, 3, true]);
     expect(attentionRows(many(3, false), false).more).toBe(false);
+  });
+});
+
+describe('nothingRead', () => {
+  const all = { search: 'unavailable', questions: 'unavailable', feedback: 'unavailable' } as const;
+  it.each([
+    [true, undefined],
+    [true, all],
+    // Kinds this site doesn't keep were not read either.
+    [true, { ...all, search: 'private', questions: 'not_configured' } as const],
+    [false, { ...all, search: 'available' } as const],
+    [false, { ...all, feedback: 'partial' } as const],
+    // Questions saved earlier are read while saving is off.
+    [false, { ...all, questions: 'off' } as const],
+  ])('is %s for %o', (expected, sources) => {
+    expect(nothingRead(sources)).toBe(expected);
   });
 });
 

@@ -43,6 +43,8 @@ export function WritePageDialog({ projectId, problem, onClose }: { projectId: st
 
   return (
     <ActionDialog
+      // A long question shows in full, so on a short screen the whole dialog scrolls.
+      className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
       cancelLabel={t('common.cancel')}
       confirmLabel={t('overview.attention.createDraft')}
       errorMessage={(error) => (error instanceof DraftProblem ? t(error.key) : null)}
@@ -56,7 +58,7 @@ export function WritePageDialog({ projectId, problem, onClose }: { projectId: st
       title={t('overview.attention.write')}
     >
       {question === null ? null : (
-        <p className="max-h-40 overflow-y-auto break-words text-muted-foreground text-sm" dir="auto">
+        <p className="break-words text-muted-foreground text-sm" dir="auto">
           {question}
         </p>
       )}

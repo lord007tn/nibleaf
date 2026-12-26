@@ -1,5 +1,4 @@
 import { Button } from '@nibleaf/design-system/components/ui/button';
-import { Skeleton, SkeletonListRow } from '@nibleaf/design-system/components/ui/skeleton';
 import { cn } from '@nibleaf/design-system/lib/utils';
 import { useT } from '@nibleaf/i18n/react';
 import { Link } from '@tanstack/react-router';
@@ -10,10 +9,8 @@ import type { AnalyticsRange } from '@/hooks/api';
 import { useProjectAnalytics } from '@/hooks/api/analytics';
 import { useProjectAdminStatus } from '@/hooks/use-project-admin-status';
 import { useReaderProblems } from '../api/hooks';
-import { attentionCoverage } from '../model/attention';
-import { NeedsAttention } from './needs-attention';
-
-const SKELETON_ROWS = ['a', 'b', 'c'];
+import { attentionCoverage, nothingRead } from '../model/attention';
+import { NeedsAttention, NeedsAttentionSkeleton } from './needs-attention';
 
 /**
  * The overview's one main region. A live site shows what needs attention (what
@@ -85,7 +82,7 @@ export function OverviewMain({
         </Button>
       }
     >
-      {t('overview.attention.partial')}
+      {t(problems.length === 0 && nothingRead(sources) ? 'overview.attention.unread' : 'overview.attention.partial')}
     </StatusLine>
   );
 
@@ -108,7 +105,7 @@ export function OverviewMain({
   );
 
   let content: ReactNode;
-  if (loading) content = <MainSkeleton />;
+  if (loading) content = <MainSkeleton domainRow={domainToFinish !== undefined} />;
   else if (live && listing)
     content = (
       <>
@@ -189,19 +186,14 @@ function StatusLine({ children, action, alert }: { children: ReactNode; action?:
   );
 }
 
-function MainSkeleton() {
+function MainSkeleton({ domainRow }: { domainRow: boolean }) {
   const t = useT();
   return (
     <div aria-busy="true">
       <p className="sr-only" role="status">
         {t('common.loading')}
       </p>
-      <Skeleton className="h-7 w-40" />
-      <div aria-hidden className="mt-2 divide-y divide-border">
-        {SKELETON_ROWS.map((row) => (
-          <SkeletonListRow className="min-h-18" key={row} withIcon={false} />
-        ))}
-      </div>
+      <NeedsAttentionSkeleton domainRow={domainRow} />
     </div>
   );
 }

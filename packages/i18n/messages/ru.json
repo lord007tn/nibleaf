@@ -5000,6 +5000,7 @@
   "overview_attention_onereader": "Возможно, от одного читателя",
   "overview_attention_domainnotconnected": "Домен ещё не подключён",
   "overview_attention_partial": "Не удалось проверить часть действий читателей.",
+  "overview_attention_unread": "Не удалось проверить действия читателей.",
   "overview_attention_zeroresults": [
     {
       "declarations": ["input count", "input form"],

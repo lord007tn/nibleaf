@@ -7,7 +7,7 @@
 import type { ReaderProblem, ReaderProblemPage, ReaderProblemsResult } from '@nibleaf/validators';
 
 /** Rows shown before "Show more". */
-const FIRST_ROWS = 3;
+export const FIRST_ROWS = 3;
 /** The page-create API's own limit on a title. */
 export const PAGE_TITLE_LIMIT = 200;
 
@@ -81,6 +81,14 @@ export function attentionCoverage(sources: ReaderProblemsResult['sources'] | und
   const states: string[] = Object.values(sources ?? { feedback: 'unavailable' });
   if (states.includes('unavailable')) return 'failed';
   return states.includes('partial') ? 'incomplete' : 'clear';
+}
+
+/** Whether no kind of reader activity could be read at all, as opposed to only some. */
+export function nothingRead(sources: ReaderProblemsResult['sources'] | undefined): boolean {
+  if (!sources) return true;
+  const { search, questions, feedback } = sources;
+  // Questions saved before saving was turned off are still read.
+  return feedback === 'unavailable' && !['available', 'partial'].includes(search) && !['available', 'partial', 'off'].includes(questions);
 }
 
 const lettersOf = (text: string) => text.toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, '');

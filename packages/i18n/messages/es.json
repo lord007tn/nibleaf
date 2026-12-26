@@ -4965,6 +4965,7 @@
   "overview_attention_onereader": "Posiblemente de un solo lector",
   "overview_attention_domainnotconnected": "El dominio aún no está conectado",
   "overview_attention_partial": "No se pudo comprobar parte de la actividad de los lectores.",
+  "overview_attention_unread": "No se pudo comprobar la actividad de los lectores.",
   "overview_attention_zeroresults": [
     {
       "declarations": ["input count", "input form"],

@@ -4893,6 +4893,7 @@
   "overview_attention_onereader": "Mungkin dari satu pembaca",
   "overview_attention_domainnotconnected": "Domain belum terhubung",
   "overview_attention_partial": "Sebagian aktivitas pembaca tidak dapat diperiksa.",
+  "overview_attention_unread": "Aktivitas pembaca tidak dapat diperiksa.",
   "overview_attention_zeroresults": [
     {
       "declarations": ["input count", "input form"],

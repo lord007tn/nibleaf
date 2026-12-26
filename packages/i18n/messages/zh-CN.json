@@ -4873,6 +4873,7 @@
   "overview_attention_onereader": "可能来自同一位读者",
   "overview_attention_domainnotconnected": "域名尚未连接",
   "overview_attention_partial": "部分读者活动无法检查。",
+  "overview_attention_unread": "无法检查读者活动。",
   "overview_attention_zeroresults": [
     {
       "declarations": ["input count", "input form"],

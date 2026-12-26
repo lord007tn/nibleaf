@@ -259,8 +259,14 @@ describe('the overview main region', () => {
       mocks.list.mockImplementation(async () => new Response('{}', { status: 400 }));
       await show();
       expect(container.textContent).not.toContain('Nothing needs attention.');
-      expect(container.textContent).toContain("Some reader activity couldn't be checked.");
+      expect(container.textContent).toContain("Couldn't check reader activity.");
+      expect(container.textContent).not.toContain('Some reader activity');
       expect(chart()).not.toBeNull();
+      // The same under the domain row, which has nothing to do with readers.
+      await show(true, { connectingDomain: 'docs.acme.test', domainsPending: false });
+      expect(rows()).toHaveLength(1);
+      expect(container.textContent).toContain("Couldn't check reader activity.");
+      expect(container.textContent).not.toContain('Some reader activity');
     });
 
     it('shows one error, whose retry reads both, when traffic is unknown too', async () => {
@@ -289,6 +295,12 @@ describe('the overview main region', () => {
       expect(container.querySelectorAll('[aria-busy="true"]')).toHaveLength(1);
       expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
       expect(chart()).toBeNull();
+      // As many rows as the list opens with: three problems, and the domain when there is one.
+      const placeholders = () => container.querySelectorAll('[data-slot="attention-skeleton-row"]');
+      expect(placeholders()).toHaveLength(3);
+      await show(true, { connectingDomain: 'docs.acme.test', domainsPending: false });
+      expect(placeholders()).toHaveLength(4);
+      await show();
       expect(container.textContent).not.toContain('Nothing needs attention.');
     });
 
@@ -571,6 +583,16 @@ describe('the overview main region', () => {
         params: { projectId: 'site-1' },
         search: { page: 'draft-1' },
       });
+    });
+
+    it('shows a long question in full, with nothing cut or scrolling inside the dialog', async () => {
+      const text = 'Why does the invoice show one total for the whole company? '.repeat(8).trim();
+      answer([question({ subject: { kind: 'question', text, language: 'en' } })]);
+      await show();
+      await press(rows()[0]?.querySelector('button'));
+      const shown = [...(dialog()?.querySelectorAll('p') ?? [])].find((item) => item.textContent === text);
+      expect(shown?.className).not.toMatch(/max-h-|overflow-|line-clamp-/);
+      expect(dialog()?.className).toContain('overflow-y-auto');
     });
 
     it('never makes a question the title or the body of a page', async () => {

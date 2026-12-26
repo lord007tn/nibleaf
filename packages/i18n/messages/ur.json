@@ -4956,6 +4956,7 @@
   "overview_attention_onereader": "ممکن ہے ایک ہی قاری کی طرف سے",
   "overview_attention_domainnotconnected": "ڈومین ابھی منسلک نہیں ہوا",
   "overview_attention_partial": "قارئین کی کچھ سرگرمی جانچی نہیں جا سکی۔",
+  "overview_attention_unread": "قارئین کی سرگرمی جانچی نہیں جا سکی۔",
   "overview_attention_zeroresults": [
     {
       "declarations": ["input count", "input form"],

@@ -1,5 +1,6 @@
 import { Button } from '@nibleaf/design-system/components/ui/button';
 import { DataList, RowActions, RowActionsItem } from '@nibleaf/design-system/components/ui/data-list';
+import { Skeleton } from '@nibleaf/design-system/components/ui/skeleton';
 import { cn } from '@nibleaf/design-system/lib/utils';
 import type { MessageKey } from '@nibleaf/i18n';
 import { useLocale, useT } from '@nibleaf/i18n/react';
@@ -15,7 +16,7 @@ import { useFormatters } from '@/lib/format';
 import { copyToClipboard } from '@/lib/invitations';
 import { languageName } from '@/lib/language-name';
 import { useDismissReaderProblem, useRestoreReaderProblem } from '../api/hooks';
-import { attentionActions, attentionRows, missingTerm } from '../model/attention';
+import { attentionActions, attentionRows, FIRST_ROWS, missingTerm } from '../model/attention';
 import { ChoosePageDialog } from './choose-page-dialog';
 import { WritePageDialog } from './write-page-dialog';
 
@@ -42,6 +43,8 @@ const ConversationLink = ({ projectId, conversation, ...props }: LinkProps & { c
 const ROW = 'flex min-w-0 flex-1 items-center gap-3 rounded-md py-3 text-start -ms-3 ps-3 pe-3';
 const ROW_ACTION = cn(ROW, 'cursor-pointer outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50');
 
+/** The step sits under the problem on a narrow page and beside it on a wide one. */
+const ROW_COLUMNS = 'flex min-w-0 flex-1 flex-col gap-x-6 gap-y-1 @2xl/inset:flex-row @2xl/inset:items-center';
 /** Kept without a menu too, so every row ends at the same place. */
 const MENU_SPACE = 'w-8 shrink-0 pointer-coarse:w-10';
 
@@ -284,7 +287,7 @@ function ProblemRow({
 function RowContent({ text, label, children }: { text: string; label?: string; children: ReactNode }) {
   return (
     <>
-      <span className="flex min-w-0 flex-1 flex-col gap-x-6 gap-y-1 @2xl/inset:flex-row @2xl/inset:items-center">
+      <span className={ROW_COLUMNS}>
         <span className="min-w-0 flex-1">
           {/* A reader's question can be 500 characters long. The text is inline, so it reads in its own direction but starts where the row starts. */}
           <span className="line-clamp-3 break-words font-medium text-base">
@@ -296,5 +299,44 @@ function RowContent({ text, label, children }: { text: string; label?: string; c
       </span>
       {label ? <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:-scale-x-100" /> : null}
     </>
+  );
+}
+
+/**
+ * The list before its answer: the heading, the rows shown first and "Show more".
+ * Each box is as tall as the text line it stands for (heading 28px, problem
+ * 24px, evidence and step 20px), so nothing moves when the rows arrive.
+ */
+export function NeedsAttentionSkeleton({ domainRow }: { domainRow: boolean }) {
+  const rows = Array.from({ length: FIRST_ROWS + Number(domainRow) }, (_, index) => `row-${index}`);
+  return (
+    <div aria-hidden>
+      <div className="flex h-7 items-center">
+        <Skeleton className="h-5 w-40" />
+      </div>
+      <div className="mt-2 divide-y divide-border">
+        {rows.map((row) => (
+          <div className="flex min-w-0 items-center gap-1" data-slot="attention-skeleton-row" key={row}>
+            <div className={ROW}>
+              <div className={ROW_COLUMNS}>
+                <div className="min-w-0 flex-1">
+                  <div className="flex h-6 items-center">
+                    <Skeleton className="h-4 w-2/5" />
+                  </div>
+                  <div className="mt-0.5 flex h-5 items-center">
+                    <Skeleton className="h-3 w-1/4" />
+                  </div>
+                </div>
+                <div className="flex h-5 items-center">
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              </div>
+            </div>
+            <div className={MENU_SPACE} />
+          </div>
+        ))}
+      </div>
+      <Skeleton className="mt-3 h-(--control-size-compact) w-24" />
+    </div>
   );
 }
