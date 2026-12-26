@@ -73,6 +73,11 @@ the canonical path without guessing from draft content.
   operators with `/app/docker-entrypoint.sh search-reindex-all` and
   `/app/docker-entrypoint.sh search-alias-switch` instead (#389). Published
   v0.2.1 images keep their original operator commands.
+- Add **Server status** to account settings for server admins: the running
+  version, waiting migrations, which services work, and whether a newer release
+  exists (`RELEASE_CHECK_ENABLED=false` turns that check off). Grant the role with
+  `docker compose exec -T server /app/docker-entrypoint.sh grant-admin you@example.com`
+  (#959).
 - Share the reader search steps (searchable pages, language merge, matched section)
   from `@nibleaf/search`. Public search results do not change.
 - Add `nibleaf test <docs-folder>` to the source CLI: see which page and section reader search finds for each question, and fix the CLI doing nothing when started through a link.

@@ -52,7 +52,9 @@
     "settings_group_ai",
     "switcher_status_live",
     "people_orgrole_admin",
-    "overview_col_status"
+    "overview_col_status",
+    "serverstatus_service_worker_name",
+    "serverstatus_service_email_name"
   ],
   "pending": []
 }
