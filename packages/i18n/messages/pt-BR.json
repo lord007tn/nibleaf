@@ -102,14 +102,12 @@
   "project_publish": "Publicar",
   "project_allsites": "Todos os sites",
   "publish_title": "Publicar alterações",
-  "publish_subtitle": "Os leitores verão suas alterações quando a publicação terminar.",
   "publish_changes": "Mudanças",
   "publish_checking": "Verificando alterações…",
   "publish_none": "Nenhuma alteração desde a última publicação.",
   "publish_nonehint": "Nenhum artigo mudou desde a última publicação. Você ainda pode publicar para aplicar mudanças de configuração, como redirecionamentos.",
   "publish_addpagefirst": "Adicione uma página antes de publicar.",
   "publish_uptodate": "Tudo neste site já está no ar.",
-  "publish_sinceversion": "Versão publicada {version}",
   "publish_firstpublish": "Primeira publicação",
   "publish_firstpublishhint": "Publicando seu site pela primeira vez.",
   "publish_added": "Novo",
@@ -117,7 +115,6 @@
   "publish_removed": "Removido",
   "publish_more": "+{count} mais",
   "publish_whatchanged": "Nota para sua equipe (opcional)",
-  "publish_messageplaceholder": "Ex.: Política de reembolso atualizada",
   "publish_now": "Publicar agora",
   "publish_failed": "A publicação não foi concluída. Seu rascunho está salvo. Tente novamente.",
   "publish_reviewdiff": "Revisar alterações",
@@ -128,33 +125,13 @@
   "publish_difftruncated": "Esta página tem muitas alterações, então só a primeira parte é mostrada.",
   "publish_unchangedhidden": "Linhas sem alteração ocultas",
   "publish_redirectsblocked": "Os redirecionamentos devem ser corrigidos antes da publicação",
-  "publish_redirectsblockedhint": "Nenhuma alteração entrará em vigor até que cada redirecionamento aponte diretamente para uma página publicada válida ou URL externo permitido.",
   "publish_preflightfailed": "A validação de publicação não está disponível",
   "publish_preflightfailedhint": "Feche esta caixa de diálogo e tente novamente. A publicação permanece desabilitada até que a configuração atual possa ser verificada.",
   "overview_title": "Visão geral do site",
-  "overview_subtitle": "Tudo para este site em um só lugar.",
   "overview_openeditor": "Abrir o editor",
   "overview_viewsite": "Ver site ao vivo",
-  "overview_manage": "Gerenciar este site",
-  "overview_stats_pages": "Páginas",
-  "overview_stats_members": "Membros",
-  "overview_stats_deploys": "Publicações",
-  "overview_stats_pageviews": "Visualizações de página",
-  "overview_link_editor": "Editor",
-  "overview_link_editordesc": "Escreva e organize seus documentos.",
-  "overview_link_analytics": "Análises",
-  "overview_link_analyticsdesc": "Tráfego, páginas principais e pesquisas.",
-  "overview_link_members": "Membros",
-  "overview_link_membersdesc": "Convide colegas de equipe e defina funções.",
-  "overview_link_billing": "Faturamento",
-  "overview_link_billingdesc": "Plano e uso deste site.",
-  "overview_link_integrations": "Integrações",
-  "overview_link_integrationsdesc": "Conecte análises, bate-papo e muito mais.",
-  "overview_link_settings": "Configurações",
-  "overview_link_settingsdesc": "Marca, domínio, SEO e muito mais.",
   "overview_live_title": "Endereço do seu site",
   "overview_live_unavailable": "Ainda não publicado",
-  "overview_live_publishhint": "Publique seu site para ter um link que você pode compartilhar.",
   "overview_activity_title": "Atividade",
   "overview_activity_publish": "Documentos publicados",
   "overview_activity_empty": "Nada publicado ainda.",
@@ -589,11 +566,6 @@
   "dashboard_col_pages": "Páginas",
   "dashboard_col_views": "Visualizações",
   "overview_viewstitle": "Visualizações de página",
-  "overview_viewsdesc": "Tráfego para este site",
-  "overview_recentpages": "Páginas recentes",
-  "overview_col_page": "Página",
-  "overview_col_updated": "Atualizado",
-  "overview_nopages": "Nenhuma página ainda.",
   "members_toast_inviteerror": "Não foi possível convidar",
   "members_toast_alreadymember": "Essa pessoa já é membro deste site.",
   "settings_title": "Configurações",
@@ -1784,7 +1756,7 @@
   "settings_git_workflow_saveconnection": "Salvar conexão",
   "settings_git_workflow_recentoperations": "Operações recentes",
   "settings_import_title": "Importar conteúdo",
-  "settings_import_description": "Traga seus documentos existentes para Nibleaf de outra plataforma. As importações são unilaterais e seguras para serem executadas novamente.",
+  "settings_import_description": "Traga seus documentos existentes para Nibleaf de outra plataforma. Importar novamente substitui suas edições nas mesmas páginas.",
   "settings_import_workspace_emptytitle": "Escolha onde seu conteúdo fica",
   "settings_import_mintlify_title": "Mintlify",
   "settings_import_mintlify_description": "Importe um repositório de documentos Mintlify público de GitHub (docs.json ou mint.json) – navegação, páginas e marca do site.",
@@ -1795,7 +1767,6 @@
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "Importe um repositório público do GitBook Git Sync a partir do GitHub (.gitbook.yaml e SUMMARY.md) — páginas, blocos do GitBook, imagens e redirecionamentos.",
   "settings_import_gitbook_path": "Pasta do espaço (opcional)",
-  "settings_import_gitbook_pathhint": "Necessária apenas quando o repositório sincroniza vários espaços do GitBook, por exemplo docs/guides.",
   "settings_import_ghost_title": "Ghost",
   "settings_import_ghost_description": "Carregue uma exportação Ghost JSON – postagens e páginas publicadas são convertidas em Markdown.",
   "settings_import_ghost_file": "Arquivo de exportação (.json)",
@@ -1831,6 +1802,53 @@
   "settings_import_warnings_hide": "Ocultar avisos",
   "settings_import_publishhint": "O conteúdo importado ainda não está ativo – publique no editor para atualizar seu site.",
   "settings_import_openeditor": "Abrir o editor",
+  "settings_import_rehearsal_run": "Pré-visualizar importação",
+  "settings_import_rehearsal_running": "Lendo o repositório…",
+  "settings_import_rehearsal_again": "Pré-visualizar novamente",
+  "settings_import_rehearsal_title": "Pré-visualização da importação",
+  "settings_import_rehearsal_counts": "Novas: {added}. Alteradas: {changed}. Sem alterações: {same}. Idioma: {language}.",
+  "settings_import_rehearsal_countsfirst": "Novas: {added}. Idioma: {language}.",
+  "settings_import_rehearsal_outdated": "Seu rascunho mudou depois da pré-visualização. Nada foi importado. Pré-visualize a importação novamente.",
+  "settings_import_rehearsal_unfinished": "A pré-visualização não terminou. Nada foi alterado.",
+  "settings_import_rehearsal_error": "Não foi possível pré-visualizar este repositório. Verifique o repositório, o branch e a pasta e tente novamente.",
+  "settings_import_rehearsal_blockers": "Corrija isto primeiro no repositório",
+  "settings_import_rehearsal_missing": "Arquivo não encontrado",
+  "settings_import_rehearsal_toolarge": "Mais de 2 MB",
+  "settings_import_rehearsal_edits": "Edições que você perderá",
+  "settings_import_rehearsal_editedon": "Editada em {date}",
+  "settings_import_rehearsal_removed": "Páginas que serão removidas",
+  "settings_import_rehearsal_comments": "Comentários: {count}",
+  "settings_import_rehearsal_replaces": "Esta importação cria todas as páginas novamente. Os comentários, o histórico e o acesso das páginas atuais serão excluídos.",
+  "settings_import_rehearsal_newpages": "Páginas novas",
+  "settings_import_rehearsal_changedpages": "Páginas alteradas",
+  "settings_import_rehearsal_addresses": "Endereços que mudam",
+  "settings_import_rehearsal_addressesnote": "Estas páginas recebem outro endereço porque o delas, ou o da página pai, já está em uso.",
+  "settings_import_rehearsal_redirects": "Redirecionamentos",
+  "settings_import_rehearsal_nodestination": "Não adicionado: a página não é importada",
+  "settings_import_rehearsal_keptexisting": "Não adicionado: este site já tem redirecionamentos",
+  "settings_import_rehearsal_overlimit": "Não adicionado: acima do limite de {limit}",
+  "settings_import_rehearsal_invalid": "Não adicionado: a lista tem um redirecionamento inválido",
+  "settings_import_rehearsal_images": "Imagens para verificar",
+  "settings_import_rehearsal_external": "Em outro site, não verificada",
+  "settings_import_rehearsal_links": "Links quebrados",
+  "settings_import_rehearsal_noheading": "Título não encontrado nessa página",
+  "settings_import_rehearsal_blocks": "Conteúdo que muda",
+  "settings_import_rehearsal_openapi": "O bloco de API vira um link",
+  "settings_import_rehearsal_condition": "O conteúdo condicional é exibido para todos",
+  "settings_import_rehearsal_unsupported": "O bloco é removido e o texto é mantido",
+  "settings_import_rehearsal_embed": "O conteúdo incorporado vira um link ou texto simples",
+  "settings_import_rehearsal_nestedinclude": "Omitido onde inclui a si mesmo",
+  "settings_import_rehearsal_skipped": "Não importados",
+  "settings_import_rehearsal_skippedexternal": "Link para outro site",
+  "settings_import_rehearsal_notmarkdown": "Não é um arquivo Markdown",
+  "settings_import_rehearsal_sectionlink": "Link para uma seção de uma página",
+  "settings_import_rehearsal_duplicate": "Listado mais de uma vez",
+  "settings_import_rehearsal_notlisted": "Não está no sumário",
+  "settings_import_rehearsal_invalidsettings": "Configurações inválidas são ignoradas",
+  "settings_import_rehearsal_untranslated": "Traduções ausentes",
+  "settings_import_rehearsal_more": "Mostrar mais",
+  "settings_import_rehearsal_cut": "Apenas os primeiros {shown} de {total} são listados.",
+  "settings_import_rehearsal_source": "Repositório: {repo}. Commit: {commit}. Criado em: {date}.",
   "settings_billing_notice_title": "Organização no beta gratuito",
   "settings_billing_notice_description": "Esta organização está ativa no Nibleaf Cloud. Enquanto o beta for gratuito, as mudanças para planos pagos são feitas manualmente.",
   "settings_usage_title": "Uso",
@@ -2212,9 +2230,7 @@
   "overview_publishfailed_publishing": "Publicando…",
   "overview_publishfailed_queued": "Publicação iniciada.",
   "overview_publishfailed_error": "Não foi possível publicar.",
-  "overview_live_domainconnecting": "{domain} ainda não está totalmente conectado, então este é o endereço padrão do seu site.",
   "overview_live_finishsetup": "Concluir configuração do domínio",
-  "overview_live_askadmin": "Peça a um Administrador para concluir a configuração do domínio.",
   "overview_live_loaderror": "Não foi possível verificar se seu site está publicado.",
   "overview_publishfailed_unknown": "Algo deu errado na publicação. Publique de novo pelo editor. Se continuar falhando, fale com o suporte e inclua os detalhes técnicos.",
   "overview_publishfailed_technicaldetails": "Detalhes técnicos",
@@ -3622,7 +3638,7 @@
   "settings_import_incomplete": "Não foi possível carregar o conteúdo de origem. A importação foi interrompida e seu rascunho foi preservado.",
   "settings_import_limit": "A importação excedeu o limite de conteúdo ou de tempo. Seu rascunho foi preservado. Importe um espaço menor e tente novamente.",
   "settings_import_conflict": "Seu rascunho mudou durante a importação. Suas edições foram preservadas. Revise suas páginas antes de tentar novamente.",
-  "settings_import_inprogress": "Já existe uma importação em andamento neste site. Aguarde a conclusão antes de iniciar outra.",
+  "settings_import_inprogress": "Já existe uma importação ou pré-visualização em andamento neste site.",
   "settings_import_busy": "A capacidade de importação está ocupada ou a importação não pôde ser concluída a tempo. Tente novamente em breve.",
   "settings_import_nodelimit": "A importação excede o limite de {limit} itens de navegação. Importe um espaço menor. Seu rascunho foi preservado.",
   "auth_oauth_signinnotice": "Entre para conectar um app de IA ao seu site no Nibleaf.",
@@ -4814,7 +4830,6 @@
   "newsite_addressunavailable": "Este endereço está reservado ou indisponível. Escolha outro endereço.",
   "publish_checks_apimention": "Menções desatualizadas à API",
   "publish_checks_apimentionfailed": "Não foi possível verificar as menções desatualizadas à API.",
-  "publish_checks_apiremoved": "Não está mais na referência da API",
   "publish_checks_apitypechanged": "Tipo alterado de {from} para {to}",
   "publish_checks_apitypearray": "array de {type}",
   "publish_checks_apisuggestion": "Possivelmente renomeado para {name}",
@@ -4822,7 +4837,6 @@
   "publish_checks_intentionalfor": "Marcar {name} em “{title}” como intencional",
   "publish_checks_intentionalall": "Marcar tudo como intencional ({count})",
   "publish_checks_intentionalallconfirm": "Isso as oculta para todas as pessoas deste site.",
-  "publish_checks_intentionaldone": "Marcado como intencional",
   "publish_checks_intentionalerror": "Não foi possível salvar. Tente novamente.",
   "publish_checks_intentionalcount": [
     {
@@ -4869,17 +4883,10 @@
       }
     }
   ],
-  "publish_checks_stillallowed": "ainda é possível publicar",
-  "publish_checks_mustfix": "corrija os erros para publicar",
-  "publish_checks_allclear": "Todas as verificações passaram",
-  "publish_checks_allclearhint": "Nenhum link quebrado, imagem sem texto alternativo, página sem título ou caractere solto.",
+  "publish_checks_allclear": "Nenhum link quebrado, imagem sem texto alternativo, página sem título, caractere solto ou nome de API desatualizado.",
   "publish_checks_fix": "Corrigir",
   "publish_checks_fixproblem": "Corrigir “{title}”: {problem}",
-  "publish_checks_show": "Mostrar ({count})",
-  "publish_checks_hide": "Ocultar",
   "publish_checks_blockedreason": "Corrija os erros em Verificações antes de publicar.",
-  "publish_checks_error": "Erro",
-  "publish_checks_warning": "Aviso",
   "publish_checks_duplicateof": "Mesmo título de {path}",
   "publish_checks_pathtoolong": "Endereço do link longo demais (mais de 2.048 caracteres)",
   "publish_checks_brokenlink": "Links quebrados",
@@ -4921,6 +4928,60 @@
   "publish_checks_markdownlimitnestingtags": "A linha {line} aninha {count} tags (limite de {limit}).",
   "publish_checks_videoposterhidden": "Capas de vídeo de outros sites",
   "publish_checks_videoposterhiddenhint": "Os leitores não veem essas imagens de capa: só uma capa enviada para este site é exibida, para que nada carregue antes de apertar o play. O vídeo continua sendo reproduzido.",
+  "publish_pageschanged": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} página alterada",
+        "form=*": "{count} páginas alteradas"
+      }
+    }
+  ],
+  "publish_showmore": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Mostrar mais {count}",
+        "form=*": "Mostrar mais {count}"
+      }
+    }
+  ],
+  "publish_checks_notchecked": "Não verificado",
+  "publish_checks_apimentionhint": "Estes nomes foram removidos da referência da API ou mudaram de tipo.",
+  "publish_checks_markall": "Marcar tudo",
+  "publish_checks_markallquestion": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Marcar {count} como intencional?",
+        "form=*": "Marcar as {count} como intencionais?"
+      }
+    }
+  ],
+  "publish_questions_slippedcount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} de {total} piorou",
+        "form=*": "{count} de {total} pioraram"
+      }
+    }
+  ],
+  "publish_questions_attentioncount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} de {total} requer atenção",
+        "form=*": "{count} de {total} requerem atenção"
+      }
+    }
+  ],
+  "publish_questions_noproblems": "Nenhum problema",
   "publish_questions_title": "Perguntas de pesquisa",
   "publish_questions_add": "Adicionar pergunta",
   "publish_questions_save": "Salvar pergunta",
@@ -4948,7 +5009,6 @@
   "publish_questions_sectionmissing": "A seção foi removida",
   "publish_questions_renamed": "A seção agora se chama {title}",
   "publish_questions_useheading": "Usar o novo título",
-  "publish_questions_showmore": "Mostrar mais",
   "publish_questions_running": "Verificando as perguntas…",
   "publish_questions_failed": "Não foi possível verificar as perguntas.",
   "publish_questions_loadfailed": "Não foi possível carregar as perguntas.",
@@ -4986,6 +5046,12 @@
   "editor_history_restored": "Página restaurada",
   "editor_history_added": "Adicionado",
   "editor_history_removed": "Removido",
+  "editor_sourcerewrite_banner": "Ao salvar, também mudou Markdown que você não editou.",
+  "editor_sourcerewrite_title": "Markdown que você não editou",
+  "editor_sourcerewrite_copy": "Copiar original",
+  "editor_sourcerewrite_copied": "Original copiado",
+  "editor_sourcerewrite_keep": "Manter alterações",
+  "editor_sourcerewrite_more": "Mostrar mais",
   "proposals_title": "Propostas",
   "proposals_propose": "Propor uma alteração",
   "proposals_filter": "Filtrar propostas",
@@ -5072,6 +5138,80 @@
   "overview_live_availableafterpublish": "Este endereço poderá ser aberto após a primeira publicação.",
   "overview_nudge_connecting": "Conectando — conclua a configuração do domínio.",
   "overview_nudge_stepdone": "Concluído: {step}",
+  "overview_attention_title": "Precisa de atenção",
+  "overview_attention_empty": "Nada precisa de atenção.",
+  "overview_attention_onereader": "Possivelmente de um único leitor",
+  "overview_attention_domainnotconnected": "Domínio ainda não conectado",
+  "overview_attention_partial": "Não foi possível verificar parte da atividade dos leitores.",
+  "overview_attention_unread": "Não foi possível verificar a atividade dos leitores.",
+  "overview_attention_zeroresults": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} pesquisa sem resultado",
+        "form=*": "{count} pesquisas sem resultado"
+      }
+    }
+  ],
+  "overview_attention_noclicks": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} pesquisa sem nenhum resultado aberto",
+        "form=*": "{count} pesquisas sem nenhum resultado aberto"
+      }
+    }
+  ],
+  "overview_attention_unanswered": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} pergunta sem resposta",
+        "form=*": "{count} perguntas sem resposta"
+      }
+    }
+  ],
+  "overview_attention_answernothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} resposta marcada como não útil",
+        "form=*": "{count} respostas marcadas como não úteis"
+      }
+    }
+  ],
+  "overview_attention_pagenothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} voto “Não útil”",
+        "form=*": "{count} votos “Não útil”"
+      }
+    }
+  ],
+  "overview_attention_improve": "Melhorar a página",
+  "overview_attention_improvepage": "Melhorar {page}",
+  "overview_attention_addterm": "Adicionar o termo a {page}",
+  "overview_attention_write": "Escrever uma página",
+  "overview_attention_choose": "Escolher uma página",
+  "overview_attention_viewpageanalytics": "Ver análises da página",
+  "overview_attention_dismiss": "Dispensar por 30 dias",
+  "overview_attention_dismissed": "Dispensado por 30 dias",
+  "overview_attention_dismissfailed": "Não foi possível dispensar. Tente novamente.",
+  "overview_attention_dismisslimit": "Sua equipe atingiu o limite de problemas dispensados. Cada um fica dispensado por 30 dias.",
+  "overview_attention_undofailed": "Não foi possível desfazer. Tente novamente.",
+  "overview_attention_showmore": "Mostrar mais",
+  "overview_attention_copied": "“{term}” copiado. Adicione à página.",
+  "overview_attention_createdraft": "Criar rascunho",
+  "overview_attention_titlemissing": "Digite um título para a página.",
+  "overview_attention_ownwords": "Use suas próprias palavras. Os títulos das páginas ficam públicos após a publicação.",
+  "overview_attention_searchpages": "Pesquisar páginas",
+  "overview_viewanalytics": "Ver análises",
   "settings_aiassistants_title": "Conectar ferramentas de IA",
   "settings_aiassistants_description": "Use este site a partir do ChatGPT, Claude, Cursor ou VS Code. Funciona com qualquer app compatível com MCP.",
   "settings_aiassistants_howitworks": "Como funciona",
@@ -5154,10 +5294,6 @@
   "pending_readersstillsee": "Os leitores ainda veem a versão {version}.",
   "pending_review": "Revisar e publicar",
   "pending_draft": "Ainda não publicado",
-  "overview_col_status": "Status",
-  "pagestatus_draft": "Não publicada",
-  "pagestatus_changed": "Alterada",
-  "pagestatus_live": "No ar",
   "editor_fix_region": "Verificação de publicação",
   "editor_fix_count": "{current} de {total}",
   "editor_fix_next": "Próximo",
@@ -5258,5 +5394,107 @@
   "settings_appearance_preview_mode": "Modo de cor da prévia",
   "settings_seo_description": "Como seu site aparece nos resultados de busca e quando suas páginas são compartilhadas.",
   "settings_redirects_empty": "Nenhum redirecionamento ainda",
-  "settings_variables_empty": "Nenhuma variável ainda"
+  "settings_variables_empty": "Nenhuma variável ainda",
+  "serverstatus_title": "Status do servidor",
+  "serverstatus_loaderror": "Não foi possível verificar o servidor.",
+  "serverstatus_unreleased": "Versão não lançada",
+  "serverstatus_revision": "Commit",
+  "serverstatus_update_current": "Não há versão mais recente.",
+  "serverstatus_update_available": "{version} está disponível.",
+  "serverstatus_update_availablestep": "{version} está disponível. Atualize primeiro para {first}.",
+  "serverstatus_update_latest": "A versão mais recente é {version}.",
+  "serverstatus_update_unavailable": "Não foi possível verificar atualizações.",
+  "serverstatus_update_off": "A verificação de atualizações está desativada.",
+  "serverstatus_update_notes": "Notas da versão",
+  "serverstatus_services": "Serviços",
+  "serverstatus_checkagain": "Verificar novamente",
+  "serverstatus_guide": "Guia, abre em uma nova aba",
+  "serverstatus_status_working": "Funcionando",
+  "serverstatus_status_migrated": "Atualizado",
+  "serverstatus_status_configured": "Configurado",
+  "serverstatus_status_needsattention": "Requer atenção",
+  "serverstatus_status_notresponding": "Sem resposta",
+  "serverstatus_status_notsetup": "Não configurado",
+  "serverstatus_status_unknown": "Desconhecido",
+  "serverstatus_service_database_name": "Banco de dados",
+  "serverstatus_service_queue_name": "Fila de tarefas",
+  "serverstatus_service_queue_use": "Publicações, e-mails e exportações em espera",
+  "serverstatus_service_worker_name": "Worker",
+  "serverstatus_service_worker_use": "Executa publicações, e-mails e exportações",
+  "serverstatus_service_storage_name": "Armazenamento de arquivos",
+  "serverstatus_service_storage_use": "Imagens e arquivos",
+  "serverstatus_service_email_name": "E-mail",
+  "serverstatus_service_email_use": "Códigos de login e convites",
+  "serverstatus_service_search_name": "Busca com IA",
+  "serverstatus_service_search_use": "Encontra páginas para as respostas de IA. A busca por palavra-chave funciona sem ele.",
+  "serverstatus_service_ai_name": "Provedor de IA",
+  "serverstatus_service_ai_use": "Respostas e escrita com IA para todos os sites",
+  "serverstatus_service_sitekeys_name": "Criptografia das chaves dos sites",
+  "serverstatus_service_sitekeys_use": "Permite que os sites salvem suas próprias chaves de IA, Slack e Discord",
+  "serverstatus_service_analytics_name": "Análises",
+  "serverstatus_service_analytics_use": "A página Análises",
+  "serverstatus_service_domains_name": "HTTPS automático",
+  "serverstatus_issue_migrationspending": "Algumas migrações não foram executadas. Execute o comando migrate.",
+  "serverstatus_issue_migrationsfailed": "Uma migração não terminou. Verifique os logs de migrate.",
+  "serverstatus_issue_migrationsunknown": "Não foi possível saber se há migrações pendentes.",
+  "serverstatus_issue_databasenewer": "Uma versão mais recente do Nibleaf já atualizou este banco de dados. Use essa versão ou uma posterior.",
+  "serverstatus_issue_workernoreport": "O worker ainda não enviou informações. Verifique se ele usa a mesma versão da API.",
+  "serverstatus_issue_workerqueues": "O worker está em execução, mas não consegue receber tarefas. Verifique os logs dele.",
+  "serverstatus_issue_workerrevision": "O worker e a API usam versões diferentes. Atualize ambos para a mesma imagem.",
+  "serverstatus_issue_storagerefused": "O armazenamento recusou esta verificação. Os envios ainda podem funcionar se a chave só tiver acesso a arquivos.",
+  "serverstatus_issue_storagemissing": "O bucket de armazenamento não existe.",
+  "serverstatus_issue_emailmissing": "Este servidor exige e-mail, mas nenhum provedor está configurado.",
+  "serverstatus_issue_searchrefused": "O Qdrant recusou a chave de API.",
+  "serverstatus_issue_analyticsoutdated": "As tabelas do ClickHouse estão desatualizadas ou ainda em atualização.",
+  "serverstatus_issue_domainsincomplete": "O ID da zona ou o token de API da Cloudflare está ausente.",
+  "settings_languages_outdated": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} desatualizada",
+        "form=*": "{count} desatualizadas"
+      }
+    }
+  ],
+  "settings_languages_starttracking": "Começar a acompanhar a partir de hoje",
+  "settings_languages_starttracking_title": "Começar a acompanhar {label} a partir de hoje?",
+  "settings_languages_starttracking_description": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "O Nibleaf vai considerar que {count} página corresponde à origem como ela está hoje e vai mostrá-la como desatualizada quando a origem mudar. Isso não a marca como revisada.",
+        "form=*": "O Nibleaf vai considerar que {count} páginas correspondem à origem como ela está hoje e vai mostrá-las como desatualizadas quando a origem mudar. Isso não as marca como revisadas."
+      }
+    }
+  ],
+  "settings_languages_toreview": "Traduções para revisar",
+  "settings_languages_toreview_shown": "Mostrando as primeiras {shown} de {total}",
+  "settings_languages_showmore": "Mostrar mais",
+  "editor_translation_outdated": "Desatualizada",
+  "editor_translation_outdatedbar": "Esta tradução está desatualizada: a página de origem ({language}) mudou.",
+  "editor_translation_unreviewedbar": "Esta tradução não foi revisada em relação à página de origem ({language}).",
+  "editor_translation_seechanges": "Ver o que mudou",
+  "editor_translation_review": "Revisar tradução",
+  "editor_translation_opensource": "Abrir a página de origem ({language})",
+  "editor_translation_reviewedby": "Revisada por {name}, {date}",
+  "editor_translation_reviewedon": "Revisada em {date}",
+  "editor_translation_intentionalby": "Marcada como diferente de propósito por {name}, {date}",
+  "editor_translation_intentionalon": "Marcada como diferente de propósito, {date}",
+  "editor_translation_trackedsince": "Acompanhada desde {date}. Ainda não revisada.",
+  "editor_translation_check": "O que verificar",
+  "editor_translation_numbers": "Números",
+  "editor_translation_labels": "Textos em negrito",
+  "editor_translation_code": "Código",
+  "editor_translation_links": "Links",
+  "editor_translation_more": "Mais {count}",
+  "editor_translation_changes": "Mudanças na página de origem ({language})",
+  "editor_translation_nobaseline": "Não há uma versão anterior para comparar. Leia as duas páginas e depois marque esta tradução.",
+  "editor_translation_unchanged": "A página de origem ({language}) não mudou.",
+  "editor_translation_sourcechanged": "A página de origem ({language}) mudou de novo. Verifique as últimas mudanças e depois marque esta tradução.",
+  "editor_translation_viewonly": "Você precisa de acesso de edição para revisar uma tradução.",
+  "editor_translation_markreviewed": "Marcar como revisada",
+  "editor_translation_markintentional": "Marcar como diferente de propósito",
+  "editor_translation_intentionalhint": "Para uma tradução que não precisa corresponder. Ela volta a aparecer como desatualizada se a página de origem ({language}) mudar."
 }

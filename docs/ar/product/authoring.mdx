@@ -4,14 +4,13 @@ description: 'اكتب الصفحات في المحرّر المرئي، ونظ�
 audience: 'الكتّاب والمحررون ومراجعو التوثيق'
 content_type: 'how-to'
 last_reviewed: '2026-12-23'
-verified_against: 'apps/app/src/routes/app/projects/$projectId/editor.tsx, apps/app/src/components/editor (save-status, sortable-page-tree, page-settings-dialog, comments-panel, branch-switcher, ai-assist), apps/server/src/actions/branches.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
+verified_against: 'apps/app/src/routes/app/projects/$projectId/editor.tsx, apps/app/src/components/editor (save-status, sortable-page-tree, page-settings-dialog, comments-panel, branch-switcher, ai-assist, source-splice, source-rewrite-notice), apps/server/src/actions/branches.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
 lang: 'ar'
 dir: 'rtl'
 translation_key: 'product/authoring'
 ---
 
-لكتابة التوثيق، افتح موقعك واختر **المحرر** من الشريط الجانبي، أو **فتح المحرر**
-من نظرة عامة على الموقع. يعرض المحرّر قائمة الصفحات على أحد الجانبين، والصفحة
+لكتابة التوثيق، افتح موقعك واختر **المحرر** من الشريط الجانبي. يعرض المحرّر قائمة الصفحات على أحد الجانبين، والصفحة
 التي تكتبها في المنتصف. كل ما تكتبه يبقى مسودة حتى تنشره.
 
 ## اكتب صفحة
@@ -36,6 +35,12 @@ translation_key: 'product/authoring'
 المرئي، فإنه يحتفظ بتلك الكتلة كما كُتبت تمامًا ويتيح لك تعديل كل ما حولها.
 ولتغيير تلك الكتلة، استخدم **التحرير بصيغة Markdown (متقدم)**. راجع
 [Markdown وMDX](/ar/product/markdown-mdx) لمعرفة ما يمكنك كتابته.
+
+يغيّر المحرّر المرئي الكتل التي تعدّلها فقط. الكتلة فقرة أو عنوان، أو قائمة كاملة أو
+جدول كامل أو مكوّن كامل: قد يعيد تغيير خلية واحدة تنسيق بقية الجدول. ويحتفظ باقي
+الصفحة بنص Markdown الأصلي. وإذا تعذّر على المحرّر الاحتفاظ به، كما في صفحة طويلة
+جدًا، تُحفظ تغييراتك مع ذلك وتظهر رسالة. اختر **مراجعة التغييرات** لمقارنة نص
+Markdown الأصلي بالمحفوظ، أو نسخ النص الأصلي، أو فتح **سجل الصفحة**.
 
 ## نظّم الصفحات
 

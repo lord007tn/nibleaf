@@ -2,7 +2,7 @@
 import { Sheet, SheetContent, SheetTitle } from '@nibleaf/design-system/components/ui/sheet';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { computeAccessibleName } from 'dom-accessibility-api';
-import { act, type ReactNode } from 'react';
+import { act, type ReactNode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '@/hooks/api/types';
@@ -120,20 +120,29 @@ const until = async (check: () => void) => {
   }
   check();
 };
-const render = async (props: { stateHash?: string; ready?: boolean } = {}) => {
+/** The row starts open here; the sheet's tests cover the closed one. */
+const Row = ({ stateHash, ready: settled, startOpen }: { stateHash: string; ready: boolean; startOpen: boolean }) => {
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <ReaderChecks
+      onNavigate={onNavigate}
+      onOpenChange={setOpen}
+      open={open}
+      project={project}
+      ready={settled}
+      site={{ slug: 'docs' }}
+      stateHash={stateHash}
+    />
+  );
+};
+const render = async (props: { stateHash?: string; ready?: boolean; startOpen?: boolean } = {}) => {
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
         <Sheet onOpenChange={onSheetChange} open>
           <SheetContent>
             <SheetTitle>Publish</SheetTitle>
-            <ReaderChecks
-              onNavigate={onNavigate}
-              project={project}
-              ready={props.ready ?? true}
-              site={{ slug: 'docs' }}
-              stateHash={props.stateHash ?? 'hash'}
-            />
+            <Row ready={props.ready ?? true} startOpen={props.startOpen ?? true} stateHash={props.stateHash ?? 'hash'} />
           </SheetContent>
         </Sheet>
       </QueryClientProvider>,
@@ -149,6 +158,12 @@ const reopen = async (next: QueryClient = client) => {
   await render();
 };
 const section = () => document.querySelector<HTMLElement>('[data-testid="reader-checks"]');
+/** The whole section's row: its name and its result. */
+const summary = () => {
+  const found = section()?.querySelector<HTMLButtonElement>('h4 button');
+  if (!found) throw new Error('No row');
+  return found;
+};
 const button = (name: string) => {
   const found = [...document.querySelectorAll('button')].find((element) => computeAccessibleName(element) === name);
   if (!found)
@@ -223,6 +238,8 @@ describe('what the panel shows', () => {
     server.results = vi.fn();
     await render();
     expect(section()?.textContent).toBe('publish.questions.title publish.questions.add');
+    // Nothing to report: the row says only its name.
+    expect(summary().textContent).toBe('publish.questions.title');
     expect(server.results).not.toHaveBeenCalled();
   });
 
@@ -236,7 +253,7 @@ describe('what the panel shows', () => {
     expect(section()).toBeNull();
   });
 
-  it('puts what needs attention first and badges only what slipped', async () => {
+  it('puts what needs attention first, says only what slipped, and counts it in the row', async () => {
     server.checks = ['same', 'up', 'none', 'down', 'gone'].map((id) => check(id));
     runs([
       result('same'),
@@ -245,7 +262,10 @@ describe('what the panel shows', () => {
       result('down', { change: 'slipped', live: landing(4), draft: landing(5) }),
       result('gone', { problem: 'page-missing', change: 'slipped', draft: landing(null) }),
     ]);
-    await render();
+    await render({ startOpen: false });
+    expect(summary().textContent).toMatch(/^publish\.questions\.titlepublish\.questions\.attentionCount 3 .* 5$/);
+    // Results that came before the row was opened decide the order it opens in.
+    await click(summary());
     expect(questions()).toEqual(['Question gone', 'Question down', 'Question none', 'Question up', 'Question same']);
     expect(row('gone').textContent).toContain('publish.questions.pageMissing');
     expect(row('gone').textContent).not.toContain('publish.questions.slipped');
@@ -295,8 +315,9 @@ describe('what the panel shows', () => {
     server.checks = Array.from({ length: 7 }, (_, index) => check(String(index)));
     await render();
     expect(questions()).toHaveLength(5);
-    await click(button('publish.questions.showMore'));
+    await click(button('publish.showMore 2 other'));
     expect(questions()).toHaveLength(7);
+    expect(document.activeElement).toBe(row('5'));
   });
 
   it('opens a row to the live page in a new tab and the draft page in the editor', async () => {
@@ -331,6 +352,7 @@ describe('what the panel shows', () => {
     await render();
     expect(questions()).toEqual(['Question a']);
     expect(section()?.querySelector('[role="alert"]')?.textContent).toContain('publish.questions.failed');
+    expect(summary().textContent).toContain('publish.checks.notChecked');
     server.results = async () => ({ status: 429, body: { message: 'Slow down' } });
     await click(button('error.tryAgain'));
     expect(section()?.querySelector('[role="alert"]')?.textContent).toContain('error.rateLimited');
@@ -352,24 +374,21 @@ describe('what the panel shows', () => {
   it.each([
     ['WORKSPACE', 'membersOnly'],
     ['READERS', 'readersNote'],
-  ])('explains who the results are for beside the heading, on request: %s', async (accessMode, note) => {
+  ])('says who the results are for when they do not hold for every visitor: %s', async (accessMode, note) => {
     runs([result('a')], { accessMode });
     await render();
-    expect(document.body.textContent).not.toContain(`publish.questions.${note}`);
-    await click(button('analytics.metric.about publish.questions.title'));
-    const popup = [...document.querySelectorAll('[role="dialog"]')].find((dialog) => dialog.textContent === `publish.questions.${note}`);
-    expect(popup && computeAccessibleName(popup)).toBe('publish.questions.title');
+    expect(section()?.textContent).toContain(`publish.questions.${note}`);
   });
 
   it('has nothing to explain on a public site, and says when a site is too large', async () => {
     runs([result('a')]);
     await render();
-    expect([...document.querySelectorAll('button')].map((element) => computeAccessibleName(element))).not.toContain(
-      'analytics.metric.about publish.questions.title',
-    );
+    expect(section()?.textContent).not.toMatch(/membersOnly|readersNote/);
+    expect(summary().textContent).toContain('publish.questions.noProblems');
     server.results = async () => ({ status: 200, body: { data: { status: 'too-large' } } });
     await reopen(new QueryClient());
-    expect(section()?.querySelector(':scope > p')?.textContent).toBe('publish.questions.tooLarge');
+    expect(section()?.textContent).toContain('publish.questions.tooLarge');
+    expect(summary().textContent).toContain('publish.checks.notChecked');
   });
 
   it('says why no more questions can be added at 50', async () => {
@@ -379,6 +398,52 @@ describe('what the panel shows', () => {
     expect(add.getAttribute('aria-disabled') ?? String(add.disabled)).toBe('true');
     await click(add);
     expect(document.querySelector('form')).toBeNull();
+  });
+});
+
+describe('results that arrive while the row is open', () => {
+  /** What decides a closed question's height: a one-line result under the question, whatever it says. */
+  const resultLines = () =>
+    [...(section()?.querySelectorAll('li > button') ?? [])].map((element) => {
+      const lines = [...(element.querySelector(':scope > span')?.children ?? [])];
+      expect(lines).toHaveLength(2);
+      expect(lines[1]?.className).toContain('min-h-5');
+      return lines[1] as HTMLElement;
+    });
+
+  it('keep every question in its place and its height', async () => {
+    server.checks = ['a', 'b', 'c'].map((id) => check(id));
+    let finish: () => void = () => undefined;
+    server.results = async () => {
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const renamedSection = { pageId: 'p1', fromId: 'old', id: 'new', title: 'New name' };
+      const slipped = { change: 'slipped', live: landing(1), draft: landing(4) } as const;
+      return { status: 200, body: { data: ready([result('a'), result('b', slipped), result('c', { renamedSection })]) } };
+    };
+    await render();
+    const before = ['Question a', 'Question b', 'Question c'];
+    expect(questions()).toEqual(before);
+    for (const line of resultLines()) expect(line.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    finish();
+    await until(() => expect(row('b').textContent).toContain('publish.questions.moved 1 4'));
+    expect(questions()).toEqual(before);
+    // A long result is cut to its line until its question is opened, and nothing else joins the row.
+    for (const line of resultLines()) expect(line.lastElementChild?.className).toContain('truncate');
+    expect([...(section()?.querySelectorAll('li > :not(button)') ?? [])].every((element) => (element as HTMLElement).hidden)).toBe(true);
+    // Opened again, what needs attention leads.
+    await click(summary());
+    await click(summary());
+    expect(questions()).toEqual(['Question c', 'Question b', 'Question a']);
+  });
+
+  it('keep the second line when the check fails', async () => {
+    server.checks = ['a', 'b'].map((id) => check(id));
+    server.results = async () => ({ status: 500, body: { message: 'No' } });
+    await render();
+    expect(questions()).toEqual(['Question a', 'Question b']);
+    expect(resultLines().map((line) => line.textContent)).toEqual(['publish.checks.notChecked', 'publish.checks.notChecked']);
   });
 });
 
@@ -466,6 +531,8 @@ describe('results of questions that change', () => {
     expect(questions()).toEqual(['Question b']);
     expect(row('b').textContent).toContain('publish.questions.moved 1 10');
     expect(run).toHaveBeenCalledOnce();
+    // The kept run still holds the deleted question's result: it is no longer counted.
+    expect(summary().textContent).toMatch(/publish\.questions\.slippedCount 1 .* 1$/);
   });
 
   it('shows no endless placeholder for a question the run did not answer', async () => {
@@ -476,7 +543,7 @@ describe('results of questions that change', () => {
 });
 
 describe('an open form', () => {
-  it('stays, with what was typed, when a run ends and the order changes', async () => {
+  it('stays in its place, with what was typed, when a run ends', async () => {
     server.checks = Array.from({ length: 6 }, (_, index) => check(String(index)));
     let finish: () => void = () => undefined;
     server.results = async () => {
@@ -498,7 +565,7 @@ describe('an open form', () => {
     expect(field.value).toBe('Half typed');
     expect(section()?.querySelector('li')?.contains(field)).toBe(true);
     await click(button('common.cancel'));
-    expect(questions()[0]).toBe('Question 1');
+    expect(questions()[0]).toBe('Question 0');
   });
 
   it.each(['list', 'pages'])('stays when reading the %s again fails', async (read) => {
@@ -635,7 +702,8 @@ describe('adding and changing questions', () => {
     runs([result('a', { renamedSection: { pageId: 'p1', fromId: 'old', id: 'new', title: 'New name' } })]);
     server.write.mockResolvedValue({ status: 200, body: { data: check('a') } });
     await render();
-    expect(section()?.textContent).toContain('publish.questions.renamed \u2068New name\u2069');
+    expect(row('a').textContent).toContain('publish.questions.renamed \u2068New name\u2069');
+    await click(row('a'));
     await click(button('publish.questions.useHeading'));
     expect(server.write).toHaveBeenCalledWith('PATCH', {
       param: { projectId: 'site', id: 'a' },

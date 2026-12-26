@@ -39,6 +39,13 @@ the canonical path without guessing from draft content.
 - **A redirect rule to a full address opens it as a new page.** A rule whose
   target is a complete `https://` address, even on the same website, now always
   loads that page from the server instead of switching to it inside the open one.
+- **See which translations are behind their source page.** Nibleaf keeps the
+  source text each translation was last reviewed against and marks the
+  translation out of date when that text changes. The editor shows what changed
+  and lets an Editor mark the page as reviewed or as different on purpose;
+  Settings → Languages lists the translations to review. Existing translations
+  start as not reviewed, and **Start tracking from today** sets a starting point
+  for them without marking them reviewed.
 - **Propose a change to one published page.** Anyone on a site can now propose a
   correction to a published page and name an Editor to approve it. This is the
   first thing Viewers can write: proposals, and comments on them. **Approve and
@@ -59,6 +66,12 @@ the canonical path without guessing from draft content.
 
 ### Changed
 
+- **The visual editor keeps the Markdown of blocks you don't edit.** One edit used
+  to rewrite `_italic_`, `*` lists, padded tables, setext headings and reference
+  links across the whole page. Now only the edited blocks change, and a link
+  definition goes with the last text that used it. When the original can't be
+  kept (a page over 64 KB, mixed line endings), the page is saved as before and
+  a notice shows what else changed.
 - **Live sites list navigation in the author's order.** The reader used to put
   every group ahead of the pages beside it, so a site's sidebar and its home
   page could differ from the editor's page tree. Groups and pages now keep the
@@ -73,17 +86,41 @@ the canonical path without guessing from draft content.
   block, so it no longer reads as part of that group. The draft preview now
   builds its sidebar from the same tree, so the editor, the preview and the
   live site agree (P1-DASH-002, P1-DASH-003).
+- **A live site's overview lists what readers ran into.** **Needs attention** shows
+  up to 10 failed searches, questions Ask AI couldn't answer well, and pages with
+  fewer than 60% helpful votes. Each row opens its next step, and dismissing one hides
+  it for the whole team for 30 days. Admins also see a custom domain that isn't connected
+  yet. With nothing to fix, the overview shows page views. The figure tiles, recent
+  pages and quick links are gone from every site's overview; publish activity is
+  gone once a site is live. Adds a table for dismissals, which stores hashes and
+  dates only (#1010).
 - Move container services and the contributor toolchain to Node 26.13.0 after
   qualifying the Ghost importer renderer family (#51).
 - Container images after v0.2.1 omit pnpm and other package managers. Run search
   operators with `/app/docker-entrypoint.sh search-reindex-all` and
   `/app/docker-entrypoint.sh search-alias-switch` instead (#389). Published
   v0.2.1 images keep their original operator commands.
+- A GitBook import is previewed before it changes the draft. **Settings →
+  Import** shows the pages it would add, change and remove, the edits it would
+  overwrite, and the redirects, images, links and content to check, and saves
+  the preview as Markdown or JSON. The import then uses the previewed commit,
+  and imports nothing if the draft changed since.
+- Add **Server status** to account settings for server admins: the running
+  version, waiting migrations, which services work, and whether a newer release
+  exists (`RELEASE_CHECK_ENABLED=false` turns that check off). Grant the role with
+  `docker compose exec -T server /app/docker-entrypoint.sh grant-admin you@example.com`
+  (#959).
 - Share the reader search steps (searchable pages, language merge, matched section)
   from `@nibleaf/search`. Public search results do not change.
 - Add `nibleaf test <docs-folder>` to the source CLI: see which page and section reader search finds for each question, and fix the CLI doing nothing when started through a link.
 
 - Release acceptance: `pnpm release:acceptance` and a weekly workflow install, upgrade, back up and restore a built image; `release/self-host.json` gains `upgradeFrom`. The documented restore now waits for Postgres to start and begins with a separate directory and Compose project, so it cannot stop the live site.
+
+- **The Publish sheet fits on one screen.** The changed pages come first. Each check,
+  the search questions included, is one row with its result, and opens in place, one
+  at a time. Long lists show five more at a time, "Mark all as intentional" asks in the
+  row instead of in a second dialog, and search questions keep their place when their
+  results arrive.
 
 ### Fixed
 

@@ -79,6 +79,7 @@ vi.mock('@/hooks/api', async () => ({
   useDomains: () => ({ data: [{ domain: 'docs.example.com' }] }),
   pickLiveDomain: (domains: Array<{ domain: string }>) => domains[0],
 }));
+vi.mock('@/hooks/api/translations', () => ({ usePageTranslation: () => ({ data: undefined }) }));
 vi.mock('@/hooks/api/query-options', () => ({
   aiDraftCapabilityQueryOptions: (id: string) => ({ queryKey: ['workspace-ai', id, 'draft-capability'] }),
   commentsQueryOptions: vi.fn(),

@@ -4,7 +4,7 @@ description: 'قيّم Nibleaf بصدق مقارنةً بمتطلبات تشغي
 audience: 'المقيّمون التقنيون والمشغّلون وقادة التوثيق'
 content_type: 'reference'
 last_reviewed: '2026-12-23'
-verified_against: 'release/self-host.json, workspace-ai.ts, ai.ts, api-mention-checks.ts, packages/cli/src/index.ts, packages/bullmq/src/jobs/ai-conversations.ts, and current reader source'
+verified_against: 'release/self-host.json, translation-reviews.ts, workspace-ai.ts, ai.ts, api-mention-checks.ts, packages/cli/src/index.ts, packages/bullmq/src/jobs/ai-conversations.ts, and current reader source'
 lang: 'ar'
 dir: 'rtl'
 translation_key: 'reference/known-limitations'
@@ -37,6 +37,10 @@ Git. يستهدف التأليف ثنائي الاتجاه حاليًا GitHub،
 في Mintlify Cloud. تنشئ كل عملية 500 عقدة تنقل كحد أقصى، بما فيها المجموعات
 والصفحات. تحتاج المصادر الأكبر إلى خطة صريحة للتقسيم والمطابقة؛ ولا يثبت نجاح
 ملخص الاستيراد أن الموقع الأصلي يقع ضمن هذا الحد.
+
+لا تتوفر معاينة الاستيراد قبل تغيير المسودة إلا في مستورد GitBook. أما الاستيراد من
+Mintlify وGhost ومستودعات Git العامة فيكتب في المسودة مباشرة. ولا تفتح المعاينة الصور
+المستضافة على مواقع أخرى.
 
 قبل استخدام مسار عمل مرتكز على Git، اختبر السحب والدفع وتسوية التعارضات وحماية
 الفروع وسلوك المعاينة مع المزوّد نفسه وبنية المستودع التي ستستخدمها. عيّن مصدرًا
@@ -93,6 +97,11 @@ GitLab عام ومتصل. تُجمع ملفات `$ref` الخارجية العا
 التكافؤ بين اللغات. تعرض إعدادات اللغات نسبة تغطية الفرع الافتراضي باستخدام
 مفاتيح الترجمة الصريحة والمسار المتطابق الاحتياطي نفسه المستخدم في `hreflang`
 المنشور؛ وتظل جودة الترجمة وتكافؤ التحويل مسؤولية المشغّل.
+
+تحسب التغطية الصفحات المرتبطة. أما كون الترجمة غير محدّثة فأمر منفصل: يُبلغ Nibleaf
+عن تغيّر عنوان الصفحة المصدر أو وصفها أو متنها منذ آخر مراجعة، لا عن صحة الترجمة.
+ولا تُتتبَّع عناوين البحث وأوصافه ولا عناوين الشريط الجانبي. وتبدأ الترجمة
+المستعادة من سلة المحذوفات بلا مراجعة.
 
 ## حدود الإمكانات والتكاملات
 

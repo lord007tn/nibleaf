@@ -129,12 +129,14 @@
     "people_members_col_websites",
     "people_site_title",
     "editor_history_version",
-    "overview_col_status",
-    "pagestatus_live",
     "settings_git_productionbranch",
     "settings_import_mintlify_branch",
     "settings_import_summary_branch",
-    "shortcuts_editor_text"
+    "shortcuts_editor_text",
+    "serverstatus_revision",
+    "serverstatus_service_worker_name",
+    "editor_translation_code",
+    "editor_translation_links"
   ],
   "pending": []
 }

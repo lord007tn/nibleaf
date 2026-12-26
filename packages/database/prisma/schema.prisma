@@ -59,6 +59,7 @@ model User {
   joinLinkRedemptions JoinLinkRedemption[]
   pageRevisions PageRevision[]
   pageRevisionStates PageRevisionState[]
+  pageTranslationReviews PageTranslationReview[]
   changeProposalsAuthored ChangeProposal[] @relation("ChangeProposalAuthor")
   changeProposalsToReview ChangeProposal[] @relation("ChangeProposalReviewer")
   changeProposalsApproved ChangeProposal[] @relation("ChangeProposalApprover")
@@ -801,6 +802,7 @@ model Project {
   pages           Page[]
   starterBaselines ProjectStarterBaseline[]
   pageTrash       PageTrash[]
+  pageTranslationReviews PageTranslationReview[]
   deployments     Deployment[]
   domains         Domain[]
   apiKeys         ApiKey[]
@@ -811,6 +813,7 @@ model Project {
   readerChecks    ReaderCheck[]
   changeProposals ChangeProposal[]
   analyticsEvents AnalyticsEvent[]
+  readerProblemDismissals ReaderProblemDismissal[]
   readers         Reader[]
   audiences       Audience[]
   audienceGrants  AudienceGrant[]
@@ -1403,6 +1406,7 @@ model Page {
   comments       Comment[]
   audienceGrants AudienceGrant[]
   gitImportSource PageGitImportSource?
+  translationReview PageTranslationReview?
 
   @@index([projectId, languageId, path])
   @@index([projectId, parentId])
@@ -1468,6 +1472,37 @@ model PageGitImportSource {
 
   @@unique([projectId, branchId, languageId, path])
   @@map("page_git_import_source")
+}
+
+/// The source text a translated page was last checked against. One row per
+/// translation; no row means "not reviewed". Whether a translation is out of
+/// date is never stored: it is computed by comparing `sourceHash` with the
+/// source page as it is now (apps/server/src/lib/translation-fingerprint.ts).
+/// Private to the dashboard: never in a published snapshot, export or search.
+model PageTranslationReview {
+  pageId            String   @id
+  page              Page     @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  projectId         String
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Which page was the source. Deliberately not a foreign key: a trashed and
+  /// restored source keeps its id, and the hash decides whether it changed.
+  sourcePageId      String
+  sourceHash        String
+  sourceTitle       String
+  sourceDescription String?
+  /// Null when the source was over 512 KB: still tracked, but not comparable.
+  sourceContent     String?
+  /// 'reviewed' | 'intentional' (different on purpose) | 'baseline' (tracking
+  /// started from this text; nobody reviewed it)
+  decision          String
+  reviewedById      String?
+  reviewedBy        User?    @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt        DateTime
+
+  @@index([projectId])
+  @@index([sourcePageId])
+  @@index([reviewedById])
+  @@map("page_translation_review")
 }
 
 // ─── Private reader access ──────────────────────────────────────────────────
@@ -2256,6 +2291,23 @@ model AnalyticsEvent {
   @@index([projectId, createdAt])
   @@index([projectId, type])
   @@map("analytics_event")
+}
+
+/// A reader problem (a failed search, an unanswered question or a badly rated
+/// page) the team dismissed from the website overview. `signalKey` is an opaque
+/// hash: never store a search term, a question or a page path here.
+model ReaderProblemDismissal {
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// "search" | "question" | "page"
+  kind      String
+  signalKey String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@id([projectId, kind, signalKey])
+  @@index([projectId, expiresAt])
+  @@map("reader_problem_dismissal")
 }
 
 /// Website-owned one-way Git configuration. Secret material has its own table.

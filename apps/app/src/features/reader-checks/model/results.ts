@@ -44,19 +44,22 @@ const priority = (result: ReaderCheckResult | undefined): number => {
   return result.change === 'improved' ? 3 : 4;
 };
 
+/** A question to look at before publishing: a problem, a slip, or an answer search does not find. */
+export const needsAttention = (result: ReaderCheckResult): boolean => priority(result) <= 2;
+
+export const hasSlipped = (result: ReaderCheckResult): boolean => priority(result) === 1;
+
 /** The questions in reading order, each with its result once there is one.
- *  `fixed` is an order of ids to hold instead, whatever the results say. */
+ *  `fixed` is an order of ids to hold instead, whatever the results say; a
+ *  question it does not know (just added) comes first. */
 export const orderChecks = (
   checks: readonly ReaderCheck[],
   results: readonly ReaderCheckResult[],
   fixed?: readonly string[],
 ): Array<{ check: ReaderCheck; result: ReaderCheckResult | undefined }> => {
   const byId = new Map(results.map((result) => [result.id, result]));
-  const place = ({ check, result }: { check: ReaderCheck; result: ReaderCheckResult | undefined }) => {
-    if (!fixed) return priority(result);
-    const index = fixed.indexOf(check.id);
-    return index === -1 ? fixed.length : index;
-  };
+  const place = ({ check, result }: { check: ReaderCheck; result: ReaderCheckResult | undefined }) =>
+    fixed ? fixed.indexOf(check.id) : priority(result);
   // Sorting is stable, so equal rows keep the order they were saved in.
   return checks.map((check) => ({ check, result: byId.get(check.id) })).sort((left, right) => place(left) - place(right));
 };

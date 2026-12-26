@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Editor } from '@tiptap/core';
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -209,5 +209,103 @@ describe('TiptapEditor', () => {
 
     expect(prose()?.textContent).toBe('');
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+// source-splice.test.ts has the pages; these are the editor's own part in it.
+describe('Markdown the writer did not edit', () => {
+  const SOURCE = 'Title\n=====\n\nFirst _words_.\n\n* One\n* Two\n\nThe end.\n';
+  const EDITED = SOURCE.replace('The end.', 'The end.!');
+  const editorOf = (container: HTMLElement) => (container.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
+  // At the end of the last paragraph that holds text.
+  const type = (editor: Editor) => {
+    let at = 0;
+    editor.state.doc.descendants((node, position) => {
+      if (node.isText) at = position + node.nodeSize;
+    });
+    act(() => {
+      editor.commands.setTextSelection(at);
+      editor.view.dispatch(editor.state.tr.insertText('!'));
+    });
+  };
+  const seeded = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+
+  it('is emitted as it was written, once, and its return does not re-seed the editor', async () => {
+    const onChange = vi.fn();
+    const onSourceRewrite = vi.fn();
+    const props = { onChange, onSourceRewrite };
+    const { root, container } = await mount(<TiptapEditor {...props} value={SOURCE} />);
+    await seeded();
+    const editor = editorOf(container);
+    type(editor);
+    expect(onChange.mock.calls).toEqual([[EDITED]]);
+    const { doc, selection } = editor.state;
+    await act(async () => root.render(<TiptapEditor {...props} value={EDITED} />));
+    await settle();
+    expect(editor.state.doc).toBe(doc);
+    expect(editor.state.selection.eq(selection)).toBe(true);
+    expect(onSourceRewrite).not.toHaveBeenCalled();
+  });
+
+  // StrictMode (every dev server) makes a second editor that is seeded after the one on screen.
+  it('is kept and reported in StrictMode too', async () => {
+    const onChange = vi.fn();
+    const onSourceRewrite = vi.fn();
+    const editor = async (value: string) => {
+      const { container } = await mount(
+        <StrictMode>
+          <TiptapEditor onChange={onChange} onSourceRewrite={onSourceRewrite} value={value} />
+        </StrictMode>,
+      );
+      await seeded();
+      return editorOf(container);
+    };
+    type(await editor(SOURCE));
+    expect(onChange.mock.calls).toEqual([[EDITED]]);
+    expect(onSourceRewrite).not.toHaveBeenCalled();
+    // Mixed line endings: what could not be kept is reported.
+    type(await editor(SOURCE.replace('=\n', '=\r\n')));
+    expect(onSourceRewrite).toHaveBeenCalledOnce();
+    expect(onSourceRewrite.mock.calls[0]?.[0]).toHaveLength(3);
+  });
+
+  it('costs a keystroke nothing: the page is written and read back once typing pauses', async () => {
+    const onChange = vi.fn();
+    const { container } = await mount(<TiptapEditor onChange={onChange} onEdit={vi.fn()} value={SOURCE} />);
+    await seeded();
+    const editor = editorOf(container);
+    const { markdown } = editor.storage as unknown as {
+      markdown: { parser: { parse: () => string }; serializeBlocks: () => unknown; getMarkdown: () => string };
+    };
+    const work = [vi.spyOn(markdown.parser, 'parse'), vi.spyOn(markdown, 'serializeBlocks'), vi.spyOn(markdown, 'getMarkdown')];
+    for (let key = 0; key < 5; key++) type(editor);
+    for (const spy of work) expect(spy).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.waitFor(() => expect(onChange).toHaveBeenCalledOnce());
+    });
+    expect(work[0]).toHaveBeenCalledOnce();
+    expect(onChange).toHaveBeenCalledWith(SOURCE.replace('The end.', 'The end.!!!!!'));
+  });
+
+  it('is reported when it could not be kept, once per change, and taken back when the page is loaded again', async () => {
+    const onSourceRewrite = vi.fn();
+    const props = { onChange: vi.fn(), onSourceRewrite };
+    // Mixed line endings: the page is saved as the serializer writes it.
+    const { root, container } = await mount(<TiptapEditor {...props} value={SOURCE.replace('=\n', '=\r\n')} />);
+    await seeded();
+    type(editorOf(container));
+    type(editorOf(container));
+    expect(onSourceRewrite.mock.calls).toEqual([
+      [
+        [
+          { before: 'Title\n=====', after: '# Title' },
+          { before: 'First _words_.', after: 'First *words*.' },
+          { before: '* One\n* Two', after: '- One\n- Two' },
+        ],
+      ],
+    ]);
+    await act(async () => root.render(<TiptapEditor {...props} value="Another copy." />));
+    await settle();
+    expect(onSourceRewrite).toHaveBeenLastCalledWith([]);
   });
 });

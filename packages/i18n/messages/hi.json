@@ -93,14 +93,12 @@
   "project_publish": "प्रकाशित करें",
   "project_allsites": "सभी साइटें",
   "publish_title": "बदलाव प्रकाशित करें",
-  "publish_subtitle": "प्रकाशन पूरा होने पर पाठक आपके बदलाव देखेंगे।",
   "publish_changes": "बदलाव",
   "publish_checking": "बदलावों की जाँच हो रही है…",
   "publish_none": "पिछले प्रकाशन के बाद से कोई बदलाव नहीं।",
   "publish_nonehint": "पिछली बार प्रकाशित करने के बाद किसी लेख में बदलाव नहीं हुआ है। रीडायरेक्ट जैसे सेटिंग बदलाव लागू करने के लिए आप फिर भी प्रकाशित कर सकते हैं।",
   "publish_addpagefirst": "प्रकाशित करने से पहले एक पेज जोड़ें।",
   "publish_uptodate": "इस साइट की हर चीज़ पहले से लाइव है।",
-  "publish_sinceversion": "प्रकाशित संस्करण {version}",
   "publish_firstpublish": "पहला प्रकाशन",
   "publish_firstpublishhint": "पहली बार अपनी साइट प्रकाशित कर रहे हैं।",
   "publish_added": "नया",
@@ -108,7 +106,6 @@
   "publish_removed": "हटा दिया गया",
   "publish_more": "+{count} और",
   "publish_whatchanged": "टीम के लिए नोट (वैकल्पिक)",
-  "publish_messageplaceholder": "जैसे: रिफ़ंड नीति अपडेट की",
   "publish_now": "अभी प्रकाशित करें",
   "publish_failed": "प्रकाशन पूरा नहीं हुआ। आपका ड्राफ़्ट सुरक्षित है। फिर कोशिश करें।",
   "publish_reviewdiff": "बदलावों की समीक्षा करें",
@@ -119,33 +116,13 @@
   "publish_difftruncated": "इस पेज में कई बदलाव हैं, इसलिए केवल पहला हिस्सा दिखाया गया है।",
   "publish_unchangedhidden": "बिना बदली पंक्तियाँ छिपी हैं",
   "publish_redirectsblocked": "प्रकाशन से पहले रीडायरेक्ट को ठीक किया जाना चाहिए",
-  "publish_redirectsblockedhint": "कोई भी परिवर्तन तब तक लाइव नहीं होगा जब तक कि प्रत्येक रीडायरेक्ट सीधे एक वैध प्रकाशित पेज या अनुमत बाहरी URL पर इंगित न हो।",
   "publish_preflightfailed": "प्रकाशन सत्यापन अनुपलब्ध है",
   "publish_preflightfailedhint": "इस संवाद को बंद करें और पुनः प्रयास करें। जब तक वर्तमान कॉन्फ़िगरेशन की जाँच नहीं हो जाती तब तक प्रकाशन अक्षम रहता है।",
   "overview_title": "साइट अवलोकन",
-  "overview_subtitle": "इस साइट के लिए सब कुछ एक ही स्थान पर।",
   "overview_openeditor": "एडिटर खोलें",
   "overview_viewsite": "लाइव साइट देखें",
-  "overview_manage": "इस साइट को प्रबंधित करें",
-  "overview_stats_pages": "पेज",
-  "overview_stats_members": "सदस्य",
-  "overview_stats_deploys": "प्रकाशन की संख्या",
-  "overview_stats_pageviews": "पेज व्यू",
-  "overview_link_editor": "एडिटर",
-  "overview_link_editordesc": "अपने दस्तावेज़ लिखें और व्यवस्थित करें।",
-  "overview_link_analytics": "एनालिटिक्स",
-  "overview_link_analyticsdesc": "ट्रैफ़िक, शीर्ष पेज और खोजें।",
-  "overview_link_members": "सदस्य",
-  "overview_link_membersdesc": "टीम के साथियों को आमंत्रित करें और भूमिकाएँ निर्धारित करें।",
-  "overview_link_billing": "बिलिंग",
-  "overview_link_billingdesc": "इस साइट का प्लान और उपयोग।",
-  "overview_link_integrations": "एकीकरण",
-  "overview_link_integrationsdesc": "एनालिटिक्स, चैट और बहुत कुछ कनेक्ट करें।",
-  "overview_link_settings": "सेटिंग्स",
-  "overview_link_settingsdesc": "ब्रांडिंग, डोमेन, SEO, और बहुत कुछ।",
   "overview_live_title": "आपकी साइट का पता",
   "overview_live_unavailable": "अभी प्रकाशित नहीं",
-  "overview_live_publishhint": "शेयर करने लायक लिंक पाने के लिए अपनी साइट प्रकाशित करें।",
   "overview_activity_title": "गतिविधि",
   "overview_activity_publish": "दस्तावेज़ प्रकाशित",
   "overview_activity_empty": "अभी तक कुछ प्रकाशित नहीं हुआ है।",
@@ -580,11 +557,6 @@
   "dashboard_col_pages": "पन्ने",
   "dashboard_col_views": "दृश्य",
   "overview_viewstitle": "पेज व्यू",
-  "overview_viewsdesc": "इस साइट पर ट्रैफ़िक",
-  "overview_recentpages": "हाल के पेज",
-  "overview_col_page": "पेज",
-  "overview_col_updated": "अपडेट किया गया",
-  "overview_nopages": "अभी तक कोई पेज नहीं।",
   "members_toast_inviteerror": "आमंत्रित नहीं किया जा सका",
   "members_toast_alreadymember": "यह व्यक्ति पहले से इस साइट का सदस्य है।",
   "settings_title": "सेटिंग्स",
@@ -1730,7 +1702,7 @@
   "settings_git_workflow_saveconnection": "कनेक्शन सहेजें",
   "settings_git_workflow_recentoperations": "हाल के ऑपरेशन",
   "settings_import_title": "सामग्री आयात करें",
-  "settings_import_description": "अपने मौजूदा दस्तावेज़ों को किसी अन्य प्लेटफ़ॉर्म से Nibleaf में लाएँ। आयात एक तरफ़ा है और दोबारा चलाना सुरक्षित है।",
+  "settings_import_description": "अपने मौजूदा दस्तावेज़ों को किसी अन्य प्लेटफ़ॉर्म से Nibleaf में लाएँ। दोबारा आयात करने पर उन्हीं पेजों में किए गए आपके बदलाव मिट जाते हैं।",
   "settings_import_workspace_emptytitle": "चुनें कि आपकी सामग्री कहाँ रहती है",
   "settings_import_mintlify_title": "Mintlify",
   "settings_import_mintlify_description": "GitHub (docs.json या Mint.json) से एक सार्वजनिक Mintlify डॉक्स रेपो आयात करें - नेविगेशन, पेज और साइट ब्रांडिंग।",
@@ -1741,7 +1713,6 @@
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "GitHub से एक सार्वजनिक GitBook Git Sync रिपॉज़िटरी आयात करें (.gitbook.yaml और SUMMARY.md) — पेज, GitBook ब्लॉक, चित्र और रीडायरेक्ट।",
   "settings_import_gitbook_path": "स्पेस फ़ोल्डर (वैकल्पिक)",
-  "settings_import_gitbook_pathhint": "केवल तब ज़रूरी है जब रिपॉज़िटरी कई GitBook स्पेस सिंक करती हो, जैसे docs/guides।",
   "settings_import_ghost_title": "Ghost",
   "settings_import_ghost_description": "एक घोस्ट JSON निर्यात अपलोड करें - प्रकाशित पोस्ट और पेज Markdown में परिवर्तित हो जाते हैं।",
   "settings_import_ghost_file": "फ़ाइल निर्यात करें (.json)",
@@ -1777,6 +1748,53 @@
   "settings_import_warnings_hide": "चेतावनियाँ छिपाएँ",
   "settings_import_publishhint": "आयातित सामग्री अभी तक लाइव नहीं है - अपनी साइट को अपडेट करने के लिए संपादक से प्रकाशित करें।",
   "settings_import_openeditor": "संपादक खोलें",
+  "settings_import_rehearsal_run": "आयात का प्रीव्यू करें",
+  "settings_import_rehearsal_running": "रिपॉज़िटरी पढ़ी जा रही है…",
+  "settings_import_rehearsal_again": "फिर से प्रीव्यू करें",
+  "settings_import_rehearsal_title": "आयात का प्रीव्यू",
+  "settings_import_rehearsal_counts": "नए: {added}. बदले हुए: {changed}. बिना बदलाव: {same}. भाषा: {language}.",
+  "settings_import_rehearsal_countsfirst": "नए: {added}. भाषा: {language}.",
+  "settings_import_rehearsal_outdated": "प्रीव्यू के बाद आपका ड्राफ़्ट बदल गया। कुछ भी आयात नहीं हुआ। आयात का फिर से प्रीव्यू करें।",
+  "settings_import_rehearsal_unfinished": "प्रीव्यू पूरा नहीं हुआ। कुछ भी नहीं बदला।",
+  "settings_import_rehearsal_error": "इस रिपॉज़िटरी का प्रीव्यू नहीं हो सका। रिपॉज़िटरी, ब्रांच और फ़ोल्डर जाँचें, फिर दोबारा कोशिश करें।",
+  "settings_import_rehearsal_blockers": "पहले रिपॉज़िटरी में इन्हें ठीक करें",
+  "settings_import_rehearsal_missing": "फ़ाइल नहीं मिली",
+  "settings_import_rehearsal_toolarge": "2 MB से बड़ा",
+  "settings_import_rehearsal_edits": "वे संपादन जो खो जाएँगे",
+  "settings_import_rehearsal_editedon": "{date} को संपादित",
+  "settings_import_rehearsal_removed": "हटाए जाने वाले पेज",
+  "settings_import_rehearsal_comments": "टिप्पणियाँ: {count}",
+  "settings_import_rehearsal_replaces": "यह आयात हर पेज को फिर से बनाता है। आपके मौजूदा पेजों की टिप्पणियाँ, इतिहास और पेज एक्सेस हटा दिए जाएँगे।",
+  "settings_import_rehearsal_newpages": "नए पेज",
+  "settings_import_rehearsal_changedpages": "बदले हुए पेज",
+  "settings_import_rehearsal_addresses": "बदलने वाले पते",
+  "settings_import_rehearsal_addressesnote": "इन पेजों को दूसरा पता मिलता है, क्योंकि इनका या इनके पैरेंट पेज का पता पहले से इस्तेमाल में है।",
+  "settings_import_rehearsal_redirects": "रीडायरेक्ट",
+  "settings_import_rehearsal_nodestination": "नहीं जोड़ा गया: इसका पेज आयात नहीं होता",
+  "settings_import_rehearsal_keptexisting": "नहीं जोड़ा गया: इस साइट पर पहले से रीडायरेक्ट हैं",
+  "settings_import_rehearsal_overlimit": "नहीं जोड़ा गया: {limit} की सीमा से ज़्यादा",
+  "settings_import_rehearsal_invalid": "नहीं जोड़ा गया: सूची में एक अमान्य रीडायरेक्ट है",
+  "settings_import_rehearsal_images": "जाँचने लायक इमेज",
+  "settings_import_rehearsal_external": "दूसरी साइट पर, जाँचा नहीं गया",
+  "settings_import_rehearsal_links": "टूटे हुए लिंक",
+  "settings_import_rehearsal_noheading": "उस पेज पर हेडिंग नहीं मिली",
+  "settings_import_rehearsal_blocks": "बदलने वाली सामग्री",
+  "settings_import_rehearsal_openapi": "API ब्लॉक लिंक बन जाता है",
+  "settings_import_rehearsal_condition": "शर्त वाली सामग्री सबको दिखती है",
+  "settings_import_rehearsal_unsupported": "ब्लॉक हटता है, उसका टेक्स्ट रहता है",
+  "settings_import_rehearsal_embed": "एम्बेड लिंक या सादा टेक्स्ट बन जाता है",
+  "settings_import_rehearsal_nestedinclude": "जहाँ यह खुद को ही शामिल करता है, वहाँ छोड़ दिया जाता है",
+  "settings_import_rehearsal_skipped": "आयात नहीं होंगे",
+  "settings_import_rehearsal_skippedexternal": "दूसरी साइट का लिंक",
+  "settings_import_rehearsal_notmarkdown": "Markdown फ़ाइल नहीं है",
+  "settings_import_rehearsal_sectionlink": "पेज के किसी भाग का लिंक",
+  "settings_import_rehearsal_duplicate": "एक से ज़्यादा बार सूची में है",
+  "settings_import_rehearsal_notlisted": "विषय-सूची में नहीं है",
+  "settings_import_rehearsal_invalidsettings": "अमान्य सेटिंग्स को अनदेखा किया जाता है",
+  "settings_import_rehearsal_untranslated": "अनुपलब्ध अनुवाद",
+  "settings_import_rehearsal_more": "और दिखाएँ",
+  "settings_import_rehearsal_cut": "{total} में से सिर्फ़ पहले {shown} दिखाए गए हैं।",
+  "settings_import_rehearsal_source": "रिपॉज़िटरी: {repo}. कमिट: {commit}. बनाया गया: {date}.",
   "settings_billing_notice_title": "मुफ़्त बीटा संगठन",
   "settings_billing_notice_description": "यह संगठन Nibleaf Cloud पर सक्रिय है। बीटा मुफ़्त रहने तक पेड प्लान के बदलाव हाथ से किए जाते हैं।",
   "settings_usage_title": "उपयोग",
@@ -2149,9 +2167,7 @@
   "overview_publishfailed_publishing": "प्रकाशित हो रही है…",
   "overview_publishfailed_queued": "प्रकाशन शुरू हुआ।",
   "overview_publishfailed_error": "प्रकाशित नहीं हो सका।",
-  "overview_live_domainconnecting": "{domain} अभी पूरी तरह नहीं जुड़ा है, इसलिए यह आपकी साइट का डिफ़ॉल्ट पता है।",
   "overview_live_finishsetup": "डोमेन सेटअप पूरा करें",
-  "overview_live_askadmin": "किसी एडमिन से डोमेन सेटअप पूरा करने को कहें।",
   "overview_live_loaderror": "यह नहीं जाँचा जा सका कि आपकी साइट प्रकाशित है या नहीं।",
   "overview_publishfailed_unknown": "प्रकाशित करते समय कुछ गड़बड़ हुई। एडिटर से फिर से प्रकाशित करें। अगर बार-बार विफल हो, तो तकनीकी विवरण के साथ सहायता टीम से संपर्क करें।",
   "overview_publishfailed_technicaldetails": "तकनीकी विवरण",
@@ -3556,7 +3572,7 @@
   "settings_import_incomplete": "स्रोत सामग्री लोड नहीं हो सकी। आयात रुक गया और आपका ड्राफ़्ट सुरक्षित रखा गया।",
   "settings_import_limit": "आयात ने अपनी सामग्री या समय सीमा पार कर ली। आपका ड्राफ़्ट सुरक्षित रखा गया। छोटा स्पेस आयात करें और फिर से कोशिश करें।",
   "settings_import_conflict": "आयात के दौरान आपका ड्राफ़्ट बदल गया। आपके संपादन सुरक्षित रखे गए। फिर से कोशिश करने से पहले अपने पेज देखें।",
-  "settings_import_inprogress": "इस साइट के लिए एक आयात पहले से चल रहा है। दूसरा शुरू करने से पहले इसके पूरा होने का इंतज़ार करें।",
+  "settings_import_inprogress": "इस साइट के लिए एक आयात या प्रीव्यू पहले से चल रहा है।",
   "settings_import_busy": "आयात क्षमता व्यस्त है या आयात समय पर पूरा नहीं हो सका। थोड़ी देर बाद फिर से कोशिश करें।",
   "settings_import_nodelimit": "आयात {limit} नेविगेशन प्रविष्टियों की सीमा से अधिक है। छोटा स्पेस आयात करें। आपका ड्राफ़्ट सुरक्षित रखा गया।",
   "auth_oauth_signinnotice": "किसी AI ऐप को अपनी Nibleaf साइट से जोड़ने के लिए साइन इन करें।",
@@ -4748,7 +4764,6 @@
   "newsite_addressunavailable": "यह पता आरक्षित है या उपलब्ध नहीं है। कोई दूसरा पता चुनें।",
   "publish_checks_apimention": "पुराने API उल्लेख",
   "publish_checks_apimentionfailed": "पुराने API उल्लेखों की जाँच नहीं हो सकी।",
-  "publish_checks_apiremoved": "अब API संदर्भ में नहीं है",
   "publish_checks_apitypechanged": "प्रकार {from} से {to} हो गया",
   "publish_checks_apitypearray": "{type} का ऐरे",
   "publish_checks_apisuggestion": "शायद नया नाम {name} है",
@@ -4756,7 +4771,6 @@
   "publish_checks_intentionalfor": "“{title}” पर {name} को जानबूझकर रखा गया चिह्नित करें",
   "publish_checks_intentionalall": "सभी को जानबूझकर रखा गया चिह्नित करें ({count})",
   "publish_checks_intentionalallconfirm": "इससे ये इस साइट के सभी लोगों के लिए छिप जाएँगे।",
-  "publish_checks_intentionaldone": "जानबूझकर रखा गया चिह्नित किया गया",
   "publish_checks_intentionalerror": "सहेजा नहीं जा सका। फिर से कोशिश करें।",
   "publish_checks_intentionalcount": [
     {
@@ -4803,17 +4817,10 @@
       }
     }
   ],
-  "publish_checks_stillallowed": "प्रकाशित करना अब भी संभव है",
-  "publish_checks_mustfix": "प्रकाशित करने के लिए त्रुटियाँ ठीक करें",
-  "publish_checks_allclear": "सभी जाँचें पास हो गईं",
-  "publish_checks_allclearhint": "कोई टूटा लिंक, बिना वैकल्पिक टेक्स्ट वाली इमेज, बिना शीर्षक वाला पेज या बचे हुए अक्षर नहीं हैं।",
+  "publish_checks_allclear": "कोई टूटा लिंक, बिना वैकल्पिक टेक्स्ट वाली इमेज, बिना शीर्षक वाला पेज, बचे हुए अक्षर या पुराने API नाम नहीं हैं।",
   "publish_checks_fix": "ठीक करें",
   "publish_checks_fixproblem": "“{title}” ठीक करें: {problem}",
-  "publish_checks_show": "दिखाएँ ({count})",
-  "publish_checks_hide": "छिपाएँ",
   "publish_checks_blockedreason": "प्रकाशित करने से पहले जाँचें में दी गई त्रुटियाँ ठीक करें।",
-  "publish_checks_error": "त्रुटि",
-  "publish_checks_warning": "चेतावनी",
   "publish_checks_duplicateof": "{path} जैसा ही शीर्षक",
   "publish_checks_pathtoolong": "लिंक का पता बहुत लंबा है (2048 से अधिक वर्ण)",
   "publish_checks_brokenlink": "टूटे लिंक",
@@ -4855,6 +4862,60 @@
   "publish_checks_markdownlimitnestingtags": "पंक्ति {line}: टैग के नेस्टिंग स्तर {count} (सीमा {limit})।",
   "publish_checks_videoposterhidden": "दूसरी साइटों के वीडियो पोस्टर",
   "publish_checks_videoposterhiddenhint": "पाठकों को ये पोस्टर इमेज नहीं दिखतीं: केवल इस साइट पर अपलोड किया गया पोस्टर दिखाया जाता है, ताकि प्ले दबाने से पहले कुछ लोड न हो। वीडियो फिर भी चलता है।",
+  "publish_pageschanged": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} पेज बदला",
+        "form=*": "{count} पेज बदले"
+      }
+    }
+  ],
+  "publish_showmore": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} और दिखाएँ",
+        "form=*": "{count} और दिखाएँ"
+      }
+    }
+  ],
+  "publish_checks_notchecked": "जाँच नहीं हुई",
+  "publish_checks_apimentionhint": "ये नाम API संदर्भ से हटा दिए गए हैं या इनका प्रकार बदल गया है।",
+  "publish_checks_markall": "सभी चिह्नित करें",
+  "publish_checks_markallquestion": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "सभी {count} को जानबूझकर रखा गया चिह्नित करें?",
+        "form=*": "सभी {count} को जानबूझकर रखा गया चिह्नित करें?"
+      }
+    }
+  ],
+  "publish_questions_slippedcount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{total} में से {count} नीचे गया",
+        "form=*": "{total} में से {count} नीचे गए"
+      }
+    }
+  ],
+  "publish_questions_attentioncount": [
+    {
+      "declarations": ["input count", "input form", "input total"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{total} में से {count} पर ध्यान दें",
+        "form=*": "{total} में से {count} पर ध्यान दें"
+      }
+    }
+  ],
+  "publish_questions_noproblems": "कोई समस्या नहीं",
   "publish_questions_title": "खोज के प्रश्न",
   "publish_questions_add": "प्रश्न जोड़ें",
   "publish_questions_save": "प्रश्न सहेजें",
@@ -4882,7 +4943,6 @@
   "publish_questions_sectionmissing": "सेक्शन हटा दिया गया",
   "publish_questions_renamed": "सेक्शन का नाम अब {title} है",
   "publish_questions_useheading": "नया शीर्षक इस्तेमाल करें",
-  "publish_questions_showmore": "और दिखाएँ",
   "publish_questions_running": "प्रश्नों की जाँच हो रही है…",
   "publish_questions_failed": "प्रश्नों की जाँच नहीं हो सकी।",
   "publish_questions_loadfailed": "प्रश्न लोड नहीं हो सके।",
@@ -4920,6 +4980,12 @@
   "editor_history_restored": "पेज बहाल हो गया",
   "editor_history_added": "जोड़ा गया",
   "editor_history_removed": "हटाया गया",
+  "editor_sourcerewrite_banner": "सहेजने पर वह Markdown भी बदल गया जिसे आपने संपादित नहीं किया था।",
+  "editor_sourcerewrite_title": "Markdown जिसे आपने संपादित नहीं किया",
+  "editor_sourcerewrite_copy": "मूल टेक्स्ट कॉपी करें",
+  "editor_sourcerewrite_copied": "मूल टेक्स्ट कॉपी हो गया",
+  "editor_sourcerewrite_keep": "बदलाव रखें",
+  "editor_sourcerewrite_more": "और दिखाएँ",
   "proposals_title": "प्रस्ताव",
   "proposals_propose": "बदलाव प्रस्तावित करें",
   "proposals_filter": "प्रस्ताव फ़िल्टर करें",
@@ -5006,6 +5072,80 @@
   "overview_live_availableafterpublish": "पहली बार प्रकाशित करने के बाद यह पता खुलेगा।",
   "overview_nudge_connecting": "कनेक्ट हो रहा है — डोमेन सेटअप पूरा करें।",
   "overview_nudge_stepdone": "पूरा: {step}",
+  "overview_attention_title": "ध्यान देने की ज़रूरत है",
+  "overview_attention_empty": "किसी चीज़ पर ध्यान देने की ज़रूरत नहीं है।",
+  "overview_attention_onereader": "शायद एक ही पाठक से",
+  "overview_attention_domainnotconnected": "डोमेन अभी कनेक्ट नहीं हुआ है",
+  "overview_attention_partial": "पाठकों की कुछ गतिविधि जाँची नहीं जा सकी।",
+  "overview_attention_unread": "पाठकों की गतिविधि जाँची नहीं जा सकी।",
+  "overview_attention_zeroresults": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} खोज में कुछ नहीं मिला",
+        "form=*": "{count} खोजों में कुछ नहीं मिला"
+      }
+    }
+  ],
+  "overview_attention_noclicks": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} खोज में कोई नतीजा नहीं खोला गया",
+        "form=*": "{count} खोजों में कोई नतीजा नहीं खोला गया"
+      }
+    }
+  ],
+  "overview_attention_unanswered": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} सवाल का जवाब नहीं मिला",
+        "form=*": "{count} सवालों का जवाब नहीं मिला"
+      }
+    }
+  ],
+  "overview_attention_answernothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} जवाब को मददगार नहीं बताया गया",
+        "form=*": "{count} जवाबों को मददगार नहीं बताया गया"
+      }
+    }
+  ],
+  "overview_attention_pagenothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} “मददगार नहीं” वोट",
+        "form=*": "{count} “मददगार नहीं” वोट"
+      }
+    }
+  ],
+  "overview_attention_improve": "पेज बेहतर करें",
+  "overview_attention_improvepage": "{page} को बेहतर करें",
+  "overview_attention_addterm": "{page} में शब्द जोड़ें",
+  "overview_attention_write": "पेज लिखें",
+  "overview_attention_choose": "पेज चुनें",
+  "overview_attention_viewpageanalytics": "पेज के एनालिटिक्स देखें",
+  "overview_attention_dismiss": "30 दिनों के लिए हटाएँ",
+  "overview_attention_dismissed": "30 दिनों के लिए हटाया गया",
+  "overview_attention_dismissfailed": "हटाया नहीं जा सका। फिर से कोशिश करें।",
+  "overview_attention_dismisslimit": "आपकी टीम हटाई गई समस्याओं की सीमा तक पहुँच गई है। हर समस्या 30 दिनों तक हटी रहती है।",
+  "overview_attention_undofailed": "पूर्ववत नहीं किया जा सका। फिर से कोशिश करें।",
+  "overview_attention_showmore": "और दिखाएँ",
+  "overview_attention_copied": "“{term}” कॉपी हुआ। इसे पेज में जोड़ें।",
+  "overview_attention_createdraft": "ड्राफ़्ट बनाएँ",
+  "overview_attention_titlemissing": "पेज का शीर्षक लिखें।",
+  "overview_attention_ownwords": "अपने शब्दों में लिखें। प्रकाशित होने पर पेज के शीर्षक सबको दिखते हैं।",
+  "overview_attention_searchpages": "पेज खोजें",
+  "overview_viewanalytics": "एनालिटिक्स देखें",
   "settings_aiassistants_title": "AI टूल जोड़ें",
   "settings_aiassistants_description": "इस साइट का इस्तेमाल ChatGPT, Claude, Cursor या VS Code से करें। MCP सपोर्ट करने वाले किसी भी ऐप के साथ काम करता है।",
   "settings_aiassistants_howitworks": "यह कैसे काम करता है",
@@ -5088,10 +5228,6 @@
   "pending_readersstillsee": "पाठक अभी भी संस्करण {version} देख रहे हैं।",
   "pending_review": "समीक्षा करें और प्रकाशित करें",
   "pending_draft": "अभी लाइव नहीं",
-  "overview_col_status": "स्थिति",
-  "pagestatus_draft": "अप्रकाशित",
-  "pagestatus_changed": "बदला गया",
-  "pagestatus_live": "लाइव",
   "editor_fix_region": "प्रकाशन जाँच",
   "editor_fix_count": "{total} में से {current}",
   "editor_fix_next": "अगला",
@@ -5192,5 +5328,107 @@
   "settings_appearance_preview_mode": "पूर्वावलोकन का रंग मोड",
   "settings_seo_description": "खोज परिणामों में और पेज शेयर होने पर आपकी साइट कैसी दिखती है।",
   "settings_redirects_empty": "अभी कोई रीडायरेक्ट नहीं",
-  "settings_variables_empty": "अभी कोई वेरिएबल नहीं"
+  "settings_variables_empty": "अभी कोई वेरिएबल नहीं",
+  "serverstatus_title": "सर्वर की स्थिति",
+  "serverstatus_loaderror": "सर्वर की जाँच नहीं हो सकी।",
+  "serverstatus_unreleased": "अप्रकाशित बिल्ड",
+  "serverstatus_revision": "कमिट",
+  "serverstatus_update_current": "कोई नई रिलीज़ उपलब्ध नहीं है।",
+  "serverstatus_update_available": "{version} उपलब्ध है।",
+  "serverstatus_update_availablestep": "{version} उपलब्ध है। पहले {first} पर अपग्रेड करें।",
+  "serverstatus_update_latest": "नवीनतम रिलीज़ {version} है।",
+  "serverstatus_update_unavailable": "अपडेट की जाँच नहीं हो सकी।",
+  "serverstatus_update_off": "अपडेट की जाँच बंद है।",
+  "serverstatus_update_notes": "रिलीज़ नोट्स",
+  "serverstatus_services": "सेवाएँ",
+  "serverstatus_checkagain": "फिर से जाँचें",
+  "serverstatus_guide": "गाइड, नए टैब में खुलती है",
+  "serverstatus_status_working": "काम कर रही है",
+  "serverstatus_status_migrated": "अद्यतित",
+  "serverstatus_status_configured": "सेट अप है",
+  "serverstatus_status_needsattention": "ध्यान देना ज़रूरी",
+  "serverstatus_status_notresponding": "जवाब नहीं दे रही",
+  "serverstatus_status_notsetup": "सेट अप नहीं है",
+  "serverstatus_status_unknown": "अज्ञात",
+  "serverstatus_service_database_name": "डेटाबेस",
+  "serverstatus_service_queue_name": "जॉब कतार",
+  "serverstatus_service_queue_use": "चलने की प्रतीक्षा में प्रकाशन, ईमेल और निर्यात",
+  "serverstatus_service_worker_name": "वर्कर",
+  "serverstatus_service_worker_use": "प्रकाशन, ईमेल और निर्यात चलाता है",
+  "serverstatus_service_storage_name": "फ़ाइल स्टोरेज",
+  "serverstatus_service_storage_use": "चित्र और फ़ाइलें",
+  "serverstatus_service_email_name": "ईमेल",
+  "serverstatus_service_email_use": "साइन-इन कोड और आमंत्रण",
+  "serverstatus_service_search_name": "AI खोज",
+  "serverstatus_service_search_use": "AI उत्तरों के लिए पेज खोजता है। कीवर्ड खोज इसके बिना भी चलती है।",
+  "serverstatus_service_ai_name": "AI प्रदाता",
+  "serverstatus_service_ai_use": "हर साइट के लिए AI उत्तर और AI लेखन",
+  "serverstatus_service_sitekeys_name": "साइट कुंजी एन्क्रिप्शन",
+  "serverstatus_service_sitekeys_use": "साइटों को अपनी AI, Slack और Discord कुंजियाँ सहेजने देता है",
+  "serverstatus_service_analytics_name": "एनालिटिक्स",
+  "serverstatus_service_analytics_use": "एनालिटिक्स पेज",
+  "serverstatus_service_domains_name": "स्वचालित HTTPS",
+  "serverstatus_issue_migrationspending": "कुछ माइग्रेशन नहीं चले हैं। migrate कमांड चलाएँ।",
+  "serverstatus_issue_migrationsfailed": "एक माइग्रेशन पूरा नहीं हुआ। migrate लॉग देखें।",
+  "serverstatus_issue_migrationsunknown": "यह पता नहीं चल सका कि कोई माइग्रेशन बाकी है या नहीं।",
+  "serverstatus_issue_databasenewer": "Nibleaf का एक नया संस्करण इस डेटाबेस को पहले ही अपडेट कर चुका है। वही संस्करण या उसके बाद का चलाएँ।",
+  "serverstatus_issue_workernoreport": "वर्कर से अभी कोई रिपोर्ट नहीं मिली। जाँचें कि वह API वाले ही संस्करण पर चल रहा है।",
+  "serverstatus_issue_workerqueues": "वर्कर चल रहा है, लेकिन जॉब नहीं ले पा रहा। उसके लॉग देखें।",
+  "serverstatus_issue_workerrevision": "वर्कर और API अलग-अलग संस्करणों पर चल रहे हैं। दोनों को एक ही इमेज पर अपडेट करें।",
+  "serverstatus_issue_storagerefused": "स्टोरेज ने यह जाँच अस्वीकार कर दी। अगर कुंजी को केवल फ़ाइलों की पहुँच है, तो अपलोड फिर भी चल सकते हैं।",
+  "serverstatus_issue_storagemissing": "स्टोरेज बकेट मौजूद नहीं है।",
+  "serverstatus_issue_emailmissing": "इस सर्वर के लिए ईमेल ज़रूरी है, लेकिन कोई प्रदाता सेट अप नहीं है।",
+  "serverstatus_issue_searchrefused": "Qdrant ने API कुंजी अस्वीकार कर दी।",
+  "serverstatus_issue_analyticsoutdated": "ClickHouse तालिकाएँ पुरानी हैं या अभी अपडेट हो रही हैं।",
+  "serverstatus_issue_domainsincomplete": "Cloudflare ज़ोन ID या API टोकन मौजूद नहीं है।",
+  "settings_languages_outdated": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} पुराना",
+        "form=*": "{count} पुराने"
+      }
+    }
+  ],
+  "settings_languages_starttracking": "आज से ट्रैक करना शुरू करें",
+  "settings_languages_starttracking_title": "{label} को आज से ट्रैक करना शुरू करें?",
+  "settings_languages_starttracking_description": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Nibleaf {count} पेज को आज के स्रोत से मेल खाता मानेगा और स्रोत बदलने पर उसे पुराना दिखाएगा। इससे वह समीक्षित के रूप में चिह्नित नहीं होता।",
+        "form=*": "Nibleaf {count} पेजों को आज के स्रोत से मेल खाता मानेगा और स्रोत बदलने पर उन्हें पुराना दिखाएगा। इससे वे समीक्षित के रूप में चिह्नित नहीं होते।"
+      }
+    }
+  ],
+  "settings_languages_toreview": "समीक्षा के लिए अनुवाद",
+  "settings_languages_toreview_shown": "{total} में से पहले {shown} दिखाए जा रहे हैं",
+  "settings_languages_showmore": "और दिखाएं",
+  "editor_translation_outdated": "पुराना",
+  "editor_translation_outdatedbar": "यह अनुवाद पुराना है: स्रोत पेज ({language}) बदल गया है।",
+  "editor_translation_unreviewedbar": "इस अनुवाद की स्रोत पेज ({language}) से मिलाकर समीक्षा नहीं हुई है।",
+  "editor_translation_seechanges": "देखें क्या बदला",
+  "editor_translation_review": "अनुवाद की समीक्षा करें",
+  "editor_translation_opensource": "स्रोत पेज ({language}) खोलें",
+  "editor_translation_reviewedby": "{name} ने समीक्षा की, {date}",
+  "editor_translation_reviewedon": "समीक्षा की गई, {date}",
+  "editor_translation_intentionalby": "{name} ने जानबूझकर अलग के रूप में चिह्नित किया, {date}",
+  "editor_translation_intentionalon": "जानबूझकर अलग के रूप में चिह्नित, {date}",
+  "editor_translation_trackedsince": "{date} से ट्रैक किया जा रहा है। अभी समीक्षा नहीं हुई।",
+  "editor_translation_check": "क्या जांचें",
+  "editor_translation_numbers": "संख्याएं",
+  "editor_translation_labels": "बोल्ड टेक्स्ट",
+  "editor_translation_code": "कोड",
+  "editor_translation_links": "लिंक",
+  "editor_translation_more": "{count} और",
+  "editor_translation_changes": "स्रोत पेज ({language}) में बदलाव",
+  "editor_translation_nobaseline": "तुलना के लिए कोई पिछला संस्करण नहीं है। दोनों पेज पढ़ें, फिर इस अनुवाद को चिह्नित करें।",
+  "editor_translation_unchanged": "स्रोत पेज ({language}) नहीं बदला है।",
+  "editor_translation_sourcechanged": "स्रोत पेज ({language}) फिर बदल गया है। नवीनतम बदलाव जांचें, फिर इस अनुवाद को चिह्नित करें।",
+  "editor_translation_viewonly": "अनुवाद की समीक्षा करने के लिए आपको संपादन एक्सेस चाहिए।",
+  "editor_translation_markreviewed": "समीक्षित के रूप में चिह्नित करें",
+  "editor_translation_markintentional": "जानबूझकर अलग के रूप में चिह्नित करें",
+  "editor_translation_intentionalhint": "ऐसे अनुवाद के लिए जिसे मेल नहीं खाना है। स्रोत पेज ({language}) बदलने पर यह फिर पुराना दिखेगा।"
 }

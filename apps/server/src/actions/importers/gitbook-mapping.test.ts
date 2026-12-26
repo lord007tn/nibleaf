@@ -4,10 +4,10 @@ import {
   ensureGitBookReadme,
   findGitBookSpace,
   inferGitBookNavigation,
-  mapGitBookRedirects,
   parseGitBookConfig,
   parseGitBookSummary,
   planGitBookNavigation,
+  planGitBookRedirects,
 } from './gitbook-mapping';
 
 describe('findGitBookSpace / parseGitBookConfig', () => {
@@ -37,6 +37,16 @@ describe('findGitBookSpace / parseGitBookConfig', () => {
     const { config, warnings } = parseGitBookConfig('root: ../../outside', '.gitbook.yaml', '');
     expect(config.root).toBe('');
     expect(warnings).toHaveLength(1);
+  });
+
+  it.each(['root: [', 'just some text', '- a list'])('uses the defaults for settings it cannot read, with a warning: %s', (raw) => {
+    const { config, warnings } = parseGitBookConfig(raw, '.gitbook.yaml', '');
+    expect(config).toMatchObject({ root: '', readme: 'README.md', summary: 'SUMMARY.md', redirects: [] });
+    expect(warnings).toHaveLength(1);
+  });
+
+  it.each(['', '# nothing set yet'])('accepts an empty settings file: %j', (raw) => {
+    expect(parseGitBookConfig(raw, '.gitbook.yaml', '').warnings).toEqual([]);
   });
 });
 
@@ -145,18 +155,42 @@ describe('planGitBookNavigation', () => {
   });
 });
 
-describe('mapGitBookRedirects', () => {
+describe('planGitBookRedirects', () => {
+  const routes = new Map([['guides/setup', '/guides/setup']]);
+  const setup = { from: '/old/setup', to: '/guides/setup' };
+
   it('maps redirects to imported routes and reports unknown destinations', () => {
-    const routes = new Map([['guides/setup', '/guides/setup']]);
-    const { redirects, warnings } = mapGitBookRedirects(
-      [
-        { from: '/old/setup/', to: 'guides/setup.md' },
-        { from: 'gone', to: 'missing.md' },
-      ],
+    const redirects = [
+      { from: '/old/setup/', to: 'guides/setup.md' },
+      { from: 'gone', to: 'missing.md' },
+    ];
+    const { apply, rules, warnings } = planGitBookRedirects(redirects, routes, false);
+    expect(apply).toEqual([setup]);
+    expect(rules).toEqual([
+      { from: 'gone', to: 'missing.md', status: 'no_destination' },
+      { ...setup, status: 'applied' },
+    ]);
+    expect(warnings).toEqual([expect.stringContaining('"gone"'), 'Applied 1 redirect from .gitbook.yaml.']);
+  });
+
+  it('keeps the redirects a site already has', () => {
+    const plan = planGitBookRedirects([{ from: 'old/setup', to: 'guides/setup.md' }], routes, true);
+    expect(plan.apply).toBeUndefined();
+    expect(plan.rules).toEqual([{ ...setup, status: 'kept_existing' }]);
+  });
+
+  it('drops the ones over the limit, and all of them when one is invalid', () => {
+    const many = Array.from({ length: 101 }, (_, index) => ({ from: `old-${index}`, to: 'guides/setup.md' }));
+    const plan = planGitBookRedirects(many, routes, false);
+    expect(plan.apply).toHaveLength(100);
+    expect(plan.rules.filter(({ status }) => status === 'over_limit')).toEqual([{ from: '/old-100', to: '/guides/setup', status: 'over_limit' }]);
+    const twice = planGitBookRedirects(
+      [many[0], { from: '/old-0/', to: 'guides/setup.md' }].flatMap((rule) => rule ?? []),
       routes,
+      false,
     );
-    expect(redirects).toEqual([{ from: '/old/setup', to: '/guides/setup' }]);
-    expect(warnings).toHaveLength(1);
+    expect(twice.apply).toBeUndefined();
+    expect(twice.rules.map(({ status }) => status)).toEqual(['invalid', 'invalid']);
   });
 });
 

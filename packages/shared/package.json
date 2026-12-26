@@ -20,6 +20,7 @@
     "./ids": "./src/ids.ts",
     "./page-moves": "./src/page-moves.ts",
     "./page-content-facts": "./src/page-content-facts.ts",
+    "./import-rehearsal": "./src/import-rehearsal.ts",
     "./integrations": "./src/integrations.ts",
     "./join-links": "./src/join-links.ts",
     "./mcp": "./src/mcp.ts",
@@ -67,6 +68,7 @@
     "./page-title": "./src/page-title.ts",
     "./page-icons": "./src/page-icons.ts",
     "./testing/growth": "./src/testing/growth.ts",
+    "./testing/reader-tree": "./src/testing/reader-tree.ts",
     "./testing/fence-cases": "./src/testing/fence-cases.ts",
     "./testing/markdown-parse-budget-cases": "./src/testing/markdown-parse-budget-cases.ts",
     "./testing/markdown-code.main-reference": "./src/testing/markdown-code.main-reference.ts",
@@ -80,6 +82,7 @@
     "./reader-embeds": "./src/reader-embeds.ts",
     "./reader-sanitize": "./src/reader-sanitize.ts",
     "./video-embeds": "./src/video-embeds.ts",
+    "./translation-freshness": "./src/translation-freshness.ts",
     "./uuid": "./src/uuid.ts"
   },
   "scripts": {

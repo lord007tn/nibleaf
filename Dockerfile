@@ -69,10 +69,11 @@ COPY --from=build /app/apps/app/.output /app/apps/app/.output
 COPY --from=build /app/apps/admin/.output /app/apps/admin/.output
 
 FROM base AS runner
-ARG VERSION=0.1.1
+ARG VERSION=development
 ARG REVISION=development
 ENV NODE_ENV=production
 ENV NIBLEAF_REVISION=$REVISION
+ENV NIBLEAF_IMAGE_VERSION=$VERSION
 LABEL org.opencontainers.image.title="Nibleaf" \
   org.opencontainers.image.description="Self-hosted documentation platform" \
   org.opencontainers.image.licenses="AGPL-3.0-only" \

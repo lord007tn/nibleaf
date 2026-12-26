@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { ConfirmProvider } from '@nibleaf/design-system/components/ui/confirm';
 import { computeAccessibleName } from 'dom-accessibility-api';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -46,17 +45,15 @@ let root: Root;
 const render = (checks: PublishCheck[], intentional?: PublishCheck[]) =>
   act(async () =>
     root.render(
-      <ConfirmProvider>
-        <PublishChecks
-          checks={checks}
-          intentional={intentional}
-          loading={false}
-          onFix={() => undefined}
-          onRetry={() => undefined}
-          projectId="project-1"
-          retrying={false}
-        />
-      </ConfirmProvider>,
+      <PublishChecks
+        checks={checks}
+        intentional={intentional}
+        loading={false}
+        onFix={() => undefined}
+        onRetry={() => undefined}
+        projectId="project-1"
+        retrying={false}
+      />,
     ),
   );
 const plain = (value: string | null | undefined) => (value ?? '').replace(/[\u2068\u2069]/g, '');
@@ -68,6 +65,12 @@ const inLocale = async (locale: string, run: () => Promise<void>) => {
     document.documentElement.removeAttribute('data-locale');
   }
 };
+/** Opens the row of outdated API mentions. */
+const open = async () => {
+  const trigger = container.querySelector<HTMLButtonElement>('[data-check-group="api-mention"] button');
+  if (trigger?.getAttribute('aria-expanded') === 'false') await act(async () => trigger.click());
+};
+const items = () => [...container.querySelectorAll('[data-row]')];
 const buttons = (text: string, scope: ParentNode = container) =>
   [...scope.querySelectorAll('button')].filter((item) => item.textContent?.trim() === text);
 
@@ -89,9 +92,11 @@ describe('outdated API names in the publish panel', () => {
       mention('links', { suggestion: 'domainId' }),
       mention('keys', { key: 'b'.repeat(32), change: 'type', from: { names: ['string'] }, to: { names: ['integer'] } }, 'expires_at'),
     ]);
+    await open();
     const text = plain(container.textContent);
-    // The title and each row say it already: no hint repeats it.
-    expect(text).not.toContain('These pages mention names');
+    // The row says once what happened: a removed name does not repeat it.
+    expect(text.split('These names were removed from the API reference or changed type.')).toHaveLength(2);
+    expect(text).not.toContain('No longer in the API reference');
     expect(text).toContain('domain_id');
     expect(text).toContain('domainId');
     expect(text).toContain('string');
@@ -105,25 +110,32 @@ describe('outdated API names in the publish panel', () => {
 
   it('keeps two changes found through the same text on one page apart', async () => {
     await render([mention('links'), mention('links', { key: 'b'.repeat(32), name: 'Link.domain_id' })]);
-    expect(container.querySelectorAll('li')).toHaveLength(2);
+    await open();
+    expect(items()).toHaveLength(2);
+    // Both under their page, which is named once.
+    expect(container.textContent?.split('Page links')).toHaveLength(2);
+    expect(container.textContent?.split('/links')).toHaveLength(2);
     const names = buttons('Mark as intentional').map((item) => computeAccessibleName(item));
     expect(new Set(names).size).toBe(2);
   });
 
   it('marks one mention, then Undo shows it again', async () => {
     await render([mention('links')]);
+    await open();
     await act(async () => buttons('Mark as intentional')[0]?.click());
-    const items = [{ pageId: 'links', changeKey: 'a'.repeat(32) }];
-    expect(mocks.mark).toHaveBeenLastCalledWith({ intentional: true, items });
+    const marked = [{ pageId: 'links', changeKey: 'a'.repeat(32) }];
+    expect(mocks.mark).toHaveBeenLastCalledWith({ intentional: true, items: marked });
+    expect(mocks.success.mock.calls[0]?.[0]).toBe('1 mention marked as intentional');
     const undo = mocks.success.mock.calls[0]?.[1]?.action;
     expect(undo.label).toBe('Undo');
     await act(async () => undo.onClick());
-    expect(mocks.mark).toHaveBeenLastCalledWith({ intentional: false, items });
+    expect(mocks.mark).toHaveBeenLastCalledWith({ intentional: false, items: marked });
   });
 
   it('says when a mention could not be marked, and offers no Undo', async () => {
     mocks.mark.mockRejectedValue(new Error('offline'));
     await render([mention('links')]);
+    await open();
     await act(async () => buttons('Mark as intentional')[0]?.click());
     expect(mocks.error).toHaveBeenCalledOnce();
     expect(mocks.success).not.toHaveBeenCalled();
@@ -131,6 +143,7 @@ describe('outdated API names in the publish panel', () => {
 
   it('moves focus to the list when the marked row goes', async () => {
     await render([mention('links'), mention('keys')]);
+    await open();
     mocks.mark.mockImplementation(async () => {
       await render([mention('keys')]);
     });
@@ -140,17 +153,41 @@ describe('outdated API names in the publish panel', () => {
     expect(container.querySelector('[data-check-group="api-mention"]')?.contains(document.activeElement)).toBe(true);
   });
 
-  it('marks all of five or more, says how many, and only after a confirmation', async () => {
+  it('marks all of five or more, and asks first, in the row', async () => {
     await render(['a', 'b', 'c', 'd'].map((id) => mention(id)));
+    await open();
     expect(container.textContent).not.toContain('Mark all as intentional');
     await render(['a', 'b', 'c', 'd', 'e'].map((id) => mention(id)));
     await act(async () => buttons('Mark all as intentional (5)')[0]?.click());
     expect(mocks.mark).not.toHaveBeenCalled();
-    const dialog = document.querySelector('[role="alertdialog"], [role="dialog"]');
-    if (!dialog) throw new Error('No confirmation');
-    await act(async () => buttons('Mark all as intentional (5)', dialog)[0]?.click());
+    // The sheet is a dialog already: no second one opens over it.
+    expect(document.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
+    expect(container.textContent).toContain('Mark all 5 as intentional? This hides them for everyone on this site.');
+    expect(buttons('Mark all as intentional (5)')).toHaveLength(0);
+    // Focus starts on the answer that changes nothing, and Cancel gives it back.
+    expect(document.activeElement).toBe(buttons('Cancel')[0]);
+    await act(async () => buttons('Cancel')[0]?.click());
+    expect(mocks.mark).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(buttons('Mark all as intentional (5)')[0]);
+    await act(async () => buttons('Mark all as intentional (5)')[0]?.click());
+    await act(async () => buttons('Mark all')[0]?.click());
     expect(mocks.mark).toHaveBeenCalledOnce();
     expect(mocks.mark.mock.calls[0]?.[0].items.map(({ pageId }: { pageId: string }) => pageId)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(mocks.success.mock.calls[0]?.[0]).toBe('5 mentions marked as intentional');
+  });
+
+  it('keeps the question when marking all fails, so it can be tried again', async () => {
+    mocks.mark.mockRejectedValueOnce(new Error('offline'));
+    await render(['a', 'b', 'c', 'd', 'e'].map((id) => mention(id)));
+    await open();
+    await act(async () => buttons('Mark all as intentional (5)')[0]?.click());
+    await act(async () => buttons('Mark all')[0]?.click());
+    expect(mocks.error).toHaveBeenCalledExactlyOnceWith('Could not save. Try again.', expect.anything());
+    expect(mocks.success).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('Mark all 5 as intentional?');
+    await act(async () => buttons('Mark all')[0]?.click());
+    expect(mocks.mark).toHaveBeenCalledTimes(2);
+    expect(mocks.success).toHaveBeenCalledOnce();
   });
 
   it('names each type in the interface language', async () => {
@@ -158,6 +195,7 @@ describe('outdated API names in the publish panel', () => {
       mention('keys', { change: 'type', from: { names: ['string', 'null'], format: 'uuid' }, to: { names: ['Key'], list: true } }, 'key_id'),
     ];
     await render(changes);
+    await open();
     expect(plain(container.textContent)).toContain('Type changed from string or null (uuid) to array of Key');
     await inLocale('ar', async () => {
       await render([...changes]);
@@ -168,6 +206,7 @@ describe('outdated API names in the publish panel', () => {
 
   it('names the button after the page and its language, not its address', async () => {
     await render([mention('links')]);
+    await open();
     const name = () => plain(computeAccessibleName(buttons('Mark as intentional')[0] as Element));
     expect(name()).toBe('Mark domain_id on “Page links” as intentional');
     await render([mention('links'), { ...mention('links-ar'), languageCode: 'ar' }]);
@@ -178,18 +217,21 @@ describe('outdated API names in the publish panel', () => {
     expect(document.getElementById(described)?.textContent).toBe('/links');
   });
 
-  it('opens on five rows, then shows the rest and moves on to the next one', async () => {
+  it('opens on five mentions, then shows five more each time and moves on to the next one', async () => {
     const all = Array.from({ length: 200 }, (_, index) => mention(`p${index}`));
     await render(all.slice(0, 5));
-    expect(buttons('Show more')).toHaveLength(0);
+    await open();
+    expect(container.textContent).not.toMatch(/Show \d+ more/);
     await render(all);
-    expect(container.querySelectorAll('li')).toHaveLength(5);
+    expect(items()).toHaveLength(5);
     // What is out of sight is still counted, and marked with the rest.
+    expect(container.querySelector('h4')?.textContent).toContain('200 warnings');
     expect(buttons('Mark all as intentional (200)')).toHaveLength(1);
-    await act(async () => buttons('Show more')[0]?.click());
-    expect(container.querySelectorAll('li')).toHaveLength(200);
-    expect(buttons('Show more')).toHaveLength(0);
-    expect(container.querySelectorAll('li')[5]?.contains(document.activeElement)).toBe(true);
+    for (const shown of [10, 15]) {
+      await act(async () => buttons('Show 5 more')[0]?.click());
+      expect(items()).toHaveLength(shown);
+      expect(items()[shown - 5]?.contains(document.activeElement)).toBe(true);
+    }
   });
 });
 
@@ -198,24 +240,24 @@ describe('when the pages could not be checked', () => {
   const renderUnchecked = (checks: PublishCheck[], retrying = false) =>
     act(async () =>
       root.render(
-        <ConfirmProvider>
-          <PublishChecks
-            checks={checks}
-            loading={false}
-            mentionsUnchecked
-            onFix={() => undefined}
-            onRetry={retry}
-            projectId="project-1"
-            retrying={retrying}
-          />
-        </ConfirmProvider>,
+        <PublishChecks
+          checks={checks}
+          loading={false}
+          mentionsUnchecked
+          onFix={() => undefined}
+          onRetry={retry}
+          projectId="project-1"
+          retrying={retrying}
+        />,
       ),
     );
 
   it('says so instead of saying that all checks passed, and tries again', async () => {
     await renderUnchecked([]);
+    expect(container.querySelector('h4')?.textContent).toBe('Outdated API mentionsNot checked');
+    await open();
     expect(container.textContent).toContain('Could not check for outdated API mentions.');
-    expect(container.textContent).not.toContain('All checks passed');
+    expect(container.textContent).not.toContain('No broken links');
     await act(async () => buttons('Try again')[0]?.click());
     expect(retry).toHaveBeenCalledOnce();
   });
@@ -223,10 +265,11 @@ describe('when the pages could not be checked', () => {
   it('keeps the other checks, and says nothing once the pages were checked', async () => {
     const other: PublishCheck = { ...mention('a'), code: 'empty-page', apiChange: undefined };
     await renderUnchecked([other]);
-    expect(container.textContent).toContain('Empty pages');
+    expect(container.textContent).toContain('Empty pages1 warning');
+    await open();
     expect(container.textContent).toContain('Could not check for outdated API mentions.');
     await render([]);
-    expect(container.textContent).toContain('All checks passed');
+    expect(container.textContent).toContain('No broken links');
     expect(container.textContent).not.toContain('Could not check');
   });
 });
@@ -234,10 +277,23 @@ describe('when the pages could not be checked', () => {
 describe('mentions marked as intentional', () => {
   const toggle = () => container.querySelector<HTMLButtonElement>('[data-intentional] button[aria-expanded]');
 
-  it('are listed when nothing is left to fix, and showing them only shows them', async () => {
+  it('are counted and listed by their row when nothing is left to review', async () => {
     await render([], [mention('links'), mention('keys', {}, 'key_id')]);
-    expect(container.textContent).toContain('2 mentions marked as intentional');
-    expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('h4')?.textContent).toBe('Outdated API mentions2 mentions marked as intentional');
+    // Not beside a line that says there are none.
+    expect(container.textContent).not.toContain('or outdated API names');
+    await open();
+    // The row counts them already: no second line to open.
+    expect(toggle()).toBeNull();
+    expect(container.textContent).toContain('Page links');
+    expect(container.textContent).toContain('key_id');
+    expect(mocks.mark).not.toHaveBeenCalled();
+  });
+
+  it('are one closed line under the mentions to review, and opening it only shows them', async () => {
+    await render([mention('home')], [mention('links')]);
+    await open();
+    expect(toggle()?.textContent).toBe('1 mention marked as intentional');
     const list = document.getElementById(toggle()?.getAttribute('aria-controls') ?? '');
     expect(list?.hidden).toBe(true);
     for (const expanded of ['true', 'false', 'true']) {
@@ -246,12 +302,12 @@ describe('mentions marked as intentional', () => {
     }
     expect(list?.hidden).toBe(false);
     expect(list?.textContent).toContain('Page links');
-    expect(list?.textContent).toContain('key_id');
     expect(mocks.mark).not.toHaveBeenCalled();
   });
 
   it('are absent without any, and from an older server', async () => {
     await render([mention('links')], []);
+    await open();
     expect(toggle()).toBeNull();
     await render([mention('links')]);
     expect(toggle()).toBeNull();
@@ -259,7 +315,7 @@ describe('mentions marked as intentional', () => {
 
   it('lose their mark one at a time, by an action named after the page', async () => {
     await render([], [mention('links'), mention('keys')]);
-    await act(async () => toggle()?.click());
+    await open();
     const remove = buttons('Remove mark');
     expect(remove.map((item) => plain(computeAccessibleName(item)))).toEqual([
       'Remove mark from domain_id on “Page links”',
@@ -269,7 +325,7 @@ describe('mentions marked as intentional', () => {
     expect(mocks.mark).toHaveBeenCalledExactlyOnceWith({ intentional: false, items: [{ pageId: 'keys', changeKey: 'a'.repeat(32) }] });
     mocks.mark.mockRejectedValueOnce(new Error('offline'));
     await act(async () => remove[0]?.click());
-    expect(mocks.error).toHaveBeenCalledExactlyOnceWith('Could not save. Try again.');
+    expect(mocks.error).toHaveBeenCalledExactlyOnceWith('Could not save. Try again.', expect.anything());
   });
 
   it('open on five rows too', async () => {
@@ -277,25 +333,27 @@ describe('mentions marked as intentional', () => {
       [],
       Array.from({ length: 12 }, (_, index) => mention(`p${index}`)),
     );
-    await act(async () => toggle()?.click());
-    expect(container.querySelectorAll('li')).toHaveLength(5);
-    await act(async () => buttons('Show more')[0]?.click());
-    expect(container.querySelectorAll('li')).toHaveLength(12);
+    await open();
+    expect(items()).toHaveLength(5);
+    await act(async () => buttons('Show 5 more')[0]?.click());
+    expect(items()).toHaveLength(10);
+    await act(async () => buttons('Show 2 more')[0]?.click());
+    expect(items()).toHaveLength(12);
   });
 
   // The new checks can reach the page after the save has settled.
   it.each([
-    ['the last row to review goes', [mention('links')], [], 'Mark as intentional', [], [mention('links')], '[data-intentional]'],
-    ['one of two marks goes', [], [mention('links'), mention('keys')], 'Remove mark', [mention('links')], [mention('keys')], '[data-intentional]'],
-    ['the last mark goes', [], [mention('links')], 'Remove mark', [mention('links')], [], '[data-check-group="api-mention"]'],
-  ])('keep focus in the panel when %s', async (_, checks, marked, action, nextChecks, nextMarked, target) => {
+    ['the last row to review goes', [mention('links')], [], 'Mark as intentional', [], [mention('links')]],
+    ['one of two marks goes', [], [mention('links'), mention('keys')], 'Remove mark', [mention('links')], [mention('keys')]],
+    ['the last mark goes', [], [mention('links')], 'Remove mark', [mention('links')], []],
+  ])('keep focus in the panel when %s', async (_, checks, marked, action, nextChecks, nextMarked) => {
     await render(checks, marked);
-    await act(async () => toggle()?.click());
+    await open();
     const button = buttons(action)[0];
     button?.focus();
     await act(async () => button?.click());
     await render(nextChecks, nextMarked);
-    expect(container.querySelector(target)?.contains(document.activeElement)).toBe(true);
+    expect(container.querySelector('[data-check-group="api-mention"]')?.contains(document.activeElement)).toBe(true);
   });
 
   it('leaves focus alone when the checks change for another reason', async () => {

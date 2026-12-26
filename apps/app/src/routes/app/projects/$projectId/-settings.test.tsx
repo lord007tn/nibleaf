@@ -101,6 +101,7 @@ vi.mock('@/hooks/api/query-options', () =>
     ].map((name) => [`${name}QueryOptions`, (id: string) => ({ queryKey: [name, id] })]),
   ),
 );
+vi.mock('@/hooks/api/translations', () => ({ translationOverviewQueryOptions: (id: string) => ({ queryKey: ['translationOverview', id] }) }));
 vi.mock('@/integrations/tanstack-query/query-client', () => ({ prefetchRouteData: mocks.prefetch }));
 vi.mock('@/services/auth-client', () => ({ useSession: () => ({ data: { user: { id: 'user-1' } }, isPending: false }) }));
 vi.mock('@/features/addons/components/addons-settings', () => ({ AddonsSettings: () => null }));
@@ -602,6 +603,19 @@ describe('site settings data loading', () => {
   type Loader = (args: { context: { queryClient: unknown }; deps: { section: string }; params: { projectId: string } }) => void;
   const loader = Route.options.loader as unknown as Loader;
   const loaderDeps = Route.options.loaderDeps as unknown as (args: { search: { section: string } }) => { section: string };
+
+  it('prefetches the languages with their translations to review', () => {
+    const loader = Route.options.loader as (args: unknown) => void;
+    const queryClient = {};
+    mocks.prefetch.mockClear();
+    loader({ context: { queryClient }, params: { projectId: 'project-1' }, deps: { section: 'languages' } });
+    expect(mocks.prefetch.mock.calls.map(([, options]) => (options as { queryKey: string[] }).queryKey[0])).toEqual([
+      'project',
+      'projectMembers',
+      'languages',
+      'translationOverview',
+    ]);
+  });
 
   it('prefetches AI assistant keys and connected apps for that section', () => {
     const queryClient = {};

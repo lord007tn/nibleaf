@@ -60,6 +60,8 @@ export class InsightsReader {
       .query({
         query,
         query_params: { ...this.params, ...extra },
+        // A long list of paths doesn't fit in the URL; short parameters still go there.
+        use_multipart_params_auto: true,
         format: 'JSONEachRow',
         clickhouse_settings: { output_format_json_quote_64bit_integers: 0, prefer_column_name_to_alias: 1 },
       })

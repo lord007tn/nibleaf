@@ -13,18 +13,18 @@ import {
 import { useT } from '@nibleaf/i18n/react';
 import { canAdminister } from '@nibleaf/shared/rbac';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import { Eye, EyeOff, PenLine } from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { toast } from 'sonner';
-import { useLanguages, useProjectMembers } from '@/hooks/api';
+import { useProjectMembers } from '@/hooks/api';
 import type { SearchTermRow, SearchTermsVisibility } from '@/hooks/api/analytics';
-import { useCreatePage, useUpdateProjectConfig } from '@/hooks/api/mutations';
+import { useUpdateProjectConfig } from '@/hooks/api/mutations';
 import { queryKeys } from '@/hooks/api/query-keys';
 import { useProjectAdminStatus } from '@/hooks/use-project-admin-status';
-import { isClientError } from '@/integrations/tanstack-query/query-client';
 import { useSession } from '@/services/auth-client';
 import { HIDDEN_TERMS_EXPLANATION } from './labels';
+import { useWriteArticle } from './use-write-article';
 
 /** A search term as typed by readers, in its own direction; hidden terms get a neutral placeholder. */
 export function TermText({ term }: { term: SearchTermRow }) {
@@ -246,46 +246,9 @@ export function WriteArticleButton({
   content?: string;
 }) {
   const t = useT();
-  const navigate = useNavigate();
-  const createPage = useCreatePage(projectId, { reportErrors: false });
-  const languagesQuery = useLanguages(languageCode ? projectId : undefined);
-  const languageId = languageCode ? languagesQuery.data?.find((language) => language.code === languageCode)?.id : undefined;
-  // With a content language asked for, wait until the site's languages are known: submitting
-  // before then would silently create the draft in the default language. A code the site
-  // doesn't have (known list, no match) still falls back to the default language.
-  const languageReady = !languageCode || languagesQuery.isSuccess;
+  const { write, ready, creating, languagesQuery } = useWriteArticle(projectId, languageCode);
   // Viewers can't create pages: no action they can't take.
   const viewOnly = useProjectAdminStatus(projectId).edit === 'viewOnly';
-  // The pending state only renders on the next frame; the ref blocks a same-frame double click.
-  const inFlight = useRef(false);
-  const write = () => {
-    if (inFlight.current || !languageReady) return;
-    inFlight.current = true;
-    const create = (id: string | undefined, retried: boolean) =>
-      createPage.mutate(
-        { title: term.slice(0, 200), ...(content ? { content } : {}), ...(id ? { languageId: id } : {}) },
-        {
-          onSuccess: (page) => {
-            toast.success(t('analytics.search.write.created'));
-            void navigate({ to: '/app/projects/$projectId/editor', params: { projectId }, search: { page: page.id } });
-            inFlight.current = false;
-          },
-          onError: async (error) => {
-            // The cached language may have been removed since the list was read: read the
-            // languages again and retry once with the current match, or the default language.
-            if (id && !retried && isClientError(error)) {
-              const fresh = await languagesQuery.refetch();
-              create(fresh.data?.find((language) => language.code === languageCode)?.id, true);
-              return;
-            }
-            // This flow reports errors after its one language-refresh retry.
-            toast.error(t('analytics.search.write.failed'));
-            inFlight.current = false;
-          },
-        },
-      );
-    create(languageId, false);
-  };
   // The site's languages couldn't be read: say so and offer a retry instead of a silent disabled button.
   if (viewOnly) return null;
   if (languageCode && languagesQuery.isError) {
@@ -303,9 +266,9 @@ export function WriteArticleButton({
   return (
     <Button
       aria-label={t('analytics.search.write.aria', { term })}
-      disabled={!languageReady}
-      loading={createPage.isPending || (Boolean(languageCode) && languagesQuery.isPending)}
-      onClick={write}
+      disabled={!ready}
+      loading={creating || (Boolean(languageCode) && languagesQuery.isPending)}
+      onClick={() => write({ title: term.slice(0, 200), content }, { onFailed: () => toast.error(t('analytics.search.write.failed')) })}
       size="sm"
       variant="outline"
     >

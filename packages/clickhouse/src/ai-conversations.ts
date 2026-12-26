@@ -340,6 +340,45 @@ export const queryAiContentGaps = async (s: AiConversationScope, q: AiReadQuery)
     })),
   };
 };
+/** Questions readers got no good answer to, for the website overview. Unlike
+ * `queryAiContentGaps` this counts conversations, not turns, so one reader
+ * asking three times isn't demand. `citedPageIds` holds the first page each
+ * answer rated down cited (at most 3 distinct; '' is an answer without one). */
+export const queryAiQuestionProblems = async (s: AiConversationScope, limit: number) => {
+  const failing = "(t.status='no_answer' OR f.rating='down')";
+  const rows = await archiveRows<{
+    key: string;
+    question: string;
+    language: string;
+    unanswered: Count;
+    notHelpful: Count;
+    conversations: Count;
+    conversationId: string;
+    citedPageIds: string[];
+  }>(
+    `SELECT t.question_key AS key,
+ argMaxIf(substringUTF8(if(t.rewritten_query!='',t.rewritten_query,t.question),1,1000),t.occurred_at,${failing}) AS question,
+ argMaxIf(t.language,t.occurred_at,${failing}) AS language,
+ uniqExactIf(t.conversation_id,t.status='no_answer') AS unanswered,
+ uniqExactIf(t.conversation_id,f.rating='down') AS notHelpful,
+ uniqExactIf(t.conversation_id,${failing}) AS conversations,
+ argMaxIf(t.conversation_id,t.occurred_at,${failing}) AS conversationId,
+ groupUniqArrayIf(3)(JSONExtractString(t.citations,1,'pageId'),f.rating='down') AS citedPageIds
+ FROM (SELECT conversation_id,turn_id,question_key,question,rewritten_query,language,status,occurred_at,citations FROM ai_conversation_turns FINAL
+ WHERE ${turnsWhere} AND content_captured=1 AND question_key!=toFixedString('',64)) AS t
+ LEFT JOIN (${feedbackSource}) AS f ON t.turn_id=f.turn_id
+ GROUP BY t.question_key HAVING conversations>0
+ ORDER BY conversations DESC,key LIMIT {limit:UInt64} SETTINGS max_execution_time=5`,
+    { ...archiveParams(s, { range: '30d' }), limit },
+  );
+  return rows.map((r) => ({
+    ...r,
+    unanswered: Number(r.unanswered),
+    notHelpful: Number(r.notHelpful),
+    conversations: Number(r.conversations),
+    citedPageIds: [...r.citedPageIds].sort(),
+  }));
+};
 export const emptyAiSummary = (range: '7d' | '30d' | '90d' = '30d') => ({
   range,
   totals: { conversations: 0, questions: 0, answered: 0, noAnswer: 0, failed: 0 },

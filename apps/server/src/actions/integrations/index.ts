@@ -13,7 +13,6 @@ import {
   type IntegrationPublicConfig,
 } from '@nibleaf/shared/integrations';
 import { roleAtLeast } from '@nibleaf/shared/rbac';
-import { keys as storageKeys } from '@nibleaf/storage/keys';
 import {
   type CreateIntegrationDeleteConfirmationBody,
   type CreateProjectIntegrationBody,
@@ -30,6 +29,7 @@ import type { Context } from 'hono';
 import { z } from 'zod';
 import { env } from '@/env';
 import { AppError, type ErrorCode, notFound } from '@/errors';
+import { cloudflareDomains, emailProviderId, storageProviderId } from '@/lib/configured-services';
 import type { HonoEnv } from '@/lib/hono/context';
 import { aiSourceStatus } from '../ai-source';
 import { decryptGitSecret } from '../git/crypto';
@@ -216,14 +216,6 @@ const adapterConnection = (
   };
 };
 
-const storageProviderId = () => {
-  const provider = storageKeys().STORAGE_PROVIDER;
-  if (provider === 's3') return 'amazon-s3' as const;
-  if (provider === 'r2') return 'cloudflare-r2' as const;
-  if (provider === 'b2') return 'backblaze-b2' as const;
-  return provider;
-};
-
 const safeLegacyGitCloneUrl = (value: string | undefined) => {
   if (!value) return null;
   try {
@@ -386,17 +378,18 @@ const listAuthorizedProjectIntegrations = async (projectId: string): Promise<Int
   if (clickhouse.ANALYTICS_MODE !== 'disabled') {
     connections.set('clickhouse', adapterConnection(projectId, { providerId: 'clickhouse', mode: clickhouse.ANALYTICS_MODE }, project.createdAt));
   }
-  if (env.POSTMARK_API_KEY) {
+  const emailProvider = emailProviderId();
+  if (emailProvider === 'postmark') {
     connections.set(
       'postmark',
       adapterConnection(projectId, { providerId: 'postmark', messageStream: env.POSTMARK_MESSAGE_STREAM ?? null }, project.createdAt),
     );
-  } else if (env.SMTP_URL) {
+  } else if (emailProvider === 'smtp') {
     connections.set('smtp', adapterConnection(projectId, { providerId: 'smtp' }, project.createdAt));
   }
   const storageId = storageProviderId();
   connections.set(storageId, adapterConnection(projectId, { providerId: storageId }, project.createdAt));
-  if (env.CUSTOM_DOMAIN_PROVIDER === 'cloudflare-saas' && env.CLOUDFLARE_SAAS_ZONE_ID && env.CLOUDFLARE_SAAS_API_TOKEN) {
+  if (cloudflareDomains() === 'ready') {
     connections.set(
       'cloudflare',
       adapterConnection(projectId, { providerId: 'cloudflare', workerScript: env.CLOUDFLARE_SAAS_WORKER_SCRIPT }, project.createdAt),

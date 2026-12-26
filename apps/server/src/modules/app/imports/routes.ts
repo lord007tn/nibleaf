@@ -20,6 +20,12 @@ const importsRoutes = {
     description: 'Import pages, assets, and redirects from a public GitBook Git Sync GitHub repository (.gitbook.yaml / SUMMARY.md).',
     responses: ok,
   }),
+  gitbookRehearsal: createRouteConfig({
+    guard: [isAuthenticated, requireProjectRole(MemberRole.ADMIN)],
+    tags: ['projects'],
+    description: 'Preview a GitBook import: what it would add, change and remove. Nothing is written.',
+    responses: ok,
+  }),
   ghost: createRouteConfig({
     guard: [isAuthenticated, requireProjectRole(MemberRole.ADMIN)],
     tags: ['projects'],

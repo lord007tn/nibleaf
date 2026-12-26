@@ -15,13 +15,16 @@ interface PageMetrics {
   lcp: number | null;
 }
 
+/** A page is rated badly when fewer than this share of its votes are helpful, so more than 40% are not. */
+export const LOW_HELPFULNESS_RATE = 0.6;
+
 /** Evidence thresholds avoid flagging single-visit noise. Exit and engagement
  * need >=10 views, feedback >=5 votes; slow needs >=5 measured loads. Search
  * bounce means >=5 clicks led here and >=50% refined within 120s (added only
  * where that correlation is measured, never inferred from an exit alone). */
 const attention = (row: PageRow, vitalSamples: number): PageAttentionReason[] => {
   const reasons: PageAttentionReason[] = [];
-  if (row.helpful + row.notHelpful >= 5 && (row.helpfulRate ?? 1) < 0.6) reasons.push('low_helpfulness');
+  if (row.helpful + row.notHelpful >= 5 && (row.helpfulRate ?? 1) < LOW_HELPFULNESS_RATE) reasons.push('low_helpfulness');
   if (row.views >= 10 && (row.exitRate ?? 0) > 0.8) reasons.push('high_exit');
   if (row.views >= 10 && row.avgEngagedMs !== null && row.avgEngagedMs < 10_000 && row.avgScrollDepth !== null && row.avgScrollDepth < 0.25)
     reasons.push('low_engagement');

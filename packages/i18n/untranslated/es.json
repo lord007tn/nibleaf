@@ -57,8 +57,9 @@
     "dashboard_ai_failed",
     "roles_editor",
     "organization_settings_general",
-    "publish_checks_error",
-    "editor_history_bytes"
+    "editor_history_bytes",
+    "serverstatus_service_worker_name",
+    "serverstatus_revision"
   ],
   "pending": []
 }

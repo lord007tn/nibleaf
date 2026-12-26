@@ -4,7 +4,7 @@ description: 'أضف العربية أو لغة أخرى إلى موقعك، و�
 audience: 'الكتّاب والمراجعون الذين ينشرون توثيقًا عربيًا'
 content_type: 'how-to'
 last_reviewed: '2026-12-23'
-verified_against: 'apps/app/src/components/editor/add-language-dialog.tsx, language-settings-dialog.tsx and page-settings-dialog.tsx, apps/app/src/features/site-languages/components/languages-settings.tsx and site-general/components/general-settings.tsx, packages/search/src/arabic.ts, packages/shared/src/section-match.ts, and packages/i18n/messages'
+verified_against: 'apps/app/src/components/editor/add-language-dialog.tsx, language-settings-dialog.tsx and page-settings-dialog.tsx, apps/app/src/features/site-languages/components/languages-settings.tsx, apps/app/src/components/editor/translation-review-panel.tsx, apps/server/src/actions/translation-reviews.ts and site-general/components/general-settings.tsx, packages/search/src/arabic.ts, packages/shared/src/section-match.ts, and packages/i18n/messages'
 lang: 'ar'
 dir: 'rtl'
 translation_key: 'product/arabic-rtl'
@@ -59,9 +59,35 @@ translation_key: 'product/arabic-rtl'
 الصفحات المفقودة. ويمكنك من هناك أيضًا:
 
 - اختيار **تعيين كافتراضية** لتغيير اللغة التي يراها الزوار أولًا؛
-- إيقاف **عرض … على الموقع المنشور** لإخفاء لغة عن القرّاء بينما تواصل العمل
-  عليها؛
+- اختيار **إخفاء من الموقع** لإخفاء لغة عن القرّاء بينما تواصل العمل عليها،
+  و**إظهار على الموقع** لإعادتها؛
 - اختيار **حذف اللغة**، وهو يحذف اللغة وكل صفحاتها نهائيًا.
+
+## حافظ على تحديث الترجمات
+
+يحتفظ Nibleaf بنص الصفحة المصدر، المكتوبة باللغة الافتراضية، الذي رُوجعت كل ترجمة
+مقارنةً به آخر مرة. وعندما يتغيّر عنوان المصدر أو وصفه أو متنه بعد ذلك، تُعلَّم
+الترجمة بأنها **غير محدّثة**.
+
+تعرض **الإعدادات ← اللغات** قائمة **ترجمات تحتاج إلى مراجعة**: الترجمات غير
+المحدّثة أولًا، ثم التي لم يراجعها أحد. اختر واحدة لفتحها.
+
+1. في المحرّر، اختر **عرض ما تغيّر** أسفل الصفحة، أو **مراجعة الترجمة** من قائمة
+   الصفحة. سترى المقاطع التي تغيّرت في المصدر، والأرقام والنصوص بالخط العريض
+   والشيفرة والروابط التي تغيّرت.
+2. حدّث الترجمة إذا احتاجت إلى ذلك.
+3. اختر **تحديد كمُراجَعة**. وإذا لم يكن المقصود أن تطابق الترجمة المصدر، فاختر
+   **تحديد كمختلفة عن قصد** بدلًا من ذلك. يبقى أي من الاختيارين ساريًا إلى أن
+   يتغيّر المصدر مجددًا.
+
+إذا تغيّر المصدر أثناء مراجعتك، فلن يحفظ Nibleaf اختيارك، بل يعرض التغييرات
+الجديدة لتتحقّق منها أولًا.
+
+تبدأ الترجمات الموجودة لديك مسبقًا بلا مراجعة. ولمعرفة التغييرات دون مراجعة كل
+الصفحات أولًا، افتح قائمة اللغة في **الإعدادات ← اللغات** واختر **بدء التتبّع من
+اليوم**. لا يعني ذلك أن الصفحات رُوجعت.
+
+يستطيع المحرّرون ومن فوقهم تحديد حالة الترجمات، ويستطيع المشاهدون رؤية ما تغيّر.
 
 ## تحقّق من النص العربي والإنجليزي المختلط
 
