@@ -1,4 +1,5 @@
-import { type Prisma, prisma } from '@nibleaf/database';
+import { Prisma, prisma } from '@nibleaf/database';
+import { PAGE_REVISION_MAX_BYTES } from '@nibleaf/shared/page-history';
 import { oversizedPageContent } from '@nibleaf/shared/page-limits';
 import {
   normalizeRedirectPath,
@@ -11,6 +12,7 @@ import {
 import { buildSnapshot, type SiteSnapshot } from '@nibleaf/shared/site';
 import { AppError, notFound } from '@/errors';
 import { preparePageLinks } from './rewrite-page-links';
+import { sourceFingerprint, textFingerprint } from './translation-fingerprint';
 
 /** Parsing happens before entering the structural transaction. */
 export const prepareAddressLinks = async (projectId: string, override?: { id: string; content?: string }) => {
@@ -344,10 +346,22 @@ export const preservePageAddresses = async (
     counts.linksUpdated += result.linksUpdated;
   }
   if (patches.length) {
+    // A rewritten link is not a change to translate: a translation that matched
+    // this page's text just before follows it to the new text, and one that was
+    // already out of date stays so. Both updates read the rows as they were
+    // before this statement; only the page rows are counted.
     const updated = await tx.$executeRaw`
+      WITH patch AS (
+        SELECT * FROM jsonb_to_recordset(${JSON.stringify(patches)}::jsonb) AS patch(id text, content text, "updatedAt" timestamp)
+      ), carried AS (
+        UPDATE "page_translation_review" AS r
+        SET "sourceHash" = ${textFingerprint(Prisma.sql`s."title"`, Prisma.sql`s."description"`, Prisma.sql`patch.content`)},
+          "sourceContent" = CASE WHEN octet_length(patch.content) <= ${PAGE_REVISION_MAX_BYTES} THEN patch.content END
+        FROM "page" s JOIN patch ON patch.id = s.id
+        WHERE r."sourcePageId" = s.id AND r."projectId" = ${projectId} AND s."projectId" = ${projectId} AND r."sourceHash" = ${sourceFingerprint()}
+      )
       UPDATE "page" AS p SET content = patch.content, "updatedAt" = patch."updatedAt"
-      FROM jsonb_to_recordset(${JSON.stringify(patches)}::jsonb)
-        AS patch(id text, content text, "updatedAt" timestamp)
+      FROM patch
       WHERE p.id = patch.id AND p."projectId" = ${projectId}`;
     if (updated !== patches.length) throw new AppError({ code: 'page:address_conflict', details: { reason: 'address_raced' } });
   }

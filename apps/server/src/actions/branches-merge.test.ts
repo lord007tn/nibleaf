@@ -33,9 +33,11 @@ const db = vi.hoisted(() => ({
   page: { findMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn(), count: vi.fn() },
   comment: { groupBy: vi.fn(), updateMany: vi.fn() },
   audienceGrant: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
+  pageRevisionState: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
   pageGitImportSource: { findMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn() },
   language: { findMany: vi.fn() },
   $queryRaw: vi.fn(),
+  $executeRaw: vi.fn(),
   $transaction: vi.fn(),
 }));
 const recompute = vi.hoisted(() => vi.fn());
@@ -49,7 +51,7 @@ vi.mock('@nibleaf/database', () => {
 });
 vi.mock('./pages', () => ({ recomputeProjectPaths: recompute }));
 
-import { createBranch, getMergePreview, mergeBranch } from './branches';
+import { createBranch, getMergePreview, mergeBranch, promoteImportReplacementBranch } from './branches';
 
 const FORK = new Date('2026-11-01T10:00:00.000Z');
 const AFTER = new Date('2026-11-02T10:00:00.000Z');
@@ -106,6 +108,7 @@ beforeEach(() => {
   db.page.count.mockResolvedValue(0);
   db.comment.groupBy.mockResolvedValue([]);
   db.audienceGrant.findMany.mockResolvedValue([]);
+  db.pageRevisionState.findMany.mockResolvedValue([]);
   db.pageGitImportSource.findMany.mockResolvedValue([]);
   db.language.findMany.mockResolvedValue([{ id: 'lang-en', code: 'en' }]);
   db.$queryRaw.mockImplementation(async (query: { text: string }) => {
@@ -286,6 +289,48 @@ describe('mergeBranch', () => {
     await mergeBranch('project', 'v2');
     expect(db.audienceGrant.update).toHaveBeenCalledWith({ where: { id: 'g1' }, data: { pageId: 'billing', scopeKey: 'PAGE:billing' } });
     expect(db.audienceGrant.delete).toHaveBeenCalledWith({ where: { id: 'g2' } });
+  });
+
+  it('takes the save dates of a changed copy to its main page, keeping the later one and clearing the snapshot date', async () => {
+    const copyOf = await forkMain();
+    edit(copyOf('billing'), { title: 'Billing v2', updatedAt: AFTER });
+    const later = new Date(AFTER.getTime() + 1000);
+    db.pageRevisionState.findMany.mockResolvedValue([
+      { pageId: copyOf('billing'), userId: 'sami', lastSavedAt: AFTER },
+      { pageId: copyOf('billing'), userId: 'noor', lastSavedAt: AFTER },
+    ]);
+    db.pageRevisionState.findUnique.mockImplementation(async ({ where }) => (where.pageId_userId.userId === 'noor' ? { lastSavedAt: later } : null));
+    await mergeBranch('project', 'v2');
+    // Only the copy whose changes landed: the untouched one changed nothing on main.
+    expect(db.pageRevisionState.findMany.mock.calls.map(([query]) => query.where)).toEqual([
+      { projectId: 'project', pageId: { in: [copyOf('billing')] } },
+    ]);
+    expect(db.pageRevisionState.upsert.mock.calls.map(([query]) => query)).toEqual([
+      {
+        where: { pageId_userId: { pageId: 'billing', userId: 'sami' } },
+        create: { projectId: 'project', pageId: 'billing', userId: 'sami', lastSavedAt: AFTER },
+        update: { lastSavedAt: AFTER, lastSnapshotAt: null },
+      },
+      {
+        where: { pageId_userId: { pageId: 'billing', userId: 'noor' } },
+        create: { projectId: 'project', pageId: 'billing', userId: 'noor', lastSavedAt: later },
+        update: { lastSavedAt: later, lastSnapshotAt: null },
+      },
+    ]);
+    // Before the copies go, and their rows with them.
+    expect(db.pageRevisionState.upsert.mock.invocationCallOrder[1]).toBeLessThan(db.page.deleteMany.mock.invocationCallOrder[0] ?? 0);
+    expect(db.pageRevisionState.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('forgets the save dates of the pages an import wrote, changed or not, and of no other', async () => {
+    const copyOf = await forkMain();
+    edit(copyOf('billing'), { contentHash: 'imported text', updatedAt: AFTER });
+    await promoteImportReplacementBranch('project', 'v2', undefined, undefined, true);
+    expect(db.pageRevisionState.deleteMany.mock.calls).toEqual([[{ where: { projectId: 'project', pageId: { in: ['billing'] } } }]]);
+    db.pageRevisionState.deleteMany.mockClear();
+    await promoteImportReplacementBranch('project', 'v2', undefined, undefined, true, [copyOf('billing'), copyOf('intro')]);
+    expect(db.pageRevisionState.deleteMany.mock.calls).toEqual([[{ where: { projectId: 'project', pageId: { in: ['billing', 'intro'] } } }]]);
+    expect(db.pageRevisionState.upsert).not.toHaveBeenCalled();
   });
 
   it('refuses to copy a version body that would grow a main page past the size cap, and writes nothing', async () => {

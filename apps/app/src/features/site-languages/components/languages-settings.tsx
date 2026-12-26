@@ -7,12 +7,13 @@ import { PageHeader } from '@nibleaf/design-system/components/ui/page-header';
 import { SettingsSection } from '@nibleaf/design-system/components/ui/settings-section';
 import { StatusBadge, type StatusBadgeTone } from '@nibleaf/design-system/components/ui/status-badge';
 import { useT } from '@nibleaf/i18n/react';
-import { Eye, EyeOff, Languages, Plus, Star, Trash2 } from 'lucide-react';
+import { CalendarCheck, Eye, EyeOff, Languages, Plus, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { AddLanguageDialog } from '@/components/editor/add-language-dialog';
 import type { Language, Project } from '@/hooks/api';
 import { friendlyErrorMessage } from '@/hooks/api/errors';
+import { useStartTracking, useTranslationOverview } from '@/hooks/api/translations';
 import { useProjectAdminStatus } from '@/hooks/use-project-admin-status';
 import { isolate } from '@/lib/bidi';
 import { useFormatters } from '@/lib/format';
@@ -32,6 +33,7 @@ import {
   type PendingLanguageWrites,
   showsWriteControls,
 } from '../model/languages';
+import { TranslationReviewList } from './translation-review-list';
 
 const REASON_KEY = {
   alreadyDefault: 'settings.languages.reason.alreadyDefault',
@@ -45,7 +47,7 @@ const COVERAGE_TONE = { complete: 'success', partial: 'warning', none: 'neutral'
   StatusBadgeTone
 >;
 
-type Confirmation = { kind: 'makeDefault' | 'remove'; language: Language };
+type Confirmation = { kind: 'makeDefault' | 'remove' | 'startTracking'; language: Language; unreviewed: number };
 
 /**
  * Site settings → Languages: the site's languages with their translation
@@ -57,6 +59,10 @@ export function LanguagesSettings({ project }: { project: Project }) {
   const t = useT();
   const query = useSiteLanguages(project.id);
   const actions = useLanguageActions(project.id);
+  const translations = useTranslationOverview(project.id);
+  const startTracking = useStartTracking(project.id);
+  const { count } = useFormatters();
+  const toReview = new Map(translations.data?.languages.map((language) => [language.languageId, language]));
   const adminStatus = useProjectAdminStatus(project.id);
   const access = languagesAccess(adminStatus.edit);
   const [addOpen, setAddOpen] = useState(false);
@@ -64,7 +70,8 @@ export function LanguagesSettings({ project }: { project: Project }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const ask = (kind: Confirmation['kind'], language: Language) => {
-    setConfirmation({ kind, language });
+    // Kept with the question, so the count doesn't drop to 0 while the dialog closes.
+    setConfirmation({ kind, language, unreviewed: toReview.get(language.id)?.unreviewed ?? 0 });
     setConfirmOpen(true);
   };
 
@@ -113,7 +120,9 @@ export function LanguagesSettings({ project }: { project: Project }) {
 
       {query.isError && !query.data ? null : (
         <SettingsSection footer={<p>{t('settings.languages.hint')}</p>}>
-          {query.isPending ? (
+          {query.isPending || (translations.isPending && translations.failureCount === 0) ? (
+            // One skeleton for both, so the counts don't arrive late and reflow the
+            // rows. A failing status check doesn't hold the languages back.
             <DataListSkeleton loadingLabel={t('common.loading')} withLeading={false} />
           ) : rows.length === 0 ? (
             <DataListEmpty>
@@ -129,6 +138,8 @@ export function LanguagesSettings({ project }: { project: Project }) {
                   onMakeDefault={() => ask('makeDefault', language)}
                   onRemove={() => ask('remove', language)}
                   onSetShown={(shown) => void setShown(language, shown)}
+                  onStartTracking={toReview.get(language.id)?.unreviewed ? () => ask('startTracking', language) : undefined}
+                  outdated={toReview.get(language.id)?.outdated ?? 0}
                   pending={actions.pending}
                 />
               ))}
@@ -136,6 +147,8 @@ export function LanguagesSettings({ project }: { project: Project }) {
           )}
         </SettingsSection>
       )}
+
+      <TranslationReviewList languages={rows} projectId={project.id} query={translations} />
 
       <AddLanguageDialog onCreated={() => setAddOpen(false)} onOpenChange={setAddOpen} open={addOpen} projectId={project.id} />
 
@@ -156,6 +169,21 @@ export function LanguagesSettings({ project }: { project: Project }) {
         >
           <p className="text-muted-foreground text-sm">{t('settings.languages.defaultConfirm.nextPublish')}</p>
         </ActionDialog>
+      ) : confirmation?.kind === 'startTracking' ? (
+        <ActionDialog
+          cancelLabel={t('common.cancel')}
+          confirmLabel={t('settings.languages.startTracking')}
+          description={t('settings.languages.startTracking.description', count(confirmation.unreviewed))}
+          errorMessage={(error) => friendlyErrorMessage(t, error, 'settings.saveError')}
+          fallbackErrorMessage={t('settings.saveError')}
+          onConfirm={async () => {
+            await startTracking.mutateAsync(confirmation.language.id);
+            toast.success(t('common.saved'));
+          }}
+          onOpenChange={setConfirmOpen}
+          open={confirmOpen}
+          title={t('settings.languages.startTracking.title', { label: isolate(confirmation.language.label) })}
+        />
       ) : confirmation?.kind === 'remove' ? (
         <ActionDialog
           cancelLabel={t('common.cancel')}
@@ -207,6 +235,8 @@ function LanguageRow({
   onMakeDefault,
   onSetShown,
   onRemove,
+  onStartTracking,
+  outdated,
 }: {
   language: Language;
   access: LanguagesAccess;
@@ -214,6 +244,10 @@ function LanguageRow({
   onMakeDefault: () => void;
   onSetShown: (shown: boolean) => void;
   onRemove: () => void;
+  /** Absent when every translation is already tracked. */
+  onStartTracking?: () => void;
+  /** How many of this language's pages are behind their source. */
+  outdated: number;
 }) {
   const t = useT();
   const { count } = useFormatters();
@@ -232,6 +266,7 @@ function LanguageRow({
               {t('settings.languages.coverage.percent', { percent: coverage.percentage })}
             </StatusBadge>
           ) : null}
+          {outdated > 0 ? <StatusBadge tone="warning">{t('settings.languages.outdated', count(outdated))}</StatusBadge> : null}
         </>
       }
       data-language-id={language.id}
@@ -264,6 +299,11 @@ function LanguageRow({
             >
               {rowActions.visibility.next === 'show' ? t('settings.languages.show') : t('settings.languages.hide')}
             </RowActionsItem>
+            {onStartTracking ? (
+              <RowActionsItem {...(access === 'manage' ? {} : { disabled: true })} icon={<CalendarCheck aria-hidden />} onSelect={onStartTracking}>
+                {t('settings.languages.startTracking')}
+              </RowActionsItem>
+            ) : null}
             <RowActionsItem {...decisionProps(rowActions.remove, t)} destructive icon={<Trash2 aria-hidden />} onSelect={onRemove}>
               {t('settings.languages.delete')}
             </RowActionsItem>

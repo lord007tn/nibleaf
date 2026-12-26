@@ -2,11 +2,11 @@ import { STARTER_GETTING_STARTED_CONTENT, STARTER_GETTING_STARTED_ICON, STARTER_
 import { Prisma, prisma } from '@nibleaf/database';
 import { importedPageIcon } from '@nibleaf/shared/page-icons';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
-import { type PageConfig, pageConfigSchema } from '@nibleaf/validators';
 import { getDefaultBranch } from '../branches';
 import { getDefaultLanguage } from '../languages';
 import { assertPageContentFits, createPage } from '../pages';
 import { CLEANUP_TRANSACTION, isCleanupLockTimeout, limitCleanupLockWait } from './cleanup-locks';
+import { createdPageFields, type ImportedPage, overwrittenPageFields } from './page-fields';
 
 /**
  * Idempotent page-upsert machinery shared by every importer (Git, Mintlify,
@@ -125,8 +125,9 @@ export const removeImportPlaceholders = async (target: ImportTarget): Promise<nu
  * slug do we fall back to a title match (needed because, when the desired slug
  * is taken by a non-group sibling, creation suffixes the slug — `guides-2` —
  * and the title is then what keeps re-imports finding that same group). The
- * title fallback is ordered by createdAt so repeated imports deterministically
- * pick the same (oldest) group instead of a nondeterministic row.
+ * title fallback is ordered by createdAt, then by place, so repeated imports
+ * deterministically pick the same (oldest) group instead of a nondeterministic
+ * row. An import preview (./import-store.ts) picks by the same order.
  */
 export const ensureGroupPage = async (
   target: ImportTarget,
@@ -136,7 +137,11 @@ export const ensureGroupPage = async (
   const scope = { projectId, branchId, languageId, parentId: group.parentId, kind: 'GROUP' as const };
   const existing =
     (await prisma.page.findFirst({ where: { ...scope, slug: group.slug }, select: { id: true } })) ??
-    (await prisma.page.findFirst({ where: { ...scope, title: group.title }, orderBy: { createdAt: 'asc' }, select: { id: true } }));
+    (await prisma.page.findFirst({
+      where: { ...scope, title: group.title },
+      orderBy: [{ createdAt: 'asc' }, { position: 'asc' }, { slug: 'asc' }],
+      select: { id: true },
+    }));
   if (existing) {
     if (group.position !== undefined) {
       await prisma.page.update({ where: { id: existing.id }, data: { position: group.position } });
@@ -158,28 +163,6 @@ export const ensureGroupPage = async (
 };
 
 export type UpsertOutcome = 'imported' | 'updated';
-
-/** An imported config with its category icon kept only when the reader draws
- *  it (or the page already had it). */
-const withImportedCategoryIcon = (config: PageConfig, existing?: string): PageConfig => {
-  if (config.categoryIcon === undefined) return config;
-  const { categoryIcon, ...rest } = config;
-  const kept = importedPageIcon(categoryIcon, existing);
-  return kept ? { ...rest, categoryIcon: kept } : rest;
-};
-
-export interface ImportedPage {
-  parentId: string | null;
-  slug: string;
-  title: string;
-  content: string;
-  description?: string;
-  icon?: string;
-  config?: PageConfig;
-  translationKey?: string;
-  position?: number;
-  hidden?: boolean;
-}
 
 /**
  * Upsert one leaf page by (parent, slug). Optional fields are only written when
@@ -208,35 +191,17 @@ const persistPage = async (
     select: { id: true, config: true, icon: true },
   });
   if (found) {
-    const parsedConfig = pageConfigSchema.safeParse(found.config);
-    const existingConfig: PageConfig = parsedConfig.success ? parsedConfig.data : {};
-    const config = page.config && withImportedCategoryIcon(page.config, existingConfig.categoryIcon);
-    const data = {
-      title: page.title,
-      ...(page.content !== undefined ? { content: page.content } : {}),
-      ...(page.description !== undefined ? { description: page.description } : {}),
-      // Only icons the reader draws (or the one the page already had); others are dropped.
-      ...(page.icon !== undefined ? { icon: importedPageIcon(page.icon, found.icon) } : {}),
-      ...(config !== undefined ? { config: { ...existingConfig, ...config } } : {}),
-      ...(page.translationKey !== undefined ? { translationKey: page.translationKey } : {}),
-      ...(page.position !== undefined ? { position: page.position } : {}),
-      ...(page.hidden !== undefined ? { hidden: page.hidden } : {}),
-    };
+    const data = { ...overwrittenPageFields(page, found), ...(page.content !== undefined ? { content: page.content } : {}) };
     await updateImportPage(target, found.id, data, page.content);
     return { outcome: 'updated', id: found.id };
   }
   const created = await createPage(projectId, {
-    title: page.title,
+    ...createdPageFields(page),
     slug: page.slug,
     content: page.content,
     parentId: page.parentId,
     languageId,
     branchId,
-    ...(page.description !== undefined ? { description: page.description } : {}),
-    ...(page.icon !== undefined ? { icon: importedPageIcon(page.icon) } : {}),
-    ...(page.config !== undefined ? { config: withImportedCategoryIcon(page.config) } : {}),
-    ...(page.translationKey !== undefined ? { translationKey: page.translationKey } : {}),
-    ...(page.position !== undefined ? { position: page.position } : {}),
   });
   // createPage has no visibility input; hidden pages are flagged right after.
   if (page.hidden) await prisma.page.update({ where: { id: created.id }, data: { hidden: true } });

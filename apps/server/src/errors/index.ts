@@ -76,6 +76,7 @@ export type ErrorCode =
   | 'import:limit'
   | 'import:busy'
   | 'import:in_progress'
+  | 'import:rehearsal_outdated'
   | 'provider:unavailable'
   | 'usage:invalid_period'
   | 'usage:unavailable'
@@ -184,6 +185,7 @@ const ERROR_STATUS = {
   'import:limit': 422,
   'import:busy': 503,
   'import:in_progress': 409,
+  'import:rehearsal_outdated': 409,
   'provider:unavailable': 502,
   'usage:invalid_period': 400,
   'usage:unavailable': 503,
@@ -256,6 +258,10 @@ export class AppError extends Error {
 
 export const notFound = (entityType: string, details?: Record<string, unknown>) =>
   new AppError({ code: 'database:not_found', entityType, message: `${entityType} not found`, details });
+
+/** The answer for an address that has no route. Also given for a route the
+ *  caller must not learn about, so both read the same. */
+export const routeNotFound = (route: string) => new AppError({ code: 'http:not_found', details: { route } });
 
 export const conflict = (message: string, details?: Record<string, unknown>) => new AppError({ code: 'database:conflict', message, details });
 

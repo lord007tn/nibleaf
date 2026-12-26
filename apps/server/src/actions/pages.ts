@@ -21,6 +21,7 @@ import {
   preservePageAddresses,
 } from '@/lib/page-address-changes';
 import { snapshotPage } from '@/lib/page-history';
+import { nextSiblingSlug } from '@/lib/sibling-slug';
 import { assertBranchInProject, getDefaultBranch } from './branches';
 import { assertLanguageInProject, getDefaultLanguage } from './languages';
 import { logFirstContentEdit } from './platform-events';
@@ -139,25 +140,15 @@ export const uniqueSiblingSlug = async (
   parentId: string | null,
   desired: string,
   excludeId?: string,
-): Promise<string> => {
-  // Unicode-aware so an Arabic (or any non-Latin) title keeps its own slug; the
-  // 'page' placeholder is only reached when the title has no letters or digits
-  // at all (emoji-only, punctuation-only).
-  const base = slugifyUnicode(desired) || 'page';
-  let slug = base;
-  let suffix = 1;
-  for (;;) {
-    const clash = await db.page.findFirst({
-      where: { projectId, languageId, branchId, parentId, slug, ...(excludeId ? { id: { not: excludeId } } : {}) },
-      select: { id: true },
-    });
-    if (!clash) {
-      return slug;
-    }
-    suffix += 1;
-    slug = `${base}-${suffix}`;
-  }
-};
+): Promise<string> =>
+  nextSiblingSlug(desired, async (slug) =>
+    Boolean(
+      await db.page.findFirst({
+        where: { projectId, languageId, branchId, parentId, slug, ...(excludeId ? { id: { not: excludeId } } : {}) },
+        select: { id: true },
+      }),
+    ),
+  );
 
 const PLACEHOLDER_SLUG_RE = /^(?:untitled|new-group)(?:-\d+)?$/;
 /** New pages have an empty title. Also recognize existing localized placeholder
