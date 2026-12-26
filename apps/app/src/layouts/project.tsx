@@ -180,6 +180,7 @@ function sectionKeysFromPathname(pathname: string): MessageKey[] {
   if (section === 'settings') return ['project.settings'];
   if (section === 'preview') return ['project.preview'];
   if (section === 'publishes') return ['publishes.title'];
+  if (section === 'proposals') return ['proposals.title'];
   return [];
 }
 
