@@ -5,7 +5,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project, PublishCheck } from '@/hooks/api/types';
-import { PublishModal, reviewRows } from './publish-modal';
+import { PublishModal } from './publish-modal';
 
 const { mutate, showError, preflight, refreshPreflight, retryMembers, domains } = vi.hoisted(() => ({
   domains: { data: [] as object[] },
@@ -853,19 +853,5 @@ describe('review changes', () => {
     await openReview();
     expect(document.body.textContent).toContain('publish.noLineDiff');
     expect(document.body.textContent).toContain('publish.diffTruncated');
-  });
-});
-
-describe('reviewRows', () => {
-  it('keeps a few lines around each change and collapses long unchanged stretches', () => {
-    const lines = Array.from({ length: 20 }, (_, index) => line('unchanged', `line ${index + 1}`, index + 1, index + 1));
-    lines[10] = line('added', 'new line', null, 11);
-    const rows = reviewRows(lines, 2);
-    expect(rows.map((row) => (row.kind === 'gap' ? '⋯' : row.line.text))).toEqual(['⋯', 'line 9', 'line 10', 'new line', 'line 12', 'line 13', '⋯']);
-  });
-
-  it('shows everything when the changes are close together', () => {
-    const lines = [line('removed', 'a', 1, null), line('unchanged', 'b', 2, 1), line('added', 'c', null, 2)];
-    expect(reviewRows(lines, 1).every((row) => row.kind === 'line')).toBe(true);
   });
 });

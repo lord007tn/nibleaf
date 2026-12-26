@@ -24,6 +24,13 @@ const openApiRoutes = {
     description: 'Refresh a URL- or repository-backed OpenAPI document.',
     responses: ok,
   }),
+  mentions: createRouteConfig({
+    // Anyone who can edit pages decides whether a mention is right.
+    guard: [isAuthenticated, requireProjectRole(MemberRole.MEMBER)],
+    tags: ['openapi'],
+    description: 'Mark page mentions of removed or changed API names as intentional, or undo that.',
+    responses: ok,
+  }),
   remove: createRouteConfig({
     guard: [isAuthenticated, requireProjectRole(MemberRole.ADMIN)],
     tags: ['openapi'],

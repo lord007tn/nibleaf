@@ -10,11 +10,13 @@ import { parseMarkdownParseOverflow } from '@nibleaf/shared/page-limits';
 import { isLocatablePublishCheck, publishFixSearch } from '@nibleaf/shared/publish-check-codes';
 import { Link } from '@tanstack/react-router';
 import { ChevronDown, CircleCheck, PenLine } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PublishCheck } from '@/hooks/api/types';
 import { useFormatters } from '@/lib/format';
 import { languageName } from '@/lib/language-name';
 import { markdownLimitMessage } from '@/lib/markdown-limit-message';
+import { ApiMentionDetails, FIRST_ROWS, IntentionalMentions, LanguageBadge, MarkIntentional, PagePath, ShowMoreRows } from './api-mentions';
+import { RetryLine } from './retry-line';
 
 type CheckCode = PublishCheck['code'];
 
@@ -22,7 +24,7 @@ type CheckCode = PublishCheck['code'];
 const isolate = (value: string) => `\u2068${value}\u2069`;
 
 /** Group order: what breaks the live site first, cosmetic issues last. */
-const CHECK_META: Record<CheckCode, { title: MessageKey; hint: MessageKey; order: number }> = {
+const CHECK_META: Record<CheckCode, { title: MessageKey; hint?: MessageKey; order: number }> = {
   'broken-internal-link': { title: 'publish.checks.brokenLink', hint: 'publish.checks.brokenLinkHint', order: 0 },
   'empty-page': { title: 'publish.checks.emptyPage', hint: 'publish.checks.emptyPageHint', order: 1 },
   'untitled-page': { title: 'publish.checks.untitledPage', hint: 'publish.checks.untitledPageHint', order: 2 },
@@ -34,6 +36,7 @@ const CHECK_META: Record<CheckCode, { title: MessageKey; hint: MessageKey; order
   'video-poster-hidden': { title: 'publish.checks.videoPosterHidden', hint: 'publish.checks.videoPosterHiddenHint', order: 8 },
   'duplicate-title': { title: 'publish.checks.duplicateTitle', hint: 'publish.checks.duplicateTitleHint', order: 9 },
   'stray-characters': { title: 'publish.checks.strayCharacters', hint: 'publish.checks.strayCharactersHint', order: 10 },
+  'api-mention': { title: 'publish.checks.apiMention', order: 10.5 },
   'unreadable-slug': { title: 'publish.checks.unreadableSlug', hint: 'publish.checks.unreadableSlugHint', order: 11 },
   'home-untranslated': { title: 'publish.checks.homeUntranslated', hint: 'publish.checks.homeUntranslatedHint', order: 12 },
   'blog-root-group': { title: 'publish.checks.blogRootGroup', hint: 'publish.checks.blogRootGroupHint', order: 13 },
@@ -52,7 +55,12 @@ interface CheckRow {
   details: string[];
   /** Details that are links too long to serve. */
   tooLong: string[];
+  /** An outdated API mention: one row per page and change. */
+  apiChange?: PublishCheck['apiChange'];
 }
+
+/** From this many outdated API mentions on, one button marks them all. */
+const MARK_ALL_FROM = 5;
 
 interface CheckGroup {
   code: CheckCode;
@@ -67,7 +75,11 @@ const groupChecks = (checks: readonly PublishCheck[]): CheckGroup[] => {
     const group = groups.get(key) ?? { code: check.code, severity: check.severity, rows: [] };
     groups.set(key, group);
     const locatable = isLocatablePublishCheck(check.code);
-    const row = group.rows.find((candidate) => candidate.pageId === check.pageId && (!locatable || candidate.details[0] === check.detail));
+    const row = group.rows.find(
+      (candidate) =>
+        candidate.pageId === check.pageId &&
+        (!locatable || (candidate.details[0] === check.detail && candidate.apiChange?.key === check.apiChange?.key)),
+    );
     if (row) {
       if (check.detail && !row.details.includes(check.detail)) row.details.push(check.detail);
       if (check.reason === 'path-too-long' && !row.tooLong.includes(check.detail)) row.tooLong.push(check.detail);
@@ -80,6 +92,7 @@ const groupChecks = (checks: readonly PublishCheck[]): CheckGroup[] => {
         languageCode: check.languageCode,
         details: check.detail ? [check.detail] : [],
         tooLong: check.reason === 'path-too-long' ? [check.detail] : [],
+        apiChange: check.apiChange,
       });
     }
   }
@@ -88,9 +101,13 @@ const groupChecks = (checks: readonly PublishCheck[]): CheckGroup[] => {
   );
 };
 
+const NONE: readonly PublishCheck[] = [];
+
 interface PublishChecksProps {
   projectId: string;
   checks: readonly PublishCheck[];
+  /** Outdated API mentions marked as intentional; absent from an older server. */
+  intentional?: readonly PublishCheck[];
   loading: boolean;
   /** Closes the publish dialog when a Fix link opens the editor. */
   onFix: () => void;
@@ -99,6 +116,17 @@ interface PublishChecksProps {
   versionNames?: ReadonlyMap<string, string>;
 }
 
+/** Only a list that searches for outdated API mentions can miss them, and needs a way to try again. */
+type MentionSearchProps =
+  | { mentionsUnchecked?: undefined; onRetry?: undefined; retrying?: undefined }
+  | {
+      /** The pages could not be searched for outdated API mentions; absent from an older server. */
+      mentionsUnchecked?: boolean;
+      /** Reads the checks again. */
+      onRetry: () => void;
+      retrying: boolean;
+    };
+
 /**
  * The "Checks" part of the publish sheet: a one-line verdict, then the
  * problems grouped by kind with a Fix link that opens the page at the problem.
@@ -106,14 +134,38 @@ interface PublishChecksProps {
  * disables Publish for them. While an error remains, warning groups start
  * collapsed to their title and count, so the blocking problems lead.
  */
-export function PublishChecks({ projectId, checks, loading, onFix, versionNames }: PublishChecksProps) {
+export function PublishChecks({
+  projectId,
+  checks,
+  intentional = NONE,
+  mentionsUnchecked = false,
+  onRetry,
+  retrying = false,
+  loading,
+  onFix,
+  versionNames,
+}: PublishChecksProps & MentionSearchProps) {
   const t = useT();
   const { count } = useFormatters();
   const headingId = useId();
   const groups = useMemo(() => groupChecks(checks), [checks]);
   const errors = checks.filter((check) => check.severity === 'error').length;
   const warnings = checks.length - errors;
-  const multiLang = new Set(checks.map((check) => check.languageCode)).size > 1;
+  const multiLang = new Set([...checks, ...intentional].map((check) => check.languageCode)).size > 1;
+
+  // A mark moves its row to the other list, and the button that was pressed goes
+  // with it. Once the new lists are here, keep the focus where the reader was.
+  const section = useRef<HTMLElement>(null);
+  const focusNext = useRef<readonly string[] | null>(null);
+  const [toReview, marked] = ['[data-check-group="api-mention"] button', '[data-intentional] button'];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when either list is replaced
+  useLayoutEffect(() => {
+    const targets = focusNext.current;
+    focusNext.current = null;
+    if (!targets || !document.activeElement?.contains(section.current)) return;
+    const target = targets.map((selector) => section.current?.querySelector<HTMLElement>(selector)).find(Boolean);
+    target?.focus();
+  }, [checks, intentional]);
   // Name versions only when the checks span more than one known version; an
   // unknown or missing version is never guessed, so it gets no label.
   const knownVersions = new Set(checks.flatMap((check) => (check.versionId && versionNames?.has(check.versionId) ? [check.versionId] : [])));
@@ -128,21 +180,13 @@ export function PublishChecks({ projectId, checks, loading, onFix, versionNames 
     : [t('publish.checks.warningCount', count(warnings)), t('publish.checks.stillAllowed')];
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid="publish-checks">
+    <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid="publish-checks" ref={section}>
       <h3 className="font-medium text-sm" id={headingId}>
         {t('publish.checks.title')}
       </h3>
       {loading ? (
         <DataListSkeleton bordered loadingLabel={t('publish.checking')} rows={2} withLeading={false} />
-      ) : checks.length === 0 ? (
-        <EmptyState
-          className="rounded-xl border border-border py-6"
-          description={t('publish.checks.allClearHint')}
-          headingLevel={4}
-          icon={<CircleCheck />}
-          title={t('publish.checks.allClear')}
-        />
-      ) : (
+      ) : checks.length > 0 ? (
         <>
           <Callout className="py-2.5" title={summary.filter(Boolean).join(' · ')} tone={errors ? 'danger' : 'warning'} />
           <div className="divide-y divide-border rounded-xl border border-border">
@@ -154,13 +198,37 @@ export function PublishChecks({ projectId, checks, loading, onFix, versionNames 
                 key={`${group.severity}-${group.code}`}
                 multiLang={multiLang}
                 onFix={onFix}
+                onMarked={() => {
+                  focusNext.current = [toReview, marked];
+                }}
                 projectId={projectId}
                 versions={versions}
               />
             ))}
           </div>
         </>
+      ) : mentionsUnchecked ? null : (
+        <EmptyState
+          className="rounded-xl border border-border py-6"
+          description={t('publish.checks.allClearHint')}
+          headingLevel={4}
+          icon={<CircleCheck />}
+          title={t('publish.checks.allClear')}
+        />
       )}
+      {!loading && mentionsUnchecked && onRetry ? (
+        <RetryLine message={t('publish.checks.apiMentionFailed')} onRetry={onRetry} retrying={retrying} />
+      ) : null}
+      {!loading && intentional.length > 0 ? (
+        <IntentionalMentions
+          mentions={intentional}
+          multiLang={multiLang}
+          onRemove={() => {
+            focusNext.current = [marked, toReview];
+          }}
+          projectId={projectId}
+        />
+      ) : null}
     </section>
   );
 }
@@ -174,6 +242,7 @@ function CheckGroupSection({
   multiLang,
   projectId,
   onFix,
+  onMarked,
   versions,
 }: {
   group: CheckGroup;
@@ -182,6 +251,7 @@ function CheckGroupSection({
   multiLang: boolean;
   projectId: string;
   onFix: () => void;
+  onMarked: () => void;
   versions: ReadonlyMap<string, string> | undefined;
 }) {
   const t = useT();
@@ -197,6 +267,10 @@ function CheckGroupSection({
   const locatable = isLocatablePublishCheck(group.code);
   const meta = CHECK_META[group.code];
   const rowsId = `${headingId}-rows`;
+  // Up to 200 mentions: the first few, then the rest on request.
+  const [showAll, setShowAll] = useState(false);
+  const visible = showAll || group.code !== 'api-mention' ? group.rows : group.rows.slice(0, FIRST_ROWS);
+  const mentions = group.rows.flatMap(({ pageId, apiChange }) => (apiChange ? [{ pageId, changeKey: apiChange.key }] : []));
   return (
     <div data-check-group={group.code}>
       <div className="flex flex-col gap-1 px-4 pt-3 pb-1 sm:px-5">
@@ -222,67 +296,88 @@ function CheckGroupSection({
             <ChevronDown aria-hidden className={cn('size-4 transition-transform', open && 'rotate-180')} />
           </Button>
         </div>
-        <p className="text-muted-foreground text-xs">{t(meta.hint)}</p>
+        {meta.hint ? <p className="text-muted-foreground text-xs">{t(meta.hint)}</p> : null}
+        {open && mentions.length >= MARK_ALL_FROM ? (
+          <div className="py-1">
+            <MarkIntentional mentions={mentions} onMarked={onMarked} projectId={projectId} />
+          </div>
+        ) : null}
       </div>
       <DataList aria-labelledby={headingId} hidden={!open} id={rowsId}>
-        {group.rows.map((row) => {
+        {visible.map((row, index) => {
           const title = row.title.trim() || t('editor.untitled');
           const evidence = row.details[0];
+          const pathId = `${rowsId}-${index}-path`;
           const versionName = row.versionId ? versions?.get(row.versionId) : undefined;
           const version = versionName ? t('editor.branch.trigger', { name: isolate(versionName) }) : undefined;
           // Unique per button: the problem, its evidence, and the page's address
           // (and language and version), so neither two problems on one page nor
           // two pages with the same title share a name.
           const where = multiLang && row.languageCode ? `/${row.path} · ${row.languageCode}` : `/${row.path}`;
-          const problem = [t(meta.title), locatable ? evidence : undefined, where, version].filter(Boolean).join(' · ');
+          const problem = [t(meta.title), row.apiChange?.name ?? (locatable ? evidence : undefined), where, version].filter(Boolean).join(' · ');
           return (
             <DataListItem
-              badges={
-                multiLang && row.languageCode ? (
-                  <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground text-xs uppercase">{row.languageCode}</span>
-                ) : null
+              badges={multiLang && row.languageCode ? <LanguageBadge code={row.languageCode} /> : null}
+              description={
+                row.apiChange ? (
+                  <ApiMentionDetails change={row.apiChange} />
+                ) : (
+                  <CheckDetails code={group.code} details={row.details} tooLong={row.tooLong} />
+                )
               }
-              description={<CheckDetails code={group.code} details={row.details} tooLong={row.tooLong} />}
-              key={`${row.pageId}:${locatable ? evidence : ''}`}
-              meta={
-                <span className="break-all font-mono" dir="ltr">
-                  /{row.path}
-                </span>
-              }
+              key={`${row.pageId}:${row.apiChange?.key ?? (locatable ? evidence : '')}`}
+              meta={<PagePath id={row.apiChange ? pathId : undefined} path={row.path} />}
               title={<bdi>{title}</bdi>}
               trailing={
-                <Button
-                  aria-label={t('publish.checks.fixProblem', { title, problem })}
-                  className="min-h-9"
-                  nativeButton={false}
-                  onClick={onFix}
-                  render={
-                    <Link
-                      params={{ projectId }}
-                      search={publishFixSearch(
-                        group.code,
-                        row.pageId,
-                        evidence ? { detail: evidence, truncated: row.tooLong.includes(evidence) } : undefined,
-                      )}
-                      to="/app/projects/$projectId/editor"
+                <>
+                  <Button
+                    aria-label={t('publish.checks.fixProblem', { title, problem })}
+                    className="min-h-9"
+                    nativeButton={false}
+                    onClick={onFix}
+                    render={
+                      <Link
+                        params={{ projectId }}
+                        search={publishFixSearch(
+                          group.code,
+                          row.pageId,
+                          evidence ? { detail: evidence, truncated: row.tooLong.includes(evidence) } : undefined,
+                        )}
+                        to="/app/projects/$projectId/editor"
+                      />
+                    }
+                    size="sm"
+                    variant="outline"
+                  >
+                    <PenLine aria-hidden />
+                    {t('publish.checks.fix')}
+                    {version && (
+                      <bdi className="max-w-36 truncate font-normal" title={version}>
+                        {version}
+                      </bdi>
+                    )}
+                  </Button>
+                  {row.apiChange ? (
+                    <MarkIntentional
+                      describedBy={pathId}
+                      mentions={[{ pageId: row.pageId, changeKey: row.apiChange.key }]}
+                      onMarked={onMarked}
+                      page={{ name: row.apiChange.name, title: row.title, languageCode: row.languageCode, multiLang }}
+                      projectId={projectId}
                     />
-                  }
-                  size="sm"
-                  variant="outline"
-                >
-                  <PenLine aria-hidden />
-                  {t('publish.checks.fix')}
-                  {version && (
-                    <bdi className="max-w-36 truncate font-normal" title={version}>
-                      {version}
-                    </bdi>
-                  )}
-                </Button>
+                  ) : null}
+                </>
               }
+              trailingLayout={row.apiChange ? 'stack' : 'inline'}
             />
           );
         })}
       </DataList>
+      {open && visible.length < group.rows.length ? (
+        <div className="px-2 pb-2 sm:px-3">
+          <ShowMoreRows listId={rowsId} onShow={() => setShowAll(true)} />
+        </div>
+      ) : null}
     </div>
   );
 }

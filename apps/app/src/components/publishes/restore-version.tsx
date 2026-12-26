@@ -1,7 +1,7 @@
 import { ActionDialog } from '@nibleaf/design-system/components/ui/action-dialog';
 import { useT } from '@nibleaf/i18n/react';
 import { useState } from 'react';
-import { friendlyErrorMessage, useProject, useRollback } from '@/hooks/api';
+import { restoreErrorMessage, useProject, useRollback } from '@/hooks/api';
 import { useProjectAdminStatus } from '@/hooks/use-project-admin-status';
 import { DeployPipeline } from '../project/deploy-pipeline';
 
@@ -52,7 +52,7 @@ export function useRestoreVersion(projectId: string) {
         confirmLabel={t('publishes.restore')}
         description={confirming ? t('deploy.rollback.confirmDesc', { version: confirming.version }) : undefined}
         destructive
-        errorMessage={(error) => friendlyErrorMessage(t, error, 'deploy.rollback.error')}
+        errorMessage={(error) => restoreErrorMessage(t, error)}
         fallbackErrorMessage={t('deploy.rollback.error')}
         onConfirm={async () => {
           if (!confirming) return;
