@@ -531,6 +531,8 @@ describe('results of questions that change', () => {
     expect(questions()).toEqual(['Question b']);
     expect(row('b').textContent).toContain('publish.questions.moved 1 10');
     expect(run).toHaveBeenCalledOnce();
+    // The kept run still holds the deleted question's result: it is no longer counted.
+    expect(summary().textContent).toMatch(/publish\.questions\.slippedCount 1 .* 1$/);
   });
 
   it('shows no endless placeholder for a question the run did not answer', async () => {

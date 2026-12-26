@@ -102,7 +102,8 @@ export function ReaderChecks({ project, stateHash, ready, site, onNavigate, open
     if (saved.length === 0) return undefined;
     if (waiting) return 'loading';
     if (!results) return { text: t('publish.checks.notChecked'), tone: 'warning' };
-    const attention = results.results.filter(needsAttention);
+    // Only the saved questions: a kept run can still hold the result of one that was deleted.
+    const attention = rows.flatMap(({ result }) => (result && needsAttention(result) ? [result] : []));
     if (attention.length === 0) return { text: t('publish.questions.noProblems'), tone: 'muted' };
     return {
       text: t(attention.every(hasSlipped) ? 'publish.questions.slippedCount' : 'publish.questions.attentionCount', {
