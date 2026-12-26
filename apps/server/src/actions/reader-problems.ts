@@ -138,6 +138,9 @@ const pagesByPath = async (projectId: string, paths: string[]): Promise<Map<stri
       ? prisma.page.findMany({
           where: { projectId, kind: 'PAGE', path: { in: shared }, branch: { isDefault: true }, language: { isDefault: true } },
           select: { ...pageSelect, path: true },
+          // Even there nothing stops two pages sharing a path: always take the same one.
+          distinct: ['path'],
+          orderBy: { id: 'asc' },
         })
       : [],
   ]);

@@ -85,13 +85,16 @@ describe.skipIf(process.env.ANALYTICS_POSTGRES !== '1')('relational analytics SQ
     const since = new Date(Date.now() - 30 * 86_400_000);
     beforeAll(async () => {
       for (const projectId of [id, other]) {
-        const language = await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English' } });
+        const language = await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
+        const arabic = await db.prisma.language.create({ data: { projectId, code: 'ar', label: 'العربية' } });
         const branch = await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
+        const draft = await db.prisma.branch.create({ data: { projectId, name: 'next' } });
         const page = (path: string, title: string, extra: object = {}) => ({
           projectId,
           languageId: language.id,
           branchId: branch.id,
-          title,
+          // The same paths on both websites, but never the same titles.
+          title: projectId === other ? `Other website: ${title}` : title,
           slug: path,
           path,
           ...extra,
@@ -100,8 +103,11 @@ describe.skipIf(process.env.ANALYTICS_POSTGRES !== '1')('relational analytics SQ
           data: [
             page('two-readers', 'Two readers'),
             page('one-reader', 'One reader'),
-            page('no-session', 'Shared'),
-            page('no-session', 'Shared too'),
+            // One path, four pages. The ids put the default language and version's own pages last.
+            page('no-session', 'Shared, Arabic', { id: `${projectId}-shared-1`, languageId: arabic.id }),
+            page('no-session', 'Shared, next version', { id: `${projectId}-shared-2`, branchId: draft.id }),
+            page('no-session', 'Shared', { id: `${projectId}-shared-3` }),
+            page('no-session', 'Shared, duplicate', { id: `${projectId}-shared-4` }),
             page('mostly-helpful', 'Mostly helpful'),
             page('only-helpful', 'Only helpful'),
             page('too-old', 'Too old'),
@@ -155,9 +161,10 @@ describe.skipIf(process.env.ANALYTICS_POSTGRES !== '1')('relational analytics SQ
         const { dismissReaderProblem, listReaderProblems, restoreReaderProblem } = await import('../actions/reader-problems');
         const listed = await listReaderProblems(id, id);
         expect(listed.sources).toEqual({ search: 'not_configured', questions: 'not_configured', feedback: 'available' });
-        // A path two pages share names neither.
+        // Feedback doesn't say which page of a shared path it was about, so none is offered. The row is
+        // titled as this website's default language and version title it, not with the bare address.
         expect(listed.problems.map(({ subject, pages, pagePath }) => [subject.text, pages.length, pagePath])).toEqual([
-          ['no-session', 0, 'no-session'],
+          ['Shared', 0, 'no-session'],
           ['Two readers', 1, 'two-readers'],
           ['One reader', 1, 'one-reader'],
         ]);

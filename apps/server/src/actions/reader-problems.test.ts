@@ -237,6 +237,8 @@ describe('votes', () => {
     expect(mocks.findPages).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { projectId: 'site', kind: 'PAGE', path: { in: [PATH] }, branch: { isDefault: true }, language: { isDefault: true } },
+        distinct: ['path'],
+        orderBy: { id: 'asc' },
       }),
     );
   });
