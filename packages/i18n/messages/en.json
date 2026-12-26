@@ -5296,5 +5296,55 @@
   "serverstatus_issue_emailmissing": "This server requires email, but no provider is set up.",
   "serverstatus_issue_searchrefused": "Qdrant refused the API key.",
   "serverstatus_issue_analyticsoutdated": "The ClickHouse tables are out of date or still updating.",
-  "serverstatus_issue_domainsincomplete": "The Cloudflare zone ID or API token is missing."
+  "serverstatus_issue_domainsincomplete": "The Cloudflare zone ID or API token is missing.",
+  "settings_languages_outdated": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} out of date",
+        "form=*": "{count} out of date"
+      }
+    }
+  ],
+  "settings_languages_starttracking": "Start tracking from today",
+  "settings_languages_starttracking_title": "Start tracking {label} from today?",
+  "settings_languages_starttracking_description": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Nibleaf will treat {count} page as matching the source as it is today, and show it as out of date when the source changes. This doesn’t mark it as reviewed.",
+        "form=*": "Nibleaf will treat {count} pages as matching the source as it is today, and show them as out of date when the source changes. This doesn’t mark them as reviewed."
+      }
+    }
+  ],
+  "settings_languages_toreview": "Translations to review",
+  "settings_languages_toreview_shown": "Showing the first {shown} of {total}",
+  "settings_languages_showmore": "Show more",
+  "editor_translation_outdated": "Out of date",
+  "editor_translation_outdatedbar": "This translation is out of date: the {language} page changed.",
+  "editor_translation_unreviewedbar": "This translation hasn’t been reviewed against the {language} page.",
+  "editor_translation_seechanges": "See what changed",
+  "editor_translation_review": "Review translation",
+  "editor_translation_opensource": "Open the {language} page",
+  "editor_translation_reviewedby": "Reviewed by {name}, {date}",
+  "editor_translation_reviewedon": "Reviewed {date}",
+  "editor_translation_intentionalby": "Marked as different on purpose by {name}, {date}",
+  "editor_translation_intentionalon": "Marked as different on purpose, {date}",
+  "editor_translation_trackedsince": "Tracked since {date}. Not reviewed yet.",
+  "editor_translation_check": "What to check",
+  "editor_translation_numbers": "Numbers",
+  "editor_translation_labels": "Bold labels",
+  "editor_translation_code": "Code",
+  "editor_translation_links": "Links",
+  "editor_translation_more": "{count} more",
+  "editor_translation_changes": "Changes in the {language} page",
+  "editor_translation_nobaseline": "There is no earlier version to compare with. Read both pages, then mark this translation.",
+  "editor_translation_unchanged": "The {language} page hasn’t changed.",
+  "editor_translation_sourcechanged": "The {language} page changed again. Check the latest changes, then mark this translation.",
+  "editor_translation_viewonly": "You need editing access to review a translation.",
+  "editor_translation_markreviewed": "Mark as reviewed",
+  "editor_translation_markintentional": "Mark as different on purpose",
+  "editor_translation_intentionalhint": "For a translation that isn’t meant to match. It shows as out of date again if the {language} page changes."
 }

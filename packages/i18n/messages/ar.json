@@ -5373,5 +5373,63 @@
   "serverstatus_issue_emailmissing": "يتطلب هذا الخادم البريد الإلكتروني، لكن لم يُعدّ أي مزوّد.",
   "serverstatus_issue_searchrefused": "رفض Qdrant مفتاح API.",
   "serverstatus_issue_analyticsoutdated": "جداول ClickHouse قديمة أو لا تزال قيد التحديث.",
-  "serverstatus_issue_domainsincomplete": "معرّف منطقة Cloudflare أو رمز API مفقود."
+  "serverstatus_issue_domainsincomplete": "معرّف منطقة Cloudflare أو رمز API مفقود.",
+  "settings_languages_outdated": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "{count} صفحة غير محدّثة",
+        "form=one": "صفحة واحدة غير محدّثة",
+        "form=two": "صفحتان غير محدّثتين",
+        "form=few": "{count} صفحات غير محدّثة",
+        "form=many": "{count} صفحة غير محدّثة",
+        "form=*": "{count} صفحة غير محدّثة"
+      }
+    }
+  ],
+  "settings_languages_starttracking": "بدء التتبّع من اليوم",
+  "settings_languages_starttracking_title": "هل تريد بدء تتبّع {label} من اليوم؟",
+  "settings_languages_starttracking_description": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "سيعتبر Nibleaf {count} صفحة مطابقةً للمصدر كما هو اليوم، وسيُظهر أنها غير محدّثة عندما يتغيّر المصدر. لا يعني ذلك أنها رُوجعت.",
+        "form=one": "سيعتبر Nibleaf صفحة واحدة مطابقةً للمصدر كما هو اليوم، وسيُظهر أنها غير محدّثة عندما يتغيّر المصدر. لا يعني ذلك أنها رُوجعت.",
+        "form=two": "سيعتبر Nibleaf صفحتين مطابقتين للمصدر كما هو اليوم، وسيُظهر أنهما غير محدّثتين عندما يتغيّر المصدر. لا يعني ذلك أنهما رُوجعتا.",
+        "form=few": "سيعتبر Nibleaf {count} صفحات مطابقةً للمصدر كما هو اليوم، وسيُظهر أنها غير محدّثة عندما يتغيّر المصدر. لا يعني ذلك أنها رُوجعت.",
+        "form=many": "سيعتبر Nibleaf {count} صفحة مطابقةً للمصدر كما هو اليوم، وسيُظهر أنها غير محدّثة عندما يتغيّر المصدر. لا يعني ذلك أنها رُوجعت.",
+        "form=*": "سيعتبر Nibleaf {count} صفحة مطابقةً للمصدر كما هو اليوم، وسيُظهر أنها غير محدّثة عندما يتغيّر المصدر. لا يعني ذلك أنها رُوجعت."
+      }
+    }
+  ],
+  "settings_languages_toreview": "ترجمات تحتاج إلى مراجعة",
+  "settings_languages_toreview_shown": "تُعرض أول {shown} من أصل {total}",
+  "settings_languages_showmore": "عرض المزيد",
+  "editor_translation_outdated": "غير محدّثة",
+  "editor_translation_outdatedbar": "هذه الترجمة غير محدّثة: تغيّرت الصفحة المصدر ({language}).",
+  "editor_translation_unreviewedbar": "لم تُراجَع هذه الترجمة مقارنةً بالصفحة المصدر ({language}).",
+  "editor_translation_seechanges": "عرض ما تغيّر",
+  "editor_translation_review": "مراجعة الترجمة",
+  "editor_translation_opensource": "فتح الصفحة المصدر ({language})",
+  "editor_translation_reviewedby": "راجعها {name}، {date}",
+  "editor_translation_reviewedon": "رُوجعت في {date}",
+  "editor_translation_intentionalby": "حدّدها {name} على أنها مختلفة عن قصد، {date}",
+  "editor_translation_intentionalon": "حُدّدت على أنها مختلفة عن قصد، {date}",
+  "editor_translation_trackedsince": "قيد التتبّع منذ {date}. لم تُراجَع بعد.",
+  "editor_translation_check": "ما ينبغي التحقق منه",
+  "editor_translation_numbers": "الأرقام",
+  "editor_translation_labels": "النصوص بالخط العريض",
+  "editor_translation_code": "الشيفرة",
+  "editor_translation_links": "الروابط",
+  "editor_translation_more": "{count} أخرى",
+  "editor_translation_changes": "التغييرات في الصفحة المصدر ({language})",
+  "editor_translation_nobaseline": "لا توجد نسخة سابقة للمقارنة. اقرأ الصفحتين، ثم حدّد حالة هذه الترجمة.",
+  "editor_translation_unchanged": "لم تتغيّر الصفحة المصدر ({language}).",
+  "editor_translation_sourcechanged": "تغيّرت الصفحة المصدر ({language}) مجددًا. تحقّق من أحدث التغييرات، ثم حدّد حالة هذه الترجمة.",
+  "editor_translation_viewonly": "تحتاج إلى صلاحية التعديل لمراجعة الترجمة.",
+  "editor_translation_markreviewed": "تحديد كمُراجَعة",
+  "editor_translation_markintentional": "تحديد كمختلفة عن قصد",
+  "editor_translation_intentionalhint": "للترجمة التي لا يُقصد أن تطابق المصدر. ستظهر غير محدّثة مجددًا إذا تغيّرت الصفحة المصدر ({language})."
 }

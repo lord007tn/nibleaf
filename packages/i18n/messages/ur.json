@@ -5287,5 +5287,55 @@
   "serverstatus_issue_emailmissing": "اس سرور کے لیے ای میل ضروری ہے، لیکن کوئی فراہم کنندہ ترتیب نہیں دیا گیا۔",
   "serverstatus_issue_searchrefused": "Qdrant نے API کلید مسترد کر دی۔",
   "serverstatus_issue_analyticsoutdated": "ClickHouse کی ٹیبلز پرانی ہیں یا ابھی اپ ڈیٹ ہو رہی ہیں۔",
-  "serverstatus_issue_domainsincomplete": "Cloudflare زون ID یا API ٹوکن موجود نہیں ہے۔"
+  "serverstatus_issue_domainsincomplete": "Cloudflare زون ID یا API ٹوکن موجود نہیں ہے۔",
+  "settings_languages_outdated": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} پرانا",
+        "form=*": "{count} پرانے"
+      }
+    }
+  ],
+  "settings_languages_starttracking": "آج سے ٹریک کرنا شروع کریں",
+  "settings_languages_starttracking_title": "{label} کو آج سے ٹریک کرنا شروع کریں؟",
+  "settings_languages_starttracking_description": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Nibleaf {count} صفحے کو آج کے ماخذ کے مطابق سمجھے گا اور ماخذ بدلنے پر اسے پرانا دکھائے گا۔ اس سے وہ جائزہ شدہ کے طور پر نشان زد نہیں ہوتا۔",
+        "form=*": "Nibleaf {count} صفحات کو آج کے ماخذ کے مطابق سمجھے گا اور ماخذ بدلنے پر انہیں پرانا دکھائے گا۔ اس سے وہ جائزہ شدہ کے طور پر نشان زد نہیں ہوتے۔"
+      }
+    }
+  ],
+  "settings_languages_toreview": "جائزے کے لیے ترجمے",
+  "settings_languages_toreview_shown": "{total} میں سے پہلے {shown} دکھائے جا رہے ہیں",
+  "settings_languages_showmore": "مزید دکھائیں",
+  "editor_translation_outdated": "پرانا",
+  "editor_translation_outdatedbar": "یہ ترجمہ پرانا ہے: ماخذ صفحہ ({language}) بدل گیا ہے۔",
+  "editor_translation_unreviewedbar": "اس ترجمے کا ماخذ صفحے ({language}) سے ملا کر جائزہ نہیں لیا گیا۔",
+  "editor_translation_seechanges": "دیکھیں کیا بدلا",
+  "editor_translation_review": "ترجمے کا جائزہ لیں",
+  "editor_translation_opensource": "ماخذ صفحہ ({language}) کھولیں",
+  "editor_translation_reviewedby": "{name} نے جائزہ لیا، {date}",
+  "editor_translation_reviewedon": "جائزہ لیا گیا، {date}",
+  "editor_translation_intentionalby": "{name} نے جان بوجھ کر مختلف کے طور پر نشان زد کیا، {date}",
+  "editor_translation_intentionalon": "جان بوجھ کر مختلف کے طور پر نشان زد، {date}",
+  "editor_translation_trackedsince": "{date} سے ٹریک کیا جا رہا ہے۔ ابھی جائزہ نہیں لیا گیا۔",
+  "editor_translation_check": "کیا جانچنا ہے",
+  "editor_translation_numbers": "اعداد",
+  "editor_translation_labels": "موٹے حروف والا متن",
+  "editor_translation_code": "کوڈ",
+  "editor_translation_links": "لنکس",
+  "editor_translation_more": "مزید {count}",
+  "editor_translation_changes": "ماخذ صفحے ({language}) میں تبدیلیاں",
+  "editor_translation_nobaseline": "موازنے کے لیے کوئی پچھلا ورژن نہیں ہے۔ دونوں صفحات پڑھیں، پھر اس ترجمے کو نشان زد کریں۔",
+  "editor_translation_unchanged": "ماخذ صفحہ ({language}) نہیں بدلا۔",
+  "editor_translation_sourcechanged": "ماخذ صفحہ ({language}) دوبارہ بدل گیا ہے۔ تازہ ترین تبدیلیاں دیکھیں، پھر اس ترجمے کو نشان زد کریں۔",
+  "editor_translation_viewonly": "ترجمے کا جائزہ لینے کے لیے آپ کو ترمیم کی رسائی درکار ہے۔",
+  "editor_translation_markreviewed": "جائزہ شدہ کے طور پر نشان زد کریں",
+  "editor_translation_markintentional": "جان بوجھ کر مختلف کے طور پر نشان زد کریں",
+  "editor_translation_intentionalhint": "ایسے ترجمے کے لیے جس کا ماخذ سے ملنا ضروری نہیں۔ ماخذ صفحہ ({language}) بدلنے پر یہ دوبارہ پرانا دکھائی دے گا۔"
 }

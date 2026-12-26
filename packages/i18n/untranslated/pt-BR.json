@@ -64,7 +64,8 @@
     "editor_history_bytes",
     "overview_col_status",
     "serverstatus_service_worker_name",
-    "serverstatus_revision"
+    "serverstatus_revision",
+    "editor_translation_links"
   ],
   "pending": []
 }

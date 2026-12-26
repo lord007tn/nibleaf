@@ -5230,5 +5230,46 @@
   "serverstatus_issue_emailmissing": "এই সার্ভারে ইমেইল আবশ্যক, কিন্তু কোনো প্রদানকারী সেট আপ করা নেই।",
   "serverstatus_issue_searchrefused": "Qdrant API কী প্রত্যাখ্যান করেছে।",
   "serverstatus_issue_analyticsoutdated": "ClickHouse টেবিলগুলো পুরোনো অথবা এখনও আপডেট হচ্ছে।",
-  "serverstatus_issue_domainsincomplete": "Cloudflare জোন ID অথবা API টোকেন নেই।"
+  "serverstatus_issue_domainsincomplete": "Cloudflare জোন ID অথবা API টোকেন নেই।",
+  "settings_languages_outdated": "{count}টি পুরোনো",
+  "settings_languages_starttracking": "আজ থেকে ট্র্যাক করা শুরু করুন",
+  "settings_languages_starttracking_title": "আজ থেকে {label} ট্র্যাক করা শুরু করবেন?",
+  "settings_languages_starttracking_description": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Nibleaf {count}টি পৃষ্ঠাকে আজকের উৎসের সঙ্গে মিলে যায় বলে ধরে নেবে এবং উৎস বদলালে সেটিকে পুরোনো দেখাবে। এতে পৃষ্ঠাটি পর্যালোচিত হিসেবে চিহ্নিত হয় না।",
+        "form=*": "Nibleaf {count}টি পৃষ্ঠাকে আজকের উৎসের সঙ্গে মিলে যায় বলে ধরে নেবে এবং উৎস বদলালে সেগুলোকে পুরোনো দেখাবে। এতে পৃষ্ঠাগুলো পর্যালোচিত হিসেবে চিহ্নিত হয় না।"
+      }
+    }
+  ],
+  "settings_languages_toreview": "পর্যালোচনার জন্য অনুবাদ",
+  "settings_languages_toreview_shown": "{total}টির মধ্যে প্রথম {shown}টি দেখানো হচ্ছে",
+  "settings_languages_showmore": "আরও দেখুন",
+  "editor_translation_outdated": "পুরোনো",
+  "editor_translation_outdatedbar": "এই অনুবাদটি পুরোনো: উৎস পৃষ্ঠাটি ({language}) বদলেছে।",
+  "editor_translation_unreviewedbar": "এই অনুবাদটি উৎস পৃষ্ঠার ({language}) সঙ্গে মিলিয়ে পর্যালোচনা করা হয়নি।",
+  "editor_translation_seechanges": "কী বদলেছে দেখুন",
+  "editor_translation_review": "অনুবাদ পর্যালোচনা করুন",
+  "editor_translation_opensource": "উৎস পৃষ্ঠা ({language}) খুলুন",
+  "editor_translation_reviewedby": "{name} পর্যালোচনা করেছেন, {date}",
+  "editor_translation_reviewedon": "পর্যালোচনা করা হয়েছে, {date}",
+  "editor_translation_intentionalby": "{name} ইচ্ছাকৃতভাবে ভিন্ন হিসেবে চিহ্নিত করেছেন, {date}",
+  "editor_translation_intentionalon": "ইচ্ছাকৃতভাবে ভিন্ন হিসেবে চিহ্নিত, {date}",
+  "editor_translation_trackedsince": "{date} থেকে ট্র্যাক করা হচ্ছে। এখনও পর্যালোচনা করা হয়নি।",
+  "editor_translation_check": "কী যাচাই করবেন",
+  "editor_translation_numbers": "সংখ্যা",
+  "editor_translation_labels": "মোটা অক্ষরের লেখা",
+  "editor_translation_code": "কোড",
+  "editor_translation_links": "লিংক",
+  "editor_translation_more": "আরও {count}টি",
+  "editor_translation_changes": "উৎস পৃষ্ঠার ({language}) পরিবর্তন",
+  "editor_translation_nobaseline": "তুলনা করার মতো আগের কোনো সংস্করণ নেই। দুটি পৃষ্ঠাই পড়ুন, তারপর এই অনুবাদটি চিহ্নিত করুন।",
+  "editor_translation_unchanged": "উৎস পৃষ্ঠাটি ({language}) বদলায়নি।",
+  "editor_translation_sourcechanged": "উৎস পৃষ্ঠাটি ({language}) আবার বদলেছে। সর্বশেষ পরিবর্তনগুলো দেখুন, তারপর এই অনুবাদটি চিহ্নিত করুন।",
+  "editor_translation_viewonly": "অনুবাদ পর্যালোচনা করতে আপনার সম্পাদনার অনুমতি প্রয়োজন।",
+  "editor_translation_markreviewed": "পর্যালোচিত হিসেবে চিহ্নিত করুন",
+  "editor_translation_markintentional": "ইচ্ছাকৃতভাবে ভিন্ন হিসেবে চিহ্নিত করুন",
+  "editor_translation_intentionalhint": "যে অনুবাদ উৎসের সঙ্গে মেলার কথা নয় তার জন্য। উৎস পৃষ্ঠাটি ({language}) বদলালে এটি আবার পুরোনো দেখাবে।"
 }

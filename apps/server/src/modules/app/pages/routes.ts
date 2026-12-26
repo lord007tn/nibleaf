@@ -11,6 +11,9 @@ const editor = [isAuthenticated, requireProjectRole(MemberRole.MEMBER)] as const
 // using it to make the server re-render page bodies in a loop.
 const searchDescriptionLimit = rateLimit({ windowMs: 60_000, max: 60 });
 
+// Each comparison diffs up to 512 KB of text.
+const translationChangesLimit = rateLimit({ windowMs: 60_000, max: 60 });
+
 const pagesRoutes = {
   list: createRouteConfig({ guard: [...member], tags: ['pages'], description: "List a project's page tree.", responses: ok }),
   create: createRouteConfig({
@@ -30,6 +33,24 @@ const pagesRoutes = {
     guard: [searchDescriptionLimit, ...member],
     tags: ['pages'],
     description: "The description generated from a page's saved content when it has none of its own.",
+    responses: ok,
+  }),
+  translation: createRouteConfig({
+    guard: [...member],
+    tags: ['pages'],
+    description: 'Whether a translated page still matches its source page.',
+    responses: ok,
+  }),
+  translationChanges: createRouteConfig({
+    guard: [translationChangesLimit, ...member],
+    tags: ['pages'],
+    description: 'What changed in the source page since this translation was last checked.',
+    responses: ok,
+  }),
+  reviewTranslation: createRouteConfig({
+    guard: [...editor],
+    tags: ['pages'],
+    description: 'Mark a translation as reviewed, or as different on purpose, against the source text shown.',
     responses: ok,
   }),
   update: createRouteConfig({ guard: [...editor], tags: ['pages'], description: 'Update a page.', responses: ok }),

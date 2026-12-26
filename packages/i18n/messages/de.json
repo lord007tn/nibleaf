@@ -5296,5 +5296,55 @@
   "serverstatus_issue_emailmissing": "Dieser Server benötigt E-Mail, aber es ist kein Anbieter eingerichtet.",
   "serverstatus_issue_searchrefused": "Qdrant hat den API-Schlüssel abgelehnt.",
   "serverstatus_issue_analyticsoutdated": "Die ClickHouse-Tabellen sind veraltet oder werden noch aktualisiert.",
-  "serverstatus_issue_domainsincomplete": "Die Cloudflare-Zonen-ID oder das API-Token fehlt."
+  "serverstatus_issue_domainsincomplete": "Die Cloudflare-Zonen-ID oder das API-Token fehlt.",
+  "settings_languages_outdated": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} veraltet",
+        "form=*": "{count} veraltet"
+      }
+    }
+  ],
+  "settings_languages_starttracking": "Ab heute verfolgen",
+  "settings_languages_starttracking_title": "{label} ab heute verfolgen?",
+  "settings_languages_starttracking_description": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Nibleaf behandelt {count} Seite so, als entspräche sie der heutigen Quelle, und zeigt sie als veraltet an, sobald sich die Quelle ändert. Sie gilt dadurch nicht als geprüft.",
+        "form=*": "Nibleaf behandelt {count} Seiten so, als entsprächen sie der heutigen Quelle, und zeigt sie als veraltet an, sobald sich die Quelle ändert. Sie gelten dadurch nicht als geprüft."
+      }
+    }
+  ],
+  "settings_languages_toreview": "Zu prüfende Übersetzungen",
+  "settings_languages_toreview_shown": "Die ersten {shown} von {total} werden angezeigt",
+  "settings_languages_showmore": "Mehr anzeigen",
+  "editor_translation_outdated": "Veraltet",
+  "editor_translation_outdatedbar": "Diese Übersetzung ist veraltet: Die Quellseite ({language}) wurde geändert.",
+  "editor_translation_unreviewedbar": "Diese Übersetzung wurde noch nicht mit der Quellseite ({language}) abgeglichen.",
+  "editor_translation_seechanges": "Änderungen ansehen",
+  "editor_translation_review": "Übersetzung prüfen",
+  "editor_translation_opensource": "Quellseite ({language}) öffnen",
+  "editor_translation_reviewedby": "Geprüft von {name}, {date}",
+  "editor_translation_reviewedon": "Geprüft am {date}",
+  "editor_translation_intentionalby": "Von {name} als absichtlich abweichend markiert, {date}",
+  "editor_translation_intentionalon": "Als absichtlich abweichend markiert, {date}",
+  "editor_translation_trackedsince": "Verfolgt seit {date}. Noch nicht geprüft.",
+  "editor_translation_check": "Was zu prüfen ist",
+  "editor_translation_numbers": "Zahlen",
+  "editor_translation_labels": "Fett gedruckte Begriffe",
+  "editor_translation_code": "Code",
+  "editor_translation_links": "Links",
+  "editor_translation_more": "{count} weitere",
+  "editor_translation_changes": "Änderungen auf der Quellseite ({language})",
+  "editor_translation_nobaseline": "Es gibt keine frühere Version zum Vergleichen. Lesen Sie beide Seiten und markieren Sie dann diese Übersetzung.",
+  "editor_translation_unchanged": "Die Quellseite ({language}) wurde nicht geändert.",
+  "editor_translation_sourcechanged": "Die Quellseite ({language}) wurde erneut geändert. Prüfen Sie die neuesten Änderungen und markieren Sie dann diese Übersetzung.",
+  "editor_translation_viewonly": "Sie benötigen Bearbeitungszugriff, um eine Übersetzung zu prüfen.",
+  "editor_translation_markreviewed": "Als geprüft markieren",
+  "editor_translation_markintentional": "Als absichtlich abweichend markieren",
+  "editor_translation_intentionalhint": "Für eine Übersetzung, die nicht übereinstimmen soll. Sie wird wieder als veraltet angezeigt, wenn sich die Quellseite ({language}) ändert."
 }
