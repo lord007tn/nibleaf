@@ -6,8 +6,18 @@ export interface ImportDestinations {
   groups: Map<string, string>;
 }
 
+export const readImportedPages = (target: ImportTarget) =>
+  prisma.page.findMany({
+    where: { projectId: target.projectId, branchId: target.branchId, languageId: target.languageId },
+    select: { id: true, path: true, kind: true },
+  });
+
 /** Source documents and navigation groups have separate identities, even at the same authored path. */
 export class ImportFinalPaths {
+  constructor(
+    private readonly readPages: (target: ImportTarget) => Promise<Array<{ id: string; path: string; kind: 'PAGE' | 'GROUP' }>> = readImportedPages,
+  ) {}
+
   private readonly scopes: Array<{ target: ImportTarget; routes: Map<string, string>; destinations: ImportDestinations }> = [];
 
   add(target: ImportTarget, routes: Map<string, string>): ImportDestinations {
@@ -22,10 +32,7 @@ export class ImportFinalPaths {
       routes,
       destinations: { documents, groups },
     } of this.scopes) {
-      const pages = await prisma.page.findMany({
-        where: { projectId: target.projectId, branchId: target.branchId, languageId: target.languageId },
-        select: { id: true, path: true, kind: true },
-      });
+      const pages = await this.readPages(target);
       const paths = new Map(pages.map(({ id, path }) => [id, `/${path.replace(/^\/+/, '')}`]));
       const importedIds = new Set([...documents.values(), ...groups.values()]);
       const existingPages = new Set(

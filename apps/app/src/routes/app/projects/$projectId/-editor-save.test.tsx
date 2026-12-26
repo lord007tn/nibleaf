@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   pages: [] as Array<Record<string, unknown>>,
   page: undefined as Record<string, unknown> | undefined,
+  rewritten: [] as Array<{ before: string; after: string }>,
   capability: { isPending: false, data: undefined } as {
     isPending: boolean;
     isError?: boolean;
@@ -67,6 +68,7 @@ vi.mock('@/hooks/api', async () => ({
   useDomains: () => ({}),
   pickLiveDomain: () => undefined,
 }));
+vi.mock('@/hooks/api/translations', () => ({ usePageTranslation: () => ({ data: undefined }) }));
 vi.mock('@/hooks/api/query-options', () => ({
   aiDraftCapabilityQueryOptions: (id: string) => ({ queryKey: ['workspace-ai', id, 'draft-capability'] }),
   commentsQueryOptions: vi.fn(),
@@ -104,8 +106,14 @@ vi.mock('@/components/editor/sortable-page-tree', () => ({
   LanguageDropTarget: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('@/components/editor/tiptap-editor', () => ({
-  TiptapEditor: ({ onChange }: { onChange: (content: string) => void }) => (
-    <textarea aria-label="Test document" onChange={(event) => onChange(event.target.value)} />
+  TiptapEditor: ({ onChange, onSourceRewrite }: { onChange: (content: string) => void; onSourceRewrite?: (parts: unknown[]) => void }) => (
+    <textarea
+      aria-label="Test document"
+      onChange={(event) => {
+        onChange(event.target.value);
+        onSourceRewrite?.(mocks.rewritten);
+      }}
+    />
   ),
 }));
 
@@ -135,6 +143,7 @@ describe('AUTH-16 editor save lifecycle', () => {
     mocks.page = page;
     mocks.pages = [page];
     mocks.role = 'member';
+    mocks.rewritten = [];
     mocks.update.mockReset();
     mocks.navigate.mockReset();
     container = document.createElement('div');
@@ -296,6 +305,24 @@ describe('AUTH-16 editor save lifecycle', () => {
       kind === 'offline' ? 'site.aiOffline' : kind === 'conflict' ? 'editor.conflict.body' : 'editor.saveError',
     );
     expect(container.querySelector('[role="alert"] button')?.textContent).toBe(kind === 'conflict' ? 'editor.conflict.review' : 'editor.retrySave');
+  });
+  it.each(['error', 'offline', 'conflict'])('says saving changed other Markdown once it has, not on %s', async (kind) => {
+    const notice = () => container.querySelector('[role="status"]:has(button)')?.textContent ?? '';
+    mocks.rewritten = [{ before: '_a_', after: '*a*' }];
+    mocks.update.mockResolvedValueOnce({ ...page, content: 'Saved', updatedAt: 'revision-2' });
+    await edit('Saved');
+    await debounce();
+    expect(notice()).toContain('editor.sourceRewrite.banner');
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(kind !== 'offline');
+    mocks.update.mockRejectedValue(
+      kind === 'conflict' ? Object.assign(new Error('conflict'), { status: 409, code: 'page:revision_conflict' }) : new TypeError('Failed to fetch'),
+    );
+    await edit('Unsaved');
+    await pace();
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(notice()).toBe('');
+    const reviews = [...container.querySelectorAll('button')].filter((button) => button.textContent === 'editor.conflict.review');
+    expect(reviews).toHaveLength(kind === 'conflict' ? 1 : 0);
   });
   it('keeps a draft the server refused as too large, says why, and waits for the next edit', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);

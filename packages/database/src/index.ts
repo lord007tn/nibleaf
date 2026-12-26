@@ -5,6 +5,7 @@ import { Prisma } from './generated/client';
 import { keys } from './keys';
 
 export * from './generated/client';
+export { type MigrationStatus, readMigrationStatus } from './migration-status';
 
 // Persist the Prisma client across hot reloads in development.
 const globalForPrisma = globalThis as unknown as {

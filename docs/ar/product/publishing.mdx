@@ -3,8 +3,8 @@ title: 'انشر تغييراتك'
 description: 'انشر مسوداتك إصدارًا جديدًا من موقعك، وتحقّق مما يراه القرّاء، وعالج فشل النشر، واستعد الإصدار السابق عند الحاجة.'
 audience: 'مالكو المواقع والمحررون المسؤولون عن الإصدارات'
 content_type: 'how-to'
-last_reviewed: '2026-12-23'
-verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx and deploy-pipeline.tsx, apps/app/src/features/reader-checks, apps/server/src/actions/reader-checks.ts, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/server/src/lib/api-mention-checks.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
+last_reviewed: '2026-12-26'
+verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx, publish-checks.tsx and deploy-pipeline.tsx, apps/app/src/features/reader-checks, apps/server/src/actions/reader-checks.ts, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/server/src/lib/api-mention-checks.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
 lang: 'ar'
 dir: 'rtl'
 translation_key: 'product/publishing'
@@ -24,17 +24,24 @@ translation_key: 'product/publishing'
 - للصور وصف نصي قصير ولا تُظهر معلومات خاصة؛
 - العناوين والأوصاف صحيحة في كل لغة.
 
+## اقرأ الفحوصات
+
+اختر **نشر** في المحرّر. ضمن **الفحوصات**، لكل نوع من المشكلات صف واحد يعرض عدد ما
+وُجد منها. اختر صفًا لترى الصفحات وتصلحها. لا تمنعك التحذيرات من النشر، أما الأخطاء
+فتمنعه، ويظهر صفّها أولًا ومفتوحًا.
+
 ## تحقّق مما يجده القرّاء في البحث
 
 احفظ الأسئلة التي يطرحها قرّاؤك، واعرف إلى أين يوصلهم البحث قبل أن تنشر:
 
-1. في المحرّر، اختر **نشر**. ضمن **أسئلة البحث**، اختر **إضافة سؤال**.
+1. في المحرّر، اختر **نشر**. ضمن **الفحوصات**، افتح **أسئلة البحث** ثم اختر
+   **إضافة سؤال**.
 2. اكتب السؤال كما يكتبه القارئ. وإذا كان موقعك بعدة لغات، فاختر لغة القارئ.
 3. اختر الصفحة التي تجيب عنه. ويمكنك اختيار القسم أيضًا.
 4. اختر **حفظ السؤال**.
 
 في كل مرة تفتح فيها **نشر**، يبحث Nibleaf عن كل سؤال في موقعك المنشور وفي
-مسودتك. وتظهر علامة **تراجع** بجانب السؤال الذي تعطي مسودتك نتيجة أسوأ له من
+مسودتك. ويعرض صف **أسئلة البحث** عدد الأسئلة التي تحتاج إلى مراجعة. وتظهر كلمة **تراجع** بجانب السؤال الذي تعطي مسودتك نتيجة أسوأ له من
 موقعك المنشور: نزل ترتيب الصفحة، أو لم يعد القرّاء يصلون إلى القسم الصحيح.
 
 اختر سؤالًا لفتح النتيجتين. وإذا غيّرت عنوان القسم الذي يجيب عنه، فاختر **استخدام
@@ -49,12 +56,12 @@ translation_key: 'product/publishing'
 إصدار جديد منه صفحات أخرى قديمة. بعد حفظ مستند OpenAPI أو تحديثه، تعرض نافذة **نشر**، ضمن **إشارات قديمة إلى
 API**، الصفحات التي ما زالت تذكر نقطة وصول أو معاملًا أو حقلًا أُزيل أو تغيّر نوعه.
 
-- اختر **إصلاح** لفتح الصفحة عند ذلك الاسم.
+- اختر الاسم لفتح الصفحة عنده.
 - اختر **وضع علامة «مقصود»** إذا كان يجب أن يبقى الاسم في الصفحة، كما في دليل
   الترحيل. يخفيه ذلك عن جميع أعضاء الموقع.
 
-لمراجعة الإشارات المخفية، افتح نافذة **نشر** واختر السطر الذي يعرض عدد الإشارات التي
-عليها علامة «مقصود»، أسفل الفحوصات. واختر **إزالة العلامة** بجوار إشارة لتظهر مجددًا
+لمراجعة الإشارات المخفية، افتح نافذة **نشر** ثم **إشارات قديمة إلى API**. تجد الإشارات
+التي عليها علامة «مقصود» أسفل الإشارات الأخرى. واختر **إزالة العلامة** بجوار إشارة لتظهر مجددًا
 للجميع. يستطيع المحررون والمشرفون فعل ذلك.
 
 إذا تغيّر النوع فقط، فصحّح الصفحة ثم ضع العلامة على الإشارة: ما زال الاسم صالحًا، لذا

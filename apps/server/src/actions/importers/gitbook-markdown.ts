@@ -212,9 +212,13 @@ export interface GitBookConversionContext {
   resolveFile(reference: string): string | undefined;
 }
 
+/** A block that does not come across as it was. */
+type GitBookBlockChange = { kind: 'openapi' | 'condition' | 'unsupported'; name?: string };
+
 export interface GitBookConversionResult {
   content: string;
   warnings: string[];
+  changes: GitBookBlockChange[];
   issues: ImportFidelityIssue[];
 }
 
@@ -362,11 +366,13 @@ const liftHeading = (body: string): { title?: string; body: string } => {
 export const convertGitBookMarkdown = (source: string, context: GitBookConversionContext): GitBookConversionResult => {
   const warnings = new Set<string>();
   const issues: ImportFidelityIssue[] = [];
+  const changes = new Map<string, GitBookBlockChange>();
+  const changed = (change: GitBookBlockChange) => changes.set(`${change.kind}:${change.name ?? ''}`, change);
   const unmapped = (reference: string) => issues.push({ kind: 'embed', page: '', reference });
   const protectedCode = protectImportCode(applyCodeAnnotations(source));
   protectedCode.content = protectedCode.content.replace(/\r\n?/g, '\n');
   if (!protectedCode.content.includes('{%') && !protectedCode.content.includes('<')) {
-    return { content: protectedCode.restore(normalizeImportFidelity(protectedCode.content, unmapped).trim()), warnings: [], issues };
+    return { content: protectedCode.restore(normalizeImportFidelity(protectedCode.content, unmapped).trim()), warnings: [], changes: [], issues };
   }
   const tokens = liquidTokens(protectedCode.content);
   const pairs = liquidPairs(tokens);
@@ -529,9 +535,11 @@ export const convertGitBookMarkdown = (source: string, context: GitBookConversio
       }
     } else if (openapi.has(token.name) && closing) {
       warnings.add('OpenAPI blocks were converted to links — import the specification under API reference to render it.');
+      const { src, spec, path = '', method = '' } = attributes;
+      const operation = `${method.toUpperCase()} ${path}`.trim();
+      changed({ kind: 'openapi', ...(operation ? { name: operation } : {}) });
       if (token.name !== 'openapi-schemas') {
-        const { src, spec, path = '', method = '' } = attributes;
-        const title = `${method.toUpperCase()} ${path}`.trim() || 'API reference';
+        const title = operation || 'API reference';
         output.push(
           `\n<Card title="${attr(title)}"${src ? ` href="${attr(src)}"` : ''} icon="code">\n\n${spec ? `OpenAPI specification: ${spec}` : ''}\n\n</Card>\n`,
         );
@@ -539,10 +547,14 @@ export const convertGitBookMarkdown = (source: string, context: GitBookConversio
       cursor = closing.end;
       index = pairIndex ?? index;
     } else if (['if', 'elsif', 'else'].includes(token.name)) {
+      changed({ kind: 'condition' });
       warnings.add('Adaptive-content conditions ({% if %}) were removed; all conditional content is now visible to every reader.');
     } else {
       const name = token.name.startsWith('end') ? token.name.slice(3) : token.name;
-      if (!KNOWN_TAGS.has(name)) warnings.add(`Unsupported GitBook block "{% ${name} %}" was removed; its content was kept.`);
+      if (!KNOWN_TAGS.has(name)) {
+        changed({ kind: 'unsupported', name });
+        warnings.add(`Unsupported GitBook block "{% ${name} %}" was removed; its content was kept.`);
+      }
     }
   }
   output.push(protectedCode.content.slice(cursor));
@@ -613,7 +625,12 @@ export const convertGitBookMarkdown = (source: string, context: GitBookConversio
     });
 
   content = content.replace(/\n{3,}/g, '\n\n');
-  return { content: protectedCode.restore(normalizeImportFidelity(content, unmapped).trim()), warnings: [...warnings], issues };
+  return {
+    content: protectedCode.restore(normalizeImportFidelity(content, unmapped).trim()),
+    warnings: [...warnings],
+    changes: [...changes.values()],
+    issues,
+  };
 };
 
 const GITBOOK_SPACE_LINK = /https?:\/\/app\.gitbook\.com\/(?:o\/[^/\s"'()<>]+\/)?s\/[A-Za-z0-9]+[^\s"'()<>]*/g;
@@ -657,7 +674,9 @@ const rebaseGitBookReferences = (content: string, fromDirectory: string, toDirec
  * Paths resolve relative to the including file; nested includes are expanded up
  * to a fixed depth and cycles (including back to the page itself) are cut.
  * Relative links and images inside included content are rebased onto the
- * including file. `resolve` maps a reference to a repo path.
+ * including file. `resolve` maps a reference to a repo path. A missing file
+ * stops the import, unless `notes.missing` takes note of it (a preview lists them
+ * all); `notes.nested` hears of each include that was cut.
  */
 export const expandGitBookIncludes = async (
   content: string,
@@ -667,6 +686,7 @@ export const expandGitBookIncludes = async (
   warnings: string[],
   stack: readonly string[] = [sourceFile],
   budget = new GitBookImportBudget(),
+  notes: { missing?: (reference: string, sourceFile: string) => void; nested?: (path: string) => void } = {},
 ): Promise<string> => {
   const protectedCode = protectMarkdownCode(content, { maxFenceIndent: Number.POSITIVE_INFINITY });
   const matches = liquidTokens(protectedCode.content).filter((token) => token.name === 'include');
@@ -680,6 +700,11 @@ export const expandGitBookIncludes = async (
     const reference = argument.slice(quote === '"' || quote === "'" ? 1 : 0, end < 0 ? undefined : end);
     const path = resolve(reference, sourceFile);
     if (!path) {
+      if (notes.missing) {
+        notes.missing(reference.slice(0, 200), sourceFile);
+        replacements.push('');
+        continue;
+      }
       throw new ImportError({
         code: 'import:incomplete',
         message: 'GitBook source content is missing; the draft was preserved.',
@@ -688,6 +713,7 @@ export const expandGitBookIncludes = async (
     }
     if (stack.includes(path)) {
       warnings.push(`Reusable content "${path}" includes itself or nests too deeply — the nested include was skipped.`);
+      notes.nested?.(path);
       replacements.push('');
       continue;
     }
@@ -701,7 +727,7 @@ export const expandGitBookIncludes = async (
         details: { path: reference.slice(0, 200), sourceFile },
       });
     const { body } = parseGitBookFrontmatter(raw);
-    const expanded = await expandGitBookIncludes(body.trim(), path, resolve, load, warnings, [...stack, path], budget);
+    const expanded = await expandGitBookIncludes(body.trim(), path, resolve, load, warnings, [...stack, path], budget, notes);
     const rebased = rebaseGitBookReferences(expanded, posix.dirname(path), posix.dirname(sourceFile));
     budget.expansion(rebased);
     replacements.push(rebased);

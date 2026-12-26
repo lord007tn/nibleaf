@@ -17,10 +17,13 @@ const mocks = vi.hoisted(() => ({
   ghost: vi.fn(),
   mintlify: vi.fn(),
   gitbook: vi.fn(),
+  rehearsal: vi.fn(),
+  download: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { error: mocks.error, success: mocks.success } }));
+vi.mock('@/lib/download-text', () => ({ downloadText: mocks.download }));
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
   Link: ({ children, className }: { children?: ReactNode; className?: string }) => (
@@ -31,22 +34,28 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 vi.mock('@nibleaf/i18n/react', async () => {
   const { translateFn: translate } = await vi.importActual<typeof import('@nibleaf/i18n')>('@nibleaf/i18n');
-  return {
-    useT: () => (key: Parameters<typeof translate>[0], variables?: Parameters<typeof translate>[1]) => translate(key, variables, mocks.locale),
-  };
+  const t = (key: Parameters<typeof translate>[0], variables?: Parameters<typeof translate>[1]) => translate(key, variables, mocks.locale);
+  return { useT: () => t, useLocale: () => ({ t, locale: mocks.locale }) };
 });
 vi.mock('@/services/api', () => ({
   api: {
     app: {
       projects: {
         ':projectId': {
-          settings: { import: { ghost: { $post: mocks.ghost }, mintlify: { $post: mocks.mintlify }, gitbook: { $post: mocks.gitbook } } },
+          settings: {
+            import: {
+              ghost: { $post: mocks.ghost },
+              mintlify: { $post: mocks.mintlify },
+              gitbook: { $post: mocks.gitbook, rehearsal: { $post: mocks.rehearsal } },
+            },
+          },
         },
       },
     },
   },
 }));
 
+import type { ImportRehearsal } from '@nibleaf/shared/import-rehearsal';
 import { queryKeys } from '@/hooks/api/query-keys';
 import { createQueryClient } from '@/integrations/tanstack-query/query-client';
 import { ImportTab } from './import-tab';
@@ -57,6 +66,28 @@ const t = (key: Parameters<typeof translateFn>[0], variables?: Parameters<typeof
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const SUMMARY = { imported: 3, updated: 1, skipped: 0, warnings: [] };
 const ok = () => json(200, { data: SUMMARY });
+const REVISION = '1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d';
+const GUARD = { revision: REVISION, draft: 'draft-1', language: 'language-1' };
+const REPORT: ImportRehearsal = {
+  version: 1,
+  provider: 'gitbook',
+  createdAt: '2026-12-20T09:00:00.000Z',
+  source: { repo: 'acme/handbook', ref: 'main', revision: REVISION },
+  target: { language: 'en', replaceExisting: false },
+  guard: GUARD,
+  importable: true,
+  blockers: [],
+  pages: [{ source: 'intro.md', title: 'Intro', plannedPath: '/intro', path: '/intro', status: 'changed', editedAt: '2026-12-18T09:00:00.000Z' }],
+  removed: [],
+  redirects: [],
+  images: [],
+  links: [],
+  anchors: [],
+  blocks: [],
+  skipped: [],
+  untranslated: [],
+};
+const previewed = (part: Partial<ImportRehearsal> = {}) => json(200, { data: { ...REPORT, ...part } });
 const refusal = (status: number, error: Record<string, unknown>) => async () => json(status, { error: { message: 'Refused', ...error } });
 /** Lets mutations settle: TanStack tells React on a timer, so each tick gets its own act. */
 const settle = async () => {
@@ -101,8 +132,17 @@ const chip = (label: string) =>
   );
 /** The error shown under a field, by the field's id. */
 const fieldError = (id: string) => container.querySelector(`#${id}-error`)?.textContent ?? '';
-/** The Import button: its running text is always in the markup (hidden while idle). */
-const importButton = () => buttons().find((item) => item.textContent?.includes(t('settings.import.running')));
+/** The button that sends the source's import, or shows that one runs: its running text is always in the markup (hidden while idle). */
+const importButton = () => {
+  const running = buttons().filter((item) => item.textContent?.includes(t('settings.import.running')));
+  // GitBook's report has its own Import, after the form's preview button.
+  return running.at(-1);
+};
+const previewButton = () =>
+  buttons().find((item) =>
+    (['settings.import.rehearsal.run', 'settings.import.rehearsal.again'] as const).some((key) => item.textContent?.includes(t(key))),
+  );
+const reportSection = () => container.querySelector('[data-slot="import-rehearsal"]');
 const press = async (element: HTMLElement | undefined) => {
   await act(async () => element?.click());
   await settle();
@@ -127,6 +167,12 @@ const replaceSwitch = () => {
   if (!element) throw new Error('no replace switch');
   return element;
 };
+/** A GitBook import is previewed first; its Import button is on the preview. */
+const importGitbook = async () => {
+  await press(previewButton());
+  expect(reportSection()).not.toBeNull();
+  await press(importButton());
+};
 /** A source chosen and a fictional repository typed, as people paste it. */
 const ready = async (label: string, repo = '  https://github.com/acme/handbook.git  ') => {
   await chooseSource(label);
@@ -136,6 +182,7 @@ const isBusy = (button = importButton()) => button?.getAttribute('aria-busy') ==
 const isDisabled = (button = importButton()) => Boolean(button?.disabled || button?.getAttribute('aria-disabled') === 'true');
 const mintlifyPosts = () => mocks.mintlify.mock.calls.map(([request]) => request);
 const gitbookPosts = () => mocks.gitbook.mock.calls.map(([request]) => request);
+const previewPosts = () => mocks.rehearsal.mock.calls.map(([request]) => request);
 const errors = () => mocks.error.mock.calls.map(([message]) => message);
 const showsResult = () => buttons().some((item) => item.textContent?.trim() === t('settings.import.again'));
 const siteRefresh = (projectId: string) => [queryKeys.pages.allForProject(projectId), queryKeys.projects.detail(projectId), queryKeys.projects.all()];
@@ -148,6 +195,8 @@ beforeEach(() => {
   mocks.ghost.mockReset().mockImplementation(async () => ok());
   mocks.mintlify.mockReset().mockImplementation(async () => ok());
   mocks.gitbook.mockReset().mockImplementation(async () => ok());
+  mocks.rehearsal.mockReset().mockImplementation(async () => previewed());
+  mocks.download.mockReset();
   mocks.success.mockReset();
   mocks.error.mockReset();
   container = document.createElement('div');
@@ -179,7 +228,7 @@ describe('Mintlify and GitBook imports own their request', () => {
     await type('#import-gitbook-path', '  /spaces/guides/  ');
     expect(replaceSwitch().getAttribute('aria-checked')).toBe('false');
     await press(replaceSwitch());
-    await press(importButton());
+    await importGitbook();
     expect(gitbookPosts()).toEqual([
       {
         param: { projectId: 'site-a' },
@@ -189,6 +238,7 @@ describe('Mintlify and GitBook imports own their request', () => {
           branch: 'release/v2',
           replaceExisting: true,
           path: 'spaces/guides',
+          expected: GUARD,
         },
       },
     ]);
@@ -315,7 +365,7 @@ describe('Mintlify and GitBook imports own their request', () => {
     await ready(GITBOOK());
     const answer = held();
     mocks.gitbook.mockImplementation(() => answer.promise);
-    await press(importButton());
+    await importGitbook();
     await chooseSource(MINTLIFY());
     await answer.answer(json(409, { error: { code: 'import:in_progress', message: 'Running' } }));
     expect(mocks.error).not.toHaveBeenCalled();
@@ -344,7 +394,7 @@ describe('Mintlify and GitBook imports own their request', () => {
     await ready(GITBOOK());
     const answer = held();
     mocks.gitbook.mockImplementation(() => answer.promise);
-    await press(importButton());
+    await importGitbook();
     await tab('site-b', 'import-site-b');
     await ready(GITBOOK());
     expect(isBusy()).toBe(false);
@@ -390,7 +440,7 @@ describe('Mintlify and GitBook imports own their request', () => {
     await ready(GITBOOK());
     const answer = held();
     mocks.gitbook.mockImplementation(() => answer.promise);
-    await press(importButton());
+    await importGitbook();
     await tab('site-b');
     expect(isBusy()).toBe(false);
     await tab('site-a');
@@ -407,7 +457,7 @@ describe('Mintlify and GitBook imports own their request', () => {
     await type('#import-gitbook-path', 'docs');
     await press(replaceSwitch());
     mocks.gitbook.mockImplementationOnce(refusal(409, { code: 'import:in_progress' }));
-    await press(importButton());
+    await importGitbook();
     expect(errors()).toEqual([t('settings.import.inProgress')]);
     expect(refreshed()).toEqual([]);
     expect(isBusy()).toBe(false);
@@ -416,7 +466,7 @@ describe('Mintlify and GitBook imports own their request', () => {
     expect(field('#import-gitbook-path').value).toBe('docs');
     expect(replaceSwitch().getAttribute('aria-checked')).toBe('true');
     await press(importButton());
-    const body = { repo: 'acme/handbook', replaceExisting: true, path: 'docs' };
+    const body = { repo: 'acme/handbook', replaceExisting: true, path: 'docs', expected: GUARD };
     expect(gitbookPosts()).toEqual([
       { param: { projectId: 'site-a' }, json: body },
       { param: { projectId: 'site-a' }, json: body },
@@ -456,7 +506,7 @@ describe('Mintlify and GitBook imports own their request', () => {
     await tab('site-a');
     await ready(GITBOOK());
     mocks.gitbook.mockImplementationOnce(answer);
-    await press(importButton());
+    await importGitbook();
     expect(mocks.error.mock.calls).toEqual([[t('settings.import.mayStillRun'), { duration: 20_000 }]]);
     expect(gitbookPosts()).toHaveLength(1);
     expect(isDisabled()).toBe(false);
@@ -473,5 +523,231 @@ describe('Mintlify and GitBook imports own their request', () => {
     expect(isBusy()).toBe(true);
     await answer.drop(new TypeError('fetch failed'));
     expect(mocks.error.mock.calls).toEqual([[t('settings.import.mayStillRun'), { duration: 20_000 }]]);
+  });
+});
+
+describe('GitBook import preview', () => {
+  it('previews without importing or refreshing, and moves to the report', async () => {
+    await tab('site-a');
+    await ready(GITBOOK());
+    const answer = held();
+    mocks.rehearsal.mockImplementation(() => answer.promise);
+    previewButton()?.focus();
+    await act(async () => {
+      previewButton()?.click();
+      previewButton()?.click();
+    });
+    await settle();
+    expect(previewButton()?.textContent).toContain(t('settings.import.rehearsal.running'));
+    expect(isBusy(previewButton())).toBe(true);
+    expect(document.activeElement).toBe(previewButton());
+    expect(field('#import-repo').disabled).toBe(true);
+    await answer.answer(previewed());
+    expect(previewPosts()).toEqual([{ param: { projectId: 'site-a' }, json: { repo: 'acme/handbook', replaceExisting: false } }]);
+    expect(gitbookPosts()).toEqual([]);
+    expect(refreshed()).toEqual([]);
+    expect(document.activeElement).toBe(reportSection()?.querySelector('h2'));
+    expect(reportSection()?.textContent).toContain('New: 0. Changed: 1. Unchanged: 0. Language: English.');
+    expect(reportSection()?.textContent).toContain(t('settings.import.rehearsal.edits'));
+    expect(field('#import-repo').disabled).toBe(false);
+  });
+
+  it('leaves what an import does to the preview, where the other sources explain it', async () => {
+    await tab('site-a');
+    await chooseSource(GITBOOK());
+    expect(container.textContent).not.toContain(t('settings.import.summaryHint'));
+    for (const label of [MINTLIFY(), t('settings.import.ghost.title')]) {
+      await chooseSource(label);
+      expect(container.textContent).toContain(t('settings.import.summaryHint'));
+    }
+  });
+
+  it('draws no empty panel when nothing would change', async () => {
+    mocks.rehearsal.mockImplementation(async () =>
+      previewed({ pages: [{ source: 'intro.md', title: 'Intro', plannedPath: '/intro', path: '/intro', status: 'identical' }] }),
+    );
+    await tab('site-a');
+    await ready(GITBOOK());
+    await press(previewButton());
+    expect(reportSection()?.textContent).toContain('Unchanged: 1.');
+    expect(reportSection()?.querySelector('[data-section]')).toBeNull();
+    expect(reportSection()?.querySelector('[data-slot="settings-section-panel"]')?.className).not.toContain('border-border bg-card');
+  });
+
+  it('imports exactly what was previewed, once, with the form locked', async () => {
+    await tab('site-a');
+    await ready(GITBOOK());
+    await press(previewButton());
+    const answer = held();
+    mocks.gitbook.mockImplementation(() => answer.promise);
+    await press(importButton());
+    expect(isBusy()).toBe(true);
+    expect(isDisabled(previewButton())).toBe(true);
+    expect(isBusy(previewButton())).toBe(false);
+    expect(field('#import-repo').disabled).toBe(true);
+    await press(importButton());
+    await answer.answer(ok());
+    expect(gitbookPosts()).toEqual([{ param: { projectId: 'site-a' }, json: { repo: 'acme/handbook', replaceExisting: false, expected: GUARD } }]);
+    expect(showsResult()).toBe(true);
+    await press(buttons().find((item) => item.textContent?.trim() === t('settings.import.again')));
+    expect(reportSection()).toBeNull();
+  });
+
+  it.each([
+    ['the repository', () => type('#import-repo', 'acme/other')],
+    ['the branch', () => type('#import-branch', 'next')],
+    ['the site address', () => type('#import-source-url', 'https://help.example.com')],
+    ['the folder', () => type('#import-gitbook-path', 'docs')],
+    ['replace', () => press(replaceSwitch())],
+    [
+      'the source',
+      async () => {
+        await chooseSource(MINTLIFY());
+        await chooseSource(GITBOOK());
+      },
+    ],
+  ])('drops the report when %s changes', async (_case, change) => {
+    await tab('site-a');
+    await ready(GITBOOK());
+    await press(previewButton());
+    expect(reportSection()).not.toBeNull();
+    await change();
+    await settle();
+    expect(reportSection()).toBeNull();
+    expect(previewButton()?.textContent).toContain(t('settings.import.rehearsal.run'));
+  });
+
+  it('shows nothing for a preview whose source was left, and keeps other imports waiting for it', async () => {
+    await tab('site-a');
+    await ready(GITBOOK());
+    const answer = held();
+    mocks.rehearsal.mockImplementation(() => answer.promise);
+    await press(previewButton());
+    await chooseSource(MINTLIFY());
+    const waiting = buttons().find((item) => item.textContent?.includes(t('settings.import.rehearsal.running')));
+    expect(isBusy(waiting)).toBe(true);
+    await press(waiting);
+    expect(mintlifyPosts()).toEqual([]);
+    await chooseSource(GITBOOK());
+    await answer.answer(previewed());
+    expect(reportSection()).toBeNull();
+    expect(isBusy(previewButton())).toBe(false);
+  });
+
+  it('shows nothing for a preview of another site, nor its failure', async () => {
+    await tab('site-a', 'import-site-a');
+    await ready(GITBOOK());
+    const answer = held();
+    mocks.rehearsal.mockImplementation(() => answer.promise);
+    await press(previewButton());
+    await tab('site-b', 'import-site-b');
+    await ready(GITBOOK());
+    expect(isBusy(previewButton())).toBe(false);
+    await answer.drop(new TypeError('fetch failed'));
+    expect(reportSection()).toBeNull();
+    expect(mocks.error).not.toHaveBeenCalled();
+  });
+
+  it('programmatic: a report does not follow the same instance to another site', async () => {
+    await tab('site-a');
+    await ready(GITBOOK());
+    await press(previewButton());
+    await tab('site-b');
+    expect(reportSection()).toBeNull();
+    await tab('site-a');
+    expect(reportSection()).toBeNull();
+  });
+
+  it.each([
+    ['the draft changed since the preview', 'import:rehearsal_outdated', 'settings.import.rehearsal.outdated'],
+    ['the draft changed during the import', undefined, 'settings.import.conflict'],
+  ] as const)('asks for a new preview when %s', async (_case, code, message) => {
+    await tab('site-a');
+    await ready(GITBOOK());
+    mocks.gitbook.mockImplementationOnce(refusal(409, code ? { code } : {}));
+    await importGitbook();
+    expect(errors()).toEqual([t(message)]);
+    expect(reportSection()).toBeNull();
+    expect(document.activeElement).toBe(previewButton());
+    expect(field('#import-repo').value).toContain('acme/handbook');
+  });
+
+  it('has no Import while there are blockers, and lists them first', async () => {
+    mocks.rehearsal.mockImplementation(async () =>
+      previewed({ importable: false, blockers: [{ kind: 'page', path: 'gone.md', from: 'SUMMARY.md' }] }),
+    );
+    await tab('site-a');
+    await ready(GITBOOK());
+    await press(previewButton());
+    expect(reportSection()?.querySelector('[data-section]')?.getAttribute('data-section')).toBe('blockers');
+    expect(reportSection()?.textContent).toContain('gone.md');
+    expect([...(reportSection()?.querySelectorAll('button') ?? [])].some((item) => item.textContent?.includes(t('settings.import.run')))).toBe(false);
+    expect(reportSection()?.textContent).toContain(t('settings.exportsSection.download'));
+  });
+
+  it('shows 20 rows, then the rest from the first new one', async () => {
+    const pages = Array.from(
+      { length: 30 },
+      (_, index) => ({ ...REPORT.pages[0], title: `Page ${index}`, path: `/p-${index}` }) as ImportRehearsal['pages'][number],
+    );
+    mocks.rehearsal.mockImplementation(async () => previewed({ pages }));
+    await tab('site-a');
+    await ready(GITBOOK());
+    await press(previewButton());
+    const rows = () => reportSection()?.querySelectorAll('[data-section="edits"] li') ?? [];
+    expect(rows()).toHaveLength(20);
+    await press(buttons().find((item) => item.textContent === t('settings.import.rehearsal.more')));
+    expect(rows()).toHaveLength(30);
+    expect(document.activeElement).toBe(rows()[20]);
+  });
+
+  it('downloads the report as JSON as it came, and as Markdown', async () => {
+    await tab('site-a');
+    await ready(GITBOOK());
+    await press(previewButton());
+    const download = async (format: string) => {
+      await press(buttons().find((item) => item.textContent?.trim() === t('settings.exportsSection.download')));
+      await press([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === format));
+    };
+    await download('JSON');
+    await download('Markdown');
+    const [asJson, asMarkdown] = mocks.download.mock.calls;
+    expect(asJson?.[0]).toBe('import-preview-handbook-1a2b3c4.json');
+    expect(JSON.parse(asJson?.[1])).toEqual(REPORT);
+    expect(asMarkdown?.[0]).toBe('import-preview-handbook-1a2b3c4.md');
+    expect(asMarkdown?.[1]).toContain(REVISION);
+  });
+
+  it.each([
+    ['a gateway timeout', async () => json(504, { error: { message: 'Gateway Timeout' } }), 'settings.import.rehearsal.unfinished'],
+    ['a dropped connection', async () => Promise.reject(new TypeError('fetch failed')), 'settings.import.rehearsal.unfinished'],
+    ['an unreadable repository', refusal(400, {}), 'settings.import.rehearsal.error'],
+    ['too many imports', refusal(503, { code: 'import:busy' }), 'settings.import.busy'],
+  ] as const)('never says a preview may still be importing: %s', async (_case, answer, message) => {
+    await tab('site-a');
+    await ready(GITBOOK());
+    mocks.rehearsal.mockImplementationOnce(answer);
+    await press(previewButton());
+    expect(mocks.error.mock.calls).toEqual([[t(message)]]);
+    expect(reportSection()).toBeNull();
+    expect(previewPosts()).toHaveLength(1);
+  });
+
+  it('puts a refused repository under its field', async () => {
+    await tab('site-a');
+    await ready(GITBOOK(), 'acme');
+    await press(previewButton());
+    expect(fieldError('import-repo')).toBe(t('settings.import.mintlify.invalidRepo'));
+    expect(previewPosts()).toEqual([]);
+  });
+
+  it('is in Arabic, with addresses left to right', async () => {
+    mocks.locale = 'ar';
+    await tab('site-a');
+    await ready(GITBOOK());
+    await press(previewButton());
+    expect(reportSection()?.querySelector('h2')?.textContent).toBe('معاينة الاستيراد');
+    expect(reportSection()?.textContent).toContain('تعديلات ستفقدها');
+    expect([...(reportSection()?.querySelectorAll('[dir="ltr"]') ?? [])].map((item) => item.textContent)).toContain('/intro');
   });
 });

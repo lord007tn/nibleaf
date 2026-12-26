@@ -50,7 +50,9 @@
     "dashboard_col_status",
     "settings_group_ai",
     "switcher_status_live",
-    "people_orgrole_admin"
+    "people_orgrole_admin",
+    "serverstatus_service_worker_name",
+    "serverstatus_service_email_name"
   ],
   "pending": []
 }

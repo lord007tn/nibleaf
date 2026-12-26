@@ -60,7 +60,10 @@
     "roles_editor",
     "people_site",
     "dashboard_col_status",
-    "editor_history_bytes"
+    "editor_history_bytes",
+    "serverstatus_service_worker_name",
+    "serverstatus_revision",
+    "editor_translation_links"
   ],
   "pending": []
 }

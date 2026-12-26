@@ -178,6 +178,8 @@ try {
           let checksShot = null;
           if (phase === 'after') {
             await page.goto(`${origin}/checks?locale=${locale}`);
+            // The groups start closed: open the first one.
+            await page.locator('[data-check-group] button').first().click();
             await page.locator('li').first().waitFor();
             await page.waitForTimeout(300);
             checksShot = `checks-${name}.png`;
