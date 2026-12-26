@@ -1,6 +1,7 @@
 import { aiSelectionSchema } from '@nibleaf/shared/ai';
 import { MAX_ASSET_UPLOAD_BYTES } from '@nibleaf/shared/constants';
 import { isPublicEmailProvider } from '@nibleaf/shared/email-providers';
+import { HELP_PANEL_MAX_ORIGINS } from '@nibleaf/shared/help-panel';
 import { normalizeEmailDomain } from '@nibleaf/shared/join-links';
 import { LANGUAGE_CATALOG } from '@nibleaf/shared/languages';
 import { MCP_KEY_PRESETS, MCP_SCOPES } from '@nibleaf/shared/mcp';
@@ -369,6 +370,10 @@ export const projectConfigSchema = z
         previewDeployments: z.boolean().optional(),
         editUrl: webActionUrlSchema.optional(),
         issueUrl: webActionUrlSchema.optional(),
+        helpPanel: z
+          .object({ allowedOrigins: z.array(z.string()).max(HELP_PANEL_MAX_ORIGINS) })
+          .strict()
+          .optional(),
         consentBanner: z
           .object({
             enabled: z.boolean(),

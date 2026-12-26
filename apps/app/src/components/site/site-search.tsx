@@ -63,12 +63,15 @@ export function SearchShell({
   label,
   cancelLabel,
   rtl,
+  besideCloseButton,
 }: {
   onClose: () => void;
   placeholder: string;
   label: string;
   cancelLabel: string;
   rtl: boolean;
+  /** As on the dialog. */
+  besideCloseButton?: boolean;
 }) {
   // Stable, so the field keeps holding the text across re-renders.
   const holdKeystrokes = useCallback((field: HTMLInputElement | null) => (field ? holdSearchKeystrokes(field, label) : undefined), [label]);
@@ -90,7 +93,9 @@ export function SearchShell({
         }}
         className="absolute inset-0 flex flex-col bg-popover text-popover-foreground sm:inset-auto sm:start-1/2 sm:top-[12vh] sm:w-full sm:max-w-2xl sm:-translate-x-1/2 sm:rounded-xl sm:shadow-2xl sm:ring-1 sm:ring-foreground/10 sm:rtl:translate-x-1/2"
       >
-        <div className="flex h-14 items-center gap-1 border-border/70 border-b ps-4 pe-2 pt-[env(safe-area-inset-top)]">
+        <div
+          className={`flex h-14 items-center gap-1 border-border/70 border-b ps-4 ${besideCloseButton ? 'pe-14' : 'pe-2'} pt-[env(safe-area-inset-top)]`}
+        >
           <Search aria-hidden className="size-5 shrink-0 text-muted-foreground" />
           <input
             // Takes focus from the hidden field once no IME composition is open there
@@ -213,6 +218,7 @@ export function SiteSearch(props: Omit<ComponentProps<typeof SiteSearchDialog>, 
         label={t('searchDocumentation')}
         cancelLabel={t('searchCancel')}
         rtl={resolveReaderDirection(direction, lang) === 'rtl'}
+        besideCloseButton={props.besideCloseButton}
       />
     ) : null;
 

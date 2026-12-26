@@ -15,6 +15,10 @@
  *   preview-brand       no `theme` config, brand colour #B96A3D (fails AA as text as authored, PUB-006)
  *   preview-consent     "harbor" that asks for analytics consent (native, no third-party
  *                       scripts) and offers Ask AI (the launcher; no answer is ever requested)
+ *   preview-help        "harbor" whose help panel https://app.example.com and http://localhost:4320 may show.
+ *                       Its redirect rules lead to sign-in, the dashboard, another site, another website and its own full address
+ *   preview-help-en     the same in English only, and preview-help-ar in Arabic only
+ *   preview-help-moved  the same with the custom domain help.localhost
  *   preview-unset       "harbor" whose owner never picked light or dark (follows the reader's device)
  *
  * Endpoints (mirroring apps/server/src/modules/public/sites/handlers.ts):
@@ -22,6 +26,9 @@
  *   GET  /api/public/sites/:id/page?path=&lang=&version= -> { data: SitePage } (404 JSON for unknown paths)
  *   GET  /api/public/sites/:id/search                    -> { data: { hits: [] } }
  *   GET  /api/public/sites/:id/changelog                 -> { data: [] }
+ *   GET  /api/public/sites/:id/page?path=mock-500        -> 500, for any site
+ *   GET  /api/public/domains/resolve?host=               -> docs.localhost: preview-harbor, help.localhost: preview-help
+ *   GET  /api/public/domains/slug?slug=help-docs         -> preview-help
  *   GET  /api/public/assets/*                            -> a generated SVG (the sample image)
  *   ANY  /api/**                                         -> 204 (events, analytics, anything else)
  *
@@ -1108,6 +1115,17 @@ const THEME_META = {
   signal: { name: 'Signal', description: 'Console layout with a dark rail and dense navigation.' },
 };
 
+const HELP_PANEL = ['https://app.example.com', 'http://localhost:4320'];
+const APP_URL = process.env.APP_URL ?? 'http://localhost:4310';
+/** What a site's own Admin can save: a rule to any address, the app's own included. */
+const HELP_REDIRECTS = {
+  '/to-sign-in': `${APP_URL}/sign-in`,
+  '/to-app': `${APP_URL}/app`,
+  '/to-other-site': `${APP_URL}/sites/preview-harbor?embed=panel`,
+  '/to-elsewhere': 'https://elsewhere.example/page',
+  '/to-own-site': `${APP_URL}/sites/preview-help/getting-started/quickstart`,
+};
+
 const PROJECTS = {
   'preview-harbor': { preset: 'harbor' },
   'preview-language-collision': { preset: 'harbor', languageCollision: true },
@@ -1119,6 +1137,10 @@ const PROJECTS = {
   'preview-private': { preset: 'harbor', visibility: 'private' },
   'preview-brand': { preset: null, primaryColor: '#B96A3D' },
   'preview-consent': { preset: 'harbor', consent: true, answers: true },
+  'preview-help': { preset: 'harbor', helpPanel: HELP_PANEL, redirects: HELP_REDIRECTS },
+  'preview-help-en': { preset: 'harbor', helpPanel: HELP_PANEL, onlyLanguage: 'en' },
+  'preview-help-ar': { preset: 'harbor', helpPanel: HELP_PANEL, onlyLanguage: 'ar' },
+  'preview-help-moved': { preset: 'harbor', helpPanel: HELP_PANEL, primaryDomain: 'help.localhost' },
   // No styling.theme: the reader follows the visitor's device (PUB-004).
   'preview-unset': { preset: 'harbor', unsetAppearance: true },
 };
@@ -1262,7 +1284,15 @@ const buildNav = (lang) =>
     })),
   }));
 
-const resolveLanguage = (lang) => LANGUAGES.find((language) => language.code === lang) ?? LANGUAGES.find((language) => language.isDefault);
+/** A site in one language has it as its default. */
+const languagesOf = (id) => {
+  const only = PROJECTS[id]?.onlyLanguage;
+  return only ? LANGUAGES.filter((language) => language.code === only).map((language) => ({ ...language, isDefault: true })) : LANGUAGES;
+};
+const resolveLanguage = (id, lang) => {
+  const languages = languagesOf(id);
+  return languages.find((language) => language.code === lang) ?? languages.find((language) => language.isDefault);
+};
 const resolveVersion = (version) => VERSIONS.find((item) => item.slug === version) ?? VERSIONS.find((item) => item.isDefault);
 
 const cleanPath = (raw) => {
@@ -1291,6 +1321,8 @@ const findPage = (path) => {
 const projectPayload = (id, preset, language) => {
   const languageConfig = LANGUAGE_CONFIG[language.code];
   const config = projectConfig(preset, PROJECTS[id]?.visibility, PROJECTS[id]?.unsetAppearance);
+  if (PROJECTS[id]?.helpPanel) config.addons = { ...config.addons, helpPanel: { allowedOrigins: PROJECTS[id].helpPanel } };
+  if (PROJECTS[id]?.redirects) config.redirects = Object.entries(PROJECTS[id].redirects).map(([from, to]) => ({ from, to }));
   if (PROJECTS[id]?.primaryColor) {
     config.styling.primaryColor = PROJECTS[id].primaryColor;
   }
@@ -1303,17 +1335,20 @@ const projectPayload = (id, preset, language) => {
     slug: id,
     description: SITE_DESCRIPTION.en,
     config: language.isDefault ? config : mergeLanguageChrome(config, languageConfig),
-    primaryDomain: null,
+    primaryDomain: PROJECTS[id]?.primaryDomain ?? null,
   };
 };
 
 const siteShell = (id, preset, query) => {
-  const language = resolveLanguage(query.get('lang'));
+  const language = resolveLanguage(id, query.get('lang'));
   const version = resolveVersion(query.get('version'));
   return {
     project: projectPayload(id, preset, language),
     nav: buildNav(language.code),
-    languages: LANGUAGES.map((item) => ({ ...item, pathPrefix: PROJECTS[id]?.languageCollision && item.code === 'ar' ? '~lang/ar' : item.code })),
+    languages: languagesOf(id).map((item) => ({
+      ...item,
+      pathPrefix: PROJECTS[id]?.languageCollision && item.code === 'ar' ? '~lang/ar' : item.code,
+    })),
     versions: VERSIONS,
     activeLanguage: language.code,
     activeVersion: version.slug,
@@ -1327,7 +1362,7 @@ const siteShell = (id, preset, query) => {
 };
 
 const sitePage = (id, preset, query) => {
-  const language = resolveLanguage(query.get('lang'));
+  const language = resolveLanguage(id, query.get('lang'));
   const version = resolveVersion(query.get('version'));
   const collision = PROJECTS[id]?.languageCollision && cleanPath(query.get('path')) === 'ar/guide';
   const page = collision ? PAGES[0] : findPage(cleanPath(query.get('path')));
@@ -1356,7 +1391,7 @@ const sitePage = (id, preset, query) => {
     activeVersion: version.slug,
     versions: VERSIONS,
     languageConfig: LANGUAGE_CONFIG[lang],
-    languages: LANGUAGES.map((item) => ({
+    languages: languagesOf(id).map((item) => ({
       code: item.code,
       isDefault: item.isDefault,
       path: collision ? 'ar/guide' : pagePath(page),
@@ -1384,8 +1419,13 @@ const server = createServer((req, res) => {
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
   const { pathname, searchParams } = url;
 
-  if (pathname === '/api/public/domains/resolve' && searchParams.get('host') === 'docs.localhost') {
-    json(res, 200, { data: { projectId: 'preview-harbor' } });
+  const domainSite = { 'docs.localhost': 'preview-harbor', 'help.localhost': 'preview-help' }[searchParams.get('host')];
+  if (pathname === '/api/public/domains/resolve' && domainSite) {
+    json(res, 200, { data: { projectId: domainSite } });
+    return;
+  }
+  if (pathname === '/api/public/domains/slug' && searchParams.get('slug') === 'help-docs') {
+    json(res, 200, { data: { projectId: 'preview-help' } });
     return;
   }
 
@@ -1428,6 +1468,10 @@ const server = createServer((req, res) => {
     }
     if (rest === '') {
       json(res, 200, { data: siteShell(id, project.preset, searchParams) });
+      return;
+    }
+    if (rest === 'page' && cleanPath(searchParams.get('path')) === 'mock-500') {
+      json(res, 500, { error: { code: 'internal', message: 'The mock fails here on purpose.' } });
       return;
     }
     if (rest === 'page') {

@@ -6,6 +6,7 @@
  */
 import type { MessageKey } from '@nibleaf/i18n';
 import { ADDON_GROUPS, ADDON_REGISTRY, type AddonGroup, type AddonId, addonConfigSchemas, isAddonId } from '@nibleaf/shared/addons';
+import { HELP_PANEL_MAX_ORIGINS, parseHelpPanelOrigin } from '@nibleaf/shared/help-panel';
 
 /** The parts of a server add-on these rules read. */
 export type AddonLike = {
@@ -24,6 +25,7 @@ export const ADDON_TEXT: Record<AddonId, { title: MessageKey; description: Messa
   feedback: { title: 'settings.addons.feedback.title', description: 'settings.addons.feedback.hint' },
   'edit-suggestions': { title: 'settings.addons.editSuggestions.title', description: 'settings.addons.editSuggestions.hint' },
   'issue-links': { title: 'settings.addons.issueLinks.title', description: 'settings.addons.issueLinks.hint' },
+  'help-panel': { title: 'settings.addons.helpPanel.title', description: 'settings.addons.helpPanel.description' },
   'consent-banner': { title: 'settings.addons.consent.title', description: 'settings.addons.consent.description' },
   'ci-checks': { title: 'settings.addons.ciChecks.title', description: 'settings.addons.ciChecks.hint' },
   'broken-links': { title: 'settings.addons.brokenLinks.title', description: 'settings.addons.brokenLinks.hint' },
@@ -96,11 +98,15 @@ export function readOnlyNote(status: AdminStatus, edit: EditStatus): MessageKey 
  * The on/off switch: Admins only, never while a switch for it is saving.
  * Turning an add-on ON needs the plan to include it; turning it OFF never
  * does, so an add-on the plan no longer covers can still be switched off
- * (the server allows deactivation and refuses only activation).
+ * (the server allows deactivation and refuses only activation). The help
+ * panel also needs a website to show in before it turns on.
  */
-export function toggleDecision(addon: Pick<AddonLike, 'availability' | 'enabled'>, status: AdminStatus, saving: boolean): Decision {
+export function toggleDecision(addon: Pick<AddonLike, 'id' | 'config' | 'availability' | 'enabled'>, status: AdminStatus, saving: boolean): Decision {
   if (status !== 'admin' || saving) return locked;
   if (!addon.enabled && !addon.availability.available) return { kind: 'denied', reason: 'settings.addons.unavailableDescription' };
+  if (!addon.enabled && addon.id === 'help-panel' && !helpPanelValues(addon.config).websites) {
+    return { kind: 'denied', reason: 'settings.addons.helpPanel.needsWebsite' };
+  }
   return allowed;
 }
 
@@ -118,12 +124,13 @@ export function settingsDecision(addon: Pick<AddonLike, 'availability'>, status:
 // ─── Settings forms ─────────────────────────────────────────────────────────
 
 /** Which settings form an add-on has, if any. */
-export type AddonSettingsKind = 'feedback' | 'urlTemplate' | 'consent';
+export type AddonSettingsKind = 'feedback' | 'urlTemplate' | 'helpPanel' | 'consent';
 
 const SETTINGS_KIND: Partial<Record<AddonId, AddonSettingsKind>> = {
   feedback: 'feedback',
   'edit-suggestions': 'urlTemplate',
   'issue-links': 'urlTemplate',
+  'help-panel': 'helpPanel',
   'consent-banner': 'consent',
 };
 
@@ -188,6 +195,25 @@ export const urlTemplateValues = (config: Record<string, unknown>): UrlTemplateV
 export function urlTemplateConfig(values: UrlTemplateValues): Record<string, unknown> {
   const urlTemplate = values.urlTemplate.trim();
   return urlTemplate ? { urlTemplate } : {};
+}
+
+/** The allowed websites as text, one per line. */
+export type HelpPanelValues = { websites: string };
+
+export const helpPanelValues = (config: Record<string, unknown>): HelpPanelValues => ({
+  websites: Array.isArray(config.allowedOrigins) ? config.allowedOrigins.filter((origin) => typeof origin === 'string').join('\n') : '',
+});
+
+const websiteLines = (value: string): string[] => value.split(/\s+/).filter(Boolean);
+
+export const helpPanelConfig = (values: HelpPanelValues): Record<string, unknown> => ({ allowedOrigins: websiteLines(values.websites) });
+
+/** The first thing wrong with the allowed websites, judged by the parser the server uses. */
+export function helpPanelProblem(value: string): { kind: 'invalid'; website: string } | { kind: 'tooMany' } | undefined {
+  const websites = websiteLines(value);
+  const website = websites.find((item) => !parseHelpPanelOrigin(item));
+  if (website) return { kind: 'invalid', website };
+  return websites.length > HELP_PANEL_MAX_ORIGINS ? { kind: 'tooMany' } : undefined;
 }
 
 export type ConsentValues = {

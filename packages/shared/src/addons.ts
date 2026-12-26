@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HELP_PANEL_MAX_ORIGINS, parseHelpPanelOrigin } from './help-panel';
 import { type EffectivePlan, evaluateCapability, type PlanAssignmentState, type PlanPolicy, resolveEffectivePlan } from './plan-policy';
 
 export const ADDON_GROUPS = ['engagement', 'privacy', 'publishing'] as const;
@@ -8,6 +9,7 @@ export const ADDON_IDS = [
   'feedback',
   'edit-suggestions',
   'issue-links',
+  'help-panel',
   'consent-banner',
   'ci-checks',
   'broken-links',
@@ -18,6 +20,7 @@ export type AddonId =
   | 'feedback'
   | 'edit-suggestions'
   | 'issue-links'
+  | 'help-panel'
   | 'consent-banner'
   | 'ci-checks'
   | 'broken-links'
@@ -35,6 +38,7 @@ export interface AddonConfigById {
   feedback: { placement: 'after-content' | 'after-navigation'; presentation: 'compact' | 'card' };
   'edit-suggestions': { urlTemplate?: string };
   'issue-links': { urlTemplate?: string };
+  'help-panel': { allowedOrigins: string[] };
   'consent-banner': {
     placement: 'bottom-start' | 'bottom-center' | 'bottom-end';
     presentation: 'compact' | 'comfortable';
@@ -86,6 +90,21 @@ const urlTemplateSchema = (allowedPlaceholders: readonly string[]) =>
       'URL template contains an unsupported placeholder.',
     );
 
+/** Websites as an Admin typed them, saved as exact origins. One bad entry refuses the save. */
+const allowedOriginsSchema = z
+  .array(
+    z
+      .string()
+      .max(300)
+      .transform((value, context) => {
+        const origin = parseHelpPanelOrigin(value);
+        if (!origin) context.addIssue({ code: 'custom', message: 'Enter a website as https://host, without a path or wildcard.' });
+        return origin ?? '';
+      }),
+  )
+  .max(HELP_PANEL_MAX_ORIGINS)
+  .transform((origins) => [...new Set(origins)]);
+
 const emptyConfigSchema = z.object({}).strict();
 
 export const addonConfigSchemas = {
@@ -97,6 +116,7 @@ export const addonConfigSchemas = {
     .strict(),
   'edit-suggestions': z.object({ urlTemplate: urlTemplateSchema(['path', 'encodedPath']).optional() }).strict(),
   'issue-links': z.object({ urlTemplate: urlTemplateSchema(['url', 'path', 'encodedPath']).optional() }).strict(),
+  'help-panel': z.object({ allowedOrigins: allowedOriginsSchema.default([]) }).strict(),
   'consent-banner': z
     .object({
       placement: z.enum(['bottom-start', 'bottom-center', 'bottom-end']).default('bottom-end'),
@@ -145,6 +165,14 @@ export const ADDON_REGISTRY = {
     defaultEnabled: true,
     defaultConfig: {},
     availability: { state: 'available', plans: ALL_PLANS, entitlement: 'addons.issue-links' },
+    requiresConfiguration: true,
+  },
+  'help-panel': {
+    id: 'help-panel',
+    group: 'engagement',
+    defaultEnabled: false,
+    defaultConfig: { allowedOrigins: [] },
+    availability: { state: 'available', plans: ALL_PLANS, entitlement: 'addons.help-panel' },
     requiresConfiguration: true,
   },
   'consent-banner': {
@@ -297,6 +325,7 @@ export const projectConfigWithAddons = (rawConfig: unknown, rows: readonly Proje
   const preservedAddons = { ...currentAddons };
   delete preservedAddons.editUrl;
   delete preservedAddons.issueUrl;
+  delete preservedAddons.helpPanel;
   const currentAnalytics = parseAddonConfigRecord(current.analytics);
   const byId = rowById(rows);
   const state = <Id extends AddonId>(id: Id) => {
@@ -309,6 +338,7 @@ export const projectConfigWithAddons = (rawConfig: unknown, rows: readonly Proje
   const feedback = state('feedback');
   const editSuggestions = state('edit-suggestions');
   const issueLinks = state('issue-links');
+  const helpPanel = state('help-panel');
   const consent = state('consent-banner');
   const ciChecks = state('ci-checks');
   const brokenLinks = state('broken-links');
@@ -326,6 +356,7 @@ export const projectConfigWithAddons = (rawConfig: unknown, rows: readonly Proje
       ...(editSuggestions.config.urlTemplate ? { editUrl: editSuggestions.config.urlTemplate } : {}),
       issueLinks: issueLinks.enabled,
       ...(issueLinks.config.urlTemplate ? { issueUrl: issueLinks.config.urlTemplate } : {}),
+      ...(helpPanel.enabled && helpPanel.config.allowedOrigins.length > 0 ? { helpPanel: helpPanel.config } : {}),
       consentBanner: { enabled: consent.enabled, ...consent.config },
       ciChecks: ciChecks.enabled,
       brokenLinks: brokenLinks.enabled,

@@ -1,0 +1,138 @@
+---
+title: 'Show your docs in your product'
+description: 'Add a Help button to your own product that opens the right page of your docs in a side panel, in the language each person uses.'
+audience: 'site admins and product developers'
+content_type: 'how-to'
+last_reviewed: '2026-12-23'
+verified_against: 'apps/app/src/embed/help-panel.js, apps/app/src/lib/help-panel-script.server.ts, apps/app/src/lib/help-panel-request.server.ts, apps/app/src/server.ts, apps/app/src/components/site/help-panel/use-panel-access.ts, apps/app/src/features/addons/components/help-panel-form.tsx, packages/shared/src/help-panel.ts, and packages/shared/src/addons.ts'
+lang: 'en'
+dir: 'ltr'
+translation_key: 'product/help-panel'
+---
+
+The help panel is a **Help** button in your product. It opens your docs beside
+what people are doing, at the page and section you choose, with search and an
+**Open docs** link. The docs it shows are your published site, so they are
+always up to date.
+
+## Set it up
+
+You need to be the site's Owner or an Admin.
+
+1. Open **Settings → Add-ons** and find **Help panel**.
+2. Under **Allowed websites**, enter the address of each website that will show
+   the panel, one per line. Then save.
+3. Turn on **Help panel**.
+4. Copy the **Embed code** and add it to every page of your product that needs
+   help, before `</body>`:
+
+```html
+<script src="https://docs.example.com/embed.js" defer></script>
+```
+
+Enter each website as `https://` and its host, for example
+`https://app.example.com`. Paths and wildcards such as `*.example.com` aren't
+accepted: add each host on its own line, up to 20. For work on your own
+computer, you can also add `http://localhost:3000` or `http://127.0.0.1:3000`
+with the port you use.
+
+## Choose what opens
+
+Add these attributes to the script tag:
+
+| Attribute | What it does |
+| --- | --- |
+| `data-path` | The page to open, for example `/guides/billing` or `/guides/billing#invoices`. Without it, the docs' home page opens. |
+| `data-locale` | The language to open, for example `ar`. Without it, the panel follows your page's `<html lang>`. |
+| `data-label` | Your own words for the button and the panel's name. |
+| `data-launcher` | `none` hides the button, so only your own links open the panel. |
+
+To open a page from your own link or button, add `data-nibleaf-help` to it:
+
+```html
+<button type="button" data-nibleaf-help="/guides/billing#invoices">How billing works</button>
+```
+
+You can also use JavaScript, once the script has loaded:
+
+```js
+// Open a page now.
+NibleafHelp.open({ path: '/guides/billing#invoices', locale: 'ar' });
+
+// In a single-page app, set what the Help button opens on this screen.
+NibleafHelp.setContext({ path: '/guides/billing' });
+
+NibleafHelp.close();
+```
+
+Your page receives `nibleaf-help:open` and `nibleaf-help:close` events on
+`document`. They carry no details.
+
+## Languages
+
+Use the same path and section for every language. The panel opens the
+translation of that page when there is one, and the matching section when both
+pages have the same headings in the same order. Otherwise it opens the closest
+parent section that matches, or the top of the page. A language your docs don't have opens the default one. Arabic and other
+right-to-left languages open from the left side of the screen.
+
+## Private docs
+
+If your docs are private, the panel shows only an **Open docs** link, even to
+people who can read them. Browsers don't share the docs' sign-in with a panel in
+another website, and the panel never asks for a password or a code. People sign
+in on the docs site itself.
+
+## Security
+
+Read this before you add the script to a product that handles sensitive data.
+
+- **The script runs in your page.** Like any script you add, `embed.js` has the
+  same access as your own code. It is served from your docs' address, so add it
+  only if you trust whoever runs that address. It loads nothing else into your
+  page: the docs open in a separate frame.
+- **What it reads.** It reads its own attributes, your page's language and the
+  `data-nibleaf-help` element someone selects. It doesn't read your page's
+  content, cookies, storage or the signed-in person, and sends nothing about
+  them. The docs receive your website's host, never the full address of the
+  page.
+- **Messages are checked both ways.** The script accepts two messages, "ready"
+  and "close", only from its own frame and only from your docs' exact address.
+  The docs send them only to a website you allowed. Neither side runs or inserts
+  anything it receives.
+- **Only the panel can be framed.** Browsers show the panel only in the websites
+  you allowed. Your other docs pages, and the panel in any other website, still
+  refuse to open in a frame.
+- **Turning it off takes up to 75 seconds.** After you turn the add-on off,
+  remove a website or make your docs private, a panel can still open for up to 15
+  seconds. A panel that is already open checks once a minute and whenever someone
+  opens another page, so it can keep showing your docs for up to 75 seconds. Then
+  only an **Open docs** link is left. A panel that can't reach your docs, for
+  example without a connection, keeps the page on screen until it can.
+- **It shows nothing new.** The panel shows what any visitor can already read on
+  your docs.
+- **Allowed websites are public.** Anyone can see the list in your docs'
+  responses. Don't add a host whose name must stay secret.
+- **The script can change.** It is updated with Nibleaf, so a fixed
+  `integrity` hash would stop it from loading after an update.
+
+If your product sends a Content Security Policy, allow your docs' address in two
+directives:
+
+```text
+script-src https://docs.example.com;
+frame-src https://docs.example.com;
+```
+
+The panel doesn't run the Google Analytics or Plausible scripts you connect to
+your docs.
+
+## If the panel doesn't open
+
+| What you see | What to check |
+| --- | --- |
+| No button | The script tag is on the page, isn't loaded with `import` or `type="module"`, and your `script-src` allows it. |
+| **Help couldn't open here.** | The website's exact address, including `https://` and any port, is under **Allowed websites**, and your `frame-src` allows the docs. |
+| Only an **Open docs** link | The add-on is off, or the docs are private. After you turn it on, allow up to 2 minutes and reload. |
+| Nothing opens from an `https://` product | The docs must use `https://` too. Browsers block an `http://` frame in a secure page. |
+| The wrong page | `data-path` is the page's path after your docs' address, without a language prefix. |

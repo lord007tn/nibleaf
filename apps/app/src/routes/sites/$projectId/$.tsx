@@ -29,7 +29,7 @@ export const Route = createFileRoute('/sites/$projectId/$')({
   // placeholder (after the router's short pending delay) instead of a
   // full-screen loader.
   pendingComponent: SiteReaderPending,
-  loaderDeps: ({ search }) => ({ lang: search.lang }),
+  loaderDeps: ({ search }) => ({ lang: search.lang, ...(search.embed ? { embed: search.embed, section: search.section } : {}) }),
   // On a public site, a page shown in the last 30 s (the page query's stale time)
   // is still fresh: Back and Forward reuse it instead of running the loader
   // again. That matters most for the first page, whose data came with the server
@@ -142,6 +142,10 @@ export const Route = createFileRoute('/sites/$projectId/$')({
           languages: page.languages,
         }) + tail;
       throw redirect({ href, statusCode: 302 });
+    }
+    if (deps.embed) {
+      const { redirectToTarget } = await import('@/lib/reader-hydration-modules').then((module) => module.helpPanelModule.load());
+      await redirectToTarget({ projectId: params.projectId, page, language: lang, section: deps.section, queryClient });
     }
     // The article renders in one pass, never a fallback first. Imported here,
     // not at the top: this loader is in every route's first load.

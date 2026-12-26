@@ -4,6 +4,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { RootMarketingAnalytics } from '@/components/root-marketing-analytics';
+import { keepHelpPanelToItsSite } from '@/lib/help-panel-guard';
 import { useRememberMarketingLanguage } from '@/lib/remember-marketing-language';
 import { useRootDocument } from '@/lib/root-document';
 import { siteThemeNoFlashScript } from '@/lib/site-theme-bootstrap';
@@ -12,9 +13,12 @@ import appCss from '@/styles.css?url';
 /** Available to every route's `beforeLoad` / `loader` as `context`. */
 export interface RouterContext {
   queryClient: QueryClient;
+  /** Set in the browser when this document is a site's help panel (lib/help-panel-guard.ts). */
+  panelSite?: string;
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
+  beforeLoad: (options): void => keepHelpPanelToItsSite(options),
   head: ({ matches }) => {
     const document = [{ charSet: 'utf-8' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }];
     // A published docs site carries its own name, icon and theme color (see

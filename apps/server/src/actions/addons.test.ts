@@ -226,6 +226,54 @@ describe('project add-on mutations', () => {
     expect(database.invalidatePublishedSiteConfig).toHaveBeenNthCalledWith(3, projectId);
   });
 
+  describe('help panel', () => {
+    const addons = () => parseAddonConfigRecord(projectConfig.addons);
+
+    it('turns on only once a website is saved, and leaves the public config when turned off', async () => {
+      await expect(activateProjectAddon(userContext, projectId, 'help-panel', { expectedRevision: 0 })).rejects.toMatchObject({
+        code: 'addon:configuration_required',
+      });
+      const saved = await updateProjectAddon(userContext, projectId, 'help-panel', {
+        expectedRevision: 0,
+        config: { allowedOrigins: ['https://App.example.com/', 'https://app.example.com'] },
+      });
+      expect(saved).toMatchObject({ enabled: false, status: 'inactive', config: { allowedOrigins: ['https://app.example.com'] } });
+      expect(addons()).not.toHaveProperty('helpPanel');
+
+      await expect(activateProjectAddon(userContext, projectId, 'help-panel', { expectedRevision: 1 })).resolves.toMatchObject({ status: 'active' });
+      expect(addons().helpPanel).toEqual({ allowedOrigins: ['https://app.example.com'] });
+
+      await deactivateProjectAddon(userContext, projectId, 'help-panel', { expectedRevision: 2 });
+      expect(addons()).not.toHaveProperty('helpPanel');
+    });
+
+    it.each(['https://*.example.com', 'http://app.example.com', 'https://app.example.com/path', 'https://a.example; script-src *'])(
+      'refuses to save %s',
+      async (website) => {
+        await expect(
+          updateProjectAddon(userContext, projectId, 'help-panel', { expectedRevision: 0, config: { allowedOrigins: [website] } }),
+        ).rejects.toMatchObject({ code: 'validation:failed' });
+        expect(rows.has('help-panel')).toBe(false);
+      },
+    );
+
+    it('is changed by Admins only', async () => {
+      database.authorizeProject.mockResolvedValue({
+        id: projectId,
+        organizationId,
+        config: projectConfig,
+        organization: { metadata: null, members: [{ role: 'editor' }] },
+      });
+      await expect(
+        updateProjectAddon(userContext, projectId, 'help-panel', { expectedRevision: 0, config: { allowedOrigins: ['https://app.example.com'] } }),
+      ).rejects.toMatchObject({ code: 'auth:insufficient_role' });
+      await expect(activateProjectAddon(userContext, projectId, 'help-panel', { expectedRevision: 0 })).rejects.toMatchObject({
+        code: 'auth:insufficient_role',
+      });
+      expect(database.transaction).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not treat a legacy wildcard API key as an add-on write scope', async () => {
     await expect(deactivateProjectAddon(legacyWildcardContext, projectId, 'feedback', { expectedRevision: 1 })).rejects.toMatchObject({
       code: 'auth:insufficient_role',

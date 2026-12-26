@@ -171,6 +171,8 @@ describe('projectConfigSchema', () => {
       }).success,
     ).toBe(true);
     expect(projectConfigSchema.safeParse({ addons: { advancedAiSearch: true } }).success).toBe(false);
+    expect(projectConfigSchema.safeParse({ addons: { helpPanel: { allowedOrigins: ['https://app.example.com'] } } }).success).toBe(true);
+    expect(projectConfigSchema.safeParse({ addons: { helpPanel: { allowedOrigins: [], anyOrigin: true } } }).success).toBe(false);
   });
 
   it('rejects duplicate redirect sources, self redirects, and cycles', () => {

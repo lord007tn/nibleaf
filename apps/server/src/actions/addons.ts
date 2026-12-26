@@ -9,6 +9,7 @@ import {
   projectConfigWithAddons,
 } from '@nibleaf/shared/addons';
 import { MemberRole } from '@nibleaf/shared/constants';
+import { helpPanelOrigins } from '@nibleaf/shared/help-panel';
 import { roleAtLeast } from '@nibleaf/shared/rbac';
 import { addonConfigSchemas, type ListProjectAddonAuditQuery, type MutateProjectAddonBody, type UpdateProjectAddonBody } from '@nibleaf/validators';
 import type { Context } from 'hono';
@@ -92,7 +93,8 @@ const validateConfig = <Id extends AddonId>(addonId: Id, config: unknown) => {
 };
 
 const configurationComplete = (addonId: AddonId, config: Record<string, unknown>) =>
-  !ADDON_REGISTRY[addonId].requiresConfiguration || z.string().trim().min(1).safeParse(config.urlTemplate).success;
+  !ADDON_REGISTRY[addonId].requiresConfiguration ||
+  (addonId === 'help-panel' ? helpPanelOrigins(config.allowedOrigins).length > 0 : z.string().trim().min(1).safeParse(config.urlTemplate).success);
 
 const resolveAddonAvailability = async (ctx: Context<HonoEnv>, projectId: string, definition: AddonDefinition) => {
   const capability = await resolveProjectCapability(ctx, projectId, {

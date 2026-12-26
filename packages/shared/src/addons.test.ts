@@ -8,6 +8,7 @@ import {
   projectAddonRowsForDelivery,
   projectConfigWithAddons,
 } from './addons';
+import { HELP_PANEL_MAX_ORIGINS } from './help-panel';
 
 describe('default add-on provisioning', () => {
   it.each([
@@ -71,6 +72,51 @@ describe('add-on configuration validation', () => {
         expect(addonConfigSchemas[addonId].safeParse({ urlTemplate }).success).toBe(false);
       }
     }
+  });
+});
+
+describe('help panel websites', () => {
+  const schema = addonConfigSchemas['help-panel'];
+
+  it('saves websites as exact, distinct origins', () => {
+    expect(schema.parse({ allowedOrigins: ['https://App.example.com/', 'https://app.example.com', 'http://localhost:3000'] })).toEqual({
+      allowedOrigins: ['https://app.example.com', 'http://localhost:3000'],
+    });
+    expect(schema.parse({})).toEqual({ allowedOrigins: [] });
+  });
+
+  it.each(['https://*.example.com', 'https://app.example.com/path', 'https://a.example; frame-ancestors *'])('refuses a save with %s', (bad) => {
+    expect(schema.safeParse({ allowedOrigins: ['https://app.example.com', bad] }).success).toBe(false);
+  });
+
+  it('names the website it refuses', () => {
+    const result = schema.safeParse({ allowedOrigins: ['https://app.example.com', 'https://*.example.com'] });
+    expect(result.error?.issues.map(({ path }) => path)).toEqual([['allowedOrigins', 1]]);
+  });
+
+  it('refuses more websites than the maximum, and unknown settings', () => {
+    const many = Array.from({ length: HELP_PANEL_MAX_ORIGINS + 1 }, (_, index) => `https://a${index}.example`);
+    expect(schema.safeParse({ allowedOrigins: many }).success).toBe(false);
+    expect(schema.safeParse({ allowedOrigins: many.slice(1) }).success).toBe(true);
+    expect(schema.safeParse({ allowedOrigins: [], anyOrigin: true }).success).toBe(false);
+  });
+
+  const projected = (enabled: boolean, config: unknown, raw: unknown = {}) =>
+    parseAddonConfigRecord(projectConfigWithAddons(raw, [{ key: 'help-panel', enabled, config }]).addons);
+
+  it('publishes the websites only while the add-on is on and lists one', () => {
+    const config = { allowedOrigins: ['https://app.example.com'] };
+    expect(projected(true, config).helpPanel).toEqual(config);
+    expect(projected(false, config)).not.toHaveProperty('helpPanel');
+    expect(projected(true, { allowedOrigins: [] })).not.toHaveProperty('helpPanel');
+    expect(projected(true, { allowedOrigins: ['https://*.example.com'] })).not.toHaveProperty('helpPanel');
+    expect(parseAddonConfigRecord(projectConfigWithAddons({}, []).addons)).not.toHaveProperty('helpPanel');
+  });
+
+  it('takes the websites away when the add-on is turned off again', () => {
+    const config = { allowedOrigins: ['https://app.example.com'] };
+    const on = projectConfigWithAddons({}, [{ key: 'help-panel', enabled: true, config }]);
+    expect(projected(false, config, on)).not.toHaveProperty('helpPanel');
   });
 });
 
