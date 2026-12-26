@@ -109,7 +109,7 @@
     "@types/turndown": "^5.0.6",
     "@vitejs/plugin-react": "6.3.0",
     "dom-accessibility-api": "0.7.1",
-    "hono": "^4.13.19",
+    "hono": "^4.13.26",
     "jsdom": "^31.0.1",
     "nitro": "3.0.260903-beta",
     "oxc-transform-react": "0.158.0",
