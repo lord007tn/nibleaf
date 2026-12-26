@@ -4,6 +4,8 @@ import { once } from 'node:events';
 import type { IncomingMessage } from 'node:http';
 import type { LookupFunction } from 'node:net';
 import { type Prisma, prisma } from '@nibleaf/database';
+import { logger } from '@nibleaf/logger';
+import { readApiChanges, type StoredApiChanges, updateApiChanges } from '@nibleaf/shared/openapi-changes';
 import type { GitConfig, OpenApiSourceInput, UpsertOpenApiBody } from '@nibleaf/validators';
 import { bundle, type LoaderPlugin } from '@scalar/json-magic/bundle';
 import { validate } from '@scalar/openapi-parser';
@@ -12,12 +14,15 @@ import { parseDocument } from 'yaml';
 import { z } from 'zod';
 import { badRequest, notFound } from '@/errors';
 import { isPrivateIp } from '@/lib/client-ip';
+import { readProjectGitSettings } from './project-settings-storage';
 import { assertProjectInOrg } from './projects';
 
 export const MAX_OPENAPI_BYTES = 5_000_000;
 const MAX_REDIRECTS = 3;
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_EXTERNAL_DOCUMENTS = 20;
+/** Comparing two documents of the largest size and writing one takes a few seconds. */
+const SAVE_TIMEOUT_MS = 30_000;
 
 type OpenApiObject = Record<string, unknown>;
 
@@ -303,20 +308,22 @@ export const fetchPublicOpenApi = async (value: string, label = 'OpenAPI URL'): 
   throw badRequest(`Could not fetch the ${label.toLowerCase()}.`);
 };
 
-const parseWorkspaceGit = (metadata: string | null): GitConfig => {
-  try {
-    const parsed = metadata ? (JSON.parse(metadata) as Record<string, unknown>) : {};
-    return (parsed.git ?? {}) as GitConfig;
-  } catch {
-    return {};
-  }
-};
-
 const encodePath = (value: string): string => value.split('/').map(encodeURIComponent).join('/');
 
-const repositorySpecUrl = async (organizationId: string, filePath: string): Promise<string> => {
-  const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { metadata: true } });
-  const git = parseWorkspaceGit(org?.metadata ?? null);
+/** The repository this site is connected to, always by the site's own rows: sites
+ * can share an organization. The Git page's connection comes first; the older
+ * one-way import counts until someone disconnects it. */
+const siteRepository = async (projectId: string): Promise<GitConfig> => {
+  const connection = await prisma.gitConnection.findUnique({ where: { projectId }, select: { repository: true, baseBranch: true } });
+  if (connection) return { provider: 'github', repo: connection.repository, branch: connection.baseBranch };
+  const imported = (await readProjectGitSettings(projectId)) as GitConfig;
+  return imported.connected === false ? {} : imported;
+};
+
+/** The file's public address. The connection's credential is never used, so a
+ * private file can't end up on a public site. */
+const repositorySpecUrl = async (projectId: string, filePath: string): Promise<string> => {
+  const git = await siteRepository(projectId);
   const branch = git.branch?.trim() || 'main';
   const provider = git.provider ?? 'github';
   if (provider === 'github' && git.repo?.split('/').length === 2) {
@@ -334,9 +341,9 @@ const repositorySpecUrl = async (organizationId: string, filePath: string): Prom
   throw badRequest('Repository-backed OpenAPI currently requires a configured public GitHub or GitLab repository.');
 };
 
-const sourceContent = async (organizationId: string, source: OpenApiSourceInput): Promise<{ content: string; origin?: string }> => {
+const sourceContent = async (projectId: string, source: OpenApiSourceInput): Promise<{ content: string; origin?: string }> => {
   if (source.type === 'upload') return { content: source.content };
-  const origin = source.type === 'url' ? source.url : await repositorySpecUrl(organizationId, source.path);
+  const origin = source.type === 'url' ? source.url : await repositorySpecUrl(projectId, source.path);
   return {
     content: await fetchPublicOpenApi(origin, source.type === 'url' ? 'OpenAPI URL' : 'repository OpenAPI file'),
     origin,
@@ -347,6 +354,23 @@ export const getOpenApiDocument = async (organizationId: string, projectId: stri
   await assertProjectInOrg(organizationId, projectId);
   const row = await prisma.openApiDocument.findUnique({ where: { projectId } });
   return row ? openApiRecordView(row) : null;
+};
+
+/** The API names pages may still mention once `document` replaces `replaced`.
+ *  It only advises, so a document that can't be compared is saved without it. */
+const changesAfter = (
+  projectId: string,
+  replaced: { document: unknown; contentHash: string; changes?: unknown },
+  document: OpenApiObject,
+  contentHash: string,
+): StoredApiChanges | null => {
+  try {
+    const previous = readApiChanges(replaced.changes, replaced.contentHash);
+    return updateApiChanges({ before: replaced.document, after: document, contentHash, previous });
+  } catch (error) {
+    logger.warn({ err: error, projectId }, 'Could not compare the OpenAPI document with the one it replaces');
+    return null;
+  }
 };
 
 export const upsertOpenApiDocument = async (organizationId: string, projectId: string, body: UpsertOpenApiBody) => {
@@ -362,7 +386,7 @@ export const upsertOpenApiDocument = async (organizationId: string, projectId: s
   if (!(body.source || existing)) {
     throw badRequest('Choose an OpenAPI upload, URL, or repository file for the first save.');
   }
-  const sourceDocument = body.source ? await sourceContent(organizationId, body.source) : null;
+  const sourceDocument = body.source ? await sourceContent(projectId, body.source) : null;
   const document = sourceDocument
     ? await parseAndValidateOpenApi(sourceDocument.content, sourceDocument.origin)
     : (existing?.document as OpenApiObject);
@@ -376,28 +400,38 @@ export const upsertOpenApiDocument = async (organizationId: string, projectId: s
     : (existing?.sourceType as 'UPLOAD' | 'URL' | 'REPOSITORY');
   const sourceUrl = body.source ? (body.source.type === 'url' ? body.source.url : null) : (existing?.sourceUrl ?? null);
   const sourcePath = body.source ? (body.source.type === 'repository' ? body.source.path : null) : (existing?.sourcePath ?? null);
-  const row = await prisma.openApiDocument.upsert({
-    where: { projectId },
-    create: {
-      projectId,
-      title: body.title,
-      path: body.path,
-      sourceType,
-      sourceUrl,
-      sourcePath,
-      document: document as Prisma.InputJsonValue,
-      contentHash,
+  const values = {
+    title: body.title,
+    path: body.path,
+    sourceType,
+    sourceUrl,
+    sourcePath,
+    document: document as Prisma.InputJsonValue,
+    contentHash,
+  };
+  const row = await prisma.$transaction(
+    async (tx) => {
+      // Two saves at once each compare with what the other stored, so no removal is lost.
+      await tx.$queryRaw`SELECT id FROM openapi_document WHERE "projectId" = ${projectId} FOR UPDATE`;
+      const replaced = await tx.openApiDocument.findUnique({ where: { projectId } });
+      const changes =
+        body.source && replaced && replaced.contentHash !== contentHash ? changesAfter(projectId, replaced, document, contentHash) : null;
+      const saved = await tx.openApiDocument.upsert({
+        where: { projectId },
+        create: { projectId, ...values },
+        // Without a source only the name and address change, whatever document is stored by now.
+        update: body.source
+          ? { ...values, ...(changes ? { changes: changes as unknown as Prisma.InputJsonValue } : {}) }
+          : { title: body.title, path: body.path },
+      });
+      // A name that comes back and is removed again is a new mention to look at.
+      if (changes && replaced?.changes) {
+        await tx.openApiMentionDismissal.deleteMany({ where: { projectId, changeKey: { notIn: changes.changes.map(({ key }) => key) } } });
+      }
+      return saved;
     },
-    update: {
-      title: body.title,
-      path: body.path,
-      sourceType,
-      sourceUrl,
-      sourcePath,
-      document: document as Prisma.InputJsonValue,
-      contentHash,
-    },
-  });
+    { timeout: SAVE_TIMEOUT_MS },
+  );
   return openApiRecordView(row);
 };
 

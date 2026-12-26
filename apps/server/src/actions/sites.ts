@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { AnalyticsPayload, ConsentState, PublicAnalyticsEvent } from '@nibleaf/clickhouse';
 import { deliveryPlanSelect, loadDefaultDeliveryPlan, prisma } from '@nibleaf/database';
 import { logger } from '@nibleaf/logger';
-import type { SearchHit, SearchScope } from '@nibleaf/search';
-import { searchDocs } from '@nibleaf/search';
+import type { SearchScope } from '@nibleaf/search';
+import { localizeSearchHits, searchDocs } from '@nibleaf/search';
 import {
   type AddonDeliveryPlan,
   type AddonDeliveryPlanAssignment,
@@ -66,8 +66,7 @@ import {
   resolvePublishedSearchLanguages,
   resolvePublishedSearchRequest,
 } from '@/lib/search-configuration';
-import { mergeLanguageSearchHits } from '@/lib/search-language-merge';
-import { matchedSearchSection, type SearchHitSection } from '@/lib/search-sections';
+import { matchedSearchSection } from '@/lib/search-sections';
 import { trackProjectEvent, trackProjectEvents } from './analytics';
 import { stableHash } from './importers/content';
 import { createNotificationsForOrgMembers } from './notifications';
@@ -454,6 +453,29 @@ const privateSiteGate = (projectId: string, project: PublicSnapshotProject, acce
   };
 };
 
+/** Overlay the LIVE site chrome (branding, styling, navbar/footer, SEO,
+ *  visibility, analytics) over the frozen snapshot so config/appearance edits
+ *  apply to the live site within seconds — without a re-publish. Page CONTENT
+ *  and navigation STRUCTURE stay frozen in the snapshot (those are the
+ *  versioned docs that a publish captures); redirects are also kept frozen so
+ *  they switch atomically with the READY snapshot. The copy keeps the shared
+ *  cached snapshot immutable.
+ *  `primaryDomain` rides along so the app edge can consolidate canonicals and
+ *  301 secondary origins onto the verified primary domain. */
+const publishedProject = (frozen: SiteSnapshot, live: LiveChromeRow): PublicSnapshotProject => {
+  const overlaid = overlayLiveChrome(frozen.project, live);
+  const accessMode = live.accessMode;
+  return {
+    ...overlaid,
+    languages: sitePathLanguages({ ...frozen, project: overlaid }),
+    // Keep the legacy config flag coherent for older clients and SEO helpers,
+    // while the database enum remains the authorization source of truth.
+    config: { ...(overlaid.config ?? {}), visibility: accessMode === 'PUBLIC' ? 'public' : 'private' },
+    primaryDomain: live.domains[0]?.domain.toLowerCase() ?? null,
+    accessMode,
+  };
+};
+
 const getPublished = async (identifier: string): Promise<PublishedSite> => {
   const projectId = await resolveProjectId(identifier);
   // Live chrome doubles as the moderation gate: a taken-down project stops
@@ -474,26 +496,7 @@ const getPublished = async (identifier: string): Promise<PublishedSite> => {
     deploymentMissCache.delete(projectId);
     assetDeploymentHeads.delete(projectId);
   }
-  // Overlay the LIVE site chrome (branding, styling, navbar/footer, SEO,
-  // visibility, analytics) over the frozen snapshot so config/appearance edits
-  // apply to the live site within seconds — without a re-publish. Page CONTENT
-  // and navigation STRUCTURE stay frozen in the snapshot (those are the
-  // versioned docs that a publish captures); redirects are also kept frozen so
-  // they switch atomically with the READY snapshot. The copy keeps the shared
-  // cached snapshot immutable.
-  // `primaryDomain` rides along so the app edge can consolidate canonicals and
-  // 301 secondary origins onto the verified primary domain.
-  const overlaid = overlayLiveChrome(frozen.project, live);
-  const accessMode = live.accessMode;
-  const project: PublicSnapshotProject = {
-    ...overlaid,
-    languages: sitePathLanguages({ ...frozen, project: overlaid }),
-    // Keep the legacy config flag coherent for older clients and SEO helpers,
-    // while the database enum remains the authorization source of truth.
-    config: { ...(overlaid.config ?? {}), visibility: accessMode === 'PUBLIC' ? 'public' : 'private' },
-    primaryDomain: live.domains[0]?.domain.toLowerCase() ?? null,
-    accessMode,
-  };
+  const project = publishedProject(frozen, live);
   const viewer = await resolveViewerAccess(projectId, live.accessMode, getContext<HonoEnv>().req.raw.headers);
   if (!viewer) {
     throw notFound('site', { identifier: projectId, reason: 'private', gate: privateSiteGate(projectId, project, live.readerAccessRequests) });
@@ -503,6 +506,18 @@ const getPublished = async (identifier: string): Promise<PublishedSite> => {
   const openapi = hasSiteWideAccess(viewer) ? frozen.openapi : null;
   const snapshot: SiteSnapshot = { ...frozen, project, pages, openapi };
   return { snapshot: sanitizePublishedSiteActionUrls(snapshot), version: deployment.version, deploymentId: deployment.id, viewer };
+};
+
+/** The live version as a reader with access to every page searches it, for checks
+ *  run from the dashboard. It has no viewer and records nothing, so the caller
+ *  must already have authorized the request. Null when readers can't open the site. */
+export const getPublishedForChecks = async (projectId: string): Promise<{ deploymentId: string; snapshot: SiteSnapshot } | null> => {
+  const live = await getLiveChrome(projectId);
+  if (!live || live.takedownAt) return null;
+  const deployment = await loadLiveDeployment(projectId);
+  if (!deployment) return null;
+  const { frozen, id } = deployment;
+  return { deploymentId: id, snapshot: sanitizePublishedSiteActionUrls({ ...frozen, project: publishedProject(frozen, live) }) };
 };
 
 /** Resolve the active language code: the requested `lang` if it exists in the
@@ -750,8 +765,6 @@ const breadcrumbTrail = (pages: readonly SnapshotPage[], page: SnapshotPage): Br
   return trail;
 };
 
-type LocalizedSearchHit = SearchHit & { language: string; section?: SearchHitSection };
-
 /** Full-text + fuzzy search over a published site; records a search analytics event.
  *  The reader UI searches every published language. An explicit `lang` remains
  *  supported for API clients that intentionally want a single-language scope. */
@@ -802,17 +815,12 @@ export const searchSite = async (
       return { language, result };
     }),
   );
-  const pageById = new Map(versionPages.map((page) => [page.id, page]));
-  const hits: LocalizedSearchHit[] = mergeLanguageSearchHits(
-    perLanguage,
-    resultLimit,
-    resolvePreferredSearchLanguage(snapshot, prefer) ?? request.language,
-  ).map((hit) => {
-    // Point the reader at the matching heading when the match is inside a
-    // section, previewing that section rather than the page's first mention.
-    const page = pageById.get(hit.id);
-    const match = page ? matchedSearchSection(page, query, `${deploymentId}:${page.id}`) : undefined;
-    return match ? { ...hit, section: match.section, snippet: match.snippet || hit.snippet } : hit;
+  const hits = localizeSearchHits(perLanguage, {
+    query,
+    limit: resultLimit,
+    preferredLanguage: resolvePreferredSearchLanguage(snapshot, prefer) ?? request.language,
+    pages: versionPages,
+    matchSection: (page, text) => matchedSearchSection(page, text, `${deploymentId}:${page.id}`),
   });
   // Empty or trimmed-out scopes did not produce these results. When there are
   // no hits, report the runtimes of every attempted scope instead.

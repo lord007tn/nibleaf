@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { readerCheckKeys } from '@/features/reader-checks/api/keys';
 import { queryKeys } from './query-keys';
 import type { Deployment, Project } from './types';
 
@@ -107,6 +108,8 @@ export const syncPublishReceipt = (
     return false;
   }
   void queryClient.resetQueries({ queryKey: queryKeys.deployments.changes(projectId), exact: true });
+  // Search questions compare the draft with the live version, which just changed.
+  void queryClient.resetQueries({ queryKey: readerCheckKeys.allResults(projectId) });
   void queryClient.invalidateQueries({ queryKey: queryKeys.deployments.latest(projectId) });
   void queryClient.invalidateQueries({ queryKey: liveDeploymentsKey(projectId), exact: true });
   // A newer live version moves the Publishes page's "Live" marker and Restore.

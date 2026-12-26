@@ -118,7 +118,9 @@
     "nav_site",
     "shortcuts_editor_page",
     "settings_integrations_group_notifications",
-    "settings_exports_formats"
+    "settings_exports_formats",
+    "publish_questions_question",
+    "publish_questions_section"
   ],
   "pending": []
 }
