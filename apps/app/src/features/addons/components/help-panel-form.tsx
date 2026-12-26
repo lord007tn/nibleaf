@@ -55,7 +55,7 @@ function EmbedCode({ projectId }: { projectId: string }) {
   const t = useT();
   const { data: project } = useProject(projectId);
   const root = new URL(useSiteRoot(projectId), window.location.origin).href.replace(/\/$/, '');
-  const code = `<script src="${root}/embed.js" defer></script>`;
+  const code = `<script src="${root}/embed.js" defer referrerpolicy="strict-origin"></script>`;
   return (
     <SettingsSectionBody>
       <div className="flex min-w-0 flex-col gap-2">

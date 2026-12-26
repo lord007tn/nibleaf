@@ -103,7 +103,7 @@ it('saves the list, then offers the code for the site’s own address', async ()
   });
   await show(helpPanel(['https://app.example.com', 'http://localhost:3000'], 1));
   expect(container.querySelector('[role="switch"]')?.hasAttribute('data-disabled')).toBe(false);
-  expect(code()).toBe(`<script src="${window.location.origin}/sites/site-1/embed.js" defer></script>`);
+  expect(code()).toBe(`<script src="${window.location.origin}/sites/site-1/embed.js" defer referrerpolicy="strict-origin"></script>`);
   expect(container.textContent).not.toContain('settings.addons.helpPanel.private');
 });
 
@@ -111,6 +111,6 @@ it('uses the live custom domain, and says what a private site’s panel shows', 
   mocks.domains = [{ domain: 'docs.acme.test' }];
   mocks.visibility = 'private';
   await show(helpPanel(['https://app.example.com']));
-  expect(code()).toBe('<script src="https://docs.acme.test/embed.js" defer></script>');
+  expect(code()).toBe('<script src="https://docs.acme.test/embed.js" defer referrerpolicy="strict-origin"></script>');
   expect(container.textContent).toContain('settings.addons.helpPanel.private');
 });
