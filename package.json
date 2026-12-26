@@ -68,7 +68,7 @@
     "tsx": "4.23.16"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.12",
+    "@biomejs/biome": "2.5.11",
     "@nibleaf/clickhouse": "workspace:*",
     "@nibleaf/database": "workspace:*",
     "hono": "^4.13.26",
