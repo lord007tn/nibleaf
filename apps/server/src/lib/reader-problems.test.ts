@@ -7,6 +7,7 @@ import {
   type PageRef,
   presentReaderProblems,
   questionSignals,
+  type RatedPage,
   searchSignals,
 } from './reader-problems';
 
@@ -38,7 +39,7 @@ interface Input {
   questions?: ReturnType<typeof question>[];
   votes?: ReturnType<typeof vote>[];
   known?: PageRef[];
-  byPath?: [string, PageRef | null][];
+  byPath?: [string, RatedPage][];
   titles?: PageRef[];
 }
 const run = ({ searches = [], questions = [], votes = [], known = [], byPath = [], titles = [] }: Input) =>
@@ -162,8 +163,14 @@ describe('order', () => {
 
 describe('pages', () => {
   it('offers no page when several share the rated path, and drops deleted ones', () => {
-    const problems = run({ votes: [vote('shared'), vote('deleted')], byPath: [['shared', null]] });
-    expect(problems).toEqual([expect.objectContaining({ subject: { kind: 'page', text: 'shared', language: null }, pages: [], pagePath: 'shared' })]);
+    const problems = run({
+      votes: [vote('track-a-parcel'), vote('deleted')],
+      byPath: [['track-a-parcel', { ...page('track', 'Track a parcel'), shared: true }]],
+    });
+    // Named by its title, never by its address.
+    expect(problems).toEqual([
+      expect.objectContaining({ subject: { kind: 'page', text: 'Track a parcel', language: 'en' }, pages: [], pagePath: 'track-a-parcel' }),
+    ]);
   });
   it('lists cited pages that still exist', () => {
     const [problem] = run({
@@ -184,6 +191,8 @@ describe('pages', () => {
   it('asks for titles only when a problem needs them', () => {
     expect(needPageTitles(mergeReaderProblems(searchSignals([search('reset password')])))).toBe(true);
     expect(needPageTitles(mergeReaderProblems(searchSignals([search('export')])))).toBe(false);
-    expect(needPageTitles(mergeReaderProblems(feedbackSignals([vote('shared')], new Map([['shared', null]]))))).toBe(false);
+    expect(
+      needPageTitles(mergeReaderProblems(feedbackSignals([vote('shared')], new Map([['shared', { ...page('shared'), shared: true as const }]])))),
+    ).toBe(false);
   });
 });

@@ -225,9 +225,20 @@ describe('search terms follow the existing rules', () => {
 describe('votes', () => {
   const rated = async () => (await list()).problems.find(({ subject }) => subject.kind === 'page');
   const row = (path: string, voters: number) => ({ path, helpful: 0, notHelpful: voters, voters });
-  it('offers no page when languages or versions share the path', async () => {
+  it.each([
+    ['the default language and version', [{ id: 'main', title: 'Install Nibleaf', path: PATH, language: { code: 'en' } }], 'Install Nibleaf', 'en'],
+    ['any of its pages when those have none there', [], 'تثبيت', 'ar'],
+  ])('offers no page when several share the path, and takes the title from %s', async (_label, defaults, text, language) => {
     mocks.groupPages.mockResolvedValue([{ path: PATH, _count: { _all: 2 }, _min: { id: 'install' } }]);
-    expect(await rated()).toMatchObject({ pages: [], pagePath: PATH });
+    mocks.findPages.mockImplementation(async ({ where }: { where: { language?: unknown; branch?: unknown } }) =>
+      where.language ? defaults : [{ ...PAGE, title: 'تثبيت', language: { code: 'ar' } }],
+    );
+    expect(await rated()).toMatchObject({ subject: { text, language }, pages: [], pagePath: PATH });
+    expect(mocks.findPages).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { projectId: 'site', kind: 'PAGE', path: { in: [PATH] }, branch: { isDefault: true }, language: { isDefault: true } },
+      }),
+    );
   });
   it('is not emptied by votes for pages that do not exist', async () => {
     const stored = [...Array.from({ length: 600 }, (_, index) => row(`made-up-${index}`, 5)), row(PATH, 2)];

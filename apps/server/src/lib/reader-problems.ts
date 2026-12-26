@@ -125,31 +125,33 @@ export const questionSignals = (
     terms: topicTerms(row.question),
   }));
 
-/** Rows are pages most readers did not find helpful. `pagesByPath` maps a path to
- * its page, or to null when several pages share it (languages, versions):
- * feedback doesn't say which one it was about, so none is offered. A path that
- * is missing belongs to a page deleted since the votes were read. */
+/** A rated path's page. When several pages share the path (languages, versions),
+ * feedback doesn't say which one it was about: this one only gives the title. */
+export type RatedPage = PageRef & { shared?: true };
+
+/** Rows are pages most readers did not find helpful. A path missing from
+ * `pagesByPath` belongs to a page deleted since the votes were read. */
 export const feedbackSignals = (
   rows: { key: string; path: string; helpful: number; notHelpful: number; voters: number }[],
-  pagesByPath: ReadonlyMap<string, PageRef | null>,
+  pagesByPath: ReadonlyMap<string, RatedPage>,
 ): Signal[] =>
   rows.flatMap((row): Signal[] => {
     const page = pagesByPath.get(row.path);
-    if (page === undefined) return [];
+    if (!page) return [];
     return [
       {
         kind: 'page',
         key: row.key,
-        text: page?.title ?? row.path,
-        language: page?.language ?? null,
+        text: page.title,
+        language: page.language,
         recurring: row.voters >= 2 || row.notHelpful >= 5,
         count: row.voters,
         votes: row.notHelpful,
         evidence: evidenceOf([['page_not_helpful', row.notHelpful]]),
-        pages: page ? [{ ...page, match: 'rated' }] : [],
+        pages: page.shared ? [] : [{ ...page, match: 'rated' }],
         pagePath: row.path,
         conversationId: null,
-        aboutPageId: page?.id ?? null,
+        aboutPageId: page.shared ? null : page.id,
         terms: new Set<string>(),
       },
     ];

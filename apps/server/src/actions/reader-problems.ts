@@ -20,6 +20,7 @@ import {
   type PageRef,
   presentReaderProblems,
   questionSignals,
+  type RatedPage,
   searchSignals,
 } from '@/lib/reader-problems';
 import { relationalPageFeedbackVotes } from '@/lib/relational-analytics';
@@ -117,7 +118,7 @@ const orUnavailable = async <Status, Row>(source: keyof Sources, read: Promise<S
   }
 };
 
-const pagesByPath = async (projectId: string, paths: string[]): Promise<Map<string, PageRef | null>> => {
+const pagesByPath = async (projectId: string, paths: string[]): Promise<Map<string, RatedPage>> => {
   if (paths.length === 0) return new Map();
   // Counting per path keeps this to one row each, however many languages and versions share it.
   const groups = await prisma.page.groupBy({
@@ -126,13 +127,26 @@ const pagesByPath = async (projectId: string, paths: string[]): Promise<Map<stri
     _count: { _all: true },
     _min: { id: true },
   });
-  const only = groups.flatMap(({ path, _count, _min }) => (_count._all === 1 && _min.id ? [{ path, id: _min.id }] : []));
-  const pages = await pagesById(
-    projectId,
-    only.map(({ id }) => id),
-  );
-  const byPath = new Map<string, PageRef | null>(groups.map(({ path }) => [path, null]));
-  for (const { path, id } of only) byPath.set(path, pages.get(id) ?? null);
+  const shared = groups.filter(({ _count }) => _count._all > 1).map(({ path }) => path);
+  const [pages, defaults] = await Promise.all([
+    pagesById(
+      projectId,
+      groups.flatMap(({ _min }) => _min.id ?? []),
+    ),
+    // A shared path is named as the site's default version and language name it, or by any of its pages.
+    shared.length > 0
+      ? prisma.page.findMany({
+          where: { projectId, kind: 'PAGE', path: { in: shared }, branch: { isDefault: true }, language: { isDefault: true } },
+          select: { ...pageSelect, path: true },
+        })
+      : [],
+  ]);
+  const byPath = new Map<string, RatedPage>();
+  for (const { path, _count, _min } of groups) {
+    const page = _min.id ? pages.get(_min.id) : undefined;
+    if (page) byPath.set(path, _count._all > 1 ? { ...page, shared: true } : page);
+  }
+  for (const page of defaults) byPath.set(page.path, { ...pageRef(page), shared: true });
   return byPath;
 };
 
