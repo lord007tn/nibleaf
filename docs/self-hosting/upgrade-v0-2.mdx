@@ -49,7 +49,7 @@ project name, `.env`, encryption keys, and volumes.
 | Compose file | New `MCP_*` and `INTEGRATION_*` passthroughs. Changing only the version misses them. | Replace the file with the release's verified copy. |
 | Integrations | Stored credentials use a dedicated encryption key. | Add `INTEGRATION_CREDENTIAL_ENCRYPTION_KEY` before you use integrations. See [After the upgrade](#after-the-upgrade). |
 | AI writing assist | v0.2.1 reads `OPENROUTER_API_KEY`, not `OPENAI_API_KEY`. | See [After the upgrade](#after-the-upgrade) if you use it. |
-| Image uploads | Image uploads from the browser fail with the bundled storage. See the [known issue](/self-hosting/troubleshooting#uploads-fail-in-the-browser). | Plan to work without image uploads until the next release. |
+| Image uploads | Image uploads from the browser fail with the bundled storage. See the [known issue](/self-hosting/troubleshooting#uploads-fail-in-the-browser). | Skip browser image uploads with bundled storage on v0.2.1. |
 | Platform | Prisma 7, Vite 8, and TypeScript 7 are inside the image. | Nothing. |
 
 The first eight are the v0.2.0 migrations:
@@ -383,11 +383,10 @@ rm nibleaf-queues.ts
 
 ### 13. Test the product
 
-With the bundled storage, skip the image upload, because it fails on v0.2.1.
-
-Sign in with a real code, and with Google if you configured it. Upload one image,
-publish a two-page project, search for the second page while signed out, open a
-public page, and download one export. Then record the image digest with your upgrade
+Sign in with a real code, and with Google if you configured it. Publish a
+two-page project, search for the second page while signed out, open a public page, and
+download one export. With external storage, also upload one image. With bundled
+storage on v0.2.1, skip the upload. Then record the image digest with your upgrade
 notes:
 
 ```bash

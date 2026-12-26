@@ -133,35 +133,38 @@ configured, enter your own address, and request a code. Then read the worker log
 docker compose logs --since=10m worker | grep -E 'email sent|email delivery failed|Job failed'
 ```
 
-The provider accepted the email when the line ends with this. With Postmark, the
-provider is `postmark`:
+If the provider accepted the email, look for these fields in the same log entry. With
+Postmark, the provider is `postmark`:
 
 ```text
 "provider":"smtp","message":"email sent"
 ```
 
 If the code still does not arrive, check your spam folder and the provider's
-activity log. The send failed when the line ends with this:
+activity log. If the send failed, look for these fields in the same log entry:
 
 ```text
 "provider":"smtp","message":"email delivery failed"
 ```
 
-The `Job failed` line with `"name":"send-email"` gives the reason in `error`.
-Correct the mail settings in `.env`, run `docker compose up -d`, and request a new
-code. v0.2.1 also shows an error on the sign-up page. Later images show the code
-screen even when the send fails, so check the log.
+For the reason, find the `Job failed` entry with the same `jobId` and
+`"name":"send-email"`, and read its `error` field. Correct the mail settings in `.env`,
+run `docker compose up -d`, and request a new code.
+
+On v0.2.1, a failed delivery request shows an error on the sign-up page. On `main`
+since [#459](https://github.com/lord007tn/nibleaf/pull/459), a successful enqueue opens
+the code screen even if the provider later fails.
 
 ### Create the first site
 
-Enter the code, or use Google sign-in, to create the first owner. Upload an image
-and publish two pages.
-Open both pages while signed out, search for the second page, and verify the image
-URL.
+Enter the code, or use Google sign-in, to create the first owner. Publish two
+pages, open both while signed out, and search for the second page. With external
+storage, also upload an image and verify its URL. With bundled storage on v0.2.1, skip
+both image checks.
 
 **Known issue in v0.2.1:** image uploads fail with the bundled storage. The editor
-shows "This image could not be uploaded." Your installation is not broken. Skip the
-image check and see
+shows "This image could not be uploaded." This symptom alone does not mean
+that your installation is broken. See
 [Uploads fail in the browser](/self-hosting/troubleshooting#uploads-fail-in-the-browser).
 
 If a service fails, keep `.env` and volumes intact, read its first error, and use

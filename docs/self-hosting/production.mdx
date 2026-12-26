@@ -21,7 +21,7 @@ running on the same server as Nibleaf. We derived it from the Compose file and h
 not run it on a server. Replace both example hostnames with your own.
 
 1. Point the DNS records of both hostnames to the server, and open ports 80 and 443.
-   Caddy needs them to get certificates.
+   Port 80 serves the redirect to HTTPS, and port 443 serves HTTPS.
 2. In the Compose file, uncomment the two port lines of the `maxio` service. An
    upgrade replaces this file, so do this again after each upgrade:
 
