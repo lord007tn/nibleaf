@@ -1,3 +1,4 @@
+import { LOW_HELPFULNESS_RATE } from '@nibleaf/clickhouse';
 import { Prisma, prisma } from '@nibleaf/database';
 import type { AnalyticsRange } from '@nibleaf/validators';
 
@@ -54,4 +55,30 @@ export const relationalViewSummary = async (projectIds: string[], interval: Retu
     uniqueVisitors: Number(totals?.visitors ?? 0),
     timeseries: interval.dates.map((date) => ({ date, views: counts.get(date) ?? 0 })),
   };
+};
+
+/** The PostgreSQL twin of ClickHouse's `queryPageFeedbackVotes`: the same pages
+ * (existing ones most readers did not find helpful), shape, order and rule for
+ * `voters` (votes without a session count as one). */
+export const relationalPageFeedbackVotes = async (projectId: string, since: Date, limit: number) => {
+  const rows = await prisma.$transaction(async (tx) => {
+    // Opening an overview must not leave a long scan running on a busy site.
+    await tx.$executeRaw`SET LOCAL statement_timeout = 5000`;
+    return tx.$queryRaw<Array<{ path: string; helpful: bigint; notHelpful: bigint; voters: bigint }>>(Prisma.sql`
+      WITH votes AS (
+        SELECT path,
+          count(*) FILTER (WHERE query = 'helpful') AS helpful,
+          count(*) FILTER (WHERE query = 'not_helpful') AS "notHelpful",
+          count(DISTINCT "sessionId") FILTER (WHERE query = 'not_helpful')
+            + (count(*) FILTER (WHERE query = 'not_helpful' AND "sessionId" IS NULL) > 0)::int AS voters
+        FROM analytics_event
+        WHERE "projectId" = ${projectId} AND type = 'feedback' AND query IN ('helpful', 'not_helpful') AND "createdAt" >= ${since}
+          AND path IN (SELECT path FROM page WHERE "projectId" = ${projectId} AND kind = 'PAGE')
+        GROUP BY path
+      )
+      SELECT * FROM votes WHERE helpful::float / (helpful + "notHelpful") < ${LOW_HELPFULNESS_RATE}::float
+      ORDER BY voters DESC, "notHelpful" DESC, path
+      LIMIT ${limit}`);
+  });
+  return rows.map((row) => ({ path: row.path, helpful: Number(row.helpful), notHelpful: Number(row.notHelpful), voters: Number(row.voters) }));
 };

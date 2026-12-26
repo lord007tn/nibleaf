@@ -128,29 +128,10 @@
   "publish_preflightfailed": "اشاعت کی توثیق دستیاب نہیں ہے",
   "publish_preflightfailedhint": "اس ڈائیلاگ کو بند کریں اور دوبارہ کوشش کریں۔ اشاعت اس وقت تک غیر فعال رہتی ہے جب تک کہ موجودہ کنفیگریشن کو چیک نہ کیا جائے۔",
   "overview_title": "سائٹ کا جائزہ",
-  "overview_subtitle": "اس سائٹ کے لیے سب کچھ ایک جگہ پر۔",
   "overview_openeditor": "ایڈیٹر کھولیں",
   "overview_viewsite": "لائیو سائٹ دیکھیں",
-  "overview_manage": "اس سائٹ کا نظم کریں",
-  "overview_stats_pages": "صفحات",
-  "overview_stats_members": "اراکین",
-  "overview_stats_deploys": "اشاعتیں",
-  "overview_stats_pageviews": "صفحہ ملاحظات",
-  "overview_link_editor": "ایڈیٹر",
-  "overview_link_editordesc": "اپنے دستاویزات لکھیں اور منظم کریں۔",
-  "overview_link_analytics": "تجزیات",
-  "overview_link_analyticsdesc": "ٹریفک، سرفہرست صفحات، اور تلاشیں۔",
-  "overview_link_members": "اراکین",
-  "overview_link_membersdesc": "ٹیم کے ساتھیوں کو مدعو کریں اور کردار مقرر کریں۔",
-  "overview_link_billing": "بلنگ",
-  "overview_link_billingdesc": "اس سائٹ کا پلان اور استعمال۔",
-  "overview_link_integrations": "انضمام",
-  "overview_link_integrationsdesc": "تجزیات، چیٹ، اور مزید کو مربوط کریں۔",
-  "overview_link_settings": "ترتیبات",
-  "overview_link_settingsdesc": "برانڈنگ، ڈومین، SEO، اور مزید۔",
   "overview_live_title": "آپ کی سائٹ کا پتہ",
   "overview_live_unavailable": "ابھی شائع نہیں ہوا",
-  "overview_live_publishhint": "شیئر کرنے کے لیے لنک حاصل کرنے کے لیے اپنی سائٹ شائع کریں۔",
   "overview_activity_title": "سرگرمی",
   "overview_activity_publish": "شائع شدہ دستاویزات",
   "overview_activity_empty": "ابھی تک کچھ شائع نہیں ہوا۔",
@@ -585,11 +566,6 @@
   "dashboard_col_pages": "صفحات",
   "dashboard_col_views": "مناظر",
   "overview_viewstitle": "صفحہ کے نظارے",
-  "overview_viewsdesc": "اس سائٹ پر ٹریفک",
-  "overview_recentpages": "حالیہ صفحات",
-  "overview_col_page": "صفحہ",
-  "overview_col_updated": "تازہ کاری",
-  "overview_nopages": "ابھی تک کوئی صفحات نہیں ہیں۔",
   "members_toast_inviteerror": "مدعو نہیں کیا جا سکا",
   "members_toast_alreadymember": "یہ شخص پہلے سے اس سائٹ کا رکن ہے۔",
   "settings_title": "ترتیبات",
@@ -2232,9 +2208,7 @@
   "overview_publishfailed_publishing": "شائع ہو رہا ہے…",
   "overview_publishfailed_queued": "اشاعت شروع ہو گئی۔",
   "overview_publishfailed_error": "شائع نہیں ہو سکا۔",
-  "overview_live_domainconnecting": "{domain} ابھی پوری طرح منسلک نہیں، اس لیے یہ آپ کی سائٹ کا ڈیفالٹ پتا ہے۔",
   "overview_live_finishsetup": "ڈومین سیٹ اپ مکمل کریں",
-  "overview_live_askadmin": "ڈومین سیٹ اپ مکمل کرنے کے لیے کسی منتظم سے کہیں۔",
   "overview_live_loaderror": "یہ جانچا نہیں جا سکا کہ آپ کی سائٹ شائع ہے یا نہیں۔",
   "overview_publishfailed_unknown": "اشاعت کے دوران کچھ غلط ہو گیا۔ ایڈیٹر سے دوبارہ شائع کریں۔ اگر بار بار ناکام ہو تو تکنیکی تفصیلات کے ساتھ سپورٹ سے رابطہ کریں۔",
   "overview_publishfailed_technicaldetails": "تکنیکی تفصیلات",
@@ -5141,6 +5115,80 @@
   "overview_live_availableafterpublish": "پہلی بار شائع کرنے کے بعد یہ پتہ کھل سکے گا۔",
   "overview_nudge_connecting": "کنکشن جاری ہے — ڈومین کی ترتیب مکمل کریں۔",
   "overview_nudge_stepdone": "مکمل: {step}",
+  "overview_attention_title": "توجہ درکار ہے",
+  "overview_attention_empty": "کسی چیز پر توجہ درکار نہیں۔",
+  "overview_attention_onereader": "ممکن ہے ایک ہی قاری کی طرف سے",
+  "overview_attention_domainnotconnected": "ڈومین ابھی منسلک نہیں ہوا",
+  "overview_attention_partial": "قارئین کی کچھ سرگرمی جانچی نہیں جا سکی۔",
+  "overview_attention_unread": "قارئین کی سرگرمی جانچی نہیں جا سکی۔",
+  "overview_attention_zeroresults": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} تلاش میں کچھ نہیں ملا",
+        "form=*": "{count} تلاشوں میں کچھ نہیں ملا"
+      }
+    }
+  ],
+  "overview_attention_noclicks": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} تلاش میں کوئی نتیجہ نہیں کھولا گیا",
+        "form=*": "{count} تلاشوں میں کوئی نتیجہ نہیں کھولا گیا"
+      }
+    }
+  ],
+  "overview_attention_unanswered": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} سوال کا جواب نہیں ملا",
+        "form=*": "{count} سوالوں کا جواب نہیں ملا"
+      }
+    }
+  ],
+  "overview_attention_answernothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} جواب کو مددگار نہیں کہا گیا",
+        "form=*": "{count} جوابات کو مددگار نہیں کہا گیا"
+      }
+    }
+  ],
+  "overview_attention_pagenothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} “مددگار نہیں” ووٹ",
+        "form=*": "{count} “مددگار نہیں” ووٹ"
+      }
+    }
+  ],
+  "overview_attention_improve": "صفحہ بہتر کریں",
+  "overview_attention_improvepage": "{page} کو بہتر کریں",
+  "overview_attention_addterm": "{page} میں لفظ شامل کریں",
+  "overview_attention_write": "صفحہ لکھیں",
+  "overview_attention_choose": "صفحہ منتخب کریں",
+  "overview_attention_viewpageanalytics": "صفحے کے تجزیات دیکھیں",
+  "overview_attention_dismiss": "30 دن کے لیے ہٹائیں",
+  "overview_attention_dismissed": "30 دن کے لیے ہٹا دیا گیا",
+  "overview_attention_dismissfailed": "ہٹایا نہیں جا سکا۔ دوبارہ کوشش کریں۔",
+  "overview_attention_dismisslimit": "آپ کی ٹیم ہٹائے گئے مسائل کی حد تک پہنچ گئی ہے۔ ہر مسئلہ 30 دن تک ہٹا رہتا ہے۔",
+  "overview_attention_undofailed": "واپس نہیں لایا جا سکا۔ دوبارہ کوشش کریں۔",
+  "overview_attention_showmore": "مزید دکھائیں",
+  "overview_attention_copied": "“{term}” کاپی ہو گیا۔ اسے صفحے میں شامل کریں۔",
+  "overview_attention_createdraft": "مسودہ بنائیں",
+  "overview_attention_titlemissing": "صفحے کا عنوان درج کریں۔",
+  "overview_attention_ownwords": "اپنے الفاظ استعمال کریں۔ شائع ہونے کے بعد صفحات کے عنوانات سب کو نظر آتے ہیں۔",
+  "overview_attention_searchpages": "صفحات تلاش کریں",
+  "overview_viewanalytics": "تجزیات دیکھیں",
   "settings_aiassistants_title": "AI ٹولز جوڑیں",
   "settings_aiassistants_description": "اس سائٹ کو ChatGPT، Claude، Cursor یا VS Code سے استعمال کریں۔ MCP کو سپورٹ کرنے والی کسی بھی ایپ کے ساتھ کام کرتا ہے۔",
   "settings_aiassistants_howitworks": "یہ کیسے کام کرتا ہے",
@@ -5223,10 +5271,6 @@
   "pending_readersstillsee": "قارئین ابھی بھی ورژن {version} دیکھ رہے ہیں۔",
   "pending_review": "جائزہ لیں اور شائع کریں",
   "pending_draft": "ابھی لائیو نہیں",
-  "overview_col_status": "حیثیت",
-  "pagestatus_draft": "غیر شائع شدہ",
-  "pagestatus_changed": "تبدیل شدہ",
-  "pagestatus_live": "لائیو",
   "editor_fix_region": "اشاعت کی جانچ",
   "editor_fix_count": "{total} میں سے {current}",
   "editor_fix_next": "اگلا",

@@ -128,29 +128,10 @@
   "publish_preflightfailed": "Die Veröffentlichungsvalidierung ist nicht verfügbar",
   "publish_preflightfailedhint": "Schließen Sie dieses Dialogfeld und versuchen Sie es erneut. Die Veröffentlichung bleibt deaktiviert, bis die aktuelle Konfiguration überprüft werden kann.",
   "overview_title": "Site-Übersicht",
-  "overview_subtitle": "Alles für diese Seite an einem Ort.",
   "overview_openeditor": "Editor öffnen",
   "overview_viewsite": "Live-Site anzeigen",
-  "overview_manage": "Verwalten Sie diese Website",
-  "overview_stats_pages": "Seiten",
-  "overview_stats_members": "Mitglieder",
-  "overview_stats_deploys": "Veröffentlichungen",
-  "overview_stats_pageviews": "Seitenaufrufe",
-  "overview_link_editor": "Herausgeber",
-  "overview_link_editordesc": "Schreiben und organisieren Sie Ihre Dokumente.",
-  "overview_link_analytics": "Analysen",
-  "overview_link_analyticsdesc": "Traffic, Top-Seiten und Suchanfragen.",
-  "overview_link_members": "Mitglieder",
-  "overview_link_membersdesc": "Laden Sie Teamkollegen ein und legen Sie Rollen fest.",
-  "overview_link_billing": "Abrechnung",
-  "overview_link_billingdesc": "Tarif und Nutzung dieser Website.",
-  "overview_link_integrations": "Integrationen",
-  "overview_link_integrationsdesc": "Verbinden Sie Analysen, Chat und mehr.",
-  "overview_link_settings": "Einstellungen",
-  "overview_link_settingsdesc": "Branding, Domain, SEO und mehr.",
   "overview_live_title": "Adresse Ihrer Website",
   "overview_live_unavailable": "Noch nicht veröffentlicht",
-  "overview_live_publishhint": "Veröffentlichen Sie Ihre Website, um einen Link zum Teilen zu erhalten.",
   "overview_activity_title": "Aktivität",
   "overview_activity_publish": "Veröffentlichte Dokumente",
   "overview_activity_empty": "Noch nichts veröffentlicht.",
@@ -585,11 +566,6 @@
   "dashboard_col_pages": "Seiten",
   "dashboard_col_views": "Ansichten",
   "overview_viewstitle": "Seitenaufrufe",
-  "overview_viewsdesc": "Verkehr auf dieser Website",
-  "overview_recentpages": "Aktuelle Seiten",
-  "overview_col_page": "Seite",
-  "overview_col_updated": "Aktualisiert",
-  "overview_nopages": "Noch keine Seiten.",
   "members_toast_inviteerror": "Konnte nicht eingeladen werden",
   "members_toast_alreadymember": "Diese Person ist bereits Mitglied dieser Site.",
   "settings_title": "Einstellungen",
@@ -2241,9 +2217,7 @@
   "overview_publishfailed_publishing": "Veröffentlichung…",
   "overview_publishfailed_queued": "Veröffentlichung gestartet.",
   "overview_publishfailed_error": "Konnte nicht veröffentlicht werden.",
-  "overview_live_domainconnecting": "{domain} ist noch nicht vollständig verbunden, daher ist dies die Standardadresse Ihrer Website.",
   "overview_live_finishsetup": "Domain-Einrichtung abschließen",
-  "overview_live_askadmin": "Bitten Sie einen Admin, die Domain-Einrichtung abzuschließen.",
   "overview_live_loaderror": "Es konnte nicht geprüft werden, ob Ihre Website veröffentlicht ist.",
   "overview_publishfailed_unknown": "Beim Veröffentlichen ist ein Fehler aufgetreten. Veröffentlichen Sie erneut aus dem Editor. Wenn es weiterhin fehlschlägt, wenden Sie sich mit den technischen Details an den Support.",
   "overview_publishfailed_technicaldetails": "Technische Details",
@@ -5150,6 +5124,80 @@
   "overview_live_availableafterpublish": "Diese Adresse können Sie nach der ersten Veröffentlichung öffnen.",
   "overview_nudge_connecting": "Verbindung wird hergestellt — schließen Sie die Domain-Einrichtung ab.",
   "overview_nudge_stepdone": "Erledigt: {step}",
+  "overview_attention_title": "Handlungsbedarf",
+  "overview_attention_empty": "Nichts erfordert Ihre Aufmerksamkeit.",
+  "overview_attention_onereader": "Möglicherweise von einer einzelnen Person",
+  "overview_attention_domainnotconnected": "Domain noch nicht verbunden",
+  "overview_attention_partial": "Einige Leseraktivitäten konnten nicht geprüft werden.",
+  "overview_attention_unread": "Die Leseraktivität konnte nicht geprüft werden.",
+  "overview_attention_zeroresults": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} Suche ohne Ergebnis",
+        "form=*": "{count} Suchen ohne Ergebnis"
+      }
+    }
+  ],
+  "overview_attention_noclicks": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} Suche ohne geöffnetes Ergebnis",
+        "form=*": "{count} Suchen ohne geöffnetes Ergebnis"
+      }
+    }
+  ],
+  "overview_attention_unanswered": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} unbeantwortete Frage",
+        "form=*": "{count} unbeantwortete Fragen"
+      }
+    }
+  ],
+  "overview_attention_answernothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} Antwort als nicht hilfreich bewertet",
+        "form=*": "{count} Antworten als nicht hilfreich bewertet"
+      }
+    }
+  ],
+  "overview_attention_pagenothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} Bewertung „Nicht hilfreich“",
+        "form=*": "{count} Bewertungen „Nicht hilfreich“"
+      }
+    }
+  ],
+  "overview_attention_improve": "Seite verbessern",
+  "overview_attention_improvepage": "{page} verbessern",
+  "overview_attention_addterm": "Begriff zu {page} hinzufügen",
+  "overview_attention_write": "Seite schreiben",
+  "overview_attention_choose": "Seite auswählen",
+  "overview_attention_viewpageanalytics": "Seitenanalysen ansehen",
+  "overview_attention_dismiss": "30 Tage lang ausblenden",
+  "overview_attention_dismissed": "Für 30 Tage ausgeblendet",
+  "overview_attention_dismissfailed": "Ausblenden fehlgeschlagen. Versuchen Sie es erneut.",
+  "overview_attention_dismisslimit": "Ihr Team hat das Limit für ausgeblendete Probleme erreicht. Jedes Problem bleibt 30 Tage lang ausgeblendet.",
+  "overview_attention_undofailed": "Rückgängigmachen fehlgeschlagen. Versuchen Sie es erneut.",
+  "overview_attention_showmore": "Mehr anzeigen",
+  "overview_attention_copied": "„{term}“ kopiert. Fügen Sie den Begriff auf der Seite ein.",
+  "overview_attention_createdraft": "Entwurf erstellen",
+  "overview_attention_titlemissing": "Geben Sie einen Seitentitel ein.",
+  "overview_attention_ownwords": "Formulieren Sie den Titel selbst. Seitentitel sind nach der Veröffentlichung öffentlich.",
+  "overview_attention_searchpages": "Seiten durchsuchen",
+  "overview_viewanalytics": "Analysen ansehen",
   "settings_aiassistants_title": "KI-Tools verbinden",
   "settings_aiassistants_description": "Nutzen Sie diese Website aus ChatGPT, Claude, Cursor oder VS Code. Funktioniert mit jeder App, die MCP unterstützt.",
   "settings_aiassistants_howitworks": "So funktioniert es",
@@ -5232,10 +5280,6 @@
   "pending_readersstillsee": "Leser sehen noch Version {version}.",
   "pending_review": "Prüfen und veröffentlichen",
   "pending_draft": "Noch nicht live",
-  "overview_col_status": "Status",
-  "pagestatus_draft": "Nicht veröffentlicht",
-  "pagestatus_changed": "Geändert",
-  "pagestatus_live": "Live",
   "editor_fix_region": "Veröffentlichungsprüfung",
   "editor_fix_count": "{current} von {total}",
   "editor_fix_next": "Weiter",

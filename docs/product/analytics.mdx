@@ -3,8 +3,8 @@ title: 'Understand your documentation analytics'
 description: 'Find popular pages, searches that found nothing, reader feedback, AI crawler visits, and slow pages, and learn what each number can and cannot tell you.'
 audience: 'documentation owners and site admins'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
-verified_against: 'apps/app/src/routes/app/projects/$projectId/analytics*.tsx, apps/app/src/components/analytics/insights, packages/clickhouse/src/insights, and packages/i18n/messages'
+last_reviewed: '2026-12-23'
+verified_against: 'apps/app/src/routes/app/projects/$projectId/analytics*.tsx, apps/app/src/components/analytics/insights, apps/app/src/features/site-overview, apps/server/src/actions/reader-problems.ts, packages/clickhouse/src/insights, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'product/analytics'
@@ -69,6 +69,36 @@ New searches appear as readers make them. Even then:
 
 Look for searches that found nothing, and searches where readers searched again.
 These often point to a missing article or a word your docs don't use.
+
+## Fix what needs attention
+
+Once your site is published, its **Site overview** lists what readers ran into in
+the last 30 days under **Needs attention**:
+
+- searches that found nothing, or whose results nobody opened;
+- questions **Ask AI** couldn't answer, and answers readers marked not helpful;
+- pages where fewer than 60% of the votes are helpful. Mostly helpful pages aren't
+  listed, even if some readers marked them not helpful.
+
+Repeated problems come first. **Possibly from one reader** holds problems that may
+come from a single reader, so they may not need a change. The list shows up to 10 problems at a time, so more can appear as you
+fix or dismiss some. When nothing is listed, the overview shows your page views instead.
+
+1. Select a problem to open its next step, such as improving a page or writing a new one.
+2. Open the menu beside it for other matching pages, the conversation, or the page's
+   analytics.
+3. To hide a problem, select **Dismiss for 30 days** in the menu. This hides it for
+   the whole team. Select **Undo** in the message to bring it back.
+
+When you write a page from a reader's question in this list, give it a title in your
+own words. The question isn't copied into the page. People with view-only access can open
+the conversation or the page's analytics, but can't edit pages or dismiss problems.
+
+Admins and Owners also see a custom domain in this list while it isn't connected yet,
+with a link to finish its setup.
+
+If the overview says **Some reader activity couldn't be checked** or **Couldn't check
+reader activity**, there may be problems it can't show yet. Select **Try again**.
 
 ## Understand AI visibility
 

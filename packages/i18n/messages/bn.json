@@ -119,29 +119,10 @@
   "publish_preflightfailed": "প্রকাশের বৈধতা অনুপলব্ধ৷",
   "publish_preflightfailedhint": "এই ডায়ালগটি বন্ধ করুন এবং আবার চেষ্টা করুন৷ বর্তমান কনফিগারেশন চেক করা না হওয়া পর্যন্ত প্রকাশনা অক্ষম থাকে।",
   "overview_title": "সাইট ওভারভিউ",
-  "overview_subtitle": "এই সাইটের জন্য সবকিছু এক জায়গায়।",
   "overview_openeditor": "সম্পাদক খুলুন",
   "overview_viewsite": "লাইভ সাইট দেখুন",
-  "overview_manage": "এই সাইট পরিচালনা করুন",
-  "overview_stats_pages": "পাতা",
-  "overview_stats_members": "সদস্যরা",
-  "overview_stats_deploys": "প্রকাশের সংখ্যা",
-  "overview_stats_pageviews": "পৃষ্ঠা দেখা",
-  "overview_link_editor": "সম্পাদক",
-  "overview_link_editordesc": "আপনার ডক্স লিখুন এবং সংগঠিত করুন।",
-  "overview_link_analytics": "বিশ্লেষণ",
-  "overview_link_analyticsdesc": "ট্রাফিক, শীর্ষ পৃষ্ঠা, এবং অনুসন্ধান.",
-  "overview_link_members": "সদস্যরা",
-  "overview_link_membersdesc": "সতীর্থদের আমন্ত্রণ জানান এবং ভূমিকা সেট করুন।",
-  "overview_link_billing": "বিলিং",
-  "overview_link_billingdesc": "এই সাইটের প্ল্যান ও ব্যবহার।",
-  "overview_link_integrations": "ইন্টিগ্রেশন",
-  "overview_link_integrationsdesc": "বিশ্লেষণ, চ্যাট এবং আরও অনেক কিছু সংযুক্ত করুন।",
-  "overview_link_settings": "সেটিংস",
-  "overview_link_settingsdesc": "ব্র্যান্ডিং, ডোমেন, SEO, এবং আরও অনেক কিছু৷",
   "overview_live_title": "আপনার সাইটের ঠিকানা",
   "overview_live_unavailable": "এখনো প্রকাশিত হয়নি",
-  "overview_live_publishhint": "শেয়ার করার মতো একটি লিংক পেতে আপনার সাইট প্রকাশ করুন।",
   "overview_activity_title": "কার্যকলাপ",
   "overview_activity_publish": "প্রকাশিত ডক্স",
   "overview_activity_empty": "এখনও কিছু প্রকাশিত হয়নি।",
@@ -575,11 +556,6 @@
   "dashboard_col_pages": "পাতা",
   "dashboard_col_views": "ভিউ",
   "overview_viewstitle": "পৃষ্ঠা দর্শন",
-  "overview_viewsdesc": "এই সাইটে ট্রাফিক",
-  "overview_recentpages": "সাম্প্রতিক পৃষ্ঠাগুলি",
-  "overview_col_page": "পাতা",
-  "overview_col_updated": "আপডেট করা হয়েছে",
-  "overview_nopages": "এখনো কোনো পৃষ্ঠা নেই।",
   "members_toast_inviteerror": "আমন্ত্রণ জানাতে পারিনি",
   "members_toast_alreadymember": "এই ব্যক্তি ইতিমধ্যেই এই সাইটের সদস্য।",
   "settings_title": "সেটিংস",
@@ -2177,9 +2153,7 @@
   "overview_publishfailed_publishing": "প্রকাশ করা হচ্ছে...",
   "overview_publishfailed_queued": "প্রকাশ করা শুরু হল।",
   "overview_publishfailed_error": "প্রকাশ করতে পারেনি।",
-  "overview_live_domainconnecting": "{domain} এখনো পুরোপুরি সংযুক্ত হয়নি, তাই এটি আপনার সাইটের ডিফল্ট ঠিকানা।",
   "overview_live_finishsetup": "ডোমেইন সেটআপ শেষ করুন",
-  "overview_live_askadmin": "ডোমেইন সেটআপ শেষ করতে একজন অ্যাডমিনকে বলুন।",
   "overview_live_loaderror": "আপনার সাইট প্রকাশিত কিনা যাচাই করা যায়নি।",
   "overview_publishfailed_unknown": "প্রকাশের সময় কিছু একটা সমস্যা হয়েছে। এডিটর থেকে আবার প্রকাশ করুন। বারবার ব্যর্থ হলে প্রযুক্তিগত বিবরণসহ সাপোর্টে যোগাযোগ করুন।",
   "overview_publishfailed_technicaldetails": "প্রযুক্তিগত বিবরণ",
@@ -5084,6 +5058,80 @@
   "overview_live_availableafterpublish": "প্রথমবার প্রকাশের পর এই ঠিকানাটি খোলা যাবে।",
   "overview_nudge_connecting": "সংযোগ হচ্ছে — ডোমেইন সেটআপ সম্পূর্ণ করুন।",
   "overview_nudge_stepdone": "সম্পন্ন: {step}",
+  "overview_attention_title": "মনোযোগ প্রয়োজন",
+  "overview_attention_empty": "কোনো কিছুতে মনোযোগ দেওয়ার প্রয়োজন নেই।",
+  "overview_attention_onereader": "সম্ভবত একজন পাঠকের কাছ থেকে",
+  "overview_attention_domainnotconnected": "ডোমেইন এখনও সংযুক্ত হয়নি",
+  "overview_attention_partial": "পাঠকদের কিছু কার্যকলাপ যাচাই করা যায়নি।",
+  "overview_attention_unread": "পাঠকদের কার্যকলাপ যাচাই করা যায়নি।",
+  "overview_attention_zeroresults": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count}টি অনুসন্ধানে কিছু পাওয়া যায়নি",
+        "form=*": "{count}টি অনুসন্ধানে কিছু পাওয়া যায়নি"
+      }
+    }
+  ],
+  "overview_attention_noclicks": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count}টি অনুসন্ধানের কোনো ফলাফল খোলা হয়নি",
+        "form=*": "{count}টি অনুসন্ধানের কোনো ফলাফল খোলা হয়নি"
+      }
+    }
+  ],
+  "overview_attention_unanswered": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count}টি প্রশ্নের উত্তর মেলেনি",
+        "form=*": "{count}টি প্রশ্নের উত্তর মেলেনি"
+      }
+    }
+  ],
+  "overview_attention_answernothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count}টি উত্তর সহায়ক নয় বলে চিহ্নিত",
+        "form=*": "{count}টি উত্তর সহায়ক নয় বলে চিহ্নিত"
+      }
+    }
+  ],
+  "overview_attention_pagenothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count}টি “সহায়ক নয়” ভোট",
+        "form=*": "{count}টি “সহায়ক নয়” ভোট"
+      }
+    }
+  ],
+  "overview_attention_improve": "পৃষ্ঠা উন্নত করুন",
+  "overview_attention_improvepage": "{page} উন্নত করুন",
+  "overview_attention_addterm": "{page}-এ শব্দটি যোগ করুন",
+  "overview_attention_write": "একটি পৃষ্ঠা লিখুন",
+  "overview_attention_choose": "একটি পৃষ্ঠা বেছে নিন",
+  "overview_attention_viewpageanalytics": "পৃষ্ঠার বিশ্লেষণ দেখুন",
+  "overview_attention_dismiss": "৩০ দিনের জন্য সরিয়ে রাখুন",
+  "overview_attention_dismissed": "৩০ দিনের জন্য সরিয়ে রাখা হয়েছে",
+  "overview_attention_dismissfailed": "সরিয়ে রাখা যায়নি। আবার চেষ্টা করুন।",
+  "overview_attention_dismisslimit": "আপনার দল সরিয়ে রাখা সমস্যার সীমায় পৌঁছে গেছে। প্রতিটি সমস্যা ৩০ দিন পর্যন্ত সরানো থাকে।",
+  "overview_attention_undofailed": "ফিরিয়ে আনা যায়নি। আবার চেষ্টা করুন।",
+  "overview_attention_showmore": "আরও দেখুন",
+  "overview_attention_copied": "“{term}” কপি হয়েছে। এটি পৃষ্ঠায় যোগ করুন।",
+  "overview_attention_createdraft": "খসড়া তৈরি করুন",
+  "overview_attention_titlemissing": "পৃষ্ঠার শিরোনাম লিখুন।",
+  "overview_attention_ownwords": "নিজের ভাষায় লিখুন। প্রকাশের পর পৃষ্ঠার শিরোনাম সবাই দেখতে পায়।",
+  "overview_attention_searchpages": "পৃষ্ঠা খুঁজুন",
+  "overview_viewanalytics": "বিশ্লেষণ দেখুন",
   "settings_aiassistants_title": "AI টুল সংযুক্ত করুন",
   "settings_aiassistants_description": "ChatGPT, Claude, Cursor বা VS Code থেকে এই সাইট ব্যবহার করুন। MCP সমর্থন করে এমন যেকোনো অ্যাপে কাজ করে।",
   "settings_aiassistants_howitworks": "কীভাবে কাজ করে",
@@ -5166,10 +5214,6 @@
   "pending_readersstillsee": "পাঠকেরা এখনও সংস্করণ {version} দেখছেন।",
   "pending_review": "পর্যালোচনা করে প্রকাশ করুন",
   "pending_draft": "এখনও লাইভ নয়",
-  "overview_col_status": "অবস্থা",
-  "pagestatus_draft": "অপ্রকাশিত",
-  "pagestatus_changed": "পরিবর্তিত",
-  "pagestatus_live": "লাইভ",
   "editor_fix_region": "প্রকাশের পরীক্ষা",
   "editor_fix_count": "{total}টির মধ্যে {current}",
   "editor_fix_next": "পরেরটি",

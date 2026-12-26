@@ -165,29 +165,10 @@
   "publish_preflightfailed": "التحقق قبل النشر غير متاح",
   "publish_preflightfailedhint": "أغلق هذه النافذة وحاول مرة أخرى. سيبقى النشر معطلاً حتى يتم التحقق من الإعدادات الحالية.",
   "overview_title": "نظرة عامة على الموقع",
-  "overview_subtitle": "كل ما يخص هذا الموقع في مكان واحد.",
   "overview_openeditor": "فتح المحرر",
   "overview_viewsite": "عرض الموقع المنشور",
-  "overview_manage": "إدارة هذا الموقع",
-  "overview_stats_pages": "الصفحات",
-  "overview_stats_members": "الأعضاء",
-  "overview_stats_deploys": "مرات النشر",
-  "overview_stats_pageviews": "مشاهدات الصفحات",
-  "overview_link_editor": "المحرر",
-  "overview_link_editordesc": "اكتب ونظّم توثيقك.",
-  "overview_link_analytics": "التحليلات",
-  "overview_link_analyticsdesc": "الزيارات وأهم الصفحات وعمليات البحث.",
-  "overview_link_members": "الأعضاء",
-  "overview_link_membersdesc": "ادعُ زملاءك وحدّد الأدوار.",
-  "overview_link_billing": "الفوترة",
-  "overview_link_billingdesc": "الخطة والاستخدام لهذا الموقع.",
-  "overview_link_integrations": "التكاملات",
-  "overview_link_integrationsdesc": "اربط التحليلات والدردشة والمزيد.",
-  "overview_link_settings": "الإعدادات",
-  "overview_link_settingsdesc": "الهوية والنطاق وتحسين الظهور والمزيد.",
   "overview_live_title": "عنوان موقعك",
   "overview_live_unavailable": "لم يتم النشر بعد",
-  "overview_live_publishhint": "انشر موقعك لتحصل على رابط يمكنك مشاركته.",
   "overview_activity_title": "النشاط",
   "overview_activity_publish": "نشر التوثيق",
   "overview_activity_empty": "لم يُنشر شيء بعد.",
@@ -643,11 +624,6 @@
   "dashboard_col_pages": "الصفحات",
   "dashboard_col_views": "المشاهدات",
   "overview_viewstitle": "مشاهدات الصفحة",
-  "overview_viewsdesc": "الزيارات إلى هذا الموقع",
-  "overview_recentpages": "الصفحات الأخيرة",
-  "overview_col_page": "الصفحة",
-  "overview_col_updated": "آخر تحديث",
-  "overview_nopages": "لا توجد صفحات بعد.",
   "members_toast_inviteerror": "تعذّر إرسال الدعوة",
   "members_toast_alreadymember": "هذا الشخص عضو في هذا الموقع بالفعل.",
   "settings_title": "الإعدادات",
@@ -2334,9 +2310,7 @@
   "overview_publishfailed_publishing": "جارٍ النشر…",
   "overview_publishfailed_queued": "بدأ النشر.",
   "overview_publishfailed_error": "تعذّر النشر.",
-  "overview_live_domainconnecting": "لم يكتمل ربط {domain} بعد، لذا هذا هو العنوان الافتراضي لموقعك.",
   "overview_live_finishsetup": "أكمل إعداد النطاق",
-  "overview_live_askadmin": "اطلب من أحد المشرفين إكمال إعداد النطاق.",
   "overview_live_loaderror": "تعذّر التحقق مما إذا كان موقعك منشورًا.",
   "overview_publishfailed_unknown": "حدث خطأ أثناء النشر. انشر مجددًا من المحرر. إن تكرّر الفشل، فتواصل مع الدعم وأرفق التفاصيل التقنية.",
   "overview_publishfailed_technicaldetails": "تفاصيل تقنية",
@@ -5243,6 +5217,100 @@
   "overview_live_availableafterpublish": "يمكن فتح هذا العنوان بعد نشر الموقع لأول مرة.",
   "overview_nudge_connecting": "جارٍ الاتصال — أكمل إعداد النطاق.",
   "overview_nudge_stepdone": "تم: {step}",
+  "overview_attention_title": "يحتاج إلى انتباه",
+  "overview_attention_empty": "لا شيء يحتاج إلى انتباه.",
+  "overview_attention_onereader": "ربما من قارئ واحد",
+  "overview_attention_domainnotconnected": "لم يكتمل ربط النطاق بعد",
+  "overview_attention_partial": "تعذّر التحقق من بعض نشاط القرّاء.",
+  "overview_attention_unread": "تعذّر التحقق من نشاط القرّاء.",
+  "overview_attention_zeroresults": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لا عمليات بحث بلا نتائج",
+        "form=one": "عملية بحث واحدة بلا نتائج",
+        "form=two": "عمليتا بحث بلا نتائج",
+        "form=few": "{count} عمليات بحث بلا نتائج",
+        "form=many": "{count} عملية بحث بلا نتائج",
+        "form=*": "{count} عملية بحث بلا نتائج"
+      }
+    }
+  ],
+  "overview_attention_noclicks": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لا عمليات بحث لم تُفتح نتائجها",
+        "form=one": "عملية بحث واحدة لم تُفتح نتائجها",
+        "form=two": "عمليتا بحث لم تُفتح نتائجهما",
+        "form=few": "{count} عمليات بحث لم تُفتح نتائجها",
+        "form=many": "{count} عملية بحث لم تُفتح نتائجها",
+        "form=*": "{count} عملية بحث لم تُفتح نتائجها"
+      }
+    }
+  ],
+  "overview_attention_unanswered": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لا أسئلة بلا إجابة",
+        "form=one": "سؤال واحد بلا إجابة",
+        "form=two": "سؤالان بلا إجابة",
+        "form=few": "{count} أسئلة بلا إجابة",
+        "form=many": "{count} سؤالًا بلا إجابة",
+        "form=*": "{count} سؤال بلا إجابة"
+      }
+    }
+  ],
+  "overview_attention_answernothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لا إجابات قُيّمت بأنها غير مفيدة",
+        "form=one": "إجابة واحدة قُيّمت بأنها غير مفيدة",
+        "form=two": "إجابتان قُيّمتا بأنهما غير مفيدتين",
+        "form=few": "{count} إجابات قُيّمت بأنها غير مفيدة",
+        "form=many": "{count} إجابة قُيّمت بأنها غير مفيدة",
+        "form=*": "{count} إجابة قُيّمت بأنها غير مفيدة"
+      }
+    }
+  ],
+  "overview_attention_pagenothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لا تقييمات «غير مفيدة»",
+        "form=one": "تقييم واحد «غير مفيدة»",
+        "form=two": "تقييمان «غير مفيدة»",
+        "form=few": "{count} تقييمات «غير مفيدة»",
+        "form=many": "{count} تقييمًا «غير مفيدة»",
+        "form=*": "{count} تقييم «غير مفيدة»"
+      }
+    }
+  ],
+  "overview_attention_improve": "تحسين الصفحة",
+  "overview_attention_improvepage": "تحسين {page}",
+  "overview_attention_addterm": "إضافة العبارة إلى {page}",
+  "overview_attention_write": "كتابة صفحة",
+  "overview_attention_choose": "اختيار صفحة",
+  "overview_attention_viewpageanalytics": "عرض تحليلات الصفحة",
+  "overview_attention_dismiss": "إخفاء لمدة 30 يومًا",
+  "overview_attention_dismissed": "أُخفي لمدة 30 يومًا",
+  "overview_attention_dismissfailed": "تعذّر الإخفاء. حاول مرة أخرى.",
+  "overview_attention_dismisslimit": "بلغ فريقك الحد الأقصى للمشكلات المخفية. ينتهي إخفاء كل مشكلة بعد 30 يومًا.",
+  "overview_attention_undofailed": "تعذّر التراجع. حاول مرة أخرى.",
+  "overview_attention_showmore": "عرض المزيد",
+  "overview_attention_copied": "نُسخت «{term}». أضفها إلى الصفحة.",
+  "overview_attention_createdraft": "إنشاء مسودة",
+  "overview_attention_titlemissing": "أدخل عنوانًا للصفحة.",
+  "overview_attention_ownwords": "استخدم كلماتك الخاصة. تصبح عناوين الصفحات عامة بعد النشر.",
+  "overview_attention_searchpages": "البحث في الصفحات",
+  "overview_viewanalytics": "عرض التحليلات",
   "settings_aiassistants_title": "ربط أدوات الذكاء الاصطناعي",
   "settings_aiassistants_description": "استخدم هذا الموقع من ChatGPT أو Claude أو Cursor أو VS Code. يعمل مع أي تطبيق يدعم MCP.",
   "settings_aiassistants_howitworks": "كيف يعمل",
@@ -5329,10 +5397,6 @@
   "pending_readersstillsee": "لا يزال القرّاء يرون الإصدار {version}.",
   "pending_review": "المراجعة والنشر",
   "pending_draft": "لم يُنشر بعد",
-  "overview_col_status": "الحالة",
-  "pagestatus_draft": "غير منشورة",
-  "pagestatus_changed": "معدّلة",
-  "pagestatus_live": "منشورة",
   "editor_fix_region": "فحص النشر",
   "editor_fix_count": "{current} من {total}",
   "editor_fix_next": "التالي",

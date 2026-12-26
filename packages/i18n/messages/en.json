@@ -161,29 +161,10 @@
   "publish_preflightfailed": "Publish validation is unavailable",
   "publish_preflightfailedhint": "Close this dialog and try again. Publishing stays disabled until the current configuration can be checked.",
   "overview_title": "Site overview",
-  "overview_subtitle": "Everything for this site in one place.",
   "overview_openeditor": "Open editor",
   "overview_viewsite": "View live site",
-  "overview_manage": "Manage this site",
-  "overview_stats_pages": "Pages",
-  "overview_stats_members": "Members",
-  "overview_stats_deploys": "Times published",
-  "overview_stats_pageviews": "Page views",
-  "overview_link_editor": "Editor",
-  "overview_link_editordesc": "Write and organize your docs.",
-  "overview_link_analytics": "Analytics",
-  "overview_link_analyticsdesc": "Traffic, top pages, and searches.",
-  "overview_link_members": "Members",
-  "overview_link_membersdesc": "Invite teammates and set roles.",
-  "overview_link_billing": "Billing",
-  "overview_link_billingdesc": "Plan and usage for this site.",
-  "overview_link_integrations": "Integrations",
-  "overview_link_integrationsdesc": "Connect analytics, chat, and more.",
-  "overview_link_settings": "Settings",
-  "overview_link_settingsdesc": "Branding, domain, SEO, and more.",
   "overview_live_title": "Your site's address",
   "overview_live_unavailable": "Not published yet",
-  "overview_live_publishhint": "Publish your site to get a link you can share.",
   "overview_activity_title": "Activity",
   "overview_activity_publish": "Published docs",
   "overview_activity_empty": "Nothing published yet.",
@@ -635,11 +616,6 @@
   "dashboard_col_pages": "Pages",
   "dashboard_col_views": "Views",
   "overview_viewstitle": "Page views",
-  "overview_viewsdesc": "Traffic to this site",
-  "overview_recentpages": "Recent pages",
-  "overview_col_page": "Page",
-  "overview_col_updated": "Updated",
-  "overview_nopages": "No pages yet.",
   "members_toast_inviteerror": "Could not invite",
   "members_toast_alreadymember": "That person is already a member of this site.",
   "settings_title": "Settings",
@@ -2302,9 +2278,7 @@
   "overview_publishfailed_publishing": "Publishing…",
   "overview_publishfailed_queued": "Publish started.",
   "overview_publishfailed_error": "Could not publish.",
-  "overview_live_domainconnecting": "{domain} isn't fully connected yet, so this is your site's default address.",
   "overview_live_finishsetup": "Finish domain setup",
-  "overview_live_askadmin": "Ask an Admin to finish the domain setup.",
   "overview_live_loaderror": "Couldn't check whether your site is published.",
   "overview_publishfailed_unknown": "Something went wrong while publishing. Publish again from the editor. If it keeps failing, contact support and include the technical details.",
   "overview_publishfailed_technicaldetails": "Technical details",
@@ -5150,6 +5124,80 @@
   "overview_live_availableafterpublish": "This address opens after the first publish.",
   "overview_nudge_connecting": "Connecting — finish domain setup.",
   "overview_nudge_stepdone": "Done: {step}",
+  "overview_attention_title": "Needs attention",
+  "overview_attention_empty": "Nothing needs attention.",
+  "overview_attention_onereader": "Possibly from one reader",
+  "overview_attention_domainnotconnected": "Domain not connected yet",
+  "overview_attention_partial": "Some reader activity couldn't be checked.",
+  "overview_attention_unread": "Couldn't check reader activity.",
+  "overview_attention_zeroresults": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} search found nothing",
+        "form=*": "{count} searches found nothing"
+      }
+    }
+  ],
+  "overview_attention_noclicks": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} search with no result opened",
+        "form=*": "{count} searches with no result opened"
+      }
+    }
+  ],
+  "overview_attention_unanswered": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} unanswered question",
+        "form=*": "{count} unanswered questions"
+      }
+    }
+  ],
+  "overview_attention_answernothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} answer marked not helpful",
+        "form=*": "{count} answers marked not helpful"
+      }
+    }
+  ],
+  "overview_attention_pagenothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} not helpful vote",
+        "form=*": "{count} not helpful votes"
+      }
+    }
+  ],
+  "overview_attention_improve": "Improve page",
+  "overview_attention_improvepage": "Improve {page}",
+  "overview_attention_addterm": "Add term to {page}",
+  "overview_attention_write": "Write a page",
+  "overview_attention_choose": "Choose a page",
+  "overview_attention_viewpageanalytics": "View page analytics",
+  "overview_attention_dismiss": "Dismiss for 30 days",
+  "overview_attention_dismissed": "Dismissed for 30 days",
+  "overview_attention_dismissfailed": "Couldn't dismiss it. Try again.",
+  "overview_attention_dismisslimit": "Your team has reached the limit for dismissed problems. Each dismissal ends after 30 days.",
+  "overview_attention_undofailed": "Couldn't undo it. Try again.",
+  "overview_attention_showmore": "Show more",
+  "overview_attention_copied": "“{term}” copied. Add it to the page.",
+  "overview_attention_createdraft": "Create draft",
+  "overview_attention_titlemissing": "Enter a page title.",
+  "overview_attention_ownwords": "Use your own words. Page titles are public once published.",
+  "overview_attention_searchpages": "Search pages",
+  "overview_viewanalytics": "View analytics",
   "settings_aiassistants_title": "Connect AI tools",
   "settings_aiassistants_description": "Use this website from ChatGPT, Claude, Cursor or VS Code. Works with any app that supports MCP.",
   "settings_aiassistants_howitworks": "How it works",
@@ -5232,10 +5280,6 @@
   "pending_readersstillsee": "Readers still see version {version}.",
   "pending_review": "Review and publish",
   "pending_draft": "Not live yet",
-  "overview_col_status": "Status",
-  "pagestatus_draft": "Not published",
-  "pagestatus_changed": "Changed",
-  "pagestatus_live": "Live",
   "editor_fix_region": "Publish check",
   "editor_fix_count": "{current} of {total}",
   "editor_fix_next": "Next",

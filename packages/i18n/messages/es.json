@@ -128,29 +128,10 @@
   "publish_preflightfailed": "La validación de publicación no está disponible",
   "publish_preflightfailedhint": "Cierre este cuadro de diálogo e inténtelo de nuevo. La publicación permanece deshabilitada hasta que se pueda verificar la configuración actual.",
   "overview_title": "Descripción general del sitio",
-  "overview_subtitle": "Todo para este sitio en un solo lugar.",
   "overview_openeditor": "Abrir el editor",
   "overview_viewsite": "Ver sitio en vivo",
-  "overview_manage": "Administrar este sitio",
-  "overview_stats_pages": "Páginas",
-  "overview_stats_members": "Miembros",
-  "overview_stats_deploys": "Publicaciones",
-  "overview_stats_pageviews": "Páginas vistas",
-  "overview_link_editor": "Redactor",
-  "overview_link_editordesc": "Escribe y organiza tus documentos.",
-  "overview_link_analytics": "Analítica",
-  "overview_link_analyticsdesc": "Tráfico, páginas principales y búsquedas.",
-  "overview_link_members": "Miembros",
-  "overview_link_membersdesc": "Invita a compañeros de equipo y establece roles.",
-  "overview_link_billing": "Facturación",
-  "overview_link_billingdesc": "Plan y uso de este sitio.",
-  "overview_link_integrations": "Integraciones",
-  "overview_link_integrationsdesc": "Conecte análisis, chat y más.",
-  "overview_link_settings": "Configuración",
-  "overview_link_settingsdesc": "Marca, dominio, SEO y más.",
   "overview_live_title": "Dirección de tu sitio",
   "overview_live_unavailable": "Aún no publicado",
-  "overview_live_publishhint": "Publica tu sitio para obtener un enlace que puedas compartir.",
   "overview_activity_title": "Actividad",
   "overview_activity_publish": "Documentos publicados",
   "overview_activity_empty": "Aún no se ha publicado nada.",
@@ -585,11 +566,6 @@
   "dashboard_col_pages": "Páginas",
   "dashboard_col_views": "Vistas",
   "overview_viewstitle": "Vistas de página",
-  "overview_viewsdesc": "Tráfico a este sitio",
-  "overview_recentpages": "Paginas recientes",
-  "overview_col_page": "Página",
-  "overview_col_updated": "Actualizado",
-  "overview_nopages": "Aún no hay páginas.",
   "members_toast_inviteerror": "No se pudo invitar",
   "members_toast_alreadymember": "Esa persona ya es miembro de este sitio.",
   "settings_title": "Configuración",
@@ -2241,9 +2217,7 @@
   "overview_publishfailed_publishing": "Publicando…",
   "overview_publishfailed_queued": "Se inició la publicación.",
   "overview_publishfailed_error": "No se pudo publicar.",
-  "overview_live_domainconnecting": "{domain} aún no está conectado del todo, así que esta es la dirección predeterminada de tu sitio.",
   "overview_live_finishsetup": "Terminar de configurar el dominio",
-  "overview_live_askadmin": "Pide a un Administrador que termine de configurar el dominio.",
   "overview_live_loaderror": "No se pudo comprobar si tu sitio está publicado.",
   "overview_publishfailed_unknown": "Algo salió mal al publicar. Vuelve a publicar desde el editor. Si sigue fallando, contacta con soporte e incluye los detalles técnicos.",
   "overview_publishfailed_technicaldetails": "Detalles técnicos",
@@ -5150,6 +5124,80 @@
   "overview_live_availableafterpublish": "Esta dirección se podrá abrir después de la primera publicación.",
   "overview_nudge_connecting": "Conectando: completa la configuración del dominio.",
   "overview_nudge_stepdone": "Hecho: {step}",
+  "overview_attention_title": "Requiere atención",
+  "overview_attention_empty": "Nada requiere atención.",
+  "overview_attention_onereader": "Posiblemente de un solo lector",
+  "overview_attention_domainnotconnected": "El dominio aún no está conectado",
+  "overview_attention_partial": "No se pudo comprobar parte de la actividad de los lectores.",
+  "overview_attention_unread": "No se pudo comprobar la actividad de los lectores.",
+  "overview_attention_zeroresults": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} búsqueda sin resultados",
+        "form=*": "{count} búsquedas sin resultados"
+      }
+    }
+  ],
+  "overview_attention_noclicks": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} búsqueda sin ningún resultado abierto",
+        "form=*": "{count} búsquedas sin ningún resultado abierto"
+      }
+    }
+  ],
+  "overview_attention_unanswered": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} pregunta sin respuesta",
+        "form=*": "{count} preguntas sin respuesta"
+      }
+    }
+  ],
+  "overview_attention_answernothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} respuesta marcada como no útil",
+        "form=*": "{count} respuestas marcadas como no útiles"
+      }
+    }
+  ],
+  "overview_attention_pagenothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} voto de «No útil»",
+        "form=*": "{count} votos de «No útil»"
+      }
+    }
+  ],
+  "overview_attention_improve": "Mejorar la página",
+  "overview_attention_improvepage": "Mejorar {page}",
+  "overview_attention_addterm": "Añadir el término a {page}",
+  "overview_attention_write": "Escribir una página",
+  "overview_attention_choose": "Elegir una página",
+  "overview_attention_viewpageanalytics": "Ver la analítica de la página",
+  "overview_attention_dismiss": "Descartar durante 30 días",
+  "overview_attention_dismissed": "Descartado durante 30 días",
+  "overview_attention_dismissfailed": "No se pudo descartar. Inténtalo de nuevo.",
+  "overview_attention_dismisslimit": "Tu equipo alcanzó el límite de problemas descartados. Cada uno se descarta durante 30 días.",
+  "overview_attention_undofailed": "No se pudo deshacer. Inténtalo de nuevo.",
+  "overview_attention_showmore": "Mostrar más",
+  "overview_attention_copied": "«{term}» copiado. Añádelo a la página.",
+  "overview_attention_createdraft": "Crear borrador",
+  "overview_attention_titlemissing": "Escribe un título para la página.",
+  "overview_attention_ownwords": "Usa tus propias palabras. Los títulos de las páginas son públicos una vez publicados.",
+  "overview_attention_searchpages": "Buscar páginas",
+  "overview_viewanalytics": "Ver analítica",
   "settings_aiassistants_title": "Conectar herramientas de IA",
   "settings_aiassistants_description": "Usa este sitio desde ChatGPT, Claude, Cursor o VS Code. Funciona con cualquier app compatible con MCP.",
   "settings_aiassistants_howitworks": "Cómo funciona",
@@ -5232,10 +5280,6 @@
   "pending_readersstillsee": "Los lectores todavía ven la versión {version}.",
   "pending_review": "Revisar y publicar",
   "pending_draft": "Aún no publicado",
-  "overview_col_status": "Estado",
-  "pagestatus_draft": "Sin publicar",
-  "pagestatus_changed": "Modificada",
-  "pagestatus_live": "Publicada",
   "editor_fix_region": "Comprobación de publicación",
   "editor_fix_count": "{current} de {total}",
   "editor_fix_next": "Siguiente",

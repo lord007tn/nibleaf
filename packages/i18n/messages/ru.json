@@ -130,29 +130,10 @@
   "publish_preflightfailed": "Проверка публикации недоступна",
   "publish_preflightfailedhint": "Закройте это диалоговое окно и повторите попытку. Публикация остается отключенной до тех пор, пока не будет проверена текущая конфигурация.",
   "overview_title": "Обзор сайта",
-  "overview_subtitle": "Все для этого сайта в одном месте.",
   "overview_openeditor": "Открыть редактор",
   "overview_viewsite": "Посмотреть сайт в реальном времени",
-  "overview_manage": "Управлять этим сайтом",
-  "overview_stats_pages": "Страницы",
-  "overview_stats_members": "Участники",
-  "overview_stats_deploys": "Публикации",
-  "overview_stats_pageviews": "Просмотры страниц",
-  "overview_link_editor": "Редактор",
-  "overview_link_editordesc": "Напишите и систематизируйте свои документы.",
-  "overview_link_analytics": "Аналитика",
-  "overview_link_analyticsdesc": "Трафик, топ-страницы и поисковые запросы.",
-  "overview_link_members": "Участники",
-  "overview_link_membersdesc": "Пригласите товарищей по команде и определите роли.",
-  "overview_link_billing": "Оплата",
-  "overview_link_billingdesc": "Тариф и использование этого сайта.",
-  "overview_link_integrations": "Интеграции",
-  "overview_link_integrationsdesc": "Подключите аналитику, чат и многое другое.",
-  "overview_link_settings": "Настройки",
-  "overview_link_settingsdesc": "Брендинг, домен, SEO и многое другое.",
   "overview_live_title": "Адрес вашего сайта",
   "overview_live_unavailable": "Еще не опубликовано",
-  "overview_live_publishhint": "Опубликуйте сайт, чтобы получить ссылку, которой можно поделиться.",
   "overview_activity_title": "Деятельность",
   "overview_activity_publish": "Опубликованные документы",
   "overview_activity_empty": "Пока ничего не опубликовано.",
@@ -589,11 +570,6 @@
   "dashboard_col_pages": "Страницы",
   "dashboard_col_views": "Просмотры",
   "overview_viewstitle": "Просмотры страниц",
-  "overview_viewsdesc": "Трафик на этот сайт",
-  "overview_recentpages": "Последние страницы",
-  "overview_col_page": "Страница",
-  "overview_col_updated": "Обновлено",
-  "overview_nopages": "Страниц пока нет.",
   "members_toast_inviteerror": "Не удалось пригласить",
   "members_toast_alreadymember": "Этот человек уже участник этого сайта.",
   "settings_title": "Настройки",
@@ -2257,9 +2233,7 @@
   "overview_publishfailed_publishing": "Публикация…",
   "overview_publishfailed_queued": "Публикация началась.",
   "overview_publishfailed_error": "Не удалось опубликовать.",
-  "overview_live_domainconnecting": "Домен {domain} ещё не подключён полностью, поэтому сейчас это адрес сайта по умолчанию.",
   "overview_live_finishsetup": "Завершить настройку домена",
-  "overview_live_askadmin": "Попросите администратора завершить настройку домена.",
   "overview_live_loaderror": "Не удалось проверить, опубликован ли сайт.",
   "overview_publishfailed_unknown": "При публикации что-то пошло не так. Опубликуйте снова из редактора. Если ошибка повторяется, обратитесь в поддержку и приложите технические подробности.",
   "overview_publishfailed_technicaldetails": "Технические подробности",
@@ -5195,6 +5169,90 @@
   "overview_live_availableafterpublish": "Этот адрес откроется после первой публикации.",
   "overview_nudge_connecting": "Подключение — завершите настройку домена.",
   "overview_nudge_stepdone": "Готово: {step}",
+  "overview_attention_title": "Требует внимания",
+  "overview_attention_empty": "Ничто не требует внимания.",
+  "overview_attention_onereader": "Возможно, от одного читателя",
+  "overview_attention_domainnotconnected": "Домен ещё не подключён",
+  "overview_attention_partial": "Не удалось проверить часть действий читателей.",
+  "overview_attention_unread": "Не удалось проверить действия читателей.",
+  "overview_attention_zeroresults": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} поиск без результатов",
+        "form=few": "{count} поиска без результатов",
+        "form=many": "{count} поисков без результатов",
+        "form=*": "{count} поиска без результатов"
+      }
+    }
+  ],
+  "overview_attention_noclicks": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} поиск без открытых результатов",
+        "form=few": "{count} поиска без открытых результатов",
+        "form=many": "{count} поисков без открытых результатов",
+        "form=*": "{count} поиска без открытых результатов"
+      }
+    }
+  ],
+  "overview_attention_unanswered": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} вопрос без ответа",
+        "form=few": "{count} вопроса без ответа",
+        "form=many": "{count} вопросов без ответа",
+        "form=*": "{count} вопроса без ответа"
+      }
+    }
+  ],
+  "overview_attention_answernothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} ответ отмечен как бесполезный",
+        "form=few": "{count} ответа отмечены как бесполезные",
+        "form=many": "{count} ответов отмечены как бесполезные",
+        "form=*": "{count} ответа отмечены как бесполезные"
+      }
+    }
+  ],
+  "overview_attention_pagenothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} оценка «Бесполезно»",
+        "form=few": "{count} оценки «Бесполезно»",
+        "form=many": "{count} оценок «Бесполезно»",
+        "form=*": "{count} оценки «Бесполезно»"
+      }
+    }
+  ],
+  "overview_attention_improve": "Улучшить страницу",
+  "overview_attention_improvepage": "Улучшить «{page}»",
+  "overview_attention_addterm": "Добавить запрос на страницу «{page}»",
+  "overview_attention_write": "Написать страницу",
+  "overview_attention_choose": "Выбрать страницу",
+  "overview_attention_viewpageanalytics": "Открыть аналитику страницы",
+  "overview_attention_dismiss": "Скрыть на 30 дней",
+  "overview_attention_dismissed": "Скрыто на 30 дней",
+  "overview_attention_dismissfailed": "Не удалось скрыть. Повторите попытку.",
+  "overview_attention_dismisslimit": "Ваша команда достигла лимита скрытых проблем. Каждая проблема скрывается на 30 дней.",
+  "overview_attention_undofailed": "Не удалось отменить. Повторите попытку.",
+  "overview_attention_showmore": "Показать ещё",
+  "overview_attention_copied": "Скопировано: «{term}». Добавьте это на страницу.",
+  "overview_attention_createdraft": "Создать черновик",
+  "overview_attention_titlemissing": "Введите название страницы.",
+  "overview_attention_ownwords": "Сформулируйте своими словами. После публикации названия страниц видны всем.",
+  "overview_attention_searchpages": "Поиск страниц",
+  "overview_viewanalytics": "Открыть аналитику",
   "settings_aiassistants_title": "Подключить ИИ-инструменты",
   "settings_aiassistants_description": "Работайте с этим сайтом из ChatGPT, Claude, Cursor или VS Code. Подходит любое приложение с поддержкой MCP.",
   "settings_aiassistants_howitworks": "Как это работает",
@@ -5279,10 +5337,6 @@
   "pending_readersstillsee": "Читатели пока видят версию {version}.",
   "pending_review": "Проверить и опубликовать",
   "pending_draft": "Ещё не опубликовано",
-  "overview_col_status": "Статус",
-  "pagestatus_draft": "Не опубликована",
-  "pagestatus_changed": "Изменена",
-  "pagestatus_live": "Опубликована",
   "editor_fix_region": "Проверка перед публикацией",
   "editor_fix_count": "{current} из {total}",
   "editor_fix_next": "Далее",

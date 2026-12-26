@@ -1559,6 +1559,7 @@ export * from './ai';
 export * from './ai-chat';
 export * from './change-proposals';
 export * from './reader-checks';
+export * from './reader-problems';
 
 export const pageHistorySelection = z.object({
   source: z.enum(['revision', 'published']),

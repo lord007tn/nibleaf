@@ -119,29 +119,10 @@
   "publish_preflightfailed": "Validasi publikasi tidak tersedia",
   "publish_preflightfailedhint": "Tutup dialog ini dan coba lagi. Penerbitan tetap dinonaktifkan hingga konfigurasi saat ini dapat diperiksa.",
   "overview_title": "Ikhtisar situs",
-  "overview_subtitle": "Semuanya untuk situs ini di satu tempat.",
   "overview_openeditor": "Buka editor",
   "overview_viewsite": "Lihat situs langsung",
-  "overview_manage": "Kelola situs ini",
-  "overview_stats_pages": "Halaman",
-  "overview_stats_members": "Anggota",
-  "overview_stats_deploys": "Kali diterbitkan",
-  "overview_stats_pageviews": "Tayangan halaman",
-  "overview_link_editor": "Editor",
-  "overview_link_editordesc": "Tulis dan atur dokumen Anda.",
-  "overview_link_analytics": "Analitik",
-  "overview_link_analyticsdesc": "Lalu lintas, halaman teratas, dan pencarian.",
-  "overview_link_members": "Anggota",
-  "overview_link_membersdesc": "Undang rekan satu tim dan tetapkan peran.",
-  "overview_link_billing": "Penagihan",
-  "overview_link_billingdesc": "Paket dan penggunaan untuk situs ini.",
-  "overview_link_integrations": "Integrasi",
-  "overview_link_integrationsdesc": "Hubungkan analitik, obrolan, dan banyak lagi.",
-  "overview_link_settings": "Pengaturan",
-  "overview_link_settingsdesc": "Pencitraan merek, domain, SEO, dan banyak lagi.",
   "overview_live_title": "Alamat situs Anda",
   "overview_live_unavailable": "Belum diterbitkan",
-  "overview_live_publishhint": "Terbitkan situs Anda untuk mendapatkan tautan yang bisa dibagikan.",
   "overview_activity_title": "Aktivitas",
   "overview_activity_publish": "Dokumen yang diterbitkan",
   "overview_activity_empty": "Belum ada yang diterbitkan.",
@@ -575,11 +556,6 @@
   "dashboard_col_pages": "Halaman",
   "dashboard_col_views": "Tampilan",
   "overview_viewstitle": "Tayangan halaman",
-  "overview_viewsdesc": "Lalu lintas ke situs ini",
-  "overview_recentpages": "Halaman terkini",
-  "overview_col_page": "Halaman",
-  "overview_col_updated": "Diperbarui",
-  "overview_nopages": "Belum ada halaman.",
   "members_toast_inviteerror": "Tidak dapat mengundang",
   "members_toast_alreadymember": "Orang itu sudah menjadi anggota situs ini.",
   "settings_title": "Pengaturan",
@@ -2177,9 +2153,7 @@
   "overview_publishfailed_publishing": "Penerbitan…",
   "overview_publishfailed_queued": "Publikasi dimulai.",
   "overview_publishfailed_error": "Tidak dapat diterbitkan.",
-  "overview_live_domainconnecting": "{domain} belum sepenuhnya terhubung, jadi ini alamat default situs Anda.",
   "overview_live_finishsetup": "Selesaikan penyiapan domain",
-  "overview_live_askadmin": "Minta Admin untuk menyelesaikan penyiapan domain.",
   "overview_live_loaderror": "Tidak dapat memeriksa apakah situs Anda sudah diterbitkan.",
   "overview_publishfailed_unknown": "Terjadi kesalahan saat menerbitkan. Terbitkan lagi dari editor. Jika terus gagal, hubungi dukungan dan sertakan detail teknisnya.",
   "overview_publishfailed_technicaldetails": "Detail teknis",
@@ -5073,6 +5047,75 @@
   "overview_live_availableafterpublish": "Alamat ini dapat dibuka setelah publikasi pertama.",
   "overview_nudge_connecting": "Menghubungkan — selesaikan penyiapan domain.",
   "overview_nudge_stepdone": "Selesai: {step}",
+  "overview_attention_title": "Perlu perhatian",
+  "overview_attention_empty": "Tidak ada yang perlu diperhatikan.",
+  "overview_attention_onereader": "Mungkin dari satu pembaca",
+  "overview_attention_domainnotconnected": "Domain belum terhubung",
+  "overview_attention_partial": "Sebagian aktivitas pembaca tidak dapat diperiksa.",
+  "overview_attention_unread": "Aktivitas pembaca tidak dapat diperiksa.",
+  "overview_attention_zeroresults": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} pencarian tanpa hasil"
+      }
+    }
+  ],
+  "overview_attention_noclicks": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} pencarian tanpa hasil yang dibuka"
+      }
+    }
+  ],
+  "overview_attention_unanswered": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} pertanyaan tidak terjawab"
+      }
+    }
+  ],
+  "overview_attention_answernothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} jawaban ditandai tidak membantu"
+      }
+    }
+  ],
+  "overview_attention_pagenothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} suara “Tidak membantu”"
+      }
+    }
+  ],
+  "overview_attention_improve": "Perbaiki halaman",
+  "overview_attention_improvepage": "Perbaiki {page}",
+  "overview_attention_addterm": "Tambahkan istilah ke {page}",
+  "overview_attention_write": "Tulis halaman",
+  "overview_attention_choose": "Pilih halaman",
+  "overview_attention_viewpageanalytics": "Lihat analitik halaman",
+  "overview_attention_dismiss": "Singkirkan selama 30 hari",
+  "overview_attention_dismissed": "Disingkirkan selama 30 hari",
+  "overview_attention_dismissfailed": "Tidak dapat menyingkirkannya. Coba lagi.",
+  "overview_attention_dismisslimit": "Tim Anda telah mencapai batas masalah yang disingkirkan. Setiap masalah disingkirkan selama 30 hari.",
+  "overview_attention_undofailed": "Tidak dapat mengurungkannya. Coba lagi.",
+  "overview_attention_showmore": "Tampilkan lebih banyak",
+  "overview_attention_copied": "“{term}” disalin. Tambahkan ke halaman.",
+  "overview_attention_createdraft": "Buat draf",
+  "overview_attention_titlemissing": "Masukkan judul halaman.",
+  "overview_attention_ownwords": "Gunakan kata-kata Anda sendiri. Judul halaman bersifat publik setelah diterbitkan.",
+  "overview_attention_searchpages": "Cari halaman",
+  "overview_viewanalytics": "Lihat analitik",
   "settings_aiassistants_title": "Hubungkan alat AI",
   "settings_aiassistants_description": "Gunakan situs web ini dari ChatGPT, Claude, Cursor, atau VS Code. Bisa dengan aplikasi apa pun yang mendukung MCP.",
   "settings_aiassistants_howitworks": "Cara kerjanya",
@@ -5154,10 +5197,6 @@
   "pending_readersstillsee": "Pembaca masih melihat versi {version}.",
   "pending_review": "Tinjau dan terbitkan",
   "pending_draft": "Belum tayang",
-  "overview_col_status": "Status",
-  "pagestatus_draft": "Belum diterbitkan",
-  "pagestatus_changed": "Diubah",
-  "pagestatus_live": "Tayang",
   "editor_fix_region": "Pemeriksaan publikasi",
   "editor_fix_count": "{current} dari {total}",
   "editor_fix_next": "Berikutnya",

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { demoAnalyticsEvents } from '../../scripts/demo-data';
 import { getClickHouseClient, insertAnalyticsEvents } from '../client';
@@ -10,9 +10,11 @@ import { readPageDetail, readPages } from './pages';
 import { resolveInsightsMeta } from './period';
 import {
   queryAiVisibilityInsights,
+  queryFailedSearchTerms,
   queryFeedbackInsights,
   queryOverviewInsights,
   queryPageDetailInsights,
+  queryPageFeedbackVotes,
   queryPagesInsights,
   queryPerformanceInsights,
   querySearchInsights,
@@ -276,6 +278,137 @@ integration('insights over real deduplicated facts', () => {
       await deleteProjectAnalytics(privateScope.tenantId, privateScope.projectId);
     }
   }, 60_000);
+
+  describe('reader problems for the website overview', () => {
+    const problemScope: InsightsScope = {
+      tenantId: scope.tenantId,
+      projectId: `${projectId}-problems`,
+      visibility: 'visible',
+      meta: resolveInsightsMeta({ range: '30d', timezone: 'UTC', compare: 'none' }),
+    };
+    const event = (overrides: Parameters<typeof fixedAnalyticsEvent>[0], minutesAgo = 60) => {
+      const at = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+      return fixedAnalyticsEvent({
+        tenantId: problemScope.tenantId,
+        projectId: problemScope.projectId,
+        siteId: problemScope.projectId,
+        eventId: randomUUID(),
+        occurredAt: at,
+        receivedAt: at,
+        ...overrides,
+      });
+    };
+    const visit = () => randomUUID().replaceAll('-', '').repeat(2);
+    const termHash = (term: string) => createHash('sha256').update(term).digest('hex');
+    /** One search: what it found, and whether the reader opened a result. */
+    const search = (term: string, resultCount: number, { session = visit(), clicked = false, minutesAgo = 60 } = {}) => {
+      const searchId = randomUUID();
+      return [
+        event(
+          {
+            sessionHash: session,
+            queryHash: termHash(term),
+            sensitiveQueryText: term,
+            payload: { name: 'search_query_submitted', searchId },
+          },
+          minutesAgo,
+        ),
+        event({ sessionHash: session, payload: { name: 'search_results_returned', searchId, resultCount } }, minutesAgo),
+        ...(clicked
+          ? [event({ sessionHash: session, payload: { name: 'search_result_clicked', searchId, path: 'guide', resultPosition: 1 } }, minutesAgo - 1)]
+          : []),
+      ];
+    };
+    const vote = (
+      path: string,
+      feedback: 'helpful' | 'not_helpful',
+      sessionHash: string | null,
+      target: 'page' | 'answer' = 'page',
+      minutesAgo = 60,
+    ) => event({ sessionHash, payload: { name: 'feedback_submitted', path, feedback, target } }, minutesAgo);
+    const reader = visit();
+    const outsideWindow = 31 * 24 * 60;
+    const paths = ['two-readers', 'one-reader', 'no-consent', 'mostly-helpful', 'only-helpful', 'about-an-answer', 'long-ago', 'by-a-bot'];
+
+    beforeAll(async () => {
+      await insertAnalyticsEvents([
+        // 100 terms searched more often than the failing ones, all answered.
+        ...Array.from({ length: 100 }, (_, term) => Array.from({ length: 4 }, () => search(`popular ${term}`, 5, { clicked: true })).flat()).flat(),
+        ...Array.from({ length: 3 }, () => search('failing term', 0)).flat(),
+        ...Array.from({ length: 3 }, () => search('never opened', 5)).flat(),
+        // Two visits are too few to call a term with results a problem.
+        ...Array.from({ length: 2 }, () => search('barely searched', 5)).flat(),
+        // Failed twice, but in one visit: the term stays hidden.
+        ...search('one visit only', 0, { session: reader }),
+        ...search('one visit only', 0, { session: reader, minutesAgo: 50 }),
+        ...Array.from({ length: 3 }, () => search('long ago', 0, { minutesAgo: outsideWindow })).flat(),
+      ]);
+      await insertAnalyticsEvents([
+        vote('two-readers', 'not_helpful', visit()),
+        vote('two-readers', 'not_helpful', visit()),
+        vote('one-reader', 'not_helpful', reader),
+        vote('one-reader', 'not_helpful', reader),
+        vote('one-reader', 'not_helpful', reader),
+        // Votes without a visit count as one voter, on top of the known one.
+        vote('no-consent', 'not_helpful', null),
+        vote('no-consent', 'not_helpful', null),
+        vote('no-consent', 'not_helpful', visit()),
+        // Exactly 60% helpful: not a problem, however many voted against it.
+        ...Array.from({ length: 4 }, () => vote('mostly-helpful', 'not_helpful', visit())),
+        // Pages this website doesn't have, with more voters than any it does.
+        ...Array.from({ length: 60 }, (_, page) => Array.from({ length: 5 }, () => vote(`made-up-${page}`, 'not_helpful', visit()))).flat(),
+        ...Array.from({ length: 6 }, () => vote('mostly-helpful', 'helpful', visit())),
+        vote('only-helpful', 'helpful', visit()),
+        vote('about-an-answer', 'not_helpful', visit(), 'answer'),
+        vote('long-ago', 'not_helpful', visit(), 'page', outsideWindow),
+        { ...vote('by-a-bot', 'not_helpful', visit()), actorType: 'bot' as const },
+      ]);
+    }, 60_000);
+    afterAll(() => deleteProjectAnalytics(problemScope.tenantId, problemScope.projectId), 60_000);
+
+    it('finds failing terms outside the most-searched hundred', async () => {
+      const report = await querySearchInsights(problemScope);
+      expect(report.failedTerms.map((row) => row.term)).not.toContain('failing term');
+      const result = await queryFailedSearchTerms(problemScope, 50);
+      expect(result.meta.availability).toBe('complete');
+      expect(result.terms).toEqual([
+        { termId: termHash('failing term').slice(0, 24), term: 'failing term', visits: 3, zeroResults: 3, noClicks: 0 },
+        { termId: termHash('never opened').slice(0, 24), term: 'never opened', visits: 3, zeroResults: 0, noClicks: 3 },
+      ]);
+      expect((await queryFailedSearchTerms(problemScope, 1)).terms.map((row) => row.term)).toEqual(['failing term']);
+    }, 60_000);
+    it('returns no term once the website opts out or goes private, nor for another tenant', async () => {
+      for (const visibility of ['disabled_by_setting', 'private_site'] as const)
+        expect((await queryFailedSearchTerms({ ...problemScope, visibility }, 50)).terms).toEqual([]);
+      expect((await queryFailedSearchTerms({ ...problemScope, tenantId: 'another-tenant' }, 50)).terms).toEqual([]);
+      expect((await queryPageFeedbackVotes({ ...problemScope, tenantId: 'another-tenant' }, paths, 50)).pages).toEqual([]);
+    }, 60_000);
+    it('counts distinct voters on known pages most readers did not find helpful', async () => {
+      const result = await queryPageFeedbackVotes(problemScope, paths, 50);
+      expect(result.pages).toEqual([
+        { path: 'no-consent', helpful: 0, notHelpful: 3, voters: 2 },
+        { path: 'two-readers', helpful: 0, notHelpful: 2, voters: 2 },
+        { path: 'one-reader', helpful: 0, notHelpful: 3, voters: 1 },
+      ]);
+      // Made-up pages never use up the limit.
+      expect((await queryPageFeedbackVotes(problemScope, paths, 2)).pages.map((row) => row.path)).toEqual(['no-consent', 'two-readers']);
+      expect((await queryPageFeedbackVotes(problemScope, [], 50)).pages).toEqual([]);
+    }, 60_000);
+    it('accepts more page paths than fit in a URL or in one server parameter', async () => {
+      const filler = Array.from({ length: 10_000 }, (_, index) => `دليل/it's-a-long-page-path-${index}`);
+      const result = await queryPageFeedbackVotes(problemScope, [...filler, ...paths], 50);
+      expect(result.meta.availability).toBe('complete');
+      expect(result.pages).toHaveLength(3);
+    }, 60_000);
+    it('reports a failed read as unavailable', async () => {
+      const client = { query: vi.fn().mockRejectedValue(new Error('unavailable')) } as unknown as ReturnType<typeof getClickHouseClient>;
+      expect(await queryFailedSearchTerms({ ...problemScope, client }, 50)).toMatchObject({ meta: { availability: 'unavailable' }, terms: [] });
+      expect(await queryPageFeedbackVotes({ ...problemScope, client }, paths, 50)).toMatchObject({
+        meta: { availability: 'unavailable' },
+        pages: [],
+      });
+    });
+  });
 
   it('rebuilds duplicate-safe page/session/vital/crawler/referral snapshots', async () => {
     const client = getClickHouseClient('writer');

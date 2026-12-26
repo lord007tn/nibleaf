@@ -73,6 +73,14 @@ the canonical path without guessing from draft content.
   block, so it no longer reads as part of that group. The draft preview now
   builds its sidebar from the same tree, so the editor, the preview and the
   live site agree (P1-DASH-002, P1-DASH-003).
+- **A live site's overview lists what readers ran into.** **Needs attention** shows
+  up to 10 failed searches, questions Ask AI couldn't answer well, and pages with
+  fewer than 60% helpful votes. Each row opens its next step, and dismissing one hides
+  it for the whole team for 30 days. Admins also see a custom domain that isn't connected
+  yet. With nothing to fix, the overview shows page views. The figure tiles, recent
+  pages and quick links are gone from every site's overview; publish activity is
+  gone once a site is live. Adds a table for dismissals, which stores hashes and
+  dates only (#1010).
 - Move container services and the contributor toolchain to Node 26.13.0 after
   qualifying the Ghost importer renderer family (#51).
 - Container images after v0.2.1 omit pnpm and other package managers. Run search

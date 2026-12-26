@@ -1,7 +1,6 @@
 {
   "sameAsEnglish": [
     "project_editor",
-    "overview_link_editor",
     "editor_ai",
     "editor_mode_visual",
     "settings_footer_linkedin_label",
@@ -52,7 +51,6 @@
     "settings_group_ai",
     "switcher_status_live",
     "people_orgrole_admin",
-    "overview_col_status",
     "serverstatus_service_worker_name",
     "serverstatus_service_email_name"
   ],

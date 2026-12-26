@@ -119,29 +119,10 @@
   "publish_preflightfailed": "发布验证不可用",
   "publish_preflightfailedhint": "关闭此对话框并重试。在检查当前配置之前，发布将保持禁用状态。",
   "overview_title": "网站概览",
-  "overview_subtitle": "该网站的所有内容都集中在一处。",
   "overview_openeditor": "打开编辑器",
   "overview_viewsite": "查看线上网站",
-  "overview_manage": "管理此网站",
-  "overview_stats_pages": "页面",
-  "overview_stats_members": "成员",
-  "overview_stats_deploys": "发布次数",
-  "overview_stats_pageviews": "页面浏览量",
-  "overview_link_editor": "编辑器",
-  "overview_link_editordesc": "编写和组织你的文档。",
-  "overview_link_analytics": "分析",
-  "overview_link_analyticsdesc": "流量、热门页面和搜索。",
-  "overview_link_members": "成员",
-  "overview_link_membersdesc": "邀请队友并设定角色。",
-  "overview_link_billing": "账单",
-  "overview_link_billingdesc": "此网站的套餐和用量。",
-  "overview_link_integrations": "集成",
-  "overview_link_integrationsdesc": "连接分析、聊天等。",
-  "overview_link_settings": "设置",
-  "overview_link_settingsdesc": "品牌、域名、SEO 等。",
   "overview_live_title": "你的网站地址",
   "overview_live_unavailable": "尚未发布",
-  "overview_live_publishhint": "发布网站后，即可获得可分享的链接。",
   "overview_activity_title": "活动",
   "overview_activity_publish": "已发布的文档",
   "overview_activity_empty": "尚未发布任何内容。",
@@ -575,11 +556,6 @@
   "dashboard_col_pages": "页数",
   "dashboard_col_views": "意见",
   "overview_viewstitle": "页面浏览量",
-  "overview_viewsdesc": "本网站的流量",
-  "overview_recentpages": "最近的页面",
-  "overview_col_page": "页面",
-  "overview_col_updated": "已更新",
-  "overview_nopages": "还没有页面。",
   "members_toast_inviteerror": "无法邀请",
   "members_toast_alreadymember": "此人已是该网站的成员。",
   "settings_title": "设置",
@@ -2177,9 +2153,7 @@
   "overview_publishfailed_publishing": "正在发布…",
   "overview_publishfailed_queued": "已开始发布。",
   "overview_publishfailed_error": "无法发布。",
-  "overview_live_domainconnecting": "{domain} 尚未完全连接，因此这是你网站的默认地址。",
   "overview_live_finishsetup": "完成域名设置",
-  "overview_live_askadmin": "请让管理员完成域名设置。",
   "overview_live_loaderror": "无法检查你的网站是否已发布。",
   "overview_publishfailed_unknown": "发布时出了点问题。请在编辑器中重新发布。如果一直失败，请联系支持团队并附上技术详情。",
   "overview_publishfailed_technicaldetails": "技术详情",
@@ -5053,6 +5027,75 @@
   "overview_live_availableafterpublish": "首次发布后即可打开此地址。",
   "overview_nudge_connecting": "正在连接 — 请完成域名设置。",
   "overview_nudge_stepdone": "已完成：{step}",
+  "overview_attention_title": "需要关注",
+  "overview_attention_empty": "没有需要关注的内容。",
+  "overview_attention_onereader": "可能来自同一位读者",
+  "overview_attention_domainnotconnected": "域名尚未连接",
+  "overview_attention_partial": "部分读者活动无法检查。",
+  "overview_attention_unread": "无法检查读者活动。",
+  "overview_attention_zeroresults": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} 次搜索无结果"
+      }
+    }
+  ],
+  "overview_attention_noclicks": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} 次搜索未打开任何结果"
+      }
+    }
+  ],
+  "overview_attention_unanswered": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} 个问题未得到回答"
+      }
+    }
+  ],
+  "overview_attention_answernothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} 个回答被标记为没帮助"
+      }
+    }
+  ],
+  "overview_attention_pagenothelpful": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=*": "{count} 个“没帮助”评价"
+      }
+    }
+  ],
+  "overview_attention_improve": "改进页面",
+  "overview_attention_improvepage": "改进“{page}”",
+  "overview_attention_addterm": "将搜索词添加到“{page}”",
+  "overview_attention_write": "撰写页面",
+  "overview_attention_choose": "选择页面",
+  "overview_attention_viewpageanalytics": "查看页面分析",
+  "overview_attention_dismiss": "忽略 30 天",
+  "overview_attention_dismissed": "已忽略 30 天",
+  "overview_attention_dismissfailed": "无法忽略。请重试。",
+  "overview_attention_dismisslimit": "您的团队忽略的问题已达上限。每个问题会被忽略 30 天。",
+  "overview_attention_undofailed": "无法撤销。请重试。",
+  "overview_attention_showmore": "显示更多",
+  "overview_attention_copied": "已复制“{term}”。请将其添加到页面。",
+  "overview_attention_createdraft": "创建草稿",
+  "overview_attention_titlemissing": "请输入页面标题。",
+  "overview_attention_ownwords": "请用自己的话表述。页面标题在发布后会公开。",
+  "overview_attention_searchpages": "搜索页面",
+  "overview_viewanalytics": "查看分析",
   "settings_aiassistants_title": "连接 AI 工具",
   "settings_aiassistants_description": "在 ChatGPT、Claude、Cursor 或 VS Code 中使用此网站。支持任何兼容 MCP 的应用。",
   "settings_aiassistants_howitworks": "工作原理",
@@ -5134,10 +5177,6 @@
   "pending_readersstillsee": "读者看到的仍是版本 {version}。",
   "pending_review": "检查并发布",
   "pending_draft": "尚未上线",
-  "overview_col_status": "状态",
-  "pagestatus_draft": "未发布",
-  "pagestatus_changed": "已更改",
-  "pagestatus_live": "已上线",
   "editor_fix_region": "发布检查",
   "editor_fix_count": "第 {current} 个，共 {total} 个",
   "editor_fix_next": "下一个",
