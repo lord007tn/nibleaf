@@ -15,12 +15,11 @@ import { useSiteReader } from '@/components/site/site-reader-context';
 import { MobileTableOfContents, TableOfContents } from '@/components/site/toc';
 import type { ProjectConfig, SitePage } from '@/hooks/api/types';
 import { articleStats } from '@/lib/article-stats';
-import { withoutEmbedParams } from '@/lib/help-panel';
 import { HydrationIsland } from '@/lib/hydration-modules';
 import { articleMarkdownModule } from '@/lib/reader-hydration-modules';
 import { formatUpdated } from '@/lib/reader-text';
 import { customDomainOrigin } from '@/lib/site-origin';
-import { siteHref } from '@/lib/site-paths';
+import { siteHref, withoutEmbedParams } from '@/lib/site-paths';
 import { canonicalSiteBase } from '@/lib/site-seo';
 import { useSiteAnalytics } from '@/providers/site-analytics-provider';
 

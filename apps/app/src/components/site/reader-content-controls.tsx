@@ -3,7 +3,7 @@ import { siteContentT } from '@nibleaf/i18n/site-content';
 import { Link, X, ZoomIn } from 'lucide-react';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { withoutEmbedParams } from '@/lib/help-panel';
+import { withoutEmbedParams } from '@/lib/site-paths';
 
 let liveRegion: HTMLElement | null = null;
 

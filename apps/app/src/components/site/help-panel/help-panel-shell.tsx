@@ -7,8 +7,9 @@ import { DocumentationThemeProvider } from '@/components/site/documentation-them
 import { SiteReaderContext, type SiteReaderContextValue } from '@/components/site/site-reader-context';
 import { preloadSiteSearch, SiteSearch } from '@/components/site/site-search';
 import type { SiteShell } from '@/hooks/api/types';
-import { postToProduct, withoutEmbedParams } from '@/lib/help-panel';
+import { postToProduct } from '@/lib/help-panel';
 import { siteNavigationHref } from '@/lib/site-link-navigation';
+import { withoutEmbedParams } from '@/lib/site-paths';
 import { SiteAnalyticsProvider } from '@/providers/site-analytics-provider';
 import { usePanelAccess } from './use-panel-access';
 

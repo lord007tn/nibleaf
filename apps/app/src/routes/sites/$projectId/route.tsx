@@ -8,7 +8,7 @@ import { blockDirection } from '@nibleaf/shared/script-direction';
 import { parseSiteLanguagePath } from '@nibleaf/shared/site-language-prefix';
 import { createFileRoute, Outlet, redirect, retainSearchParams, useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { BookOpen, ExternalLink, Link2, Moon, Search, Sun } from 'lucide-react';
-import { lazy, type MouseEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, type MouseEvent, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readAskSearch } from '@/components/site/ai-chat/ask-search';
 import { ChatSearchBridge, SiteChatHeaderAction, SiteChatReaderLayout } from '@/components/site/ai-chat/provider';
 import { DocumentationThemeProvider } from '@/components/site/documentation-theme-provider';
@@ -52,8 +52,11 @@ const SECTION_BUDGET_MS = 1000;
 const SitePrivateGate = lazy(() => import('@/components/site/site-private-gate'));
 // Only a product's help panel (`?embed=panel`) shows the reader this way.
 const PANEL_MODULES = [helpPanelModule];
-const HelpPanelUnavailable = lazy(() =>
-  import('@/components/site/help-panel/help-panel-shell').then((module) => ({ default: module.HelpPanelUnavailable })),
+// Not `lazy`: suspending while it hydrates would take the article away, and with it the section the reader came for.
+const helpPanel = (children: () => ReactNode) => (
+  <HydrationIsland {...helpPanelModule.marker} modules={PANEL_MODULES} pending={<div className="min-h-screen bg-background" />}>
+    {children}
+  </HydrationIsland>
 );
 
 export const Route = createFileRoute('/sites/$projectId')({
@@ -362,11 +365,10 @@ function SiteChrome() {
     // No shell means no site languages: follow `?lang=` for text and direction.
     const shelllessLocale = resolveLocale(lang) ?? 'en';
     if (embed === 'panel') {
-      return (
-        <Suspense fallback={<div className="min-h-screen bg-background" />}>
-          <HelpPanelUnavailable lang={shelllessLocale} direction={isRtlLocale(shelllessLocale) ? 'rtl' : 'ltr'} />
-        </Suspense>
-      );
+      return helpPanel(() => {
+        const { HelpPanelUnavailable } = helpPanelModule.read();
+        return <HelpPanelUnavailable lang={shelllessLocale} direction={isRtlLocale(shelllessLocale) ? 'rtl' : 'ltr'} />;
+      });
     }
     if (unavailable === 'private') {
       return (
@@ -603,27 +605,22 @@ function SiteChrome() {
   };
 
   if (embed === 'panel') {
-    return (
-      // Not `lazy`: suspending while it hydrates would take the article away, and with it the section the reader came for.
-      <HydrationIsland {...helpPanelModule.marker} modules={PANEL_MODULES} pending={<div className="min-h-screen bg-background" />}>
-        {() => {
-          const HelpPanelShell = helpPanelModule.read();
-          return (
-            <HelpPanelShell
-              projectId={projectId}
-              siteName={siteName ?? t('documentation')}
-              announcement={announcement}
-              site={site}
-              analytics={{ path: analyticsPath, language: analyticsLanguage, version: resolvedVersionSlug, config }}
-              theme={{ appearance: siteTheme, css: themeCss, direction: isRtl ? 'rtl' : 'ltr', style: chromeStyle, theme: resolvedTheme }}
-              readerContext={readerContext}
-              headerRef={observeHeader}
-              search={showSearch ? searchProps : undefined}
-            />
-          );
-        }}
-      </HydrationIsland>
-    );
+    return helpPanel(() => {
+      const { default: HelpPanelShell } = helpPanelModule.read();
+      return (
+        <HelpPanelShell
+          projectId={projectId}
+          siteName={siteName ?? t('documentation')}
+          announcement={announcement}
+          site={site}
+          analytics={{ path: analyticsPath, language: analyticsLanguage, version: resolvedVersionSlug, config }}
+          theme={{ appearance: siteTheme, css: themeCss, direction: isRtl ? 'rtl' : 'ltr', style: chromeStyle, theme: resolvedTheme }}
+          readerContext={readerContext}
+          headerRef={observeHeader}
+          search={showSearch ? searchProps : undefined}
+        />
+      );
+    });
   }
 
   return (

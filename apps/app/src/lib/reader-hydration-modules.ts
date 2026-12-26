@@ -24,9 +24,7 @@ export const richMarkdownModule = hydrationModule('markdown-rich', () => import(
 export const mathMarkdownModule = hydrationModule('markdown-math', () => import('@/components/markdown').then((module) => module.loadMathMarkdown()));
 
 /** The reader inside a product's help panel: only pages with `?embed=panel`. */
-export const helpPanelModule = hydrationModule('help-panel', () =>
-  import('@/components/site/help-panel/help-panel-shell').then((module) => module.default),
-);
+export const helpPanelModule = hydrationModule('help-panel', () => import('@/components/site/help-panel/help-panel-shell'));
 
 const HIGHLIGHT_KEY_PREFIX = 'hljs-';
 const highlightModules = new Map<string, HydrationModule<Record<string, LanguageFn>>>();
