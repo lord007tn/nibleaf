@@ -2,24 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { STARTER_GETTING_STARTED_CONTENT, STARTER_GETTING_STARTED_ICON, STARTER_GETTING_STARTED_TITLE } from '@nibleaf/auth/starter-content';
 import type { Prisma } from '@nibleaf/database';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { conflict } from '@/errors';
 
-const source = vi.hoisted(() => ({
-  files: new Map<string, string>(),
-  beforeRead: async () => undefined,
-  beforePromote: async (_stagingId: string) => undefined,
-}));
-// Everything is real; a test may only act between staging and promotion.
-vi.mock('../branches', async (original) => {
-  const actual = await original<typeof import('../branches')>();
-  return {
-    ...actual,
-    promoteImportReplacementBranch: async (...args: Parameters<typeof actual.promoteImportReplacementBranch>) => {
-      await source.beforePromote(args[1]);
-      return actual.promoteImportReplacementBranch(...args);
-    },
-  };
-});
+const source = vi.hoisted(() => ({ files: new Map<string, string>(), beforeRead: async () => undefined }));
 vi.mock('./github', async () => {
   const { MAX_PAGE_CONTENT_BYTES } = await import('@nibleaf/shared/page-limits');
   const { ImportError } = await import('@/errors');
@@ -73,7 +57,6 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
 
   const fixture = async () => {
     source.beforeRead = async () => undefined;
-    source.beforePromote = async () => undefined;
     source.files = new Map([
       ['docs.json', JSON.stringify({ navigation: [{ group: 'Guides', pages: ['intro'] }] })],
       ['intro.mdx', '---\ntitle: Introduction\n---\n# Imported content'],
@@ -571,13 +554,13 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
   const pageExists = async (id: string) => (await db.prisma.page.count({ where: { id } })) === 1;
 
   const IMPORTERS = ['GitBook', 'Mintlify', 'Ghost'] as const;
-  /** Imports one page into the site; Ghost can't replace the draft. */
-  const importInto = async (importer: (typeof IMPORTERS)[number], scope: { organizationId: string; projectId: string }, replaceExisting = false) => {
+  /** Imports one page into the site without replacing its draft. */
+  const importInto = async (importer: (typeof IMPORTERS)[number], scope: { organizationId: string; projectId: string }) => {
     if (importer === 'Ghost') {
       const input = { posts: [{ id: 'post', title: 'Welcome', slug: 'welcome', html: '<p>First</p>' }] };
       return ghost.ghostImporter.run({ ...scope, input });
     }
-    const input = { repo: 'synthetic/docs', replaceExisting };
+    const input = { repo: 'synthetic/docs', replaceExisting: false };
     if (importer === 'Mintlify') return mintlify.mintlifyImporter.run({ ...scope, input });
     source.files = new Map([
       ['SUMMARY.md', '* [Home](README.md)\n'],
@@ -762,89 +745,5 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     );
     expect(error).toMatchObject({ status: 409 });
     expect(await pageExists(page.id)).toBe(true);
-  });
-
-  it.each(IMPORTERS)('keeps a comment made on the pages %s has staged when the import is then refused', async (importer) => {
-    await withWriter(async (writer) => {
-      const { org, project } = await fixture();
-      const page = await seedStarter(project.id);
-      let onStaged: Awaited<ReturnType<typeof attach>> = async () => undefined;
-      let staged = { id: '', branch: { id: '', name: '' } };
-      source.beforePromote = async (branchId) => {
-        staged = await db.prisma.page.findFirstOrThrow({
-          where: { branchId, kind: 'PAGE' },
-          select: { id: true, branch: { select: { id: true, name: true } } },
-        });
-        onStaged = await attach(project.id, staged.id, writer, 'comment');
-        // Somebody else changes the draft, so the import is refused.
-        if (importer === 'Ghost') await db.prisma.page.update({ where: { id: page.id }, data: { title: 'Renamed' } });
-        else await attach(project.id, page.id, writer, 'reader access grant');
-      };
-      const error = await importInto(importer, { organizationId: org.id, projectId: project.id }, importer !== 'Ghost').catch(
-        (reason: unknown) => reason,
-      );
-      expect(error).toMatchObject({ status: 409 });
-      expect(await onStaged()).toBe(staged.id);
-      expect(error).toMatchObject({ details: { keptVersion: staged.branch.name } });
-      expect((await branches.listBranches(project.id)).map(({ id }) => id)).toContain(staged.branch.id);
-      expect(await pageExists(page.id)).toBe(true);
-    });
-  });
-
-  describe('discarding a staged import', () => {
-    const refusal = () => conflict('Refused.', { reason: 'test' });
-    /** A site whose draft has one reviewed page, and a staged copy of it. */
-    const stagedSite = async () => {
-      const { project } = await fixture();
-      const page = await seedStarter(project.id);
-      await db.prisma.pageTranslationReview.create({
-        data: {
-          projectId: project.id,
-          pageId: page.id,
-          sourcePageId: 'source',
-          sourceHash: 'hash',
-          sourceTitle: 'Source',
-          decision: 'reviewed',
-          reviewedAt: new Date(Date.now() - 60_000),
-        },
-      });
-      const staging = await branches.createImportReplacementBranch(project.id, 'gitbook', true);
-      const copy = await db.prisma.page.findFirstOrThrow({ where: { branchId: staging.id }, include: { translationReview: true } });
-      expect(copy.translationReview).not.toBeNull();
-      return { project, staging, copy };
-    };
-
-    it('deletes it with its error unchanged when nobody worked on it, copied reviews included', async () => {
-      const { project, staging } = await stagedSite();
-      const error = refusal();
-      expect(await branches.discardImportBranch(project.id, staging.id, error)).toBe(error);
-      expect(await db.prisma.branch.count({ where: { id: staging.id } })).toBe(0);
-    });
-
-    it.each(ATTACHMENTS)('keeps it, and says so, when somebody left a %s on it', async (kind) => {
-      await withWriter(async (writer) => {
-        const { project, staging, copy } = await stagedSite();
-        if (kind === 'translation review') await db.prisma.pageTranslationReview.delete({ where: { pageId: copy.id } });
-        const on = await attach(project.id, copy.id, writer, kind);
-        expect(await branches.discardImportBranch(project.id, staging.id, refusal())).toMatchObject({
-          status: 409,
-          message: expect.stringContaining(staging.name),
-          details: { reason: 'test', keptVersion: staging.name },
-        });
-        expect(await on()).toBe(copy.id);
-      });
-    });
-
-    it('waits for a comment that is being saved, then keeps it', async () => {
-      await withWriter(async (writer) => {
-        const { project, staging, copy } = await stagedSite();
-        const { written, value } = await committedDuring(
-          (tx) => tx.comment.create({ data: { projectId: project.id, pageId: copy.id, userId: writer, body: 'Just now' } }),
-          () => branches.discardImportBranch(project.id, staging.id, refusal()),
-        );
-        expect(value).toMatchObject({ details: { keptVersion: staging.name } });
-        expect((await db.prisma.comment.findUnique({ where: { id: written.id } }))?.pageId).toBe(copy.id);
-      });
-    });
   });
 });

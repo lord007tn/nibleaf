@@ -1,9 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('../projects', () => ({ assertProjectInOrg: vi.fn(async () => ({ id: 'project' })) }));
-vi.mock('@nibleaf/database', () => ({ prisma: {} }));
+vi.mock('@nibleaf/database', () => ({ prisma: { branch: { deleteMany: vi.fn(async () => ({ count: 1 })) } } }));
 vi.mock('../branches', () => ({
-  discardImportBranch: vi.fn(async (_projectId: string, _id: string, error: unknown) => error),
   captureImportDraft: vi.fn(async () => 'original-draft'),
   createImportReplacementBranch: vi.fn(async () => ({ id: 'isolated-ghost' })),
   promoteImportReplacementBranch: vi.fn(),
@@ -16,7 +15,8 @@ vi.mock('./persistence', () => ({
   upsertLeafPage: vi.fn(async () => 'imported'),
 }));
 
-import { discardImportBranch, promoteImportReplacementBranch } from '../branches';
+import { prisma } from '@nibleaf/database';
+import { promoteImportReplacementBranch } from '../branches';
 import { ghostImporter } from './ghost';
 import { upsertLeafPage } from './persistence';
 
@@ -63,5 +63,5 @@ it('discards staged Ghost pages after a conversion/persistence failure without p
     }),
   ).rejects.toThrow('write failed');
   expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
-  expect(discardImportBranch).toHaveBeenCalledWith('project', 'isolated-ghost', expect.objectContaining({ message: 'write failed' }));
+  expect(prisma.branch.deleteMany).toHaveBeenCalledWith({ where: { id: 'isolated-ghost', projectId: 'project', isDefault: false } });
 });

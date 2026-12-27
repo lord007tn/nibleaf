@@ -87,7 +87,6 @@ vi.mock('../pages', () => ({
   },
 }));
 vi.mock('../branches', () => ({
-  discardImportBranch: async (_projectId: string, _id: string, error: unknown) => error,
   getDefaultBranch: async () => ({ id: 'main' }),
   captureImportDraft: async () => 'fingerprint',
   createImportReplacementBranch: async () => {

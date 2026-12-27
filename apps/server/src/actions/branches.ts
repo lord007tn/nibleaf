@@ -124,56 +124,6 @@ export const promoteImportReplacementBranch = async (
   return main;
 };
 
-/** Clean up after an import that failed or was refused, and return the error to
- * throw. The import branch is listed like any version, so a person may have
- * commented on its pages, given access to them, reviewed them or edited them.
- * Then the branch is kept and the error names it.
- *
- * The locks follow the page-write protocol and are FOR UPDATE on the branch and
- * its pages: a comment being written is waited for, then seen, and one that comes
- * later finds no page instead of being saved and then deleted. */
-export const discardImportBranch = async (projectId: string, id: string, error: unknown): Promise<unknown> => {
-  const kept = await prisma
-    .$transaction(
-      async (tx) => {
-        await lockProject(tx, projectId);
-        await tx.$queryRaw(Prisma.sql`SELECT 1 FROM "branch" WHERE "id" = ${id} AND "projectId" = ${projectId} FOR UPDATE`);
-        const branch = await tx.branch.findFirst({ where: { id, projectId, isDefault: false }, select: { name: true, forkedAt: true } });
-        if (!branch) return null;
-        await tx.$queryRaw(Prisma.sql`SELECT 1 FROM "page" WHERE "projectId" = ${projectId} AND "branchId" = ${id} ORDER BY "id" ASC FOR UPDATE`);
-        // Staging copies the draft's reviews with their dates; only a later one was made here.
-        const reviewed = branch.forkedAt ? { is: { reviewedAt: { gt: branch.forkedAt } } } : { isNot: null };
-        const touched = await tx.page.count({
-          where: {
-            projectId,
-            branchId: id,
-            OR: [
-              { comments: { some: {} } },
-              { audienceGrants: { some: {} } },
-              { translationReview: reviewed },
-              // An import writes no page history, so an entry is a person's edit.
-              { revisions: { some: {} } },
-            ],
-          },
-        });
-        if (touched > 0) return branch.name;
-        await tx.branch.delete({ where: { id }, select: { id: true } });
-        return null;
-      },
-      { timeout: 30_000, maxWait: 10_000 },
-    )
-    // The import's own error matters more; a branch that couldn't be removed stays listed.
-    .catch(() => null);
-  if (kept === null || !(error instanceof AppError)) return error;
-  return new AppError({
-    code: error.code,
-    message: `${error.message} Someone worked on the imported pages meanwhile, so they were kept as the version "${kept}".`,
-    entityType: error.entityType,
-    details: { ...error.details, keptVersion: kept },
-    cause: error,
-  });
-};
-
 /** The shared page-write project lock (see the page-write lock protocol): a
  *  structural page change takes it first, before any page row lock. NO KEY
  *  UPDATE, never FOR UPDATE, so inserts that reference the project (analytics,

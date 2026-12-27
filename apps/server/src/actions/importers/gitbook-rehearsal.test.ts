@@ -108,7 +108,6 @@ vi.mock('@nibleaf/database', () => {
   return { prisma, Prisma: { join: (items: unknown[]) => items, sql: () => ({}), DbNull: null, JsonNull: null } };
 });
 vi.mock('../branches', () => ({
-  discardImportBranch: async (_projectId: string, _id: string, error: unknown) => error,
   getDefaultBranch: async () => ({ id: 'main' }),
   assertBranchInProject: async (_project: string, id: string) => ({ id }),
   captureImportDraft: async () => mem.draft,

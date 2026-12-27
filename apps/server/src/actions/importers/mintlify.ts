@@ -3,7 +3,7 @@ import { slugify } from '@nibleaf/shared';
 import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
 import { badRequest, ImportError } from '@/errors';
 import { importDocumentSchema } from '@/validators/importers';
-import { captureImportDraft, createImportReplacementBranch, discardImportBranch, promoteImportReplacementBranch } from '../branches';
+import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
 import { createLanguage, updateLanguage } from '../languages';
 import { assertProjectInOrg } from '../projects';
 import { deriveTitle, MAX_IMPORT_FILES, parseFrontmatter, stableHash } from './content';
@@ -186,7 +186,8 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
 
       return summary;
     } catch (error) {
-      throw await discardImportBranch(projectId, replacementBranch.id, error);
+      await prisma.branch.deleteMany({ where: { id: replacementBranch.id, projectId, isDefault: false } }).catch(() => undefined);
+      throw error;
     }
   },
 };
