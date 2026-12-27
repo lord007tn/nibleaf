@@ -11,6 +11,7 @@ import { readerHeadings } from '@nibleaf/shared/reader-headings';
 import { readerRenderMode } from '@nibleaf/shared/reader-render-mode';
 import { isPageTranslation } from '@nibleaf/shared/site';
 import type { GitbookRehearsalBody } from '@nibleaf/validators';
+import { HAS_ATTACHMENTS } from '../import-draft';
 import { RehearsalAssetMigrator, remoteImageSources } from './ghost-assets';
 import { buildGitBookPages, type GitBookSpace, hasRedirects, loadGitBookSpace, readImportBase } from './gitbook';
 import { GitBookImportBudget } from './gitbook-budget';
@@ -99,7 +100,7 @@ const brokenAnchors = async (pages: ReadonlyArray<{ source: string; row: Rehears
 
 /** Everything on the site an import would touch, read after the draft's fingerprint. */
 const readSite = async (projectId: string, branchId: string, languageId: string) => {
-  const [rows, others, languages, saves] = await Promise.all([
+  const [rows, others, languages, saves, attached] = await Promise.all([
     prisma.page.findMany({
       where: { projectId, branchId, languageId },
       select: {
@@ -125,13 +126,14 @@ const readSite = async (projectId: string, branchId: string, languageId: string)
     }),
     prisma.language.findMany({ where: { projectId }, select: { id: true, code: true, enabled: true }, orderBy: { createdAt: 'asc' } }),
     prisma.pageRevisionState.findMany({ where: { projectId, page: { branchId } }, select: { pageId: true, lastSavedAt: true } }),
+    prisma.page.findMany({ where: { projectId, branchId, languageId, parentId: null, ...HAS_ATTACHMENTS }, select: { id: true } }),
   ]);
   const editedAt = new Map<string, Date>();
   for (const { pageId, lastSavedAt } of saves) {
     const known = editedAt.get(pageId);
     if (!known || known < lastSavedAt) editedAt.set(pageId, lastSavedAt);
   }
-  return { rows, others, languages, editedAt: (id: string) => editedAt.get(id)?.toISOString() };
+  return { rows, others, languages, attached: new Set(attached.map(({ id }) => id)), editedAt: (id: string) => editedAt.get(id)?.toISOString() };
 };
 
 const unlistedFiles = (space: GitBookSpace): string[] => {
@@ -169,7 +171,7 @@ export const rehearseGitBookImport = async ({
   const summary = emptySummary();
   const space = await loadGitBookSpace(input, budget, summary, { blocked });
   // A replacing import starts from an empty branch; any other one from a copy of the draft.
-  const store = createRehearsalStore(replaceExisting ? [] : site.rows);
+  const store = createRehearsalStore(replaceExisting ? [] : site.rows, site.attached);
   const assets = new RehearsalAssetMigrator(projectId, 'gitbook', undefined, () => budget.check());
   const built = await buildGitBookPages(space, { target: base.target, store, assets, base, input, budget, summary, blocked });
   for (const { id, source } of built.pages) if (store.tooLarge.has(id)) blocked({ kind: 'too_large', path: source });

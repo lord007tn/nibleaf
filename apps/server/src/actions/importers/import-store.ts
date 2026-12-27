@@ -50,10 +50,12 @@ export interface RehearsalRow {
 /**
  * The same steps on a copy of the pages in memory: nothing is written. Existing
  * pages keep their ids, so the result can be compared with what is stored.
+ * `attached` names the pages with comments, access or history on them.
  * `tooLarge` collects the pages whose text the import would refuse to save.
  */
 export const createRehearsalStore = (
   stored: readonly RehearsalRow[],
+  attached: ReadonlySet<string> = new Set(),
 ): ImportStore & { pages: ReadonlyMap<string, RehearsalRow>; tooLarge: ReadonlySet<string> } => {
   const pages = new Map(stored.map((row) => [row.id, { ...row }]));
   const tooLarge = new Set<string>();
@@ -85,7 +87,9 @@ export const createRehearsalStore = (
     pages,
     tooLarge,
     async removePlaceholders() {
-      const removable = siblings(null).filter((row) => row.kind === 'PAGE' && isPristineStarterPage(row) && siblings(row.id).length === 0);
+      const removable = siblings(null).filter(
+        (row) => row.kind === 'PAGE' && isPristineStarterPage(row) && !attached.has(row.id) && siblings(row.id).length === 0,
+      );
       for (const row of removable) pages.delete(row.id);
       return removable.length;
     },

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { type Branch, Prisma, prisma } from '@nibleaf/database';
 import { newId } from '@nibleaf/shared/ids';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '@nibleaf/shared/page-limits';
@@ -19,6 +18,7 @@ import {
   previewFingerprint,
   recordLanded,
 } from './branch-fork';
+import { draftFingerprint, HAS_ATTACHMENTS, isSameDraft } from './import-draft';
 import { recomputeProjectPaths } from './pages';
 import { copyTranslationReviews, foldTranslationReviews } from './translation-reviews';
 
@@ -60,18 +60,6 @@ export const createImportReplacementBranch = async (projectId: string, source: s
     : prisma.branch.create({ data: { projectId, name, isDefault: false }, omit: publicBranch });
 };
 
-const draftFingerprint = async (db: Prisma.TransactionClient, projectId: string, branchId: string) => {
-  const pages = await db.page.findMany({
-    where: { projectId, branchId },
-    orderBy: { id: 'asc' },
-    select: { id: true, branchId: true, languageId: true, parentId: true, path: true, slug: true, kind: true, position: true, updatedAt: true },
-  });
-  const project = await db.project.findUniqueOrThrow({ where: { id: projectId }, select: { config: true } });
-  return createHash('sha256')
-    .update(JSON.stringify({ pages, config: project.config }))
-    .digest('hex');
-};
-
 /** After main's pages are replaced (a replacing import; a promote merges in
  *  place and keeps main's page ids, so it doesn't call this), every other
  *  version's baseline names main page ids that no longer exist. Forget them in
@@ -82,9 +70,10 @@ const forgetOtherForkPoints = (tx: Prisma.TransactionClient, projectId: string, 
   tx.branch.updateMany({ where: { projectId, isDefault: false, id: { not: exceptId } }, data: { forkedAt: null, forkBaseline: Prisma.DbNull } });
 
 const importTransactionOptions = { isolationLevel: 'Serializable', timeout: 30_000 } as const;
+const draftChanged = () => conflict('The draft changed during import. Your edits were preserved; retry the import.');
 const importTransactionFailure = (error: unknown): never => {
   if (error && typeof error === 'object' && 'code' in error) {
-    if (error.code === 'P2034') throw conflict('The draft changed during import. Your edits were preserved; retry the import.');
+    if (error.code === 'P2034') throw draftChanged();
     if (error.code === 'P2028') throw new AppError({ code: 'import:busy', message: 'The import could not complete. Try again shortly.' });
   }
   throw error;
@@ -96,7 +85,14 @@ export const captureImportDraft = async (projectId: string) => {
 };
 
 /** Atomically replace main with a completed import branch and, when supplied,
- * apply the imported project chrome in the same commit. */
+ * apply the imported project chrome in the same commit.
+ *
+ * Nothing left on a page meanwhile is deleted unseen. The transaction is
+ * Serializable: what was committed before its snapshot is compared with
+ * `expectedDraft`, and what commits after it (a comment only locks its page FOR
+ * KEY SHARE, so the delete waits for it) makes PostgreSQL's cascading delete fail
+ * with 40001, which is answered as a changed draft. What comes later still finds
+ * no page and is refused to its writer. */
 export const promoteImportReplacementBranch = async (
   projectId: string,
   id: string,
@@ -114,9 +110,7 @@ export const promoteImportReplacementBranch = async (
     .$transaction(async (tx) => {
       // Replacing main's pages is a structural page write: project lock first.
       await lockProject(tx, projectId);
-      if (expectedDraft !== undefined && (await draftFingerprint(tx, projectId, main.id)) !== expectedDraft) {
-        throw conflict('The draft changed during import. Your edits were preserved; retry the import.');
-      }
+      if (expectedDraft !== undefined && !isSameDraft(expectedDraft, await draftFingerprint(tx, projectId, main.id), true)) throw draftChanged();
       await tx.page.deleteMany({ where: { projectId, branchId: main.id } });
       await tx.page.updateMany({ where: { projectId, branchId: branch.id }, data: { branchId: main.id } });
       await forgetOtherForkPoints(tx, projectId, branch.id);
@@ -504,9 +498,8 @@ export const mergeBranch = async (
     .$transaction(
       async (tx) => {
         const state = await readPromoteState(tx, projectId, branch.id, main.id, true);
-        if (importGuard?.expectedDraft !== undefined && (await draftFingerprint(tx, projectId, main.id)) !== importGuard.expectedDraft) {
-          throw conflict('The draft changed during import. Your edits were preserved; retry the import.');
-        }
+        const expectedDraft = importGuard?.expectedDraft;
+        if (expectedDraft !== undefined && !isSameDraft(expectedDraft, await draftFingerprint(tx, projectId, main.id), false)) throw draftChanged();
         if (!state.analysis) throw await baselineMissing(tx, projectId, main.id, state.branch.forkedAt ?? state.branch.createdAt);
         const { rows, preview, plan } = state.analysis;
         if (plan.blocked) {
@@ -539,6 +532,15 @@ export const mergeBranch = async (
         for (const chunk of chunks(toDelete)) {
           const children = await tx.page.findMany({ where: { parentId: { in: chunk } }, select: { id: true } });
           if (children.some((c) => !known.has(c.id))) throw promoteRaced();
+        }
+        // An import only removes starter pages with nothing on them. If one got a
+        // comment or anything else since it was set aside, refuse: the next import
+        // keeps it. One committed after this transaction's snapshot isn't seen
+        // here; the Serializable cascade below fails on it instead.
+        if (importGuard) {
+          for (const chunk of chunks(plan.deleteMainIds)) {
+            if ((await tx.page.count({ where: { id: { in: chunk }, ...HAS_ATTACHMENTS } })) > 0) throw draftChanged();
+          }
         }
         // A main page created after the read, at the address the promote gives
         // a version page, would end up a duplicate. The late page's own address

@@ -131,6 +131,11 @@ the canonical path without guessing from draft content.
   comments, page history and page access, unless **Replace the current draft
   with this repository** is on. An ordinary re-import used to delete and
   recreate every page.
+- **Imports no longer delete comments and page access without asking.** The untouched
+  starter page of a new site stays when it has comments, page access, a translation
+  review or page history. A GitBook or Mintlify import that replaces the draft now
+  stops when one of these was added to a page after the preview, or while the import
+  was running; preview or import again (#1015, #1030).
 - A GitBook, Mintlify or Ghost import that runs out of time while saving asks you
   to try again shortly, instead of showing a general error.
 - **API reference:** Saving or refreshing an OpenAPI document from a repository file

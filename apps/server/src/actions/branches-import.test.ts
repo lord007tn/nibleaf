@@ -3,6 +3,9 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({
   branch: { findMany: vi.fn(), findFirst: vi.fn(), delete: vi.fn(), updateMany: vi.fn() },
   page: { findMany: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
+  comment: { findMany: vi.fn() },
+  audienceGrant: { findMany: vi.fn() },
+  pageTranslationReview: { findMany: vi.fn() },
   project: { findUniqueOrThrow: vi.fn(), update: vi.fn() },
   $queryRaw: vi.fn(),
   $transaction: vi.fn(),
@@ -13,6 +16,7 @@ vi.mock('@nibleaf/database', () => ({
 }));
 
 import { captureImportDraft, mergeBranch, promoteImportReplacementBranch } from './branches';
+import { isSameDraft } from './import-draft';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -20,6 +24,7 @@ beforeEach(() => {
   db.branch.findFirst.mockResolvedValue({ id: 'import', isDefault: false });
   db.page.findMany.mockResolvedValue([{ id: 'page', content: 'Original' }]);
   db.project.findUniqueOrThrow.mockResolvedValue({ config: {} });
+  for (const model of [db.comment, db.audienceGrant, db.pageTranslationReview]) model.findMany.mockResolvedValue([]);
   db.$transaction.mockImplementation(async (fn) => fn(db));
 });
 it.each(['edit', 'insert', 'delete', 'config'])('preserves concurrent %s and returns a conflict', async (change) => {
@@ -31,6 +36,21 @@ it.each(['edit', 'insert', 'delete', 'config'])('preserves concurrent %s and ret
   await expect(promoteImportReplacementBranch('project', 'import', undefined, snapshot)).rejects.toMatchObject({ status: 409 });
   expect(db.page.deleteMany).not.toHaveBeenCalled();
   expect(db.page.updateMany).not.toHaveBeenCalled();
+});
+it.each([
+  ['comment', { id: 'new' }],
+  ['audienceGrant', { pageId: 'page', audienceId: 'partners' }],
+  ['pageTranslationReview', { pageId: 'page', reviewedAt: new Date(0) }],
+] as const)('counts a new %s as a changed draft only for an import that replaces it', async (model, added) => {
+  const snapshot = await captureImportDraft('project');
+  db[model].findMany.mockResolvedValue([added]);
+  const now = await captureImportDraft('project');
+  // The import body accepts exactly this form.
+  expect(now).toMatch(/^[0-9a-f]{64}$/);
+  expect(isSameDraft(snapshot, now, true)).toBe(false);
+  expect(isSameDraft(snapshot, now, false)).toBe(true);
+  await expect(promoteImportReplacementBranch('project', 'import', undefined, snapshot)).rejects.toMatchObject({ status: 409 });
+  expect(db.page.deleteMany).not.toHaveBeenCalled();
 });
 it('promotes an unchanged snapshot in a serializable transaction', async () => {
   const snapshot = await captureImportDraft('project');
