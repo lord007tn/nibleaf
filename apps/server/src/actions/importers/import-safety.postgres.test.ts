@@ -779,7 +779,6 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
         // Somebody else changes the draft, so the import is refused.
         if (importer === 'Ghost') await db.prisma.page.update({ where: { id: page.id }, data: { title: 'Renamed' } });
         else await attach(project.id, page.id, writer, 'reader access grant');
-        return undefined;
       };
       const error = await importInto(importer, { organizationId: org.id, projectId: project.id }, importer !== 'Ghost').catch(
         (reason: unknown) => reason,
