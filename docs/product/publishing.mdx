@@ -3,7 +3,7 @@ title: 'Publish your changes'
 description: 'Publish your drafts as a new version of your site, check what readers see, fix a failed publish, and restore the previous version if needed.'
 audience: 'site owners and editors responsible for releases'
 content_type: 'how-to'
-last_reviewed: '2026-12-26'
+last_reviewed: '2026-12-27'
 verified_against: 'apps/app/src/layouts/project.tsx, apps/app/src/components/project/publish-modal.tsx, publish-checks.tsx and deploy-pipeline.tsx, apps/app/src/features/reader-checks, apps/server/src/actions/reader-checks.ts, apps/app/src/routes/app/projects/$projectId/index.tsx, apps/server/src/actions/deployments.ts, apps/server/src/lib/api-mention-checks.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -121,8 +121,8 @@ own domain, see [Connect a custom domain](/product/custom-domains).
 - **Publishing did not finish.** Open **What went wrong** to read the reason,
   fix it, and select **Retry**. Your draft is safe, and readers still see the
   previous version.
-- **Publish failed** on the site overview, with a list of broken links or grammar
-  issues. These come from the publishing checks in
+- **Publish v3 failed** (with your version's number) on the site's **Overview** page,
+  with a list of broken links or grammar issues. These come from the publishing checks in
   [add-ons](/product/add-ons). Fix broken links before you publish again. If only
   grammar suggestions remain, you can select **Publish anyway**.
 

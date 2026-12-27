@@ -21,7 +21,7 @@ export const pricingEn: PricingCopy = {
     badge: 'Fastest start',
     priceNote: 'free during beta — no credit card',
     points: [
-      'Hosted dashboard and docs sites',
+      { label: 'Hosted dashboard and docs sites', href: 'https://docs.nibleaf.com/getting-started/cloud' },
       'Managed database, queues, and storage',
       'Automatic deploys and upgrades',
       'Custom domains and analytics',
@@ -34,7 +34,7 @@ export const pricingEn: PricingCopy = {
     name: 'Self-hosted',
     priceNote: `${license} software; infrastructure costs are yours`,
     points: [
-      'Guided Docker Compose installer',
+      { label: 'Guided Docker Compose installer', href: 'https://docs.nibleaf.com/getting-started/self-hosted' },
       'PostgreSQL and S3-compatible storage',
       'Docker Compose and Coolify configurations',
       'Public source and release deployment configuration',

@@ -40,6 +40,7 @@ vi.mock('@nibleaf/database', () => {
         store.legacy.set(where.projectId, update.metadata);
       },
     },
+    projectGitWebhookSecret: { findUnique: async () => null },
     page: { findFirst: async () => null },
     openApiDocument: {
       findUnique: async ({ where }: ByProject) => store.openapi.get(where.projectId) ?? null,

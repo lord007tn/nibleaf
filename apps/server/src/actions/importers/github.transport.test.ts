@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { getGitHubDefaultBranch, listGitHubFiles } from './github';
+import { getGitHubDefaultBranch, getGitHubTextFile, listGitHubFiles } from './github';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -43,6 +43,25 @@ it.each([
     vi.fn(async () => new Response(JSON.stringify({ message: 'failed' }), { status, headers: { 'content-type': 'application/json', ...headers } })),
   );
   await expect(getGitHubDefaultBranch('synthetic', 'docs')).rejects.toMatchObject({ status: 400, message });
+});
+it('says GitHub could not be reached only when no answer came', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
+  await expect(getGitHubDefaultBranch('synthetic', 'docs')).rejects.toMatchObject({
+    message: 'Could not reach GitHub. Try again shortly.',
+    details: { reason: 'github_unavailable' },
+  });
+  await expect(getGitHubTextFile('synthetic', 'docs', 'main', 'a.md')).rejects.toMatchObject({ details: { reason: 'github_unavailable' } });
+});
+it.each([403, 429, 503])('gives no reason for an unexplained %s', async (status) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ message: 'refused' }, { status })),
+  );
+  for (const read of [() => getGitHubDefaultBranch('synthetic', 'docs'), () => getGitHubTextFile('synthetic', 'docs', 'main', 'a.md')]) {
+    const error = await read().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ status: 400, details: { providerStatus: status } });
+    expect(error).not.toHaveProperty('details.reason');
+  }
 });
 it('creates a fresh thirty-second signal for each API call', async () => {
   vi.useFakeTimers();

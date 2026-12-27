@@ -4,10 +4,22 @@ import { importDocumentSchema, nonEmptyImportStringSchema } from '@/validators/i
 
 const MAX_REFERENCE_DEPTH = 12;
 
+/**
+ * Error details naming a file, only when it is a plain relative repository path: a source can hold a URL with a token in it.
+ * A colon is refused anywhere, because a reference resolved under a folder turns `./https://host/x.json` into `docs/https:/host/x.json`.
+ */
+export const repositoryFileDetails = (filePath: string): { path?: string } =>
+  filePath.length <= 200 && !/^[/\\]|:|\/\/|[?#%@]|\p{Cc}|(?:^|\/)\.\.(?:\/|$)/u.test(filePath) ? { path: filePath } : {};
+
+/** The reference itself stays out of the details; see {@link repositoryFileDetails}. */
+const unsupported = (message: string) => new ImportError({ code: 'import:unsupported', message, details: { reason: 'unsupported_reference' } });
+const notFound = (message: string, filePath?: string) =>
+  new ImportError({ code: 'import:not_found', message, details: filePath === undefined ? undefined : repositoryFileDetails(filePath) });
+
 const referenceTarget = (document: unknown, fragment: string) => {
   if (!fragment) return document;
   if (!fragment.startsWith('/')) {
-    throw new ImportError({ code: 'import:unsupported', message: `Unsupported Mintlify JSON reference fragment "#${fragment}".` });
+    throw unsupported(`Unsupported Mintlify JSON reference fragment "#${fragment}".`);
   }
   let value = document;
   for (const rawPart of fragment.slice(1).split('/')) {
@@ -18,7 +30,7 @@ const referenceTarget = (document: unknown, fragment: string) => {
     }
     const object = importDocumentSchema.safeParse(value);
     if (!object.success || !(part in object.data)) {
-      throw new ImportError({ code: 'import:not_found', message: `Mintlify JSON reference fragment "#${fragment}" was not found.` });
+      throw notFound(`Mintlify JSON reference fragment "#${fragment}" was not found.`);
     }
     value = object.data[part];
   }
@@ -28,11 +40,11 @@ const referenceTarget = (document: unknown, fragment: string) => {
 const referencedPath = (currentPath: string, reference: string) => {
   const [rawPath = '', fragment = ''] = reference.split('#', 2);
   if (!rawPath || /^(?:[a-z]+:)?\/\//i.test(rawPath) || rawPath.startsWith('/')) {
-    throw new ImportError({ code: 'import:unsupported', message: `Unsupported Mintlify JSON reference "${reference}".` });
+    throw unsupported(`Unsupported Mintlify JSON reference "${reference}".`);
   }
   const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(currentPath), rawPath.replaceAll('\\', '/')));
   if (resolved === '..' || resolved.startsWith('../') || !resolved.endsWith('.json')) {
-    throw new ImportError({ code: 'import:unsupported', message: `Mintlify JSON reference must stay inside the repository: "${reference}".` });
+    throw unsupported(`Mintlify JSON reference must stay inside the repository: "${reference}".`);
   }
   return { path: resolved, fragment };
 };
@@ -46,7 +58,7 @@ export const resolveMintlifyReferences = async (
 ) => {
   const resolveValue = async (value: unknown, currentPath: string, stack: readonly string[], depth: number): Promise<unknown> => {
     if (depth > MAX_REFERENCE_DEPTH) {
-      throw new ImportError({ code: 'import:unsupported', message: `Mintlify JSON references exceed ${MAX_REFERENCE_DEPTH} nested files.` });
+      throw unsupported(`Mintlify JSON references exceed ${MAX_REFERENCE_DEPTH} nested files.`);
     }
     if (Array.isArray(value)) {
       return Promise.all(value.map((item) => resolveValue(item, currentPath, stack, depth)));
@@ -59,14 +71,14 @@ export const resolveMintlifyReferences = async (
       const target = referencedPath(currentPath, reference.data);
       const identity = `${target.path}#${target.fragment}`;
       if (stack.includes(identity)) {
-        throw new ImportError({ code: 'import:unsupported', message: `Circular Mintlify JSON reference detected at "${reference.data}".` });
+        throw unsupported(`Circular Mintlify JSON reference detected at "${reference.data}".`);
       }
       if (!files.has(target.path)) {
-        throw new ImportError({ code: 'import:not_found', message: `Mintlify JSON reference "${target.path}" was not found in the repository.` });
+        throw notFound(`Mintlify JSON reference "${target.path}" was not found in the repository.`, target.path);
       }
       const raw = await load(target.path);
       if (raw === null) {
-        throw new ImportError({ code: 'import:not_found', message: `Could not download Mintlify JSON reference "${target.path}".` });
+        throw notFound(`Could not download Mintlify JSON reference "${target.path}".`, target.path);
       }
       let referenced: unknown;
       try {
@@ -75,6 +87,7 @@ export const resolveMintlifyReferences = async (
         throw new ImportError({
           code: 'import:invalid_document',
           message: `Mintlify JSON reference "${target.path}" is not valid JSON.`,
+          details: { reason: 'invalid_json', ...repositoryFileDetails(target.path) },
           cause: error,
         });
       }

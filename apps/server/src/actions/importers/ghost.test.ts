@@ -65,3 +65,13 @@ it('discards staged Ghost pages after a conversion/persistence failure without p
   expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
   expect(prisma.branch.deleteMany).toHaveBeenCalledWith({ where: { id: 'isolated-ghost', projectId: 'project', isDefault: false } });
 });
+
+it.each([
+  ['empty collections', []],
+  ['only members-only posts', [{ id: 'one', title: 'One', slug: 'one', status: 'published', visibility: 'members', html: '<p>One</p>' }]],
+])('says an export with %s has nothing to import', async (_case, posts) => {
+  await expect(ghostImporter.run({ organizationId: 'org', projectId: 'project', input: { posts } })).rejects.toMatchObject({
+    code: 'http:bad_request',
+    details: { reason: 'ghost_empty' },
+  });
+});

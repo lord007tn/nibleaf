@@ -3,7 +3,7 @@ title: 'Move your docs to Nibleaf'
 description: 'Import documentation from Mintlify, GitBook, Ghost, or a public Git repository, check that nothing was lost, and switch over without breaking links.'
 audience: 'documentation owners planning a platform migration'
 content_type: 'how-to'
-last_reviewed: '2026-12-23'
+last_reviewed: '2026-12-27'
 verified_against: 'apps/app/src/components/settings/import-tab.tsx and git-tab.tsx, apps/server/src/actions/importers, apps/server/src/actions/importers/content.ts, packages/cli/src, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -83,17 +83,17 @@ Open **Settings → Import** and choose a source:
 | **GitBook** | From a public GitBook Git Sync repository on GitHub: `.gitbook.yaml`, `SUMMARY.md` sections, pages, GitBook blocks, images, and redirects. | Embeds, OpenAPI blocks, adaptive content, and blocks with no Nibleaf equivalent. |
 | **Ghost** | From a Ghost JSON export: published posts and pages, tags, images, and metadata. | Language tags, custom cards and embeds, routes, and redirects. |
 
-To bring in Markdown files from any other public Git repository, use
-**Settings → Git** and open **Import a public repository instead**. That import
-is one-way. To keep editing in both Git and Nibleaf, see
-[Connect a GitHub repository](/git-authoring).
+To bring in Markdown files from any other GitHub repository, choose
+**Git repository** in **Settings → Import** and select **Configure in Git
+settings**. Then follow [Connect a GitHub repository](/git-authoring). This is not
+a one-time import: it keeps Git and Nibleaf connected, so you can edit in both.
 
 One import can bring in up to 500 navigation entries, counting groups and pages.
 Split larger sources into smaller parts.
 
 ### Import from Mintlify
 
-1. Enter the **GitHub repository** as `owner/repository`, and a
+1. Enter the **Public GitHub repository** as `owner/repository`, and a
    **Branch (optional)**.
 2. Decide whether to turn on **Replace the current draft with this repository**.
    See [Before you import again](#before-you-import-again): with it on, pages that
@@ -106,8 +106,8 @@ secrets or private content.
 
 ### Import from GitBook
 
-1. Enter the Git Sync **GitHub repository**, and a **Branch (optional)**. If the
-   repository holds several GitBook spaces, also enter the
+1. Enter the Git Sync **Public GitHub repository**, and a **Branch (optional)**.
+   If the repository holds several GitBook spaces, also enter the
    **Space folder (optional)**, for example `docs/guides`.
 2. Decide whether to turn on **Replace the current draft with this repository**.
    With it on, Nibleaf creates every page again: comments, page history and page
@@ -161,7 +161,7 @@ GitBook sections become sidebar headings and keep their GitBook addresses.
 Nibleaf imports published public posts and pages only. It skips drafts, scheduled
 posts, and members-only or paid content, so private articles never become public
 docs. Recreate your Ghost redirects yourself in
-**Settings → Appearance → Redirects**.
+**Settings → Redirects**.
 
 ## Read the import summary
 

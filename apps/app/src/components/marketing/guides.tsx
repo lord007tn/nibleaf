@@ -8,8 +8,8 @@ const copy = {
   en: {
     eyebrow: 'Nibleaf guide academy',
     title: 'Make the next documentation decision with evidence',
-    intro:
-      'Neutral, task-complete guides for choosing, migrating, operating, and publishing documentation. Choose a general decision guide or a clearly named Nibleaf workflow.',
+    intro: 'Compare documentation platforms',
+    introRest: ', plan a migration or find a guide to publishing and maintaining your docs.',
     featured: 'Start with a foundational answer',
     browse: 'Browse by job',
     all: 'All guides',
@@ -27,7 +27,8 @@ const copy = {
   ar: {
     eyebrow: 'أكاديمية أدلة Nibleaf',
     title: 'اتخذ قرار التوثيق التالي بناءً على دليل',
-    intro: 'أدلة محايدة ومكتملة لاختيار التوثيق وترحيله وتشغيله ونشره. اختر دليل قرار عامًا أو سير عمل يذكر Nibleaf بوضوح.',
+    intro: 'قارن منصات التوثيق',
+    introRest: '، أو خطّط لترحيل التوثيق، أو اختر دليلًا للنشر والصيانة.',
     featured: 'ابدأ بإجابة تأسيسية',
     browse: 'تصفح حسب المهمة',
     all: 'كل الأدلة',
@@ -63,7 +64,12 @@ export function GuidesHub({ locale, stars = 0 }: { locale: GuideLocale; stars?: 
         <div className="mx-auto max-w-6xl px-6 py-16 sm:py-20">
           <Eyebrow>{t.eyebrow}</Eyebrow>
           <h1 className="mt-4 max-w-4xl text-balance font-semibold text-4xl tracking-tight rtl:tracking-normal sm:text-6xl">{t.title}</h1>
-          <p className="mt-5 max-w-3xl text-lg text-muted-foreground leading-relaxed">{t.intro}</p>
+          <p className="mt-5 max-w-3xl text-lg text-muted-foreground leading-relaxed">
+            <a className="underline underline-offset-4" href={locale === 'ar' ? '/ar/documentation-platforms' : '/documentation-platforms'}>
+              {t.intro}
+            </a>
+            {t.introRest}
+          </p>
           <a
             className="mt-5 inline-flex items-center gap-2 text-primary underline underline-offset-4"
             href={locale === 'ar' ? '/guides' : '/ar/guides'}

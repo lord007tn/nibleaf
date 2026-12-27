@@ -14,6 +14,55 @@ translation_key: 'self-hosting/production'
 أثبت عمل المسار الكامل بدءًا من DNS وTLS، مرورًا بالتطبيق والتخزين والبريد
 والنشر والبحث والنسخ الاحتياطي، وانتهاءً بالاستعادة.
 
+## إعداد وكيل عكسي باستخدام Caddy
+
+يقدّم هذا المثال لوحة التحكم والتخزين المضمّن عبر HTTPS، مع تشغيل Caddy على الخادم نفسه
+الذي يعمل عليه Nibleaf. استخلصنا المثال من ملف Compose ولم نشغّله على خادم. استبدل اسمَي
+المضيف في المثال باسمَيك.
+
+1. وجّه سجلات DNS لاسمَي المضيف إلى الخادم، وافتح المنفذين 80 و443. يعيد المنفذ 80
+   التوجيه إلى HTTPS، ويقدّم المنفذ 443 اتصال HTTPS.
+2. في ملف Compose، أزل علامة التعليق عن سطرَي المنفذ في خدمة `maxio`. تستبدل الترقية هذا
+   الملف، لذلك كرّر هذه الخطوة بعد كل ترقية:
+
+   ```yaml
+       ports:
+         - "127.0.0.1:9300:9000"
+   ```
+
+3. اضبط هذه القيم في `.env`:
+
+   ```dotenv
+   APP_URL=https://docs.example.com
+   NIBLEAF_BIND=127.0.0.1
+   APP_PORT=4310
+   STORAGE_PUBLIC_ENDPOINT=https://storage.example.com
+   STORAGE_PUBLIC_URL=https://storage.example.com/nibleaf
+   ```
+
+4. طبّق التغييرات. في مجلد أنشأه برنامج التثبيت الموجّه، احذف
+   `-f docker-compose.prod.yml`:
+
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d
+   ```
+
+5. ضع ما يلي في ملف `Caddyfile`، ثم أعد تحميل إعدادات Caddy:
+
+   ```text
+   docs.example.com {
+       reverse_proxy 127.0.0.1:4310
+   }
+
+   storage.example.com {
+       reverse_proxy 127.0.0.1:9300
+   }
+   ```
+
+يحافظ Caddy على ترويسة `Host` الأصلية التي تحتاج إليها عناوين التخزين الموقّعة. إذا كان
+Caddy هو الوكيل الوحيد، فأبقِ `TRUSTED_PROXY_HOPS=0`. لا يغطي المثال أسماء مضيفي المشاريع
+تحت `SITE_BASE_DOMAIN` ولا النطاقات المخصّصة.
+
 ## التحقق من DNS وTLS
 
 اختبر كل مصدر مقصود على حدة:

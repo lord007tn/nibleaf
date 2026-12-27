@@ -12,6 +12,20 @@
       "sections": "32fbbe233aa18068",
       "open": false
     },
+    ".github/assets/623-publish-version-labels/README.md": {
+      "source": "f318c842ca4faac0",
+      "lines": "3263511fef4adbc2",
+      "headings": "786c6ca7eb8fbba9",
+      "sections": "2af9919d93c9dc9a",
+      "open": false
+    },
+    ".github/assets/763-theme-radius/README.md": {
+      "source": "8a3fb2ba788700f7",
+      "lines": "5068622b66724a98",
+      "headings": "859f3661b2bb055c",
+      "sections": "dfe8ec2d4d20b513",
+      "open": false
+    },
     ".github/assets/activation-flow/README.md": {
       "source": "88f7176057ec0533",
       "lines": "d5f28bdae4731c38",
@@ -24,6 +38,13 @@
       "lines": "948810e2f5957905",
       "headings": "6ad9bf884255fffb",
       "sections": "6981c8d5da9983be",
+      "open": false
+    },
+    ".github/assets/ai-provider-key/README.md": {
+      "source": "fb0f1c4fcbcb96a7",
+      "lines": "eb3e68a9f0448bba",
+      "headings": "88016d6d2cca446a",
+      "sections": "bcf72db5643928f7",
       "open": false
     },
     ".github/assets/ai-settings-data-loading/README.md": {
@@ -47,11 +68,25 @@
       "sections": "e84ad365d97f267c",
       "open": false
     },
+    ".github/assets/ask-ai-settings-copy/README.md": {
+      "source": "0fe5bb1f7cd66078",
+      "lines": "9f9eed9b6aaa52d6",
+      "headings": "664e79a325294646",
+      "sections": "f9bb559d27bec9b6",
+      "open": false
+    },
     ".github/assets/auth-email-localization/README.md": {
       "source": "e01d70daf628e094",
       "lines": "fcdb4b423f4e5283",
       "headings": "0fecbdfbe15541a3",
       "sections": "e3ebce971729bbd6",
+      "open": false
+    },
+    ".github/assets/banner-clear-saved-text/README.md": {
+      "source": "d662eecff460e463",
+      "lines": "a7c3b7fa76f97f7e",
+      "headings": "440ee0800c56861b",
+      "sections": "214ef7854a59f65d",
       "open": false
     },
     ".github/assets/bounded-pdf/README.md": {
@@ -61,6 +96,13 @@
       "sections": "6a024ba0ef13fa0e",
       "open": false
     },
+    ".github/assets/dashboard-active-locale/README.md": {
+      "source": "46a70e4ce16e17c4",
+      "lines": "e5fa2759c0da5f80",
+      "headings": "783416fb9f5bf0d2",
+      "sections": "acfc9af130bfac1d",
+      "open": false
+    },
     ".github/assets/dashboard-loading-adoption/README.md": {
       "source": "8fcd3688fa07e3da",
       "lines": "9c9f57efe04f8f5a",
@@ -68,11 +110,18 @@
       "sections": "ed652b468e644f62",
       "open": false
     },
+    ".github/assets/dashboard-mobile-toast-placement/README.md": {
+      "source": "a2cd14203f20cdf4",
+      "lines": "60e05bd1b195af2f",
+      "headings": "246fd8d33e4319de",
+      "sections": "44c3f1a1963cdb8d",
+      "open": false
+    },
     ".github/assets/dashboard-shell/README.md": {
-      "source": "a91bd22ab0e74bf6",
-      "lines": "3d5c1e327c23c7b9",
+      "source": "20d03d206107dce6",
+      "lines": "8ee46d3680c8596e",
       "headings": "e6335fbd9bfc207d",
-      "sections": "bc07be0bccaac668",
+      "sections": "88fb22f0f39cf293",
       "open": false
     },
     ".github/assets/dashboard-ux-editor/README.md": {
@@ -103,11 +152,39 @@
       "sections": "05a21e5bf22301c4",
       "open": false
     },
+    ".github/assets/editor-list-quote-fence-safety/README.md": {
+      "source": "7ea0673f5671b31e",
+      "lines": "053cfc4e5b446ce4",
+      "headings": "0d829811531ffd9a",
+      "sections": "35ea898daca66427",
+      "open": false
+    },
     ".github/assets/export-downloads/README.md": {
       "source": "bb78fc432bfbee0e",
       "lines": "8c77116bb02f1f53",
       "headings": "cc3a94903ded80f7",
       "sections": "9b0ef844d4c80a8e",
+      "open": false
+    },
+    ".github/assets/export-run-actions/README.md": {
+      "source": "45afd176a29a9e25",
+      "lines": "3a82a2f228264303",
+      "headings": "2629d31c6c9302f0",
+      "sections": "0b243011eb643bbd",
+      "open": false
+    },
+    ".github/assets/export-schedule-actions/README.md": {
+      "source": "4d3f551c57b94d82",
+      "lines": "e412b1692ac64743",
+      "headings": "454c51aa81b6420e",
+      "sections": "ced910c0cd2de045",
+      "open": false
+    },
+    ".github/assets/export-schedule-create/README.md": {
+      "source": "fb5d72f1897548d0",
+      "lines": "9c8ced8af63a8b63",
+      "headings": "f953e336cc0765a2",
+      "sections": "1397cee6e8d04cc6",
       "open": false
     },
     ".github/assets/feat-clickhouse-analytics-parity/README.md": {
@@ -206,6 +283,13 @@
       "lines": "d6e53ecd20afe319",
       "headings": "0633fd678eaeb454",
       "sections": "5f006b34cb961c98",
+      "open": false
+    },
+    ".github/assets/feat-reader-language-paths/README.md": {
+      "source": "bd3011c3d7b7916b",
+      "lines": "99a20ff3df7b9026",
+      "headings": "9633db5b7ded05bc",
+      "sections": "464accacdfd573e9",
       "open": false
     },
     ".github/assets/feat-search-section-anchors/README.md": {
@@ -488,6 +572,90 @@
       "sections": "f493fd8c7f454df8",
       "open": false
     },
+    ".github/assets/ghost-import-preflight/README.md": {
+      "source": "2993ec7d9a2da7fc",
+      "lines": "4b7e6989a501165d",
+      "headings": "5faa68ac29b5698e",
+      "sections": "7df62b7c2e69d3bc",
+      "open": false
+    },
+    ".github/assets/git-conflict-resolution/README.md": {
+      "source": "b5f46c6b23211d02",
+      "lines": "d33892389045ec82",
+      "headings": "92bd40a86457676f",
+      "sections": "d026778e79e1ec59",
+      "open": false
+    },
+    ".github/assets/git-connection-draft/README.md": {
+      "source": "28f4ad388a9ad5f4",
+      "lines": "415d687c468bb19a",
+      "headings": "1db753b213e596d9",
+      "sections": "2088ac14829b24fe",
+      "open": false
+    },
+    ".github/assets/git-import-command/README.md": {
+      "source": "857130f256bb34ce",
+      "lines": "45f5ca02f4bb4d38",
+      "headings": "088d7fe44d4d2c50",
+      "sections": "e1ebaa749276b48a",
+      "open": false
+    },
+    ".github/assets/git-instant-write/README.md": {
+      "source": "93ee83b90a6da46e",
+      "lines": "053cfc4e5b446ce4",
+      "headings": "ef20b5bfd611f7d2",
+      "sections": "dace5022c00d980a",
+      "open": false
+    },
+    ".github/assets/git-pipeline-model/README.md": {
+      "source": "3a2dd662e1bdabcb",
+      "lines": "84e0c0eafaa95a34",
+      "headings": "8f831cc340b35b6b",
+      "sections": "2c85a2154be0b304",
+      "open": false
+    },
+    ".github/assets/git-webhook-rotate/README.md": {
+      "source": "5e990d087b8c6f15",
+      "lines": "4c7f3da0386523b1",
+      "headings": "564cab17e9ba90e0",
+      "sections": "78ec5a0ebc0c41ff",
+      "open": false
+    },
+    ".github/assets/git-workflow-authorization/README.md": {
+      "source": "e0b7268b4516de9d",
+      "lines": "08e1635d69cc8f70",
+      "headings": "914900452b13fccc",
+      "sections": "afdc9ba7e7e06d52",
+      "open": false
+    },
+    ".github/assets/git-workflow-connection-draft/README.md": {
+      "source": "f1c63fa985c14e7f",
+      "lines": "f9a2ba511957122b",
+      "headings": "cbe4cdab5406dc2d",
+      "sections": "1f17623358cdb938",
+      "open": false
+    },
+    ".github/assets/git-workflow-first-connect/README.md": {
+      "source": "23420f48d3f01424",
+      "lines": "73c190c794a5695d",
+      "headings": "0c670c677ad2aed8",
+      "sections": "c285ecf34e893588",
+      "open": false
+    },
+    ".github/assets/git-workflow-operations/README.md": {
+      "source": "3a705730d56a2de2",
+      "lines": "6a6a8c4f1e6af87f",
+      "headings": "4e79ba9e883b96b4",
+      "sections": "a8e881a4b1072664",
+      "open": false
+    },
+    ".github/assets/git-workflow-readouts/README.md": {
+      "source": "9a4d72255da9752d",
+      "lines": "60e05bd1b195af2f",
+      "headings": "0918f57443baf397",
+      "sections": "e216350c75e0f061",
+      "open": false
+    },
     ".github/assets/guide-discovery/README.md": {
       "source": "72c39df100a27c0d",
       "lines": "7e071fd9b023ed8f",
@@ -500,6 +668,13 @@
       "lines": "af53aaf87656940f",
       "headings": "153da17c97f85276",
       "sections": "aee24f7a6b00d940",
+      "open": false
+    },
+    ".github/assets/integration-webhook-no-cache/README.md": {
+      "source": "e78566e6b5402df9",
+      "lines": "7080233a6a526527",
+      "headings": "f90aa77bd18049a9",
+      "sections": "92863992f026b447",
       "open": false
     },
     ".github/assets/issue-195-advisories/README.md": {
@@ -621,6 +796,13 @@
       "sections": "da7e1637854c0031",
       "open": false
     },
+    ".github/assets/reader-search-query/README.md": {
+      "source": "4aeb760286ec1dc9",
+      "lines": "053cfc4e5b446ce4",
+      "headings": "2c8c71e5d309d872",
+      "sections": "cf9ab035b7da519c",
+      "open": false
+    },
     ".github/assets/reader-throttle/README.md": {
       "source": "b48fa2e0d9411220",
       "lines": "fcdb4b423f4e5283",
@@ -628,11 +810,39 @@
       "sections": "f4cbe283c0b8f5a9",
       "open": false
     },
+    ".github/assets/redirect-row-accessibility-undo-focus/README.md": {
+      "source": "ee96e6f3db4dc452",
+      "lines": "d99ca2cb9021700e",
+      "headings": "0dbb19c0a4d23726",
+      "sections": "b731d79038ef63c1",
+      "open": false
+    },
+    ".github/assets/repository-import-command/README.md": {
+      "source": "f02736e848d28a23",
+      "lines": "45f5ca02f4bb4d38",
+      "headings": "e92107a22355761a",
+      "sections": "3b03faaa6d1723b4",
+      "open": false
+    },
     ".github/assets/runtime-readiness/README.md": {
       "source": "6d4c9e4128cf1a24",
       "lines": "134e6543ddc35b40",
       "headings": "860aacb5282e477b",
       "sections": "63a698d0c9dfae1b",
+      "open": false
+    },
+    ".github/assets/save-region-settlement/README.md": {
+      "source": "3b6757ce2dd9eb3b",
+      "lines": "461db79c4e4a1d74",
+      "headings": "1474ff572ca51246",
+      "sections": "8172e369562eaf9f",
+      "open": false
+    },
+    ".github/assets/scope-switch-first-save/README.md": {
+      "source": "4c07b43e8e813088",
+      "lines": "d18b431dbcc84823",
+      "headings": "9e8374a04d8ca6b1",
+      "sections": "c7a15ad1d40d6676",
       "open": false
     },
     ".github/assets/search-ai-fixes/README.md": {
@@ -656,11 +866,130 @@
       "sections": "b6650d2d4e8c5f59",
       "open": false
     },
+    ".github/assets/settings-git-webhook-rotate-no-cache/README.md": {
+      "source": "303d9104dd358f8a",
+      "lines": "3a82a2f228264303",
+      "headings": "825c27ff5cfddd87",
+      "sections": "f1be5ef8bc255b1c",
+      "open": false
+    },
+    ".github/assets/settings-webhook-secret-once/README.md": {
+      "source": "16b6ec14c050d9bc",
+      "lines": "54f05a87f5b88178",
+      "headings": "9f360494463a863a",
+      "sections": "c0f41c1063004833",
+      "open": false
+    },
+    ".github/assets/settings-webhook-secret-once/validation.md": {
+      "source": "20e2be59bb638e3a",
+      "lines": "a2fb4b1d893be1ec",
+      "headings": "483d6771a1b6558a",
+      "sections": "a77708b861400b01",
+      "open": false
+    },
     ".github/assets/shell-polish/README.md": {
       "source": "2904e2afc3562110",
       "lines": "fcdb4b423f4e5283",
       "headings": "a117b0b6210fc461",
       "sections": "6039442ad796d4bc",
+      "open": false
+    },
+    ".github/assets/site-ai-provider-key-form/README.md": {
+      "source": "a97c22a79bde21fb",
+      "lines": "575b83480d348cd3",
+      "headings": "a2ad0a5dd276435b",
+      "sections": "0f15c66c49b6184a",
+      "open": false
+    },
+    ".github/assets/site-analytics-enter-saved/README.md": {
+      "source": "5ed9fd731588acdc",
+      "lines": "4b7e6989a501165d",
+      "headings": "cf18e148441b7806",
+      "sections": "b0448d7b99d31f88",
+      "open": false
+    },
+    ".github/assets/site-analytics-settings/README.md": {
+      "source": "2931b0301a3d9c7b",
+      "lines": "f08d28edd4251370",
+      "headings": "cd8ac0ceb967d039",
+      "sections": "a2c2e48c1cbf7d5f",
+      "open": false
+    },
+    ".github/assets/site-banner-draft/README.md": {
+      "source": "8b91532fa1ca684a",
+      "lines": "e4bfa392b5fa6b1c",
+      "headings": "2ce766d4199aa4e8",
+      "sections": "03b82f662599a0a6",
+      "open": false
+    },
+    ".github/assets/site-branding-draft/README.md": {
+      "source": "71f5d369e3cfb523",
+      "lines": "08e1635d69cc8f70",
+      "headings": "ec8bbab584738f27",
+      "sections": "307d5bee5037b5ca",
+      "open": false
+    },
+    ".github/assets/site-footer-draft/README.md": {
+      "source": "fd348398cb1aebd0",
+      "lines": "a95532f8badf1506",
+      "headings": "d507cfc5bf6287de",
+      "sections": "c0bb711c44f09f98",
+      "open": false
+    },
+    ".github/assets/site-navbar-draft/README.md": {
+      "source": "fcfa300b84cddc57",
+      "lines": "656a83b6dfc4346d",
+      "headings": "86627e8577a7bdd4",
+      "sections": "9fc2e66606148ceb",
+      "open": false
+    },
+    ".github/assets/site-redirects-draft/README.md": {
+      "source": "ca893b91f20b49ce",
+      "lines": "2c8671c9dd2506cc",
+      "headings": "778128a8d5f587f8",
+      "sections": "ae626cb19536ef7f",
+      "open": false
+    },
+    ".github/assets/site-seo-draft/README.md": {
+      "source": "ba90fa84a51a4b82",
+      "lines": "6a6a8c4f1e6af87f",
+      "headings": "e205668f0e618990",
+      "sections": "9d550b32479e2dce",
+      "open": false
+    },
+    ".github/assets/site-styling-draft/README.md": {
+      "source": "b18f7c9431e403c1",
+      "lines": "bd03ac1428f0ea86",
+      "headings": "99f39a165d8051c3",
+      "sections": "a99d344a0871dd64",
+      "open": false
+    },
+    ".github/assets/site-theme-draft/README.md": {
+      "source": "93f72b67dec84d91",
+      "lines": "5068622b66724a98",
+      "headings": "86c65cc72e471b88",
+      "sections": "e86d604201020953",
+      "open": false
+    },
+    ".github/assets/site-typography-draft/README.md": {
+      "source": "2dd0a3ef038147ba",
+      "lines": "45f5ca02f4bb4d38",
+      "headings": "1206be7d58ddb414",
+      "sections": "d2d1256708157e75",
+      "open": false
+    },
+    ".github/assets/site-variables-draft/README.md": {
+      "source": "fc89b0e4e9f050a5",
+      "lines": "795429e2232d2644",
+      "headings": "91d739cc4e62eee6",
+      "sections": "c57363d0223b6356",
+      "open": false
+    },
+    ".github/assets/styling-inherited-radius/README.md": {
+      "source": "189b3aa9e4df9218",
+      "lines": "656a83b6dfc4346d",
+      "headings": "29a51bdd5dd18c61",
+      "sections": "01c21ce18557dee1",
       "open": false
     },
     ".github/assets/themes/README.md": {
@@ -678,7 +1007,7 @@
       "open": false
     },
     ".github/custom-domain-edge-release.md": {
-      "source": "390793ba7db76c0c",
+      "source": "c54f50a08827695a",
       "lines": "040432f91dbfbc4e",
       "headings": "28d16c8bff9c6fd1",
       "sections": "8ccec51bf4d0a232",
@@ -699,10 +1028,10 @@
       "open": false
     },
     "CHANGELOG.md": {
-      "source": "d81c33043014b6d1",
-      "lines": "348246c56fdfd19d",
-      "headings": "ccd82938951b3dfd",
-      "sections": "08e7aec6334528a6",
+      "source": "090b142d209eeddd",
+      "lines": "36159abf6d16ce14",
+      "headings": "0c68a3220cbd1203",
+      "sections": "fd64cb715df3e1b2",
       "open": false
     },
     "CODE_OF_CONDUCT.md": {
@@ -727,10 +1056,10 @@
       "open": false
     },
     "README.md": {
-      "source": "5a93aaa872925489",
-      "lines": "af746340837236c3",
+      "source": "12b99e5f7f9b2233",
+      "lines": "013866f42805d1a8",
       "headings": "ba60f0fef6be69bd",
-      "sections": "1ba2c145de33e391",
+      "sections": "9ba96dbcb5cd245d",
       "open": false
     },
     "SECURITY.md": {
@@ -741,8 +1070,8 @@
       "open": false
     },
     "SUPPORT.md": {
-      "source": "19af65641efd2981",
-      "lines": "c1c0605291078b71",
+      "source": "efa251cf3c3d74ec",
+      "lines": "1bd2b169a9e74a32",
       "headings": "cf5b68156af2b159",
       "sections": "5a695c916d7fcf00",
       "open": false
@@ -755,10 +1084,10 @@
       "open": false
     },
     "apps/app/BUNDLE_BUDGET.md": {
-      "source": "69eb65545d1f990b",
-      "lines": "7c9e724ef13ed464",
-      "headings": "e2182561de25bd2b",
-      "sections": "7e4254370d52c4a2",
+      "source": "9967a24cb3dad588",
+      "lines": "b25ead513d6137fe",
+      "headings": "80b982bff7503f41",
+      "sections": "80c9649633a6fd55",
       "open": false
     },
     "apps/app/DATA_LOADING.md": {
@@ -769,10 +1098,10 @@
       "open": false
     },
     "apps/app/UI_GUIDE.md": {
-      "source": "d12b9925b041aeea",
-      "lines": "6283b00611d9729f",
+      "source": "140806dc6c050ebb",
+      "lines": "0d0aaa8342afa7d6",
       "headings": "2cb98c73131043be",
-      "sections": "0d5ac882d903617c",
+      "sections": "746242280676d6ca",
       "open": false
     },
     "apps/app/public/brand/README.md": {
@@ -797,8 +1126,8 @@
       "open": false
     },
     "apps/app/src/components/editor/__fixtures__/README.md": {
-      "source": "c830886027b0e9ad",
-      "lines": "2616b5d75f586c05",
+      "source": "e6d0ca336be9f00a",
+      "lines": "71163e37807934c2",
       "headings": "4f53cda18c2baa0c",
       "sections": "4f53cda18c2baa0c",
       "open": false
@@ -818,14 +1147,14 @@
       "open": false
     },
     "apps/app/src/content/blog/arabic-documentation-rtl.mdx": {
-      "source": "06efdf41b68e4245",
+      "source": "d68e7a0211d1ee8f",
       "lines": "71149ed010b22b28",
       "headings": "413e3ee1280d379e",
       "sections": "5e7c7873f4d6ce2e",
       "open": false
     },
     "apps/app/src/content/blog/arabic-technical-documentation-rtl-checklist.mdx": {
-      "source": "877069d3ca01392e",
+      "source": "10368d553872cd8a",
       "lines": "5c6b8e7393cc9dcf",
       "headings": "93f707042555ba96",
       "sections": "08aeeefd8cbd1b7c",
@@ -881,7 +1210,7 @@
       "open": false
     },
     "apps/app/src/content/blog/docs-should-live-in-plain-markdown.mdx": {
-      "source": "cfe60aa81ef26634",
+      "source": "74b53b63e0e6d7e5",
       "lines": "126b980c8259a9c7",
       "headings": "5383367a1a110f32",
       "sections": "3a6c6a5beedf3003",
@@ -944,14 +1273,14 @@
       "open": false
     },
     "apps/app/src/content/blog/gitbook-vs-mintlify.mdx": {
-      "source": "4e8977cf6fd95826",
+      "source": "308cacc11d663f7d",
       "lines": "8761dbf5a90ef188",
-      "headings": "c4c11eb7484e21d6",
-      "sections": "cb1df5fc71b22473",
+      "headings": "17e4c2808a75c671",
+      "sections": "556b05c38ba1c1d9",
       "open": false
     },
     "apps/app/src/content/blog/introducing-nibleaf-open-source-mintlify-alternative.mdx": {
-      "source": "d3685cd23535d204",
+      "source": "ed96857d5dbb80fe",
       "lines": "421d4fcb166e4051",
       "headings": "0c72f2a7231825d9",
       "sections": "5ae45af608b0b11d",
@@ -1203,10 +1532,10 @@
       "open": false
     },
     "docs/ARABIC_GLOSSARY.md": {
-      "source": "11b8914f654669ec",
-      "lines": "81b8deb7b5eebdaf",
+      "source": "1a47b5051f85d617",
+      "lines": "73c190c794a5695d",
       "headings": "4f04004186ea4e80",
-      "sections": "8a055a24ac5aeaea",
+      "sections": "1824dc34e573d9a2",
       "open": false
     },
     "docs/README.md": {
@@ -1224,87 +1553,87 @@
       "open": false
     },
     "docs/ar/getting-started/cloud.mdx": {
-      "source": "e55f583ec454601f",
-      "lines": "261af2fd345ea3b4",
+      "source": "9ebfa6b63ce01086",
+      "lines": "73c190c794a5695d",
       "headings": "18de47c8b2f9b910",
-      "sections": "a1d6f346624b5e23",
+      "sections": "41cd32daa1f496b3",
       "open": false
     },
     "docs/ar/getting-started/introduction.mdx": {
-      "source": "43d684d71663e572",
+      "source": "3bc30a17f3dc41db",
       "lines": "0b3685746d17be54",
       "headings": "ab168b0b02343fa9",
       "sections": "0f0db8fbbdbb428c",
       "open": false
     },
     "docs/ar/getting-started/self-hosted.mdx": {
-      "source": "5abeab706367a931",
-      "lines": "12f02cc363edd326",
-      "headings": "21bb432b62c425a3",
-      "sections": "87939d42657c40ea",
+      "source": "1055b96c09f431c3",
+      "lines": "f57dcbe0e89acee2",
+      "headings": "fe50325fdc729b23",
+      "sections": "1cdf8f55911e8afb",
       "open": false
     },
     "docs/ar/git-authoring.md": {
-      "source": "1a7e2d78507889c2",
-      "lines": "eabb501992e178d5",
+      "source": "1f027613cdf5bac9",
+      "lines": "f6ee22ede7bc6571",
       "headings": "ee28ba8dd163e950",
-      "sections": "9fee61925ad61f95",
+      "sections": "f7e68d54f63a9c46",
       "open": false
     },
     "docs/ar/private-reader-access.md": {
-      "source": "cec86d4bf85a88d0",
-      "lines": "ea1e728223088e0e",
+      "source": "a46cc3f7e3ecd27f",
+      "lines": "7daad87a0990123b",
       "headings": "222f229528237ff6",
-      "sections": "28eaa71c6236c2b2",
+      "sections": "8dcc94e917f72c00",
       "open": false
     },
     "docs/ar/product/add-ons.mdx": {
-      "source": "f51b77a95b5b4641",
-      "lines": "ec313e69d1ebe441",
+      "source": "039ee62fbae57a40",
+      "lines": "4c7f3da0386523b1",
       "headings": "313fe75fe225a458",
-      "sections": "0093e2f1fa92ff76",
+      "sections": "628b5bc3bc17638f",
       "open": false
     },
     "docs/ar/product/ai-assistant.mdx": {
-      "source": "8ce7dad357a77628",
-      "lines": "423287f827f0d569",
+      "source": "414fc76a0832269c",
+      "lines": "9958dec003334597",
       "headings": "0913343b8cee9746",
-      "sections": "fca4c6f588c92d8c",
+      "sections": "c436144ad23c76d3",
       "open": false
     },
     "docs/ar/product/ai-assistants.mdx": {
-      "source": "ea9ad0946049d8c1",
+      "source": "760ba4d8a067312b",
       "lines": "31154305f75da492",
       "headings": "8872a8f3360ece9c",
       "sections": "43274c73b64ac8d1",
       "open": false
     },
     "docs/ar/product/analytics.mdx": {
-      "source": "d62c3d2e2b0e4cc1",
-      "lines": "6e47dc4bfc7fe81c",
-      "headings": "32f2e14e7e083f24",
-      "sections": "0a2def7155d5cff8",
+      "source": "0cf724ea3e152d30",
+      "lines": "738caa42efcf154d",
+      "headings": "d6ed85a849090ac0",
+      "sections": "c416e487007ae9a7",
       "open": false
     },
     "docs/ar/product/arabic-rtl.mdx": {
-      "source": "233537919a73c7fd",
-      "lines": "acee53fedc78d813",
-      "headings": "fb8b4b4efcc60695",
-      "sections": "cd647c3e5df6762c",
+      "source": "c3880d2bf4d08b03",
+      "lines": "7232c8461ad226a4",
+      "headings": "0c921631375fd408",
+      "sections": "c7c429ef9c18af11",
       "open": false
     },
     "docs/ar/product/authoring.mdx": {
-      "source": "28adbb1ef982231b",
-      "lines": "05ad927be129d7a3",
-      "headings": "b3ba251d7aa766bb",
-      "sections": "53b482cb626118da",
+      "source": "a5d7782961549473",
+      "lines": "4f286eaacdfddb61",
+      "headings": "f0dd2ba8ea70157e",
+      "sections": "1f52848c8b0b93c6",
       "open": false
     },
     "docs/ar/product/custom-domains.mdx": {
-      "source": "12b768200061999f",
-      "lines": "3a82a2f228264303",
+      "source": "b20eacddfab285ba",
+      "lines": "58f2aa9c64010011",
       "headings": "cedbab143c7ae09f",
-      "sections": "962a897fd4481ab3",
+      "sections": "9527531260830812",
       "open": false
     },
     "docs/ar/product/exports.mdx": {
@@ -1314,81 +1643,88 @@
       "sections": "032c3f53e32c5806",
       "open": false
     },
+    "docs/ar/product/help-panel.mdx": {
+      "source": "c6af49f860466cb8",
+      "lines": "631f513e9da5ab72",
+      "headings": "cf0e5d76964368e0",
+      "sections": "c1468a4955dada7b",
+      "open": false
+    },
     "docs/ar/product/markdown-mdx.mdx": {
-      "source": "573eb908225beee4",
-      "lines": "31e9b85101dec332",
-      "headings": "31d6d0e45f4e4b9e",
-      "sections": "6a18bb184d5f60b3",
+      "source": "9b26fc5f6119c1dc",
+      "lines": "09dd0bf9e28d2b6c",
+      "headings": "7f406855a2c30567",
+      "sections": "1a37288db0379c7a",
       "open": false
     },
     "docs/ar/product/migration.mdx": {
-      "source": "13abee15b8b27051",
-      "lines": "918ceb84a4717ae1",
-      "headings": "1ff4c1079b680c50",
-      "sections": "e7770b281012a474",
+      "source": "d56b8b171554a232",
+      "lines": "43b2c912625a510c",
+      "headings": "1d29131777a11d01",
+      "sections": "2a8006648e68adfe",
       "open": false
     },
     "docs/ar/product/publishing.mdx": {
-      "source": "457a69340b6b741a",
-      "lines": "6863135060f66567",
-      "headings": "434720b8e0a044a2",
-      "sections": "d228e84e623c59eb",
+      "source": "23b44d4020dd2dc6",
+      "lines": "6f31b191d6f24da5",
+      "headings": "ac5f53f75b6b27dd",
+      "sections": "1158a0aaf06616eb",
       "open": false
     },
     "docs/ar/product/smart-ai.mdx": {
-      "source": "c86f655399eb08ad",
-      "lines": "4425187ba304c476",
+      "source": "babb9f309dc58c83",
+      "lines": "53e8288e615c67c5",
       "headings": "340018719cbeff3c",
-      "sections": "900e3a9d2edea79b",
+      "sections": "6f066da2b5363fb9",
       "open": false
     },
     "docs/ar/product/team.mdx": {
-      "source": "af4fe5d6a3e28bd3",
-      "lines": "4edbadbac0028eba",
+      "source": "67bb8382d4f0a999",
+      "lines": "c1b172cb0dd57cba",
       "headings": "6d9992b92010c4af",
-      "sections": "efab21a68e49069f",
+      "sections": "ea52139e5221b220",
       "open": false
     },
     "docs/ar/product/themes.mdx": {
-      "source": "145b97ff279ac64d",
+      "source": "fdc739001d244a2f",
       "lines": "ec313e69d1ebe441",
       "headings": "2fa4393e62b63a2d",
       "sections": "3de50493c8c91a3b",
       "open": false
     },
     "docs/ar/redirects.md": {
-      "source": "21e71a949a32f458",
+      "source": "66ef987bcbb77dc1",
       "lines": "e531ef0f96240917",
       "headings": "dbd5c2b8cf6b081a",
       "sections": "03191346b0ddfff9",
       "open": false
     },
     "docs/ar/reference/api.mdx": {
-      "source": "9544cfd72c8f3295",
-      "lines": "3659179b94780e1a",
-      "headings": "afe01d9e1c05d1f3",
-      "sections": "6bd472dd84c58e0d",
+      "source": "f0c1985b6ba124d5",
+      "lines": "f29a987e8083d807",
+      "headings": "2b60c5f06f4076d8",
+      "sections": "e89b705c92ddfb74",
       "open": false
     },
     "docs/ar/reference/environment-variables.mdx": {
-      "source": "2634c78bbc90f9b6",
-      "lines": "0e312d06bfa4dc77",
+      "source": "d4b342d2172d162c",
+      "lines": "728219bdc0b9829c",
       "headings": "525b313360a40d58",
-      "sections": "2204b49f84eb44a1",
+      "sections": "e90e405690c3711b",
       "open": false
     },
     "docs/ar/reference/integrations-engine.mdx": {
-      "source": "8e1b76d65c750bb1",
+      "source": "9d1b2ae6faadc3b5",
       "lines": "1b08fa2ba9374a5d",
       "headings": "e0e70c956424b245",
       "sections": "13130bb63efe11f3",
       "open": false
     },
     "docs/ar/reference/known-limitations.mdx": {
-      "source": "d0b0425466532ce7",
-      "lines": "c1b172cb0dd57cba",
+      "source": "9c7e92053bed303f",
+      "lines": "6d128d8546a9b776",
       "headings": "da5b474f565d0501",
-      "sections": "24e4fdc7c1551c93",
+      "sections": "21c3fd1aab61b7f4",
       "open": false
     },
     "docs/ar/reference/mcp.mdx": {
@@ -1420,17 +1756,17 @@
       "open": false
     },
     "docs/ar/releases/v0-2-1.mdx": {
-      "source": "9ed369c63403cd12",
-      "lines": "6f2e9433ab1b8ea5",
-      "headings": "ac8c53163db66c58",
-      "sections": "78413b70bf5246ff",
+      "source": "22d5735eef01455e",
+      "lines": "9e68b78265368c99",
+      "headings": "5b8d5f5cee767c98",
+      "sections": "a7a38990cb7f9331",
       "open": false
     },
     "docs/ar/self-hosting/backups-upgrades.mdx": {
-      "source": "aebb814131f2d32a",
-      "lines": "def6db2a3605c944",
+      "source": "e675d9d18e7deb7e",
+      "lines": "03cfcb9680b3658b",
       "headings": "fb22e23e74d3377b",
-      "sections": "a77e09d3d07d675b",
+      "sections": "797e9f308fe2e684",
       "open": false
     },
     "docs/ar/self-hosting/clickhouse-analytics.mdx": {
@@ -1462,10 +1798,10 @@
       "open": false
     },
     "docs/ar/self-hosting/production.mdx": {
-      "source": "b5c85ea70e8df2df",
-      "lines": "c854402d4f873045",
-      "headings": "d0d0178f07b0dcf5",
-      "sections": "0a7a56ea8c57d0b0",
+      "source": "6556f5a672dfc9dd",
+      "lines": "607d2290f6da04a3",
+      "headings": "45d527da4cead993",
+      "sections": "92ab67e201a7c63b",
       "open": false
     },
     "docs/ar/self-hosting/search-ai.mdx": {
@@ -1475,18 +1811,25 @@
       "sections": "53a2d28630b92e16",
       "open": false
     },
+    "docs/ar/self-hosting/server-status.mdx": {
+      "source": "d88f5c4dfcbf7505",
+      "lines": "a45f759df0fc371a",
+      "headings": "2c0ff661c71d48c4",
+      "sections": "a67cd233a004a0df",
+      "open": false
+    },
     "docs/ar/self-hosting/troubleshooting.mdx": {
-      "source": "7f69775ba0b40520",
-      "lines": "c98b7a2bf947ea30",
+      "source": "e4a2cf9c134f853f",
+      "lines": "33bcb609a59a657f",
       "headings": "a30c1443a2a08a45",
-      "sections": "3ff8987cf9221af8",
+      "sections": "86dd6b284c592b36",
       "open": false
     },
     "docs/ar/self-hosting/upgrade-v0-2.mdx": {
-      "source": "c123ba4bffafd948",
-      "lines": "8ca8f197e22892e7",
+      "source": "bb94165f3c9561a3",
+      "lines": "295b6c110e047729",
       "headings": "30620d7693f42f56",
-      "sections": "e7a48f4505c89ef6",
+      "sections": "9afb3aff74259943",
       "open": false
     },
     "docs/ar/self-hosting/usage-metering.mdx": {
@@ -1504,87 +1847,87 @@
       "open": false
     },
     "docs/getting-started/cloud.mdx": {
-      "source": "32bc54e62ff2b202",
+      "source": "59e9f34c9999261c",
       "lines": "22c715cdc7ba807b",
       "headings": "592aacba8a8e3487",
-      "sections": "d16a4ff5e5133da1",
+      "sections": "a45c3e1992dc1dfd",
       "open": false
     },
     "docs/getting-started/introduction.mdx": {
-      "source": "c72afcb3bc1c225a",
-      "lines": "421d4fcb166e4051",
+      "source": "bdd315a15d4e3514",
+      "lines": "a2fb4b1d893be1ec",
       "headings": "738ef50bc3d6e160",
-      "sections": "e4c43a96e2bbcb32",
+      "sections": "9c27a1bfb8f5bf18",
       "open": false
     },
     "docs/getting-started/self-hosted.mdx": {
-      "source": "b8c8ba8fd04b2127",
-      "lines": "c6b80954cb924bdd",
-      "headings": "fb61eaa707d78ecd",
-      "sections": "9aab85b2177055f5",
+      "source": "300786286fecd604",
+      "lines": "345b59b8b1e68a0d",
+      "headings": "aac7a1aecad10be8",
+      "sections": "ae14d86bec9e9785",
       "open": false
     },
     "docs/git-authoring.md": {
-      "source": "a8770f0c6708cd02",
-      "lines": "d8b801264e19abae",
+      "source": "87d3ed90028f5a0c",
+      "lines": "783c3569e9b5dc2e",
       "headings": "3c4854f1a67eab13",
-      "sections": "99fe8288e1f9a5e6",
+      "sections": "c0e3d55f230064bc",
       "open": false
     },
     "docs/private-reader-access.md": {
-      "source": "cec5a4f8dfc561c3",
-      "lines": "95f16f6f353cd5a2",
+      "source": "95c9485c602b36f9",
+      "lines": "86b2bb9659add61f",
       "headings": "d600eba331d68352",
-      "sections": "05c3252030328768",
+      "sections": "bed52f86bbc9eb89",
       "open": false
     },
     "docs/product/add-ons.mdx": {
-      "source": "45c1fe9452d34e52",
-      "lines": "73c190c794a5695d",
+      "source": "9ac645cbd02d3102",
+      "lines": "2f54fce319405f13",
       "headings": "3257e394a77d69fb",
-      "sections": "e849a86adf36b876",
+      "sections": "6e29df3f79913087",
       "open": false
     },
     "docs/product/ai-assistant.mdx": {
-      "source": "9a244c0bd09f1fbc",
-      "lines": "738caa42efcf154d",
+      "source": "56e8faccb393379b",
+      "lines": "f97a433a3a066adb",
       "headings": "7aeb28ceb4fd4b3e",
-      "sections": "3ac81b2dac259c0c",
+      "sections": "dcb63da71fc76adf",
       "open": false
     },
     "docs/product/ai-assistants.mdx": {
-      "source": "b56188f0e989f0a0",
+      "source": "b931f73958c2b4e5",
       "lines": "c52d1df251595276",
       "headings": "5ba20ccf8836904f",
       "sections": "d0ae2dd0a626e423",
       "open": false
     },
     "docs/product/analytics.mdx": {
-      "source": "7432ab6d80597941",
-      "lines": "37b322ffb509a620",
-      "headings": "185033a4925827d8",
-      "sections": "ac3ee8c09aa64657",
+      "source": "cb66e5695965fb1e",
+      "lines": "beab3966389f2ad4",
+      "headings": "e57152dbd0b36087",
+      "sections": "c291e77c4ce8be37",
       "open": false
     },
     "docs/product/arabic-rtl.mdx": {
-      "source": "12a93ea72c9fda0a",
-      "lines": "ce807494136ce2f2",
-      "headings": "9d92617102440b1e",
-      "sections": "489a586e827911de",
+      "source": "186667fbf3b37cd7",
+      "lines": "4d2e02f01fc3bd03",
+      "headings": "870a5147d7e58456",
+      "sections": "b6f7c204c3fa9732",
       "open": false
     },
     "docs/product/authoring.mdx": {
-      "source": "189f6144ceb31531",
-      "lines": "f315a3655d79730d",
-      "headings": "8d5257dc3090282b",
-      "sections": "7b4bb5fe95f269a8",
+      "source": "f8d217c1f8a974d5",
+      "lines": "3b489877d22c33db",
+      "headings": "7e0b4bc282430579",
+      "sections": "1fc654694b692cb8",
       "open": false
     },
     "docs/product/custom-domains.mdx": {
-      "source": "0472fdbacc2145bd",
-      "lines": "c96e746dcdea8a7d",
+      "source": "88fa5c60b45971fc",
+      "lines": "ec313e69d1ebe441",
       "headings": "2573309c1f7cf0a7",
-      "sections": "6cba6b2c112e4dc2",
+      "sections": "9f8f81d7816a611a",
       "open": false
     },
     "docs/product/exports.mdx": {
@@ -1594,81 +1937,88 @@
       "sections": "e35b09cb14fb1cc9",
       "open": false
     },
+    "docs/product/help-panel.mdx": {
+      "source": "3e5f68d8168dd98f",
+      "lines": "dc5ec2585529de47",
+      "headings": "103543e6f9d38039",
+      "sections": "f5525851920416c1",
+      "open": false
+    },
     "docs/product/markdown-mdx.mdx": {
-      "source": "260b3f3230d535c3",
-      "lines": "e12f7b04fd206fa0",
-      "headings": "caa8f67e002f1d74",
-      "sections": "399b32fb36cf5b40",
+      "source": "3b6bac1386bbadef",
+      "lines": "a080b63e97b2d2d6",
+      "headings": "984bd81ec0173b07",
+      "sections": "62a8b667d9674066",
       "open": false
     },
     "docs/product/migration.mdx": {
-      "source": "ce43503df4543b43",
-      "lines": "d15c1314832be314",
-      "headings": "878dce98db82975a",
-      "sections": "301051523724525d",
+      "source": "5b9bf6933ca8f476",
+      "lines": "de3accfb933d0bd2",
+      "headings": "f7d66010dfdb7d56",
+      "sections": "4bbf84317edfd9d4",
       "open": false
     },
     "docs/product/publishing.mdx": {
-      "source": "0983a31f06002ab6",
-      "lines": "33c4eeaf19eb5b2d",
-      "headings": "a80148453d1439fa",
-      "sections": "af12c4c1a9fd701d",
+      "source": "ed26c4a0754a7aa7",
+      "lines": "d15c1314832be314",
+      "headings": "5a6c44083cd514af",
+      "sections": "21a17d897c116044",
       "open": false
     },
     "docs/product/smart-ai.mdx": {
-      "source": "cc2ba008dbfacdb3",
-      "lines": "5a0067ecaf474306",
+      "source": "c2c1d049035f10b4",
+      "lines": "2e3d3d68eefdb0dd",
       "headings": "3d56fa0b6559e680",
-      "sections": "3189de66fad1b4e8",
+      "sections": "66d75af80487e6f1",
       "open": false
     },
     "docs/product/team.mdx": {
-      "source": "0100eef4a597081d",
-      "lines": "6d128d8546a9b776",
+      "source": "c72141eb67cb1cf6",
+      "lines": "755a1a0d88d8e433",
       "headings": "4078c913c577e9e9",
-      "sections": "95f193bd12655899",
+      "sections": "964bd216bc2a44a9",
       "open": false
     },
     "docs/product/themes.mdx": {
-      "source": "5ca946f9252bc223",
+      "source": "5527c021fdf809b9",
       "lines": "6863135060f66567",
       "headings": "d73b417c31256d67",
       "sections": "4f048d2793417437",
       "open": false
     },
     "docs/redirects.md": {
-      "source": "e11053d162d79374",
+      "source": "20a1cdd7367f3506",
       "lines": "51040c93c864067e",
       "headings": "2d002dab18c6149e",
       "sections": "a9658bdf1f1babf9",
       "open": false
     },
     "docs/reference/api.mdx": {
-      "source": "e57f143acca2b767",
-      "lines": "abbb95ea991c56a6",
-      "headings": "086a445a2b14f911",
-      "sections": "1ad48a6fc249b5e0",
+      "source": "eefe0502f28f8115",
+      "lines": "160237b0db4b237e",
+      "headings": "69ecdf013926a6eb",
+      "sections": "c7d1bb6fec8ce3ee",
       "open": false
     },
     "docs/reference/environment-variables.mdx": {
-      "source": "b2891f740391792a",
-      "lines": "9e55e907eff378f5",
+      "source": "9f39422dc1a11c01",
+      "lines": "d23ad491043b5b0c",
       "headings": "15c1a43ab5159b80",
-      "sections": "d03e534b0bfc17ed",
+      "sections": "61ad865a216f7a86",
       "open": false
     },
     "docs/reference/integrations-engine.mdx": {
-      "source": "349ca089876be39b",
+      "source": "bcb31a434abc902d",
       "lines": "cba2f371b420ba4e",
       "headings": "ec6deb109fda65d2",
       "sections": "811f85ebcc3c356b",
       "open": false
     },
     "docs/reference/known-limitations.mdx": {
-      "source": "d220c0aa5205e10d",
-      "lines": "f315a3655d79730d",
+      "source": "b235cbd43835d51b",
+      "lines": "ba1d30bb1c3504c4",
       "headings": "46757ddeb7deb963",
-      "sections": "c6a1efe438754e51",
+      "sections": "b54e1a180ac9573b",
       "open": false
     },
     "docs/reference/mcp.mdx": {
@@ -1700,17 +2050,17 @@
       "open": false
     },
     "docs/releases/v0-2-1.mdx": {
-      "source": "3b70b7d186dbcdb5",
-      "lines": "574c0f6e20161636",
-      "headings": "e247d94e76fe7eca",
-      "sections": "4d8d5dfa5470a841",
+      "source": "9ef5aaf9a3b48e5d",
+      "lines": "c04014ee8981eae0",
+      "headings": "f564144ddf5c52ae",
+      "sections": "1c167df76036db53",
       "open": false
     },
     "docs/self-hosting/backups-upgrades.mdx": {
-      "source": "091ee08155d00ffe",
-      "lines": "05da850fdb1c48c6",
+      "source": "723495324fcc89e2",
+      "lines": "6b92066c339e8f7f",
       "headings": "33139b7276161dc6",
-      "sections": "f8fec47584efef83",
+      "sections": "308a8be4501c2b5d",
       "open": false
     },
     "docs/self-hosting/clickhouse-analytics.mdx": {
@@ -1742,10 +2092,10 @@
       "open": false
     },
     "docs/self-hosting/production.mdx": {
-      "source": "c8b52808351910f6",
-      "lines": "38941175c2877294",
-      "headings": "50ad156158a5d188",
-      "sections": "d322dc4a42dd0927",
+      "source": "5627b3163270eec6",
+      "lines": "de3cfc884206da53",
+      "headings": "913343efdc811d89",
+      "sections": "5930c10099c8c46b",
       "open": false
     },
     "docs/self-hosting/search-ai.mdx": {
@@ -1755,18 +2105,25 @@
       "sections": "ccdcafc731d9036e",
       "open": false
     },
+    "docs/self-hosting/server-status.mdx": {
+      "source": "154a7ddc4e818a8b",
+      "lines": "54c0c0bb5b3bff15",
+      "headings": "1b14084b63265769",
+      "sections": "a5fd0d013e4fef94",
+      "open": false
+    },
     "docs/self-hosting/troubleshooting.mdx": {
-      "source": "9fda1a77857bde0f",
-      "lines": "fde59b9cab06229a",
+      "source": "1753c727ea8d37d1",
+      "lines": "4476f510b8dd4829",
       "headings": "1d33325c52c55371",
-      "sections": "4edbfad0f96aae4c",
+      "sections": "9483bd6f8502e117",
       "open": false
     },
     "docs/self-hosting/upgrade-v0-2.mdx": {
-      "source": "0424ed84b23f77a2",
-      "lines": "ef5d7104eac69072",
+      "source": "63d77cc6788e61ef",
+      "lines": "502d71b545fff483",
       "headings": "82e48e37823c37c1",
-      "sections": "039c97c9ce8ec0f0",
+      "sections": "0d6ac7ef3fc68b5f",
       "open": false
     },
     "docs/self-hosting/usage-metering.mdx": {
@@ -2015,10 +2372,10 @@
       "open": false
     },
     "operations/runbook-rolling-deploys.md": {
-      "source": "c640e72abffa9e75",
-      "lines": "2f5d0459a43007e4",
-      "headings": "6f41b12eb14325fd",
-      "sections": "b6128ec4c3166b41",
+      "source": "6189c23b3dd363d5",
+      "lines": "a7d83b2c5e282bbd",
+      "headings": "f31840424b8d2ccc",
+      "sections": "d9bb7b9807b18dfa",
       "open": false
     },
     "operations/runbook-subdomain-edge-route.md": {
@@ -2050,10 +2407,10 @@
       "open": false
     },
     "operations/ux/ai-and-integrations.md": {
-      "source": "b9d8b70814cb1ee8",
-      "lines": "a0c81474c85afe80",
+      "source": "532e65db87cd4eb4",
+      "lines": "4a1de19982ff542f",
       "headings": "1794c751cdeb3104",
-      "sections": "d74febcc30f1b04c",
+      "sections": "ba4b82f749266072",
       "open": false
     },
     "operations/ux/mcp.md": {
@@ -2061,6 +2418,13 @@
       "lines": "90152dc281f5582a",
       "headings": "d5d9c7ea8b39c4bb",
       "sections": "45a9ab296be5633d",
+      "open": false
+    },
+    "operations/ux/reader-ask-ai.md": {
+      "source": "c33dce01c0a7a6e7",
+      "lines": "69f19f80c56df58f",
+      "headings": "726e8b9802315d66",
+      "sections": "8e5c2060426c26c5",
       "open": false
     },
     "packages/auth/src/starter-content.ts#STARTER_GETTING_STARTED_CONTENT": {
@@ -2071,10 +2435,17 @@
       "open": false
     },
     "packages/cli/README.md": {
-      "source": "d4df1144e7e750a5",
-      "lines": "3d7eb21ef810c472",
+      "source": "dd36ebd228f57382",
+      "lines": "9898f9b02f166480",
       "headings": "0fe8d2a8cb636f88",
-      "sections": "d20e1dca1b118bbb",
+      "sections": "728a773535b02754",
+      "open": false
+    },
+    "packages/cli/THIRD_PARTY_NOTICES.md": {
+      "source": "af0781e1a30c533c",
+      "lines": "f5fc78f065974540",
+      "headings": "c62737540d7c712b",
+      "sections": "4b4c582e9fd664f9",
       "open": false
     },
     "packages/clickhouse/README.md": {
@@ -2099,8 +2470,8 @@
       "open": false
     },
     "packages/i18n/README.md": {
-      "source": "43a1dcc919af938a",
-      "lines": "45f5ca02f4bb4d38",
+      "source": "b1f00d67deff0715",
+      "lines": "eb3e68a9f0448bba",
       "headings": "ebc042cf4ae18da8",
       "sections": "4421e49c362d82bb",
       "open": false
@@ -2364,6 +2735,13 @@
       "sections": "0f5842205e6bf915",
       "open": false
     },
+    "tests/integration/help-panel/README.md": {
+      "source": "0231a000545b107d",
+      "lines": "d7475f3a5c8407e2",
+      "headings": "bb5af5ec505bee9b",
+      "sections": "c03637f487bfcd26",
+      "open": false
+    },
     "tests/integration/import-fidelity/README.md": {
       "source": "3e3e4e8a56eb00da",
       "lines": "a6412b54f52f4910",
@@ -2385,11 +2763,25 @@
       "sections": "8c88d2aea9dc7cf3",
       "open": false
     },
+    "tests/integration/reader-image-dimensions/README.md": {
+      "source": "2834ed4960d13d6e",
+      "lines": "59d8e9069d55d38c",
+      "headings": "be60b8b890efd2d5",
+      "sections": "f19545afa2c5b33b",
+      "open": false
+    },
     "tests/integration/reader-navigation/README.md": {
       "source": "39e9c50ba34a5a28",
       "lines": "89820030b81190da",
       "headings": "852e5d5e16452c0f",
       "sections": "ab5d5456e0160200",
+      "open": false
+    },
+    "tests/integration/reader-page-layout/README.md": {
+      "source": "e3d1d0196e269da5",
+      "lines": "1661c6be3ef87e8f",
+      "headings": "a9e389be7401a3ad",
+      "sections": "9455b9cc00a2f60b",
       "open": false
     },
     "tests/integration/reader-search-keystrokes/README.md": {
@@ -2404,6 +2796,13 @@
       "lines": "6545043201faa2b7",
       "headings": "434c3d729e24dacd",
       "sections": "ebcda9d87c6e55c9",
+      "open": false
+    },
+    "tests/integration/reader-search-viewport-exit/README.md": {
+      "source": "cc79ed37e183dafd",
+      "lines": "6cc47699d0e868fe",
+      "headings": "1dd5b222723189e4",
+      "sections": "a4d1f7c5dcc2c705",
       "open": false
     },
     "tests/integration/reader-video-embeds/README.md": {
@@ -2456,7 +2855,7 @@
       "open": false
     },
     "zh-CN.json#newsite_starter_faq_content": {
-      "source": "adc5995f17284a26",
+      "source": "57148c8459409ca4",
       "lines": "20fdf64da3cd2c78",
       "headings": "6b1bceef6555a4ef",
       "sections": "76c0fe054359a660",
@@ -2484,7 +2883,7 @@
       "open": false
     },
     "zh-CN.json#newsite_starter_welcome_content": {
-      "source": "014295c63c07df4c",
+      "source": "b832335936ded34b",
       "lines": "20fdf64da3cd2c78",
       "headings": "fd8631215c85851d",
       "sections": "2f033a3496d675fd",

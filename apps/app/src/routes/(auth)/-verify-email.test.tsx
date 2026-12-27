@@ -101,6 +101,7 @@ describe('verify email recovery', () => {
     await render();
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('invalid or has expired');
     expect(container.querySelector('[data-input-otp]')).not.toBeNull();
+    expect(container.textContent).toContain('No code? Check your spam folder.');
 
     await act(async () => button('Resend code')?.click());
     expect(mocks.send).toHaveBeenCalledWith({ email: 'writer@example.test', type: 'email-verification' });

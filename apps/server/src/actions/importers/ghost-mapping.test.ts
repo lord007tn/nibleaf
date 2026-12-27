@@ -69,7 +69,12 @@ describe('parseGhostExport', () => {
     expect(() => parseGhostExport(null)).toThrow(GhostExportError);
     expect(() => parseGhostExport({ hello: 'world' })).toThrow(GhostExportError);
     expect(() => parseGhostExport({ db: [{ data: { posts: 'nope' } }] })).toThrow(GhostExportError);
-    expect(() => parseGhostExport({ db: [{ data: { posts: [] } }] })).toThrow(GhostExportError);
+    expect(() => parseGhostExport({})).toThrow(GhostExportError);
+  });
+
+  it('reads empty collections as an empty export', () => {
+    expect(parseGhostExport({ posts: [] })).toMatchObject({ posts: [], pages: [] });
+    expect(parseGhostExport({ db: [{ data: { posts: [] } }] })).toMatchObject({ posts: [], pages: [] });
   });
 
   it('extracts excerpt and feature image fields', () => {

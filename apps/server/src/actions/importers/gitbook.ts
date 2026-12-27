@@ -226,6 +226,7 @@ export const loadGitBookSpace = async (
       space.configPath || requestedPath
         ? 'No Markdown pages were found for this GitBook space.'
         : 'No .gitbook.yaml, SUMMARY.md, or Markdown pages found — is this a GitBook Git Sync repository?',
+      { reason: 'no_pages' },
     );
   }
   const { nodes: planned, routes: plannedRoutes, warnings: planWarnings } = planGitBookNavigation(sections, config.readme);

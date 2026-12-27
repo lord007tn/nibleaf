@@ -14,6 +14,55 @@ A green container is not a production launch. Prove the complete path from DNS
 and TLS through the application, storage, email, publishing, search, backups,
 and restore.
 
+## Set up a reverse proxy with Caddy
+
+This example serves the dashboard and the bundled storage over HTTPS, with Caddy
+running on the same server as Nibleaf. We derived it from the Compose file and have
+not run it on a server. Replace both example hostnames with your own.
+
+1. Point the DNS records of both hostnames to the server, and open ports 80 and 443.
+   Port 80 serves the redirect to HTTPS, and port 443 serves HTTPS.
+2. In the Compose file, uncomment the two port lines of the `maxio` service. An
+   upgrade replaces this file, so do this again after each upgrade:
+
+   ```yaml
+       ports:
+         - "127.0.0.1:9300:9000"
+   ```
+
+3. Set these values in `.env`:
+
+   ```dotenv
+   APP_URL=https://docs.example.com
+   NIBLEAF_BIND=127.0.0.1
+   APP_PORT=4310
+   STORAGE_PUBLIC_ENDPOINT=https://storage.example.com
+   STORAGE_PUBLIC_URL=https://storage.example.com/nibleaf
+   ```
+
+4. Apply the changes. In a guided-installer directory, omit
+   `-f docker-compose.prod.yml`:
+
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d
+   ```
+
+5. Put this in your `Caddyfile`, then reload Caddy:
+
+   ```text
+   docs.example.com {
+       reverse_proxy 127.0.0.1:4310
+   }
+
+   storage.example.com {
+       reverse_proxy 127.0.0.1:9300
+   }
+   ```
+
+Caddy keeps the original `Host` header, which signed storage addresses need. With
+Caddy as the only proxy, leave `TRUSTED_PROXY_HOPS=0`. The example does not cover
+project hosts under `SITE_BASE_DOMAIN` or custom domains.
+
 ## Verify DNS and TLS
 
 Test every intended origin independently:

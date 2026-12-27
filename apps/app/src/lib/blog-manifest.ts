@@ -589,7 +589,7 @@ export const BLOG_MANIFEST = [
     description: blog_arabicchecklist_description({}, { locale: 'ar' }),
     language: 'ar',
     datePublished: '2026-08-15',
-    dateModified: '2026-09-03',
+    dateModified: '2026-12-27',
     tags: [blog_arabicchecklist_tagarabic({}, { locale: 'ar' }), 'RTL', blog_arabicchecklist_tagproductdocs({}, { locale: 'ar' })],
     related: ['arabic-documentation-rtl', 'docs-should-live-in-plain-markdown-ar', 'self-host-documentation-site-docker-compose-ar'],
     translationOf: 'arabic-documentation-rtl',
@@ -620,7 +620,7 @@ export const BLOG_MANIFEST = [
     description:
       'A source-backed GitBook and Mintlify comparison covering editors, Git workflows, API docs, pricing, multilingual content, and self-hosting.',
     datePublished: '2026-08-15',
-    dateModified: '2026-10-30',
+    dateModified: '2026-12-27',
     tags: ['comparison', 'gitbook', 'mintlify'],
     related: ['open-source-documentation-tools', 'docs-should-live-in-plain-markdown', 'introducing-nibleaf-open-source-mintlify-alternative'],
     readingMinutes: 8,
@@ -654,7 +654,7 @@ export const BLOG_MANIFEST = [
     description:
       'A practical guide to RTL layout, bidirectional code, Arabic search, language trees, hreflang, and typography for product documentation.',
     datePublished: '2026-07-13',
-    dateModified: '2026-09-03',
+    dateModified: '2026-12-27',
     tags: ['arabic', 'rtl', 'i18n'],
     related: ['arabic-technical-documentation-rtl-checklist', 'open-source-documentation-tools', 'self-host-documentation-site-docker-compose'],
     translationOf: 'arabic-technical-documentation-rtl-checklist',
@@ -689,7 +689,7 @@ export const BLOG_MANIFEST = [
     description:
       'Why plain Markdown is the portability contract for documentation: greppable, diffable, AI-ready, and compatible with a visual editor.',
     datePublished: '2026-07-13',
-    dateModified: '2026-11-08',
+    dateModified: '2026-12-27',
     tags: ['markdown', 'content-ownership'],
     related: [
       'open-source-documentation-tools',
