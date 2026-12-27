@@ -148,7 +148,7 @@ const mintlifyPricing: PricingTable = {
       includes: 'Automations, SSO, SCIM, role-based permissions, advanced insights, performance SLA, multi-repo support, migration and self-hosting.',
     },
   ],
-  note: 'Starter and Pro overages cost $0.01 per credit. Enterprise credits are custom. Mintlify also offers static HTML, CSS and JavaScript export by request and headless frontends that use managed services.',
+  note: 'Starter and Pro overages cost $0.01 per credit. Enterprise credits are custom. Mintlify also offers static HTML, CSS and JavaScript export by request on Enterprise and headless frontends that use managed services.',
 };
 
 const gitbookPricing: PricingTable = {
@@ -191,7 +191,7 @@ const readmePricing: PricingTable = {
       plan: 'Starter',
       price: 'Free',
       includes:
-        '1 project, Markdown guides, API reference, 1 published version, custom domain, two-way sync, usage analytics, llms.txt and MCP server.',
+        '1 project, Markdown guides, API reference, 1 published version, custom domain, two-way sync, 7-day usage analytics, llms.txt and MCP server.',
     },
     {
       plan: 'Pro',
@@ -233,7 +233,7 @@ export const nibleafVsMintlify: Comparison = {
   heading: 'Nibleaf vs Mintlify',
   breadcrumbName: 'Nibleaf vs Mintlify',
   directAnswer: [
-    'Mintlify is a polished managed platform with API tooling and a headless frontend option. Its Enterprise plan lists self-hosting, and static export is available by request. Nibleaf offers a visual editor over Markdown, a free cloud beta, Arabic/RTL support, and a public AGPL-3.0 full-stack self-hosted release.',
+    'Mintlify is a polished managed platform with API tooling and a headless frontend option. Enterprise includes self-hosting and static export by request. Nibleaf offers a visual editor over Markdown, a free cloud beta, Arabic/RTL support, and a public AGPL-3.0 full-stack self-hosted release.',
     ENTITY_SENTENCE,
   ],
   competitorPricing: mintlifyPricing,
@@ -242,7 +242,7 @@ export const nibleafVsMintlify: Comparison = {
       feature: 'Public self-hosting',
       nibleaf: yes('AGPL-3.0 source and Docker Compose deployment configuration'),
       competitor: partial(
-        'Enterprise offers self-hosting. Mintlify also supports static export by request and headless frontends with managed services.',
+        'Enterprise offers self-hosting. Mintlify also supports static export by request on Enterprise and headless frontends with managed services.',
       ),
     },
     {
@@ -289,7 +289,7 @@ export const nibleafVsMintlify: Comparison = {
     {
       feature: 'Git providers',
       nibleaf: partial('Two-way GitHub workflow; public GitLab and generic Git imports are one-way'),
-      competitor: yes('GitHub, GitLab and Bitbucket Cloud. Multi-repo projects require Enterprise.'),
+      competitor: yes('GitHub and GitLab. Bitbucket Cloud and multi-repo projects require Enterprise.'),
     },
     {
       feature: 'Custom components, CSS, and JavaScript',
@@ -319,7 +319,7 @@ export const nibleafVsMintlify: Comparison = {
     title: 'When to pick Mintlify instead',
     reasons: [
       'You want a writing agent on Starter or a managed Assistant on Pro. Nibleaf Ask AI requires a configured provider and site opt-in.',
-      'You need real-time co-editing, GitLab or Bitbucket Cloud workflows, or Enterprise features such as multi-repo projects and self-hosting.',
+      'You need real-time co-editing, GitLab workflows, or Enterprise features such as Bitbucket Cloud, multi-repo projects and self-hosting.',
       'You need arbitrary custom components and runtime CSS or JavaScript, adaptive content, or a broad catalog of managed integrations.',
       'You need SSO, SCIM, and enterprise compliance guarantees today.',
     ],
@@ -335,7 +335,7 @@ export const nibleafVsMintlify: Comparison = {
     ],
   },
   verdict: [
-    'Mintlify is the more mature product today. Free includes a custom domain, web editor, MCP server and API playground. Starter adds previews and a writing agent. Pro adds Assistant. Mintlify documents Arabic localization, headless frontends and static export by request. Test RTL editing and reader layouts in a trial.',
+    'Mintlify is the more mature product today. Free includes a custom domain, web editor, MCP server and API playground. Starter adds previews and a writing agent. Pro adds Assistant. Mintlify documents Arabic localization, headless frontends and static export by request on Enterprise. Test RTL editing and reader layouts in a trial.',
     'Nibleaf is strongest on full-stack self-hosting, browser-based Markdown editing, multilingual and RTL authoring, a focused bidirectional GitHub workflow, and self-hostable OpenAPI references powered by Scalar. Mintlify remains ahead on real-time collaboration, provider breadth, custom runtime components, integrations, personalization, and enterprise identity governance.',
   ],
   faqs: [
@@ -652,7 +652,7 @@ const mintlifyEntry: AlternativeEntry = {
   name: 'Mintlify',
   url: 'https://www.mintlify.com',
   description:
-    'Mintlify Free includes a custom domain, web editor and API playground. Starter adds a writing agent and previews, Pro adds Assistant and Enterprise offers SSO and self-hosting. Mintlify also supports headless frontends and static export by request.',
+    'Mintlify Free includes a custom domain, web editor and API playground. Starter adds a writing agent and previews, Pro adds Assistant and Enterprise offers SSO and self-hosting. Mintlify also supports headless frontends and static export by request on Enterprise.',
   bestFor: 'API-heavy startup docs where AI tooling and an API playground matter most.',
 };
 

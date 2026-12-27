@@ -15,16 +15,17 @@ const platforms = [
   },
   {
     name: 'Mintlify',
-    bestFor: 'Teams prioritizing a managed, polished developer-documentation experience and an established component vocabulary.',
+    bestFor:
+      'Choose Mintlify for a managed AI assistant, developer documentation and an established component library. Check the monthly credit allowance.',
     arabic: 'Arabic is a documented locale; evaluate RTL navigation, search, mixed-direction code, and authoring with your corpus.',
     model:
-      'Free includes five editors and a custom domain. Starter adds previews and Pro adds Assistant. Enterprise offers self-hosting. Mintlify also supports headless frontends and static export by request.',
+      'Free includes five editors and a custom domain. Starter adds previews and Pro adds Assistant. Enterprise offers self-hosting. Mintlify also supports headless frontends and static export by request on Enterprise.',
     caveat: 'Confirm the plan, collaboration, export, and localization limits that apply to your account rather than inferring them from examples.',
     sources: [
       { href: 'https://www.mintlify.com/docs/guides/internationalization', label: 'Internationalization' },
       { href: 'https://www.mintlify.com/pricing', label: 'Pricing' },
       { href: 'https://www.mintlify.com/docs/guides/custom-frontend', label: 'Headless frontend' },
-      { href: 'https://www.mintlify.com/docs/api/static-export/overview', label: 'Static export' },
+      { href: 'https://www.mintlify.com/docs/api/static-export/overview', label: 'Enterprise static export' },
     ],
   },
   {

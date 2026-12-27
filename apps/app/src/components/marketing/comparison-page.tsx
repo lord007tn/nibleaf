@@ -10,7 +10,7 @@ const featureSources: Record<string, { label: string; href: string }[]> = {
     { label: 'Editor', href: 'https://www.mintlify.com/docs/editor/tutorial' },
     { label: 'Languages', href: 'https://www.mintlify.com/docs/guides/internationalization' },
     { label: 'Headless frontend', href: 'https://www.mintlify.com/docs/guides/custom-frontend' },
-    { label: 'Static export', href: 'https://www.mintlify.com/docs/api/static-export/overview' },
+    { label: 'Enterprise static export', href: 'https://www.mintlify.com/docs/api/static-export/overview' },
     { label: 'Analytics on Pro/Enterprise', href: 'https://www.mintlify.com/docs/analytics' },
     { label: 'GitLab', href: 'https://www.mintlify.com/docs/deploy/gitlab' },
     { label: 'Bitbucket Cloud', href: 'https://www.mintlify.com/docs/deploy/bitbucket' },

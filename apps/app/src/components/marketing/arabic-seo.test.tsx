@@ -13,6 +13,8 @@ describe('Arabic marketing pages', () => {
     expect(html).toContain('Material for MkDocs');
     expect(html).toContain('Apidog');
     expect(html).toContain('27 ديسمبر 2026');
+    expect(html).toContain('لخطة Enterprise تصديرًا ثابتًا');
+    expect(html).toContain('اختر Mintlify');
     expect(html).toContain('Premium');
     expect(html).toContain('$125');
     expect(html).toContain('https://www.mintlify.com/pricing');

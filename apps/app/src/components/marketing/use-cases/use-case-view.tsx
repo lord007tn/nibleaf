@@ -1,5 +1,5 @@
 import { ArrowRight, Check, Plus } from 'lucide-react';
-import type { MarketingLang, UseCaseCopy } from '../copy/types';
+import type { Cta, MarketingLang, UseCaseCopy } from '../copy/types';
 import { HeroMedia, MarketingMedia } from '../media/marketing-media';
 import { GitHubStarLink } from '../site/github-star-link';
 import { MarketingLink } from '../site/marketing-link';
@@ -19,7 +19,9 @@ const labels = {
   ar: { requirements: 'المتطلبات: ', github: 'GitHub' },
 } as const;
 
-function Heading({ id, copy }: { id?: string; copy: { eyebrow?: string; title: string; body?: string; bodyHref?: string } }) {
+function Heading({ id, copy }: { id?: string; copy: { eyebrow?: string; title: string; body?: string; bodyLink?: Cta } }) {
+  const link = copy.bodyLink;
+  const start = link && copy.body ? copy.body.indexOf(link.label) : -1;
   return (
     <div className="max-w-3xl">
       {copy.eyebrow && <Eyebrow>{copy.eyebrow}</Eyebrow>}
@@ -28,10 +30,14 @@ function Heading({ id, copy }: { id?: string; copy: { eyebrow?: string; title: s
       </h2>
       {copy.body && (
         <p className={`mt-4 ${body}`}>
-          {copy.bodyHref ? (
-            <a className="underline underline-offset-4" href={copy.bodyHref}>
-              {copy.body}
-            </a>
+          {link && start >= 0 ? (
+            <>
+              {copy.body.slice(0, start)}
+              <a className="underline underline-offset-4" href={link.href}>
+                {link.label}
+              </a>
+              {copy.body.slice(start + link.label.length)}
+            </>
           ) : (
             copy.body
           )}

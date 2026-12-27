@@ -184,7 +184,7 @@ export interface UseCaseCopy {
    * How Nibleaf helps, each backed by a real capability. A section without a
    * real capture of that capability has no media rather than a borrowed image.
    */
-  solutions: (Omit<FeatureSection, 'media'> & { media?: MediaRef; bodyHref?: string })[];
+  solutions: (Omit<FeatureSection, 'media'> & { media?: MediaRef; bodyLink?: Cta })[];
   /** A plain workflow for this team, 3–5 steps. */
   workflow: {
     title: string;

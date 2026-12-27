@@ -1,6 +1,6 @@
 import { 'marketing.release.searchPublishing' as searchPublishing } from '@nibleaf/i18n/messages';
 import { describe, expect, it } from 'vitest';
-import { comparisons, roundups } from './comparison-data';
+import { comparisons, nibleafVsGitbook, nibleafVsMintlify, roundups } from './comparison-data';
 import { marketingFaqs } from './marketing-faqs';
 
 const serialized = JSON.stringify([...comparisons, ...roundups]);
@@ -8,16 +8,39 @@ const serialized = JSON.stringify([...comparisons, ...roundups]);
 describe('competitor facts', () => {
   it('keeps ReadMe claims limited to its published plans', () => {
     expect(serialized).toContain('1 project, unlimited versions');
+    expect(serialized).toContain('7-day usage analytics');
     expect(serialized).not.toContain('Unlimited projects');
     expect(serialized).not.toContain('on-premise');
     expect(serialized).toContain('Starter includes Ask AI');
     expect(serialized).toContain('Enterprise adds the Ask AI API');
   });
 
-  it('distinguishes free domains from paid AI and authentication features', () => {
-    const gitbook = comparisons.find((page) => page.slug === 'nibleaf-vs-gitbook');
-    expect(gitbook?.competitorPricing.rows[0]?.includes).toContain('custom domain');
-    expect(gitbook?.competitorPricing.rows[1]?.plan).toBe('Premium');
+  it('keeps Mintlify prices and Enterprise requirements attached to the right features', () => {
+    const { competitorPricing, features } = nibleafVsMintlify;
+    expect(competitorPricing.rows.map(({ plan, price }) => [plan, price])).toEqual([
+      ['Free', 'Free'],
+      ['Starter', '$150/month billed annually ($180/month billed monthly)'],
+      ['Pro', '$450/month billed annually ($540/month billed monthly)'],
+      ['Enterprise', 'Custom'],
+    ]);
+    expect(competitorPricing.rows[1]?.includes).toContain('preview deployments');
+    expect(features.find((row) => row.feature === 'Git providers')?.competitor.note).toContain(
+      'Bitbucket Cloud and multi-repo projects require Enterprise',
+    );
+    expect(features.find((row) => row.feature === 'Public self-hosting')?.competitor.note).toContain('static export by request on Enterprise');
+  });
+
+  it('distinguishes GitBook free domains from paid AI and authentication features', () => {
+    const { rows } = nibleafVsGitbook.competitorPricing;
+    expect(rows.map(({ plan, price }) => [plan, price])).toEqual([
+      ['Free', '$0 per site/month'],
+      ['Premium', '$125 per site/month + $12 per user/month (billed annually)'],
+      ['Ultimate', '$250 per site/month + $12 per user/month (billed annually)'],
+      ['Enterprise', 'Custom'],
+    ]);
+    expect(rows[0]?.includes).toContain('custom domain');
+    expect(rows[1]?.includes).toContain('AI Assistant');
+    expect(rows[2]?.includes).toContain('authenticated access');
     expect(serialized).not.toMatch(/Essential|free Starter|\$65 per site|\$249 per site/i);
   });
 
