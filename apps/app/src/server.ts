@@ -590,25 +590,29 @@ const SELF_HOST_ROBOTS = 'User-agent: *\nDisallow: /app/\nDisallow: /app$\nDisal
 
 /** Full marketing robots.txt: allow crawling, disallow the app/auth/api
  *  surfaces (incl. token-bearing auth utility pages), and point at the sitemap. */
+const MARKETING_ROBOTS_RULES = [
+  'Allow: /',
+  'Disallow: /app/',
+  'Disallow: /app$',
+  'Disallow: /sign-in',
+  'Disallow: /sign-up',
+  'Disallow: /accept-invite',
+  'Disallow: /forgot-password',
+  'Disallow: /reset-password',
+  'Disallow: /verify-email',
+  'Disallow: /api/',
+  'Disallow: /cdn-cgi/',
+];
+
+/** A crawler obeys only the most specific group that names it, so the search
+ *  crawler's own group repeats every rule instead of inheriting from `*`. */
 function marketingRobots(origin: string): string {
   return [
     'User-agent: OAI-SearchBot',
-    'Allow: /',
-    'Disallow: /app/',
-    'Disallow: /api/',
+    ...MARKETING_ROBOTS_RULES,
     '',
     'User-agent: *',
-    'Allow: /',
-    'Disallow: /app/',
-    'Disallow: /app$',
-    'Disallow: /sign-in',
-    'Disallow: /sign-up',
-    'Disallow: /accept-invite',
-    'Disallow: /forgot-password',
-    'Disallow: /reset-password',
-    'Disallow: /verify-email',
-    'Disallow: /api/',
-    'Disallow: /cdn-cgi/',
+    ...MARKETING_ROBOTS_RULES,
     '',
     `Sitemap: ${origin}/sitemap.xml`,
     '',
@@ -864,9 +868,15 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
     }
 
     const isMarkdownCandidate = marketingMarkdownPaths.has(documentUrl.pathname);
+    // Behind the TLS proxy the request arrives as plain http. Links sent back
+    // use the scheme the reader asked with, so they never cost an extra redirect.
+    // Only the two real schemes are taken from the header: its value ends up in links.
+    const forwardedProtocol = documentRequest.headers.get('x-forwarded-proto');
+    const protocol =
+      forwardedProtocol === 'http' || forwardedProtocol === 'https' ? forwardedProtocol : documentUrl.protocol.replace(':', '') || 'https';
+    const origin = `${protocol}://${documentUrl.host}`;
+    const publicUrl = `${origin}${documentUrl.pathname}${documentUrl.search}`;
     if (preferred === 'text/markdown' && documentUrl.pathname === '/pricing') {
-      const protocol = documentRequest.headers.get('x-forwarded-proto') || documentUrl.protocol.replace(':', '') || 'https';
-      const origin = `${protocol}://${documentUrl.host}`;
       const response = new Response(marketingPricingMarkdown(origin), {
         headers: { 'cache-control': 'public, max-age=300', 'content-type': 'text/markdown; charset=utf-8' },
       });
@@ -876,7 +886,7 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
     const rendered = await startHandler(renderRequest, ...rest);
 
     if (rendered.status === 404) {
-      const response = preferred === 'text/markdown' ? agentFriendlyNotFoundMarkdown(documentUrl.origin) : new Response(rendered.body, rendered);
+      const response = preferred === 'text/markdown' ? agentFriendlyNotFoundMarkdown(origin) : new Response(rendered.body, rendered);
       appendVary(response.headers, 'Accept');
       return withoutHeadBody(response, documentRequest.method);
     }
@@ -886,16 +896,13 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
         if (!acceptsHtml(documentRequest.headers.get('accept'))) return notAcceptableHtmlResponse();
         return rendered;
       }
-      const markdown = await marketingMarkdownResponse(rendered, documentUrl.toString());
-      return withoutHeadBody(
-        addMarkdownDiscovery(markdown, documentUrl.toString(), new URL('/llms.txt', documentUrl.origin).toString()),
-        documentRequest.method,
-      );
+      const markdown = await marketingMarkdownResponse(rendered, publicUrl);
+      return withoutHeadBody(addMarkdownDiscovery(markdown, publicUrl, `${origin}/llms.txt`), documentRequest.method);
     }
 
     const response = new Response(rendered.body, rendered);
     if (isMarkdownCandidate) {
-      return addMarkdownDiscovery(response, documentUrl.toString(), new URL('/llms.txt', documentUrl.origin).toString());
+      return addMarkdownDiscovery(response, publicUrl, `${origin}/llms.txt`);
     }
     return response;
   };
