@@ -62,6 +62,13 @@ it.each([
   expect(await response.text()).toContain(body);
 });
 
+it('ignores a forwarded scheme that is not http or https', async () => {
+  const response = await server.fetch(new Request('https://nibleaf.com/about', { headers: { 'x-forwarded-proto': 'https://a.invalid/' } }));
+  expect(response.headers.get('link')).toBe(
+    '<https://nibleaf.com/about.md>; rel="alternate"; type="text/markdown", <https://nibleaf.com/llms.txt>; rel="describedby"',
+  );
+});
+
 it('gives the search crawler every rule the other crawlers get', async () => {
   const robots = await (await server.fetch(new Request('https://nibleaf.com/robots.txt'))).text();
   const groups = robots.split('\n\n').filter((group) => group.startsWith('User-agent:'));

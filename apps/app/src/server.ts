@@ -870,7 +870,10 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
     const isMarkdownCandidate = marketingMarkdownPaths.has(documentUrl.pathname);
     // Behind the TLS proxy the request arrives as plain http. Links sent back
     // use the scheme the reader asked with, so they never cost an extra redirect.
-    const protocol = documentRequest.headers.get('x-forwarded-proto') || documentUrl.protocol.replace(':', '') || 'https';
+    // Only the two real schemes are taken from the header: its value ends up in links.
+    const forwardedProtocol = documentRequest.headers.get('x-forwarded-proto');
+    const protocol =
+      forwardedProtocol === 'http' || forwardedProtocol === 'https' ? forwardedProtocol : documentUrl.protocol.replace(':', '') || 'https';
     const origin = `${protocol}://${documentUrl.host}`;
     const publicUrl = `${origin}${documentUrl.pathname}${documentUrl.search}`;
     if (preferred === 'text/markdown' && documentUrl.pathname === '/pricing') {
