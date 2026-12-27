@@ -102,6 +102,7 @@ vi.mock('@nibleaf/database', () => {
     pageRevisionState: { findMany: async () => mem.saves },
     asset: { findUnique: async () => null },
     $queryRaw: async () => write(() => []),
+    $executeRaw: async () => write(() => 0),
   };
   const prisma = { ...reads, $transaction: async (run: (tx: typeof reads) => unknown) => write(() => run(reads)) };
   return { prisma, Prisma: { join: (items: unknown[]) => items, sql: () => ({}), DbNull: null, JsonNull: null } };
