@@ -26,6 +26,8 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
   let account: typeof import('@nibleaf/auth/account-deletion');
   let git: typeof import('./git-webhook-secret');
   let signatures: typeof import('./git-webhook');
+  let workspace: typeof import('./workspace');
+  let organizations: typeof import('./organizations');
   const orgIds: string[] = [];
   const userIds: string[] = [];
 
@@ -35,6 +37,8 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
     account = await import('@nibleaf/auth/account-deletion');
     git = await import('./git-webhook-secret');
     signatures = await import('./git-webhook');
+    workspace = await import('./workspace');
+    organizations = await import('./organizations');
   }, 120_000);
   afterAll(async () => {
     if (!db) return;
@@ -185,7 +189,6 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
   });
 
   it('dual-writes website settings and returns only that website configuration', async () => {
-    const workspace = await import('./workspace');
     const organization = await org();
     const a = await site(organization.id);
     const b = await site(organization.id);
@@ -279,7 +282,6 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
     };
     /** The website that saves last owns the mirror: its repository, integrations and webhook secret. */
     const saveLast = async (organizationId: string, actorId: string, projectId: string) => {
-      const workspace = await import('./workspace');
       await workspace.updateWorkspaceSettings(
         organizationId,
         actorId,
@@ -289,7 +291,6 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
       await git.rotateGitWebhookSecret(projectId);
     };
     const editOrganization = async (organizationId: string, actorId: string) => {
-      const organizations = await import('./organizations');
       await organizations.updateOrganization(organizationId, actorId, { sendInvitationEmails: false });
     };
 
@@ -361,7 +362,6 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
 
     // A website deleted by a build without the fix leaves its mirror behind.
     it('when a stale mirror from an earlier build is still there and the workspace settings change', async () => {
-      const workspace = await import('./workspace');
       const organization = await org();
       const owner = await ownerOf(organization.id);
       const a = await site(organization.id);
@@ -370,7 +370,11 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
       await db.prisma.organization.update({
         where: { id: organization.id },
         data: {
-          metadata: JSON.stringify({ plan: 'pro', git: { repo: `synthetic/${b.id}`, webhookSecret: 'secret-of-b' }, integrations: { website: b.id } }),
+          metadata: JSON.stringify({
+            plan: 'pro',
+            git: { repo: `synthetic/${b.id}`, webhookSecret: 'secret-of-b' },
+            integrations: { website: b.id },
+          }),
         },
       });
       await db.prisma.project.delete({ where: { id: b.id } });
