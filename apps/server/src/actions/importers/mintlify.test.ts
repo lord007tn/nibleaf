@@ -67,6 +67,7 @@ vi.mock('@nibleaf/database', () => ({
   },
 }));
 vi.mock('../branches', () => ({
+  discardImportBranch: vi.fn(async (_projectId: string, _id: string, error: unknown) => error),
   captureImportDraft: vi.fn(async () => 'draft-before-source-read'),
   createImportReplacementBranch: vi.fn(async () => ({ id: 'import-branch' })),
   promoteImportReplacementBranch: vi.fn(async () => ({})),
@@ -177,9 +178,8 @@ vi.mock('./persistence', () => ({
   },
 }));
 
-import { prisma } from '@nibleaf/database';
 import { findImportedAsset, storeAsset } from '../assets';
-import { promoteImportReplacementBranch } from '../branches';
+import { discardImportBranch, promoteImportReplacementBranch } from '../branches';
 import { mintlifyImporter } from './mintlify';
 
 // Some tests here work through large generated case sets or whole documentation
@@ -210,7 +210,7 @@ describe('Mintlify replacement safety', () => {
     mem.repoFiles.set('intro.mdx', '# Intro');
     await expect(runImport()).rejects.toMatchObject({ code: 'import:incomplete', details: { path: 'missing' } });
     expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
-    expect(prisma.branch.deleteMany).toHaveBeenCalled();
+    expect(discardImportBranch).toHaveBeenCalledOnce();
   });
   it('promotes the isolated replacement only after a complete import', async () => {
     setNavigation([{ group: 'Docs', pages: ['intro'] }]);
@@ -227,9 +227,7 @@ describe('Mintlify replacement safety', () => {
     await expect(runImport()).rejects.toThrow('empty navigation');
 
     expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
-    expect(prisma.branch.deleteMany).toHaveBeenCalledWith({
-      where: { id: 'import-branch', projectId: 'project', isDefault: false },
-    });
+    expect(discardImportBranch).toHaveBeenCalledWith('project', 'import-branch', expect.any(Error));
   });
 
   it('uses explicit navigation as the exact source of truth for a replacement import', async () => {

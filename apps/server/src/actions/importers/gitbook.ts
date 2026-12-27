@@ -3,7 +3,7 @@ import type { ImportRehearsalBlock, ImportRehearsalBlocker, ImportRehearsalSkipp
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
 import type { GitbookImportBody, PageConfig, ProjectConfig } from '@nibleaf/validators';
 import { AppError, badRequest, ImportError } from '@/errors';
-import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
+import { captureImportDraft, createImportReplacementBranch, discardImportBranch, promoteImportReplacementBranch } from '../branches';
 import { isSameDraft } from '../import-draft';
 import { assertProjectInOrg } from '../projects';
 import { MAX_IMPORT_FILES } from './content';
@@ -95,8 +95,7 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
       }
       return summary;
     } catch (error) {
-      await prisma.branch.deleteMany({ where: { id: replacementBranch.id, projectId, isDefault: false } }).catch(() => undefined);
-      throw error;
+      throw await discardImportBranch(projectId, replacementBranch.id, error);
     }
   },
 };

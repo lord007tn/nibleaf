@@ -135,7 +135,8 @@ the canonical path without guessing from draft content.
   starter page of a new site stays when it has comments, page access, a translation
   review or page history. A GitBook or Mintlify import that replaces the draft now
   stops when one of these was added to a page after the preview, or while the import
-  was running; preview or import again (#1015, #1030).
+  was running; preview or import again. If someone comments on or edits the pages of
+  an import that is then refused, those pages stay as a version (#1015, #1030).
 - A GitBook, Mintlify or Ghost import that runs out of time while saving asks you
   to try again shortly, instead of showing a general error.
 - **API reference:** Saving or refreshing an OpenAPI document from a repository file

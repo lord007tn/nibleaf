@@ -43,6 +43,7 @@ vi.mock('@nibleaf/database', () => ({
   },
 }));
 vi.mock('../branches', () => ({
+  discardImportBranch: async (_projectId: string, _id: string, error: unknown) => error,
   captureImportDraft: async () => 'draft',
   createImportReplacementBranch: async () => ({ id: 'default-version' }),
   promoteImportReplacementBranch: async () => ({}),

@@ -80,6 +80,16 @@ it('returns a conflict when promotion encounters a serialization failure', async
   await expect(promoteImportReplacementBranch('project', 'import', undefined, snapshot)).rejects.toMatchObject({ status: 409 });
 });
 
+it.each([
+  ['a failed raw query', { code: 'P2010', meta: { code: '40001' } }],
+  ['the driver adapter', { code: 'P2010', meta: { driverAdapterError: { cause: { originalCode: '40001' } } } }],
+])('answers 409 on both import paths when %s reports a serialization failure', async (_source, failure) => {
+  for (const preserveExisting of [false, true]) {
+    db.$transaction.mockRejectedValueOnce(failure);
+    await expect(promoteImportReplacementBranch('project', 'import', undefined, 'draft', preserveExisting)).rejects.toMatchObject({ status: 409 });
+  }
+});
+
 it('uses metadata without loading page content for fingerprints', async () => {
   await captureImportDraft('project');
   const args = db.page.findMany.mock.calls[0]?.[0];
