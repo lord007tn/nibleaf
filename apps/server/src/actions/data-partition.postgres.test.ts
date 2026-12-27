@@ -18,50 +18,6 @@ vi.mock('@nibleaf/clickhouse', async (original) => ({
   deleteProjectAiConversations: effects.eraseAi,
 }));
 
-// TEMP-DETECT
-const CHECK = `BEGIN READ ONLY;
-SET LOCAL statement_timeout = '5s';
-SET LOCAL lock_timeout = '1s';
-WITH org AS (
-  SELECT o.id,
-    CASE WHEN jsonb_typeof(legacy_metadata_json(o.metadata)) = 'object' THEN legacy_metadata_json(o.metadata) END AS mirror
-  FROM organization o WHERE o.id = ANY (string_to_array(:'org_ids', ','))
-), sole AS (
-  SELECT org.id, org.mirror, min(p.id) AS site_id
-  FROM org JOIN project p ON p."organizationId" = org.id
-  GROUP BY org.id, org.mirror HAVING count(*) = 1
-), other_notified AS (
-  SELECT DISTINCT s.id FROM sole s JOIN notification n ON n."organizationId" = s.id AND n."projectId" <> s.site_id
-), other_billed AS (
-  SELECT DISTINCT s.id FROM sole s JOIN usage_provider_checkpoint u ON u."billingOrganizationId" = s.id AND u."projectId" <> s.site_id
-)
-SELECT s.id AS org_id, s.site_id,
-  s.id IN (SELECT id FROM other_notified) AS other_site_in_notifications,
-  s.id IN (SELECT id FROM other_billed) AS other_site_in_billing,
-  COALESCE(g.settings, '{}') - 'webhookSecret' = COALESCE(s.mirror -> 'git', '{}') - 'webhookSecret' AS git_equals_mirror,
-  COALESCE(l.metadata, '{}') = s.mirror - ARRAY['plan', 'notifications', 'entitlements', 'git'] AS other_settings_equal_mirror,
-  COALESCE(g.settings ->> 'repo', '') <> '' AS has_repository,
-  COALESCE(c.repository <> g.settings ->> 'repo', false) AS differs_from_git_connection
-FROM sole s
-LEFT JOIN project_git_settings g ON g."projectId" = s.site_id
-LEFT JOIN project_legacy_settings l ON l."projectId" = s.site_id
-LEFT JOIN git_connection c ON c."projectId" = s.site_id
-ORDER BY s.id LIMIT 50;
-COMMIT;`;
-const DETAILS = `BEGIN READ ONLY;
-SET LOCAL statement_timeout = '5s';
-SET LOCAL lock_timeout = '1s';
-SELECT o.id AS org_id, o.name AS org_name, p.id AS site_id, p.name AS site_name,
-  g.settings ->> 'repo' AS repo_now, g.settings ->> 'branch' AS branch_now, c.repository AS connected_repo
-FROM organization o
-JOIN project p ON p."organizationId" = o.id
-LEFT JOIN project_git_settings g ON g."projectId" = p.id
-LEFT JOIN git_connection c ON c."projectId" = p.id
-WHERE o.id = :'org_id'
-ORDER BY p.id LIMIT 50;
-COMMIT;`;
-// TEMP-END
-
 // The relational boundary is real. Queue/ClickHouse calls are captured so this
 // suite never contacts another team's services. All rows/schemas are synthetic.
 describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data partitions on PostgreSQL', () => {
@@ -353,52 +309,6 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
       expect(after.metadata).toEqual({ ...(before.legacy as object), git: before.git, notifications: { member_invited: false } });
       expect(after.secret).toBe(before.secret);
     });
-
-    // TEMP-DETECT
-    it('runs the operator queries of the pull request against a damaged website', async () => {
-      // psql substitutes :'name' as a quoted literal; BEGIN and COMMIT are the transaction here.
-      const run = (script: string, name: string, value: string) =>
-        db.prisma.$transaction(async (tx) => {
-          let rows: Array<Record<string, unknown>> = [];
-          const statements = script.replaceAll(`:'${name}'`, `'${value}'`).split(';\n');
-          await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
-          for (const statement of statements) {
-            if (statement.startsWith('BEGIN') || statement.startsWith('COMMIT')) continue;
-            if (statement.startsWith('SET')) await tx.$executeRawUnsafe(statement);
-            else rows = await tx.$queryRawUnsafe(statement);
-          }
-          return rows;
-        });
-      const damaged = await org();
-      const healthy = await org();
-      const owner = await ownerOf(damaged.id);
-      const a = await site(damaged.id);
-      const h = await site(healthy.id);
-      await db.prisma.notification.create({
-        data: { userId: owner, organizationId: damaged.id, projectId: 'deleted-site', type: 'x', title: 'x' },
-      });
-      // The trigger does the damage: a deleted website's mirror reaches the only one left.
-      await db.prisma.organization.update({
-        where: { id: damaged.id },
-        data: { metadata: JSON.stringify({ plan: 'pro', git: { repo: 'synthetic/deleted' }, integrations: { website: 'deleted' } }) },
-      });
-      const rows = await run(CHECK, 'org_ids', `${damaged.id},${healthy.id}`);
-      const row = (id: string) => rows.find((item) => item.org_id === id);
-      expect(rows).toHaveLength(2);
-      expect(row(damaged.id)).toEqual({
-        org_id: damaged.id,
-        site_id: a.id,
-        other_site_in_notifications: true,
-        other_site_in_billing: false,
-        git_equals_mirror: true,
-        other_settings_equal_mirror: true,
-        has_repository: true,
-        differs_from_git_connection: false,
-      });
-      expect(row(healthy.id)).toMatchObject({ site_id: h.id, other_site_in_notifications: false, other_site_in_billing: false });
-      expect(await run(DETAILS, 'org_id', damaged.id)).toEqual([expect.objectContaining({ site_id: a.id, repo_now: 'synthetic/deleted' })]);
-    });
-    // TEMP-END
 
     it('after two of three websites are deleted, with nothing of a deleted website left in between', async () => {
       const organization = await org();
