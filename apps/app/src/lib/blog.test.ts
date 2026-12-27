@@ -26,7 +26,7 @@ it.each(['docs-should-live-in-plain-markdown', 'gitbook-vs-mintlify'])(
     const paragraph = sourceBySlug
       .get(slug)
       ?.split('\n')
-      .find((line) => line.includes('https://www.mintlify.com/blog/custom-frontends-on-mintlify'));
+      .find((line) => line.includes('/blog/custom-frontends-on-mintlify'));
     expect(paragraph).toMatch(/enterprise teams/i);
   },
 );
