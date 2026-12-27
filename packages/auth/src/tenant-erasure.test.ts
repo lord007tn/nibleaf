@@ -19,7 +19,8 @@ const mocks = vi.hoisted(() => ({
   revisionStatesDelete: vi.fn(),
   organizationUpdate: vi.fn(),
   otherWebsites: vi.fn(),
-  mirrorSecretUpdate: vi.fn(),
+  queryRaw: vi.fn(),
+  mirrorSecretUpsert: vi.fn(),
   mirrorSecretDelete: vi.fn(),
 }));
 
@@ -41,12 +42,12 @@ vi.mock('@nibleaf/database', () => ({
   prisma: {
     $transaction: async (work: (tx: unknown) => unknown) =>
       work({
-        $queryRaw: vi.fn(async () => [{ id: 'org-after-move' }]),
+        $queryRaw: mocks.queryRaw,
         organization: {
           findUniqueOrThrow: async () => ({ metadata: JSON.stringify({ plan: 'pro', git: { repo: 'acme/project-a' }, integrations: { a: 1 } }) }),
           update: mocks.organizationUpdate,
         },
-        organizationGitWebhookSecret: { updateMany: mocks.mirrorSecretUpdate, deleteMany: mocks.mirrorSecretDelete },
+        organizationGitWebhookSecret: { upsert: mocks.mirrorSecretUpsert, deleteMany: mocks.mirrorSecretDelete },
         pageRevision: { deleteMany: mocks.revisionsDelete },
         pageRevisionState: { deleteMany: mocks.revisionStatesDelete },
         pageTrash: { deleteMany: mocks.pageTrashDeleteMany },
@@ -60,7 +61,7 @@ vi.mock('@nibleaf/database', () => ({
   },
 }));
 
-import { eraseProject, TenantUsageDeletionPendingError } from './tenant-erasure';
+import { eraseProject, TenantErasureProjectNotFoundError, TenantUsageDeletionPendingError } from './tenant-erasure';
 
 describe('shared tenant privacy erasure', () => {
   beforeEach(() => {
@@ -77,6 +78,8 @@ describe('shared tenant privacy erasure', () => {
     mocks.projectDelete.mockResolvedValue({ id: 'org-a' });
     mocks.pageTrashDeleteMany.mockResolvedValue({ count: 0 });
     mocks.otherWebsites.mockResolvedValue([]);
+    mocks.queryRaw.mockReset();
+    mocks.queryRaw.mockResolvedValue([{ id: 'org-after-move', organizationId: 'org-after-move' }]);
   });
 
   it('fails closed before ClickHouse, search, or relational deletion while usage is pending', async () => {
@@ -126,12 +129,13 @@ describe('shared tenant privacy erasure', () => {
       where: { id: 'org-after-move' },
       data: { metadata: JSON.stringify({ plan: 'pro', git: { repo: 'acme/kept' } }) },
     });
-    expect(mocks.mirrorSecretUpdate).toHaveBeenCalledExactlyOnceWith({
+    expect(mocks.mirrorSecretUpsert).toHaveBeenCalledExactlyOnceWith({
       where: { organizationId: 'org-after-move' },
-      data: { secret: 'kept-secret' },
+      create: { organizationId: 'org-after-move', secret: 'kept-secret' },
+      update: { secret: 'kept-secret' },
     });
     expect(mocks.organizationUpdate).toHaveBeenCalledBefore(mocks.projectDelete);
-    expect(mocks.mirrorSecretUpdate).toHaveBeenCalledBefore(mocks.projectDelete);
+    expect(mocks.mirrorSecretUpsert).toHaveBeenCalledBefore(mocks.projectDelete);
   });
 
   it.each([0, 2])('clears the mirror when %i websites remain', async (count) => {
@@ -144,6 +148,22 @@ describe('shared tenant privacy erasure', () => {
       data: { metadata: JSON.stringify({ plan: 'pro' }) },
     });
     expect(mocks.mirrorSecretDelete).toHaveBeenCalledExactlyOnceWith({ where: { organizationId: 'org-after-move' } });
+  });
+
+  it('retries when the website changed organization while waiting for the lock', async () => {
+    mocks.queryRaw.mockResolvedValueOnce([{ id: 'org-before-move' }]).mockResolvedValueOnce([{ organizationId: 'org-after-move' }]);
+    await expect(eraseProject('project-a')).resolves.toEqual({ organizationId: 'org-after-move', projectId: 'project-a' });
+    expect(mocks.organizationUpdate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ where: { id: 'org-after-move' } }));
+    expect(mocks.projectDelete).toHaveBeenCalledOnce();
+  });
+
+  it('gives up without deleting when the website keeps moving, and reports one that is already gone', async () => {
+    mocks.queryRaw.mockResolvedValue([{ id: 'org-before-move', organizationId: 'org-after-move' }]);
+    await expect(eraseProject('project-a')).rejects.toThrow('Project moved');
+    mocks.queryRaw.mockResolvedValue([]);
+    await expect(eraseProject('project-a')).rejects.toBeInstanceOf(TenantErasureProjectNotFoundError);
+    expect(mocks.organizationUpdate).not.toHaveBeenCalled();
+    expect(mocks.projectDelete).not.toHaveBeenCalled();
   });
 
   it('never deletes the relational scope when storage erasure cannot be queued', async () => {

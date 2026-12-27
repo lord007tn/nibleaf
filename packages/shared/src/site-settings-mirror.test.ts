@@ -35,6 +35,13 @@ describe('metadataWithSiteSettings', () => {
     expect(JSON.parse(next)).toEqual({ ...organization, git: {} });
   });
 
+  it.each(['__proto__', 'constructor', 'toString'])('keeps a legacy key named %s', (key) => {
+    // Parsed, so that `__proto__` is a real own key, as in stored settings.
+    const settings: unknown = JSON.parse(`{"${key}":{"kept":true},"note":"own"}`);
+    const next = metadataWithSiteSettings(null, { git: settings, legacy: settings, webhookSecret: null });
+    expect(next).toBe(`{"${key}":{"kept":true},"note":"own","git":{"${key}":{"kept":true},"note":"own"}}`);
+  });
+
   it.each([null, '', 'not json', '[]', '"text"'])('starts over from unreadable metadata (%j)', (metadata) => {
     expect(metadataWithSiteSettings(metadata, null)).toBe('{}');
   });

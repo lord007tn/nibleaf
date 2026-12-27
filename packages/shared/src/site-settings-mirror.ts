@@ -26,17 +26,20 @@ export interface SiteSettingsSource {
  * replaced by `site`'s settings, or removed when `site` is null. Nothing another
  * website left there survives. A webhook secret stored in the metadata stays
  * only when it is this website's own; this never adds one.
+ *
+ * Legacy keys are arbitrary, so the result is built from entries: assigning a
+ * key named `__proto__` would set the prototype and lose the value.
  */
 export const metadataWithSiteSettings = (metadata: string | null, site: SiteSettingsSource | null): string => {
   const stored = parse(metadata);
-  const next = Object.fromEntries(Object.entries(stored).filter(([key]) => ORGANIZATION_KEYS.includes(key)));
+  const entries = Object.entries(stored).filter(([key]) => ORGANIZATION_KEYS.includes(key));
   if (site && isRecord(site.legacy)) {
-    for (const [key, value] of Object.entries(site.legacy)) if (key !== 'git' && !ORGANIZATION_KEYS.includes(key)) next[key] = value;
+    entries.push(...Object.entries(site.legacy).filter(([key]) => key !== 'git' && !ORGANIZATION_KEYS.includes(key)));
   }
   if (site && isRecord(site.git)) {
     const { webhookSecret: _serverOnly, ...git } = site.git;
     const storedSecret = isRecord(stored.git) ? stored.git.webhookSecret : undefined;
-    next.git = site.webhookSecret && storedSecret === site.webhookSecret ? { ...git, webhookSecret: storedSecret } : git;
+    entries.push(['git', site.webhookSecret && storedSecret === site.webhookSecret ? { ...git, webhookSecret: storedSecret } : git]);
   }
-  return JSON.stringify(next);
+  return JSON.stringify(Object.fromEntries(entries));
 };

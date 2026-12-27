@@ -57,9 +57,32 @@ const releaseSettingsMirror = async (tx: Prisma.TransactionClient, projectId: st
     remaining ? { git: remaining.gitSettings?.settings ?? null, legacy: remaining.legacySettings?.metadata ?? null, webhookSecret } : null,
   );
   await tx.organization.update({ where: { id: organizationId }, data: { metadata } });
-  if (webhookSecret) await tx.organizationGitWebhookSecret.updateMany({ where: { organizationId }, data: { secret: webhookSecret } });
-  else await tx.organizationGitWebhookSecret.deleteMany({ where: { organizationId } });
+  if (webhookSecret) {
+    // The row may be gone: an earlier deletion that left several websites cleared it.
+    await tx.organizationGitWebhookSecret.upsert({
+      where: { organizationId },
+      create: { organizationId, secret: webhookSecret },
+      update: { secret: webhookSecret },
+    });
+  } else await tx.organizationGitWebhookSecret.deleteMany({ where: { organizationId } });
 };
+
+/**
+ * Organization first, then website: the order every settings write takes. Null
+ * when the website changed organization while this waited for the lock; the
+ * caller retries in a new transaction, so it never holds a stale owner's lock.
+ */
+const lockProjectForErasure = async (tx: Prisma.TransactionClient, projectId: string): Promise<string | null> => {
+  const [owner] = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT o.id FROM organization o JOIN project p ON p."organizationId" = o.id
+    WHERE p.id = ${projectId} FOR NO KEY UPDATE OF o`;
+  const [locked] = await tx.$queryRaw<Array<{ organizationId: string }>>`
+    SELECT "organizationId" FROM project WHERE id = ${projectId} FOR UPDATE`;
+  if (!locked) throw new TenantErasureProjectNotFoundError();
+  return owner?.id === locked.organizationId ? owner.id : null;
+};
+
+const MAX_ERASURE_LOCK_ATTEMPTS = 3;
 
 /** Erase exactly one immutable website partition, regardless of its billing org. */
 export const eraseProject = async (projectId: string) => {
@@ -82,13 +105,10 @@ export const eraseProject = async (projectId: string) => {
     where: { organizationId: partitionId, OR: [{ projectId: project.id }, { projectId: null }] },
     data: { status: 'deletion_pending', hasError: false },
   });
-  await prisma.$transaction(async (tx) => {
-    // Organization first, then website: the order every settings write takes.
-    const [organization] = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT o.id FROM organization o JOIN project p ON p."organizationId" = o.id
-      WHERE p.id = ${project.id} FOR NO KEY UPDATE OF o`;
-    await tx.$queryRaw`SELECT id FROM project WHERE id = ${project.id} FOR UPDATE`;
-    if (organization) await releaseSettingsMirror(tx, project.id, organization.id);
+  const eraseRows = async (tx: Prisma.TransactionClient) => {
+    const organizationId = await lockProjectForErasure(tx, project.id);
+    if (!organizationId) return null;
+    await releaseSettingsMirror(tx, project.id, organizationId);
     // Explicit privacy erasure, also reached by every website in an org's fixed
     // deletion manifest. Keep this list independent of cascading foreign keys.
     await tx.pageRevision.deleteMany({ where: { projectId: project.id } });
@@ -100,8 +120,13 @@ export const eraseProject = async (projectId: string) => {
     // Proposals hold page text and comment bodies (their events cascade).
     await tx.changeProposal.deleteMany({ where: { projectId: project.id } });
     await tx.project.delete({ where: { id: project.id } });
-  });
-  return { organizationId: project.organizationId, projectId: project.id };
+    return organizationId;
+  };
+  for (let attempt = 0; attempt < MAX_ERASURE_LOCK_ATTEMPTS; attempt++) {
+    const organizationId = await prisma.$transaction(eraseRows);
+    if (organizationId) return { organizationId, projectId: project.id };
+  }
+  throw new Error('Project moved; retry its deletion.');
 };
 
 export class TenantErasureManifestMismatchError extends Error {
