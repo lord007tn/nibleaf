@@ -1,8 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import { STARTER_GETTING_STARTED_CONTENT, STARTER_GETTING_STARTED_ICON, STARTER_GETTING_STARTED_TITLE } from '@nibleaf/auth/starter-content';
+import type { Prisma } from '@nibleaf/database';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-const source = vi.hoisted(() => ({ files: new Map<string, string>(), beforeRead: async () => undefined }));
+const source = vi.hoisted(() => ({
+  files: new Map<string, string>(),
+  beforeRead: async () => undefined,
+  beforePromote: async (_stagingId: string) => undefined,
+}));
+// Everything is real; a test may only act between staging and promotion.
+vi.mock('../branches', async (original) => {
+  const actual = await original<typeof import('../branches')>();
+  return {
+    ...actual,
+    promoteImportReplacementBranch: async (...args: Parameters<typeof actual.promoteImportReplacementBranch>) => {
+      await source.beforePromote(args[1]);
+      return actual.promoteImportReplacementBranch(...args);
+    },
+  };
+});
 vi.mock('./github', async () => {
   const { MAX_PAGE_CONTENT_BYTES } = await import('@nibleaf/shared/page-limits');
   const { ImportError } = await import('@/errors');
@@ -56,6 +72,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
 
   const fixture = async () => {
     source.beforeRead = async () => undefined;
+    source.beforePromote = async () => undefined;
     source.files = new Map([
       ['docs.json', JSON.stringify({ navigation: [{ group: 'Guides', pages: ['intro'] }] })],
       ['intro.mdx', '---\ntitle: Introduction\n---\n# Imported content'],
@@ -553,13 +570,13 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
   const pageExists = async (id: string) => (await db.prisma.page.count({ where: { id } })) === 1;
 
   const IMPORTERS = ['GitBook', 'Mintlify', 'Ghost'] as const;
-  /** Imports one page into the site without replacing its draft. */
-  const importInto = async (importer: (typeof IMPORTERS)[number], scope: { organizationId: string; projectId: string }) => {
+  /** Imports one page into the site; Ghost can't replace the draft. */
+  const importInto = async (importer: (typeof IMPORTERS)[number], scope: { organizationId: string; projectId: string }, replaceExisting = false) => {
     if (importer === 'Ghost') {
       const input = { posts: [{ id: 'post', title: 'Welcome', slug: 'welcome', html: '<p>First</p>' }] };
       return ghost.ghostImporter.run({ ...scope, input });
     }
-    const input = { repo: 'synthetic/docs', replaceExisting: false };
+    const input = { repo: 'synthetic/docs', replaceExisting };
     if (importer === 'Mintlify') return mintlify.mintlifyImporter.run({ ...scope, input });
     source.files = new Map([
       ['SUMMARY.md', '* [Home](README.md)\n'],
@@ -667,6 +684,42 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     });
   });
 
+  /** Starts `act` while `write` is done but not committed, commits once `act` waits for a lock, and returns what `act` threw. */
+  const committedDuring = async <T>(write: (tx: Prisma.TransactionClient) => Promise<T>, act: () => Promise<unknown>) => {
+    let done: (value: T) => void = () => undefined;
+    let release: () => void = () => undefined;
+    const uncommitted = new Promise<T>((resolve) => {
+      done = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const writing = db.prisma.$transaction(
+      async (tx) => {
+        done(await write(tx));
+        await gate;
+      },
+      { timeout: 30_000 },
+    );
+    const written = await Promise.race([uncommitted, writing.then(() => uncommitted)]);
+    const outcome = act().then(
+      (value) => ({ value, error: null as unknown }),
+      (error: unknown) => ({ value: undefined, error }),
+    );
+    try {
+      const waiting = async () => {
+        const rows = await db.prisma.$queryRaw<Array<{ waiting: boolean }>>`
+          SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock') AS waiting`;
+        return rows[0]?.waiting;
+      };
+      await vi.waitFor(async () => expect(await waiting()).toBe(true), { timeout: 10_000, interval: 20 });
+    } finally {
+      release();
+      await writing;
+    }
+    return { written, ...(await outcome) };
+  };
+
   // The comment is written but not committed when the promotion takes its snapshot,
   // so no read inside the promotion can see it: the delete itself has to fail.
   it.each([
@@ -682,40 +735,58 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
         const target = { projectId: project.id, branchId: staging.id, languageId: language.id };
         expect(await persistence.removeImportPlaceholders(target)).toBe(1);
       }
-      let written: (id: string) => void = () => undefined;
-      let release: () => void = () => undefined;
-      const comment = new Promise<string>((resolve) => {
-        written = resolve;
-      });
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const commenting = db.prisma.$transaction(
-        async (tx) => {
-          const { id } = await tx.comment.create({ data: { projectId: project.id, pageId: page.id, userId: writer, body: 'Just now' } });
-          written(id);
-          await gate;
-        },
-        { timeout: 30_000 },
+      const { written, error } = await committedDuring(
+        (tx) => tx.comment.create({ data: { projectId: project.id, pageId: page.id, userId: writer, body: 'Just now' } }),
+        () => branches.promoteImportReplacementBranch(project.id, staging.id, undefined, draft, preserveExisting),
       );
-      const commentId = await comment;
-      const outcome = branches.promoteImportReplacementBranch(project.id, staging.id, undefined, draft, preserveExisting).then(
-        () => null,
-        (error: unknown) => error,
+      expect(error).toMatchObject({ status: 409 });
+      expect((await db.prisma.comment.findUnique({ where: { id: written.id } }))?.pageId).toBe(page.id);
+      expect(await pageExists(page.id)).toBe(true);
+    });
+  });
+
+  // The promotion's first statement waits for the site's row, which has changed by
+  // the time it gets it: PostgreSQL fails that raw query with 40001.
+  it.each([
+    ['replaces', false],
+    ['keeps', true],
+  ])('answers 409 when the site changes just as an import that %s the draft starts to promote', async (_verb, preserveExisting) => {
+    const { project } = await fixture();
+    const page = await seedStarter(project.id);
+    const draft = await branches.captureImportDraft(project.id);
+    const staging = await branches.createImportReplacementBranch(project.id, 'gitbook', preserveExisting);
+    const { error } = await committedDuring(
+      (tx) => tx.project.update({ where: { id: project.id }, data: { name: 'Renamed just now' } }),
+      () => branches.promoteImportReplacementBranch(project.id, staging.id, undefined, draft, preserveExisting),
+    );
+    expect(error).toMatchObject({ status: 409 });
+    expect(await pageExists(page.id)).toBe(true);
+  });
+
+  it.each(IMPORTERS)('keeps a comment made on the pages %s has staged when the import is then refused', async (importer) => {
+    await withWriter(async (writer) => {
+      const { org, project } = await fixture();
+      const page = await seedStarter(project.id);
+      let onStaged: Awaited<ReturnType<typeof attach>> = async () => undefined;
+      let staged = { id: '', branch: { id: '', name: '' } };
+      source.beforePromote = async (branchId) => {
+        staged = await db.prisma.page.findFirstOrThrow({
+          where: { branchId, kind: 'PAGE' },
+          select: { id: true, branch: { select: { id: true, name: true } } },
+        });
+        onStaged = await attach(project.id, staged.id, writer, 'comment');
+        // Somebody else changes the draft, so the import is refused.
+        if (importer === 'Ghost') await db.prisma.page.update({ where: { id: page.id }, data: { title: 'Renamed' } });
+        else await attach(project.id, page.id, writer, 'reader access grant');
+        return undefined;
+      };
+      const error = await importInto(importer, { organizationId: org.id, projectId: project.id }, importer !== 'Ghost').catch(
+        (reason: unknown) => reason,
       );
-      try {
-        const waiting = async () => {
-          const rows = await db.prisma.$queryRaw<Array<{ waiting: boolean }>>`
-            SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock') AS waiting`;
-          return rows[0]?.waiting;
-        };
-        await vi.waitFor(async () => expect(await waiting()).toBe(true), { timeout: 10_000, interval: 20 });
-      } finally {
-        release();
-        await commenting;
-      }
-      expect(await outcome).toMatchObject({ status: 409 });
-      expect((await db.prisma.comment.findUnique({ where: { id: commentId } }))?.pageId).toBe(page.id);
+      expect(error).toMatchObject({ status: 409 });
+      expect(await onStaged()).toBe(staged.id);
+      expect(error).toMatchObject({ details: { keptVersion: staged.branch.name } });
+      expect((await branches.listBranches(project.id)).map(({ id }) => id)).toContain(staged.branch.id);
       expect(await pageExists(page.id)).toBe(true);
     });
   });
