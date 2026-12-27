@@ -17,6 +17,25 @@ function CellValue({ value, includedLabel, lang }: { value: PricingCell; include
   return <span className="block text-center text-muted-foreground text-xs leading-snug">{isolateLatin(value, lang)}</span>;
 }
 
+function PlanPoints({ points, lang }: { points: PricingCopy['cloud']['points']; lang: MarketingLang }) {
+  return (
+    <ul className="mt-6 space-y-3 text-sm">
+      {points.map((item) => (
+        <li key={typeof item === 'string' ? item : item.href} className="flex items-start gap-2.5">
+          <Check className="mt-0.5 size-4 shrink-0 text-primary" />
+          {typeof item === 'string' ? (
+            <span>{isolateLatin(item, lang)}</span>
+          ) : (
+            <a className="underline underline-offset-4" href={item.href}>
+              {isolateLatin(item.label, lang)}
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** A price in its own left-to-right run, so `$0` reads the same inside Arabic. */
 function Price({ amount }: { amount: number }) {
   return (
@@ -57,14 +76,7 @@ export function PricingView({ copy, lang }: { copy: PricingCopy; lang: Marketing
           </div>
           <Price amount={PRICING_FACTS.priceUsd.cloud} />
           <p className="mt-1 text-muted-foreground text-sm">{copy.cloud.priceNote}</p>
-          <ul className="mt-6 space-y-3 text-sm">
-            {copy.cloud.points.map((item) => (
-              <li key={item} className="flex items-start gap-2.5">
-                <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                <span>{t(item)}</span>
-              </li>
-            ))}
-          </ul>
+          <PlanPoints points={copy.cloud.points} lang={lang} />
           <a className={`${primaryButton} mt-7`} href={copy.cloud.cta.href}>
             {copy.cloud.cta.label} <ArrowRight className={arrow} />
           </a>
@@ -76,14 +88,7 @@ export function PricingView({ copy, lang }: { copy: PricingCopy; lang: Marketing
           </h2>
           <Price amount={PRICING_FACTS.priceUsd.selfHosted} />
           <p className="mt-1 text-muted-foreground text-sm">{t(copy.selfHosted.priceNote)}</p>
-          <ul className="mt-6 space-y-3 text-sm">
-            {copy.selfHosted.points.map((item) => (
-              <li key={item} className="flex items-start gap-2.5">
-                <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                <span>{t(item)}</span>
-              </li>
-            ))}
-          </ul>
+          <PlanPoints points={copy.selfHosted.points} lang={lang} />
           <a className={`${outlineButton} mt-4`} href={copy.selfHosted.cta.href}>
             {copy.selfHosted.cta.label} <ArrowRight className={arrow} />
           </a>
