@@ -3,7 +3,7 @@ title: 'Write and organize pages'
 description: 'Write pages in the visual editor, organize them into groups, review changes with comments and preview, and manage documentation versions safely.'
 audience: 'writers, editors, and documentation reviewers'
 content_type: 'how-to'
-last_reviewed: '2026-12-23'
+last_reviewed: '2026-12-27'
 verified_against: 'apps/app/src/routes/app/projects/$projectId/editor.tsx, apps/app/src/components/editor (save-status, sortable-page-tree, page-settings-dialog, comments-panel, branch-switcher, ai-assist, source-splice, source-rewrite-notice), apps/server/src/actions/branches.ts, apps/worker/src/processors/publish.ts, apps/app/src/features/change-proposals, apps/server/src/actions/change-proposals.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -58,8 +58,10 @@ and saved Markdown, copy the original, or open **History**.
   inside it, to that language. If that language already uses the page's
   address, the page gets a numbered one, such as `intro-2`.
 - Each page and group has a menu with **Rename**, **Add a page inside**, and
-  **Delete page** or **Delete group**. Deleting can't be undone, and readers
-  stop seeing the page after your next publish.
+  **Delete page** or **Delete group**. Deleting moves it to **Trash**,
+  with every page inside it, and readers stop seeing it after your next publish.
+  To bring it back, open **Trash** and select **Restore** within 30 days. After
+  that, or if someone selects **Delete forever**, it is gone for good.
 
 Keep the structure shallow and organized around reader tasks, such as "Getting
 started", "Common tasks", and "Troubleshooting", rather than copying your
@@ -69,13 +71,19 @@ product's menus.
 
 Select **Page settings** (the sliders icon above the page) to change:
 
-- **Title** and **Web address**, the last part of the page's address. Changing
-  the address of a published page breaks links people saved, so add a
-  [redirect](/redirects) from the old address.
+- **Title** and **Web address**, the last part of the page's address. If you
+  change the address of a published page, links to the old address redirect to
+  the new one after you publish, as long as the old address is free. Publish, then
+  open the old address to check. If another page still uses the old address, such
+  as the same page in another language, there is no redirect: tell readers the new
+  one. If Nibleaf refuses the change because of a redirect you added, edit or
+  remove that [redirect](/redirects), then try again.
 - **Description**, shown under the title and in search results.
 - **Language**, which moves the page, with every page inside it, to the top
-  level of another language of the site. Its address changes, so add a
-  [redirect](/redirects) if the page is already published.
+  level of another language of the site. If the page is already
+  published, its old address redirects in the same way. If languages would need
+  different redirects from one address, Nibleaf refuses the move: give the pages
+  different addresses first.
 - **Hidden**, which keeps the page out of the navigation.
 
 **More options** in the same dialog holds the sidebar title, search-engine and
@@ -130,7 +138,7 @@ otherwise undo the change.
 
 ## Get writing help from AI
 
-If your site can draft with AI, through its own [Smart AI](/product/smart-ai)
+If your site can draft with AI, through its own [Ask AI](/product/smart-ai)
 connection or the provider your Nibleaf host set up, the panel next to the page
 shows an **AI** tab with **AI assist**. It can **Continue writing**,
 **Rephrase**, write an **Outline**, or **Summarize**, and it can write from your
@@ -144,8 +152,8 @@ such as `v1` and `v2`.
 
 - To create one, open **More options** and select **New version**. The new
   version starts as a copy of the version you are viewing.
-- When a site has more than one version, a **Version** switcher appears at the
-  top of the editor.
+- When a site has more than one version, a menu with the current version's
+  name appears at the top of the editor.
 - **Every publish includes every version**, so readers can see each one. Don't
   use a version as a private draft for a rewrite.
 
@@ -155,10 +163,12 @@ version. You can't undo this, so download your drafts first: open
 **Download the original Markdown ZIP**. A regular export contains only your
 latest published version, not unpublished edits.
 
-If someone changed pages on main after the version was created, Promote stops,
-says why, and changes nothing. A step to review those pages and confirm is
-coming soon. Until then, switch to main, create a new version there, and copy
-this version's edits into it. When a version is promoted:
+If someone changed pages on main after the version was created, Promote
+checks those pages first. If all of them stay exactly as main has them, you
+only confirm the promote. Otherwise, a review lists what happens to each page.
+Read it, then select **Promote into main** to confirm, or **Cancel** to change
+nothing. If main changes again before you confirm, you review the new list. When a
+version is promoted:
 
 - **What you changed in the version** replaces main's, one field at a time. If
   you fixed a page's text and main renamed it, both changes are kept. If both
@@ -173,8 +183,8 @@ this version's edits into it. When a version is promoted:
   or a page you kept is inside them.
 - **Pages you deleted in the version** are removed from main.
 
-If the moves on both sides would put two pages inside each other, Promote stops.
-Move one of them in the version, then promote again.
+If the moves on both sides would put two pages inside each other, the review lists
+them under **Can't be promoted yet** and nothing changes. Move one of them in the version, then promote again.
 
 Comments and reader access follow the page: on a page from the version they move
 to main's page, and on a page that ends up removed they're removed with it.

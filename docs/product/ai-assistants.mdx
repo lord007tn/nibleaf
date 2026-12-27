@@ -3,7 +3,7 @@ title: 'Use Nibleaf from your AI assistant'
 description: 'Connect ChatGPT, Claude, Claude Code, Cursor or VS Code to one website, ask it about readers and drafts, and review every change before it goes live.'
 audience: 'documentation owners, editors and support staff'
 content_type: 'how-to'
-last_reviewed: '2026-11-12'
+last_reviewed: '2026-12-27'
 verified_against: 'apps/app/src/features/ai-assistants, apps/app/src/components/oauth/mcp-oauth-steps.tsx, apps/server/src/mcp (server.ts, links.ts, capabilities.ts, prompts.ts), packages/shared/src/mcp.ts, packages/clickhouse/src/redaction.ts and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -191,8 +191,8 @@ more than your own role allows, and Nibleaf re-checks your role on every request
 | **Support writer** | Everything in Read only, plus the words readers searched for; create, edit, move, translate, hide and show page drafts; publish after a fresh preview is confirmed. | Delete pages, change settings, members or billing, or publish without a confirmed preview. |
 | **Full admin** (Admins and Owners) | Every tool Nibleaf offers over MCP, including usage, add-ons, themes, exports and integration status. | Anything Nibleaf doesn't offer over MCP at all: deleting, credentials, payments or running code. |
 
-Give unattended automations **Read only**. A key's **Advanced** permissions let
-you pick single scopes instead, for example Read only plus
+Give unattended automations **Read only**. A key's **Advanced: choose individual
+permissions** option lets you pick single scopes instead, for example Read only plus
 `analytics:search_terms` for someone who reports on searches but never edits.
 
 ## Try asking

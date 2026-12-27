@@ -3,7 +3,7 @@ title: 'اربط مستودع GitHub'
 description: 'اربط GitHub لتتحول تعديلات المتصفح إلى طلب سحب في حالة مسودة، وتعود تغييرات المستودع إلى Nibleaf، دون أي استبدال صامت عند التعارض.'
 audience: 'مشرفو المواقع وفرق التوثيق التي تستخدم GitHub'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
+last_reviewed: '2026-12-27'
 verified_against: 'apps/app/src/components/settings/git-tab.tsx and git-workflow.tsx, apps/server/src/actions/git, apps/worker/src/processors/git.ts, packages/shared/src/theme-repository.ts, and packages/i18n/messages'
 lang: 'ar'
 dir: 'rtl'
@@ -15,9 +15,8 @@ translation_key: 'git-authoring'
 في حالة مسودة للمراجعة، ويعيد تغييرات المستودع إلى Nibleaf، ويتوقف ليسألك عندما
 يتغير الملف نفسه في الجانبين.
 
-لنسخ ملفات Markdown من مستودع عام مرة واحدة دون تحرير ثنائي الاتجاه، استخدم
-**استيراد مستودع عام بدلاً من ذلك** في الشاشة نفسها، أو راجع
-[انقل توثيقك إلى Nibleaf](/ar/product/migration).
+لاستيراد التوثيق من Mintlify أو GitBook أو Ghost مرة واحدة دون تحرير ثنائي
+الاتجاه، راجع [انقل توثيقك إلى Nibleaf](/ar/product/migration).
 
 ## قبل أن تبدأ
 

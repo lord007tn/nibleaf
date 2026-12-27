@@ -3,7 +3,7 @@ title: 'Connect a GitHub repository'
 description: 'Connect GitHub so browser edits become a draft pull request, repository changes flow back into Nibleaf, and conflicts are never overwritten silently.'
 audience: 'site admins and documentation teams using GitHub'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
+last_reviewed: '2026-12-27'
 verified_against: 'apps/app/src/components/settings/git-tab.tsx and git-workflow.tsx, apps/server/src/actions/git, apps/worker/src/processors/git.ts, packages/shared/src/theme-repository.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -15,9 +15,8 @@ people can edit in Nibleaf or in Git. Nibleaf sends browser edits to GitHub as a
 draft pull request for review, brings repository changes back into Nibleaf, and
 stops to ask you when both sides changed the same file.
 
-To copy Markdown from a public repository once, without two-way editing, use
-**Import a public repository instead** on the same screen, or see
-[Move your docs to Nibleaf](/product/migration).
+To bring in docs from Mintlify, GitBook, or Ghost once, without two-way editing,
+see [Move your docs to Nibleaf](/product/migration).
 
 ## Before you start
 
