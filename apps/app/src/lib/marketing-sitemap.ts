@@ -10,10 +10,10 @@ export interface MarketingSitemapEntry {
  * (rolled forward only when that page materially changes). Blog URLs are
  * appended from the article frontmatter registry. */
 export const MARKETING_SITEMAP: MarketingSitemapEntry[] = [
-  { path: '/', lastmod: '2026-11-07' },
-  { path: '/ar', lastmod: '2026-11-07' },
-  { path: '/documentation-platforms', lastmod: '2026-11-07' },
-  { path: '/ar/documentation-platforms', lastmod: '2026-11-07' },
+  { path: '/', lastmod: '2026-11-14' },
+  { path: '/ar', lastmod: '2026-11-14' },
+  { path: '/documentation-platforms', lastmod: '2026-12-27' },
+  { path: '/ar/documentation-platforms', lastmod: '2026-12-27' },
   { path: '/guides', lastmod: '2026-11-02' },
   { path: '/ar/guides', lastmod: '2026-11-02' },
   { path: '/cloud', lastmod: '2026-11-07' },
@@ -31,12 +31,12 @@ export const MARKETING_SITEMAP: MarketingSitemapEntry[] = [
   { path: '/ar/use-cases/product-docs', lastmod: '2026-11-07' },
   { path: '/ar/use-cases/api-docs', lastmod: '2026-11-07' },
   { path: '/tools/rtl-documentation-readiness', lastmod: '2026-08-19' },
-  { path: '/compare/nibleaf-vs-mintlify', lastmod: '2026-11-07' },
-  { path: '/compare/nibleaf-vs-gitbook', lastmod: '2026-11-07' },
-  { path: '/compare/nibleaf-vs-docusaurus', lastmod: '2026-11-07' },
-  { path: '/alternatives/mintlify', lastmod: '2026-11-07' },
-  { path: '/alternatives/gitbook', lastmod: '2026-11-07' },
-  { path: '/alternatives/readme', lastmod: '2026-11-07' },
+  { path: '/compare/nibleaf-vs-mintlify', lastmod: '2026-12-27' },
+  { path: '/compare/nibleaf-vs-gitbook', lastmod: '2026-12-27' },
+  { path: '/compare/nibleaf-vs-docusaurus', lastmod: '2026-12-27' },
+  { path: '/alternatives/mintlify', lastmod: '2026-12-27' },
+  { path: '/alternatives/gitbook', lastmod: '2026-12-27' },
+  { path: '/alternatives/readme', lastmod: '2026-12-27' },
   { path: '/terms', lastmod: '2026-08-15' },
   { path: '/privacy', lastmod: '2026-08-15' },
 ];

@@ -45,6 +45,32 @@ it.each([
   expect(response.headers.get('content-security-policy')).toContain('nonce-');
 });
 
+it.each([
+  ['text/html', '/ar/pricing', 'href="/pricing"'],
+  ['text/markdown', '/about', '(https://nibleaf.com/pricing)'],
+])('links to https from a request the proxy forwarded as http: %s %s', async (accept, path, body) => {
+  mocks.handler.mockImplementation(
+    async () =>
+      new Response('<!doctype html><html><body><main><h1>Page</h1><a href="/pricing">Pricing</a></main></body></html>', {
+        headers: { 'content-type': 'text/html' },
+      }),
+  );
+  const response = await server.fetch(new Request(`http://nibleaf.com${path}`, { headers: { accept, 'x-forwarded-proto': 'https' } }));
+  expect(response.headers.get('link')).toBe(
+    `<https://nibleaf.com${path}.md>; rel="alternate"; type="text/markdown", <https://nibleaf.com/llms.txt>; rel="describedby"`,
+  );
+  expect(await response.text()).toContain(body);
+});
+
+it('gives the search crawler every rule the other crawlers get', async () => {
+  const robots = await (await server.fetch(new Request('https://nibleaf.com/robots.txt'))).text();
+  const groups = robots.split('\n\n').filter((group) => group.startsWith('User-agent:'));
+  const rules = groups.map((group) => group.split('\n').slice(1));
+  expect(groups.map((group) => group.split('\n')[0])).toEqual(['User-agent: OAI-SearchBot', 'User-agent: *']);
+  expect(rules[0]).toEqual(rules[1]);
+  expect(rules[0]).toContain('Disallow: /reset-password');
+});
+
 it('preserves content negotiation when rendering a marketing HEAD as GET', async () => {
   const accept = 'text/markdown, text/html;q=0.5';
   const get = await server.fetch(new Request('https://nibleaf.com/pricing', { headers: { accept } }));
