@@ -1,3 +1,4 @@
+import { STARTER_GETTING_STARTED_CONTENT, STARTER_GETTING_STARTED_ICON, STARTER_GETTING_STARTED_TITLE } from '@nibleaf/auth/starter-content';
 import { IMPORT_REHEARSAL_LIST_LIMIT, type ImportRehearsal } from '@nibleaf/shared/import-rehearsal';
 import type { GitbookImportBody } from '@nibleaf/validators';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,6 +43,7 @@ const mem = vi.hoisted(() => ({
   languages: [] as Array<{ id: string; code: string; enabled: boolean }>,
   saves: [] as Array<{ pageId: string; lastSavedAt: Date }>,
   comments: new Map<string, number>(),
+  baseline: {} as Record<string, unknown>,
   assets: new Map<string, string>(),
   requestedRefs: [] as string[],
 }));
@@ -55,7 +57,9 @@ vi.mock('@nibleaf/database', () => {
       if ('none' in value) return true;
       throw new Error(`Unsupported filter ${key}`);
     });
-  const find = (where?: Record<string, unknown>) => mem.rows.filter((row) => matches(row as unknown as Record<string, unknown>, where));
+  // The one OR filter asks for pages with something on them; here that is a comment.
+  const find = ({ OR: attached, ...where }: Record<string, unknown> = {}) =>
+    mem.rows.filter((row) => matches(row as unknown as Record<string, unknown>, where) && (!attached || mem.comments.has(row.id)));
   const write = <T>(run: () => T) => {
     if (mem.frozen) throw new Error('A preview must not write.');
     return run();
@@ -87,7 +91,10 @@ vi.mock('@nibleaf/database', () => {
           return { count: gone.size };
         }),
     },
-    branch: { deleteMany: async () => write(() => ({ count: 0 })) },
+    branch: {
+      deleteMany: async () => write(() => ({ count: 0 })),
+      findFirst: async () => ({ forkedAt: new Date(0), forkBaseline: { version: 2, provenance: 'three-way', pages: mem.baseline } }),
+    },
     language: {
       findUniqueOrThrow: async () => ({ code: mem.languages.find(({ id }) => id === mem.language)?.code }),
       findMany: async () => mem.languages,
@@ -95,6 +102,7 @@ vi.mock('@nibleaf/database', () => {
     pageRevisionState: { findMany: async () => mem.saves },
     asset: { findUnique: async () => null },
     $queryRaw: async () => write(() => []),
+    $executeRaw: async () => write(() => 0),
   };
   const prisma = { ...reads, $transaction: async (run: (tx: typeof reads) => unknown) => write(() => run(reads)) };
   return { prisma, Prisma: { join: (items: unknown[]) => items, sql: () => ({}), DbNull: null, JsonNull: null } };
@@ -107,6 +115,23 @@ vi.mock('../branches', () => ({
     if (mem.frozen) throw new Error('A preview must not write.');
     const ids = new Map(mem.rows.filter(({ branchId }) => branchId === 'main').map(({ id }) => [id, `copy-${id}`]));
     if (preserve) {
+      mem.baseline = Object.fromEntries(
+        [...ids].map(([id, copyId]) => [
+          id,
+          {
+            copyId,
+            hash: '',
+            copyHash: '',
+            parentId: null,
+            position: 0,
+            updatedAt: new Date(0).toISOString(),
+            title: '',
+            path: '',
+            languageId: 'lang-en',
+            kind: 'PAGE',
+          },
+        ]),
+      );
       mem.rows.push(
         ...mem.rows
           .filter(({ branchId }) => branchId === 'main')
@@ -187,6 +212,13 @@ const seed = (page: Partial<Row> & Pick<Row, 'slug' | 'title'>, parent?: Row): R
   mem.rows.push(row);
   return row;
 };
+const seedStarter = () =>
+  seed({
+    slug: 'getting-started',
+    title: STARTER_GETTING_STARTED_TITLE,
+    icon: STARTER_GETTING_STARTED_ICON,
+    content: STARTER_GETTING_STARTED_CONTENT,
+  });
 const input = (fields: Partial<GitbookImportBody> = {}): GitbookImportBody => ({ repo: 'acme/docs', branch: 'main', ...fields });
 const preview = async (fields: Partial<GitbookImportBody> = {}): Promise<ImportRehearsal> => {
   const before = structuredClone(mem.rows);
@@ -204,7 +236,17 @@ const pageOf = (report: ImportRehearsal, source: string) => report.pages.find((p
 
 const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('No network in these tests.'));
 beforeEach(() => {
-  Object.assign(mem, { rows: [], next: 0, frozen: false, config: null, draft: DRAFT, language: 'lang-en', saves: [], requestedRefs: [] });
+  Object.assign(mem, {
+    rows: [],
+    baseline: {},
+    next: 0,
+    frozen: false,
+    config: null,
+    draft: DRAFT,
+    language: 'lang-en',
+    saves: [],
+    requestedRefs: [],
+  });
   mem.languages = [{ id: 'lang-en', code: 'en', enabled: true }];
   for (const map of [mem.commits, mem.comments, mem.assets]) map.clear();
 });
@@ -224,7 +266,14 @@ describe('a preview predicts what the import does', () => {
     [
       'a starter page it removes',
       () => {
-        seed({ slug: 'getting-started', title: 'My own page' });
+        seedStarter();
+      },
+      {},
+    ],
+    [
+      'a starter page it keeps for its comment',
+      () => {
+        mem.comments.set(seedStarter().id, 1);
       },
       {},
     ],
