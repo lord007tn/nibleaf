@@ -23,7 +23,7 @@ import { useRepositoryRehearsalCommand } from '@/features/site-import/components
 import { isRepositoryImportProvider, type RepositoryImportProvider } from '@/features/site-import/model/repository-import';
 import type { ContentImportSummary } from '@/hooks/api';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
-import { importMayStillRun } from './import-errors';
+import { importMayStillRun, importReasonMessage } from './import-errors';
 
 type ImportSource = RepositoryImportProvider | 'ghost' | 'git';
 const isRepoSource = (source: ImportSource | null): source is RepositoryImportProvider => isRepositoryImportProvider(source);
@@ -43,7 +43,7 @@ const REFUSAL_FIELDS: Partial<Record<MessageKey, { field: FieldName; message: Me
   'settings.import.sourceUrl': { field: 'sourceUrl', message: 'settings.import.invalidSourceUrl' },
   'settings.import.ghost.invalidUrl': { field: 'ghostUrl', message: 'settings.import.ghost.invalidUrl' },
   'settings.import.ghost.tooLarge': { field: 'ghostFile', message: 'settings.import.ghost.tooLarge' },
-  'settings.import.ghost.invalidJson': { field: 'ghostFile', message: 'settings.import.ghost.invalidJson' },
+  'settings.import.ghost.invalidExport': { field: 'ghostFile', message: 'settings.import.ghost.invalidExport' },
 };
 const FIELD_IDS: Record<FieldName, string> = {
   repo: 'import-repo',
@@ -219,13 +219,13 @@ export function ImportTab({ projectId }: { projectId?: string }) {
     if (!(error instanceof ApiResponseError)) return undefined;
     if (error.code === 'import:in_progress') return t('settings.import.inProgress');
     if (error.code === 'import:busy') return t('settings.import.busy');
-    if (error.code === 'import:incomplete') {
+    if (error.code === 'import:incomplete' || error.code === 'import:not_found') {
       return `${t('settings.import.incomplete')}${error.path ? ` (${error.sourceFile ? `${error.sourceFile}: ` : ''}${error.path})` : ''}`;
     }
     if (error.code === 'import:limit') {
       return error.limit === undefined ? t('settings.import.limit') : t('settings.import.nodeLimit', { limit: error.limit });
     }
-    return undefined;
+    return importReasonMessage(t, error);
   };
   const handlePreviewError = (error: unknown) => {
     toast.error(sharedRefusal(error) ?? t(importMayStillRun(error) ? 'settings.import.rehearsal.unfinished' : 'settings.import.rehearsal.error'));
@@ -249,10 +249,17 @@ export function ImportTab({ projectId }: { projectId?: string }) {
       toast.error(t('settings.import.mayStillRun'), { duration: 20_000 });
       return;
     }
-    if (error instanceof ApiResponseError && error.code === 'import:invalid_document') {
-      if (source === 'ghost') refused('settings.import.ghost.invalidJson');
-      else toast.error(t('settings.import.error'));
-      return;
+    if (source === 'ghost' && error instanceof ApiResponseError) {
+      const refusal =
+        error.code === 'import:invalid_document'
+          ? 'settings.import.ghost.invalidExport'
+          : error.reason === 'file_too_large'
+            ? 'settings.import.ghost.tooLarge'
+            : null;
+      if (refusal) {
+        refused(refusal);
+        return;
+      }
     }
     toast.error(t('settings.import.error'));
   };

@@ -181,6 +181,7 @@ const listGitLabFiles = async (
         res.statusCode === 404
           ? 'Project, branch, or path not found. Imports support public GitLab repositories only.'
           : `GitLab API error (${res.statusCode}). Try again shortly.`,
+        res.statusCode === 404 ? { reason: 'repository_or_folder_not_found' } : undefined,
       );
     }
     const chunk = z.array(z.object({ path: z.string(), type: z.enum(['blob', 'tree']) })).parse(JSON.parse(res.body));
@@ -392,7 +393,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
       }));
   }
   if (mdFiles.length === 0) {
-    throw badRequest('No Markdown (.md/.mdx) files found at that repo path.');
+    throw badRequest('No Markdown (.md/.mdx) files found at that repo path.', { reason: 'no_pages' });
   }
 
   const branchRow = git.importBranchId ? await assertBranchInProject(projectId, git.importBranchId) : await getDefaultBranch(projectId);

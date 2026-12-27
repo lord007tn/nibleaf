@@ -184,7 +184,7 @@ export interface UseCaseCopy {
    * How Nibleaf helps, each backed by a real capability. A section without a
    * real capture of that capability has no media rather than a borrowed image.
    */
-  solutions: (Omit<FeatureSection, 'media'> & { media?: MediaRef })[];
+  solutions: (Omit<FeatureSection, 'media'> & { media?: MediaRef; bodyLink?: Cta })[];
   /** A plain workflow for this team, 3–5 steps. */
   workflow: {
     title: string;
@@ -216,8 +216,8 @@ export type PricingCell = true | string;
 export interface PricingCopy {
   meta: MarketingPageMeta;
   header: { eyebrow: string; title: string; body: string };
-  cloud: { name: string; badge: string; priceNote: string; points: string[]; cta: Cta; footnote: string };
-  selfHosted: { name: string; priceNote: string; points: string[]; cta: Cta };
+  cloud: { name: string; badge: string; priceNote: string; points: (string | Cta)[]; cta: Cta; footnote: string };
+  selfHosted: { name: string; priceNote: string; points: (string | Cta)[]; cta: Cta };
   included: {
     eyebrow: string;
     title: string;

@@ -128,6 +128,7 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
       },
       {
         id: 'bilingual-help-center',
+        bodyLink: { label: 'right-to-left layout', href: 'https://docs.nibleaf.com/use-nibleaf/arabic-rtl' },
         eyebrow: 'English and Arabic',
         title: 'One help center, in both languages.',
         body: 'Each language gets its own page tree, right-to-left layout and Arabic-aware search, so Arabic customers get the same help as everyone else.',
@@ -267,6 +268,7 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
       },
       {
         id: 'translations',
+        bodyLink: { label: 'translated pages are linked', href: 'https://docs.nibleaf.com/use-nibleaf/arabic-rtl' },
         eyebrow: 'Languages',
         title: 'Keep every language in step.',
         body: 'Each language has its own page tree, and translated pages are linked so readers and search engines find the right one.',
@@ -406,6 +408,7 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
       },
       {
         id: 'self-host-versions',
+        bodyLink: { label: 'Docker Compose installer', href: 'https://docs.nibleaf.com/getting-started/self-hosted' },
         eyebrow: 'Self-hosting and versions',
         title: 'Run it where your code runs.',
         body: 'The whole product is open source under AGPL-3.0, with a Docker Compose installer for your own servers, and separate docs for each API version.',

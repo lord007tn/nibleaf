@@ -96,7 +96,7 @@ const app = new Hono<HonoEnv>()
     bodyLimit({
       maxSize: GHOST_MAX_BODY_BYTES,
       onError: () => {
-        throw badRequest('The Ghost export is larger than 15 MB. Split the export and try again.');
+        throw badRequest('The Ghost export is larger than 15 MB. Split the export and try again.', { reason: 'file_too_large' });
       },
     }),
     validator('json', ghostImportBody),

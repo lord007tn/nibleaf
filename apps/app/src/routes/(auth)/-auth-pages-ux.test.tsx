@@ -124,6 +124,20 @@ describe('auth pages', () => {
     expect(container.querySelector('[data-input-otp]')).not.toBeNull();
   }
 
+  it.each(pages)('%s claims no system status', async (_name, Page) => {
+    await render(Page);
+    expect(container.textContent).toContain('open source core');
+    expect(container.textContent).not.toMatch(/systems/i);
+    expect(container.querySelector('.bg-emerald-400')).toBeNull();
+  });
+
+  it.each(pages)('%s points to the spam folder once a code is sent', async (_name, Page) => {
+    await render(Page);
+    expect(container.textContent).not.toContain('spam');
+    await reachCodeStep(Page);
+    expect(container.querySelector('form')?.textContent).toContain('No code? Check your spam folder.');
+  });
+
   describe('PUBLIC-10: the first render is the final form', () => {
     it.each(pages)('%s renders Google in the server HTML from the loader, with no placeholder', (_name, Page) => {
       const html = renderToString(withQueries(Page));
