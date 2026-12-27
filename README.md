@@ -71,7 +71,7 @@ Private customer documentation supports dedicated reader accounts, audience/page
   Markdown ZIP export retains authored Markdown/MDX bodies, and Git sync preserves
   component source while serializing supported page metadata and normalizing leading
   blank lines. Visual editing supports the components in the
-  [component reference](https://docs.nibleaf.com/product/markdown-mdx); custom components
+  [component reference](https://docs.nibleaf.com/use-nibleaf/markdown-mdx); custom components
   and expressions are retained as read-only source, with surrounding content editable.
   Static HTML and PDF use portable rendering with different component limits.
 - **Versioned publishing** — immutable snapshots; atomic roll-forward; readers never see a
@@ -98,7 +98,7 @@ Private customer documentation supports dedicated reader accounts, audience/page
   website by signing in or with an expiring personal key, read its docs and analytics, draft and
   translate pages, and publish only after a confirmed preview. Results link back to the dashboard
   for review. MCP is off by default (`MCP_ENABLED=false`) until an operator enables it; see the
-  [guide](https://docs.nibleaf.com/product/ai-assistants).
+  [guide](https://docs.nibleaf.com/use-nibleaf/ai-assistants).
 - **Multilingual & RTL** — 12 interface locale options (some strings still in English), arbitrary BCP-47 content languages,
   per-language page trees, RTL layout, `hreflang`, and localized dashboard / editor / site chrome.
 - **Custom domains & subdomains** — guided DNS + verification, wildcard project subdomains,
@@ -153,19 +153,27 @@ or private examples in a document you intend to publish.
 
 ## 🚀 Quick start
 
-Use the assets and installation instructions on [the latest release](https://github.com/lord007tn/nibleaf/releases/latest).
-Verify the published checksums before executing its installer, and check the
-release's supported architectures. Use the production Compose file and image
-from the same release; source `main` can contain release pins that are not yet
-published. The repository's self-host manifest is a release-preparation contract,
-not proof that its assets are available to download.
+On a Linux `amd64` server with Docker Compose v2, run this in an SSH terminal. It
+downloads the v0.2.1 installer, checks its SHA-256 hash and starts it:
 
-For manual installation, follow the release's instructions and the
-**[production guide](https://docs.nibleaf.com/self-hosting/production)**. The pull-based
-stack uses a prebuilt image; it does not compile the application on your server.
-Set the public dashboard origin, browser-reachable storage endpoints, and strong
-secrets. Configure Postmark or SMTP for email-code sign-in, or configure Google
-sign-in before inviting users.
+```bash
+set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.2.1/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "b653c9e51106ff0d6778ad65163ebbed08c57c5dbc7c2ac869a31e9c32778032" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh"
+```
+
+The **[install page](https://docs.nibleaf.com/getting-started/self-hosted)** lists what to
+prepare, the manual installation and how to check the result. Then follow the
+**[production guide](https://docs.nibleaf.com/self-hosting/production)**, which has a
+reverse proxy example.
+
+Before you start:
+
+- You need two public hostnames with HTTPS: one for the dashboard and one for storage.
+- Configure Postmark or SMTP for email-code sign-in, or configure Google sign-in.
+- On v0.2.1, image uploads fail with the bundled storage. See
+  [troubleshooting](https://docs.nibleaf.com/self-hosting/troubleshooting#uploads-fail-in-the-browser).
+- Use the Compose file and image from the same
+  [release](https://github.com/lord007tn/nibleaf/releases/latest). Source `main` can
+  contain release pins that are not yet published.
 
 Database migrations run through the one-shot `migrate` service. Follow the
 **[backup and upgrade guide](https://docs.nibleaf.com/self-hosting/backups-upgrades)**
