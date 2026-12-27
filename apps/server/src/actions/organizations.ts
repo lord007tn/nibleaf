@@ -14,6 +14,7 @@ import { assertUsableAccount } from '@/lib/access';
 import { applyAdmission, lockOrganization } from './admissions';
 import { syncLegacyMembership } from './legacy-membership';
 import { notificationEnabled } from './notifications';
+import { withOnlySiteSettings } from './project-settings-storage';
 import { invalidateOrganizationPublishedConfig } from './sites';
 
 type Tx = Prisma.TransactionClient;
@@ -203,10 +204,11 @@ export const updateOrganization = (
       if (existing) await tx.organizationHandle.update({ where: { slug: body.slug, organizationId }, data: { current: true } });
       else await tx.organizationHandle.create({ data: { slug: body.slug, organizationId, current: true } });
     }
-    await tx.organization.update({
-      where: { id: organizationId },
-      data: { ...body, ...(sendInvitationEmails === undefined ? {} : { metadata: withInvitationEmails(org.metadata, sendInvitationEmails) }) },
-    });
+    const metadata =
+      sendInvitationEmails === undefined
+        ? undefined
+        : await withOnlySiteSettings(tx, organizationId, withInvitationEmails(org.metadata, sendInvitationEmails));
+    await tx.organization.update({ where: { id: organizationId }, data: { ...body, ...(metadata === undefined ? {} : { metadata }) } });
   })
     .then(() => getOrganization(actorId, organizationId))
     .catch((error: unknown) => {

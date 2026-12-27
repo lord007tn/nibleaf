@@ -35,6 +35,7 @@ vi.mock('@nibleaf/database', () => {
         db.legacy = copy(update.metadata);
       },
     },
+    projectGitWebhookSecret: { findUnique: async () => (db.secret ? { secret: db.secret } : null) },
     organization: {
       findUniqueOrThrow: async () => ({ id: 'org-1', name: 'Acme', slug: 'acme', metadata: db.organization }),
       update: async ({ data }: { data: { metadata: string } }) => {

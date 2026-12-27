@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { forbidden, notFound } from '@/errors';
 import { resolveOrgAccess } from '@/lib/access';
 import { getGitWebhookSecret } from './git-webhook-secret';
-import { readProjectGitSettings, writeProjectSettings } from './project-settings-storage';
+import { readProjectGitSettings, withOnlySiteSettings, writeProjectSettings } from './project-settings-storage';
 
 interface WorkspaceMetadata {
   plan: string;
@@ -129,15 +129,14 @@ export const updateWorkspaceSettings = async (organizationId: string, actorId: s
       await tx.$queryRaw`SELECT id FROM organization WHERE id = ${organizationId} FOR NO KEY UPDATE`;
       const org = await tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { metadata: true } });
       const current = parseWorkspaceMetadata(org.metadata);
+      const metadata = JSON.stringify({
+        ...current,
+        ...(patch.plan !== undefined ? { plan: patch.plan } : {}),
+        ...(patch.notifications !== undefined ? { notifications: patch.notifications } : {}),
+      });
       await tx.organization.update({
         where: { id: organizationId },
-        data: {
-          metadata: JSON.stringify({
-            ...current,
-            ...(patch.plan !== undefined ? { plan: patch.plan } : {}),
-            ...(patch.notifications !== undefined ? { notifications: patch.notifications } : {}),
-          }),
-        },
+        data: { metadata: await withOnlySiteSettings(tx, organizationId, metadata) },
       });
     });
   }
