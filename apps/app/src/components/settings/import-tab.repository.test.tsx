@@ -490,6 +490,47 @@ describe('Mintlify and GitBook imports own their request', () => {
     ['import:invalid_document (not called invalid JSON)', refusal(400, { code: 'import:invalid_document' }), () => t('settings.import.error')],
     ['a 409', refusal(409, {}), () => t('settings.import.conflict')],
     ['a 400', refusal(400, {}), () => t('settings.import.error')],
+    ['a missing or private repository', refusal(400, { details: { reason: 'repository_not_found' } }), () => 'Repository or branch not found.'],
+    [
+      'the GitHub rate limit',
+      refusal(400, { details: { reason: 'github_rate_limited', retryMinutes: 12 } }),
+      () => t('settings.import.reason.rateLimited', { wait: '12 minutes' }),
+    ],
+    [
+      'a file that is not JSON',
+      refusal(422, { code: 'import:invalid_document', details: { reason: 'invalid_json', path: 'docs.json' } }),
+      () => t('settings.import.reason.invalidJson', { path: 'docs.json' }),
+    ],
+    [
+      'an unsupported $ref, without what it points to',
+      refusal(422, {
+        code: 'import:unsupported',
+        message: 'Unsupported "https://files.example.invalid/nav.json?token=fixture"',
+        details: { reason: 'unsupported_reference', reference: 'https://files.example.invalid/nav.json?token=fixture' },
+      }),
+      () => 'A $ref in this repository cannot be imported.',
+    ],
+    ['GitHub giving no answer', refusal(400, { details: { reason: 'github_unavailable' } }), () => 'Could not reach GitHub. Try again shortly.'],
+    [
+      'a repository without a Mintlify configuration',
+      refusal(400, { details: { reason: 'mintlify_config_missing' } }),
+      () => 'No docs.json or mint.json found in this repository.',
+    ],
+    [
+      'a missing referenced file',
+      refusal(404, { code: 'import:not_found', details: { path: 'nav.json' } }),
+      () => `${t('settings.import.incomplete')} (nav.json)`,
+    ],
+    [
+      'a server error, without its text',
+      refusal(500, { code: 'http:internal', message: 'connect ECONNREFUSED http://db.internal:5432', stack: 'Error: at run' }),
+      () => t('settings.import.error'),
+    ],
+    [
+      'a reason this version does not know, without the server text',
+      refusal(400, { message: 'token ghp_fixture', details: { reason: 'constructor' } }),
+      () => t('settings.import.error'),
+    ],
   ])('maps %s to the existing copy', async (_case, answer, message) => {
     await tab('site-a');
     await ready(MINTLIFY());
@@ -524,6 +565,14 @@ describe('Mintlify and GitBook imports own their request', () => {
     await answer.drop(new TypeError('fetch failed'));
     expect(mocks.error.mock.calls).toEqual([[t('settings.import.mayStillRun'), { duration: 20_000 }]]);
   });
+});
+
+it.each(['Mintlify', 'GitBook'])('says in the field label that the %s repository must be public', async (label) => {
+  await tab('site-a');
+  await press(chip(label));
+  expect(container.querySelector('label[for="import-repo"]')?.textContent).toBe('Public GitHub repository');
+  // Said once on the page.
+  expect(container.textContent?.match(/public/gi)).toHaveLength(1);
 });
 
 describe('GitBook import preview', () => {
@@ -722,6 +771,8 @@ describe('GitBook import preview', () => {
     ['a gateway timeout', async () => json(504, { error: { message: 'Gateway Timeout' } }), 'settings.import.rehearsal.unfinished'],
     ['a dropped connection', async () => Promise.reject(new TypeError('fetch failed')), 'settings.import.rehearsal.unfinished'],
     ['an unreadable repository', refusal(400, {}), 'settings.import.rehearsal.error'],
+    ['a missing or private repository', refusal(400, { details: { reason: 'repository_not_found' } }), 'settings.import.reason.repositoryNotFound'],
+    ['a repository without pages', refusal(400, { details: { reason: 'no_pages' } }), 'settings.import.reason.noPages'],
     ['too many imports', refusal(503, { code: 'import:busy' }), 'settings.import.busy'],
   ] as const)('never says a preview may still be importing: %s', async (_case, answer, message) => {
     await tab('site-a');

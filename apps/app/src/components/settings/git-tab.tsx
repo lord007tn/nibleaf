@@ -22,6 +22,7 @@ import { type GitInstantChange, gitInstantPayload } from '@/features/site-git/mo
 import { useGitWorkflow, useWorkspaceSettings } from '@/hooks/api';
 import { githubRepositoryPath } from '@/lib/git-repository';
 import { GitWorkflow, type GitWorkflowPrefill } from './git-workflow';
+import { importReasonMessage } from './import-errors';
 import { SettingsSection } from './section';
 
 interface GitConfig {
@@ -284,7 +285,7 @@ export function GitTab({ projectId }: { projectId?: string }) {
   const runImport = () =>
     gitImport.start({
       succeeded: (summary) => toast.success(t('settings.git.import.result', { imported: summary.imported, updated: summary.updated })),
-      failed: (_error) => toast.error(t('settings.git.import.error')),
+      failed: (error) => toast.error(importReasonMessage(t, error) ?? t('settings.git.import.error')),
     });
 
   const header = <PageHeader description={t('settings.git.workflow.connectDescription')} title={t('settings.git')} />;

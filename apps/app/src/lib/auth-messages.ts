@@ -16,7 +16,6 @@ import { auth_brand_heading } from '@nibleaf/i18n/messages/auth_brand_heading';
 import { auth_brand_hosting } from '@nibleaf/i18n/messages/auth_brand_hosting';
 import { auth_brand_multilingual } from '@nibleaf/i18n/messages/auth_brand_multilingual';
 import { auth_brand_opensource } from '@nibleaf/i18n/messages/auth_brand_opensource';
-import { auth_brand_status } from '@nibleaf/i18n/messages/auth_brand_status';
 import { auth_divider_or } from '@nibleaf/i18n/messages/auth_divider_or';
 import { auth_error_servererror } from '@nibleaf/i18n/messages/auth_error_servererror';
 import { auth_error_suspended } from '@nibleaf/i18n/messages/auth_error_suspended';
@@ -40,6 +39,7 @@ import { auth_name_required } from '@nibleaf/i18n/messages/auth_name_required';
 import { auth_oauth_signinnotice } from '@nibleaf/i18n/messages/auth_oauth_signinnotice';
 import { auth_otp_changedetails } from '@nibleaf/i18n/messages/auth_otp_changedetails';
 import { auth_otp_checkemail } from '@nibleaf/i18n/messages/auth_otp_checkemail';
+import { auth_otp_checkspam } from '@nibleaf/i18n/messages/auth_otp_checkspam';
 import { auth_otp_codelocked } from '@nibleaf/i18n/messages/auth_otp_codelocked';
 import { auth_otp_differentemail } from '@nibleaf/i18n/messages/auth_otp_differentemail';
 import { auth_otp_hint } from '@nibleaf/i18n/messages/auth_otp_hint';
@@ -120,7 +120,6 @@ const AUTH_MESSAGES = {
   'auth.brand.hosting': auth_brand_hosting,
   'auth.brand.multilingual': auth_brand_multilingual,
   'auth.brand.openSource': auth_brand_opensource,
-  'auth.brand.status': auth_brand_status,
   'auth.divider.or': auth_divider_or,
   'auth.error.serverError': auth_error_servererror,
   'auth.error.suspended': auth_error_suspended,
@@ -144,6 +143,7 @@ const AUTH_MESSAGES = {
   'auth.oauth.signInNotice': auth_oauth_signinnotice,
   'auth.otp.changeDetails': auth_otp_changedetails,
   'auth.otp.checkEmail': auth_otp_checkemail,
+  'auth.otp.checkSpam': auth_otp_checkspam,
   'auth.otp.codeLocked': auth_otp_codelocked,
   'auth.otp.differentEmail': auth_otp_differentemail,
   'auth.otp.hint': auth_otp_hint,

@@ -221,6 +221,20 @@ describe('Mintlify replacement safety', () => {
     expect(promoteImportReplacementBranch).toHaveBeenCalledWith('project', 'import-branch', undefined, 'draft-before-source-read', true);
   });
 
+  it('says which configuration problem it found', async () => {
+    mem.repoFiles.set('README.md', '# Acme');
+    await expect(runImport()).rejects.toMatchObject({ details: { reason: 'mintlify_config_missing' } });
+    mem.repoFiles.set('docs.json', '{');
+    await expect(runImport()).rejects.toMatchObject({ details: { reason: 'invalid_json', path: 'docs.json' } });
+  });
+
+  it.each(['[]', 'null'])('does not call valid JSON invalid: %s', async (config) => {
+    mem.repoFiles.set('docs.json', config);
+    const error = await runImport().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: 'import:invalid_document', message: 'docs.json must contain a JSON object.' });
+    expect(error).not.toHaveProperty('details.reason');
+  });
+
   it('deletes the isolated replacement when the import fails', async () => {
     setNavigation([]);
 
