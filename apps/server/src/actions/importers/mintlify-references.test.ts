@@ -39,6 +39,21 @@ describe('Mintlify JSON references', () => {
     expect(JSON.stringify((error as ImportError).details ?? {})).not.toContain('fixture-secret');
   });
 
+  // A missing target, then a target that is not JSON: both error paths name the file.
+  it.each([undefined, '{'])('keeps a URL written as a path out of the details under a folder: %s', async (content) => {
+    const target = 'docs/https:/files.example.invalid/fixture-secret.json';
+    const files = new Set(['docs/docs.json', ...(content === undefined ? [] : [target])]);
+    const error = await resolveMintlifyReferences(
+      { $ref: './https://files.example.invalid/fixture-secret.json' },
+      'docs/docs.json',
+      files,
+      async (filePath) => (filePath === target ? (content ?? null) : null),
+    ).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ImportError);
+    expect((error as ImportError).details ?? {}).not.toHaveProperty('path');
+    expect(JSON.stringify((error as ImportError).details ?? {})).not.toContain('fixture-secret');
+  });
+
   it('names a referenced file that is not JSON', async () => {
     await expect(resolve({ $ref: './nav/main.json' }, { 'nav/main.json': '{' })).rejects.toMatchObject({
       code: 'import:invalid_document',
