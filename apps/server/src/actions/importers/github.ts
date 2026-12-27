@@ -1,6 +1,6 @@
 import { MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
 import { Octokit, RequestError } from 'octokit';
-import { badRequest, ImportError } from '@/errors';
+import { AppError, badRequest, ImportError } from '@/errors';
 
 const github = new Octokit({
   userAgent: 'nibleaf-importer',
@@ -23,19 +23,34 @@ const githubRetryMinutes = ({ status, response }: RequestError) => {
   return wait > 0 && wait <= MAX_RETRY_WAIT_MS ? Math.ceil(wait / 60_000) : undefined;
 };
 
+const NOT_FOUND = 'Repository or branch not found. Imports support public GitHub repositories only.';
+
+const UNREACHABLE = 'Could not reach GitHub. Try again shortly.';
+
 const githubFailureMessage = (error: RequestError) => {
-  if (error.status === 404) return 'Repository or branch not found. Imports support public GitHub repositories only.';
+  if (error.status === 404) return NOT_FOUND;
+  if (!error.response) return UNREACHABLE;
   const minutes = githubRetryMinutes(error);
   if (minutes === undefined) return `GitHub API error (${error.status}). Try again shortly.`;
   return `GitHub rate limit reached. Try again in about ${minutes} minute${minutes === 1 ? '' : 's'}.`;
 };
 
+/** The case the dashboard names in the reader's language; a refusal it can't explain has none. */
+const githubFailureReason = (error: RequestError) => {
+  if (error.status === 404) return { reason: 'repository_not_found' };
+  const retryMinutes = githubRetryMinutes(error);
+  if (retryMinutes !== undefined) return { reason: 'github_rate_limited', retryMinutes };
+  // Octokit reports a request that got no answer as a 500 without a response.
+  return error.response ? {} : { reason: 'github_unavailable' };
+};
+
 const githubFailure = (error: unknown) => {
-  if (error instanceof ImportError) return error;
+  // Already explained, by a call this one made.
+  if (error instanceof AppError) return error;
   if (error instanceof RequestError) {
-    return badRequest(githubFailureMessage(error), { provider: 'github', providerStatus: error.status });
+    return badRequest(githubFailureMessage(error), { provider: 'github', providerStatus: error.status, ...githubFailureReason(error) });
   }
-  return badRequest('Could not reach GitHub. Try again shortly.', { provider: 'github' });
+  return badRequest(UNREACHABLE, { provider: 'github', reason: 'github_unavailable' });
 };
 
 /** Recursive tree listing of a public GitHub repository at a branch. */
@@ -62,6 +77,10 @@ export const getGitHubSnapshot = async (owner: string, repo: string, ref: string
     const revision = commit.data.sha;
     return { revision, files: await listGitHubFiles(owner, repo, revision) };
   } catch (error) {
+    // The commits endpoint answers 422, not 404, for a branch that does not exist. It uses 422 for other refusals too.
+    if (error instanceof RequestError && error.status === 422 && error.message.startsWith('No commit found for SHA')) {
+      throw badRequest(NOT_FOUND, { provider: 'github', providerStatus: error.status, reason: 'repository_not_found' });
+    }
     throw githubFailure(error);
   }
 };

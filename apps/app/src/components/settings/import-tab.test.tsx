@@ -256,7 +256,7 @@ describe('after an import', () => {
     mocks.ghost.mockImplementationOnce(async () => json(400, { error: { code: 'import:invalid_document', message: 'Not a Ghost export' } }));
     await press(importButton());
     await read().finish(JSON.stringify(EXPORT));
-    expect(fieldError('import-ghost-file')).toBe(t('settings.import.ghost.invalidJson'));
+    expect(fieldError('import-ghost-file')).toBe(t('settings.import.ghost.invalidExport'));
     // The error is in the field's description when focus lands there.
     expect(document.activeElement?.getAttribute('aria-describedby')).toContain('import-ghost-file-error');
     await press(importButton());
@@ -348,7 +348,7 @@ describe('one owner from reading a Ghost file to sending the import', () => {
   it.each([
     ['fails', (reader: HeldReader) => reader.fail()],
     ['is aborted', (reader: HeldReader) => reader.abortExternally()],
-  ])('reports a read that %s as a failed import, not as invalid JSON, and keeps the file and URL for a retry', async (_case, end) => {
+  ])('reports a read that %s as a failed import, not as a wrong file, and keeps the file and URL for a retry', async (_case, end) => {
     await tab('site-a');
     const file = await readyGhost();
     await press(importButton());
@@ -369,12 +369,12 @@ describe('one owner from reading a Ghost file to sending the import', () => {
     ['not JSON', '{"db": ['],
     ['JSON but not an object', '[{"db": []}]'],
     ['a JSON string', '"ghost"'],
-  ])('refuses a file that is %s as invalid JSON, once, and sends nothing', async (_case, text) => {
+  ])('refuses a file that is %s as not a Ghost export, once, and sends nothing', async (_case, text) => {
     await tab('site-a');
     await readyGhost();
     await press(importButton());
     await read().finish(text);
-    expect(fieldError('import-ghost-file')).toBe(t('settings.import.ghost.invalidJson'));
+    expect(fieldError('import-ghost-file')).toBe(t('settings.import.ghost.invalidExport'));
     expect(errors()).toEqual([]);
     expect(posts()).toHaveLength(0);
     expect(isBusy()).toBe(false);
@@ -543,7 +543,7 @@ describe('one owner from reading a Ghost file to sending the import', () => {
     mocks.ghost.mockImplementationOnce(async () => json(400, { error: { code: 'import:invalid_document', message: 'Not a Ghost export' } }));
     await press(importButton());
     await read().finish(JSON.stringify(EXPORT));
-    expect(fieldError('import-ghost-file')).toBe(t('settings.import.ghost.invalidJson'));
+    expect(fieldError('import-ghost-file')).toBe(t('settings.import.ghost.invalidExport'));
     expect(errors()).toEqual([]);
     expect(isBusy()).toBe(false);
     expect(isDisabled()).toBe(false);
@@ -567,6 +567,40 @@ describe('one owner from reading a Ghost file to sending the import', () => {
     await read().finish(JSON.stringify(EXPORT));
     expect(mocks.error.mock.calls).toEqual([[t('settings.import.mayStillRun'), { duration: 20_000 }]]);
     expect(posts()).toHaveLength(1);
+  });
+
+  it.each([
+    ['an export with nothing published', { reason: 'ghost_empty' }, () => t('settings.import.reason.ghostEmpty')],
+    [
+      'Ghost tags without a site language',
+      { reason: 'languages_missing', tags: ['ar', 7, 'fr'] },
+      () => t('settings.import.reason.languagesMissing', { tags: 'ar, fr' }),
+    ],
+    [
+      'many such tags, naming ten',
+      { reason: 'languages_missing', tags: [...'abcdefghijkl'].map((letter) => `x${letter}`) },
+      () => t('settings.import.reason.languagesMissing', { tags: 'xa, xb, xc, xd, xe, xf, xg, xh, xi, xj…' }),
+    ],
+    ['anything else, without the server text', undefined, () => t('settings.import.error')],
+  ])('gives the reason for %s', async (_case, details, message) => {
+    await tab('site-a');
+    await readyGhost();
+    mocks.ghost.mockImplementationOnce(async () => json(400, { error: { code: 'http:bad_request', message: 'Server text', details } }));
+    await press(importButton());
+    await read().finish(JSON.stringify(EXPORT));
+    expect(errors()).toEqual([message()]);
+  });
+
+  it('says under the file that the server found it too large', async () => {
+    await tab('site-a');
+    await readyGhost();
+    mocks.ghost.mockImplementationOnce(async () =>
+      json(400, { error: { code: 'http:bad_request', message: 'Too large', details: { reason: 'file_too_large' } } }),
+    );
+    await press(importButton());
+    await read().finish(JSON.stringify(EXPORT));
+    expect(errors()).toEqual([]);
+    expect(fieldError('import-ghost-file')).toBe(t('settings.import.ghost.tooLarge'));
   });
 
   it('keeps the existing Arabic copy for busy and a read failure', async () => {

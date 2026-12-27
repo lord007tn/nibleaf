@@ -204,6 +204,7 @@ function VerifyEmailPage() {
           >
             {t('auth.verify.resend')}
           </Button>
+          <p className="mt-3 text-center text-muted-foreground text-xs">{t('auth.otp.checkSpam')}</p>
         </>
       ) : (
         <form

@@ -107,7 +107,8 @@ export interface GhostExportContent {
 /**
  * Validate + normalize a Ghost JSON export. Accepts the full export shape
  * (`{ db: [{ data: { posts, pages?, … } }] }`) as well as the bare inner
- * document (`{ data: { posts } }`). Throws `GhostExportError` on anything else.
+ * document (`{ data: { posts } }`). Empty collections are a valid, empty export.
+ * Throws `GhostExportError` on anything else.
  */
 export const parseGhostExport = (input: unknown): GhostExportContent => {
   if (!isDict(input)) {
@@ -118,11 +119,11 @@ export const parseGhostExport = (input: unknown): GhostExportContent => {
   if (!data) {
     throw new GhostExportError('Not a Ghost export — expected db[0].data (or data) with a posts collection.');
   }
-  const rawPosts = Array.isArray(data.posts) ? data.posts : [];
-  const rawPages = Array.isArray(data.pages) ? data.pages : [];
-  if (rawPosts.length === 0 && rawPages.length === 0) {
+  if (!Array.isArray(data.posts) && !Array.isArray(data.pages)) {
     throw new GhostExportError('Not a Ghost export — no posts or pages collection found.');
   }
+  const rawPosts = Array.isArray(data.posts) ? data.posts : [];
+  const rawPages = Array.isArray(data.pages) ? data.pages : [];
 
   const tagById = new Map<string, string>();
   for (const row of Array.isArray(data.tags) ? data.tags : []) {

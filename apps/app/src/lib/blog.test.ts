@@ -20,6 +20,17 @@ const sourceBySlug = new Map(
   Object.entries(sourceModules).map(([file, source]) => [file.split('/').pop()?.replace(MDX_EXTENSION_RE, '') ?? file, source]),
 );
 
+it.each(['docs-should-live-in-plain-markdown', 'gitbook-vs-mintlify'])(
+  'attributes the custom frontend announcement to enterprise teams in %s',
+  (slug) => {
+    const paragraph = sourceBySlug
+      .get(slug)
+      ?.split('\n')
+      .find((line) => line.includes('/blog/custom-frontends-on-mintlify'));
+    expect(paragraph).toMatch(/enterprise teams/i);
+  },
+);
+
 describe('blog metadata manifest', () => {
   it('matches every MDX frontmatter object so cards, sitemap, JSON-LD, and article content cannot drift', () => {
     expect(BLOG_ENTRIES).toEqual(sourceEntries);
