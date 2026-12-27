@@ -62,6 +62,7 @@ describe('/ar/pricing', () => {
 
   it('links to the Arabic self-hosting page and keeps Latin names and versions isolated', () => {
     expect(html).toContain('href="/ar/self-hosting"');
+    expect(html).toContain('href="https://docs.nibleaf.com/ar/getting-started/self-hosted"');
     expect(html).toContain('<bdi>Docker Compose</bdi>');
     expect(html).toContain(`<bdi>${PRICING_FACTS.selfHostedRelease}</bdi>`);
     expect(html).toContain(`<bdi>${PRICING_FACTS.supportEmail}</bdi>`);

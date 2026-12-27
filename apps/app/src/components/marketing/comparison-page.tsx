@@ -3,7 +3,7 @@ import { ArrowRight, Check, ExternalLink, Minus, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Eyebrow, invertedOutlineButton, MarketingShell, primaryButton } from '@/components/cloud-marketing';
 import type { AlternativesRoundup, Comparison, FaqEntry, FeatureCell, FeatureRow, PickReasons, PricingTable } from '@/lib/comparison-data';
-import { AS_OF, nibleafPricing } from '@/lib/comparison-data';
+import { nibleafPricing } from '@/lib/comparison-data';
 
 const featureSources: Record<string, { label: string; href: string }[]> = {
   Mintlify: [
@@ -130,8 +130,15 @@ function PageHero({ eyebrow, heading, paragraphs, asOf }: { eyebrow: string; hea
           as of {asOf} and links to its source, and everything Nibleaf doesn’t do yet is disclosed plainly.
         </p>
         <p className="mx-auto mt-4 max-w-2xl text-muted-foreground text-sm leading-relaxed">
-          Nibleaf Cloud remains in active beta. Ask AI, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf
-          Cloud and in self-hosted v0.2.1. Optional services still need operator configuration. Read the{' '}
+          Nibleaf Cloud remains in active beta.{' '}
+          <a className="underline underline-offset-2" href="https://docs.nibleaf.com/self-hosting/search-ai">
+            Ask AI
+          </a>
+          , workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in{' '}
+          <a className="underline underline-offset-2" href="https://docs.nibleaf.com/getting-started/self-hosted">
+            self-hosted v0.2.1
+          </a>
+          . Optional services still need operator configuration. Read the{' '}
           <a className="underline underline-offset-2" href="/blog/nibleaf-august-2026-source-release">
             release boundaries
           </a>{' '}
@@ -265,8 +272,13 @@ function FeatureMatrix({ competitorName, rows }: { competitorName: string; rows:
         </a>
         . “—” means the vendor’s pricing page does not state it either way; check its documentation.
       </p>
-      <p className="mt-4 text-muted-foreground text-sm">Feature references reviewed {AS_OF}:</p>
+      <p className="mt-4 text-muted-foreground text-sm">Feature references</p>
       <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <li>
+          <a className="underline underline-offset-2" href="https://docs.nibleaf.com/use-nibleaf/exports">
+            Nibleaf exports
+          </a>
+        </li>
         {(featureSources[competitorName] ?? []).map((source) => (
           <li key={source.href}>
             <a className="underline underline-offset-2" href={source.href}>

@@ -6,6 +6,7 @@ import { PricingPage } from './pricing';
 
 it('states what Cloud and self-hosted share without promising every feature in both', () => {
   const html = renderToStaticMarkup(<PricingPage />);
+  expect(html).toContain('href="https://docs.nibleaf.com/getting-started/self-hosted"');
   expect(html).toContain('Same core product, different operations');
   expect(html.replace(/\s+/g, ' ')).toContain('The AI and support rows are available on Nibleaf Cloud and in self-hosted v0.2.1.');
   expect(html).toContain('Included in v0.2.1; off by default');
