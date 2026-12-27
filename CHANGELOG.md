@@ -124,6 +124,10 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- Deleting a website no longer lets its repository, branch, integrations or Git
+  webhook secret replace those of the one website left in the organization. This
+  happened at the next change to an organization setting. A website already changed
+  this way is not repaired: check its Git settings and integrations (#1022).
 - Lines of Arabic text on published sites no longer move on Windows when Noto Sans Arabic replaces Segoe UI (#967).
 - Switching language on a published page now opens the translation at the section the reader was in, when both pages have the same headings in the same order (#966).
 - A long sidebar on a published page now shows the current page from the first paint, instead of jumping to it once JavaScript loads (#965).
