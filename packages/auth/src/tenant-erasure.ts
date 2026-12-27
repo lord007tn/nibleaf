@@ -7,7 +7,8 @@ import {
   deleteProjectAnalytics,
   deleteProjectUsage,
 } from '@nibleaf/clickhouse';
-import { beginUsageDeletion, prisma } from '@nibleaf/database';
+import { beginUsageDeletion, type Prisma, prisma } from '@nibleaf/database';
+import { metadataWithSiteSettings } from '@nibleaf/shared';
 
 /** BullMQ ignores a new job whose id it still retains, so a retried deletion must
  * clear an exhausted failed job to queue erasure again. A waiting, delayed, or
@@ -33,6 +34,33 @@ export class TenantErasureProjectNotFoundError extends Error {
   }
 }
 
+/**
+ * The organization still mirrors one website's settings for older builds, and
+ * the legacy_org_settings trigger copies that mirror into the organization's only
+ * website on its next update. So the mirror must stop describing the website
+ * being erased (#1022): it takes the settings of the one website that remains, or
+ * none. Runs before the delete: with two websites present, the trigger stays quiet.
+ */
+const releaseSettingsMirror = async (tx: Prisma.TransactionClient, projectId: string, organizationId: string) => {
+  const [organization, others] = await Promise.all([
+    tx.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { metadata: true } }),
+    tx.project.findMany({
+      where: { organizationId, id: { not: projectId } },
+      select: { gitSettings: true, legacySettings: true, gitWebhookSecret: { select: { secret: true } } },
+      take: 2,
+    }),
+  ]);
+  const remaining = others.length === 1 ? others[0] : undefined;
+  const webhookSecret = remaining?.gitWebhookSecret?.secret ?? null;
+  const metadata = metadataWithSiteSettings(
+    organization.metadata,
+    remaining ? { git: remaining.gitSettings?.settings ?? null, legacy: remaining.legacySettings?.metadata ?? null, webhookSecret } : null,
+  );
+  await tx.organization.update({ where: { id: organizationId }, data: { metadata } });
+  if (webhookSecret) await tx.organizationGitWebhookSecret.updateMany({ where: { organizationId }, data: { secret: webhookSecret } });
+  else await tx.organizationGitWebhookSecret.deleteMany({ where: { organizationId } });
+};
+
 /** Erase exactly one immutable website partition, regardless of its billing org. */
 export const eraseProject = async (projectId: string) => {
   const project = await prisma.project.findUnique({ where: { id: projectId }, select: { id: true, organizationId: true, dataTenantId: true } });
@@ -55,7 +83,12 @@ export const eraseProject = async (projectId: string) => {
     data: { status: 'deletion_pending', hasError: false },
   });
   await prisma.$transaction(async (tx) => {
+    // Organization first, then website: the order every settings write takes.
+    const [organization] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT o.id FROM organization o JOIN project p ON p."organizationId" = o.id
+      WHERE p.id = ${project.id} FOR NO KEY UPDATE OF o`;
     await tx.$queryRaw`SELECT id FROM project WHERE id = ${project.id} FOR UPDATE`;
+    if (organization) await releaseSettingsMirror(tx, project.id, organization.id);
     // Explicit privacy erasure, also reached by every website in an org's fixed
     // deletion manifest. Keep this list independent of cascading foreign keys.
     await tx.pageRevision.deleteMany({ where: { projectId: project.id } });

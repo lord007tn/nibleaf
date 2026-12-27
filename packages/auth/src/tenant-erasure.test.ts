@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
   changeProposalDeleteMany: vi.fn(),
   revisionsDelete: vi.fn(),
   revisionStatesDelete: vi.fn(),
+  organizationUpdate: vi.fn(),
+  otherWebsites: vi.fn(),
+  mirrorSecretUpdate: vi.fn(),
+  mirrorSecretDelete: vi.fn(),
 }));
 
 vi.mock('@nibleaf/bullmq', () => ({
@@ -37,13 +41,18 @@ vi.mock('@nibleaf/database', () => ({
   prisma: {
     $transaction: async (work: (tx: unknown) => unknown) =>
       work({
-        $queryRaw: vi.fn(),
+        $queryRaw: vi.fn(async () => [{ id: 'org-after-move' }]),
+        organization: {
+          findUniqueOrThrow: async () => ({ metadata: JSON.stringify({ plan: 'pro', git: { repo: 'acme/project-a' }, integrations: { a: 1 } }) }),
+          update: mocks.organizationUpdate,
+        },
+        organizationGitWebhookSecret: { updateMany: mocks.mirrorSecretUpdate, deleteMany: mocks.mirrorSecretDelete },
         pageRevision: { deleteMany: mocks.revisionsDelete },
         pageRevisionState: { deleteMany: mocks.revisionStatesDelete },
         pageTrash: { deleteMany: mocks.pageTrashDeleteMany },
         pageTranslationReview: { deleteMany: mocks.translationReviewsDelete },
         changeProposal: { deleteMany: mocks.changeProposalDeleteMany },
-        project: { delete: mocks.projectDelete },
+        project: { delete: mocks.projectDelete, findMany: mocks.otherWebsites },
       }),
     project: { findUnique: mocks.projectFindUnique, delete: mocks.projectDelete },
     usageStorageMarker: { findUnique: mocks.markerFindUnique },
@@ -67,6 +76,7 @@ describe('shared tenant privacy erasure', () => {
     mocks.checkpointUpdateMany.mockResolvedValue({ count: 0 });
     mocks.projectDelete.mockResolvedValue({ id: 'org-a' });
     mocks.pageTrashDeleteMany.mockResolvedValue({ count: 0 });
+    mocks.otherWebsites.mockResolvedValue([]);
   });
 
   it('fails closed before ClickHouse, search, or relational deletion while usage is pending', async () => {
@@ -105,6 +115,35 @@ describe('shared tenant privacy erasure', () => {
     // Proposals (page text and comment bodies) too.
     expect(mocks.changeProposalDeleteMany).toHaveBeenCalledExactlyOnceWith({ where: { projectId: 'project-a' } });
     expect(mocks.changeProposalDeleteMany).toHaveBeenCalledBefore(mocks.projectDelete);
+  });
+
+  it("hands the organization's settings mirror to the one remaining website before the delete", async () => {
+    mocks.otherWebsites.mockResolvedValue([
+      { gitSettings: { settings: { repo: 'acme/kept' } }, legacySettings: null, gitWebhookSecret: { secret: 'kept-secret' } },
+    ]);
+    await eraseProject('project-a');
+    expect(mocks.organizationUpdate).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'org-after-move' },
+      data: { metadata: JSON.stringify({ plan: 'pro', git: { repo: 'acme/kept' } }) },
+    });
+    expect(mocks.mirrorSecretUpdate).toHaveBeenCalledExactlyOnceWith({
+      where: { organizationId: 'org-after-move' },
+      data: { secret: 'kept-secret' },
+    });
+    expect(mocks.organizationUpdate).toHaveBeenCalledBefore(mocks.projectDelete);
+    expect(mocks.mirrorSecretUpdate).toHaveBeenCalledBefore(mocks.projectDelete);
+  });
+
+  it.each([0, 2])('clears the mirror when %i websites remain', async (count) => {
+    mocks.otherWebsites.mockResolvedValue(
+      Array.from({ length: count }, () => ({ gitSettings: { settings: { repo: 'x/y' } }, legacySettings: null, gitWebhookSecret: null })),
+    );
+    await eraseProject('project-a');
+    expect(mocks.organizationUpdate).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'org-after-move' },
+      data: { metadata: JSON.stringify({ plan: 'pro' }) },
+    });
+    expect(mocks.mirrorSecretDelete).toHaveBeenCalledExactlyOnceWith({ where: { organizationId: 'org-after-move' } });
   });
 
   it('never deletes the relational scope when storage erasure cannot be queued', async () => {

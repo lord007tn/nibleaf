@@ -18,34 +18,6 @@ vi.mock('@nibleaf/clickhouse', async (original) => ({
   deleteProjectAiConversations: effects.eraseAi,
 }));
 
-const DETECTION = `WITH sole AS (
-  SELECT o.id AS org_id, o.name AS org_name, legacy_metadata_json(o.metadata) AS mirror, min(p.id) AS site_id
-  FROM organization o JOIN project p ON p."organizationId" = o.id
-  GROUP BY o.id HAVING count(*) = 1
-), gone AS (
-  SELECT "organizationId" AS org_id, "projectId" AS site_id, max("createdAt") AS last_seen FROM notification
-  WHERE "organizationId" IS NOT NULL AND "projectId" IS NOT NULL GROUP BY 1, 2
-  UNION
-  SELECT "billingOrganizationId", "projectId", NULL::timestamp FROM usage_provider_checkpoint
-  WHERE "billingOrganizationId" IS NOT NULL AND "projectId" IS NOT NULL
-)
-SELECT s.org_id, s.org_name, s.site_id, p.name AS site_name, p."createdAt" AS site_created_at,
-  g.settings ->> 'repo' AS repo_now, g.settings ->> 'branch' AS branch_now,
-  c.repository AS connected_repo,
-  count(DISTINCT gone.site_id) AS deleted_or_moved_sites, max(gone.last_seen) AS other_site_last_seen
-FROM sole s
-JOIN project p ON p.id = s.site_id
-JOIN gone ON gone.org_id = s.org_id AND gone.site_id <> s.site_id
-JOIN project_git_settings g ON g."projectId" = s.site_id
-LEFT JOIN project_legacy_settings l ON l."projectId" = s.site_id
-LEFT JOIN git_connection c ON c."projectId" = s.site_id
-WHERE s.mirror IS NOT NULL
-  AND g.settings - 'webhookSecret' = COALESCE(s.mirror -> 'git', '{}'::jsonb) - 'webhookSecret'
-  AND COALESCE(l.metadata, '{}'::jsonb) = s.mirror - ARRAY['plan','notifications','entitlements','git']
-  AND (g.settings <> '{}'::jsonb OR COALESCE(l.metadata, '{}'::jsonb) <> '{}'::jsonb)
-GROUP BY s.org_id, s.org_name, s.site_id, p.name, p."createdAt", g.settings, c.repository
-ORDER BY other_site_last_seen DESC NULLS LAST`;
-
 // The relational boundary is real. Queue/ClickHouse calls are captured so this
 // suite never contacts another team's services. All rows/schemas are synthetic.
 describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data partitions on PostgreSQL', () => {
@@ -335,24 +307,6 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
       const after = await mirror(organization.id);
       expect(after.metadata).toEqual({ ...(before.legacy as object), git: before.git, notifications: { member_invited: false } });
       expect(after.secret).toBe(before.secret);
-    });
-
-    // Temporary: proves the operator query of the pull request on real damage.
-    it('DETECTION QUERY lists the damaged website', async () => {
-      const organization = await org();
-      const owner = await ownerOf(organization.id);
-      const a = await site(organization.id);
-      const b = await site(organization.id);
-      await saveLast(organization.id, owner, b.id);
-      await db.prisma.notification.create({ data: { userId: owner, organizationId: organization.id, projectId: b.id, type: 'x', title: 'x' } });
-      await erasure.eraseProject(b.id);
-      await editOrganization(organization.id, owner);
-      const healthy = await org();
-      const fine = await site(healthy.id);
-      const rows = await db.prisma.$queryRawUnsafe<Array<{ site_id: string }>>(DETECTION);
-      console.log('DETECTION ROWS', JSON.stringify(rows, (_key, value) => (typeof value === 'bigint' ? Number(value) : value)));
-      expect(rows.map((row) => row.site_id)).toContain(a.id);
-      expect(rows.map((row) => row.site_id)).not.toContain(fine.id);
     });
 
     it('after two of three websites are deleted, with nothing of a deleted website left in between', async () => {
