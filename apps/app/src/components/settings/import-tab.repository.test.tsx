@@ -490,11 +490,7 @@ describe('Mintlify and GitBook imports own their request', () => {
     ['import:invalid_document (not called invalid JSON)', refusal(400, { code: 'import:invalid_document' }), () => t('settings.import.error')],
     ['a 409', refusal(409, {}), () => t('settings.import.conflict')],
     ['a 400', refusal(400, {}), () => t('settings.import.error')],
-    [
-      'a missing or private repository',
-      refusal(400, { details: { reason: 'repository_not_found' } }),
-      () => 'Repository or branch not found. Only public repositories can be imported.',
-    ],
+    ['a missing or private repository', refusal(400, { details: { reason: 'repository_not_found' } }), () => 'Repository or branch not found.'],
     [
       'the GitHub rate limit',
       refusal(400, { details: { reason: 'github_rate_limited', retryMinutes: 12 } }),
@@ -506,9 +502,19 @@ describe('Mintlify and GitBook imports own their request', () => {
       () => t('settings.import.reason.invalidJson', { path: 'docs.json' }),
     ],
     [
-      'an unsupported $ref',
-      refusal(422, { code: 'import:unsupported', details: { reason: 'unsupported_reference', reference: '../nav.json' } }),
-      () => t('settings.import.reason.unsupportedReference', { reference: '../nav.json' }),
+      'an unsupported $ref, without what it points to',
+      refusal(422, {
+        code: 'import:unsupported',
+        message: 'Unsupported "https://files.example.invalid/nav.json?token=fixture"',
+        details: { reason: 'unsupported_reference', reference: 'https://files.example.invalid/nav.json?token=fixture' },
+      }),
+      () => 'A $ref in this repository cannot be imported.',
+    ],
+    ['GitHub giving no answer', refusal(400, { details: { reason: 'github_unavailable' } }), () => 'Could not reach GitHub. Try again shortly.'],
+    [
+      'a repository without a Mintlify configuration',
+      refusal(400, { details: { reason: 'mintlify_config_missing' } }),
+      () => 'No docs.json or mint.json found in this repository.',
     ],
     [
       'a missing referenced file',
@@ -565,6 +571,8 @@ it.each(['Mintlify', 'GitBook'])('says in the field label that the %s repository
   await tab('site-a');
   await press(chip(label));
   expect(container.querySelector('label[for="import-repo"]')?.textContent).toBe('Public GitHub repository');
+  // Said once on the page.
+  expect(container.textContent?.match(/public/gi)).toHaveLength(1);
 });
 
 describe('GitBook import preview', () => {

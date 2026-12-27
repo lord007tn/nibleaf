@@ -31,6 +31,15 @@ it.each([404, 422])('says the repository or branch was not found when GitHub ans
   });
 });
 
+it('does not call another 422 a missing branch, or repeat what GitHub said', async () => {
+  const request = { method: 'GET' as const, url: 'https://api.github.com/', headers: {} };
+  const response = { status: 422, url: request.url, headers: {}, data: {} };
+  api.getCommit.mockRejectedValue(new RequestError('Validation Failed: synthetic', 422, { request, response }));
+  const error = await getGitHubSnapshot('public', 'docs', 'main').catch((caught: unknown) => caught);
+  expect(error).toMatchObject({ status: 400, message: 'GitHub API error (422). Try again shortly.' });
+  expect(error).not.toHaveProperty('details.reason');
+});
+
 it('keeps the reason of a failed tree listing', async () => {
   const request = { method: 'GET' as const, url: 'https://api.github.com/', headers: {} };
   api.getCommit.mockResolvedValue({ data: { sha: 'immutable-commit' } });

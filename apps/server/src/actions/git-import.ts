@@ -181,7 +181,7 @@ const listGitLabFiles = async (
         res.statusCode === 404
           ? 'Project, branch, or path not found. Imports support public GitLab repositories only.'
           : `GitLab API error (${res.statusCode}). Try again shortly.`,
-        res.statusCode === 404 ? { reason: 'repository_not_found' } : undefined,
+        res.statusCode === 404 ? { reason: 'repository_or_folder_not_found' } : undefined,
       );
     }
     const chunk = z.array(z.object({ path: z.string(), type: z.enum(['blob', 'tree']) })).parse(JSON.parse(res.body));

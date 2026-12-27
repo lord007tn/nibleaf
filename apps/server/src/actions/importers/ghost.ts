@@ -51,7 +51,7 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
       pages: content.pages.filter((item) => !isGhostPlaceholder(item)),
     };
     if (importedContent.posts.length === 0 && importedContent.pages.length === 0) {
-      throw badRequest('The Ghost export contains no published posts or pages.', { reason: 'ghost_empty' });
+      throw badRequest('The Ghost export has no posts or pages available to import.', { reason: 'ghost_empty' });
     }
 
     const languages = await listLanguages(projectId);
@@ -74,7 +74,7 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
       const missing = missingLocaleTags.sort();
       throw badRequest(`Add these project languages before importing their tagged Ghost articles: ${missing.join(', ')}.`, {
         reason: 'languages_missing',
-        languages: missing,
+        tags: missing,
       });
     }
 

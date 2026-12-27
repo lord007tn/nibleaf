@@ -26,10 +26,30 @@ describe('Mintlify JSON references', () => {
     });
   });
 
+  it.each([
+    'https://files.example.invalid/nav.json?token=fixture-secret',
+    './nav.json?token=fixture-secret&as=.json',
+    './https:/files.example.invalid/fixture-secret.json',
+    './nav.json#fixture-secret',
+    './nav.json#/fixture-secret',
+    `./${'a'.repeat(200)}-fixture-secret.json`,
+  ])('keeps a signed or odd reference out of the details: %s', async (reference) => {
+    const error = await resolve({ $ref: reference }, { 'nav.json': '{}' }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ImportError);
+    expect(JSON.stringify((error as ImportError).details ?? {})).not.toContain('fixture-secret');
+  });
+
+  it('names a referenced file that is not JSON', async () => {
+    await expect(resolve({ $ref: './nav/main.json' }, { 'nav/main.json': '{' })).rejects.toMatchObject({
+      code: 'import:invalid_document',
+      details: { reason: 'invalid_json', path: 'nav/main.json' },
+    });
+  });
+
   it('rejects traversal, missing files, and circular references with coded errors', async () => {
     await expect(resolve({ $ref: '../private.json' }, {})).rejects.toMatchObject({
       code: 'import:unsupported',
-      details: { reason: 'unsupported_reference', reference: '../private.json' },
+      details: { reason: 'unsupported_reference' },
     });
     await expect(resolve({ $ref: './missing.json' }, {})).rejects.toMatchObject({
       code: 'import:not_found',

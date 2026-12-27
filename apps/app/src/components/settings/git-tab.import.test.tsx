@@ -195,14 +195,17 @@ describe('the legacy Git import owns its request', () => {
     expect(refreshed()).toEqual(siteRefresh('site-a'));
   });
 
-  it('gives the reason the server names for a refusal', async () => {
+  it.each([
+    ['repository_not_found', 'settings.import.reason.repositoryNotFound'],
+    ['repository_or_folder_not_found', 'settings.import.reason.repositoryOrFolderNotFound'],
+  ] as const)('gives the reason the server names for a refusal: %s', async (reason, message) => {
     const tab = page();
     await tab.open('site-a');
     mocks.importPost.mockImplementationOnce(async () =>
-      json(400, { error: { code: 'http:bad_request', message: 'Server text', details: { reason: 'repository_not_found' } } }),
+      json(400, { error: { code: 'http:bad_request', message: 'Server text', details: { reason } } }),
     );
     await tab.press();
-    expect(mocks.error.mock.calls).toEqual([[t('settings.import.reason.repositoryNotFound')]]);
+    expect(mocks.error.mock.calls).toEqual([[t(message)]]);
   });
 
   it('does not retry a dropped request, refreshes nothing, and lets the person press again', async () => {

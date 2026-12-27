@@ -43,7 +43,7 @@ const REFUSAL_FIELDS: Partial<Record<MessageKey, { field: FieldName; message: Me
   'settings.import.sourceUrl': { field: 'sourceUrl', message: 'settings.import.invalidSourceUrl' },
   'settings.import.ghost.invalidUrl': { field: 'ghostUrl', message: 'settings.import.ghost.invalidUrl' },
   'settings.import.ghost.tooLarge': { field: 'ghostFile', message: 'settings.import.ghost.tooLarge' },
-  'settings.import.ghost.invalidJson': { field: 'ghostFile', message: 'settings.import.ghost.invalidJson' },
+  'settings.import.ghost.invalidExport': { field: 'ghostFile', message: 'settings.import.ghost.invalidExport' },
 };
 const FIELD_IDS: Record<FieldName, string> = {
   repo: 'import-repo',
@@ -252,7 +252,7 @@ export function ImportTab({ projectId }: { projectId?: string }) {
     if (source === 'ghost' && error instanceof ApiResponseError) {
       const refusal =
         error.code === 'import:invalid_document'
-          ? 'settings.import.ghost.invalidJson'
+          ? 'settings.import.ghost.invalidExport'
           : error.reason === 'file_too_large'
             ? 'settings.import.ghost.tooLarge'
             : null;

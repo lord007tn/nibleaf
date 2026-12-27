@@ -23,7 +23,7 @@ import {
   partitionMintlifyVersions,
 } from './mintlify-mapping';
 import { normalizeMintlifyMdx } from './mintlify-mdx';
-import { resolveMintlifyReferences } from './mintlify-references';
+import { repositoryFileDetails, resolveMintlifyReferences } from './mintlify-references';
 import {
   defaultImportTarget,
   ensureGroupPage,
@@ -76,7 +76,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       throw new ImportError({
         code: 'import:incomplete',
         message: `Could not download ${configPath} from the repository.`,
-        details: { path: configPath },
+        details: repositoryFileDetails(configPath),
       });
     }
     let parsedConfig: unknown;
@@ -86,18 +86,14 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       throw new ImportError({
         code: 'import:invalid_document',
         message: `Could not parse ${configPath} — it is not valid JSON.`,
-        details: { reason: 'invalid_json', path: configPath },
+        details: { reason: 'invalid_json', ...repositoryFileDetails(configPath) },
         cause: error,
       });
     }
     const resolvedConfig = await resolveMintlifyReferences(parsedConfig, configPath, blobs, loadText);
     const checkedConfig = importDocumentSchema.safeParse(resolvedConfig);
     if (!checkedConfig.success) {
-      throw new ImportError({
-        code: 'import:invalid_document',
-        message: `Could not parse ${configPath} — it is not valid JSON.`,
-        details: { reason: 'invalid_json', path: configPath },
-      });
+      throw new ImportError({ code: 'import:invalid_document', message: `${configPath} must contain a JSON object.` });
     }
     const config = checkedConfig.data;
 
