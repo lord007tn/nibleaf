@@ -13,6 +13,7 @@
     "./account-deletion": "./src/account-deletion.ts",
     "./keys.server": "./src/keys.server.ts",
     "./providers": "./src/providers.ts",
+    "./starter-site": "./src/starter-site.ts",
     "./starter-content": "./src/starter-content.ts",
     "./starter-body.server": "./src/starter-body.server.ts"
   },

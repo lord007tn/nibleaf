@@ -49,8 +49,11 @@ const PUBLIC_CACHE = 'public, s-maxage=60, stale-while-revalidate=300';
  *  sites: their responses depend on the viewer's session cookie, and a shared
  *  cache would leak one member's view to anonymous visitors. */
 const setSiteCache = (ctx: Context<HonoEnv>, project: { config?: Record<string, unknown> | null }): void => {
-  const isPrivate = (project.config as { visibility?: string } | null)?.visibility === 'private';
-  for (const [name, value] of Object.entries(deliveryCacheHeaders(isPrivate, PUBLIC_CACHE))) ctx.header(name, value);
+  const config = project.config as { visibility?: string; seo?: { allowIndex?: boolean } } | null;
+  const isPrivate = config?.visibility === 'private';
+  const noindex = config?.seo?.allowIndex === false;
+  if (noindex) ctx.header('X-Robots-Tag', 'noindex, nofollow');
+  for (const [name, value] of Object.entries(deliveryCacheHeaders(isPrivate || noindex, PUBLIC_CACHE))) ctx.header(name, value);
 };
 
 /** Serve a SiteTextDocument (sitemap/robots/llms/Markdown) with the right
@@ -59,8 +62,8 @@ const setSiteCache = (ctx: Context<HonoEnv>, project: { config?: Record<string, 
 const textDocument = (ctx: Context<HonoEnv>, doc: SiteTextDocument, contentType: string) =>
   ctx.body(doc.body, 200, {
     'Content-Type': contentType,
-    ...deliveryCacheHeaders(doc.isPrivate, PUBLIC_CACHE),
-    ...(doc.isPrivate ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}),
+    ...deliveryCacheHeaders(doc.isPrivate || Boolean(doc.noindex), PUBLIC_CACHE),
+    ...(doc.isPrivate || doc.noindex ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}),
   });
 
 const app = new Hono<HonoEnv>()
@@ -84,6 +87,7 @@ const app = new Hono<HonoEnv>()
   .use('/:id/*', async (ctx, next) => {
     const started = performance.now();
     await next();
+    if (ctx.res.status === 404 && ctx.req.path.endsWith('/markdown')) ctx.res.headers.set('X-Robots-Tag', 'noindex, nofollow');
     // Skip Nibleaf's own SSR/proxy fetches: the app server observes the outer
     // request itself. `x-nibleaf-ssr` is a non-secret hint so this also holds
     // when INTERNAL_API_SECRET is unset; spoofing it only hides the sender's own request.

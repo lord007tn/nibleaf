@@ -2,12 +2,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { BLOG_ENTRIES } from '@/lib/blog';
-import { comparisons, nibleafPricing, roundups } from '@/lib/comparison-data';
+import { comparisons, type FeatureCell, nibleafPricing, roundups } from '@/lib/comparison-data';
 import { comparisonsAr, nibleafPricingAr, roundupsAr } from '@/lib/comparison-data.ar';
+import { marketingHtmlToMarkdown } from '@/lib/marketing-markdown';
 import { marketingSitemapEntries } from '@/lib/marketing-sitemap';
 import { ArabicAlternativesPage, ArabicComparePage } from './arabic-comparison-page';
 import { BlogIndexPage } from './blog';
 import { AlternativesPage, ComparePage } from './comparison-page';
+import { comparisonPageAr } from './copy/comparison-page.ar';
+import { comparisonPageEn } from './copy/comparison-page.en';
 
 const render = (page: React.ReactElement) => {
   const root = document.createElement('div');
@@ -41,6 +44,31 @@ const pages = [
 const sitePaths = new Set([...marketingSitemapEntries().map((entry) => entry.path), '/sign-up']);
 
 describe('Arabic comparison pages', () => {
+  it.each(pages)('allows long prices to wrap on %s and %s', (_path, _englishPath, arabic, english) => {
+    for (const root of [english(), arabic()]) {
+      const prices = root.querySelectorAll('#pricing tbody td:nth-child(2)');
+      expect(prices.length).toBeGreaterThan(0);
+      for (const price of prices) expect(price.className).not.toContain('whitespace-nowrap');
+    }
+  });
+
+  it('separates answers from notes in every English and Arabic feature row in Markdown', () => {
+    for (const data of [...comparisons, ...comparisonsAr]) {
+      const arabic = data.path.startsWith('/ar/');
+      const page = arabic ? (
+        <ArabicComparePage data={data} nibleafPricing={nibleafPricingAr} />
+      ) : (
+        <ComparePage data={data} nibleafPricing={nibleafPricing} />
+      );
+      const markdown = marketingHtmlToMarkdown(renderToStaticMarkup(page), new URL(data.path, 'https://nibleaf.com').href);
+      const labels = (arabic ? comparisonPageAr : comparisonPageEn).features.values;
+      const answer = ({ value, note }: FeatureCell) => (note ? `${labels[value]}: ${note}` : labels[value]);
+      for (const { feature, nibleaf, competitor } of data.features) {
+        expect(markdown).toContain(`| ${feature} | ${answer(nibleaf)} | ${answer(competitor)} |`);
+      }
+    }
+  });
+
   it.each(pages)('renders %s right to left, with the disclosure and a switch to %s', (_path, englishPath, arabic) => {
     const root = arabic();
     expect(root.firstElementChild?.getAttribute('lang')).toBe('ar');

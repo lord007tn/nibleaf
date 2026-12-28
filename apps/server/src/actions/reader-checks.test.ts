@@ -50,6 +50,7 @@ vi.mock('./notifications', () => ({ createNotificationsForOrgMembers: vi.fn() })
 vi.mock('./reader-access', () => ({ resolveViewerAccess: vi.fn(async () => ({ kind: 'public', allowedPageIds: null })) }));
 vi.mock('./deployments', () => ({ getCurrentSnapshot: mocks.currentSnapshot }));
 
+import * as searchCache from '@/lib/search-cache';
 import { trackProjectEvent, trackProjectEvents } from './analytics';
 import { createReaderCheck, deleteReaderCheck, getReaderCheckResults, listReaderChecks, updateReaderCheck } from './reader-checks';
 import { invalidatePublishedSiteConfig, searchSite } from './sites';
@@ -377,6 +378,55 @@ describe('runs at the same time', () => {
     await read(3);
     held[2]?.release();
     expect(await last).toMatchObject({ status: 'ready' });
+  });
+
+  it('limits the whole run even when every index finishes within ten seconds', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const cached = searchCache.getCachedIndex;
+    const build = searchCache.buildSearchIndex;
+    const delay = async <T>(result: Promise<T>) => {
+      await Promise.resolve();
+      vi.setSystemTime(Date.now() + 8000);
+      return result;
+    };
+    const live = vi.spyOn(searchCache, 'getCachedIndex').mockImplementation((...args) => delay(cached(...args)));
+    const draft = vi.spyOn(searchCache, 'buildSearchIndex').mockImplementation((...args) => delay(build(...args)));
+    try {
+      mocks.currentSnapshot.mockResolvedValue(site([filler, renamedEnglish, renamedArabic]));
+      await expect(getReaderCheckResults('project-1')).rejects.toMatchObject({ code: 'search:unavailable' });
+      expect(live).toHaveBeenCalledTimes(2);
+      expect(draft).toHaveBeenCalledTimes(2);
+    } finally {
+      live.mockRestore();
+      draft.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('fails a stuck draft query and starts the next site', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const started = new Promise<void>((resolve) => {
+        mocks.currentSnapshot.mockImplementationOnce(() => {
+          resolve();
+          return new Promise(() => undefined);
+        });
+      });
+      const failed = vi.fn();
+      void getReaderCheckResults('project-1', 'draft').catch(failed);
+      await started;
+      const next = getReaderCheckResults('project-2', 'draft');
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await vi.advanceTimersByTimeAsync(9999);
+      expect(mocks.currentSnapshot).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(failed).toHaveBeenCalledWith(expect.objectContaining({ code: 'search:unavailable', message: expect.stringContaining('timed out') }));
+      expect(held[0]?.projectId).toBe('project-2');
+      held[0]?.release();
+      await expect(next).resolves.toMatchObject({ status: 'ready' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
