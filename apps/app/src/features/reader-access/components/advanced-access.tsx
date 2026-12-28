@@ -27,13 +27,22 @@ import { validateOnBlurThenChange, withServerError } from '@/lib/forms/field-err
 import { SaveRegionSubmit, useSaveRegionForm } from '@/lib/forms/save-region';
 import { useServerDraftForm } from '@/lib/forms/use-server-draft';
 import type { SiteAdminState } from '@/lib/project-settings-access';
-import { useAudiencePages, useCreateAudience, useDeleteAudience, useEmergencyRevoke, useSaveJwtConfig, useTestJwt } from '../api/hooks';
+import {
+  useAudiencePages,
+  useCreateAudience,
+  useDeleteAudience,
+  useEmergencyRestore,
+  useEmergencyRevoke,
+  useSaveJwtConfig,
+  useTestJwt,
+} from '../api/hooks';
 import { decisionProps, manageDecision } from '../model/access';
 import {
   audienceNameProblem,
   audienceRequest,
   audienceScope,
   auditActionLabel,
+  emergencyDetails,
   grantablePages,
   JWT_IMPACT_TEXT,
   JWT_PROBLEM_TEXT,
@@ -507,8 +516,13 @@ function JwtTester({ projectId, disabled }: { projectId: string; disabled: boole
             loading={test.isPending}
             onClick={() =>
               void test.mutateAsync(token).then(
-                (result) => toast.success(`${t('settings.authentication.reader.jwtValid')}: ${JSON.stringify(result)}`),
-                (error: unknown) => toast.error(friendlyErrorMessage(t, error, 'settings.saveError')),
+                ({ enabled, audiences }) => {
+                  const names = { audiences: audiences.map((audience) => isolate(audience.name)).join(', ') };
+                  // Only a token a reader could use now is a success.
+                  if (enabled) toast.success(t('settings.authentication.reader.jwtValid', names));
+                  else toast.warning(t('settings.authentication.reader.jwtValidOff', names));
+                },
+                (error: unknown) => toast.error(friendlyErrorMessage(t, error, 'settings.authentication.reader.jwtInvalid')),
               )
             }
             type="button"
@@ -528,7 +542,9 @@ function AuditSection({ projectId, data, status }: Props) {
   const t = useT();
   const format = useFormatters();
   const emergency = useEmergencyRevoke(projectId);
+  const restore = useEmergencyRestore(projectId);
   const [confirming, setConfirming] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const manage = decisionProps(manageDecision(status));
   return (
     <SettingsSection
@@ -536,10 +552,15 @@ function AuditSection({ projectId, data, status }: Props) {
       headingLevel={3}
       title={t('settings.authentication.reader.auditTitle')}
     >
-      <SettingsSectionBody>
+      <SettingsSectionBody className="flex flex-wrap gap-2">
         <Button disabled={manage.disabled} onClick={() => setConfirming(true)} type="button" variant="destructive">
           {t('settings.authentication.reader.emergencyAction')}
         </Button>
+        {data.emergencyRevokedReaders > 0 ? (
+          <Button disabled={manage.disabled} onClick={() => setRestoring(true)} type="button" variant="outline">
+            {t('settings.authentication.reader.restoreEmergencyAction')}
+          </Button>
+        ) : null}
       </SettingsSectionBody>
       {data.audit.length > 0 ? (
         <DataList aria-label={t('settings.authentication.reader.auditTitle')} className="max-h-72 overflow-y-auto">
@@ -548,7 +569,20 @@ function AuditSection({ projectId, data, status }: Props) {
             return (
               <DataListItem
                 key={event.id}
-                meta={<time dateTime={event.createdAt}>{format.dateTime(event.createdAt)}</time>}
+                meta={
+                  <>
+                    <time dateTime={event.createdAt}>{format.dateTime(event.createdAt)}</time>
+                    {emergencyDetails(event).map((detail) => (
+                      <span key={detail.key}>
+                        {'domains' in detail
+                          ? t(detail.key, { domains: isolate(detail.domains) })
+                          : 'count' in detail
+                            ? t(detail.key, { count: detail.count })
+                            : t(detail.key)}
+                      </span>
+                    ))}
+                  </>
+                }
                 title={'key' in label ? t(label.key) : <span dir="ltr">{label.raw}</span>}
               />
             );
@@ -563,12 +597,26 @@ function AuditSection({ projectId, data, status }: Props) {
         errorMessage={(error) => friendlyErrorMessage(t, error, 'settings.saveError')}
         fallbackErrorMessage={t('settings.saveError')}
         onConfirm={async () => {
-          await emergency.mutateAsync(undefined);
-          toast.success(t('settings.authentication.reader.emergencySuccess'));
+          const { readers } = await emergency.mutateAsync(undefined);
+          toast.success(t('settings.authentication.reader.emergencySuccess', { count: readers }));
         }}
         onOpenChange={setConfirming}
         open={confirming}
         title={t('settings.authentication.reader.emergencyAction')}
+      />
+      <ActionDialog
+        cancelLabel={t('common.cancel')}
+        confirmLabel={t('settings.authentication.reader.restoreEmergencyAction')}
+        description={t('settings.authentication.reader.restoreEmergencyConfirm', { count: data.emergencyRevokedReaders })}
+        errorMessage={(error) => friendlyErrorMessage(t, error, 'settings.saveError')}
+        fallbackErrorMessage={t('settings.saveError')}
+        onConfirm={async () => {
+          const { readers } = await restore.mutateAsync(undefined);
+          toast.success(t('settings.authentication.reader.restoreEmergencySuccess', { count: readers }));
+        }}
+        onOpenChange={setRestoring}
+        open={restoring}
+        title={t('settings.authentication.reader.restoreEmergencyAction')}
       />
     </SettingsSection>
   );

@@ -9,7 +9,14 @@ type Row = Record<string, unknown>;
 /** A small in-memory model of the reader tables. Writes evaluate their `where`
  *  against current state, and an interactive transaction rolls back on error. */
 const db = vi.hoisted(() => {
-  const state = { readers: [] as Row[], invitations: [] as Row[], sessions: [] as Row[], audits: [] as Row[], providers: [] as Row[] };
+  const state = {
+    readers: [] as Row[],
+    invitations: [] as Row[],
+    sessions: [] as Row[],
+    audits: [] as Row[],
+    providers: [] as Row[],
+    replays: [] as Row[],
+  };
   const hooks: {
     beforeReaderWrite?: () => unknown;
     onSessionCreate?: () => void;
@@ -84,8 +91,21 @@ const db = vi.hoisted(() => {
         return row;
       },
     },
-    audience: { count: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.length },
-    jwtReplay: { create: async () => ({}), deleteMany: async () => ({ count: 0 }) },
+    audience: {
+      count: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.length,
+      findMany: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id, name: `Name of ${id}` })),
+    },
+    project: {
+      update: async () => {
+        calls.push('project.update');
+        return {};
+      },
+    },
+    jwtReplay: {
+      findUnique: async () => (state.replays.length ? { id: 'replay-1' } : null),
+      create: async () => ({}),
+      deleteMany: async () => ({ count: 0 }),
+    },
     readerSession: {
       create: async ({ data }: { data: Row }) => {
         calls.push('readerSession.create');
@@ -118,7 +138,17 @@ const db = vi.hoisted(() => {
           .filter((row) => row.projectId === values[0] && row.enabled === true)
           .map((row) => ({ id: row.id, updatedAt: row.updatedAt }));
       }
-      const table = sql.includes('"reader_invitation"') ? 'readerInvitation' : sql.includes('"reader_session"') ? 'readerSession' : null;
+      if (sql.includes('FROM "project"') && sql.includes('FOR NO KEY UPDATE')) {
+        calls.push('project.lock');
+        return [{ readerEmailDomains: ['partner.example'], readerAccessRequests: true }];
+      }
+      const table = sql.includes('FROM "reader" ')
+        ? 'reader'
+        : sql.includes('"reader_invitation"')
+          ? 'readerInvitation'
+          : sql.includes('"reader_session"')
+            ? 'readerSession'
+            : null;
       // Rows are locked in id order and only a count comes back.
       if (!(table && /^\s*SELECT count\(\*\)::int AS "locked" FROM \([\s\S]*ORDER BY "id" FOR UPDATE\s*\) AS "locked_rows"\s*$/.test(sql))) {
         throw new Error(`unexpected query: ${sql}`);
@@ -195,6 +225,7 @@ beforeEach(() => {
   db.hooks.afterJwtVerified = undefined;
   db.hooks.transactionFailures.splice(0);
   db.state.providers.splice(0);
+  db.state.replays.splice(0);
   db.state.providers.push({
     id: 'provider-1',
     projectId: 'project-1',
@@ -282,11 +313,15 @@ const deadlock = () => Object.assign(new Error('deadlock detected'), { code: 'P2
 const SWEEP_LIMITS = { timeout: 60_000, maxWait: 10_000 };
 
 describe('emergencyRevoke', () => {
-  it('commits the JWT provider disable first, then sweeps invitations and sessions in one transaction', async () => {
+  it('commits the JWT provider disable first, then the project, readers, invitations and sessions in one transaction', async () => {
     await emergencyRevoke('project-1', 'admin-1');
     expect(db.calls).toEqual([
       'jwtAccessProvider.updateMany',
       '$transaction',
+      'project.lock',
+      'project.update',
+      'reader.lock',
+      'reader.updateMany',
       'readerInvitation.lock',
       'readerInvitation.updateMany',
       'readerSession.lock',
@@ -396,6 +431,22 @@ describe('jwtReaderHandoff', () => {
 });
 
 describe('testJwtAccess', () => {
+  it('names the audiences of a token the exchange would accept, and says whether the handoff is on', async () => {
+    const audiences = [{ id: 'audience-1', name: 'Name of audience-1' }];
+    await expect(testJwtAccess('project-1', 'assertion')).resolves.toEqual({ enabled: true, audiences });
+    Object.assign(db.state.providers[0] as Row, { enabled: false });
+    await expect(testJwtAccess('project-1', 'assertion')).resolves.toEqual({ enabled: false, audiences });
+  });
+
+  it('refuses a used token and a revoked reader, as the exchange does', async () => {
+    db.state.replays.push({ id: 'replay-1' });
+    await expect(testJwtAccess('project-1', 'assertion')).rejects.toMatchObject({ status: 409, details: { reason: 'jwt_used' } });
+    db.state.replays.splice(0);
+    Object.assign(reader(), { email: 'reader@example.com', revokedAt: new Date() });
+    await expect(testJwtAccess('project-1', 'assertion')).rejects.toMatchObject({ status: 400, details: { reason: 'jwt_reader_revoked' } });
+    expect((await exchange()).status).toBe(400);
+  });
+
   it.each([
     ['maps the token’s group to nothing', { partners: 'audience-1' }],
     ['is empty', {}],

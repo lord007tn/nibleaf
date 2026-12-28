@@ -53,7 +53,9 @@ export interface ReaderAccessData {
     maxTokenAgeSeconds: number;
     clockToleranceSecs: number;
   } | null;
-  audit: Array<{ id: string; action: string; createdAt: string }>;
+  audit: Array<{ id: string; action: string; createdAt: string; metadata?: unknown }>;
+  /** Readers an emergency revocation revoked who weren't restored since. */
+  emergencyRevokedReaders: number;
 }
 
 export const useReaderAccess = (projectId: string) => useQuery(readerAccessQueryOptions(projectId));
@@ -154,6 +156,14 @@ export const useRevokeReader = (projectId: string) =>
     ),
   );
 
+export const useRestoreReader = (projectId: string) =>
+  useReaderAccessMutation(projectId, async (readerId: string) =>
+    mutateData(
+      await api.app.projects[':projectId']['reader-access'].readers[':readerId'].restore.$post({ param: { projectId, readerId } }),
+      'Could not restore the reader.',
+    ),
+  );
+
 export const useUpdateReaderJwt = (projectId: string) =>
   useReaderAccessMutation(projectId, async (json: JwtAccessConfigBody) =>
     mutateData(
@@ -176,5 +186,13 @@ export const useEmergencyRevokeReaderAccess = (projectId: string) =>
     mutateData(
       await api.app.projects[':projectId']['reader-access']['emergency-revoke'].$post({ param: { projectId } }),
       'Could not revoke reader access.',
+    ),
+  );
+
+export const useRestoreEmergencyRevokedReaders = (projectId: string) =>
+  useReaderAccessMutation(projectId, async (_: undefined) =>
+    mutateData(
+      await api.app.projects[':projectId']['reader-access']['emergency-restore'].$post({ param: { projectId } }),
+      'Could not restore the readers.',
     ),
   );

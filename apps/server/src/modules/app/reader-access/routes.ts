@@ -77,17 +77,29 @@ const routes = {
     description: 'Revoke a reader and all sessions immediately.',
     responses: ok,
   }),
+  restoreReader: createRouteConfig({
+    guard: [...guard],
+    tags: ['reader-access'],
+    description: 'Let a revoked reader sign in again, with the audiences they had.',
+    responses: ok,
+  }),
   jwt: createRouteConfig({ guard: [...guard], tags: ['reader-access'], description: 'Configure asymmetric JWT/JWKS reader handoff.', responses: ok }),
   testJwt: createRouteConfig({
     guard: [...guard],
     tags: ['reader-access'],
-    description: 'Validate a sample JWT without creating a reader session.',
+    description: 'Check whether a sample JWT would be accepted, and the audiences it maps to, without creating a reader session.',
     responses: ok,
   }),
   emergency: createRouteConfig({
     guard: [...guard],
     tags: ['reader-access'],
-    description: 'Revoke every reader session/invitation and disable JWT handoff.',
+    description: 'Revoke every reader with their sessions and invitations, and turn off allowed email domains, access requests and JWT handoff.',
+    responses: ok,
+  }),
+  emergencyRestore: createRouteConfig({
+    guard: [...guard],
+    tags: ['reader-access'],
+    description: 'Let the readers revoked by an emergency revocation sign in again.',
     responses: ok,
   }),
 };

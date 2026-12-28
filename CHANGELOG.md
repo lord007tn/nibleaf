@@ -168,6 +168,18 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- **Emergency revoke all access** now keeps readers out. It used to sign readers out
+  and turn off JWT handoff, but they could sign in again with an email code. It now
+  revokes every reader, removes the allowed email domains, and turns off access
+  requests too. Your team keeps access. The log entry lists what was turned off, and
+  you can restore readers one at a time or together, with the pages they had. If you
+  used the old action during an incident, check **People with access**: readers it
+  signed out were never revoked (#1152).
+- Inviting a reader again now ends their earlier sessions, so an old device no longer
+  works again once they accept (#1155).
+- **Test JWT** now shows success only for a token that would be accepted, and names
+  its audiences. A token whose groups match no audience is refused, as it is when a
+  reader signs in (#1157).
 - **Self-hosting:** the install command no longer changes the shell you paste it into.
   A failed check used to close the SSH session, and strict error handling stayed on
   afterwards (#1070).

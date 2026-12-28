@@ -666,6 +666,39 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('site email-code s
       expect((await db.prisma.project.findUniqueOrThrow({ where: { id: project.id } })).readerAccessRequests).toBe(false);
     });
 
+    it('says what it turned off, and restores only the readers it revoked, one by one or together', async () => {
+      const { project, user, reader, readerEmail, audience } = await site('READERS');
+      const { enter } = await portal(project.id, audience.id);
+      await enter('customer-1', `customer-${randomUUID()}@example.invalid`);
+      const before = await readerAccess.inviteReader(project.id, user.id, { email: `before-${randomUUID()}@example.invalid` });
+      await readerAccess.revokeReader(project.id, before.reader.id, user.id);
+      await readerAccess.setReaderEmailDomains(project.id, user.id, { domains: ['partner.example'] });
+      const { cookie } = await signIn(project.id, readerEmail);
+
+      const turnedOff = { readers: 2, emailDomains: ['partner.example'], accessRequestsDisabled: false, jwtDisabled: true };
+      expect(await readerAccess.emergencyRevoke(project.id, user.id)).toMatchObject(turnedOff);
+      // Pressed again: nothing left to turn off, and the first record still counts.
+      await readerAccess.emergencyRevoke(project.id, user.id);
+      const after = await readerAccess.listReaderAccess(project.id);
+      expect(after.emergencyRevokedReaders).toBe(2);
+      expect(after.audit.filter((entry) => entry.action === 'EMERGENCY_REVOKE').at(-1)?.metadata).toMatchObject(turnedOff);
+
+      await readerAccess.restoreReader(project.id, reader.id, user.id);
+      expect((await readPage(project.id, cookie)).status).toBe(404);
+      const again = await signIn(project.id, readerEmail);
+      expect((await readPage(project.id, again.cookie)).status).toBe(200);
+
+      expect(await readerAccess.restoreEmergencyRevokedReaders(project.id, user.id)).toEqual({ readers: 1 });
+      const restored = await readerAccess.listReaderAccess(project.id);
+      expect(restored.emergencyRevokedReaders).toBe(0);
+      expect(restored.readers.filter((item) => item.revokedAt).map((item) => item.id)).toEqual([before.reader.id]);
+      expect(restored).toMatchObject({ readerEmailDomains: [], jwt: { enabled: false } });
+      expect((await readPage(project.id, again.cookie)).status).toBe(200);
+      // Another site's Admin can't restore this site's reader.
+      const other = await site('READERS');
+      await expect(readerAccess.restoreReader(other.project.id, before.reader.id, other.user.id)).rejects.toMatchObject({ status: 404 });
+    });
+
     it('wins over a first sign-in through an allowed domain that was already under way', async () => {
       const { project, user } = await site('READERS');
       await readerAccess.setReaderEmailDomains(project.id, user.id, { domains: ['partner.example'] });
