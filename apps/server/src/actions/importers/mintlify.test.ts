@@ -34,7 +34,10 @@ const mem = vi.hoisted(() => ({
   languageOperations: [] as Array<{ kind: 'create' | 'update'; code: string; position?: number; isDefault?: boolean; enabled?: boolean }>,
   nextId: 1,
   repoFiles: new Map<string, string>(),
+  /** What the next write of a page's text fails with. */
+  writeError: undefined as unknown,
   reset() {
+    this.writeError = undefined;
     this.rows.length = 0;
     this.nextId = 1;
     this.repoFiles.clear();
@@ -97,6 +100,7 @@ vi.mock('./github', () => ({
 }));
 vi.mock('./persistence', () => ({
   writeImportPageContent: async (_target: unknown, id: string, content: string) => {
+    if (mem.writeError) throw mem.writeError;
     const row = mem.rows.find((page) => page.id === id);
     if (!row) throw new Error('Page missing from fixture');
     row.content = content;
@@ -252,6 +256,17 @@ describe('Mintlify replacement safety', () => {
     expect(prisma.branch.deleteMany).toHaveBeenCalledWith({
       where: { id: 'import-branch', projectId: 'project', isDefault: false },
     });
+  });
+
+  it.each([
+    ['runs out of time', { code: 'P2028' }, { code: 'import:busy', status: 503 }],
+    ['meets another write', { code: 'P2034' }, { code: 'database:conflict', status: 409 }],
+  ])('says what to do when writing a page %s', async (_case, thrown, answer) => {
+    setNavigation([{ group: 'Docs', pages: ['intro'] }]);
+    mem.repoFiles.set('intro.mdx', '# Intro');
+    mem.writeError = Object.assign(new Error('Transaction failed'), thrown);
+    await expect(runImport()).rejects.toMatchObject(answer);
+    expect(prisma.branch.deleteMany).toHaveBeenCalled();
   });
 
   it('uses explicit navigation as the exact source of truth for a replacement import', async () => {

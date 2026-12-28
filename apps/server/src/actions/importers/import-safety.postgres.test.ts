@@ -23,6 +23,20 @@ vi.mock('./github', async () => {
   };
 });
 
+/** The pages the last GitBook preview built, which its report shows only in part. */
+const previewed = vi.hoisted(() => ({ rows: (): Array<{ path: string; kind: string; hidden: boolean }> => [] }));
+vi.mock('./import-store', async (original) => {
+  const real = await original<typeof import('./import-store')>();
+  return {
+    ...real,
+    createRehearsalStore: (...args: Parameters<typeof real.createRehearsalStore>) => {
+      const store = real.createRehearsalStore(...args);
+      previewed.rows = () => [...store.pages.values()];
+      return store;
+    },
+  };
+});
+
 describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with PostgreSQL', () => {
   let db: typeof import('@nibleaf/database');
   let branches: typeof import('../branches');
@@ -788,6 +802,30 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     expect(await db.prisma.page.findFirstOrThrow({ where: setup })).toMatchObject({ hidden: true });
   });
 
+  // Without a SUMMARY.md a folder is a page when it has a README, and a group when it has none.
+  it.each([
+    ['group', 'page', 'guides/README.md'],
+    ['page', 'group', 'guides/start.md'],
+  ] as const)('keeps an address hidden when a replacing import turns its %s into a %s, and previews it so', async (was, becomes, file) => {
+    const { project, main, preview, run, seed } = await previewable();
+    const kind = { group: 'GROUP', page: 'PAGE' } as const;
+    const guides = await seed('guides', { title: 'Guides', kind: kind[was] });
+    await db.prisma.page.update({ where: { id: guides.id }, data: { hidden: true } });
+    source.files = new Map([
+      ['README.md', '# Home'],
+      ['guides/start.md', '# Start'],
+      [file, '# Guides'],
+    ]);
+    const report = await preview(true);
+    const seen = (rows: ReturnType<typeof previewed.rows>) =>
+      rows.map(({ path, kind, hidden }) => ({ path, kind, hidden })).sort((a, b) => a.path.localeCompare(b.path));
+    const expected = seen(previewed.rows());
+    await run(report);
+    const imported = seen(await db.prisma.page.findMany({ where: { projectId: project.id, branchId: main.id } }));
+    expect(imported).toContainEqual({ path: 'guides', kind: kind[becomes], hidden: true });
+    expect(expected).toEqual(imported);
+  });
+
   it('hides a page on a re-import once its GitBook file says hidden, and shows no page again by itself', async () => {
     const { project, preview, run } = await previewable();
     await run(await preview());
@@ -867,6 +905,53 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     await run();
     expect(await db.prisma.page.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({ title: 'Old', content: 'Imported old.' });
     expect(await revisionsOf(old.id)).toMatchObject([{ title: 'Our old', content: 'Our old text.' }]);
+  });
+
+  // A Mintlify import writes a page of another version twice: its title first, its text once every address is known.
+  it.each(['old', 'added'])('refuses a Mintlify import that would replace text saved in another version while it ran (page %s)', async (slug) => {
+    await withWriter(async (writer) => {
+      const { org, project, run } = await fixture();
+      const versions = (pages: string[]) =>
+        JSON.stringify({
+          navigation: {
+            versions: [
+              { version: 'v2', default: true, pages: ['intro'] },
+              { version: 'v1', pages },
+            ],
+          },
+        });
+      source.files.set('docs.json', versions(['old', 'last']));
+      for (const name of ['old', 'added', 'last']) source.files.set(`${name}.mdx`, `---\ntitle: ${name}\n---\nImported ${name}.`);
+      await run();
+      const inVersion = (name: string) => db.prisma.page.findFirst({ where: { projectId: project.id, slug: name, branch: { name: 'v1' } } });
+      const old = await inVersion('old');
+      await pageActions.updatePage(project.id, old?.id ?? '', { title: 'Our old', content: 'Our old text.' }, writer);
+
+      source.files.set('docs.json', versions(['old', 'added', 'last']));
+      const again = () =>
+        mintlify.mintlifyImporter.run({
+          organizationId: org.id,
+          projectId: project.id,
+          userId: writer,
+          input: { repo: 'synthetic/docs', replaceExisting: true },
+        });
+      let saved = false;
+      source.beforeRead = async () => {
+        const page = await inVersion(slug);
+        if (saved || page?.title !== slug) return;
+        saved = true;
+        await pageActions.updatePage(project.id, page.id, { content: 'Saved during the import.' }, writer);
+      };
+      await expect(again()).rejects.toMatchObject({ status: 409 });
+      expect(saved).toBe(true);
+      const kept = await inVersion(slug);
+      expect(kept?.content).toBe('Saved during the import.');
+
+      // The next import replaces it, and leaves it in the history.
+      await again();
+      expect((await inVersion(slug))?.content).toBe(`Imported ${slug}.`);
+      expect((await revisionsOf(kept?.id ?? '')).map(({ content }) => content)).toContain('Saved during the import.');
+    });
   });
 
   it.each([
