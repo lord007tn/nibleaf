@@ -139,7 +139,7 @@ export function UsageOverview({
   const t = useT();
   const { date } = useFormatters();
   const visible = usage?.meters.filter((meter) => !hiddenMeters?.has(meter.key)) ?? [];
-  // One reason for every missing number (metering off, say) is said once, here, not on each tile.
+  // One reason for every missing number (usage couldn't be read, say) is said once, here, not on each tile.
   const shared = sharedMissingReason(visible);
   return (
     <div aria-busy={isPending} className="flex flex-col gap-8">
@@ -227,7 +227,7 @@ function MeterTile({ meter, sharedReason, headingLevel }: { meter: MeterLike & {
       <div className="flex items-start justify-between gap-3">
         <Heading className="flex min-w-0 items-center gap-2 font-medium text-sm">
           <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate">{label}</span>
+          <span className="min-w-0 break-words">{label}</span>
         </Heading>
         <StatusBadge size="sm" tone={view.badge.tone}>
           {t(view.badge.label)}

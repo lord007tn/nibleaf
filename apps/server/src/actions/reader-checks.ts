@@ -10,7 +10,7 @@ import {
   readerCheckTargetSchema,
   type UpdateReaderCheckBody,
 } from '@nibleaf/validators';
-import { badRequest, conflict, notFound } from '@/errors';
+import { AppError, badRequest, conflict, notFound } from '@/errors';
 import { type ReaderCheckResult, readerCheckResult, readerCheckSide, type SavedReaderCheck } from '@/lib/reader-check-results';
 import { buildSearchIndex, estimateIndexBytes, getCachedIndex } from '@/lib/search-cache';
 import { resolvePreferredSearchLanguage, resolvePublishedSearchContext, resolvePublishedSearchLanguages } from '@/lib/search-configuration';
@@ -23,6 +23,29 @@ import { getPublishedForChecks } from './sites';
  *  and one to search 50 questions twice, measured on a laptop with our own docs'
  *  text. Building is work in the API process, so a larger site gets no results. */
 const MAX_DRAFT_INDEX_BYTES = 32 * 1024 * 1024;
+
+const QUERY_LIMIT_MS = 10_000;
+const RUN_LIMIT_MS = 30_000;
+
+// Bound each wait, including clients that cannot cancel an outstanding read.
+// A late result cannot resume the loop or start another question.
+const timed = async <T>(work: () => Promise<T>, deadline = Number.POSITIVE_INFINITY): Promise<T> => {
+  const timeout = () => new AppError({ code: 'search:unavailable', message: 'The search question check timed out. Try again.' });
+  const end = Math.min(deadline, Date.now() + QUERY_LIMIT_MS);
+  if (Date.now() >= end) throw timeout();
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(timeout()), Math.max(0, end - Date.now()));
+    });
+    const result = await Promise.race([work(), limit]);
+    // A synchronous index build can keep the timer from firing on time.
+    if (Date.now() >= end) throw timeout();
+    return result;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const checkSelect = { id: true, question: true, languageCode: true, targets: true } as const;
 const targetsSchema = readerCheckTargetSchema.array();
@@ -189,13 +212,13 @@ let lineEnd: Promise<void> = Promise.resolve();
  * The caller authorizes the request: this reads the draft.
  */
 export const getReaderCheckResults = async (projectId: string, draftHash?: string): Promise<ReaderCheckResults> => {
-  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { accessMode: true } });
+  const project = await timed(() => prisma.project.findUnique({ where: { id: projectId }, select: { accessMode: true } }));
   if (!project) throw notFound('project', { id: projectId });
   const { accessMode } = project;
-  const checks = await listReaderChecks(projectId);
+  const checks = await timed(() => listReaderChecks(projectId));
   if (checks.length === 0) return { status: 'ready', accessMode, hasLiveVersion: false, results: [] };
 
-  const published = await getPublishedForChecks(projectId);
+  const published = await timed(() => getPublishedForChecks(projectId));
   const key = draftHash ? JSON.stringify([projectId, draftHash, accessMode, published?.deploymentId, checks]) : null;
   const same = key ? unfinishedRuns.get(key) : undefined;
   if (same) return same;
@@ -219,7 +242,9 @@ const runReaderChecks = async (
   checks: readonly SavedReaderCheck[],
   published: Awaited<ReturnType<typeof getPublishedForChecks>>,
 ): Promise<ReaderCheckResults> => {
-  const draftSnapshot = await getCurrentSnapshot(projectId);
+  const deadline = Date.now() + RUN_LIMIT_MS;
+  const wait = <T>(work: () => Promise<T>) => timed(work, deadline);
+  const draftSnapshot = await wait(() => getCurrentSnapshot(projectId));
   const live = published ? { ...searchSide(published.snapshot), deploymentId: published.deploymentId } : null;
   const draft = searchSide(draftSnapshot);
 
@@ -241,12 +266,12 @@ const runReaderChecks = async (
   const liveIndexes = new Map<string, DocIndex>();
   if (live) {
     const key = `${live.deploymentId}:${live.version.slug}`;
-    for (const language of live.languages) liveIndexes.set(language, await getCachedIndex(projectId, key, language, live.pages, null));
+    for (const language of live.languages) liveIndexes.set(language, await wait(() => getCachedIndex(projectId, key, language, live.pages, null)));
   }
   const draftIndexes = new Map([...liveIndexes].filter(([language]) => unchanged.has(language)));
   for (const { language, docs } of changedDocs) {
-    await nextTurn();
-    draftIndexes.set(language, await buildSearchIndex(language, docs));
+    await wait(nextTurn);
+    draftIndexes.set(language, await wait(() => buildSearchIndex(language, docs)));
   }
 
   // Parsed for this run only: the published section cache must never hold draft text.
@@ -261,11 +286,11 @@ const runReaderChecks = async (
   const results: ReaderCheckResult[] = [];
   for (const check of checks) {
     // Let other requests in between questions.
-    await nextTurn();
+    await wait(nextTurn);
     const liveHits = live
-      ? await searchAs(live, liveIndexes, check, (page, query) => matchedPublishedSection(page, query, `${live.deploymentId}:${page.id}`))
+      ? await wait(() => searchAs(live, liveIndexes, check, (page, query) => matchedPublishedSection(page, query, `${live.deploymentId}:${page.id}`)))
       : [];
-    const draftHits = await searchAs(draft, draftIndexes, check, matchDraftSection);
+    const draftHits = await wait(() => searchAs(draft, draftIndexes, check, matchDraftSection));
     results.push(readerCheckResult(check, { side: draft.side, hits: draftHits }, live ? { side: live.side, hits: liveHits } : null));
   }
   return { status: 'ready', accessMode, hasLiveVersion: live !== null, results };
