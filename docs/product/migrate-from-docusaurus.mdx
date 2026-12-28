@@ -1,0 +1,160 @@
+---
+title: 'Move from Docusaurus'
+description: 'Bring the docs folder of a Docusaurus site into Nibleaf, see what is kept, changed, and lost, and keep your old links working.'
+audience: 'documentation owners moving a Docusaurus site'
+content_type: 'how-to'
+last_reviewed: '2026-12-28'
+verified_against: 'apps/server/src/actions/importers/docusaurus.test.ts, apps/app/src/components/docusaurus-pages.test.tsx, apps/server/src/actions/git, apps/app/src/components/settings/git-workflow.tsx, and packages/i18n/messages'
+lang: 'en'
+dir: 'ltr'
+translation_key: 'product/migrate-from-docusaurus'
+---
+
+This guide is for teams whose docs are a Docusaurus site in a Git repository. You
+get every Markdown and MDX page of your `docs` folder as a draft in Nibleaf, but
+you rebuild the navigation, images, versions, and translations by hand.
+
+Nibleaf has no Docusaurus importer. Your pages come in through the Git
+connection, which copies their text and doesn't convert Docusaurus syntax. Read
+[what is kept and what is lost](#what-is-kept-changed-and-lost) before you start,
+and [Move your docs to Nibleaf](/product/migration) for how to plan and switch
+over.
+
+## Before you start
+
+- You need to be the site's Owner or an Admin.
+- Use a new Nibleaf site, so you can practice without touching live docs.
+- Keep your Docusaurus site running, and make a list of its page addresses.
+
+> [!WARNING]
+> Don't connect your Docusaurus repository itself. Nibleaf doesn't import files
+> that were already in the repository when you connected it, and the first pull
+> request it creates would delete them. Use a new repository, as described below.
+
+## Import your docs
+
+1. On GitHub, create a new repository with only a README file, so that its `main`
+   branch exists.
+2. In the Nibleaf editor, delete the starter pages. If one of them has the same
+   address as one of your folders, such as `getting-started`, your folder gets
+   another address, such as `getting-started-2`.
+3. Open **Settings → Import**, choose **Git repository**, and select
+   **Configure in Git settings**.
+4. Create a token for the new repository and connect it, as described in
+   [Connect a GitHub repository](/git-authoring). Set **Content path** to `docs`
+   and select **Connect GitHub**.
+5. Copy the `docs` folder of your Docusaurus site into the new repository. Make
+   the changes in the table below, then push to `main`. Do this only after you
+   connect.
+6. In Nibleaf, open **Import and sync** and select **Import existing docs**.
+   There is no preview. When the import finishes, **Status and activity** shows
+   it under **Recent operations**.
+7. In the editor, arrange the navigation and upload your images.
+8. In **Settings → Git**, open **Create or update PR**, select
+   **Commit and update draft PR**, and merge the pull request on GitHub. Until you
+   do, a file that someone edits in Git shows as a **Conflict** at the next sync.
+
+The pull request renames your `.md` files to `.mdx`, keeps only the title,
+description, and icon at the top of each file, and adds the files of a Nibleaf
+site that can run on its own.
+
+## What is kept, changed, and lost
+
+It is quickest to change text in the files with search and replace, between
+steps 4 and 6.
+
+| In Docusaurus | In Nibleaf | What to do |
+| --- | --- | --- |
+| Pages and nested folders | Kept. Folders become groups. | Nothing. |
+| Order (`sidebars.js`, `sidebar_position`) | Lost. Pages and groups are sorted by file name. Links in `sidebars.js` are dropped. | Drag pages and groups into order in the editor. |
+| `_category_.json` | Lost. A group is named after its folder, and generated index pages are gone. | Use **Rename** on each group. |
+| `index.md` in a folder | Changed. It becomes a page beside the group, at an address such as `/reference-2`. | Rename the file, for example to `overview.md`. |
+| `title` and `description` | Kept. Without a `title`, the first heading becomes the title. | Nothing. |
+| A `#` heading at the top of a page | Kept in the text, so readers see it under the page title. | Delete it if the page also has a `title`. Otherwise, move it to `title`. |
+| `sidebar_label` | Lost. | Set **Sidebar title** in **Page settings → More options**. |
+| `id`, `slug`, and `tags` | Lost. | See [addresses](#page-addresses-and-old-links) for `slug`. |
+| Notes such as `:::note` and `:::tip` | Not converted. Readers see the `:::` lines as text. | Replace with `<Note>`, `<Tip>`, `<Warning>`, or `<Danger>`. Write a title as a bold first line. |
+| `<Tabs>` and `<TabItem>` | Changed. The tabs work, but are labeled "Tab 1" and "Tab 2". | Replace `<TabItem value="npm" label="npm">` with `<Tab title="npm">`. |
+| Code blocks and `title="…"` | Kept. | Nothing. |
+| Highlighted lines and `showLineNumbers` | Lost. `highlight-next-line` comments show in the code. Without a `title`, `showLineNumbers` shows as the title. | Delete them. |
+| `import` lines | Not converted. Readers see them as text. | Delete them. |
+| Custom React components | Lost. Readers see nothing in their place, and you get no warning. | Replace with text or a [Nibleaf component](/product/markdown-mdx). |
+| Shared parts, such as `_support.mdx` | Changed. Each file becomes a page, and pages that used it show nothing in its place. | Paste the text into each page and delete the file. |
+| Links to a file, such as `./setup.md` | Kept, also with a heading such as `./setup.md#install`. Links to an `index.md` break. | Fix links to renamed files. |
+| Links without `.md`, or starting with `/docs/` | Break if the page's address changed. | Link to the file or the new address. |
+| Heading ids, such as `{#install}` | Not converted. Readers see the id, and links to it break. | Delete the id and link to the heading's text, such as `#install-the-app`. |
+| Images in `static` or next to pages | Lost. Pages still point to the old place. | Upload each image in the editor. |
+| Blog | Not imported. | Copy posts you want to keep into `docs`. |
+| Redirects in `docusaurus.config.js` | Not imported. | Add them in **Settings → Redirects**. |
+
+For example, change this note:
+
+```md
+:::danger[Do not skip backups]
+
+An upgrade can't be undone.
+
+:::
+```
+
+to this:
+
+```mdx
+<Danger>
+
+**Do not skip backups**
+
+An upgrade can't be undone.
+
+</Danger>
+```
+
+## Page addresses and old links
+
+A page's address comes from its folders and file name. Nibleaf ignores `slug` and
+keeps number prefixes, which Docusaurus removes:
+
+| File | Address in Docusaurus | Address in Nibleaf |
+| --- | --- | --- |
+| `docs/guides/webhooks.mdx` | `/docs/guides/webhooks` | `/guides/webhooks` |
+| `docs/getting-started/01-installation.md` | `/docs/getting-started/installation` | `/getting-started/01-installation` |
+| `docs/guides/webhooks.mdx` with `slug: /receive-events` | `/docs/receive-events` | `/guides/webhooks` |
+
+To keep an address, rename the file or move it to the matching folder before you
+import. To keep `/docs/` at the start of every address, set **Content path** to
+`content` in step 4 and copy your pages into `content/docs`. All your pages are
+then inside a group named "Docs".
+
+For addresses that still change, add a redirect from the old address to the new
+one in **Settings → Redirects**. A site can have up to 100 redirects, and each one
+covers a single address, so keep the addresses of a large site the same where you
+can. See [Redirect old page addresses](/redirects).
+
+## Versions and translations
+
+The import fills only the default version and default language of your site. The
+`versioned_docs` and `i18n` folders are ignored.
+
+- **Versions:** create a version with **New version** in the editor's
+  **More options**. It starts as a copy of the version you are viewing, so replace
+  the text of the pages that differ. You can also leave old versions on your
+  Docusaurus site and link to them.
+- **Translations:** [add each language](/product/arabic-rtl), create its pages, and
+  paste in the text. Give each page the same **Translation key** as the original.
+
+Don't copy a translation into the content path. If a folder there has the code of
+another language on your site, such as `fr`, the import stops and brings in
+nothing.
+
+## Check before you publish
+
+1. Compare the number of pages with your Docusaurus site.
+2. Search the files in your new repository for `:::`, `TabItem`, `import`, and
+   `{#`. None should be left in the text of a page.
+3. Select **Preview** and look at pages that had tabs, images, or your own
+   components.
+4. Select **Publish** and fix the pages under **Broken links**. This check
+   doesn't look for missing images.
+5. After you publish, open some old addresses from your list.
+
+Then follow [Switch over](/product/migration#switch-over) to move your domain.

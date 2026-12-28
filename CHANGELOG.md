@@ -35,6 +35,10 @@ the canonical path without guessing from draft content.
 
 ### Added
 
+- **A guide for moving from Docusaurus.** The new page
+  `docs/product/migrate-from-docusaurus.mdx`, in English and Arabic, lists what a
+  Docusaurus site keeps, what changes and what is lost when its docs come in
+  through the Git connection, and what to do about each.
 - **Help panel.** A new add-on puts a Help button in your own product that opens
   your published docs beside it, at the page and section you choose, in the
   person's language, with search. An Admin lists the websites that may show it
