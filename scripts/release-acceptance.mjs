@@ -168,7 +168,8 @@ export function createRecorder({ redact, now = Date.now, log = () => undefined }
 }
 
 /** The preparation and restore commands exactly as the operator guide prints them, so a mistake
- *  there fails here. Only the values the guide tells the operator to set are filled in. */
+ *  there fails here. Only the values the guide tells the operator to set are filled in.
+ *  Each block must work in a shell of its own, so they are returned separately. */
 export function documentedRestoreCommands(markdown, values) {
   const section = markdown.split(/^## /m).find((part) => part.startsWith('Test a restore'));
   const blocks = [...(section ?? '').matchAll(/^```bash\n([\s\S]*?)^```/gm)].map((match) => match[1]);
@@ -178,13 +179,13 @@ export function documentedRestoreCommands(markdown, values) {
     return found[0];
   };
   const restore = only('restore', 'pg_restore');
-  let preparation = only('preparation', 'export COMPOSE_PROJECT_NAME=');
+  let preparation = only('preparation', 'RESTORE_DIR=');
   for (const [name, value] of Object.entries(values)) {
-    const lines = [...preparation.matchAll(new RegExp(`^((?:export )?${name}=).*$`, 'gm'))];
+    const lines = [...preparation.matchAll(new RegExp(`^(\\s*(?:export )?${name}=).*$`, 'gm'))];
     if (lines.length !== 1) throw new Error(`The preparation block must set ${name} once, found ${lines.length}`);
     preparation = preparation.replace(lines[0][0], () => `${lines[0][1]}'${value.replaceAll("'", "'\\''")}'`);
   }
-  return `${preparation}${restore}`;
+  return { preparation, restore };
 }
 
 export function assertListedChecksum(checksums, filename, contents) {
@@ -597,7 +598,8 @@ async function main() {
                 RESTORE_DIR: target.directory,
               });
               owned.push(target);
-              execute('The documented restore', 'bash', ['-c', commands], { cwd: workspace });
+              execute('The documented preparation', 'bash', ['-c', commands.preparation], { cwd: workspace });
+              execute('The documented restore', 'bash', ['-c', commands.restore], { cwd: target.directory });
               return target;
             });
             await restore.step('start the restored installation', () => restored.start());

@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   assertManifestMatches,
@@ -84,6 +89,79 @@ describe('README installer command check', () => {
 
   it('still requires a valid release link or generated install command', () => {
     assert.throws(() => assertReadmeInstallInstructions('No installation instructions.', command), /must link to the latest release/);
+  });
+});
+
+describe('install command in the operator shell', () => {
+  const windows = process.platform === 'win32';
+  const shellPath = (path) => (windows ? path.replaceAll('\\', '/').replace(/^([A-Z]):/i, (_, drive) => `/${drive.toLowerCase()}`) : path);
+
+  /** Pastes commands into a shell that has its own variable and exit trap, and compares them afterwards. */
+  const paste = (shell, commands, { installer = 'exit 0', download = true } = {}) => {
+    const directory = mkdtempSync(join(tmpdir(), 'nibleaf-install-command-'));
+    const file = (name) => join(directory, name);
+    try {
+      mkdirSync(file('bin'));
+      mkdirSync(file('tmp'));
+      writeFileSync(file('installer.sh'), installer);
+      const mock = (name, body) => writeFileSync(join(directory, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+      mock('curl', download ? 'cp "$ROOT/installer.sh" "$2"' : 'exit 22');
+      // The installer stops at its first check, before it looks at Docker.
+      mock('uname', 'echo aarch64');
+      const state = (name) => `{ trap; printf '%s %s %s\\n' "$-" "$d" "$(umask)"; } > "$ROOT/${name}"`;
+      const input = [
+        'PATH="$ROOT/bin:$PATH"',
+        'd=/the/operators/own/value',
+        "trap 'echo closed > \"$ROOT/closed\"' EXIT",
+        state('before'),
+        commands,
+        'echo "$?" > "$ROOT/status"',
+        state('after'),
+        '',
+      ].join('\n');
+      const result = spawnSync(windows ? `C:/Program Files/Git/bin/${shell}.exe` : shell, {
+        input,
+        encoding: 'utf8',
+        env: { ...process.env, ROOT: shellPath(directory), TMPDIR: shellPath(file('tmp')) },
+      });
+      assert.ok(existsSync(file('after')), `the command closed the shell: ${result.stderr}`);
+      assert.equal(readFileSync(file('after'), 'utf8'), readFileSync(file('before'), 'utf8'));
+      assert.equal(readFileSync(file('closed'), 'utf8').trim(), 'closed');
+      assert.deepEqual(readdirSync(file('tmp')), [], 'the download was not removed');
+      return { status: Number(readFileSync(file('status'), 'utf8')), stderr: result.stderr };
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  };
+  const command = (installer) => verifiedInstallCommand('v9.8.7', createHash('sha256').update(installer).digest('hex'));
+
+  for (const shell of ['sh', 'bash']) {
+    it(`${shell}: leaves options, variables and traps alone after an installation`, () => {
+      assert.equal(paste(shell, command('exit 0')).status, 0);
+    });
+
+    it(`${shell}: keeps the shell open when the checksum, the download or the installer fails`, () => {
+      const mismatch = paste(shell, command('another file'));
+      assert.equal(mismatch.status, 1);
+      assert.match(mismatch.stderr, /checksum mismatch/);
+      assert.equal(paste(shell, command('exit 0'), { download: false }).status, 22);
+      assert.equal(paste(shell, command('exit 7'), { installer: 'exit 7' }).status, 7);
+    });
+
+    it(`${shell}: the installer changes nothing when it is sourced or piped`, () => {
+      const installer = readFileSync(new URL('./install.sh', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+      for (const commands of ['. "$ROOT/installer.sh"', 'cat "$ROOT/installer.sh" | sh']) {
+        const result = paste(shell, commands, { installer });
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /Unsupported architecture/);
+      }
+    });
+  }
+
+  it('is the same on the install page in both languages', async () => {
+    const release = await buildSelfHostRelease();
+    for (const page of ['docs/getting-started/self-hosted.mdx', 'docs/ar/getting-started/self-hosted.mdx'])
+      assert.ok(readFileSync(page, 'utf8').split(/\r?\n/).includes(release.command), page);
   });
 });
 

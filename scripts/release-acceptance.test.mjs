@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -198,107 +198,189 @@ test('secrets differ on every run and are safe in .env and connection URLs', () 
   }
 });
 
+const readGuide = async () => (await readFile('docs/self-hosting/backups-upgrades.mdx', 'utf8')).replaceAll('\r\n', '\n');
+
 test('the restore step runs the commands of the operator guide', async () => {
-  const guide = await readFile('docs/self-hosting/backups-upgrades.mdx', 'utf8');
-  const commands = documentedRestoreCommands(guide, { STAMP: "it's", COMPOSE_PROJECT_NAME: 'isolated' });
-  assert.match(commands, /^set -eu$/m);
-  assert.match(commands, /^export STAMP='it'\\''s'$/m);
-  assert.match(commands, /^export COMPOSE_PROJECT_NAME='isolated'$/m);
-  assert.match(commands, /^cp -p "\$BACKUPS\/env-\$STAMP" "\$RESTORE_DIR\/\.env"$/m);
-  assert.match(commands, /pg_restore [^\n]*--exit-on-error < "backups\/nibleaf-db-\$STAMP\.dump"/);
-  assert.match(commands, /nibleaf-storage-\$STAMP\.tar\.gz/);
+  const guide = await readGuide();
+  const { preparation, restore } = documentedRestoreCommands(guide, { STAMP: "it's", COMPOSE_PROJECT_NAME: 'isolated' });
+  assert.match(preparation, /^\s*set -eu$/m);
+  assert.match(preparation, /^\s*(?:export )?STAMP='it'\\''s'$/m);
+  assert.match(preparation, /^\s*(?:export )?COMPOSE_PROJECT_NAME='isolated'$/m);
+  assert.match(restore, /^\s*set -eu$/m);
+  assert.match(restore, /pg_restore [^\n]*--exit-on-error < "backups\/nibleaf-db/);
   assert.throws(() => documentedRestoreCommands('## Test a restore\n\nNo commands.\n', {}), /found 0/);
-  const withoutProject = guide.replace(/^export COMPOSE_PROJECT_NAME=.*$/m, '');
-  assert.throws(() => documentedRestoreCommands(withoutProject, {}), /one preparation block/);
+  const withoutDirectory = guide.replace(/^\s*RESTORE_DIR=.*$/m, '');
+  assert.throws(() => documentedRestoreCommands(withoutDirectory, {}), /one preparation block/);
   assert.throws(() => documentedRestoreCommands(guide, { UNKNOWN: 'value' }), /must set UNKNOWN once, found 0/);
 });
 
-for (const [title, existing] of [
-  ['isolates the restored directory from the live project', false],
-  ['refuses a project that already exists', true],
-]) {
-  test(`documented preparation: ${title}`, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'nibleaf-restore-guide-'));
-    try {
-      const backups = join(directory, 'live', 'backups');
-      const target = join(directory, 'restored');
-      const calls = join(directory, 'calls.log');
-      await mkdir(backups, { recursive: true });
-      await mkdir(join(directory, 'bin'));
-      const files = { 'nibleaf-db-S1.dump': 'dump', 'nibleaf-storage-S1.tar.gz': 'archive', 'compose-S1.yml': 'name: nibleaf\n' };
-      for (const [name, text] of Object.entries(files)) await writeFile(join(backups, name), text);
-      // The guided installer writes the live project name; no final newline on purpose.
-      await writeFile(join(backups, 'env-S1'), "COMPOSE_PROJECT_NAME='nibleaf'\nBETTER_AUTH_SECRET='kept'");
-      // Records which project and directory each Compose call would act on, then stops at the first one.
-      await writeFile(
-        join(directory, 'bin', 'docker'),
-        `#!/usr/bin/env bash
-printf '%s|%s|%s|%s\\n' "$COMPOSE_PROJECT_NAME" "\${COMPOSE_FILE-unset}" "\${PWD##*/}" "$*" >> "$CALL_LOG"
-case "$1" in
-  ps) printf '%s' "$EXISTING_CONTAINER" ;;
-  *) exit 9 ;;
+// Records which project and directory each Docker call would act on. EXISTING_CONTAINER and
+// EXISTING_VOLUMES describe the host; "compose config" answers like the real command.
+const FAKE_DOCKER = String.raw`#!/usr/bin/env bash
+printf '%s|%s|%s|%s\n' "$COMPOSE_PROJECT_NAME" "$(printenv COMPOSE_FILE || echo unset)" "$(basename "$PWD")" "$*" >> "$CALL_LOG"
+case "$*" in
+  ps*) printf '%s' "$EXISTING_CONTAINER" ;;
+  'volume inspect '*) case " $EXISTING_VOLUMES " in *" $3 "*) ;; *) exit 1 ;; esac ;;
+  *' config '*) cat "$COMPOSE_CONFIG" ;;
+  *' psql '*) echo 0 ;;
 esac
-`,
-        { mode: 0o755 },
-      );
-      const guide = await readFile('docs/self-hosting/backups-upgrades.mdx', 'utf8');
-      const commands = documentedRestoreCommands(guide.replaceAll('\r\n', '\n'), {
+`;
+
+/** An operator's machine: a live installation with its backups, and the guide's two blocks. */
+async function drill(run) {
+  const directory = await mkdtemp(join(tmpdir(), 'nibleaf-restore-guide-'));
+  try {
+    const live = join(directory, 'live');
+    const backups = join(live, 'backups');
+    const target = join(directory, 'restored');
+    const calls = join(directory, 'calls.log');
+    await mkdir(backups, { recursive: true });
+    await mkdir(join(directory, 'bin'));
+    await writeFile(join(directory, 'bin', 'docker'), FAKE_DOCKER, { mode: 0o755 });
+    const files = { 'nibleaf-db-S1.dump': 'dump', 'nibleaf-storage-S1.tar.gz': 'archive', 'compose-S1.yml': 'name: nibleaf\n' };
+    for (const [name, text] of Object.entries(files)) await writeFile(join(backups, name), text);
+    // The guided installer writes the live project name; no final newline on purpose.
+    await writeFile(join(backups, 'env-S1'), "COMPOSE_PROJECT_NAME='nibleaf'\nBETTER_AUTH_SECRET='kept'");
+    const guide = await readGuide();
+    const commands = (values = {}) =>
+      documentedRestoreCommands(guide, {
         STAMP: 'S1',
         COMPOSE_PROJECT_NAME: 'isolated',
         BACKUPS: shellPath(backups),
         RESTORE_DIR: shellPath(target),
+        ...values,
       });
-      // Git Bash cannot set a directory mode under the Windows temporary folder.
-      const windows = process.platform === 'win32' ? 'mkdir() { shift 2; command mkdir "$@"; }\n' : '';
-      // The operator's shell still points at the live installation.
-      const result = spawnSync(bash, ['-c', `export PATH="$FAKE_BIN:$PATH"\n${windows}${commands}`], {
-        cwd: join(directory, 'live'),
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          FAKE_BIN: shellPath(join(directory, 'bin')),
-          CALL_LOG: shellPath(calls),
-          COMPOSE_FILE: 'docker-compose.prod.yml',
-          COMPOSE_PROJECT_NAME: 'nibleaf',
-          EXISTING_CONTAINER: existing ? 'live-container' : '',
+    // Git Bash cannot set a directory mode under the Windows temporary folder.
+    const windows = process.platform === 'win32' ? 'mkdir() { shift 2; command mkdir "$@"; }\n' : '';
+    /** Pastes a block into a shell already used for the upgrade guide, and says whether that shell survived unchanged. */
+    const paste = async (block, { cwd = live, existing = '', volumes = [], config = { services: {}, volumes: {} } } = {}) => {
+      await writeFile(calls, '');
+      await writeFile(join(directory, 'config.json'), JSON.stringify(config));
+      const state = 'printf "%s|%s|%s|%s" "$-" "$PWD" "$COMPOSE_PROJECT_NAME" "$STAMP"';
+      const result = spawnSync(
+        bash,
+        ['-c', `export PATH="$FAKE_BIN:$PATH"\n${windows}before=$(${state})\n${block}status=$?\n[ "$before" = "$(${state})" ] && echo unchanged >&2\nexit "$status"`],
+        {
+          cwd,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            FAKE_BIN: shellPath(join(directory, 'bin')),
+            CALL_LOG: shellPath(calls),
+            COMPOSE_CONFIG: shellPath(join(directory, 'config.json')),
+            COMPOSE_FILE: 'docker-compose.prod.yml',
+            COMPOSE_PROJECT_NAME: 'nibleaf',
+            NIBLEAF_VERSION: 'sha-staged',
+            STAMP: 'OLD',
+            EXISTING_CONTAINER: existing,
+            EXISTING_VOLUMES: volumes.join(' '),
+          },
         },
-      });
-      const [list, ...compose] = (await readFile(calls, 'utf8')).trim().split('\n');
-      assert.equal(list, 'isolated|unset|live|ps -aq --filter label=com.docker.compose.project=isolated');
-      if (existing) {
-        assert.equal(result.status, 1, result.stderr);
-        assert.match(result.stderr, /Refusing an existing Compose project/);
-        assert.deepEqual(compose, []);
-        assert.equal(existsSync(target), false);
-        return;
-      }
-      assert.equal(result.status, 9, result.stderr);
-      assert.deepEqual(compose, ['isolated|unset|restored|compose --profile admin stop app admin server worker']);
-      const environment = await readFile(join(target, '.env'), 'utf8');
-      // Compose uses the last value, so a later command in a new shell stays isolated too.
-      assert.equal(environment.match(/^COMPOSE_PROJECT_NAME=.*$/gm).at(-1), 'COMPOSE_PROJECT_NAME=isolated');
-      assert.match(environment, /^BETTER_AUTH_SECRET='kept'$/m);
-      assert.equal(await readFile(join(target, 'docker-compose.yml'), 'utf8'), files['compose-S1.yml']);
-      assert.equal(await readFile(join(target, 'backups', 'nibleaf-db-S1.dump'), 'utf8'), 'dump');
-      assert.equal(await readFile(join(target, 'backups', 'nibleaf-storage-S1.tar.gz'), 'utf8'), 'archive');
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
+      );
+      const lines = (await readFile(calls, 'utf8')).split('\n').filter(Boolean);
+      return { status: result.status, stderr: result.stderr, calls: lines, unchanged: result.stderr.includes('unchanged') };
+    };
+    await run({ live, backups, target, commands, paste });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
-test('the restore block stops before Docker when the preparation did not run', async () => {
-  const guide = (await readFile('docs/self-hosting/backups-upgrades.mdx', 'utf8')).replaceAll('\r\n', '\n');
-  const restore = documentedRestoreCommands(guide, {})
-    .split(/^(?=set -eu$)/m)
-    .at(-1);
-  const env = { ...process.env };
-  delete env.STAMP;
-  delete env.COMPOSE_PROJECT_NAME;
-  const result = spawnSync(bash, ['-c', `docker() { echo called; }\n${restore}`], { encoding: 'utf8', env });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /Prepare the isolated directory first/);
-  assert.doesNotMatch(result.stdout, /called/);
+/** Calls that start, stop, create or restore something. */
+const changing = (calls) => calls.filter((call) => /\|(?:compose .*\b(?:up|stop|exec|down)\b|volume create|run )/.test(call));
+
+test('documented preparation: isolates the restored directory from the live project', () =>
+  drill(async ({ target, commands, paste }) => {
+    const result = await paste(commands().preparation);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.unchanged, "the operator's shell was changed");
+    assert.equal(result.calls.length, 1);
+    assert.match(result.calls[0], /\|ps -aq --filter label=com\.docker\.compose\.project=isolated$/);
+    const environment = await readFile(join(target, '.env'), 'utf8');
+    // Compose uses the last value, so a later command in a new shell stays isolated too.
+    assert.equal(environment.match(/^COMPOSE_PROJECT_NAME=.*$/gm).at(-1), 'COMPOSE_PROJECT_NAME=isolated');
+    assert.match(environment, /^BETTER_AUTH_SECRET='kept'$/m);
+    assert.equal(await readFile(join(target, 'docker-compose.yml'), 'utf8'), 'name: nibleaf\n');
+    assert.equal((await readdir(join(target, 'backups'))).length, 2);
+  }));
+
+for (const [title, values, options, message] of [
+  ['a project that already exists', {}, { existing: 'live-container' }, /Refusing an existing Compose project/],
+  ['an empty project name', { COMPOSE_PROJECT_NAME: '' }, {}, /COMPOSE_PROJECT_NAME/],
+  ['a missing backup file', { STAMP: 'S2' }, {}, /nibleaf-db-S2\.dump/],
+])
+  test(`documented preparation: refuses ${title}`, () =>
+    drill(async ({ target, commands, paste }) => {
+      const result = await paste(commands(values).preparation, options);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, message);
+      assert.ok(result.unchanged, 'a refusal must not close or change the shell');
+      assert.deepEqual(changing(result.calls), []);
+      assert.equal(existsSync(target), false);
+    }));
+
+test('documented preparation: a site with files in R2 or S3 has no storage archive', () =>
+  drill(async ({ backups, target, commands, paste }) => {
+    await rm(join(backups, 'nibleaf-storage-S1.tar.gz'));
+    const missing = await paste(commands({ BACKUP_STORAGE: 'bundled' }).preparation);
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stderr, /nibleaf-storage-S1\.tar\.gz/);
+    assert.equal(existsSync(target), false);
+    const result = await paste(commands({ BACKUP_STORAGE: 'external' }).preparation);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal((await readdir(join(target, 'backups'))).length, 1);
+  }));
+
+test('documented restore: a shell left from the upgrade guide cannot stop the live site', () =>
+  drill(async ({ live, commands, paste }) => {
+    const result = await paste(commands().restore, { cwd: live, existing: 'live-container' });
+    assert.notEqual(result.status, 0);
+    assert.deepEqual(changing(result.calls), []);
+    assert.ok(result.unchanged, 'a refusal must not close or change the shell');
+  }));
+
+const volumeConfig = {
+  services: { maxio: { volumes: [{ type: 'volume', source: 'maxio', target: '/data' }] } },
+  volumes: { pg: { name: 'nibleaf-coolify-pg' }, dragonfly: { name: 'isolated_dragonfly' }, maxio: { name: 'isolated_maxio' } },
+};
+
+// These run python3, which the guide needs and Windows does not have.
+const linux = { skip: process.platform === 'win32' };
+
+test('documented restore: refuses when any volume exists, not only the storage volume', linux, () =>
+  drill(async ({ target, commands, paste }) => {
+    const { preparation, restore } = commands();
+    assert.equal((await paste(preparation)).status, 0);
+    for (const volume of ['nibleaf-coolify-pg', 'isolated_dragonfly', 'isolated_maxio']) {
+      const result = await paste(restore, { cwd: target, volumes: [volume], config: volumeConfig });
+      assert.notEqual(result.status, 0, volume);
+      assert.match(result.stderr, new RegExp(volume));
+      assert.deepEqual(changing(result.calls), [], volume);
+      assert.ok(result.unchanged);
+    }
+  }));
+
+for (const storage of ['bundled', 'external'])
+  test(`documented restore: ${storage} storage, only inside the isolated project`, linux, () =>
+    drill(async ({ target, commands, paste }) => {
+      const { preparation, restore } = commands({ BACKUP_STORAGE: storage });
+      assert.equal((await paste(preparation)).status, 0);
+      const result = await paste(restore, { cwd: target, config: volumeConfig });
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(result.unchanged);
+      for (const call of result.calls) assert.match(call, /^isolated\|unset\|restored\|/);
+      assert.equal(result.calls.filter((call) => call.includes('pg_restore')).length, 1);
+      assert.equal(result.calls.filter((call) => call.includes('|volume create isolated_maxio')).length, storage === 'bundled' ? 1 : 0);
+      // The application starts only after the operator has checked the records.
+      assert.deepEqual(
+        result.calls.filter((call) => /compose .*\bup\b/.test(call)).map((call) => call.split('|').at(-1)),
+        ['compose up -d --wait postgres dragonfly'],
+      );
+    }));
+
+test('the Arabic guide has the same restore commands', async () => {
+  const blocks = (text) => text.replaceAll('\r\n', '\n').match(/^```bash\n[\s\S]*?^```/gm);
+  assert.deepEqual(blocks(await readFile('docs/ar/self-hosting/backups-upgrades.mdx', 'utf8')), blocks(await readGuide()));
 });
 
 test('a downloaded release file must match its published checksum', () => {
