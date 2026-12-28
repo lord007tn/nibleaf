@@ -44,10 +44,10 @@ openssl version
 ## التثبيت الموجّه
 
 ينزّل الأمر التالي برنامج التثبيت بإصدار محدد ويتحقق من بصمة SHA-256 الواردة
-في `release/self-host.json` قبل تنفيذه. عند اختلاف البصمة يتوقف الغلاف؛ لا تتجاوز الفحص:
+في `release/self-host.json` قبل تنفيذه. عند اختلاف البصمة يتوقف الأمر ولا يُثبَّت شيء؛ لا تتجاوز الفحص:
 
 ```bash
-set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.2.1/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "b653c9e51106ff0d6778ad65163ebbed08c57c5dbc7c2ac869a31e9c32778032" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh"
+( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.2.1/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "b653c9e51106ff0d6778ad65163ebbed08c57c5dbc7c2ac869a31e9c32778032" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
 ```
 
 يسأل البرنامج عن العناوين العامة والبريد، وينشئ أسراراً جديدة، ويكتب `.env`

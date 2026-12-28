@@ -19,7 +19,7 @@ export function renderInstaller(template, version, composeSha256) {
 
 export function verifiedInstallCommand(version, installerSha256) {
   const baseUrl = releaseAssetBaseUrl(version);
-  return `set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" ${baseUrl}/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=\${actual##* }; [ "$actual" = "${installerSha256}" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh"`;
+  return `( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" ${baseUrl}/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=\${actual##* }; [ "$actual" = "${installerSha256}" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )`;
 }
 
 const LATEST_RELEASE = { origin: 'https://github.com', pathname: '/lord007tn/nibleaf/releases/latest' };

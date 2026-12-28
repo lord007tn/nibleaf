@@ -6,7 +6,11 @@ const runtimeServices = new Set(['server', 'worker', 'app', 'admin', 'migrate', 
 // These executables come from the Node/Alpine base or the Dockerfile's apk list.
 // runtime-image-audit also resolves every documented executable in the final image.
 const runtimeExecutables = new Set(['node', 'sh', 'curl', 'git', 'openssl', '/bin/sh', '/usr/local/bin/node']);
-const backingExecutables = { postgres: new Set(['psql', 'pg_dump', 'pg_restore']), dragonfly: new Set(['redis-cli']), maxio: new Set(['maxio']) };
+const backingExecutables = {
+  postgres: new Set(['psql', 'pg_dump', 'pg_isready', 'pg_restore']),
+  dragonfly: new Set(['redis-cli']),
+  maxio: new Set(['maxio']),
+};
 const valuedOptions = new Set([
   '-e',
   '--env',

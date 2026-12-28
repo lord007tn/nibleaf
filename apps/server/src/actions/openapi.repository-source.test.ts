@@ -9,7 +9,7 @@ const ORGANIZATION = 'org-1';
 const store = vi.hoisted(() => ({
   metadata: null as string | null,
   git: new Map<string, unknown>(),
-  connections: new Map<string, { repository: string; baseBranch: string }>(),
+  connections: new Map<string, { repository: string; baseBranch: string; credentialEncrypted?: string }>(),
   legacy: new Map<string, unknown>(),
   openapi: new Map<string, Record<string, unknown>>(),
 }));
@@ -132,6 +132,22 @@ describe('repository-backed OpenAPI with two sites in one organization', () => {
 });
 
 describe('repository-backed OpenAPI on a site connected from the Git page', () => {
+  it('keeps the stored Git credential out of the repository refresh request', async () => {
+    store.connections.set('site-a', { repository: 'acme/api-a', baseBranch: 'main', credentialEncrypted: 'stored-test-token' });
+    useRepositorySpec('site-a');
+
+    await syncOpenApiDocument(ORGANIZATION, 'site-a');
+
+    expect(requested()).toEqual(['https://raw.githubusercontent.com/acme/api-a/main/openapi.json']);
+    const options = network.stream.mock.calls[0]?.[1];
+    expect(
+      Object.keys(options.headers)
+        .map((key) => key.toLowerCase())
+        .sort(),
+    ).toEqual(['accept', 'user-agent']);
+    expect(JSON.stringify(options.headers)).not.toContain('stored-test-token');
+  });
+
   it('refreshes each site from its own connection', async () => {
     store.connections.set('site-a', { repository: 'acme/api-a', baseBranch: 'main' });
     store.connections.set('site-b', { repository: 'acme/api-b', baseBranch: 'release' });
