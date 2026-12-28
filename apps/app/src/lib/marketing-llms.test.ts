@@ -1,6 +1,5 @@
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { publishedDocs } from './marketing-docs.test-utils';
 import { marketingLlms, marketingLlmsFull, marketingPricingMarkdown } from './marketing-llms';
 import { marketingMarkdownSourceUrls } from './marketing-sitemap';
 
@@ -21,8 +20,8 @@ describe('machine-readable marketing copy', () => {
     expect(text).toContain('key from the workspace or instance, per-site opt-in');
     expect(text).toContain('optional Qdrant service');
     expect(text).toContain('optional ClickHouse');
-    expect(text).toContain('editor writing assistant separately uses the instance key');
-    expect(text).toContain('Rollback creates a new ready deployment from an earlier published snapshot');
+    expect(text).toContain('editor writing assistant can use the site’s AI connection or the instance provider');
+    expect(text).toContain('Rollback restores an earlier published snapshot through a new deployment');
     expect(text).toContain('SEARCH_ANSWER_ENABLED=true');
     expect(text).toContain('A guided dashboard home with a start-here checklist is available on Nibleaf Cloud and in self-hosted v0.2.1');
     expect(text).toContain('No paid cloud plan is offered today');
@@ -64,11 +63,7 @@ describe('machine-readable marketing copy', () => {
   it('links only to product documentation slugs present in the repository', () => {
     const text = [marketingLlms(origin), marketingLlmsFull(origin)].join('\n');
     for (const match of text.matchAll(/https:\/\/docs\.nibleaf\.com\/([^\s)]+)/g)) {
-      const slug = match[1] ?? '';
-      expect(slug).not.toMatch(/^(product\/|git-authoring$)/);
-      const source = slug.replace('use-nibleaf/', slug.endsWith('/git-authoring') ? '' : 'product/');
-      const path = fileURLToPath(new URL(`../../../../docs/${source}`, import.meta.url));
-      expect(existsSync(`${path}.mdx`) || existsSync(`${path}.md`), match[0]).toBe(true);
+      expect(publishedDocs.has(match[0]), match[0]).toBe(true);
     }
   });
 });

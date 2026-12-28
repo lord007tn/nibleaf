@@ -6,6 +6,10 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+The developer page links directly to MCP client setup. English and Arabic
+comparisons now link to import, GitHub sync and Arabic writing guides.
+The AI reading list includes support and API documentation use cases in both languages.
+
 Search question checks now time out so a stalled check cannot block other sites.
 Server status explains how to fix a missing AI search index, a model mismatch,
 or a search service using the wrong collection.

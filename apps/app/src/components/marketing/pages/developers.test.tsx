@@ -11,5 +11,5 @@ it('names the MCP server and links to client setup in the developer Markdown ali
   expect(head.meta).toContainEqual({ title: expect.stringMatching(/MCP/) });
   expect(head.meta).toContainEqual({ name: 'description', content: expect.stringMatching(/MCP/) });
   const markdown = marketingHtmlToMarkdown(renderToStaticMarkup(<DeveloperResourcesPage />), 'https://nibleaf.com/developers');
-  expect(markdown).toContain('[Connect an MCP client](https://docs.nibleaf.com/self-hosting/mcp)');
+  expect(markdown).toContain('[Connect an MCP client](https://docs.nibleaf.com/self-hosting/mcp#configure-a-client)');
 });
