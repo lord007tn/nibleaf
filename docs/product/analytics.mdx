@@ -3,7 +3,7 @@ title: 'Understand your documentation analytics'
 description: 'Find popular pages, searches that found nothing, reader feedback, AI crawler visits, and slow pages, and learn what each number can and cannot tell you.'
 audience: 'documentation owners and site admins'
 content_type: 'how-to'
-last_reviewed: '2026-12-23'
+last_reviewed: '2026-12-27'
 verified_against: 'apps/app/src/routes/app/projects/$projectId/analytics*.tsx, apps/app/src/components/analytics/insights, apps/app/src/features/site-overview, apps/server/src/actions/reader-problems.ts, packages/clickhouse/src/insights, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -72,8 +72,8 @@ These often point to a missing article or a word your docs don't use.
 
 ## Fix what needs attention
 
-Once your site is published, its **Site overview** lists what readers ran into in
-the last 30 days under **Needs attention**:
+Once your site is published, its **Overview** page lists what readers ran into
+in the last 30 days under **Needs attention**:
 
 - searches that found nothing, or whose results nobody opened;
 - questions **Ask AI** couldn't answer, and answers readers marked not helpful;
@@ -111,7 +111,7 @@ AI tools visit your docs in different ways:
 
 Nibleaf identifies these tools by the name they send, which they could fake, so
 treat the labels as claims. A visit is not proof that your docs were quoted or
-used for training. Separately, **AI assistant** referrals count real people who
+used for training. Separately, **Visits from AI assistants** counts real people who
 followed a link from an assistant such as ChatGPT. Visits answered entirely by a
 caching service in front of your site never reach Nibleaf and are not counted.
 
@@ -123,6 +123,6 @@ caching service in front of your site never reach Nibleaf and are not counted.
   as —.
 - **No new visits in the last 24 hours:** check that your site is published and
   reachable. New visits usually appear within a minute.
-- **Detailed analytics isn't set up on this server:** these insights need
+- **Detailed analytics isn't turned on yet:** these insights need
   ClickHouse, a separate analytics database. On a self-hosted instance, ask your
   operator to follow [Operate ClickHouse analytics](/self-hosting/clickhouse-analytics).

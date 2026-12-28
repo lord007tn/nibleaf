@@ -208,8 +208,11 @@ function RtlDocumentationReadinessPage() {
             />
           </div>
           <p className="mt-6 text-muted-foreground text-sm leading-relaxed">
-            Unknowns never become failures or zero. A complete review combines this static report with the open fixture corpus, browser checks, and
-            real search queries.
+            Unknowns never become failures or zero. When you{' '}
+            <a className="underline underline-offset-4" href="/documentation-platforms">
+              compare documentation platforms
+            </a>
+            , use this report alongside the open fixture corpus, browser checks and real search queries.
           </p>
         </div>
       </section>

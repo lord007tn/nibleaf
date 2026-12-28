@@ -4,6 +4,7 @@ import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-l
 import type { GitbookImportBody, PageConfig, ProjectConfig } from '@nibleaf/validators';
 import { AppError, badRequest, ImportError } from '@/errors';
 import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
+import { isSameDraft } from '../import-draft';
 import { assertProjectInOrg } from '../projects';
 import { MAX_IMPORT_FILES } from './content';
 import { type ImportDestinations, ImportFinalPaths } from './final-paths';
@@ -51,7 +52,8 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
     const budget = new GitBookImportBudget();
     const base = await readImportBase(organizationId, projectId);
     const { expected } = input;
-    if (expected && (expected.draft !== base.draft || expected.language !== base.target.languageId)) {
+    const sameDraft = !expected || isSameDraft(expected.draft, base.draft, input.replaceExisting === true);
+    if (expected && (!sameDraft || expected.language !== base.target.languageId)) {
       throw new AppError({
         code: 'import:rehearsal_outdated',
         message: 'The draft changed since the preview. Nothing was imported; preview again.',
@@ -224,6 +226,7 @@ export const loadGitBookSpace = async (
       space.configPath || requestedPath
         ? 'No Markdown pages were found for this GitBook space.'
         : 'No .gitbook.yaml, SUMMARY.md, or Markdown pages found — is this a GitBook Git Sync repository?',
+      { reason: 'no_pages' },
     );
   }
   const { nodes: planned, routes: plannedRoutes, warnings: planWarnings } = planGitBookNavigation(sections, config.readme);

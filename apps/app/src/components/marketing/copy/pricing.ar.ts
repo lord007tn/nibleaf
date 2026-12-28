@@ -25,7 +25,7 @@ export const pricingAr: PricingCopy = {
     badge: 'أسرع بداية',
     priceNote: 'مجانًا خلال المرحلة التجريبية، بلا بطاقة دفع',
     points: [
-      'لوحة تحكم ومواقع وثائق مستضافة',
+      { label: 'لوحة تحكم ومواقع وثائق مستضافة', href: 'https://docs.nibleaf.com/ar/getting-started/cloud' },
       'قاعدة بيانات وطوابير مهام وتخزين، نديرها عنك',
       'تشغيل الإصدارات الجديدة والتحديثات تلقائيًا',
       'نطاقات مخصّصة وتحليلات',
@@ -38,7 +38,7 @@ export const pricingAr: PricingCopy = {
     name: 'الاستضافة الذاتية',
     priceNote: `برنامج بترخيص ${license}، وتكاليف البنية التحتية عليك`,
     points: [
-      'مُثبِّت Docker Compose موجَّه',
+      { label: 'مُثبِّت Docker Compose موجَّه', href: 'https://docs.nibleaf.com/ar/getting-started/self-hosted' },
       'PostgreSQL وتخزين متوافق مع S3',
       'إعدادات جاهزة لـ Docker Compose وCoolify',
       'شيفرة مصدرية عامة، وإعدادات تشغيل لكل إصدار',

@@ -2,7 +2,9 @@ import { STARTER_GETTING_STARTED_CONTENT, STARTER_GETTING_STARTED_ICON, STARTER_
 import { Prisma, prisma } from '@nibleaf/database';
 import { importedPageIcon } from '@nibleaf/shared/page-icons';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
+import { baselineOf } from '../branch-fork';
 import { getDefaultBranch } from '../branches';
+import { HAS_ATTACHMENTS } from '../import-draft';
 import { getDefaultLanguage } from '../languages';
 import { assertPageContentFits, createPage } from '../pages';
 import { CLEANUP_TRANSACTION, isCleanupLockTimeout, limitCleanupLockWait } from './cleanup-locks';
@@ -70,6 +72,17 @@ export const isPristineStarterPage = (page: StarterCandidate): boolean => {
   );
 };
 
+/** The main pages these pages were copied from, by copy id. The import branch is
+ * a copy of the draft, and removing a copy removes its original at the merge. */
+const originalsOf = async (tx: Prisma.TransactionClient, target: ImportTarget, ids: readonly string[]): Promise<ReadonlyMap<string, string>> => {
+  const branch = await tx.branch.findFirst({
+    where: { id: target.branchId, projectId: target.projectId },
+    select: { forkedAt: true, forkBaseline: true },
+  });
+  const pages = (branch && baselineOf(branch)?.pages) ?? {};
+  return new Map(Object.entries(pages).flatMap(([mainId, { copyId }]) => (ids.includes(copyId) ? [[copyId, mainId] as const] : [])));
+};
+
 /**
  * Remove only untouched starter pages before a real import, so the promise
  * that nothing a writer edited is deleted holds.
@@ -79,8 +92,12 @@ export const isPristineStarterPage = (page: StarterCandidate): boolean => {
  * (`FOR NO KEY UPDATE`, which also holds off new child pages), then the
  * candidate rows `FOR UPDATE` in ascending id order, which waits for any
  * autosave in flight. Each candidate is re-read and re-checked there —
- * signature, and no child pages, comments or audience grants (all would go
- * with it) — and only rows that still qualify go.
+ * signature, no child pages, and nothing a person left on it (HAS_ATTACHMENTS)
+ * — and only rows that still qualify go.
+ *
+ * On an import branch the pages are copies, which never carry comments or
+ * grants, so the original on main is checked as well. What lands on the original
+ * after this is caught when the branch is merged (`mergeBranch`).
  */
 export const removeImportPlaceholders = async (target: ImportTarget): Promise<number> => {
   const scope = { projectId: target.projectId, branchId: target.branchId, languageId: target.languageId, parentId: null, kind: 'PAGE' as const };
@@ -93,12 +110,14 @@ export const removeImportPlaceholders = async (target: ImportTarget): Promise<nu
       await limitCleanupLockWait(tx);
       await tx.$queryRaw`SELECT 1 FROM "project" WHERE "id" = ${target.projectId} FOR NO KEY UPDATE`;
       await tx.$queryRaw`SELECT "id" FROM "page" WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR UPDATE`;
-      // Comments and audience grants cascade with their page: a page that
-      // gathered either is no longer just the starter.
-      const pristine = (
-        await tx.page.findMany({ where: { ...where, id: { in: ids }, comments: { none: {} }, audienceGrants: { none: {} } }, select: starterFields })
-      )
-        .filter(isPristineStarterPage)
+      const originals = await originalsOf(tx, target, ids);
+      const attached = new Set(
+        (await tx.page.findMany({ where: { id: { in: [...ids, ...originals.values()] }, ...HAS_ATTACHMENTS }, select: { id: true } })).map(
+          (page) => page.id,
+        ),
+      );
+      const pristine = (await tx.page.findMany({ where: { ...where, id: { in: ids } }, select: starterFields }))
+        .filter((page) => isPristineStarterPage(page) && !attached.has(page.id) && !attached.has(originals.get(page.id) ?? ''))
         .map((page) => page.id);
       if (pristine.length === 0) return 0;
       const parents = new Set(

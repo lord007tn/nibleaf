@@ -12,23 +12,28 @@ type Row = {
   config: unknown;
   translationKey: string | null;
   content: string;
-  /** Comments and audience grants attached to the page (fake relation counts). */
-  comments?: number;
-  audienceGrants?: number;
+  /** Something a person left on the page: a comment, a grant, a review, history. */
+  attached?: boolean;
 };
 type Where = {
   id?: { in: string[] };
   parentId?: null | { in: string[] };
   slug?: string;
-  comments?: { none: object };
-  audienceGrants?: { none: object };
+  OR?: object[];
 };
 
 const mocks = vi.hoisted(() => ({
   rows: [] as Row[],
+  branch: null as null | { forkedAt: Date; forkBaseline: unknown },
   /** Runs when the cleanup takes each lock, to simulate a writer that commits just before. */
   onLock: [] as Array<(sql: string) => void>,
-  prisma: { page: { findMany: vi.fn(), deleteMany: vi.fn() }, $queryRaw: vi.fn(), $executeRaw: vi.fn(), $transaction: vi.fn() },
+  prisma: {
+    branch: { findFirst: vi.fn() },
+    page: { findMany: vi.fn(), deleteMany: vi.fn() },
+    $queryRaw: vi.fn(),
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn(),
+  },
 }));
 
 vi.mock('@nibleaf/database', () => ({ prisma: mocks.prisma, Prisma: { join: (values: unknown[]) => values } }));
@@ -57,14 +62,15 @@ const locks = () => mocks.prisma.$queryRaw.mock.calls.map(([sql]) => (sql as str
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.rows = [];
+  mocks.branch = null;
+  mocks.prisma.branch.findFirst.mockImplementation(async () => mocks.branch);
   mocks.onLock = [];
   mocks.prisma.page.findMany.mockImplementation(async ({ where }: { where: Where }) =>
     mocks.rows
       .filter((row) => {
         if (where.id && !where.id.in.includes(row.id)) return false;
         if (where.slug && where.slug !== row.slug) return false;
-        if (where.comments && (row.comments ?? 0) > 0) return false;
-        if (where.audienceGrants && (row.audienceGrants ?? 0) > 0) return false;
+        if (where.OR && !row.attached) return false;
         if (where.parentId === null) return row.parentId === null;
         if (where.parentId) return where.parentId.in.includes(row.parentId ?? '');
         return true;
@@ -126,15 +132,36 @@ describe('removeImportPlaceholders', () => {
     expect(mocks.rows).toHaveLength(1);
   });
 
-  it.each([
-    ['a comment', { comments: 1 }],
-    ['an audience grant', { audienceGrants: 1 }],
-  ])('keeps an untouched starter page that has %s', async (_what, fields) => {
-    mocks.rows.push(starter(fields));
+  // Which attachments count is proved on PostgreSQL (import-safety.postgres.test.ts).
+  it('keeps an untouched starter page that has something on it', async () => {
+    mocks.rows.push(starter({ attached: true }));
 
     await expect(removeImportPlaceholders(target)).resolves.toBe(0);
     expect(mocks.rows).toHaveLength(1);
     expect(mocks.prisma.page.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['keeps', true, 0],
+    ['removes', false, 1],
+  ])('%s the import branch copy of a starter page by what is on the original', async (_verb, attached, removed) => {
+    mocks.rows.push(starter({ id: 'copy' }), starter({ id: 'original', slug: 'main-row', attached }));
+    const entry = {
+      copyId: 'copy',
+      hash: '',
+      copyHash: '',
+      parentId: null,
+      position: 0,
+      updatedAt: new Date(0).toISOString(),
+      title: '',
+      path: '',
+      languageId: 'language-1',
+      kind: 'PAGE',
+    };
+    mocks.branch = { forkedAt: new Date(0), forkBaseline: { version: 2, provenance: 'three-way', pages: { original: entry } } };
+
+    await expect(removeImportPlaceholders(target)).resolves.toBe(removed);
+    expect(mocks.rows.map((row) => row.id)).toEqual(attached ? ['copy', 'original'] : ['original']);
   });
 
   it('never treats a blank Welcome page as a starter: no sign-up flow created one', async () => {

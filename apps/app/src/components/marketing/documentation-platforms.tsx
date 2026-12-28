@@ -15,9 +15,11 @@ const platforms = [
   },
   {
     name: 'Mintlify',
-    bestFor: 'Teams prioritizing a managed, polished developer-documentation experience and an established component vocabulary.',
+    bestFor:
+      'Choose Mintlify for a managed AI assistant, developer documentation and an established component library. Check the monthly credit allowance.',
     arabic: 'Arabic is a documented locale; evaluate RTL navigation, search, mixed-direction code, and authoring with your corpus.',
-    model: 'Managed platform; headless frontend option and Enterprise static export by request.',
+    model:
+      'Free includes five editors and a custom domain. Starter adds previews and Pro adds Assistant. Enterprise offers self-hosting. Mintlify also supports headless frontends and static export by request on Enterprise.',
     caveat: 'Confirm the plan, collaboration, export, and localization limits that apply to your account rather than inferring them from examples.',
     sources: [
       { href: 'https://www.mintlify.com/docs/guides/internationalization', label: 'Internationalization' },
@@ -30,7 +32,7 @@ const platforms = [
     name: 'GitBook',
     bestFor: 'Cross-functional teams that want managed collaboration, change requests, and published knowledge spaces.',
     arabic: 'Variants can represent languages; test the complete interface locale, RTL layout, search, and version behavior in a trial space.',
-    model: 'Managed commercial platform with Git synchronization options.',
+    model: 'Free includes one user, a custom domain and Git sync. Premium adds AI search and Ultimate adds reader authentication.',
     caveat: 'Separate site variants, interface localization, and bidirectional rendering in the evaluation—one does not prove the others.',
     sources: [
       { href: 'https://gitbook.com/docs/manage-your-site/site-structure/variants', label: 'Variants' },
@@ -83,8 +85,7 @@ export function DocumentationPlatformsPage({ stars = 0 }: { stars?: number }) {
               aid, not a universal ranking.
             </p>
             <p className="mt-5 border-border border-t pt-5 text-muted-foreground text-sm leading-7">
-              Reviewed on November 7, 2026 from linked public product documentation. Plans and product behavior can change; verify material
-              constraints in a representative trial. Nibleaf is our product and is labelled accordingly below.
+              We build Nibleaf. We checked Mintlify and GitBook plans on December 27, 2026. Test each platform with your own content.
             </p>
           </div>
         </header>

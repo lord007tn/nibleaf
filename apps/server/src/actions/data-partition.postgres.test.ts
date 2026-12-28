@@ -5,11 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const effects = vi.hoisted(() => ({ eraseAnalytics: vi.fn(), eraseUsage: vi.fn(), eraseAi: vi.fn(), queue: vi.fn() }));
-vi.mock('@nibleaf/bullmq', () => ({
+vi.mock('@nibleaf/bullmq', async (original) => ({
+  ...(await original<typeof import('@nibleaf/bullmq')>()),
   createJob: effects.queue,
   getJob: async () => null,
   removeJob: vi.fn(),
-  QueueNames: { ERASURE: 'erasure', SEARCH: 'search' },
 }));
 vi.mock('@nibleaf/clickhouse', async (original) => ({
   ...(await original<typeof import('@nibleaf/clickhouse')>()),
@@ -26,6 +26,8 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
   let account: typeof import('@nibleaf/auth/account-deletion');
   let git: typeof import('./git-webhook-secret');
   let signatures: typeof import('./git-webhook');
+  let workspace: typeof import('./workspace');
+  let organizations: typeof import('./organizations');
   const orgIds: string[] = [];
   const userIds: string[] = [];
 
@@ -35,6 +37,8 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
     account = await import('@nibleaf/auth/account-deletion');
     git = await import('./git-webhook-secret');
     signatures = await import('./git-webhook');
+    workspace = await import('./workspace');
+    organizations = await import('./organizations');
   }, 120_000);
   afterAll(async () => {
     if (!db) return;
@@ -185,7 +189,6 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
   });
 
   it('dual-writes website settings and returns only that website configuration', async () => {
-    const workspace = await import('./workspace');
     const organization = await org();
     const a = await site(organization.id);
     const b = await site(organization.id);
@@ -257,6 +260,152 @@ describe.skipIf(process.env.DATA_PARTITION_INTEGRATION !== '1')('website data pa
     expect(await db.prisma.projectGitSettings.findUnique({ where: { projectId: sibling.id } })).toEqual(settings);
     expect(await git.getGitWebhookSecret(sibling.id)).toBe(secret);
     expect(await db.markAnalyticsStoragePending(sibling.dataTenantId, sibling.id)).toEqual({ accepted: true });
+  });
+
+  // The legacy_org_settings trigger copies organization.metadata into the only
+  // website of an organization on every metadata update (#1022).
+  describe('a website keeps its own settings when its organization goes from two websites to one', () => {
+    const ownerOf = async (organizationId: string) => {
+      const user = await db.prisma.user.create({ data: { name: 'Synthetic owner', email: `partition-${randomUUID()}@nibleaf.test` } });
+      userIds.push(user.id);
+      await db.prisma.member.create({ data: { userId: user.id, organizationId, role: 'owner', orgRole: 'owner' } });
+      return user.id;
+    };
+    const own = async (projectId: string) => ({
+      git: (await db.prisma.projectGitSettings.findUnique({ where: { projectId } }))?.settings ?? {},
+      legacy: (await db.prisma.projectLegacySettings.findUnique({ where: { projectId } }))?.metadata ?? {},
+      secret: await git.getGitWebhookSecret(projectId),
+    });
+    const mirror = async (organizationId: string) => {
+      const row = await db.prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, include: { gitWebhookSecret: true } });
+      return { metadata: JSON.parse(row.metadata ?? '{}') as Record<string, unknown>, secret: row.gitWebhookSecret?.secret ?? null };
+    };
+    /** The website that saves last owns the mirror: its repository, integrations and webhook secret. */
+    const saveLast = async (organizationId: string, actorId: string, projectId: string) => {
+      await workspace.updateWorkspaceSettings(
+        organizationId,
+        actorId,
+        { git: { provider: 'github', repo: `synthetic/${projectId}`, branch: 'last' }, integrations: { website: projectId } },
+        projectId,
+      );
+      await git.rotateGitWebhookSecret(projectId);
+    };
+    const editOrganization = async (organizationId: string, actorId: string) => {
+      await organizations.updateOrganization(organizationId, actorId, { sendInvitationEmails: false });
+    };
+
+    it('after the other website is deleted', async () => {
+      const organization = await org();
+      const owner = await ownerOf(organization.id);
+      const a = await site(organization.id);
+      const b = await site(organization.id);
+      await saveLast(organization.id, owner, b.id);
+      const before = await own(a.id);
+      await erasure.eraseProject(b.id);
+      await editOrganization(organization.id, owner);
+      expect(await own(a.id)).toEqual(before);
+      // The mirror an older build would read and write is the remaining website's too.
+      const after = await mirror(organization.id);
+      expect(after.metadata).toEqual({ ...(before.legacy as object), git: before.git, notifications: { member_invited: false } });
+      expect(after.secret).toBe(before.secret);
+    });
+
+    it('after two of three websites are deleted, with nothing of a deleted website left in between', async () => {
+      const organization = await org();
+      const owner = await ownerOf(organization.id);
+      const a = await site(organization.id);
+      const b = await site(organization.id);
+      const c = await site(organization.id);
+      await db.prisma.organization.update({ where: { id: organization.id }, data: { metadata: JSON.stringify({ plan: 'pro' }) } });
+      await saveLast(organization.id, owner, c.id);
+      const before = await own(a.id);
+      await erasure.eraseProject(c.id);
+      expect(await mirror(organization.id)).toEqual({ metadata: { plan: 'pro' }, secret: null });
+      // No save or rotation in between: the cleared secret mirror has to come back.
+      await erasure.eraseProject(b.id);
+      expect(await mirror(organization.id)).toEqual({
+        metadata: { ...(before.legacy as object), plan: 'pro', git: before.git },
+        secret: before.secret,
+      });
+      await editOrganization(organization.id, owner);
+      expect(await own(a.id)).toEqual(before);
+    });
+
+    it('and keeps legacy keys that are special names in JavaScript', async () => {
+      const organization = await org();
+      const owner = await ownerOf(organization.id);
+      const a = await site(organization.id);
+      const b = await site(organization.id);
+      const odd = '{"__proto__": {"kept": true}, "constructor": "kept", "toString": "kept"}';
+      await db.prisma.$executeRaw`UPDATE project_legacy_settings SET metadata = ${odd}::jsonb WHERE "projectId" = ${a.id}`;
+      await erasure.eraseProject(b.id);
+      await editOrganization(organization.id, owner);
+      const [kept] = await db.prisma.$queryRaw<Array<{ same: boolean }>>`
+        SELECT metadata = ${odd}::jsonb AS same FROM project_legacy_settings WHERE "projectId" = ${a.id}`;
+      expect(kept).toEqual({ same: true });
+    });
+
+    it('and a new website never inherits the settings of a deleted last one', async () => {
+      const organization = await org();
+      const owner = await ownerOf(organization.id);
+      const last = await site(organization.id);
+      await saveLast(organization.id, owner, last.id);
+      await erasure.eraseProject(last.id);
+      expect(await mirror(organization.id)).toEqual({ metadata: {}, secret: null });
+      const id = `site-${randomUUID()}`;
+      const next = await db.prisma.project.create({ data: { organizationId: organization.id, name: id, slug: id } });
+      await editOrganization(organization.id, owner);
+      expect(await own(next.id)).toEqual({ git: {}, legacy: {}, secret: null });
+    });
+
+    it('after the other website moves to another organization', async () => {
+      const source = await org();
+      const destination = await org();
+      const owner = await ownerOf(source.id);
+      const destinationOwner = await ownerOf(destination.id);
+      const a = await site(source.id);
+      const b = await site(source.id);
+      await saveLast(source.id, owner, b.id);
+      const before = { a: await own(a.id), b: await own(b.id) };
+      // What org-merge does: only organizationId changes, both mirrors stay as they were.
+      await db.prisma.organization.update({
+        where: { id: destination.id },
+        data: { metadata: JSON.stringify({ git: { repo: 'synthetic/stale' }, integrations: { website: 'stale' } }) },
+      });
+      await db.prisma.project.update({ where: { id: b.id }, data: { organizationId: destination.id } });
+      await editOrganization(source.id, owner);
+      await editOrganization(destination.id, destinationOwner);
+      expect({ a: await own(a.id), b: await own(b.id) }).toEqual(before);
+    });
+
+    // A website deleted by a build without the fix leaves its mirror behind.
+    it('when a stale mirror from an earlier build is still there and the workspace settings change', async () => {
+      const organization = await org();
+      const owner = await ownerOf(organization.id);
+      const a = await site(organization.id);
+      const b = await site(organization.id);
+      await db.prisma.projectLegacySettings.update({ where: { projectId: a.id }, data: { metadata: { unclassified: a.id } } });
+      await db.prisma.organization.update({
+        where: { id: organization.id },
+        data: {
+          metadata: JSON.stringify({
+            plan: 'pro',
+            git: { repo: `synthetic/${b.id}`, webhookSecret: 'secret-of-b' },
+            integrations: { website: b.id },
+          }),
+        },
+      });
+      await db.prisma.project.delete({ where: { id: b.id } });
+      const before = await own(a.id);
+      // Its own save must not pull in keys only the deleted website had.
+      await workspace.updateWorkspaceSettings(organization.id, owner, { git: { provider: 'github', repo: 'synthetic/own' } }, a.id);
+      const saved = await own(a.id);
+      expect(saved).toMatchObject({ git: { repo: 'synthetic/own' }, legacy: before.legacy, secret: before.secret });
+      expect(saved.legacy).toEqual(before.legacy);
+      await workspace.updateWorkspaceSettings(organization.id, owner, { notifications: { project_new: false } }, a.id);
+      expect(await own(a.id)).toEqual(saved);
+      expect((await mirror(organization.id)).metadata).toMatchObject({ plan: 'pro', notifications: { project_new: false } });
+    });
   });
 
   it('erases every website before its organization', async () => {

@@ -348,6 +348,7 @@ export function EmailCodeStep({
             </Button>
           )}
         </div>
+        <p className="text-center text-muted-foreground text-xs">{t('auth.otp.checkSpam')}</p>
       </form>
     </>
   );

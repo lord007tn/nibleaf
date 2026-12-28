@@ -120,7 +120,7 @@ export function useGhostImportCommand({
       const body = ghostImportRequestBody(String(reader.result ?? ''), url);
       if (!body) {
         release(current);
-        report.refused('settings.import.ghost.invalidJson');
+        report.refused('settings.import.ghost.invalidExport');
         return;
       }
       ghost.send({ projectId, body }).then(
