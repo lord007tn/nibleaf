@@ -207,7 +207,7 @@ test('the restore step runs the commands of the operator guide', async () => {
   assert.match(preparation, /^\s*(?:export )?STAMP='it'\\''s'$/m);
   assert.match(preparation, /^\s*(?:export )?COMPOSE_PROJECT_NAME='isolated'$/m);
   assert.match(restore, /^\s*set -eu$/m);
-  assert.match(restore, /pg_restore [^\n]*--exit-on-error < "backups\/nibleaf-db/);
+  assert.match(restore, /pg_restore [^\n]*--exit-on-error < "?backups\/nibleaf-db/);
   assert.throws(() => documentedRestoreCommands('## Test a restore\n\nNo commands.\n', {}), /found 0/);
   const withoutDirectory = guide.replace(/^\s*RESTORE_DIR=.*$/m, '');
   assert.throws(() => documentedRestoreCommands(withoutDirectory, {}), /one preparation block/);
@@ -259,7 +259,10 @@ async function drill(run) {
       const state = 'printf "%s|%s|%s|%s" "$-" "$PWD" "$COMPOSE_PROJECT_NAME" "$STAMP"';
       const result = spawnSync(
         bash,
-        ['-c', `export PATH="$FAKE_BIN:$PATH"\n${windows}before=$(${state})\n${block}status=$?\n[ "$before" = "$(${state})" ] && echo unchanged >&2\nexit "$status"`],
+        [
+          '-c',
+          `export PATH="$FAKE_BIN:$PATH"\n${windows}before=$(${state})\n${block}status=$?\n[ "$before" = "$(${state})" ] && echo unchanged >&2\nexit "$status"`,
+        ],
         {
           cwd,
           encoding: 'utf8',
@@ -358,7 +361,8 @@ test('documented restore: refuses when any volume exists, not only the storage v
       assert.deepEqual(changing(result.calls), [], volume);
       assert.ok(result.unchanged);
     }
-  }));
+  }),
+);
 
 for (const storage of ['bundled', 'external'])
   test(`documented restore: ${storage} storage, only inside the isolated project`, linux, () =>
@@ -376,7 +380,8 @@ for (const storage of ['bundled', 'external'])
         result.calls.filter((call) => /compose .*\bup\b/.test(call)).map((call) => call.split('|').at(-1)),
         ['compose up -d --wait postgres dragonfly'],
       );
-    }));
+    }),
+  );
 
 test('the Arabic guide has the same restore commands', async () => {
   const blocks = (text) => text.replaceAll('\r\n', '\n').match(/^```bash\n[\s\S]*?^```/gm);

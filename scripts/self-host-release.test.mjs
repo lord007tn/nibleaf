@@ -112,7 +112,7 @@ describe('install command in the operator shell', () => {
       const input = [
         'PATH="$ROOT/bin:$PATH"',
         'd=/the/operators/own/value',
-        "trap 'echo closed > \"$ROOT/closed\"' EXIT",
+        'trap \'echo closed > "$ROOT/closed"\' EXIT',
         state('before'),
         commands,
         'echo "$?" > "$ROOT/status"',
