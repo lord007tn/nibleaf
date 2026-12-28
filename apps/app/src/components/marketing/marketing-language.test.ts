@@ -1,6 +1,6 @@
 /** Language links map page to page where a translation exists (MKT-002). */
-import { isRedirect } from '@tanstack/react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { isNotFound, isRedirect } from '@tanstack/react-router';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadMarketingPage, marketingCounterpart } from './routes';
 
 vi.mock('@/functions/marketing', () => ({ getGithubStarsFn: vi.fn(async () => 7) }));
@@ -34,6 +34,11 @@ describe('marketingCounterpart', () => {
     expect(marketingCounterpart(`/ar${path}`)).toBe(path);
   });
 
+  it('starts with one slash however many the address repeats', () => {
+    expect(marketingCounterpart('/ar//pricing')).toBe('/pricing');
+    expect(marketingCounterpart('//pricing')).toBe('/ar/pricing');
+  });
+
   it('has none for a page that exists in one language only', () => {
     expect(marketingCounterpart('/cloud')).toBeNull();
     expect(marketingCounterpart('/about')).toBeNull();
@@ -41,10 +46,38 @@ describe('marketingCounterpart', () => {
 });
 
 describe('Arabic addresses', () => {
+  // The redirect asks the sitemap, whose article registry is slow to import on a busy machine.
+  beforeAll(() => import('@/lib/marketing-sitemap'), 60_000);
+
   it.each(['/ar/cloud', '/ar/about', '/ar/tools/rtl-documentation-readiness'])('%s, a page only in English, opens the English page', async (path) => {
     const outcome = await loadMarketingPage(path).catch((error: unknown) => error);
     expect(isRedirect(outcome)).toBe(true);
     expect((outcome as { options: { href?: string; statusCode?: number } }).options).toMatchObject({ href: path.slice(3), statusCode: 307 });
+  });
+
+  it.each(['/ar//cloud', '/ar///cloud/', '/ar/Cloud'])('%s redirects to the page at its own address', async (path) => {
+    const outcome = await loadMarketingPage(path).catch((error: unknown) => error);
+    expect(isRedirect(outcome)).toBe(true);
+    expect((outcome as { options: { href?: string } }).options.href).toBe('/cloud');
+  });
+
+  it.each([
+    '/ar/blog/nonexistent',
+    '/ar//blog/nonexistent',
+    '/ar/tools/nonexistent',
+    '/ar/compare/nonexistent',
+    '/ar/ar',
+    '/ar/ar/pricing',
+    '/ar/ar/cloud',
+  ])('%s has no English page to open, so it is not found', async (path) => {
+    const outcome = await loadMarketingPage(path).catch((error: unknown) => error);
+    expect(isRedirect(outcome)).toBe(false);
+    expect(isNotFound(outcome)).toBe(true);
+  });
+
+  it('opens an English article, which has no page under /ar', async () => {
+    const outcome = await loadMarketingPage('/ar/blog/gitbook-vs-mintlify').catch((error: unknown) => error);
+    expect((outcome as { options: { href?: string } }).options.href).toBe('/blog/gitbook-vs-mintlify');
   });
 
   // The first page loaded pays for importing the marketing pages and their SEO
