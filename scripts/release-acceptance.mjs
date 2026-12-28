@@ -548,6 +548,8 @@ async function main() {
           published.push(await publishJourney(scenario, http, account, from, { onKnownUploadBug }));
 
           await scenario.step('upgrade to the candidate', async () => {
+            // As the guide says: no worker of the previous release may take a job from the new API.
+            stack.compose('docker compose stop', '--profile', 'admin', 'stop', 'app', 'admin', 'server', 'worker');
             await writeFile(join(stack.directory, 'docker-compose.yml'), candidateCompose);
             await writeFile(join(stack.directory, OVERRIDE_FILE), composeOverride({ image: options.image }));
             stack.start();

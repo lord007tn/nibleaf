@@ -133,6 +133,15 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- **Self-hosting:** the install command no longer changes the shell you paste it into.
+  A failed check used to close the SSH session, and strict error handling stayed on
+  afterwards (#1070).
+- **Self-hosting:** the Compose files report Postgres as healthy only after its
+  first-time setup has finished. Replace your Compose file to get this (#1040).
+- **Self-hosting:** the documented restore test refuses every volume that already
+  exists, cannot act on the live site when run in a shell used before, and covers sites
+  that keep files in R2 or S3 (#1035, #1036, #1037). The upgrade steps now stop the old
+  worker before the new version starts (#1084).
 - Deleting a website no longer lets its repository, branch, integrations or Git
   webhook secret replace those of the one website left in the organization. This
   happened at the next change to an organization setting. A website already changed

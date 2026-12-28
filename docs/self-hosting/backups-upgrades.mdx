@@ -3,7 +3,7 @@ title: 'Back up, restore, and upgrade Nibleaf'
 description: 'Capture Postgres and object storage as one recovery set, test restoration in isolation, and upgrade or roll back a pinned Nibleaf release.'
 audience: 'self-hosted Nibleaf operators'
 content_type: 'how-to'
-last_reviewed: '2026-11-08'
+last_reviewed: '2026-12-28'
 verified_against: 'scripts/backup.sh, docker-compose.prod.yml, scripts/self-host-release.mjs, and packages/database/prisma/migrations'
 lang: 'en'
 dir: 'ltr'
@@ -73,41 +73,76 @@ sizes, timestamps, retention, and the application release.
 
 ## Test a restore
 
-Never overwrite production for a drill. Create an isolated database, storage
-target, and application origin, then restore into them. On a separate host with its
-own stack, use the same `$STAMP`. Set `STAMP` to the suffix shared by your
-backup files. Start from a new empty database and a dedicated empty storage
-volume; do not start the migrate service before restoration. The guard below
-refuses a database with public tables. Never point these commands at the live
-Compose project. If any step fails, keep application services stopped.
+This test starts a second copy of Nibleaf from a backup, in a new directory with a new
+Compose project name. It never writes to the live database or to its volumes. You need
+`python3` on the host.
 
-First prepare a new directory with the saved `.env` and Compose file. Set the first
-four values: the backup suffix, a project name that no installation on this host
-uses, the directory that holds the backup files, and a new directory. Both shipped
-Compose files are named `nibleaf`, so without a new project name these commands
-would stop the live site. If you used `scripts/backup.sh`, first save `.env` and the
-Compose file beside the backup as `env-$STAMP` and `compose-$STAMP.yml`:
+**If your files are in R2 or S3,** the commands restore only the database, because the
+backup holds no storage archive. Set `BACKUP_STORAGE=external` below. Before you start
+the application, copy the bucket to a new one with your provider's tools and put the
+new bucket and its own credentials in the new `.env`. Otherwise the restored
+application writes to the live bucket. If you cannot copy the bucket, stop after the
+database restore and check the records there.
+
+Open a new terminal on the host for the test, and close it when you finish. If a block
+does not end with its last message (`Prepared …` or `Restore finished …`), it stopped:
+read the error and do not continue.
+
+### Prepare a new directory
+
+Set the first five values:
+
+- `STAMP`: the suffix that your backup files share.
+- `COMPOSE_PROJECT_NAME`: a name that no installation on this host uses. Both shipped
+  Compose files are named `nibleaf`, which is the live site.
+- `BACKUPS`: the directory that holds the backup files.
+- `RESTORE_DIR`: a new directory.
+- `BACKUP_STORAGE`: `bundled` for the bundled maxio storage, `external` for R2 or S3.
+
+If you used `scripts/backup.sh`, first save `.env` and the Compose file beside the
+backup as `env-$STAMP` and `compose-$STAMP.yml`.
 
 ```bash
-set -eu
-export STAMP=YYYYMMDD-HHMMSS
-export COMPOSE_PROJECT_NAME=nibleaf-restore
-BACKUPS=/path/to/backups
-RESTORE_DIR="$HOME/nibleaf-restore"
-unset COMPOSE_FILE
-EXISTING=$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
-if [ -n "$EXISTING" ]; then
-  echo 'Refusing an existing Compose project; choose a new COMPOSE_PROJECT_NAME' >&2
-  exit 1
-fi
-ls -lh "$BACKUPS/nibleaf-db-$STAMP.dump" "$BACKUPS/nibleaf-storage-$STAMP.tar.gz" "$BACKUPS/env-$STAMP" "$BACKUPS/compose-$STAMP.yml"
-mkdir -m 700 "$RESTORE_DIR" "$RESTORE_DIR/backups"
-cp -p "$BACKUPS/nibleaf-db-$STAMP.dump" "$BACKUPS/nibleaf-storage-$STAMP.tar.gz" "$RESTORE_DIR/backups/"
-cp -p "$BACKUPS/compose-$STAMP.yml" "$RESTORE_DIR/docker-compose.yml"
-cp -p "$BACKUPS/env-$STAMP" "$RESTORE_DIR/.env"
-# Later commands in this directory must never select the live project.
-printf '\nCOMPOSE_PROJECT_NAME=%s\n' "$COMPOSE_PROJECT_NAME" >> "$RESTORE_DIR/.env"
-cd "$RESTORE_DIR"
+(
+  set -eu
+  STAMP=YYYYMMDD-HHMMSS
+  COMPOSE_PROJECT_NAME=nibleaf-restore
+  BACKUPS=/path/to/backups
+  RESTORE_DIR="$HOME/nibleaf-restore"
+  BACKUP_STORAGE=bundled
+  case $COMPOSE_PROJECT_NAME in
+    '' | [!a-z0-9]* | *[!a-z0-9_-]*)
+      echo 'Refusing this COMPOSE_PROJECT_NAME; use lowercase letters, digits, hyphens and underscores' >&2
+      exit 1
+      ;;
+  esac
+  case $BACKUP_STORAGE in
+    bundled | external) ;;
+    *)
+      echo 'Set BACKUP_STORAGE to bundled or external' >&2
+      exit 1
+      ;;
+  esac
+  EXISTING=$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+  if [ -n "$EXISTING" ]; then
+    echo 'Refusing an existing Compose project; choose a new COMPOSE_PROJECT_NAME' >&2
+    exit 1
+  fi
+  ls -lh "$BACKUPS/nibleaf-db-$STAMP.dump" "$BACKUPS/env-$STAMP" "$BACKUPS/compose-$STAMP.yml"
+  if [ "$BACKUP_STORAGE" = bundled ]; then
+    ls -lh "$BACKUPS/nibleaf-storage-$STAMP.tar.gz"
+  fi
+  mkdir -m 700 "$RESTORE_DIR" "$RESTORE_DIR/backups"
+  cp -p "$BACKUPS/nibleaf-db-$STAMP.dump" "$RESTORE_DIR/backups/nibleaf-db.dump"
+  if [ "$BACKUP_STORAGE" = bundled ]; then
+    cp -p "$BACKUPS/nibleaf-storage-$STAMP.tar.gz" "$RESTORE_DIR/backups/nibleaf-storage.tar.gz"
+  fi
+  cp -p "$BACKUPS/compose-$STAMP.yml" "$RESTORE_DIR/docker-compose.yml"
+  cp -p "$BACKUPS/env-$STAMP" "$RESTORE_DIR/.env"
+  printf '\nCOMPOSE_PROJECT_NAME=%s\n' "$COMPOSE_PROJECT_NAME" >> "$RESTORE_DIR/.env"
+  printf '%s\n' "$COMPOSE_PROJECT_NAME" > "$RESTORE_DIR/restore-project"
+  echo "Prepared $RESTORE_DIR"
+)
 ```
 
 If the live site is still running, on this host or another, edit the new `.env`
@@ -115,35 +150,92 @@ before you start the application: change `APP_PORT`, `APP_URL`,
 `STORAGE_PUBLIC_ENDPOINT` and `STORAGE_PUBLIC_URL`, and any other public address or
 port you set there or in `docker-compose.yml`. Keep the secrets. Point external
 storage, ClickHouse and other outside services at isolated copies, because the
-restored worker can write to them. If the Compose file gives volumes fixed names,
-as the Coolify file does, rename them before you continue.
+restored worker can write to them.
 
-Then run the restore block below in the same shell.
+If the new `docker-compose.yml` gives volumes fixed names, as the Coolify file does,
+change the `name:` of every volume, not only the storage volume. A name you miss
+belongs to the live site: a second database on the live volume can damage it. The next
+block refuses every volume that already exists, but it cannot check host directories.
+If you mounted any for data, change those paths too.
 
-Restore with the application revision that created the backup. Preserve the previous database and storage volume; do not attach them to this drill. Keep application services stopped until schema and recovered records are verified. On failure, retain the failed target and logs for diagnosis.
+### Restore the backup
+
+Open the directory you set as `RESTORE_DIR`:
 
 ```bash
-set -eu
-if [ -z "${STAMP:-}" ] || [ -z "${COMPOSE_PROJECT_NAME:-}" ]; then
-  echo 'Prepare the isolated directory first' >&2
-  exit 1
-fi
-docker compose --profile admin stop app admin server worker
-# Resolve the target before starting maxio: a retained volume is never safe.
-RESTORE_STORAGE_VOLUME=$(docker compose config --format json | python3 -c 'import json,sys; c=json.load(sys.stdin); v=next(v["source"] for v in c["services"]["maxio"]["volumes"] if v["target"]=="/data"); print(c["volumes"][v]["name"])')
-test -n "$RESTORE_STORAGE_VOLUME"
-if docker volume inspect "$RESTORE_STORAGE_VOLUME" >/dev/null 2>&1; then
-  echo 'Refusing an existing storage volume; use a fresh isolated target' >&2
-  exit 1
-fi
-docker compose up -d --wait postgres dragonfly
-test "$(docker compose exec -T postgres psql -U nibleaf -d nibleaf -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")" = 0
-docker compose exec -T postgres pg_restore -U nibleaf -d nibleaf --exit-on-error < "backups/nibleaf-db-$STAMP.dump"
-docker volume create "$RESTORE_STORAGE_VOLUME" >/dev/null
-docker run --rm -v "$RESTORE_STORAGE_VOLUME":/data -v "$PWD/backups":/backup alpine:3.22 sh -ec 'test -z "$(ls -A /data)"; tar xzf "/backup/$1" -C /data' sh "nibleaf-storage-$STAMP.tar.gz"
+cd "$HOME/nibleaf-restore"
 ```
 
-After verifying schema, migration history and recovered records, start only the compatible application revision with `docker compose up -d`.
+Then restore into it. This block starts only an empty Postgres and Dragonfly:
+
+```bash
+(
+  set -eu
+  if [ ! -s restore-project ]; then
+    echo 'Prepare the isolated directory first, then run this inside it' >&2
+    exit 1
+  fi
+  unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES NIBLEAF_VERSION
+  COMPOSE_PROJECT_NAME=$(cat restore-project)
+  export COMPOSE_PROJECT_NAME
+  EXISTING=$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+  if [ -n "$EXISTING" ]; then
+    echo 'Refusing an existing Compose project; prepare a new directory with a new COMPOSE_PROJECT_NAME' >&2
+    exit 1
+  fi
+  CONFIG=$(docker compose --profile '*' config --format json)
+  VOLUMES=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print("\n".join(v["name"] for v in json.load(sys.stdin)["volumes"].values()))')
+  test -n "$VOLUMES"
+  FOUND=
+  for VOLUME in $VOLUMES; do
+    if docker volume inspect "$VOLUME" >/dev/null 2>&1; then
+      echo "Refusing: the volume $VOLUME already exists" >&2
+      FOUND=yes
+    fi
+  done
+  if [ -n "$FOUND" ]; then
+    exit 1
+  fi
+  docker compose up -d --wait postgres dragonfly
+  until docker compose exec -T postgres pg_isready -h 127.0.0.1 -U nibleaf -d nibleaf; do
+    sleep 1
+  done
+  TABLES=$(docker compose exec -T postgres psql -U nibleaf -d nibleaf -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")
+  if [ "$TABLES" != 0 ]; then
+    echo 'Refusing a database that already has tables' >&2
+    exit 1
+  fi
+  docker compose exec -T postgres pg_restore -U nibleaf -d nibleaf --exit-on-error < backups/nibleaf-db.dump
+  if [ -f backups/nibleaf-storage.tar.gz ]; then
+    RESTORE_STORAGE_VOLUME=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; c=json.load(sys.stdin); v=next(v["source"] for v in c["services"]["maxio"]["volumes"] if v["target"]=="/data"); print(c["volumes"][v]["name"])')
+    test -n "$RESTORE_STORAGE_VOLUME"
+    docker volume create "$RESTORE_STORAGE_VOLUME" >/dev/null
+    docker run --rm -v "$RESTORE_STORAGE_VOLUME":/data -v "$PWD/backups":/backup alpine:3.22 sh -ec 'test -z "$(ls -A /data)"; tar xzf /backup/nibleaf-storage.tar.gz -C /data'
+  fi
+  echo 'Restore finished. The application is still stopped.'
+)
+```
+
+If it refuses a volume, rename that volume in the new `docker-compose.yml` and run the
+block again. If it fails after it started the database, keep that copy and its logs for
+diagnosis, and prepare again with a new project name and directory. Do not delete a
+volume to get past the check.
+
+### Start the restored application
+
+Use the application version that created the backup. The saved `.env` and Compose file
+already select it. After you have checked the schema, migration history and restored
+records, start it from the same directory:
+
+```bash
+(
+  set -eu
+  COMPOSE_PROJECT_NAME=$(cat restore-project)
+  export COMPOSE_PROJECT_NAME
+  unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES NIBLEAF_VERSION
+  docker compose up -d
+)
+```
 
 Then verify projects, memberships, page trees, current drafts, ready deployments,
 uploaded assets, authentication isolation, and public search.
@@ -183,12 +275,19 @@ backup. Then:
    NIBLEAF_VERSION=vX.Y.Z
    ```
 
-3. Pull and recreate the services:
+3. Download the new images, stop the old application, then start the new one:
 
    ```bash
    docker compose pull
+   docker compose --profile admin stop app admin server worker
    docker compose up -d
    ```
+
+   If you run the admin panel, use `docker compose --profile admin up -d` as the last
+   command. The site is offline until the new services are healthy. Do not skip the stop: an old
+   worker that is still running can take a publish requested from the new version and
+   publish unreviewed drafts. When you upgrade from v0.2.1, a publish that was still
+   waiting may fail and ask for a fresh review. Review the changes and publish again.
 
 Confirm the image digest, migration log, service health, sign-in, one upload,
 one publish, one search, and one public page.
