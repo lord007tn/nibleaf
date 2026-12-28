@@ -134,8 +134,8 @@ describe('organization Usage & billing page', () => {
       isPending: false,
       data: {
         meters: [
-          { key: 'build', quantity: null, unavailableReason: 'metering_disabled' },
-          { key: 'public_page_view', quantity: null, unavailableReason: 'metering_disabled' },
+          { key: 'build', quantity: null, unavailableReason: 'query_failed' },
+          { key: 'public_page_view', quantity: null, unavailableReason: 'query_failed' },
         ],
         websites: [
           {
@@ -143,9 +143,9 @@ describe('organization Usage & billing page', () => {
             name: 'Developer docs',
             meters: [
               { key: 'published_page', quantity: '42' },
-              { key: 'public_page_view', quantity: null, unavailableReason: 'metering_disabled' },
-              { key: 'asset_storage_byte', quantity: null, unavailableReason: 'query_failed' },
-              { key: 'build', quantity: null, unavailableReason: 'metering_disabled' },
+              { key: 'public_page_view', quantity: null, unavailableReason: 'query_failed' },
+              { key: 'asset_storage_byte', quantity: null, unavailableReason: 'delayed' },
+              { key: 'build', quantity: null, unavailableReason: 'query_failed' },
             ],
           },
         ],
@@ -157,11 +157,11 @@ describe('organization Usage & billing page', () => {
       'Developer docs',
       '42',
       '—settings.usage.state.unknown',
-      '—reason:query_failed',
+      '—reason:delayed',
       '—settings.usage.state.unknown',
     ]);
     // A different reason still says why.
-    expect(cells[3]?.querySelector('[title]')?.getAttribute('title')).toBe('reason:query_failed');
+    expect(cells[3]?.querySelector('[title]')?.getAttribute('title')).toBe('reason:delayed');
     expect(cells[4]?.querySelector('[title]')).toBeNull();
   });
 

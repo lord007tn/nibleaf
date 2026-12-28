@@ -68,11 +68,21 @@ describe('usage meters', () => {
     expect(unavailableExplanationKey(null)).toBe('settings.usage.unknownExplanation');
   });
 
+  it('says usage is not counted on the badge alone: no note, no bar, no shared reason', () => {
+    const off = (key: string) => meter({ key, quantity: null, ratio: null, state: 'unknown', unavailableReason: 'metering_disabled' });
+    expect(meterView(off('build'))).toMatchObject({
+      badge: { label: 'settings.usage.reason.meteringDisabled', tone: 'neutral' },
+      missing: null,
+      bar: null,
+    });
+    expect(sharedMissingReason([off('build'), off('search_query')])).toBeNull();
+  });
+
   it('says a reason once when every missing number shares it', () => {
-    const off = (key: string) => meter({ key, quantity: null, unavailableReason: 'metering_disabled' });
-    expect(sharedMissingReason([off('build'), off('search_query'), meter()])).toBe('settings.usage.reason.meteringDisabled');
-    expect(sharedMissingReason([off('build'), meter({ key: 'ai_answer', quantity: null, unavailableReason: 'delayed' })])).toBeNull();
-    expect(sharedMissingReason([off('build'), meter()])).toBeNull();
+    const failed = (key: string) => meter({ key, quantity: null, unavailableReason: 'query_failed' });
+    expect(sharedMissingReason([failed('build'), failed('search_query'), meter()])).toBe('settings.usage.reason.queryFailed');
+    expect(sharedMissingReason([failed('build'), meter({ key: 'ai_answer', quantity: null, unavailableReason: 'delayed' })])).toBeNull();
+    expect(sharedMissingReason([failed('build'), meter()])).toBeNull();
     expect(sharedMissingReason([meter()])).toBeNull();
   });
 });
