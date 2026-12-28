@@ -15,6 +15,14 @@ describe('marketingHtmlToMarkdown', () => {
     expect(markdown).not.toContain('Footer');
   });
 
+  it('keeps visible SVG labels and skips decorative and hidden icons', () => {
+    const markdown = marketingHtmlToMarkdown(
+      '<main><p><svg aria-label="Included"></svg><svg aria-hidden="true" aria-label="Hidden"></svg><svg><path /></svg></p></main>',
+      'https://nibleaf.com/pricing',
+    );
+    expect(markdown.trim()).toBe('Included');
+  });
+
   it('serializes server-rendered tables as GitHub-flavored Markdown', () => {
     const markdown = marketingHtmlToMarkdown(
       '<main><table><thead><tr><th>Capability</th><th>Status</th></tr></thead><tbody><tr><td>SDK \\ path | Arabic RTL</td><td>Supported</td></tr></tbody></table></main>',

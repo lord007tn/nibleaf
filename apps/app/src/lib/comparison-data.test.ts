@@ -53,7 +53,18 @@ describe('competitor facts', () => {
     expect(serialized).toContain('the Qdrant service when self-hosting');
     expect(serialized).toContain('optional ClickHouse when self-hosting');
     expect(serialized).toContain('publish only after a confirmed preview');
-    expect(serialized).toContain('The editor writing assistant uses the instance key.');
+  });
+
+  it('distinguishes editor draft sources from reader opt-in in both languages', () => {
+    const arabic = JSON.stringify([...comparisonsAr, ...roundupsAr]);
+    expect(serialized).not.toContain('The editor writing assistant uses the instance key.');
+    expect(arabic).not.toContain('مساعد الكتابة في المحرّر مفتاح الخادم');
+    expect(serialized.match(/Editor drafts can use the site connection or the host’s key/g)).toHaveLength(
+      serialized.split('Ask AI reader chat').length - 1,
+    );
+    expect(arabic.match(/يمكن للمحرّر استخدام اتصال الموقع أو مفتاح الخادم لكتابة المسودات/g)).toHaveLength(
+      arabic.split('محادثة «اسأل المساعد»').length - 1,
+    );
   });
 
   it('keeps features newer than the latest self-hosted release out of shared copy as shipped', () => {
