@@ -2,6 +2,7 @@ import { exceedsUtf8Bytes } from '@nibleaf/shared/page-limits';
 import { createDocument, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { type LoadedMarkdown, markdownToEmit } from './editor-change-origin';
+import { FOOTNOTE_LINE } from './footnote-source';
 import { finalLineEnding, matchLines, normalizeLineEndings, readLineEndings } from './line-endings';
 import type { SerializedBlocks } from './markdown-output';
 
@@ -26,9 +27,9 @@ import type { SerializedBlocks } from './markdown-output';
  * at stake, only its formatting.
  *
  * That reading is the editor's. The published reader also has footnotes, which the editor
- * reads as text or as links: see `readsOtherwise` and `settleDefinitions`. The serializer
- * writes a call as text, so the calls in a block the writer edited are written back:
- * see `restoreCalls`.
+ * reads as text: see `readsOtherwise` and `settleDefinitions`. The serializer writes a
+ * footnote and its calls as text, so those in a block the writer edited are written back:
+ * see `restoreFootnotes`.
  *
  * A page the serializer writes back as it was takes none of this work.
  */
@@ -113,7 +114,6 @@ const NO_USES: LabelUses = { named: new Set(), used: new Set() };
 const MAX_SETTLING = 4;
 const LIST_MARKER = /^\s*(?:[-*+]|\d+[.)])\s/;
 const LINK_DEFINITION = /^ {0,3}\[[^\]]+\]:/;
-const FOOTNOTE = /^ {0,3}\[\^[^\]\s]+\]:/;
 /** What looks like a definition, written as the text the editor reads it as. */
 const WRITTEN_AS_TEXT = /^\s*\\\[/;
 /** A link definition on one line: an address, and a title or nothing after it. */
@@ -137,6 +137,10 @@ const RAW_HTML = /^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*<|<(?:pre|script|style|tex
 const MAY_HIDE_CALL = /!\[|[$|]/;
 /** A footnote call as the serializer writes it, as text: `\[^1\]`. */
 const WRITTEN_CALL = /\\\[(\^(?:\\[^\]\s]|[^\\[\]\s])+)\\\]|\\./gs;
+/** A footnote's opening written that way, at the start of a line or where two source lines were joined. */
+const WRITTEN_FOOTNOTE = /(^| )\\\[(\^(?:\\[^\]\s]|[^\\[\]\s])+)\\\]:/gm;
+/** Text that opens a block right after a footnote's label, up to where a backslash makes it text. */
+const OPENS_BLOCK = /^(?:\d{1,9}(?=[.)](?:\s|$))|(?=#{1,6}(?:\s|$)|[-+](?:\s|$)|>|~~~|```|(?:-[ \t]*){3,}(?:\n|$)))/;
 const FOOTNOTE_LABEL = /\[\^((?:\\.|[^\\[\]\s])+)\]:/g;
 const LINK_LIKE_FOOTNOTE = /\[\^((?:\\.|[^\\[\]\s])+)\]\(/g;
 const INDENTED = /^(?: {4}| {0,3}\t)/;
@@ -416,10 +420,10 @@ function groupSource(source: string, blocks: readonly WrittenBlock[]): GroupedSo
     const ownLines = new Set(written.slice(anchor.block, until).flat());
     let textKeys: Set<string> | undefined;
     /** Whether the editor has no block for a chunk that opens like a definition. It reads some
-     *  as text: a footnote, unless that is one word or an address, and `[a]: </b c.png>`. */
+     *  as text: a footnote, and `[a]: </b c.png>`. */
     const isDefinition = (opening: string) => {
       if (!LINK_DEFINITION.test(opening) || ownLines.has(opening)) return false;
-      if (FOOTNOTE.test(opening) && !WHOLE_DEFINITION.test(opening)) return false;
+      if (FOOTNOTE_LINE.test(opening)) return false;
       textKeys ??= new Set([...ownLines].filter((line) => WRITTEN_AS_TEXT.test(line)).map(lineKey));
       return !textKeys.has(lineKey(opening));
     };
@@ -458,7 +462,7 @@ function groupSource(source: string, blocks: readonly WrittenBlock[]): GroupedSo
   const uses = groups.map(({ from, to, block, count }, index): LabelUses => {
     if (definitions.length === 0) return NO_USES;
     const own = byGroup.get(index) ?? [];
-    const isOneFootnote = own.length === 1 && own[0]?.from === from && FOOTNOTE.test(lines[from] ?? '');
+    const isOneFootnote = own.length === 1 && own[0]?.from === from && FOOTNOTE_LINE.test(lines[from] ?? '');
     return labelUses(lines.slice(from, to).join('\n'), joinBlocks(blocks.slice(block, block + count)), own, isOneFootnote);
   });
   return { lines, blocks, groups, definitions, definitionsIn: byGroup, uses };
@@ -596,55 +600,226 @@ function repeatedLabels(lines: readonly string[]): ReadonlySet<string> {
   return repeated;
 }
 
-interface RestoredCalls {
-  /** By current block, its text with its calls. */
+/** A footnote in an edited paragraph, or the text there before the first one (no label). */
+interface FootnotePart {
+  label?: string;
+  text: string;
+  /** The serializer's text for it. */
+  written: string;
+  uses: LabelUses;
+  /** Whether it may have taken in text readers were shown elsewhere: a paragraph joined to it, or a footnote whose label is gone. */
+  mayHide: boolean;
+}
+
+/** An edited code block that is a footnote's later paragraph: its group, and the footnote. */
+interface Continuation {
+  group: number;
+  label: string;
+}
+
+/** What the blocks the writer edited still are to readers, by current block. */
+interface RestoredFootnotes {
   texts: ReadonlyMap<number, string>;
-  /** The footnotes they call. */
+  /** The footnotes a block calls, when it is not one. */
+  calls: ReadonlyMap<number, ReadonlySet<string>>;
+  parts: ReadonlyMap<number, readonly FootnotePart[]>;
+  continued: ReadonlyMap<number, Continuation>;
+  /** The labels of the footnotes in `parts`. */
   labels: ReadonlySet<string>;
 }
 
-const NO_CALLS: RestoredCalls = { texts: new Map(), labels: new Set() };
+const NOTHING_RESTORED: RestoredFootnotes = { texts: new Map(), calls: new Map(), parts: new Map(), continued: new Map(), labels: new Set() };
+
+/** A serialized paragraph cut before each of its footnotes that `isOne` accepts. */
+function cutFootnotes(written: string, isOne: (label: string) => boolean): Array<{ label?: string; written: string }> {
+  const parts: Array<{ label?: string; written: string }> = [];
+  let label: string | undefined;
+  let start = 0;
+  const cut = (to: number) => parts.push({ label, written: written.slice(start, to).replace(/\n$/, '') });
+  if (written.includes('\\[^'))
+    for (const { index, 1: space = '', 2: name = '' } of written.matchAll(WRITTEN_FOOTNOTE)) {
+      const key = labelKey(unescaped(name));
+      if (!isOne(key)) continue;
+      if (index > 0) cut(index);
+      label = key;
+      start = index + space.length;
+    }
+  cut(written.length);
+  return parts;
+}
+
+/** A footnote's serialized text with its opening as one. A block the text would open stays text, unless `source` opens it too. */
+function asFootnote(written: string, source: string): string {
+  const [opening = ''] = /^\\\[.*?\\\]:\s*/s.exec(written) ?? [];
+  const body = written.slice(opening.length);
+  const opens = OPENS_BLOCK.exec(body)?.[0];
+  const isAuthored = opens === undefined || OPENS_BLOCK.exec(source.replace(FOOTNOTE_LINE, '').trimStart())?.[0] === opens;
+  const label = opening.replace(/^\\\[(.*)\\\]:/s, (_match, name: string) => `[${unescaped(name)}]:`);
+  return `${label}${isAuthored ? body : `${opens}\\${body.slice(opens.length)}`}`;
+}
+
+/** The footnotes the edited groups were, by label: their source, and the serializer's text. Only those that surely are one. */
+function editedFootnotes(source: GroupedSource, runs: readonly EditedRun[], repeated: ReadonlySet<string>) {
+  const { lines, blocks, groups, definitionsIn } = source;
+  const found = new Map<string, { source: string; written: string }>();
+  const openings = new Map<string, number>();
+  for (const { text } of blocks)
+    for (const { label } of cutFootnotes(text, () => true)) if (label !== undefined) openings.set(label, (openings.get(label) ?? 0) + 1);
+  for (const index of runs.flatMap((run) => run.groups)) {
+    const group = groups[index];
+    if (!group || !(definitionsIn.get(index) ?? []).some(({ label }) => isFootnote(label))) continue;
+    if (blocks.slice(group.block, group.block + group.count).some(({ node }) => node.type.name !== 'paragraph')) continue;
+    const written = new Map(cutFootnotes(loadedText(source, index), () => true).map((part) => [part.label, part.written]));
+    for (const { label, from, to } of definitionsIn.get(index) ?? []) {
+      const own = written.get(label);
+      if (own === undefined || repeated.has(label) || openings.get(label) !== 1 || !FOOTNOTE_LINE.test(lines[from] ?? '')) continue;
+      found.set(label, { source: lines.slice(from, to).join('\n'), written: group.count === 1 ? own : '' });
+    }
+  }
+  return found;
+}
+
+/** The footnote a source group belongs to: the last one it opens, or for indented lines, the one above them. */
+function footnoteOf({ lines, groups, definitionsIn }: GroupedSource, index: number): string | undefined {
+  for (let at = index; at >= 0; at--) {
+    const last = definitionsIn.get(at)?.at(-1);
+    if (last) return isFootnote(last.label) && FOOTNOTE_LINE.test(lines[last.from] ?? '') ? last.label : undefined;
+    if (!INDENTED.test(lines[groups[at]?.from ?? 0] ?? '')) return undefined;
+  }
+  return undefined;
+}
+
+/** Whether a block is code the page did not fence, in no language. */
+const isPlainCode = (block: WrittenBlock | undefined): boolean =>
+  block?.node.type.name === 'codeBlock' && !block.node.attrs.language && !block.node.attrs.sourceFenceOpen;
+
+/** The edited code blocks that are a later paragraph of the footnote right above them. The editor reads those as indented code. */
+function continuedFootnotes(
+  source: GroupedSource,
+  { kept }: Comparison,
+  runs: readonly EditedRun[],
+  current: readonly WrittenBlock[],
+  parts: ReadonlyMap<number, readonly FootnotePart[]>,
+): Map<number, Continuation> {
+  const { lines, groups } = source;
+  const continued = new Map<number, Continuation>();
+  let endOf: Map<number, number> | undefined;
+  for (const run of runs) {
+    const indented = run.groups.filter((index) => groups[index]?.count === 1 && INDENTED.test(lines[groups[index].from] ?? ''));
+    if (indented.length === 0) continue;
+    const code = run.blocks.filter((block) => isPlainCode(current[block]));
+    // As many as there were: each is the one at its place.
+    if (indented.length !== code.length) continue;
+    for (const [place, index] of indented.entries()) {
+      const block = code[place] ?? -1;
+      if (current[block]?.node.textContent.trim() === '') continue;
+      const label = footnoteOf(source, index);
+      if (label === undefined) continue;
+      endOf ??= new Map([...kept].map(([at, first]) => [first + (groups[at]?.count ?? 1) - 1, at]));
+      const above = endOf.get(block - 1);
+      const over = above === undefined ? (parts.get(block - 1)?.at(-1)?.label ?? continued.get(block - 1)?.label) : footnoteOf(source, above);
+      if (over === label) continued.set(block, { group: index, label });
+    }
+  }
+  return continued;
+}
 
 /**
- * The edited blocks with the footnote calls they had: the serializer writes `[^1]` as text,
- * and readers would see just that. Only a call that is certain on both sides: in the source
- * every mention of that footnote was one, the edit added none (a writer who types `[^1]`
- * types text, as before), its one footnote is still on the page, and in the new text it is
- * nothing else to a parser. The rest is written as before, and reported.
+ * The edited blocks with the footnotes and the footnote calls they had: the serializer
+ * writes `[^1]` as text, and readers would see just that.
+ *
+ * A footnote is one again when its label still opens a line of an edited paragraph, there
+ * and nowhere else. One of several on neighbouring lines that says what it did gets its
+ * source back.
+ *
+ * A call is only when it is certain on both sides: in the source every mention of that
+ * footnote was one, the edit added none (a writer who types `[^1]` types text, as before),
+ * its one footnote is still on the page, and in the new text it is nothing else to a
+ * parser. The rest is written as before, and reported.
  */
-function restoreCalls(source: GroupedSource, { kept }: Comparison, runs: readonly EditedRun[], current: readonly WrittenBlock[]): RestoredCalls {
-  const { groups, definitions } = source;
-  const footnotes = new Set<string>();
+function restoreFootnotes(
+  source: GroupedSource,
+  comparison: Comparison,
+  runs: readonly EditedRun[],
+  current: readonly WrittenBlock[],
+): RestoredFootnotes {
+  const { groups, definitions, definitionsIn } = source;
+  if (!definitions.some(({ label }) => isFootnote(label))) return NOTHING_RESTORED;
   const repeated = repeatedLabels(source.lines);
+  const edited = editedFootnotes(source, runs, repeated);
+  const openings = new Map<string, number>();
+  const blocks = runs.flatMap((run) => run.blocks);
+  const isParagraph = (block: number) => current[block]?.node.type.name === 'paragraph';
+  for (const block of blocks)
+    for (const { label } of isParagraph(block) ? cutFootnotes(current[block]?.text ?? '', (one) => edited.has(one)) : [])
+      if (label !== undefined) openings.set(label, (openings.get(label) ?? 0) + 1);
+  const isOne = (label: string) => openings.get(label) === 1;
+  const cuts = new Map<number, Array<{ label?: string; text: string; written: string }>>();
+  for (const block of blocks) {
+    const cut = isParagraph(block) ? cutFootnotes(current[block]?.text ?? '', isOne) : [];
+    if (!cut.some(({ label }) => label !== undefined)) continue;
+    cuts.set(
+      block,
+      cut.map(({ label, written }) => {
+        const was = label === undefined ? undefined : edited.get(label);
+        if (!was) return { label, written, text: written };
+        return { label, written, text: was.written === written ? was.source : asFootnote(written, was.source) };
+      }),
+    );
+  }
+  const restored = new Set([...openings.keys()].filter(isOne));
+  const footnotes = new Set<string>();
   for (const { group, label } of definitions)
-    if (isFootnote(label) && !repeated.has(label) && (groups[group]?.count === 0 || kept.has(group))) footnotes.add(label);
-  if (footnotes.size === 0) return NO_CALLS;
+    if (isFootnote(label) && !repeated.has(label) && (groups[group]?.count === 0 || comparison.kept.has(group) || restored.has(label)))
+      footnotes.add(label);
+
   const texts = new Map<number, string>();
-  const labels = new Set<string>();
-  for (const run of runs) {
+  const calls = new Map<number, ReadonlySet<string>>();
+  const parts = new Map<number, readonly FootnotePart[]>();
+  const textOf = (block: number) =>
+    cuts
+      .get(block)
+      ?.map(({ text }) => text)
+      .join('\n') ??
+    current[block]?.text ??
+    '';
+  for (const run of footnotes.size > 0 ? runs : []) {
     /** How many of each call there were; none when one mention was no certain call. */
     const had = new Map<string, number>();
     for (const index of run.groups) {
-      const written = loadedText(source, index);
+      const written = cutFootnotes(loadedText(source, index), (label) => edited.has(label))
+        .map((part) => (part.label === undefined ? part.written : asFootnote(part.written, '')))
+        .join('\n');
       const certain = certainCalls(groupText(source, index), written);
       for (const [label, count] of writtenCalls(written))
         had.set(label, certain.has(label) ? (had.get(label) ?? 0) + count : Number.NEGATIVE_INFINITY);
     }
-    if (had.size === 0) continue;
     const has = new Map<string, number>();
-    for (const block of run.blocks)
-      for (const [label, count] of writtenCalls(current[block]?.text ?? '')) has.set(label, (has.get(label) ?? 0) + count);
+    if (had.size > 0)
+      for (const block of run.blocks) for (const [label, count] of writtenCalls(textOf(block))) has.set(label, (has.get(label) ?? 0) + count);
     const same = new Set([...has].filter(([label, count]) => footnotes.has(label) && count <= (had.get(label) ?? 0)).map(([label]) => label));
-    if (same.size === 0) continue;
+    const isJoined = run.blocks.length < run.groups.reduce((sum, index) => sum + (groups[index]?.count ?? 0), 0);
+    const mayHide = isJoined || run.groups.some((index) => definitionsIn.get(index)?.some(({ label }) => isFootnote(label) && !restored.has(label)));
     for (const block of run.blocks) {
-      const written = current[block]?.text ?? '';
-      const certain = new Set([...certainCalls(withCalls(written, same), written)].filter((label) => same.has(label)));
-      if (certain.size === 0) continue;
-      texts.set(block, withCalls(written, certain));
-      for (const label of certain) labels.add(label);
+      const written = textOf(block);
+      const certain = same.size === 0 ? same : new Set([...certainCalls(withCalls(written, same), written)].filter((label) => same.has(label)));
+      const cut = cuts.get(block)?.map((part) => {
+        const text = certain.size === 0 ? part.text : withCalls(part.text, certain);
+        return {
+          ...part,
+          text,
+          uses: labelUses(text, part.written, [], false),
+          mayHide: mayHide && part.text !== edited.get(part.label ?? '')?.source,
+        };
+      });
+      if (cut) parts.set(block, cut);
+      else if (certain.size > 0) calls.set(block, certain);
+      if (cut || certain.size > 0) texts.set(block, cut ? cut.map(({ text }) => text).join('\n') : withCalls(written, certain));
     }
   }
-  return { texts, labels };
+  const continued = continuedFootnotes(source, comparison, runs, current, parts);
+  for (const block of continued.keys()) texts.set(block, (current[block]?.node.textContent ?? '').replace(/^(?=.*\S)/gm, '    '));
+  return { texts, calls, parts, continued, labels: restored };
 }
 
 /** A serialized text with the calls of these footnotes as calls. */
@@ -661,8 +836,16 @@ function brokenCalls(source: GroupedSource, runs: readonly EditedRun[], textOf: 
   const broken = new Map<number, string>();
   const footnotes = new Set(source.definitions.map(({ label }) => label).filter(isFootnote));
   if (footnotes.size === 0) return broken;
+  /** The footnotes that were in edited blocks: their own opening is no call. */
+  const own = new Set(
+    runs
+      .flatMap(({ groups }) => groups.flatMap((index) => source.definitionsIn.get(index) ?? []))
+      .flatMap(({ label, from }) => (FOOTNOTE_LINE.test(source.lines[from] ?? '') ? [label] : [])),
+  );
+  const callsIn = (text: string) =>
+    writtenCalls(text.replace(WRITTEN_FOOTNOTE, (match, _space, label: string) => (own.has(labelKey(unescaped(label))) ? '' : match)));
   for (const run of runs) {
-    const now = run.blocks.map((block) => ({ text: textOf(block), calls: writtenCalls(textOf(block)) }));
+    const now = run.blocks.map((block) => ({ text: textOf(block), calls: callsIn(textOf(block)) }));
     /** By footnote, the blocks that say it and are not reported yet, and the first of all. */
     const saying = new Map<string, number[]>();
     for (const [at, { calls }] of now.entries())
@@ -681,7 +864,7 @@ function brokenCalls(source: GroupedSource, runs: readonly EditedRun[], textOf: 
       const own = isPaired ? Array.from({ length: count }, (_, offset) => place + offset) : [];
       place += count;
       const written = loadedText(source, index);
-      const calls = [...writtenCalls(written).keys()].filter((label) => footnotes.has(label) && saying.has(label));
+      const calls = [...callsIn(written).keys()].filter((label) => footnotes.has(label) && saying.has(label));
       if (calls.length === 0) continue;
       const named = labelsNamed(groupText(source, index));
       const after = labelsNamed(written);
@@ -701,7 +884,113 @@ function brokenCalls(source: GroupedSource, runs: readonly EditedRun[], textOf: 
   return broken;
 }
 
+const WORD = /[\p{L}\p{N}]+/gu;
+
+/** How often each word is in these texts, and the texts it is in. */
+function wordsIn(texts: Iterable<string>): Map<string, { count: number; texts: Set<string> }> {
+  const words = new Map<string, { count: number; texts: Set<string> }>();
+  for (const text of texts)
+    for (const [word] of text.matchAll(WORD)) {
+      const found = words.get(word) ?? { count: 0, texts: new Set<string>() };
+      found.count += 1;
+      found.texts.add(text);
+      words.set(word, found);
+    }
+  return words;
+}
+
+/**
+ * By edited group, what became of a footnote in it that is none any more, or of a later
+ * paragraph of one that has left it: the text it is now, or nothing when it is gone and
+ * still called. One the writer removed with its calls is not in it.
+ *
+ * Its label may be nowhere on the page. Then it is still there when the page has as many
+ * blocks at that place as before, or more of its words than the other edited blocks had.
+ */
+function brokenFootnotes(
+  source: GroupedSource,
+  { kept }: Comparison,
+  runs: readonly EditedRun[],
+  { footnotes, ends, hiding }: Pick<SettledDefinitions, 'footnotes' | 'ends' | 'hiding'>,
+  textOf: (block: number) => string,
+): Map<number, string> {
+  const broken = new Map<number, string>();
+  const isLost = ({ label }: Definition) => isFootnote(label) && !footnotes.has(label);
+  const continued = new Set(ends.values());
+  /** Whether a group is a later paragraph that is not in its footnote now. */
+  const hasLeft = (index: number) =>
+    !continued.has(index) &&
+    !source.definitionsIn.has(index) &&
+    INDENTED.test(source.lines[source.groups[index]?.from ?? 0] ?? '') &&
+    footnoteOf(source, index) !== undefined;
+  const lost = runs.map(({ groups }) => groups.filter((index) => hasLeft(index) || source.definitionsIn.get(index)?.some(isLost)));
+  if (hiding.size === 0 && lost.every((groups) => groups.length === 0)) return broken;
+
+  const now = wordsIn(runs.flatMap((run) => run.blocks).map(textOf));
+  const then = wordsIn(runs.flatMap((run) => run.groups).map((index) => loadedText(source, index)));
+  const saying = new Map<string, Set<string>>();
+  for (const block of runs.flatMap((run) => run.blocks)) {
+    const text = textOf(block);
+    for (const label of writtenCalls(text).keys()) saying.set(label, (saying.get(label) ?? new Set()).add(text));
+  }
+  for (const index of kept.keys()) for (const label of source.uses[index]?.named ?? []) if (!saying.has(label)) saying.set(label, new Set());
+  /** The texts that have words of `text` the other edited blocks did not have. */
+  const holding = (text: string): Set<string> => {
+    const found = new Set<string>();
+    for (const [word, { count }] of wordsIn([text])) {
+      const left = now.get(word);
+      if (left && left.count > (then.get(word)?.count ?? 0) - count) for (const one of left.texts) found.add(one);
+    }
+    return found;
+  };
+  for (const [at, run] of runs.entries()) {
+    const isPaired = run.groups.reduce((sum, index) => sum + (source.groups[index]?.count ?? 0), 0) === run.blocks.length;
+    const isLostHere = new Set(lost[at]);
+    let place = 0;
+    for (const index of run.groups) {
+      const count = source.groups[index]?.count ?? 0;
+      const own = isPaired ? run.blocks.slice(place, place + count) : [];
+      place += count;
+      if (!isLostHere.has(index)) continue;
+      const written = loadedText(source, index);
+      const calls = writtenCalls(written);
+      const labels = (source.definitionsIn.get(index) ?? []).filter((definition) => isLost(definition) && calls.has(definition.label));
+      if (labels.length === 0 && !hasLeft(index)) continue;
+      const texts = new Set<string>();
+      let isCalled = false;
+      for (const { label } of labels) {
+        const said = saying.get(label);
+        isCalled ||= said !== undefined;
+        const opened = [...(said ?? [])].filter((text) => cutFootnotes(text, (one) => one === label).some((part) => part.label === label));
+        for (const text of opened.length > 0 ? opened : (said ?? [])) texts.add(text);
+      }
+      if (texts.size === 0) for (const text of own.length > 0 ? own.map(textOf) : holding(written)) texts.add(text);
+      if (texts.size > 0 || isCalled) broken.set(index, [...texts].join('\n\n'));
+    }
+    // Text readers were shown, in a footnote that may not be.
+    const taken = run.blocks.filter((block) => hiding.has(block)).map(textOf);
+    if (taken.length === 0) continue;
+    for (const index of run.groups) {
+      if (broken.has(index)) continue;
+      const held = holding(loadedText(source, index));
+      const text = taken.filter((one) => held.has(one) && !source.definitionsIn.get(index)?.some((own) => footnotes.has(own.label)));
+      if (text.length > 0) broken.set(index, text.join('\n\n'));
+    }
+  }
+  return broken;
+}
+
 interface SettledDefinitions {
+  /** By edited block, its text with the footnotes and calls that stay. */
+  texts: ReadonlyMap<number, string>;
+  /** By edited block that ends in a footnote, the group that did. */
+  ends: ReadonlyMap<number, number>;
+  /** The footnotes that stay in edited blocks. */
+  footnotes: ReadonlySet<string>;
+  /** The edited blocks whose footnote may have taken in text readers were shown, and is not surely shown itself. */
+  hiding: ReadonlySet<number>;
+  /** The footnotes nothing calls any more, now text. */
+  asText: ReadonlySet<string>;
   kept: ReadonlyMap<number, number>;
   /** By kept group of several footnotes, its text when some are written as text and others are still called. */
   parted: ReadonlyMap<number, string>;
@@ -724,6 +1013,9 @@ function reach(roots: Iterable<string>, through: ReadonlyMap<string, ReadonlySet
  * all, so it is written as the text the editor shows. Of several footnotes on neighbouring
  * lines, only those are, and the ones still called stay. A definition nothing used stays.
  *
+ * An edited footnote is treated the same. One nothing called when the page was loaded stays
+ * one: readers were never shown it, and an edit to it must not show it to them.
+ *
  * A footnote calls others only for as long as it is called itself. Null when a definition
  * may have lost its last use and what is left only may use it: that page is saved as the
  * serializer writes it.
@@ -732,17 +1024,41 @@ function settleDefinitions(
   source: GroupedSource,
   comparison: Comparison,
   current: readonly WrittenBlock[],
-  calls: RestoredCalls,
+  restored: RestoredFootnotes,
 ): SettledDefinitions | null {
-  const { groups, definitions, uses } = source;
+  const { groups, definitions, definitionsIn, uses } = source;
   const kept = new Map(comparison.kept);
   const parted = new Map<number, string>();
   const usedAtLoad = new Set(uses.flatMap(({ used }) => [...used]));
   const repeated = repeatedLabels(source.lines);
+  const groupOf = new Map(definitions.map(({ label, group }) => [label, group]));
+  const continuedBy = new Map([...restored.continued].map(([block, { group }]) => [group, block]));
+  /** Footnotes nothing calls any more, written as text. */
+  const asText = new Set<string>();
+  const settled = (unused: ReadonlySet<string>, stillUsed: ReadonlySet<string>): SettledDefinitions => {
+    const texts = new Map(restored.texts);
+    const ends = new Map<number, number>();
+    for (const [block, parts] of restored.parts) {
+      const isText = ({ label }: FootnotePart) => label !== undefined && asText.has(label);
+      if (parts.some(isText)) texts.set(block, parts.map((part) => (isText(part) ? part.written : part.text)).join('\n'));
+      const last = parts.at(-1)?.label;
+      const group = last === undefined || asText.has(last) ? undefined : groupOf.get(last);
+      if (group !== undefined && definitionsIn.get(group)?.at(-1)?.label === last) ends.set(block, group);
+    }
+    for (const [block, { group, label }] of restored.continued) {
+      if (asText.has(label)) texts.delete(block);
+      else ends.set(block, group);
+    }
+    const footnotes = new Set([...restored.labels].filter((label) => !asText.has(label)));
+    const hiding = new Set<number>();
+    for (const [block, parts] of restored.parts)
+      if (parts.some(({ label, mayHide }) => mayHide && label !== undefined && footnotes.has(label) && !stillUsed.has(label))) hiding.add(block);
+    return { texts, ends, footnotes, hiding, asText: new Set([...asText, ...unused]), kept, parted, sourceOnly: sourceOnlyText(source, unused) };
+  };
   for (let pass = 0; definitions.length > 0; pass++) {
     if (pass === MAX_SETTLING) return null;
     const lost: string[] = [];
-    const using: string[] = [...calls.labels];
+    const using: string[] = [];
     const naming: string[] = [];
     const usedBy = new Map<string, ReadonlySet<string>>();
     const namedBy = new Map<string, ReadonlySet<string>>();
@@ -751,7 +1067,10 @@ function settleDefinitions(
       const { named, used, footnote } = uses[index] ?? NO_USES;
       const first = kept.get(index);
       if (count > 0 && first === undefined) {
-        lost.push(...named);
+        // A link definition a footnote's later paragraph still names stays.
+        const block = continuedBy.get(index);
+        const still = block === undefined ? undefined : labelsNamed(restored.texts.get(block) ?? '');
+        for (const label of named) if (isFootnote(label) || !still?.has(label)) lost.push(label);
         continue;
       }
       for (let block = first ?? 0; block < (first ?? 0) + count; block++) keptBlocks.add(block);
@@ -766,22 +1085,52 @@ function settleDefinitions(
       }
     }
     // Markup the editor writes as it found it can still use one.
-    for (const [index, { text }] of current.entries())
-      if (!keptBlocks.has(index))
-        for (const [label, { all, plain }] of labelsNamed(calls.texts.get(index) ?? text)) if (isFootnote(label) ? all : plain) naming.push(label);
+    const nameAll = (text: string) => {
+      for (const [label, { all, plain }] of labelsNamed(text)) if (isFootnote(label) ? all : plain) naming.push(label);
+    };
+    for (const [index, { text }] of current.entries()) {
+      if (keptBlocks.has(index)) continue;
+      const parts = restored.parts.get(index);
+      if (!parts) {
+        using.push(...(restored.calls.get(index) ?? []));
+        nameAll(restored.texts.get(index) ?? text);
+      }
+      for (const { label, written, uses: own } of parts ?? []) {
+        if (label === undefined) {
+          using.push(...own.used);
+          naming.push(...own.named);
+        } else if (asText.has(label)) nameAll(written);
+        else {
+          usedBy.set(label, own.used);
+          namedBy.set(label, own.named);
+        }
+      }
+    }
 
     const affected = reach(lost, namedBy);
     const stillUsed = reach(using, usedBy);
     const stillNamed = reach(naming.concat(using), namedBy);
     const unused = new Set<string>();
     // One that went with its block needs no decision.
-    const left = new Set(definitions.filter(({ group }) => groups[group]?.count === 0 || kept.has(group)).map(({ label }) => label));
+    const left = new Set(
+      definitions
+        .filter(({ group, label }) => groups[group]?.count === 0 || kept.has(group) || (restored.labels.has(label) && !asText.has(label)))
+        .map(({ label }) => label),
+    );
     for (const label of left) {
       if (!affected.has(label) || stillUsed.has(label)) continue;
       if (stillNamed.has(label) || !usedAtLoad.has(label)) return null;
       unused.add(label);
     }
     let isSettled = true;
+    for (const parts of restored.parts.values()) {
+      const own = parts.flatMap(({ label }) => (label === undefined || asText.has(label) ? [] : [label]));
+      if (!own.some((label) => unused.has(label))) continue;
+      // One that is left takes in the text on the lines after it: only when it is shown.
+      const isEachShown = own.every((label) => unused.has(label) || stillUsed.has(label));
+      for (const label of own) if (unused.has(label) || !isEachShown) asText.add(label);
+      isSettled = false;
+    }
     for (const group of new Set(
       definitions.filter(({ group, label }) => unused.has(label) && kept.has(group)).map((definition) => definition.group),
     )) {
@@ -792,11 +1141,12 @@ function settleDefinitions(
       }
       parted.delete(group);
       kept.delete(group);
+      for (const { label } of definitionsIn.get(group) ?? []) if (isFootnote(label)) asText.add(label);
       isSettled = false;
     }
-    if (isSettled) return { kept, parted, sourceOnly: sourceOnlyText(source, unused) };
+    if (isSettled) return settled(unused, stillUsed);
   }
-  return { kept, parted, sourceOnly: sourceOnlyText(source, new Set()) };
+  return settled(new Set(), new Set());
 }
 
 /**
@@ -814,7 +1164,7 @@ function partFootnotes(
   const group = groups[index];
   const own = definitionsIn.get(index) ?? [];
   if (group?.count !== 1 || own[0]?.from !== group.from) return null;
-  if (own.every(({ label }) => unused.has(label)) || !own.every(({ from }) => FOOTNOTE.test(lines[from] ?? ''))) return null;
+  if (own.every(({ label }) => unused.has(label)) || !own.every(({ from }) => FOOTNOTE_LINE.test(lines[from] ?? ''))) return null;
   if (!own.every(({ label }) => unused.has(label) || isShown(label))) return null;
   const text = lines.slice(group.from, group.to);
   for (const { label, from } of own)
@@ -841,14 +1191,13 @@ function sourceOnlyText({ lines, groups, definitions }: GroupedSource, unused: R
 /**
  * Whether published readers may be shown another page than the one the editor reads. They
  * have footnotes, and the editor does not:
- * - `[^1]: /spec` makes `[^1]` a link to the editor, and once its paragraph is written
- *   again, `[^1](/spec)` shows readers a footnote and then "(/spec)";
+ * - `[^1](/spec)` is a link to the editor, and shows readers a footnote and then "(/spec)";
  * - an indented block after a footnote is part of it, and code to the editor. A footnote
  *   takes in one that now follows it (`joined`), and one that no longer follows what it did
  *   (`moved`) may have left its footnote: a call in it is then only code.
  */
 function readsOtherwise({ lines, groups, uses }: GroupedSource, { page, joined, moved }: SplicedSource): boolean {
-  if (joined && lines.some((line) => FOOTNOTE.test(line))) return true;
+  if (joined && lines.some((line) => FOOTNOTE_LINE.test(line))) return true;
   if (moved && groups.some(({ from }, index) => INDENTED.test(lines[from] ?? '') && [...(uses[index]?.named ?? [])].some(isFootnote))) return true;
   const footnotes = new Set<string>();
   for (const line of lines) for (const [, label] of line.matchAll(FOOTNOTE_LABEL)) footnotes.add(labelKey(label ?? ''));
@@ -874,17 +1223,19 @@ interface SplicedSource {
   joined: boolean;
   /** Whether one no longer follows what it followed. */
   moved: boolean;
+  /** By kept group that was a later paragraph of a footnote and is in none now, the page around it: it changed for readers, and not in a letter. */
+  left: ReadonlyMap<number, RewrittenPart>;
 }
 
 /** The page with the source of every kept group, and the serializer's text for the rest. LF. */
 function splice(
   source: GroupedSource,
   current: readonly WrittenBlock[],
-  { kept, parted, sourceOnly }: SettledDefinitions,
-  calls: RestoredCalls,
+  { texts, ends, asText, kept, parted, sourceOnly }: SettledDefinitions,
 ): SplicedSource {
   const { lines, groups } = source;
-  const items: Array<{ text: string; lead: string; group?: number }> = [];
+  /** `ends`: the group an edited footnote was the end of, whose later paragraphs are its own. */
+  const items: Array<{ text: string; lead: string; group?: number; ends?: number }> = [];
   let nextGroup = 0;
   /** The source-only groups from the next one up to `until`; without it, those right after the last one written. */
   const writeSourceOnly = (until?: number) => {
@@ -902,7 +1253,7 @@ function splice(
     const at = groupAt.get(index);
     const group = at === undefined ? undefined : groups[at];
     if (at === undefined || !group) {
-      items.push({ text: calls.texts.get(index) ?? block.text, lead: block.lead || '\n\n' });
+      items.push({ text: texts.get(index) ?? block.text, lead: block.lead || '\n\n', ends: ends.get(index) });
       continue;
     }
     writeSourceOnly(at);
@@ -919,14 +1270,39 @@ function splice(
       .slice(from, to)
       .map((line) => `${line}\n`)
       .join('')}`;
+  const groupOf = new Map(source.definitions.map(({ label, group }) => [label, group]));
+  const openedAt = new Map<string, number>();
   let markdown = '';
   let joined = false;
   let moved = false;
+  const left = new Map<number, RewrittenPart>();
+  /** The footnote the page is in, and the item it opened in. */
+  let inside: { label: string; item: number } | undefined;
   for (const [index, item] of items.entries()) {
+    const group = item.group ?? item.ends;
+    const label = group === undefined ? undefined : footnoteOf(source, group);
+    const isLater = group !== undefined && !source.definitionsIn.has(group) && INDENTED.test(item.text);
+    if (label === undefined || (!isLater && asText.has(label))) inside = undefined;
+    else if (!isLater) inside = { label, item: index };
+    else if (inside?.label !== label) {
+      const from = groups[groupOf.get(label) ?? -1]?.from ?? lines.length;
+      const opened = openedAt.get(label);
+      if (item.group !== undefined && items[index - 1]?.group !== item.group - 1)
+        left.set(item.group, {
+          before: lines.slice(Math.min(from, groups[item.group]?.from ?? 0), groups[item.group]?.to).join('\n'),
+          after: items
+            .slice(opened ?? Math.max(0, index - 1), index + 1)
+            .map(({ text }) => text)
+            .join('\n\n'),
+        });
+      inside = undefined;
+    }
+    if (inside?.item === index) openedAt.set(inside.label, index);
     const previous = items[index - 1];
-    if (item.group && item.group !== (previous?.group ?? -1) + 1 && INDENTED.test(item.text)) {
+    const above = previous?.group ?? previous?.ends;
+    if (item.group && item.group !== (above ?? -1) + 1 && INDENTED.test(item.text)) {
       moved = true;
-      joined ||= previous?.group !== undefined;
+      joined ||= above !== undefined;
     }
     if (!previous) {
       markdown += item.text;
@@ -949,22 +1325,24 @@ function splice(
   // An edited block that ends in line breaks of its own already ends the page.
   const trail = items.at(-1)?.group === undefined ? (current.at(-1)?.trail ?? '') : '';
   const closing = trail || (end < lines.length ? `\n${lines.slice(end).join('\n')}` : '');
-  return { page: `${opening.join('')}${markdown}${closing}`, joined, moved };
+  return { page: `${opening.join('')}${markdown}${closing}`, joined, moved, left };
 }
 
-/** Untouched groups the serializer's page writes differently, source-only ones it leaves out, and edited ones whose footnote calls it `broke`. */
+/** Untouched groups the serializer's page writes differently, source-only ones it leaves out, and edited ones whose footnotes or calls it `broke`. */
 function rewrittenParts(
   source: GroupedSource,
   { untouched }: Comparison,
-  { kept, parted, sourceOnly }: SettledDefinitions,
+  { kept, parted, sourceOnly }: Pick<SettledDefinitions, 'kept' | 'parted' | 'sourceOnly'>,
   broke: ReadonlyMap<number, string>,
-  spliced: boolean,
+  spliced?: SplicedSource,
 ): RewrittenPart[] {
   const parts: RewrittenPart[] = [];
   for (const [index, group] of source.groups.entries()) {
     if (spliced && (group.count === 0 || kept.has(index))) {
       const part = parted.get(index);
+      const left = spliced.left.get(index);
       if (part !== undefined) parts.push({ before: sourceText(source, group), after: part });
+      else if (left !== undefined) parts.push(left);
       continue;
     }
     if (group.count === 0) {
@@ -1034,27 +1412,37 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
       const again = createDocument(storage.parser.parse(text), schema);
       return writtenBlocks(again, storage.serializeBlocks(again));
     };
-    const restored = mayKeep ? restoreCalls(groups, comparison, runs, current) : NO_CALLS;
-    // With the calls of the edited blocks, and without when the editor then reads another page.
-    for (const calls of restored.texts.size > 0 ? [restored, NO_CALLS] : [NO_CALLS]) {
-      const settled = mayKeep ? settleDefinitions(groups, comparison, current, calls) : null;
+    const restored = mayKeep ? restoreFootnotes(groups, comparison, runs, current) : NOTHING_RESTORED;
+    const brokenIn = ({ texts, ...footnotes }: Pick<SettledDefinitions, 'texts' | 'footnotes' | 'ends' | 'hiding'>) => {
+      const textOf = (block: number) => texts.get(block) ?? current[block]?.text ?? '';
+      return new Map([...brokenCalls(groups, runs, textOf), ...brokenFootnotes(groups, comparison, runs, footnotes, textOf)]);
+    };
+    // With the footnotes and calls of the edited blocks, and without when the editor then reads another page.
+    for (const footnotes of restored.texts.size > 0 ? [restored, NOTHING_RESTORED] : [NOTHING_RESTORED]) {
+      const settled = mayKeep ? settleDefinitions(groups, comparison, current, footnotes) : null;
       if (!settled) continue;
-      const splicedSource = splice(groups, current, settled, calls);
+      const splicedSource = splice(groups, current, settled);
       const spliced = splicedSource.page;
       if (readsOtherwise(groups, splicedSource) || !readsAs(reread(spliced), current, () => reread(saved.markdown))) continue;
-      const broke = brokenCalls(groups, runs, (block) => calls.texts.get(block) ?? current[block]?.text ?? '');
       return {
         markdown: endings ? spliced.replaceAll('\n', endings.dominant) : spliced,
-        rewritten: rewrittenParts(groups, comparison, settled, broke, true),
+        rewritten: rewrittenParts(groups, comparison, settled, brokenIn(settled), splicedSource),
       };
     }
-    const settled = settleDefinitions(groups, comparison, current, NO_CALLS) ?? {
+    const settled = settleDefinitions(groups, comparison, current, NOTHING_RESTORED) ?? {
       kept: comparison.kept,
       parted: new Map(),
       sourceOnly: sourceOnlyText(groups, new Set()),
     };
-    const broke = brokenCalls(groups, runs, (block) => current[block]?.text ?? '');
-    return { markdown, rewritten: rewrittenParts(groups, comparison, settled, broke, false) };
+    return {
+      markdown,
+      rewritten: rewrittenParts(
+        groups,
+        comparison,
+        settled,
+        brokenIn({ texts: new Map(), footnotes: new Set(), ends: new Map(), hiding: new Set() }),
+      ),
+    };
   } catch {
     // The save matters more than its formatting.
     return asWritten;
