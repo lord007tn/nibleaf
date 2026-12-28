@@ -3,27 +3,39 @@ title: 'Make your docs private'
 description: 'Limit who can read your published docs, invite readers into audiences, sign readers in from your own portal, and revoke access quickly.'
 audience: 'site admins and customer-portal developers'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
-verified_against: 'apps/app/src/features/reader-access/components/reader-access-settings.tsx, apps/server/src/actions/reader-access.ts, apps/server/src/lib/reader-jwt.ts, apps/server/src/env.ts, apps/server/src/middlewares/app.ts, and packages/i18n/messages'
+last_reviewed: '2026-12-29'
+verified_against: 'apps/app/src/features/reader-access/components, apps/app/src/features/reader-access/model/access.ts, apps/server/src/actions/reader-access.ts, apps/server/src/actions/site-sign-in.ts, apps/server/src/lib/reader-jwt.ts, apps/server/src/env.ts, apps/server/src/middlewares/app.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'private-reader-access'
 ---
 
-By default, anyone can read your published docs. You can instead limit them to
-your team or to readers you choose, such as customers. Open
-**Settings → Authentication**. You need to be the site's Owner or an Admin.
+A new site is public: anyone can read your published docs until you change it. You can
+instead limit them to your team or to readers you invite, such as customers. You need
+to be the site's Owner or an Admin.
 
 ## Choose who can read
 
-Under **Access mode**, choose one option and select **Save access mode**:
+1. Open **Settings → Visibility & access**.
+2. Under **Who can read this site**, choose an option:
+   - **Public:** anyone with the link can read the site, and search engines can list it.
+   - **Team only:** only people on the site's team can read it, including Viewers. They
+     sign in with their Nibleaf account or with a code sent to their email.
+   - **Invited readers:** your team and the people you invite can read it. Readers can't
+     open the dashboard or edit anything, and they don't take a seat.
+3. Select **Save visibility**, then confirm with **Change visibility**.
 
-- **Public:** anyone can read the site. This is the default.
-- **Workspace members:** only people on the site's team can read it. They sign in
-  with their Nibleaf account.
-- **Private readers:** only readers you invite or sign in from your own portal
-  can read it. Readers can't open the dashboard or edit anything, and they don't
-  count as team members.
+The change applies to your published site straight away. You don't need to publish
+again. On a private site, visitors who aren't signed in see a sign-in page instead of
+your docs.
+
+Set this before you publish docs that you import. Two settings from other tools don't
+carry over:
+
+- The Git connection ignores `hidden: true` in your files, so a hidden page becomes a
+  visible one.
+- A GitBook import drops the conditions that limit who can see a page, so everyone who
+  can read your site can read that page.
 
 Unpublished draft previews are always limited to the site's team, whatever mode
 you choose.
@@ -31,31 +43,54 @@ you choose.
 A [help panel](/product/help-panel) in your product never shows private docs, only
 a link to them.
 
-## Invite private readers
+## Invite readers
 
-Choose **Private readers** first. Until you save that mode, the reader controls
-show **Reader controls are inactive**.
+Choose **Invited readers** and save it first. The controls for readers show only after
+that.
 
-1. **Create an audience.** Under **Audiences and content rules**, name a group of
-   readers, such as "Customers", and select **Create audience**. Leave every page
-   unselected to give the audience the **Entire site**, or select only the pages
-   it may read.
-2. **Invite readers.** Under **Dedicated readers**, enter an email address and an
-   optional **Name (optional)**, pick at least one audience, and select
-   **Invite reader**. Nibleaf emails the invitation and also shows a link you can
-   copy and share.
-3. The reader opens the link to activate access. Invitations work once and
-   expire after 7 days. Inviting someone again cancels their unused invitations.
+1. Under **Readers**, enter one or more addresses in **Email addresses**, up to 100 at a
+   time.
+2. If **Can read** shows, choose **The whole site** or a group of pages. It shows only
+   after you [limit an audience to some pages](#limit-readers-to-some-pages).
+3. Select **Send invitations**. Nibleaf emails each person a link. If you invite one
+   person, it also shows the link, so you can copy and share it.
+
+An invitation link works once and expires after 7 days. Someone whose link no longer
+works can enter their email address on the site's sign-in page to get a code. To send a
+new link, open the reader's menu under **People with access** and select
+**Resend invitation**. Earlier unused links stop working.
+
+You can also let people in without an invitation:
+
+- **A whole email domain:** enter it in **Allowed email domains** and select
+  **Save changes**. Anyone with an address at that domain can sign in with a code and
+  read the whole site.
+- **People who ask:** under **Access requests**, turn on
+  **Let people ask for access**. If you approve a request, the person gets an
+  invitation.
 
 Connect your [custom domain](/product/custom-domains) before you invite readers.
 Invitation links use your primary domain, so readers stay signed in on your
 docs address.
 
+To remove a reader, open their menu under **People with access** and select **Revoke**.
+Their invitations and sessions stop working straight away, and they can't sign in again,
+even from an allowed email domain, until you invite them again.
+
+### Limit readers to some pages
+
+1. Open **Advanced access** and find **Audiences and content rules**.
+2. In **Audience name**, name a group of readers, such as "Customers".
+3. In **Pages**, select the pages the group may read. If you select none, the audience
+   gets the **Entire site**.
+4. Select **Create audience**. You can now choose it in **Can read** when you invite
+   readers.
+
 Readers limited to some pages see only those pages, plus the groups that contain
 them, in navigation and search.
 
-To remove a reader, select **Revoke**. Their invitations and sessions stop
-working straight away.
+To change what a reader can read, invite the same address again with another choice.
+They have to sign in again.
 
 ## Sign readers in from your own portal
 
@@ -64,15 +99,21 @@ to the docs without a separate invitation. This uses a JWT, a short signed
 message from your system that says who the reader is and which groups they
 belong to.
 
-Select **Configure JWT handoff** and fill in:
+Open **Advanced access**, find **JWT portal handoff**, and fill in:
 
-- the exact issuer (`iss`) and audience (`aud`) your system puts in the token;
-- your public signing keys, as an HTTPS JWKS address or a pasted public JWKS.
-  Never paste a private key or shared secret;
-- how values in your groups claim map to Nibleaf audiences.
+- **Issuer** and **Audience:** the exact `iss` and `aud` values your system puts in the
+  token.
+- **JWKS URL** or **Public JWKS:** your public signing keys, as an HTTPS address or as
+  pasted text. Use one of them. Never paste a private key or shared secret.
+- **Groups claim:** the name of the claim that lists the reader's groups.
+- **Claim mapping:** which group gets which Nibleaf audience, as JSON, such as
+  `{"customer": "audience_id"}`. The dashboard doesn't show audience IDs. An Admin who is
+  signed in can read them in the reply of
+  `GET /api/app/projects/{projectId}/reader-access`.
 
-Select **Save JWT configuration**, paste a signed sample token into **Test JWT**
-to check it without signing anyone in, then select **Enable JWT handoff**.
+Leave **Enable JWT handoff** off and select **Save changes**. Paste a signed sample token
+under **Test JWT** and select the button to check it without signing anyone in. Then turn
+on **Enable JWT handoff**, select **Save changes**, and confirm.
 
 Your portal then posts the token to Nibleaf:
 
@@ -174,18 +215,25 @@ lives, then remove the old key.
 
 If a portal key or reader may be compromised:
 
-1. Select **Emergency revoke all access**. This signs out every reader, cancels
-   all invitations, and turns off JWT handoff.
-2. Replace your portal's signing key and publish the new public keys.
-3. Select **Review security activity** under **Audit and emergency revocation**,
-   and correct any wrong settings.
-4. Test a new token, turn JWT handoff back on, and invite readers again where
+1. In **Advanced access**, under **Audit and emergency revocation**, select
+   **Emergency revoke all access**. This signs out every reader, cancels all unused
+   invitations, and turns off JWT handoff.
+2. Select **Revoke** for each reader who must not come back. Emergency revocation alone
+   doesn't block readers: they can sign in again with a code sent to their email. If an
+   email domain isn't safe, also remove it from **Allowed email domains**.
+3. Replace your portal's signing key and publish the new public keys.
+4. Review the list of recent activity under **Audit and emergency revocation**, and
+   correct any wrong settings.
+5. Test a new token, turn JWT handoff back on, and invite readers again where
    needed.
+
+Emergency revocation doesn't sign out your team. To stop a team member from reading a
+private site, remove them from the site's team.
 
 ## What stays private
 
 When a site is private, Nibleaf checks access on the server for every page,
-search, the sitemap, `llms.txt`, analytics, and uploaded files. Signed-out
-visitors get a "not found" response, and private pages are never stored in shared
-caches. Uploaded files are protected per site, not per page, so a reader with
+search, the sitemap, `llms.txt`, analytics, and uploaded files. Visitors who
+aren't signed in get a sign-in page with your site's name, logo, and colors, but nothing
+from its content. Private pages are never stored in shared caches. Uploaded files are protected per site, not per page, so a reader with
 access to any page can open files linked from the site.
