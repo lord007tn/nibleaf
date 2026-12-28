@@ -24,8 +24,8 @@ const usage = {
   availability: 'partial' as const,
   meters: [
     { key: 'published_page', unit: 'count', quantity: '6', ratio: null, state: 'unlimited' as const },
-    { key: 'build', unit: 'count', quantity: null, ratio: null, state: 'unknown' as const, unavailableReason: 'metering_disabled' },
-    { key: 'search_query', unit: 'count', quantity: null, ratio: null, state: 'unknown' as const, unavailableReason: 'metering_disabled' },
+    { key: 'build', unit: 'count', quantity: null, ratio: null, state: 'unknown' as const, unavailableReason: 'query_failed' },
+    { key: 'search_query', unit: 'count', quantity: null, ratio: null, state: 'unknown' as const, unavailableReason: 'query_failed' },
   ],
 } as never;
 
@@ -57,7 +57,7 @@ describe('UsageOverview headings', () => {
 
   it('says a reason shared by every missing number once, not on each tile', async () => {
     const host = await render();
-    expect(host.textContent?.split('settings.usage.reason.meteringDisabled').length).toBe(2);
+    expect(host.textContent?.split('settings.usage.reason.queryFailed').length).toBe(2);
   });
 
   // P2-DASH-025: the Arabic period line scrambled its dates around "UTC".
