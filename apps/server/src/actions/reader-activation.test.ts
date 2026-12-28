@@ -21,6 +21,7 @@ const db = vi.hoisted(() => {
     beforeReaderWrite?: () => unknown;
     onSessionCreate?: () => void;
     afterJwtVerified?: () => unknown;
+    auditFailure?: unknown;
     /** Errors thrown by the next interactive transactions, before their body runs. */
     transactionFailures: unknown[];
   } = { transactionFailures: [] };
@@ -44,6 +45,7 @@ const db = vi.hoisted(() => {
       if (expected === null) return actual === null || actual === undefined;
       if (expected && typeof expected === 'object' && !(expected instanceof Date)) {
         const condition = expected as Row;
+        if ('not' in condition) return actual !== condition.not && actual !== undefined;
         if ('gt' in condition) return actual instanceof Date && actual > (condition.gt as Date);
         if (field === 'reader') {
           const reader = state.readers.find((candidate) => candidate.id === row.readerId);
@@ -118,6 +120,7 @@ const db = vi.hoisted(() => {
     },
     readerAuditLog: {
       create: async ({ data }: { data: Row }) => {
+        if (hooks.auditFailure) throw hooks.auditFailure;
         state.audits.push(data);
         return data;
       },
@@ -196,7 +199,7 @@ vi.mock('@/lib/reader-jwt', async (importOriginal) => {
   };
 });
 
-import { activateReaderInvitation, emergencyRevoke, jwtReaderHandoff, revokeReader, testJwtAccess } from './reader-access';
+import { activateReaderInvitation, emergencyRevoke, jwtReaderHandoff, restoreReader, revokeReader, testJwtAccess } from './reader-access';
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const TOKEN = 'invite-token';
@@ -223,6 +226,7 @@ beforeEach(() => {
   db.hooks.beforeReaderWrite = undefined;
   db.hooks.onSessionCreate = undefined;
   db.hooks.afterJwtVerified = undefined;
+  db.hooks.auditFailure = undefined;
   db.hooks.transactionFailures.splice(0);
   db.state.providers.splice(0);
   db.state.replays.splice(0);
@@ -427,6 +431,16 @@ describe('jwtReaderHandoff', () => {
     Object.assign(db.state.providers[0] as Row, { enabled: false });
     expect((await exchange()).status).toBe(404);
     expect(db.state.sessions).toHaveLength(0);
+  });
+});
+
+describe('restoreReader', () => {
+  it('restores nothing when its log entry cannot be written', async () => {
+    const revokedAt = new Date();
+    Object.assign(reader(), { status: 'REVOKED', revokedAt });
+    db.hooks.auditFailure = new Error('log unavailable');
+    await expect(restoreReader('project-1', 'reader-1', 'admin-1')).rejects.toThrow('log unavailable');
+    expect(reader()).toMatchObject({ status: 'REVOKED', revokedAt });
   });
 });
 

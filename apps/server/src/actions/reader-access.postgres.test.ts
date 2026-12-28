@@ -161,6 +161,135 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     expect(await db.prisma.readerSession.findUniqueOrThrow({ where: { id: session.id } })).toMatchObject({ revokedAt: null });
   });
 
+  /** What an Admin reviews before restoring: the newest emergency, and how many readers it revoked. */
+  const latestEmergency = async (projectId: string) => {
+    const entry = await db.prisma.readerAuditLog.findFirstOrThrow({
+      where: { projectId, action: 'EMERGENCY_REVOKE' },
+      orderBy: { createdAt: 'desc' },
+    });
+    return { emergencyId: entry.id, readers: (entry.metadata as { readers: number }).readers };
+  };
+  const restoreAll = (projectId: string, actorUserId: string, reviewed: { emergencyId: string; readers: number }) => {
+    const restore: (projectId: string, actorUserId: string, reviewed: { emergencyId: string; readers: number }) => Promise<{ readers: number }> =
+      readerAccess.restoreEmergencyRevokedReaders;
+    return restore(projectId, actorUserId, reviewed);
+  };
+  const addReader = (projectId: string) => db.prisma.reader.create({ data: { projectId, email: `r-${randomUUID()}@example.invalid` } });
+  const revokedIds = async (projectId: string) =>
+    (await db.prisma.reader.findMany({ where: { projectId, revokedAt: { not: null } }, select: { id: true } })).map(({ id }) => id).sort();
+
+  it('never restores together a reader revoked one by one, even in the same millisecond', async () => {
+    const { project } = await fixture();
+    const reader = await addReader(project.id);
+    const [before, after] = [await addReader(project.id), await addReader(project.id)];
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    try {
+      await readerAccess.revokeReader(project.id, before.id, 'admin');
+      await readerAccess.emergencyRevoke(project.id, 'admin');
+      await readerAccess.revokeReader(project.id, after.id, 'admin');
+    } finally {
+      vi.useRealTimers();
+    }
+    const { emergencyId } = await latestEmergency(project.id);
+    expect(await restoreAll(project.id, 'admin', { emergencyId, readers: 1 })).toEqual({ readers: 1 });
+    expect(await revokedIds(project.id)).toEqual([before.id, after.id].sort());
+    expect(await revokedIds(project.id)).not.toContain(reader.id);
+  });
+
+  it('restores only the emergency that was reviewed, latest first, and refuses a request that is out of date', async () => {
+    const { project } = await fixture();
+    const reader = await addReader(project.id);
+    await readerAccess.emergencyRevoke(project.id, 'admin');
+    const first = await latestEmergency(project.id);
+    const [second, third] = [await addReader(project.id), await addReader(project.id)];
+    await readerAccess.emergencyRevoke(project.id, 'admin');
+    const all = [reader.id, second.id, third.id].sort();
+
+    // Confirmed from a dialog opened before the second emergency.
+    await expect(restoreAll(project.id, 'admin', first)).rejects.toMatchObject({ status: 409 });
+    expect(await revokedIds(project.id)).toEqual(all);
+    // Reviewed, but one of its readers was restored since.
+    const latest = await latestEmergency(project.id);
+    expect(latest.readers).toBe(2);
+    await readerAccess.restoreReader(project.id, second.id, 'admin');
+    await expect(restoreAll(project.id, 'admin', latest)).rejects.toMatchObject({ status: 409 });
+    expect(await revokedIds(project.id)).toEqual([reader.id, third.id].sort());
+
+    expect(await restoreAll(project.id, 'admin', { ...latest, readers: 1 })).toEqual({ readers: 1 });
+    expect(await revokedIds(project.id)).toEqual([reader.id]);
+    // The earlier emergency is next.
+    expect(await restoreAll(project.id, 'admin', first)).toEqual({ readers: 1 });
+    expect(await revokedIds(project.id)).toEqual([]);
+  });
+
+  it('leaves the JWT handoff off when a save turned it on between the disable and the sweep', async () => {
+    const { project, provider, exchange } = await jwtFixture();
+    let saved: () => void = () => undefined;
+    const save = new Promise<void>((resolve) => {
+      saved = resolve;
+    });
+    let holding: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      holding = resolve;
+    });
+    // A save that holds the project while the emergency has already disabled the provider and waits.
+    const saving = db.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "project" WHERE "id" = ${project.id} FOR NO KEY UPDATE`;
+        holding();
+        await save;
+        await tx.jwtAccessProvider.update({ where: { id: provider.id }, data: { enabled: true } });
+      },
+      { timeout: 15_000 },
+    );
+    await held;
+    const revocation = readerAccess.emergencyRevoke(project.id, 'admin');
+    try {
+      await waitForBlocked(1);
+      expect(await db.prisma.jwtAccessProvider.findUniqueOrThrow({ where: { id: provider.id } })).toMatchObject({ enabled: false });
+    } finally {
+      saved();
+      await saving;
+    }
+    expect(await revocation).toMatchObject({ jwtDisabled: true });
+    expect(await db.prisma.jwtAccessProvider.findUniqueOrThrow({ where: { id: provider.id } })).toMatchObject({ enabled: false });
+    // A portal identity the site has never seen can't sign in.
+    expect((await exchange()).status).toBe(404);
+  });
+
+  it.each(['JWT handoff', 'allowed domains', 'access requests'])('saves %s only while no emergency revocation holds the site', async (setting) => {
+    const { project, provider } = await jwtFixture();
+    const { setReaderAccessRequests } = await import('./reader-access-requests');
+    const saves: Record<string, () => Promise<unknown>> = {
+      'JWT handoff': () =>
+        readerAccess.configureJwtAccess(project.id, 'admin', {
+          enabled: true,
+          issuer: provider.issuer,
+          audience: provider.audience,
+          jwksUrl: null,
+          publicJwks: provider.publicJwks as { keys: Record<string, unknown>[] },
+          subjectClaim: 'sub',
+          emailClaim: 'email',
+          nameClaim: 'name',
+          groupsClaim: 'groups',
+          claimMapping: provider.claimMapping as Record<string, string>,
+          sessionTtlMinutes: 60,
+          maxTokenAgeSeconds: 300,
+          clockToleranceSecs: 30,
+        }),
+      'allowed domains': () => readerAccess.setReaderEmailDomains(project.id, 'admin', { domains: ['partner.example'] }),
+      'access requests': () => setReaderAccessRequests(project.id, 'admin', { enabled: true }),
+    };
+    const sweep = await hold((tx) => tx.$queryRaw`SELECT "id" FROM "project" WHERE "id" = ${project.id} FOR NO KEY UPDATE`);
+    const save = saves[setting]?.();
+    try {
+      await waitForBlocked(1);
+    } finally {
+      await sweep.release();
+      await save;
+    }
+  });
+
   it('reports a real deadlock in the shape the revocation retry matches', async () => {
     const { project } = await fixture();
     const reader = await db.prisma.reader.create({ data: { projectId: project.id, email: `reader-${randomUUID()}@example.invalid` } });
