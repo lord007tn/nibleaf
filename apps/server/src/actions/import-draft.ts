@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@nibleaf/database';
+import { AppError, conflict } from '@/errors';
+import { isWriteConflict } from '@/lib/sql-state';
 
 /**
  * What a person can leave on a page that the database deletes with it. A page
@@ -16,6 +18,18 @@ export const HAS_ATTACHMENTS = {
     { revisions: { some: {} } },
   ],
 } satisfies Prisma.PageWhereInput;
+
+export const draftChanged = () => conflict('The draft changed during import. Your edits were preserved; retry the import.');
+
+/** Answers a transaction that failed because of another write, or ran out of
+ *  time, with what the person can do. Anything else is thrown as it is. */
+export const importTransactionFailure = (error: unknown): never => {
+  if (isWriteConflict(error)) throw draftChanged();
+  if (error && typeof error === 'object' && 'code' in error && error.code === 'P2028') {
+    throw new AppError({ code: 'import:busy', message: 'The import could not complete. Try again shortly.' });
+  }
+  throw error;
+};
 
 const HALF = 32;
 const half = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, HALF);

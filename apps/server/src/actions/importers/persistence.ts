@@ -4,7 +4,7 @@ import { importedPageIcon } from '@nibleaf/shared/page-icons';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
 import { baselineOf } from '../branch-fork';
 import { getDefaultBranch } from '../branches';
-import { HAS_ATTACHMENTS } from '../import-draft';
+import { draftChanged, HAS_ATTACHMENTS } from '../import-draft';
 import { type ImportHistory, saveOverwrittenPage } from '../import-overwrite';
 import { getDefaultLanguage } from '../languages';
 import { assertPageContentFits, createPage } from '../pages';
@@ -226,9 +226,10 @@ const persistPage = async (
     languageId,
     branchId,
   });
-  target.history?.settled.add(created.id);
   // createPage has no visibility input; hidden pages are flagged right after.
-  if (page.hidden) await prisma.page.update({ where: { id: created.id }, data: { hidden: true } });
+  const { updatedAt } = page.hidden ? await prisma.page.update({ where: { id: created.id }, data: { hidden: true } }) : created;
+  target.history?.settled.add(created.id);
+  target.history?.written.set(created.id, updatedAt);
   return { outcome: 'imported', id: created.id };
 };
 
@@ -239,6 +240,10 @@ export const writeImportPageContent = async (target: ImportTarget, id: string, c
 
 type ImportPageData = Partial<ReturnType<typeof overwrittenPageFields>> & { content?: string };
 
+/** Overwrites a page. One of the site's own keeps its earlier state in its
+ *  history first, and is left alone, with the import refused, when someone
+ *  changed it since the run last wrote it. Refusing keeps their text on the
+ *  page at any size; the history has a limit. */
 const updateImportPage = async (target: ImportTarget, id: string, data: ImportPageData, content?: string) => {
   const where = { id, projectId: target.projectId, branchId: target.branchId, languageId: target.languageId };
   const { history } = target;
@@ -247,13 +252,18 @@ const updateImportPage = async (target: ImportTarget, id: string, data: ImportPa
     await prisma.page.update({ where, data });
     return;
   }
-  await prisma.$transaction(async (tx) => {
+  const updatedAt = await prisma.$transaction(async (tx) => {
     const [stored] = await tx.$queryRaw<Array<{ content: string }>>`
       SELECT content FROM "page" WHERE id = ${id} AND "projectId" = ${target.projectId}
       AND "branchId" = ${target.branchId} AND "languageId" = ${target.languageId} FOR NO KEY UPDATE`;
     if (oversized) assertPageContentFits(content, stored?.content);
-    const page = history && (await tx.page.findFirst({ where }));
-    if (page) await saveOverwrittenPage(tx, history, page, data);
-    await tx.page.update({ where, data });
+    if (history) {
+      const page = await tx.page.findFirst({ where });
+      const written = history.written.get(id);
+      if (!page || (written && written.getTime() !== page.updatedAt.getTime())) throw draftChanged();
+      await saveOverwrittenPage(tx, history, page, data);
+    }
+    return (await tx.page.update({ where, data, select: { updatedAt: true } })).updatedAt;
   });
+  history?.written.set(id, updatedAt);
 };

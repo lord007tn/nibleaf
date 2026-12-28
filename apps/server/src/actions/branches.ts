@@ -19,7 +19,7 @@ import {
   previewFingerprint,
   recordLanded,
 } from './branch-fork';
-import { draftFingerprint, HAS_ATTACHMENTS, isSameDraft } from './import-draft';
+import { draftChanged, draftFingerprint, HAS_ATTACHMENTS, importTransactionFailure, isSameDraft } from './import-draft';
 import { carryOverToReplacement, createImportHistory, type ImportHistory, saveOverwrittenPage } from './import-overwrite';
 import { recomputeProjectPaths } from './pages';
 import { copyTranslationReviews, foldTranslationReviews } from './translation-reviews';
@@ -72,14 +72,6 @@ const forgetOtherForkPoints = (tx: Prisma.TransactionClient, projectId: string, 
   tx.branch.updateMany({ where: { projectId, isDefault: false, id: { not: exceptId } }, data: { forkedAt: null, forkBaseline: Prisma.DbNull } });
 
 const importTransactionOptions = { isolationLevel: 'Serializable', timeout: 30_000 } as const;
-const draftChanged = () => conflict('The draft changed during import. Your edits were preserved; retry the import.');
-const importTransactionFailure = (error: unknown): never => {
-  if (isWriteConflict(error)) throw draftChanged();
-  if (error && typeof error === 'object' && 'code' in error && error.code === 'P2028') {
-    throw new AppError({ code: 'import:busy', message: 'The import could not complete. Try again shortly.' });
-  }
-  throw error;
-};
 
 export const captureImportDraft = async (projectId: string) => {
   const main = await getDefaultBranch(projectId);

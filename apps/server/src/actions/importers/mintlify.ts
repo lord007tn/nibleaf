@@ -4,6 +4,7 @@ import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
 import { badRequest, ImportError } from '@/errors';
 import { importDocumentSchema } from '@/validators/importers';
 import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
+import { importTransactionFailure } from '../import-draft';
 import { createImportHistory, type ImportHistory, importHistoryWarnings } from '../import-overwrite';
 import { createLanguage, updateLanguage } from '../languages';
 import { assertProjectInOrg } from '../projects';
@@ -207,7 +208,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       return summary;
     } catch (error) {
       await prisma.branch.deleteMany({ where: { id: replacementBranch.id, projectId, isDefault: false } }).catch(() => undefined);
-      throw error;
+      return importTransactionFailure(error);
     }
   },
 };
@@ -233,10 +234,11 @@ const ensureVersionTarget = async (
     }
     return defaultTarget;
   }
-  const existing = await prisma.branch.findFirst({ where: { projectId, name: version.name }, select: { id: true } });
-  const branch = existing ?? (await prisma.branch.create({ data: { projectId, name: version.name, isDefault: false }, select: { id: true } }));
-  // A version the site has already is written in place, not through the import branch.
-  return { ...defaultTarget, branchId: branch.id, ...(existing ? { history } : {}) };
+  const branch =
+    (await prisma.branch.findFirst({ where: { projectId, name: version.name }, select: { id: true } })) ??
+    (await prisma.branch.create({ data: { projectId, name: version.name, isDefault: false }, select: { id: true } }));
+  // Every version but the default is written in place, where people can edit it, not through the import branch.
+  return { ...defaultTarget, branchId: branch.id, history };
 };
 
 const importNavigation = async (

@@ -14,11 +14,13 @@ export interface ImportHistory {
   userId?: string;
   /** Pages that need no entry (any more): the run created them, or their earlier state is dealt with. */
   settled: Set<string>;
+  /** When the run last wrote each page of the site itself. A page changed since then holds someone's edit. */
+  written: Map<string, Date>;
   /** Addresses of the pages whose earlier text is over the page history's size limit. */
   tooLarge: string[];
 }
 
-export const createImportHistory = (userId?: string): ImportHistory => ({ userId, settled: new Set(), tooLarge: [] });
+export const createImportHistory = (userId?: string): ImportHistory => ({ userId, settled: new Set(), written: new Map(), tooLarge: [] });
 
 type ImportedState = Partial<Pick<Page, 'title' | 'content' | 'description' | 'icon' | 'hidden'>> & { config?: unknown };
 
