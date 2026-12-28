@@ -5,6 +5,7 @@ import { themeContentLocation } from '@nibleaf/shared/theme-repository';
 import { joinPath, slugifyUnicode } from '@nibleaf/shared/utils';
 import { createImportHistory, type ImportHistory, saveOverwrittenPage } from '../import-overwrite';
 import { deriveTitle, humanize, parseFrontmatter, serializeGitPage } from '../importers/content';
+import { deletePage, lockProjectTree } from '../page-trash';
 
 /**
  * Applies a reconciled Git result to Nibleaf pages inside ONE caller-owned
@@ -14,6 +15,8 @@ import { deriveTitle, humanize, parseFrontmatter, serializeGitPage } from '../im
  * Locking follows the shared page-write protocol: the project row first
  * (`FOR NO KEY UPDATE`), then every page row the apply touches — including the
  * whole subtree under a deletion — in ascending id order.
+ *
+ * A page Git deleted goes to Trash, as when a person deletes it.
  *
  * A deletion never takes pages with it that must stay: when Git deletes a
  * page's own file but keeps files under it (or a page under it changed since
@@ -82,10 +85,21 @@ export const readsAsPage = (raw: string, relative: string, page: Pick<ObservedPa
 /** A page address without the `-2` a taken one gets: what a page and the file it came from have in common. */
 export const addressKey = (path: string): string => path.replace(/-\d+(?=\/|$)/g, '');
 
-/** The `addressKey` of the page a file is imported to. */
-export const importAddressKey = (relative: string): string => {
+/** The address a file's page gets when no other page has it. */
+export const importAddress = (relative: string): string => {
   const { folders, name } = fileAddress(relative);
-  return addressKey([...folders, name].map((segment) => slugifyUnicode(segment)).join('/'));
+  return [...folders, name].map((segment) => slugifyUnicode(segment)).join('/');
+};
+
+/** Whether `path` is `address` with the number a taken address gets, in any of its parts. */
+export const isNumberedAddress = (path: string, address: string): boolean => {
+  const [parts, wanted] = [path.split('/'), address.split('/')];
+  return (
+    parts.length === wanted.length &&
+    parts.every(
+      (part, index) => part === wanted[index] || (part.startsWith(`${wanted[index]}-`) && /^\d+$/.test(part.slice(`${wanted[index]}-`.length))),
+    )
+  );
 };
 
 /** Raised when pages changed after the merge read them; re-reconciling decides
@@ -301,6 +315,8 @@ export const applyGitContentChanges = async (
   const touched = [...changes.flatMap((change) => (change.pageId ? [change.pageId] : [])), ...[...subtrees.values()].flat()];
   // Rule 3: page rows after the project row, in id order. Once held, a write
   // that started earlier has committed and the reads below see it.
+  // Moving a page to Trash locks the project's whole tree, so that comes first.
+  if (deletions.length > 0) await lockProjectTree(tx, projectId);
   await lockPages(tx, touched);
   const current = new Map(
     (
@@ -345,6 +361,8 @@ export const applyGitContentChanges = async (
         // sidebar label still names the folder. Visibility is kept, so the
         // sub-pages' visibility does not change.
         const sidebarTitle = configSidebarTitle(current.get(change.pageId)?.config);
+        const cleared = await tx.page.findFirst({ where: { id: change.pageId, projectId } });
+        if (cleared) await saveOverwrittenPage(tx, history, cleared, { content: '', description: null, icon: null });
         const kept = await tx.page.updateMany({
           where,
           data: { kind: 'GROUP', content: '', description: null, icon: null, config: sidebarTitle ? { sidebarTitle } : Prisma.DbNull },
@@ -359,10 +377,11 @@ export const applyGitContentChanges = async (
         if (row) creator.adoptGroup(row);
         continue;
       }
-      const deleted = await tx.page.deleteMany({ where });
-      // Rows are locked, so a miss means the page changed after the merge read it.
-      if (deleted.count === 0) conflicts.push(change.path);
+      // Rows are locked, so a difference means the page changed after the merge read it.
+      const now = current.get(change.pageId);
+      if (now?.kind !== 'PAGE' || !sameRevision(seen, now)) conflicts.push(change.path);
       else {
+        await deletePage(projectId, change.pageId, history.userId, { within: tx });
         for (const id of [change.pageId, ...subtree]) current.delete(id);
         creator.forget([change.pageId, ...subtree].flatMap((id) => treeById.get(id) ?? []));
       }

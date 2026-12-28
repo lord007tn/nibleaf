@@ -190,7 +190,7 @@ export class GitHubProvider implements GitProviderClient {
     const isOversized = (entry: GitHubTreeFile) => (entry.size ?? 0) > MAX_BLOB_SIZE;
     const oversized = listed.find((entry) => isOversized(entry) && !skipTooLarge(entry.path));
     const entries = listed.filter((entry) => !isOversized(entry));
-    if (oversized) throw new GitHubProviderError(`Git sync cannot read ${oversized.path}: files must be 2 MiB or smaller.`);
+    if (oversized) throw new GitHubProviderError(`Git sync cannot read ${oversized.path}: files must be 2 MB or smaller.`);
     const totalSize = entries.reduce((total, entry) => total + (entry.size ?? 0), 0);
     if (totalSize > MAX_TOTAL_BLOB_SIZE) {
       throw new GitHubProviderError('Git sync is limited to 64 MiB of managed text per connection. Narrow the content path.');

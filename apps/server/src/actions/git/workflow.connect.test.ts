@@ -316,6 +316,10 @@ describe('connectGitHub with the real Git crypto', () => {
     await connectGitHub('project-1', 'user-1', { repository: 'acme/docs', baseBranch: 'main', headBranch: 'nibleaf/docs' });
 
     expect(mocks.prisma.gitFileState.deleteMany).not.toHaveBeenCalled();
+    // Nor the commits it was read from: this save read no page (#1105).
+    const [saved] = mocks.prisma.gitConnection.update.mock.calls[0] ?? [];
+    expect(saved.data).not.toHaveProperty('remoteHeadSha');
+    expect(saved.data).not.toHaveProperty('remoteBaseSha');
     expect(fileStateWrites()).toEqual([
       expect.objectContaining({
         create: expect.objectContaining({ connectionId: 'connection-1', path: remoteFile.path, branchId: 'branch-1', languageId: 'language-1' }),

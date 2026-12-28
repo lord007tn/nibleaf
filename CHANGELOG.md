@@ -162,8 +162,13 @@ the canonical path without guessing from draft content.
   pull request is merged no longer conflicts on generated files or undoes pages
   that wait in it. **Upgrade action:** existing connections repair themselves on
   their next sync. If an open Nibleaf pull request deletes docs that were never
-  imported, do not merge it: select **Sync latest changes**, then commit again
-  (#1105).
+  imported, do not merge it: select **Sync latest changes**, then commit again.
+  An older connection that linked a page to a file with different text now asks
+  which to keep. A page whose file was deleted in Git goes to Trash instead of being
+  removed for good, and replacing the draft with another import no longer proposes
+  deleting the repository's files. Check the first pull request before merging it:
+  Nibleaf still keeps only the title, description and icon at the top of each file
+  (#1105, #1121).
 - Comparison pages separate feature answers from notes in Markdown and wrap
   long prices so the last column stays visible. Arabic pricing now asks readers
   to check component and file compatibility at the export destination.

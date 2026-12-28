@@ -54,6 +54,25 @@ it('says when no page changed, and nothing for a commit, an unfinished sync or a
   expect((await show([{ path: 'docs/a.md', status: 'added' }])).lines()).toEqual([]);
 });
 
+it('names a page saved at another address, and the pages whose earlier text History does not have', async () => {
+  const files = [
+    { path: 'docs/usage.md', status: 'added', page: true, address: '/usage-2' },
+    { path: 'docs/long.mdx', status: 'modified', page: true, address: '/long', withoutHistory: true },
+  ];
+  const { host, lines } = await show(files);
+  expect(host.querySelector('li')?.textContent).toBe('added: docs/usage.md (Saved at \u2068/usage-2\u2069, because another page has its address)');
+  expect(lines()).toEqual([
+    '1 page imported',
+    'The earlier text of these pages was over 512 KB, so their History does not have it: \u2068/long\u2069',
+  ]);
+
+  // A commit can bring in such a page too.
+  await act(async () => root?.unmount());
+  setLanguage('ar');
+  const commit = await show([{ path: 'docs/long.mdx', status: 'pulled', page: true, address: '/long', withoutHistory: true }], { kind: 'PUSH' });
+  expect(commit.lines()).toEqual(['تجاوز النص السابق لهذه الصفحات 512 ك.ب.، لذلك لا يتضمنه سجلها: \u2068/long\u2069']);
+});
+
 it('lists ten files until asked for the rest', async () => {
   const { host } = await show(imported(12));
   expect(host.querySelectorAll('li')).toHaveLength(10);

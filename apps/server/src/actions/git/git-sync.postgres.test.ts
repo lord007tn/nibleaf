@@ -559,6 +559,21 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     console.info(`[git-sync timing] 1,000 new files: ${Math.round(createMs)} ms; 1,000 upstream edits: ${Math.round(updateMs)} ms`);
     expect(createMs).toBeLessThan(60_000);
     expect(updateMs).toBeLessThan(60_000);
+
+    // Each deleted page goes to Trash, in the same transaction.
+    const context = await observe(setup);
+    const started = performance.now();
+    await db.prisma.$transaction(
+      (tx) =>
+        apply.applyGitContentChanges(
+          tx,
+          context,
+          [...context.observed.keys()].map((pageId, index) => ({ type: 'delete', path: `${index}.mdx`, pageId })),
+        ),
+      { timeout: 60_000 },
+    );
+    console.info(`[git-sync timing] 1,000 deletions: ${Math.round(performance.now() - started)} ms`);
+    expect(await db.prisma.pageTrash.count({ where: { projectId: setup.project.id } })).toBe(1000);
   }, 180_000);
 
   describe('a repository that already has docs when it is connected (#1105)', () => {

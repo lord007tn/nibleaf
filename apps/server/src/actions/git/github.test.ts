@@ -128,9 +128,7 @@ describe('GitHub provider adapter', () => {
     });
     const provider = new GitHubProvider('token', request as typeof fetch);
 
-    await expect(provider.listThemeRepositoryFiles('acme/docs', 'head-sha', 'content')).rejects.toThrow(
-      /\.nibleaf\/snapshot\.json.*2 MiB or smaller/,
-    );
+    await expect(provider.listThemeRepositoryFiles('acme/docs', 'head-sha', 'content')).rejects.toThrow(/\.nibleaf\/snapshot\.json.*2 MB or smaller/);
     expect(request).toHaveBeenCalledOnce();
   });
 

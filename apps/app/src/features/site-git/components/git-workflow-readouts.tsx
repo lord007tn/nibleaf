@@ -96,6 +96,9 @@ export function GitPullRequestPreviews({ pullRequests }: { pullRequests: GitWork
 
 const LISTED_FILES = 10;
 
+/** Addresses read left to right, also inside Arabic and Urdu text. */
+const isolate = (address: string) => `\u2068${address}\u2069`;
+
 /** What a finished sync did, then its files; a first import can have hundreds. */
 function GitOperationFiles({ operation }: { operation: GitWorkflowStatus['operations'][number] }) {
   const { t } = useLocale();
@@ -103,6 +106,7 @@ function GitOperationFiles({ operation }: { operation: GitWorkflowStatus['operat
   const [all, setAll] = useState(false);
   const files = operation.changedFiles ?? [];
   const result = gitSyncResult(operation);
+  const lostText = files.flatMap((file) => (file.withoutHistory && file.address ? [isolate(file.address)] : []));
   return (
     <>
       {result ? (
@@ -112,11 +116,13 @@ function GitOperationFiles({ operation }: { operation: GitWorkflowStatus['operat
           {result.unchanged ? <p>{t('settings.git.workflow.result.noChanges')}</p> : null}
         </div>
       ) : null}
+      {lostText.length > 0 ? <p className="mt-2 text-sm">{t('settings.git.workflow.result.noHistory', { pages: lostText.join(', ') })}</p> : null}
       {files.length > 0 ? (
         <ul className="mt-2 text-muted-foreground text-xs">
           {(all ? files : files.slice(0, LISTED_FILES)).map((file) => (
             <li key={file.path}>
               {file.status}: <code>{file.path}</code>
+              {file.address && !file.withoutHistory ? <> ({t('settings.git.workflow.result.address', { path: isolate(file.address) })})</> : null}
             </li>
           ))}
         </ul>

@@ -14,12 +14,16 @@ const mocks = vi.hoisted(() => {
     gitPullRequest: { upsert: vi.fn() },
     gitSyncOperation: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     gitWebhookDelivery: { updateMany: vi.fn() },
-    pageRevision: { create: vi.fn(), findFirst: vi.fn() },
-    pageGitImportSource: { deleteMany: vi.fn() },
+    pageRevision: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
+    pageGitImportSource: { deleteMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
+    pageTrash: { create: vi.fn().mockResolvedValue({ id: 'trash-1' }), deleteMany: vi.fn() },
+    comment: { findMany: vi.fn().mockResolvedValue([]) },
+    audienceGrant: { findMany: vi.fn().mockResolvedValue([]) },
     language: { findFirst: vi.fn() },
     page: {
       aggregate: vi.fn(),
       create: vi.fn(),
+      delete: vi.fn(),
       deleteMany: vi.fn(),
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -178,6 +182,7 @@ const installPageStore = () => {
     pageStore.rows = pageStore.rows.filter((row) => !doomed.has(row.id));
     return { count: matched.length };
   });
+  page.delete.mockImplementation(({ where }: { where: { id: string } }) => mocks.prisma.page.deleteMany({ where }));
   page.create.mockImplementation(async ({ data }: { data: Partial<PageRow> }) => {
     const now = tick();
     const row = {
@@ -834,6 +839,8 @@ describe('Git apply safety', () => {
     await expect(processGitOperation('operation-1')).resolves.toBeUndefined();
 
     expect(pageStore.rows).toEqual([]);
+    // Together in Trash, as one item.
+    expect(mocks.prisma.pageTrash.create.mock.calls.map(([input]) => input.data)).toMatchObject([{ rootPageId: 'page-guide', pageCount: 2 }]);
     expect(statuses()).toContain('SUCCEEDED');
   });
 
@@ -893,8 +900,8 @@ describe('Git apply safety', () => {
     const locks = mocks.prisma.$queryRaw.mock.calls.map(([sql]) => (sql as string[]).join('?'));
     expect(locks[0]).toContain('FROM "project"');
     expect(locks[0]).toContain('FOR NO KEY UPDATE');
-    expect(locks[1]).toContain('FROM "page"');
-    expect(locks[1]).toContain('ORDER BY "id" FOR NO KEY UPDATE');
+    const firstPageLock = locks.find((sql) => sql.includes('FROM "page"'));
+    expect(firstPageLock).toContain('ORDER BY id FOR NO KEY UPDATE');
   });
 
   it('requeues with backoff, then stops after three tries when pages keep changing', async () => {
