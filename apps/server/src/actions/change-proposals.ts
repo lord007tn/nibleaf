@@ -166,17 +166,19 @@ const notify = async (
 /** A notification never fails the action that caused it. */
 const notifyQuietly = (...args: Parameters<typeof notify>) => notify(...args).catch(() => undefined);
 
-/** Failed proposals whose change is live anyway: the next full publish carried it. */
+/** A different publish may already have carried the approved draft, even
+ *  while the original job is waiting for an automatic retry. */
+const carriedBy = (live: LiveVersion, row: ProposalRow, page = livePage(live.snapshot, row.pageId)): boolean => {
+  if (row.status !== 'APPROVED' || (row.deployment && row.deployment.version >= live.version)) return false;
+  return page !== null && carriesChange(live.snapshot, page, baseOf(row), proposed(row));
+};
+
+const needsLiveCheck = (state: ProposalState) => state === 'publish_failed' || state === 'publishing';
 const publishedLater = async (projectId: string, ids: string[]): Promise<Set<string>> => {
   const live = ids.length > 0 ? await newestLive(projectId) : null;
   if (!live) return new Set();
   const rows = await prisma.changeProposal.findMany({ where: { projectId, id: { in: ids } }, include: { deployment: publishOf } });
-  return new Set(
-    rows.flatMap((row) => {
-      const page = livePage(live.snapshot, row.pageId);
-      return page && carriesChange(live.snapshot, page, baseOf(row), proposed(row)) ? [row.id] : [];
-    }),
-  );
+  return new Set(rows.filter((row) => carriedBy(live, row)).map((row) => row.id));
 };
 
 export const listChangeProposals = async (projectId: string, filter: { status: 'open' | 'closed'; cursor?: string }) => {
@@ -190,7 +192,7 @@ export const listChangeProposals = async (projectId: string, filter: { status: '
   const listed = rows.slice(0, PAGE_SIZE).map(({ status, deployment, ...row }) => ({ ...row, state: stateOf({ status, deployment }) }));
   const later = await publishedLater(
     projectId,
-    listed.filter(({ state }) => state === 'publish_failed').map(({ id }) => id),
+    listed.filter(({ state }) => needsLiveCheck(state)).map(({ id }) => id),
   );
   const items = listed.map((row) => (later.has(row.id) ? { ...row, state: 'published' as const } : row));
   return { items, nextCursor: rows.length > PAGE_SIZE ? (items.at(-1)?.id ?? null) : null };
@@ -372,11 +374,9 @@ export const getChangeProposal = async (projectId: string, id: string, actor: Pr
   const isApprover = row.reviewerId === actor.id && row.authorId !== actor.id && canEdit(actor.role);
   const editable = EDITABLE.includes(row.status);
 
-  // Only a proposal that can still be published is compared with the live site.
-  const live = editable || own === 'publish_failed' ? await newestLive(projectId) : null;
+  const live = editable || needsLiveCheck(own) ? await newestLive(projectId) : null;
   const page = live && livePage(live.snapshot, row.pageId);
-  // The change is in the draft after a failed publish, so a later one carried it.
-  const later = own === 'publish_failed' && live !== null && page !== null && carriesChange(live.snapshot, page, baseOf(row), proposed(row));
+  const later = live && carriedBy(live, row, page);
   const state = later ? 'published' : own;
   const pending = editable || state === 'publish_failed';
   const scope = pending && live && page ? scopeOf(live.snapshot, page, row) : null;
@@ -495,6 +495,7 @@ export const approveChangeProposal = async (
   const live = await newestLive(projectId);
   const page = live && livePage(live.snapshot, reviewed.pageId);
   if (!page) throw pageNotLive();
+  if (carriedBy(live, reviewed, page)) throw closed();
   const scope = scopeOf(live.snapshot, page, reviewed);
   if (!scope.liveMatches) throw liveChanged();
   if (scope.scopeHash !== body.scopeHash) throw revisionChanged();

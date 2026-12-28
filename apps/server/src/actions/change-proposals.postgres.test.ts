@@ -563,6 +563,28 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     expect((await proposals.listChangeProposals(s.id, { status: 'closed' })).items).toMatchObject([{ id, state: 'published' }]);
   }, 60_000);
 
+  it('recognizes Publish anyway even when search delivery fails after READY', async () => {
+    const s = await site();
+    const id = await propose(s);
+    const { deploymentId } = await approve(s, id);
+    await db.prisma.deployment.update({ where: { id: deploymentId }, data: { status: 'FAILED', completedAt: new Date() } });
+    const retry = await deployments.createDeployment(s.id, s.id, s.team.owner.id, { reviewedDeploymentId: deploymentId, skipGrammarChecks: true });
+    const { createJob } = await import('@nibleaf/bullmq');
+    vi.mocked(createJob).mockRejectedValueOnce(new Error('Search unavailable'));
+    await expect(build(s.id, retry.id)).rejects.toThrow('Search unavailable');
+    expect((await deployments.getLatestReadyDeployment(s.id))?.id).toBe(retry.id);
+    expect(await proposals.getChangeProposal(s.id, id, s.team.editor)).toMatchObject({
+      state: 'published',
+      deployment: null,
+      blocker: null,
+      can: { approve: false },
+    });
+    await build(s.id, retry.id);
+    expect((await proposals.listChangeProposals(s.id, { status: 'closed' })).items).toMatchObject([{ id, state: 'published' }]);
+    expect((await deployments.getDeployment(s.id, deploymentId)).status).toBe('FAILED');
+    expect(await publishes(s)).toBe(3);
+  }, 60_000);
+
   it('can be tried again after its publish failed, changing the draft only once', async () => {
     const s = await site();
     const id = await propose(s);
