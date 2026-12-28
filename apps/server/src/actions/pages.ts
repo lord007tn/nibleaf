@@ -69,7 +69,7 @@ export const getPage = async (projectId: string, id: string) => {
   return page;
 };
 
-/** The same refusals without reading the page, for writes that only point at it. */
+/** The same refusals without reading the page. */
 export const assertPageOpen = async (projectId: string, id: string) => {
   const page = await prisma.page.findFirst({ where: { id, projectId }, select: { branch: { select: { importStagingAt: true } } } });
   if (!page) throw notFound('page', { id });
@@ -111,12 +111,13 @@ const withoutFrontmatter = (content: string): string => {
  *  `revision` is the page revision the text was generated from. */
 export const getPageSearchDescription = async (projectId: string, id: string) => {
   const [revisionRow, project] = await Promise.all([
-    prisma.page.findFirst({ where: { id, projectId }, select: { updatedAt: true } }),
+    prisma.page.findFirst({ where: { id, projectId }, select: { updatedAt: true, branch: { select: { importStagingAt: true } } } }),
     prisma.project.findUnique({ where: { id: projectId }, select: { config: true, updatedAt: true } }),
   ]);
   if (!revisionRow) {
     throw notFound('page', { id });
   }
+  if (revisionRow.branch?.importStagingAt) throw versionImporting();
   const projectRevision = project?.updatedAt.toISOString() ?? '';
   const cacheKey = (revision: string) => `${projectId}:${id}:${revision}:${projectRevision}`;
   const known = searchDescriptionCache.get(cacheKey(revisionRow.updatedAt.toISOString()));
