@@ -122,6 +122,13 @@ describe('rollback progress', () => {
     else expect(addresses).not.toContain('https://docs.example.com');
   });
 
+  it.each([
+    ['en', 'A rollback stopped this publish. Review the drafts before publishing again.'],
+    ['ar', 'توقّف النشر بسبب التراجع إلى إصدار سابق. راجع المسودات قبل النشر مجددًا.'],
+  ] as const)('explains how to proceed after a stopped publish in %s', (locale, message) => {
+    expect(translateFn('deploy.rollback.stopped', undefined, locale)).toBe(message);
+  });
+
   it.each([true, false])('explains a rollback without offering to retry the stopped publish (open: %s)', async (open) => {
     mocks.deployments.data = [
       deployment('restore-4', 4, 'READY'),
