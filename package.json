@@ -73,13 +73,13 @@
     "@nibleaf/clickhouse": "workspace:*",
     "@nibleaf/database": "workspace:*",
     "hono": "^4.13.26",
-    "knip": "6.57.0",
+    "knip": "6.58.0",
     "libpg-query": "17.7.4",
     "playwright-core": "^1.66.1",
     "react-doctor": "0.9.23",
     "turbo": "2.11.17",
     "typescript": "^7.1.2",
-    "ultracite": "8.4.1",
+    "ultracite": "8.4.2",
     "vitest": "^5.1.2"
   }
 }

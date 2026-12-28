@@ -18,7 +18,7 @@
   },
   "devDependencies": {
     "@nibleaf/tsconfig": "workspace:*",
-    "@react-email/ui": "6.11.21",
+    "@react-email/ui": "6.11.23",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "typescript": "^7.1.2"
