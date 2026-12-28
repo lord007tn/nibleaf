@@ -10,9 +10,10 @@ dir: 'ltr'
 translation_key: 'product/migrate-from-docusaurus'
 ---
 
-This guide is for teams whose docs are a Docusaurus site in a Git repository. You
-get every Markdown and MDX page of your `docs` folder as a draft in Nibleaf, but
-you rebuild the navigation, images, versions, and translations by hand.
+This guide is for teams whose docs are a Docusaurus site in a Git repository. If
+you follow the steps below and the import succeeds, you get every Markdown and MDX
+page of your `docs` folder as a draft in Nibleaf. You rebuild the navigation,
+images, versions, and translations by hand.
 
 Nibleaf has no Docusaurus importer. Your pages come in through the Git
 connection, which copies their text and doesn't convert Docusaurus syntax. Read
@@ -72,11 +73,15 @@ If you already connected your Docusaurus repository:
 7. In the editor, arrange the navigation and upload your images.
 8. In **Settings → Git**, open **Create or update PR** and select
    **Commit and update draft PR**.
-9. On GitHub, read the pull request's list of files before you merge. For each
-   removed file, look for the `.mdx` file that replaces it, or make sure you
-   deleted that page on purpose. If any other file is removed, stop and don't
-   merge.
-10. Merge the pull request.
+9. Check the import before you merge. If one of these is not true, stop and don't
+   merge:
+   - The editor has one page for each `.md` and `.mdx` file you copied, apart from
+     pages you added or deleted yourself.
+   - In the pull request on GitHub, each removed file has its own `.mdx`
+     replacement, or is a page you deleted on purpose.
+   - In each `.mdx` file that was already there, only the lines at the top changed.
+     The page text changed only if you edited it in Nibleaf.
+10. Merge the pull request on GitHub.
 
 The pull request renames your `.md` files to `.mdx`, so GitHub can show the old
 names as removed. A page whose address changed gets a new file name too, such as
@@ -84,9 +89,8 @@ names as removed. A page whose address changed gets a new file name too, such as
 title, description, and icon at the top of each file, and adds the files of a
 Nibleaf site that can run on its own.
 
-Edit in Nibleaf, not in Git, until you merge. Before then, an edit in Git to an
-imported file shows as a **Conflict** at the next sync, unless the file was
-already written exactly as Nibleaf writes it.
+Edit in Nibleaf until you merge. Changes made in Git during this period can cause
+conflicts, especially when Nibleaf has renamed or reformatted a file.
 
 ## What is kept, changed, and lost
 
@@ -179,13 +183,12 @@ like any other.
 
 ## Check before you publish
 
-1. Compare the number of pages with your Docusaurus site.
-2. Search the files in your new repository for `:::`, `TabItem`, `import`, and
+1. Search the files in your new repository for `:::`, `TabItem`, `import`, and
    `{#`. None should be left in the text of a page.
-3. Select **Preview** and look at pages that had tabs, images, or your own
+2. Select **Preview** and look at pages that had tabs, images, or your own
    components.
-4. Select **Publish** and fix the pages under **Broken links**. This check
+3. Select **Publish** and fix the pages under **Broken links**. This check
    doesn't look for missing images.
-5. After you publish, open some old addresses from your list.
+4. After you publish, open some old addresses from your list.
 
 Then follow [Switch over](/product/migration#switch-over) to move your domain.
