@@ -1764,6 +1764,7 @@
   "settings_import_rehearsal_counts": "নতুন: {added}। পরিবর্তিত: {changed}। অপরিবর্তিত: {same}। ভাষা: {language}।",
   "settings_import_rehearsal_countsfirst": "নতুন: {added}। ভাষা: {language}।",
   "settings_import_rehearsal_outdated": "প্রিভিউয়ের পরে আপনার খসড়া বদলেছে। কিছুই ইমপোর্ট হয়নি। আবার ইমপোর্টের প্রিভিউ দেখুন।",
+  "settings_import_rehearsal_mismatch": "এই প্রিভিউ ইমপোর্টের সেটিংসের সঙ্গে মেলে না। কিছুই ইমপোর্ট হয়নি। আবার ইমপোর্টের প্রিভিউ দেখুন।",
   "settings_import_rehearsal_unfinished": "প্রিভিউ শেষ হয়নি। কিছুই বদলায়নি।",
   "settings_import_rehearsal_error": "এই রিপোজিটরির প্রিভিউ দেখা যায়নি। রিপোজিটরি, ব্রাঞ্চ ও ফোল্ডার দেখে আবার চেষ্টা করুন।",
   "settings_import_rehearsal_blockers": "আগে রিপোজিটরিতে এগুলো ঠিক করুন",

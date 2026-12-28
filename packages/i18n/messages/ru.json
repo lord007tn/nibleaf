@@ -1833,6 +1833,7 @@
   "settings_import_rehearsal_counts": "Новые: {added}. Изменённые: {changed}. Без изменений: {same}. Язык: {language}.",
   "settings_import_rehearsal_countsfirst": "Новые: {added}. Язык: {language}.",
   "settings_import_rehearsal_outdated": "Ваш черновик изменился после предпросмотра. Ничего не импортировано. Выполните предпросмотр импорта ещё раз.",
+  "settings_import_rehearsal_mismatch": "Этот предпросмотр не соответствует настройкам импорта. Ничего не импортировано. Выполните предпросмотр импорта ещё раз.",
   "settings_import_rehearsal_unfinished": "Предпросмотр не завершён. Ничего не изменено.",
   "settings_import_rehearsal_error": "Не удалось выполнить предпросмотр этого репозитория. Проверьте репозиторий, ветку и папку и повторите попытку.",
   "settings_import_rehearsal_blockers": "Сначала исправьте это в репозитории",

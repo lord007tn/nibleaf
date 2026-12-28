@@ -1819,6 +1819,7 @@
   "settings_import_rehearsal_counts": "Nouvelles : {added}. Modifiées : {changed}. Inchangées : {same}. Langue : {language}.",
   "settings_import_rehearsal_countsfirst": "Nouvelles : {added}. Langue : {language}.",
   "settings_import_rehearsal_outdated": "Votre brouillon a changé depuis l’aperçu. Rien n’a été importé. Refaites l’aperçu de l’importation.",
+  "settings_import_rehearsal_mismatch": "Cet aperçu ne correspond pas aux paramètres de l’importation. Rien n’a été importé. Refaites l’aperçu de l’importation.",
   "settings_import_rehearsal_unfinished": "L’aperçu ne s’est pas terminé. Rien n’a été modifié.",
   "settings_import_rehearsal_error": "Impossible d’afficher l’aperçu de ce dépôt. Vérifiez le dépôt, la branche et le dossier, puis réessayez.",
   "settings_import_rehearsal_blockers": "À corriger d’abord dans le dépôt",

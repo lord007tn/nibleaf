@@ -1819,6 +1819,7 @@
   "settings_import_rehearsal_counts": "Nuevas: {added}. Modificadas: {changed}. Sin cambios: {same}. Idioma: {language}.",
   "settings_import_rehearsal_countsfirst": "Nuevas: {added}. Idioma: {language}.",
   "settings_import_rehearsal_outdated": "Tu borrador cambió después de la vista previa. No se importó nada. Previsualiza la importación de nuevo.",
+  "settings_import_rehearsal_mismatch": "Esta vista previa no coincide con los ajustes de la importación. No se importó nada. Previsualiza la importación de nuevo.",
   "settings_import_rehearsal_unfinished": "La vista previa no terminó. No se cambió nada.",
   "settings_import_rehearsal_error": "No se pudo previsualizar este repositorio. Revisa el repositorio, la rama y la carpeta, e inténtalo de nuevo.",
   "settings_import_rehearsal_blockers": "Corrige esto primero en el repositorio",

@@ -1765,6 +1765,7 @@
   "settings_import_rehearsal_counts": "नए: {added}. बदले हुए: {changed}. बिना बदलाव: {same}. भाषा: {language}.",
   "settings_import_rehearsal_countsfirst": "नए: {added}. भाषा: {language}.",
   "settings_import_rehearsal_outdated": "प्रीव्यू के बाद आपका ड्राफ़्ट बदल गया। कुछ भी आयात नहीं हुआ। आयात का फिर से प्रीव्यू करें।",
+  "settings_import_rehearsal_mismatch": "यह प्रीव्यू आयात की सेटिंग से मेल नहीं खाता। कुछ भी आयात नहीं हुआ। आयात का फिर से प्रीव्यू करें।",
   "settings_import_rehearsal_unfinished": "प्रीव्यू पूरा नहीं हुआ। कुछ भी नहीं बदला।",
   "settings_import_rehearsal_error": "इस रिपॉज़िटरी का प्रीव्यू नहीं हो सका। रिपॉज़िटरी, ब्रांच और फ़ोल्डर जाँचें, फिर दोबारा कोशिश करें।",
   "settings_import_rehearsal_blockers": "पहले रिपॉज़िटरी में इन्हें ठीक करें",

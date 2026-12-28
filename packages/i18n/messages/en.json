@@ -1840,6 +1840,7 @@
   "settings_import_rehearsal_counts": "New: {added}. Changed: {changed}. Unchanged: {same}. Language: {language}.",
   "settings_import_rehearsal_countsfirst": "New: {added}. Language: {language}.",
   "settings_import_rehearsal_outdated": "Your draft changed since the preview. Nothing was imported. Preview the import again.",
+  "settings_import_rehearsal_mismatch": "This preview does not match the import settings. Nothing was imported. Preview the import again.",
   "settings_import_rehearsal_unfinished": "The preview did not finish. Nothing was changed.",
   "settings_import_rehearsal_error": "Could not preview this repository. Check the repository, branch and folder, then try again.",
   "settings_import_rehearsal_blockers": "Fix these in the repository first",

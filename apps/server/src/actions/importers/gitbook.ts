@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto';
 import { type Prisma, prisma } from '@nibleaf/database';
 import type { ImportRehearsalBlock, ImportRehearsalBlocker, ImportRehearsalSkipped } from '@nibleaf/shared/import-rehearsal';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
-import type { GitbookImportBody, PageConfig, ProjectConfig } from '@nibleaf/validators';
+import type { GitbookImportBody, GitbookRehearsalBody, PageConfig, ProjectConfig } from '@nibleaf/validators';
 import { AppError, badRequest, ImportError } from '@/errors';
 import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
 import { isSameDraft } from '../import-draft';
@@ -53,6 +54,13 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
     const budget = new GitBookImportBudget();
     const base = await readImportBase(organizationId, projectId);
     const { expected } = input;
+    if (expected && expected.options !== importOptions(input)) {
+      throw new AppError({
+        code: 'import:rehearsal_outdated',
+        message: 'The preview was not made with these import options. Nothing was imported; preview again.',
+        details: { reason: 'preview_mismatch' },
+      });
+    }
     const sameDraft = !expected || isSameDraft(expected.draft, base.draft, input.replaceExisting === true);
     if (expected && (!sameDraft || expected.language !== base.target.languageId)) {
       throw new AppError({
@@ -103,6 +111,23 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
       throw error;
     }
   },
+};
+
+/** The space's folder as the repository names it; empty for the whole repository. */
+const requestedFolder = ({ path }: Pick<GitbookImportBody, 'path'>) => path?.trim().replace(/^\/+|\/+$/g, '') ?? '';
+
+/**
+ * Everything a person chooses for an import, as one value: a preview returns it
+ * and the import refuses any other. It guards against a mix-up, not against the
+ * caller, who may import without a preview.
+ */
+export const importOptions = (input: GitbookRehearsalBody): string => {
+  const { repo, branch, sourceUrl, path, replaceExisting, ...rest } = input;
+  // A field added later must be added here too.
+  rest satisfies Record<string, never>;
+  return createHash('sha256')
+    .update(JSON.stringify([repo, branch?.trim() || null, sourceUrl ?? null, requestedFolder({ path }), replaceExisting === true]))
+    .digest('hex');
 };
 
 /** The site as it is before the import: a preview and the import start from the same facts. */
@@ -193,7 +218,7 @@ export const loadGitBookSpace = async (
     return pending;
   };
 
-  const requestedPath = input.path?.trim().replace(/^\/+|\/+$/g, '') ?? '';
+  const requestedPath = requestedFolder(input);
   const space = findGitBookSpace(paths, requestedPath);
   if (!space) {
     throw badRequest('The folder path must stay inside the repository.');

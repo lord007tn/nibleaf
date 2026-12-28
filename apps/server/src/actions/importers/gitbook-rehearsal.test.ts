@@ -575,6 +575,13 @@ describe('an import from a preview', () => {
     expect(mem.rows).toEqual([]);
   });
 
+  it('asks for a new preview when the one sent back was made before previews named their options', async () => {
+    commit(GUIDE);
+    const { options: _, ...guard } = (await preview()).guard;
+    await expect(runImport({ expected: guard })).rejects.toMatchObject({ status: 409, details: { reason: 'preview_mismatch' } });
+    expect(mem.rows).toEqual([]);
+  });
+
   it('accepts the previewed options written another way', async () => {
     commit({ 'guides/README.md': '# Guides\n' });
     const { guard } = await preview({ path: 'guides', branch: 'main' });

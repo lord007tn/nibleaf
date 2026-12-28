@@ -1764,6 +1764,7 @@
   "settings_import_rehearsal_counts": "新增：{added}。更改：{changed}。未更改：{same}。语言：{language}。",
   "settings_import_rehearsal_countsfirst": "新增：{added}。语言：{language}。",
   "settings_import_rehearsal_outdated": "预览后你的草稿发生了更改。未导入任何内容。请重新预览导入。",
+  "settings_import_rehearsal_mismatch": "此预览与导入设置不一致。未导入任何内容。请重新预览导入。",
   "settings_import_rehearsal_unfinished": "预览未完成。未更改任何内容。",
   "settings_import_rehearsal_error": "无法预览此仓库。请检查仓库、分支和文件夹，然后重试。",
   "settings_import_rehearsal_blockers": "请先在仓库中修复这些问题",
