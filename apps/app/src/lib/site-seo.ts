@@ -280,6 +280,7 @@ export function siteHead(site: SiteShell | null | undefined, requestOrigin?: str
   // The active language may localize the site name (og:site_name).
   const siteName = site.languageConfig?.name || site.project.name;
   const meta: Tag[] = [{ property: 'og:site_name', content: siteName }];
+  if (config?.seo?.allowIndex === false) meta.push({ name: 'robots', content: 'noindex,nofollow' });
   const themeColor = config?.styling?.primaryColor;
   if (themeColor) {
     meta.push({ name: 'theme-color', content: themeColor });
@@ -308,7 +309,9 @@ export function siteHead(site: SiteShell | null | undefined, requestOrigin?: str
  *  public (or whose shell the API refused) also says noindex in a header, so
  *  crawlers that skip the HTML `<meta>` still keep its pages out of results. */
 export const siteRobotsHeaders = (site: SiteShell | null | undefined): Record<string, string> | undefined =>
-  !site || site.project.config?.visibility === 'private' ? { 'X-Robots-Tag': 'noindex, nofollow' } : undefined;
+  !site || site.project.config?.visibility === 'private' || site.project.config?.seo?.allowIndex === false
+    ? { 'X-Robots-Tag': 'noindex, nofollow' }
+    : undefined;
 
 /** Why the API refused a site's shell: `private` (sign-in screen), `missing` (no
  *  live site at this address), or not given (a site that isn't published yet). */

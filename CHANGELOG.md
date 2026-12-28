@@ -10,6 +10,13 @@ Search question checks now time out so a stalled check cannot block other sites.
 Server status explains how to fix a missing AI search index, a model mismatch,
 or a search service using the wrong collection.
 
+### Getting started
+
+New accounts get sample pages in their signup language. The sample site stays
+public but asks search engines to skip it until you change the pages, verify
+a custom domain or publish a new version. Imports now recognize the untouched
+first sample page in every signup language.
+
 ### Publishing
 
 Restoring an earlier version now stops unfinished publishes for that site.
