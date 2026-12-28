@@ -154,6 +154,7 @@ describe('gitbook importer', () => {
       'snapshot',
       true,
       expect.arrayContaining([guides?.id, setup?.id]),
+      expect.anything(),
     );
   });
 
@@ -166,7 +167,15 @@ describe('gitbook importer', () => {
     const { warnings } = await runImport({ replaceExisting });
     expect(warnings.some((warning) => warning.startsWith('Replaced the existing draft navigation'))).toBe(!preserve);
     expect(createImportReplacementBranch).toHaveBeenCalledWith('project', 'gitbook', preserve);
-    expect(promoteImportReplacementBranch).toHaveBeenCalledWith('project', 'import-branch', undefined, 'snapshot', preserve, expect.any(Array));
+    expect(promoteImportReplacementBranch).toHaveBeenCalledWith(
+      'project',
+      'import-branch',
+      undefined,
+      'snapshot',
+      preserve,
+      expect.any(Array),
+      expect.anything(),
+    );
   });
 
   it('infers navigation from folders when SUMMARY.md is absent', async () => {

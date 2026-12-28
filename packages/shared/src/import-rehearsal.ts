@@ -41,8 +41,8 @@ export interface ImportRehearsal {
   createdAt: string;
   source: { repo: string; ref: string; revision: string; folder?: string; siteUrl?: string };
   target: { language: string; replaceExisting: boolean };
-  /** Sent back with Import, so it imports exactly what was previewed. */
-  guard: { revision: string; draft: string; language: string };
+  /** Sent back with Import, so it imports exactly what was previewed. `options` stands for every choice the preview was made with. */
+  guard: { revision: string; draft: string; language: string; options: string };
   /** False while there are blockers. */
   importable: boolean;
   blockers: ImportRehearsalBlocker[];

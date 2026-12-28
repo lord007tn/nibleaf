@@ -12,8 +12,9 @@ import { readerRenderMode } from '@nibleaf/shared/reader-render-mode';
 import { isPageTranslation } from '@nibleaf/shared/site';
 import type { GitbookRehearsalBody } from '@nibleaf/validators';
 import { HAS_ATTACHMENTS } from '../import-draft';
+import { takesHiddenAddress } from '../import-overwrite';
 import { RehearsalAssetMigrator, remoteImageSources } from './ghost-assets';
-import { buildGitBookPages, type GitBookSpace, hasRedirects, loadGitBookSpace, readImportBase } from './gitbook';
+import { buildGitBookPages, type GitBookSpace, hasRedirects, importOptions, loadGitBookSpace, readImportBase } from './gitbook';
 import { GitBookImportBudget } from './gitbook-budget';
 import { gitBookMarkdownFiles, planGitBookRedirects } from './gitbook-mapping';
 import { safeDecodeUri } from './gitbook-markdown';
@@ -174,6 +175,10 @@ export const rehearseGitBookImport = async ({
   const store = createRehearsalStore(replaceExisting ? [] : site.rows, site.attached);
   const assets = new RehearsalAssetMigrator(projectId, 'gitbook', undefined, () => budget.check());
   const built = await buildGitBookPages(space, { target: base.target, store, assets, base, input, budget, summary, blocked });
+  if (replaceExisting) {
+    // As the import does when it replaces the draft (`carryOverToReplacement`).
+    for (const row of takesHiddenAddress(site.rows, [...store.pages.values()])) row.hidden = true;
+  }
   for (const { id, source } of built.pages) if (store.tooLarge.has(id)) blocked({ kind: 'too_large', path: source });
 
   const unavailable = new Set([...blockers.values()].filter(({ kind }) => kind !== 'include').map(({ path }) => path));
@@ -235,7 +240,7 @@ export const rehearseGitBookImport = async ({
       ...(input.sourceUrl ? { siteUrl: input.sourceUrl } : {}),
     },
     target: { language: base.languageCode, replaceExisting },
-    guard: { revision: space.repo.revision, draft: base.draft, language: base.target.languageId },
+    guard: { revision: space.repo.revision, draft: base.draft, language: base.target.languageId, options: importOptions(input) },
     importable: blockers.size === 0,
     blockers: capped('blockers', [...blockers.values()]),
     pages,

@@ -1410,12 +1410,17 @@ export const gitbookImportBody = z
       .regex(/^(?!.*(?:^|\/)\.\.(?:\/|$))[\w ./-]*$/, 'Use a folder path inside the repository, such as docs/guides.')
       .optional(),
     replaceExisting: z.boolean().optional(),
-    /** From a preview: import this commit, and only while the draft and default language are still the previewed ones. */
+    /** From a preview: import this commit, and only with the previewed options, draft and default language. */
     expected: z
       .object({
         revision: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
         draft: z.string().regex(/^[0-9a-f]{64}$/),
         language: z.string().min(1).max(64),
+        // Previews made before this existed have none: the import answers those with a conflict that asks for a new preview.
+        options: z
+          .string()
+          .regex(/^[0-9a-f]{64}$/)
+          .optional(),
       })
       .strict()
       .optional(),
