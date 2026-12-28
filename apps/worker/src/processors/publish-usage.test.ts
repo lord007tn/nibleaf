@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
     queryRaw: vi.fn(),
     projectFindUnique: vi.fn(),
     pageFindMany: vi.fn(),
+    branchFindMany: vi.fn(),
     recordPublishReady: vi.fn(),
     notifyDeployment: vi.fn(),
     DurableUsageEnqueueError,
@@ -52,6 +53,7 @@ vi.mock('@nibleaf/database', () => ({
     },
     project: { findUnique: mocks.projectFindUnique },
     page: { findMany: mocks.pageFindMany },
+    branch: { findMany: mocks.branchFindMany },
   },
 }));
 vi.mock('@nibleaf/bullmq', () => ({ createJob: mocks.createJob, getJob: mocks.getJob, QueueNames: { SEARCH: 'search', PUBLISH: 'publish' } }));
@@ -74,6 +76,7 @@ describe('publish usage queue isolation', () => {
     mocks.deploymentUpdateMany.mockResolvedValue({ count: 1 });
     mocks.deploymentFindMany.mockResolvedValue([]);
     mocks.pageFindMany.mockReset().mockRejectedValue(new Error('Unexpected read of the current draft'));
+    mocks.branchFindMany.mockReset().mockResolvedValue([]);
     mocks.buildAnalyticsEvent.mockReturnValue({ eventId: 'event-a', tenantId: 'org-a', projectId: 'project-a' });
     mocks.platformEventCreate.mockResolvedValue({ id: 'event-a' });
     mocks.enqueueAnalyticsEvent.mockResolvedValue(undefined);
@@ -310,6 +313,51 @@ describe('publish usage queue isolation', () => {
     await expect(handlePublishJobs(job)).resolves.toEqual({ pages: 0 });
     expect(mocks.pageFindMany.mock.calls[0]?.[0].where.branchId).toEqual({ in: ['main'] });
     expect(mocks.deploymentUpdate.mock.calls[0]?.[0].data.snapshot.project.versions.map(({ id }: { id: string }) => id)).toEqual(['main']);
+  });
+
+  it('drops an unfinished import from a reviewed snapshot an older server made', async () => {
+    const page = (id: string, versionId: string) => ({
+      id,
+      parentId: null,
+      versionId,
+      updatedAt: '',
+      languageCode: 'en',
+      kind: 'PAGE',
+      title: id,
+      slug: id,
+      path: id,
+      icon: null,
+      description: null,
+      content: 'Text',
+      translationKey: null,
+      position: 0,
+      hidden: false,
+    });
+    const reviewed = {
+      project: {
+        id: 'project-a',
+        name: 'Docs',
+        slug: 'docs',
+        description: null,
+        icon: null,
+        config: {},
+        languages: [{ code: 'en', label: 'English', direction: 'LTR', isDefault: true }],
+        versions: [
+          { id: 'main', name: 'main', slug: 'main', isDefault: true },
+          { id: 'staging', name: 'import-gitbook-a', slug: 'import-gitbook-a', isDefault: false },
+        ],
+      },
+      pages: [page('welcome', 'main'), page('unfinished', 'staging')],
+      generatedAt: '',
+    };
+    mocks.deploymentFindFirst.mockResolvedValue({ status: 'PENDING', snapshot: null, approvedSnapshot: reviewed });
+    mocks.branchFindMany.mockImplementation(async ({ where }) => (where.importStagingAt?.not === null ? [{ id: 'staging' }] : []));
+    mocks.deploymentUpdate.mockImplementation(async ({ data }) => ({ status: 'READY', version: 1, createdById: 'author-a', ...data }));
+    const job = { data: { deploymentId: 'reviewed', projectId: 'project-a', auto: false } } as Job<PublishDeploymentJobData>;
+    await expect(handlePublishJobs(job)).resolves.toEqual({ pages: 1 });
+    const snapshot = mocks.deploymentUpdate.mock.calls[0]?.[0].data.snapshot;
+    expect(snapshot.project.versions.map(({ id }: { id: string }) => id)).toEqual(['main']);
+    expect(snapshot.pages.map(({ id }: { id: string }) => id)).toEqual(['welcome']);
   });
 
   it('cannot revive a reaped deployment after building its index', async () => {

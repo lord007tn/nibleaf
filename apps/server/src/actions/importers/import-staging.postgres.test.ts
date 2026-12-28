@@ -264,10 +264,10 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
     const person = await branches.createBranch(project.id, { name: 'import-gitbook-notes' });
     const running = await branches.createImportReplacementBranch(project.id, 'gitbook', true);
     // Another process runs this import: all this one sees is a recent report.
-    await lastReported(project.id, 55);
+    await lastReported(project.id, 23 * 60);
     await run();
     expect((await rows(project.id)).map(({ id }) => id).sort()).toEqual([person.id, running.id].sort());
-    await lastReported(project.id, 61);
+    await lastReported(project.id, 25 * 60);
     await run();
     expect((await rows(project.id)).map(({ id }) => id)).toEqual([person.id]);
   });
@@ -275,9 +275,10 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
   it('removes what a stopped server left on a site that never imports again', async () => {
     const { project } = await fixture();
     await branches.createImportReplacementBranch(project.id, 'ghost', true);
+    await lastReported(project.id, 23 * 60);
     await db.removeAbandonedImports();
     expect(await rows(project.id)).toHaveLength(1);
-    await lastReported(project.id, 61);
+    await lastReported(project.id, 25 * 60);
     await db.removeAbandonedImports();
     expect(await rows(project.id)).toEqual([]);
     expect(await db.prisma.page.count({ where: { projectId: project.id } })).toBe(1);
@@ -304,4 +305,147 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
     expect((await branches.listBranches(project.id)).map(({ id }) => id)[0]).toBe(main.id);
     expect((await rows(project.id)).map(({ name, importStagingAt }) => [name, importStagingAt])).toEqual([['v1', null]]);
   });
+
+  /** Runs `work` on a server whose clock is two days behind the database's. */
+  const withSlowClock = async <T>(work: () => Promise<T>): Promise<T> => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 48 * 60 * 60_000 });
+    try {
+      return await work();
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+  /** From now on no report of a running import reaches the database. Other raw statements do. */
+  const failReports = () => {
+    const execute = db.prisma.$executeRaw;
+    return vi.spyOn(db.prisma, '$executeRaw').mockImplementation(function (this: unknown, ...args: Parameters<typeof execute>) {
+      if ([...(args[0] as TemplateStringsArray)].join('').includes('"importStagingAt" IS NOT NULL'))
+        return Promise.reject(new Error('no connection')) as never;
+      return Reflect.apply(execute, this, args);
+    } as typeof execute);
+  };
+
+  it.each([true, false])('dates a new staging version by the database clock (preserveExisting: %s)', async (preserveExisting) => {
+    const { project } = await fixture();
+    const reports = failReports();
+    try {
+      await withSlowClock(async () => {
+        const staging = await branches.createImportReplacementBranch(project.id, 'gitbook', preserveExisting);
+        await branches.createImportVersionBranch(project.id, staging.id, 'mintlify');
+      });
+      // A clean-up that runs before the import reported anything.
+      await db.removeAbandonedImports();
+      const marked = await rows(project.id);
+      expect(marked).toHaveLength(2);
+      for (const { importStagingAt } of marked) expect(Math.abs(Date.now() - (importStagingAt?.getTime() ?? 0))).toBeLessThan(5 * 60_000);
+    } finally {
+      reports.mockRestore();
+    }
+  });
+
+  it('reports a version as soon as it joins a running import', async () => {
+    const { project } = await fixture();
+    const staging = await branches.createImportReplacementBranch(project.id, 'mintlify', true);
+    await lastReported(project.id, 50);
+    await branches.createImportVersionBranch(project.id, staging.id, 'mintlify');
+    for (const { importStagingAt } of await rows(project.id))
+      expect(Math.abs(Date.now() - (importStagingAt?.getTime() ?? 0))).toBeLessThan(5 * 60_000);
+  });
+
+  const mainPages = (branchId: string) => db.prisma.page.findMany({ where: { branchId }, orderBy: { id: 'asc' } });
+
+  it.each([true, false])('promotes nothing when the last report fails (replaceExisting: %s)', async (replaceExisting) => {
+    const { project, main, run } = await fixture();
+    versionedSource();
+    const before = await mainPages(main.id);
+    let reports: ReturnType<typeof failReports> | undefined;
+    source.beforePage = async () => {
+      reports ??= failReports();
+    };
+    try {
+      await expect(run(replaceExisting)).rejects.toMatchObject({ code: 'import:busy' });
+    } finally {
+      reports?.mockRestore();
+    }
+    expect(reports).toBeDefined();
+    expect(await mainPages(main.id)).toEqual(before);
+    expect(await rows(project.id)).toEqual([]);
+  });
+
+  it.each([true, false])('leaves main alone when its staging version is removed during the import (replaceExisting: %s)', async (replaceExisting) => {
+    const { project, main, run } = await fixture();
+    versionedSource();
+    const before = await mainPages(main.id);
+    source.beforePage = async () => {
+      await db.prisma.branch.deleteMany({ where: { projectId: project.id, isDefault: false } });
+    };
+    await expect(run(replaceExisting)).rejects.toThrow();
+    expect(await mainPages(main.id)).toEqual(before);
+    expect(await rows(project.id)).toEqual([]);
+  });
+
+  it.each([
+    ['main version', true, 'gone'],
+    ['main version', false, 'gone'],
+    ['main version', true, 'unmarked'],
+    ['main version', false, 'unmarked'],
+    ['added version', true, 'gone'],
+    ['added version', false, 'gone'],
+    ['added version', true, 'unmarked'],
+    ['added version', false, 'unmarked'],
+  ] as const)(
+    'refuses to promote when the staging of the %s is no longer its own (preserveExisting: %s, %s)',
+    async (which, preserveExisting, state) => {
+      const { project, main } = await fixture();
+      const before = await mainPages(main.id);
+      const staging = await branches.createImportReplacementBranch(project.id, 'mintlify', preserveExisting);
+      const added = await branches.createImportVersionBranch(project.id, staging.id, 'mintlify');
+      const id = which === 'main version' ? staging.id : added.id;
+      if (state === 'gone') await db.prisma.branch.delete({ where: { id } });
+      else await db.prisma.branch.update({ where: { id }, data: { importStagingAt: null } });
+      await expect(
+        branches.promoteImportReplacementBranch(
+          project.id,
+          staging.id,
+          { theme: 'new' },
+          undefined,
+          preserveExisting,
+          [],
+          undefined,
+          new Map([['v1', added.id]]),
+        ),
+      ).rejects.toMatchObject({ code: 'import:busy' });
+      expect(await mainPages(main.id)).toEqual(before);
+      expect((await db.prisma.project.findUniqueOrThrow({ where: { id: project.id } })).config).toEqual(project.config);
+      expect((await branches.listBranches(project.id)).map(({ name }) => name)).not.toContain('v1');
+    },
+  );
+
+  it('refuses to promote staging that a clean-up removes while the promote waits for the site', async () => {
+    const { project, main } = await fixture();
+    const before = await mainPages(main.id);
+    const staging = await branches.createImportReplacementBranch(project.id, 'gitbook', false);
+    let promoting: Promise<unknown> = Promise.resolve();
+    await db.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "project" WHERE "id" = ${project.id} FOR NO KEY UPDATE`;
+        promoting = branches.promoteImportReplacementBranch(project.id, staging.id).then(
+          () => 'promoted',
+          (error: { status?: number }) => error.status,
+        );
+        await vi.waitFor(
+          async () => {
+            const [waiting] = await db.prisma.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE wait_event_type = 'Lock' AND query LIKE '%"project"%FOR NO KEY UPDATE%'`;
+            expect(waiting?.n).toBeGreaterThan(0);
+          },
+          { timeout: 10_000 },
+        );
+        await tx.branch.delete({ where: { id: staging.id } });
+      },
+      { timeout: 20_000 },
+    );
+    expect([409, 503]).toContain(await promoting);
+    expect(await mainPages(main.id)).toEqual(before);
+  }, 30_000);
 });
