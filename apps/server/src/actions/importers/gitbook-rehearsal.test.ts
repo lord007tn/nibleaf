@@ -552,4 +552,33 @@ describe('an import from a preview', () => {
     expect(mem.requestedRefs).toEqual([]);
     expect(mem.rows).toEqual([]);
   });
+
+  // Each is one field the import would read differently from the preview.
+  it.each<[string, Partial<GitbookImportBody>, Partial<GitbookImportBody>]>([
+    ['replacing instead of keeping the draft', {}, { replaceExisting: true }],
+    ['keeping instead of replacing the draft', { replaceExisting: true }, { replaceExisting: false }],
+    ['another repository', {}, { repo: 'acme/other' }],
+    ['another branch', {}, { branch: 'next' }],
+    ['another folder', { path: 'guides' }, { path: 'reference' }],
+    ['no folder', { path: 'guides' }, { path: undefined }],
+    ['another site address', {}, { sourceUrl: 'https://help.example.com' }],
+  ])('refuses %s, before reading the repository', async (_case, previewed, sent) => {
+    commit({ ...GUIDE, 'guides/README.md': '# Guides\n', 'reference/README.md': '# Reference\n' });
+    const { guard } = await preview(previewed);
+    mem.requestedRefs = [];
+    await expect(runImport({ ...previewed, ...sent, expected: guard })).rejects.toMatchObject({
+      code: 'import:rehearsal_outdated',
+      status: 409,
+      details: { reason: 'preview_mismatch' },
+    });
+    expect(mem.requestedRefs).toEqual([]);
+    expect(mem.rows).toEqual([]);
+  });
+
+  it('accepts the previewed options written another way', async () => {
+    commit({ 'guides/README.md': '# Guides\n' });
+    const { guard } = await preview({ path: 'guides', branch: 'main' });
+    await runImport({ path: '/guides/', branch: ' main ', replaceExisting: false, expected: guard });
+    expect(mem.rows.map(({ title }) => title)).toEqual(['Guides']);
+  });
 });
