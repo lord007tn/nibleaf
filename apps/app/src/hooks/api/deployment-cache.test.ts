@@ -1,5 +1,6 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
+import { proposalKeys } from '@/features/change-proposals/api/keys';
 import { readerCheckKeys } from '@/features/reader-checks/api/keys';
 import {
   addressMayFollowTitle,
@@ -78,6 +79,17 @@ describe('syncPublishReceipt', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.deployments.latest('p1') });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.projects.all(), exact: true });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.projects.detail('p1'), exact: true });
+  });
+
+  it('refreshes closed proposals and their detail on READY without replacing an open form’s base', () => {
+    const client = new QueryClient();
+    const closed = proposalKeys.list('p1', 'closed');
+    const detail = proposalKeys.detail('p1', 'fix');
+    const other = proposalKeys.detail('p2', 'fix');
+    const base = proposalKeys.base('p1', 'guide');
+    for (const key of [closed, detail, other, base]) client.setQueryData(key, {});
+    syncPublishReceipt(client, 'p1', [deployment('d1', 'BUILDING')], [deployment('d1', 'READY')]);
+    expect([closed, detail, other, base].map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false, false]);
   });
 
   it('drops search question results when a publish goes live, for the unchanged draft too', () => {

@@ -228,7 +228,7 @@ export interface Deployment {
   commitMessage: string | null;
   error: string | null;
   /** Per-page publish-check failures on FAILED deployments. */
-  errorDetails?: DeploymentIssue[] | { reason: 'review_stale' } | null;
+  errorDetails?: DeploymentIssue[] | { reason: 'review_stale' | 'rollback' } | null;
   createdAt: string;
   completedAt: string | null;
 }

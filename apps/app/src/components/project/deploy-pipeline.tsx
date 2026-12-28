@@ -9,7 +9,7 @@ import { Check, ExternalLink, Globe2, Loader2, RotateCcw, TriangleAlert } from '
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { restoreErrorMessage, useDeployments, useDomains, useLiveDeployments, useRollback } from '@/hooks/api';
-import { isPublishRetrying, rollbackTarget } from '@/hooks/api/deployment-cache';
+import { isPublishRetrying, rollbackTarget, stoppedByRollback } from '@/hooks/api/deployment-cache';
 import { pickLiveDomain } from '@/hooks/api/domain-state';
 import type { Deployment, DeploymentStatus, Project } from '@/hooks/api/types';
 import { useProjectAdminStatus } from '@/hooks/use-project-admin-status';
@@ -135,8 +135,9 @@ export function DeployPipeline({
   const superseded = Boolean(
     restoration && done && deployment && deployments.data?.some((item) => item.status === 'READY' && item.version > deployment.version),
   );
+  const stopped = failed && stoppedByRollback(deployment?.errorDetails);
   const reviewRequired = deployment?.errorDetails && !Array.isArray(deployment.errorDetails) && deployment.errorDetails.reason === 'review_stale';
-  const failureDetails = failed ? (reviewRequired ? [t('publish.reviewChanged')] : publishFailureDetails(deployment)) : [];
+  const failureDetails = failed && !stopped ? (reviewRequired ? [t('publish.reviewChanged')] : publishFailureDetails(deployment)) : [];
   const active = activeStep(retrying ? 'PENDING' : status);
 
   // The rollback target: the newest live publish before this one, from the
@@ -209,16 +210,14 @@ export function DeployPipeline({
         });
       }
     }
-    if (failed && restoration && deployment?.id === restoration.id && !announced.current.has(`${deployment.id}:failed`)) {
+    if (failed && deployment && (open || deployment.id === observedDeploymentId) && !announced.current.has(`${deployment.id}:failed`)) {
       announced.current.add(`${deployment.id}:failed`);
-      toast.error(t('deploy.rollback.error'));
-    } else if (failed && deployment && (open || deployment.id === observedDeploymentId) && !announced.current.has(`${deployment.id}:failed`)) {
-      // A publish that fails is announced once too: in the open dialog (its title
-      // and status line), or as a toast when it fails after the dialog closed.
-      announced.current.add(`${deployment.id}:failed`);
-      if (!open) toast.error(t('deploy.failed'));
+      if (stopped) {
+        if (!open) toast.info(t('deploy.rollback.stopped'));
+      } else if (restoration && deployment.id === restoration.id) toast.error(t('deploy.rollback.error'));
+      else if (!open) toast.error(t('deploy.failed'));
     }
-  }, [open, done, failed, deployment, siteUrl, t, observedDeploymentId, restoration, superseded]);
+  }, [open, done, failed, deployment, siteUrl, t, observedDeploymentId, restoration, superseded, stopped]);
 
   const viewSite = () => window.open(siteUrl, '_blank', 'noopener,noreferrer');
 
@@ -308,7 +307,7 @@ export function DeployPipeline({
           {failed ? (
             <div className="-mt-1 flex flex-col gap-2 pb-1">
               <p className="text-destructive text-xs" dir="auto">
-                {t('publish.failed')}
+                {stopped ? t('deploy.rollback.stopped') : t('publish.failed')}
               </p>
               {/* The reason, so a writer can fix it (or paste it to support)
                   instead of retrying blind. */}
@@ -396,7 +395,7 @@ export function DeployPipeline({
           </div>
         ) : failed ? (
           <div className="flex justify-end gap-2 px-6 pt-3.5 pb-5">
-            {restoration ? (
+            {stopped ? null : restoration ? (
               <Button loading={rollback.isPending} onClick={() => restoreVersion(restoration.targetId, restoration.version)}>
                 {t('common.retry')}
               </Button>

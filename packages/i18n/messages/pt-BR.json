@@ -4119,6 +4119,7 @@
   "failures_redirectseditor": "Alguns redirecionamentos precisam de atenção. Peça a um Administrador do site para revisá-los antes de publicar de novo.",
   "editor_reorderslugtaken": "Já existe uma página com este endereço nesse grupo. Mude o endereço dela primeiro.",
   "deploy_rollback_restoring": "Restaurando a versão {version}…",
+  "deploy_rollback_stopped": "A restauração de uma versão anterior interrompeu esta publicação. Revise os rascunhos antes de publicar novamente.",
   "deploy_rollback_superseded": "Uma publicação mais recente entrou no ar depois desta restauração, então os leitores veem essa versão.",
   "deploy_rollback_supersededtitle": "Uma versão mais recente está no ar",
   "editor_pendinguploadlimit": "O limite de envios pendentes foi atingido. Conclua os envios em andamento ou tente novamente após a limpeza automática.",

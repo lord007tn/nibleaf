@@ -6,6 +6,15 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+### Publishing
+
+Restoring an earlier version now stops unfinished publishes for that site.
+The dashboard explains why they stopped. Review the drafts before publishing again.
+
+An approved proposal now shows as published when a later publish includes
+its change, even during an automatic retry or after the page grows too large
+to compare. The original attempt stays in the publish history.
+
 ### Published documentation language URLs
 
 Non-default languages now use a path prefix: `/ar/guides/start` (or

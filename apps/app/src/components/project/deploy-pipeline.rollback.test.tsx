@@ -122,6 +122,26 @@ describe('rollback progress', () => {
     else expect(addresses).not.toContain('https://docs.example.com');
   });
 
+  it.each([
+    ['en', 'A rollback stopped this publish. Review the drafts before publishing again.'],
+    ['ar', 'توقّف النشر بسبب التراجع إلى إصدار سابق. راجع المسودات قبل النشر مجددًا.'],
+  ] as const)('explains how to proceed after a stopped publish in %s', (locale, message) => {
+    expect(translateFn('deploy.rollback.stopped', undefined, locale)).toBe(message);
+  });
+
+  it.each([true, false])('explains a rollback without offering to retry the stopped publish (open: %s)', async (open) => {
+    mocks.deployments.data = [
+      deployment('restore-4', 4, 'READY'),
+      { ...deployment('live-3', 3, 'FAILED'), completedAt: '2026-11-07T00:05:00Z', errorDetails: { reason: 'rollback' } },
+      deployment('old-2', 2, 'READY'),
+    ];
+    await render(open);
+    if (open) expect(container.textContent).toContain('deploy.rollback.stopped');
+    else expect(mocks.info).toHaveBeenCalledWith('deploy.rollback.stopped');
+    expect(container.textContent).not.toContain('common.retry');
+    expect(mocks.success).not.toHaveBeenCalled();
+  });
+
   it('offers a rollback to the previous live version even when it is older than the newest 50 attempts', async () => {
     // v60 just went live after 49 failures; v3, the version before it, only the live-only list has.
     mocks.deployments.data = [

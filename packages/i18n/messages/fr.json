@@ -4118,6 +4118,7 @@
   "failures_redirectseditor": "Certaines redirections sont à vérifier. Demandez à un administrateur du site de les examiner avant de publier de nouveau.",
   "editor_reorderslugtaken": "Une page avec cette adresse existe déjà dans ce groupe. Modifiez d’abord son adresse.",
   "deploy_rollback_restoring": "Restauration de la version {version}…",
+  "deploy_rollback_stopped": "La restauration d’une version précédente a arrêté cette publication. Vérifiez les brouillons avant de republier.",
   "deploy_rollback_superseded": "Une publication plus récente a été mise en ligne après cette restauration : c’est cette version que voient les lecteurs.",
   "deploy_rollback_supersededtitle": "Une version plus récente est en ligne",
   "editor_pendinguploadlimit": "La limite de téléversements en attente est atteinte. Terminez les téléversements en cours ou réessayez après le nettoyage automatique.",
