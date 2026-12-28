@@ -12,6 +12,7 @@ import { readerRenderMode } from '@nibleaf/shared/reader-render-mode';
 import { isPageTranslation } from '@nibleaf/shared/site';
 import type { GitbookRehearsalBody } from '@nibleaf/validators';
 import { HAS_ATTACHMENTS } from '../import-draft';
+import { takesHiddenAddress } from '../import-overwrite';
 import { RehearsalAssetMigrator, remoteImageSources } from './ghost-assets';
 import { buildGitBookPages, type GitBookSpace, hasRedirects, importOptions, loadGitBookSpace, readImportBase } from './gitbook';
 import { GitBookImportBudget } from './gitbook-budget';
@@ -176,9 +177,7 @@ export const rehearseGitBookImport = async ({
   const built = await buildGitBookPages(space, { target: base.target, store, assets, base, input, budget, summary, blocked });
   if (replaceExisting) {
     // As the import does when it replaces the draft (`carryOverToReplacement`).
-    const place = ({ kind, path }: RehearsalRow) => `${kind}:${path}`;
-    const hidden = new Set(site.rows.filter((row) => row.hidden).map(place));
-    for (const row of store.pages.values()) if (hidden.has(place(row))) row.hidden = true;
+    for (const row of takesHiddenAddress(site.rows, [...store.pages.values()])) row.hidden = true;
   }
   for (const { id, source } of built.pages) if (store.tooLarge.has(id)) blocked({ kind: 'too_large', path: source });
 

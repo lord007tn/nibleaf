@@ -1,6 +1,6 @@
 import type { Page, Prisma } from '@nibleaf/database';
 import { PAGE_REVISION_MAX_BYTES } from '@nibleaf/shared/page-history';
-import { snapshotPage } from '@/lib/page-history';
+import { revisionBefore, revisionRow, snapshotPage } from '@/lib/page-history';
 
 /**
  * What an import owes the pages it writes over. An import that keeps the draft
@@ -48,27 +48,27 @@ export const importHistoryWarnings = ({ tooLarge }: ImportHistory): string[] =>
         `The earlier text of ${tooLarge.length === 1 ? 'this page' : 'these pages'} was over the page history limit of ${PAGE_REVISION_MAX_BYTES / 1024} KB, so History does not have it: ${tooLarge.join(', ')}.`,
       ];
 
-/** Pages of the draft with the page that takes their address in a replacing import. */
-const replacedPages = async (tx: Prisma.TransactionClient, projectId: string, mainId: string, branchId: string) => {
-  const read = (id: string) =>
-    tx.page.findMany({
-      where: { projectId, branchId: id },
-      orderBy: { id: 'asc' },
-      select: { id: true, languageId: true, kind: true, path: true, hidden: true },
-    });
-  const place = (page: { languageId: string; kind: string; path: string }) => JSON.stringify([page.languageId, page.kind, page.path]);
-  const incoming = new Map((await read(branchId)).map((page) => [place(page), page]));
-  return (await read(mainId)).flatMap((stored) => {
-    const next = incoming.get(place(stored));
-    return next ? [{ stored, next }] : [];
-  });
+type Place = { languageId?: string; path: string };
+const address = ({ languageId, path }: Place) => JSON.stringify([languageId, path]);
+
+/** The pages and groups of a replacing import that take an address hidden in the
+ *  draft. The import can turn a group into a page or a page into a group, so
+ *  their kind doesn't count. A preview passes the pages of one language. */
+export const takesHiddenAddress = <T extends Place & { hidden: boolean }>(
+  stored: ReadonlyArray<Place & { hidden: boolean }>,
+  incoming: readonly T[],
+): T[] => {
+  const hidden = new Set(stored.filter((page) => page.hidden).map(address));
+  return incoming.filter((page) => !page.hidden && hidden.has(address(page)));
 };
 
+/** Pages read with their text at once, on each side: a page can be 2 MB. */
+const REPLACED_CHUNK = 20;
+
 /**
- * Before a replacing import deletes the draft, for each page that another takes
- * the address of:
- *  - a page or group hidden in the draft stays hidden, so replacing never shows one;
- *  - the text it had becomes the first entry in the new page's history.
+ * Before a replacing import deletes the draft:
+ *  - what takes an address hidden in the draft is hidden too, so replacing never shows a page;
+ *  - a page that takes a page's address starts its history with the text that page had.
  */
 export const carryOverToReplacement = async (
   tx: Prisma.TransactionClient,
@@ -77,13 +77,33 @@ export const carryOverToReplacement = async (
   branchId: string,
   history: ImportHistory,
 ) => {
-  const replaced = await replacedPages(tx, projectId, mainId, branchId);
-  const hide = replaced.filter(({ stored, next }) => stored.hidden && !next.hidden).map(({ next }) => next.id);
+  const read = (id: string) =>
+    tx.page.findMany({
+      where: { projectId, branchId: id },
+      orderBy: { id: 'asc' },
+      select: { id: true, languageId: true, kind: true, path: true, hidden: true },
+    });
+  const [stored, incoming] = [await read(mainId), await read(branchId)];
+  const hide = takesHiddenAddress(stored, incoming).map(({ id }) => id);
   if (hide.length > 0) await tx.page.updateMany({ where: { projectId, branchId, id: { in: hide } }, data: { hidden: true } });
-  // One at a time: a page can be 2 MB.
-  for (const { stored, next } of replaced) {
-    if (stored.kind !== 'PAGE') continue;
-    const page = await tx.page.findUniqueOrThrow({ where: { id: stored.id } });
-    await saveOverwrittenPage(tx, history, { ...page, id: next.id }, await tx.page.findUniqueOrThrow({ where: { id: next.id } }));
+
+  const nextAt = new Map(incoming.filter(({ kind }) => kind === 'PAGE').map((page) => [address(page), page.id]));
+  const replaced = stored.flatMap((page) => {
+    const next = page.kind === 'PAGE' ? nextAt.get(address(page)) : undefined;
+    return next ? [{ from: page.id, to: next }] : [];
+  });
+  const now = new Date();
+  for (let start = 0; start < replaced.length; start += REPLACED_CHUNK) {
+    const pairs = replaced.slice(start, start + REPLACED_CHUNK);
+    const found = await tx.page.findMany({ where: { projectId, id: { in: pairs.flatMap(({ from, to }) => [from, to]) } } });
+    const pages = new Map(found.map((page) => [page.id, page]));
+    const entries = pairs.flatMap(({ from, to }) => {
+      const [page, next] = [pages.get(from), pages.get(to)];
+      const revision = page && next && revisionBefore(page, next);
+      if (!revision) return [];
+      if (revision.tooLarge) history.tooLarge.push(`/${page.path}`);
+      return revision.tooLarge ? [] : [revisionRow(next, revision, history.userId, now)];
+    });
+    if (entries.length > 0) await tx.pageRevision.createMany({ data: entries });
   }
 };

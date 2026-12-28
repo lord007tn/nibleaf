@@ -8,18 +8,12 @@ import { badRequest } from '@/errors';
  *  always leave what they replace in the history. */
 type SnapshotTrigger = 'save' | 'restore' | 'import';
 
-/** Caller holds the page row lock. Throttling, insertion, pruning and the page
- * write all commit together, including across tabs and server processes.
- * Before an import, `stored` means the history holds the page as it was. */
-export async function snapshotPage(
-  tx: Prisma.TransactionClient,
-  page: Page,
-  next: { title: string; content: string; description?: string | null; icon?: string | null; hidden?: boolean; config?: unknown },
-  userId: string | undefined,
-  trigger: SnapshotTrigger,
-): Promise<'stored' | 'unchanged' | 'throttled' | 'too-large'> {
-  if (page.kind !== 'PAGE') return 'unchanged';
-  const beforeRestore = trigger === 'restore';
+type PageState = { title: string; content: string; description?: string | null; icon?: string | null; hidden?: boolean; config?: unknown };
+
+/** The history entry that keeps `page` as it is before `next` replaces it;
+ *  null when nothing changes. An entry over the size limit can't be stored. */
+export const revisionBefore = (page: Page, next: PageState) => {
+  if (page.kind !== 'PAGE') return null;
   const settings = { description: page.description, icon: page.icon, hidden: page.hidden, config: page.config };
   const nextSettings = {
     description: next.description === undefined ? page.description : next.description,
@@ -28,17 +22,50 @@ export async function snapshotPage(
     config: next.config === undefined ? page.config : next.config,
   };
   const changed = next.title !== page.title || next.content !== page.content || !isDeepStrictEqual(settings, nextSettings);
-  if (!changed) return 'unchanged';
-  const now = new Date();
+  if (!changed) return null;
+  const contentBytes = exceedsUtf8Bytes(page.content, PAGE_REVISION_MAX_BYTES)
+    ? PAGE_REVISION_MAX_BYTES + 1
+    : Buffer.byteLength(page.title) + Buffer.byteLength(page.content) + Buffer.byteLength(JSON.stringify(settings));
+  return { snapshot: { title: page.title, content: page.content, ...settings }, contentBytes, tooLarge: contentBytes > PAGE_REVISION_MAX_BYTES };
+};
+
+/** The row that stores an entry on a page: the page itself, or the one that takes its place. */
+export const revisionRow = (
+  page: { id: string; projectId: string },
+  { snapshot, contentBytes }: NonNullable<ReturnType<typeof revisionBefore>>,
+  userId: string | undefined,
+  createdAt: Date,
+  // The database allows only these two; an import's entry reads as an autosave.
+  reason: 'autosave' | 'before-restore' = 'autosave',
+) => ({
+  projectId: page.projectId,
+  pageId: page.id,
+  userId: userId ?? null,
+  ...snapshot,
+  config: snapshot.config ?? Prisma.JsonNull,
+  contentBytes,
+  reason,
+  createdAt,
+});
+
+/** Caller holds the page row lock. Throttling, insertion, pruning and the page
+ * write all commit together, including across tabs and server processes.
+ * Before an import, `stored` means the history holds the page as it was. */
+export async function snapshotPage(
+  tx: Prisma.TransactionClient,
+  page: Page,
+  next: PageState,
+  userId: string | undefined,
+  trigger: SnapshotTrigger,
+): Promise<'stored' | 'unchanged' | 'throttled' | 'too-large'> {
   // Preserve what the author is replacing, including their very first edit.
-  const snapshot = page;
+  const revision = revisionBefore(page, next);
+  if (!revision) return 'unchanged';
+  const beforeRestore = trigger === 'restore';
+  const now = new Date();
   // A restore must remain undoable. Refuse it before any write when its safety
   // copy exceeds the cap; ordinary autosaves still succeed with an explicit note.
-  const contentBytes = exceedsUtf8Bytes(snapshot.content, PAGE_REVISION_MAX_BYTES)
-    ? PAGE_REVISION_MAX_BYTES + 1
-    : Buffer.byteLength(snapshot.title) + Buffer.byteLength(snapshot.content) + Buffer.byteLength(JSON.stringify(settings));
-  const tooLarge = contentBytes > PAGE_REVISION_MAX_BYTES;
-  if (beforeRestore && tooLarge)
+  if (beforeRestore && revision.tooLarge)
     throw badRequest('The current draft is too large to back up before restoring.', { reason: 'history_snapshot_too_large' });
   let due = trigger !== 'save';
   if (userId && trigger === 'save') {
@@ -55,7 +82,7 @@ export async function snapshotPage(
     });
   }
   // Unattributed internal updates do not create an unthrottled history stream.
-  if (tooLarge) return 'too-large';
+  if (revision.tooLarge) return 'too-large';
   if (!due) return 'throttled';
   if (!beforeRestore) {
     const latest = await tx.pageRevision.findFirst({
@@ -63,24 +90,9 @@ export async function snapshotPage(
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: { title: true, content: true, description: true, icon: true, hidden: true, config: true },
     });
-    if (latest && isDeepStrictEqual(latest, { title: snapshot.title, content: snapshot.content, ...settings }))
-      return trigger === 'import' ? 'stored' : 'unchanged';
+    if (latest && isDeepStrictEqual(latest, revision.snapshot)) return trigger === 'import' ? 'stored' : 'unchanged';
   }
-  await tx.pageRevision.create({
-    data: {
-      projectId: page.projectId,
-      pageId: page.id,
-      userId: userId ?? null,
-      title: snapshot.title,
-      content: snapshot.content,
-      ...settings,
-      config: snapshot.config ?? Prisma.JsonNull,
-      contentBytes,
-      // The database allows only these two; an import's entry reads as an autosave.
-      reason: beforeRestore ? 'before-restore' : 'autosave',
-      createdAt: now,
-    },
-  });
+  await tx.pageRevision.create({ data: revisionRow(page, revision, userId, now, beforeRestore ? 'before-restore' : 'autosave') });
   // An import is not an edit the next import could lose.
   if (userId && trigger !== 'import') {
     await tx.pageRevisionState.upsert({
