@@ -12,7 +12,8 @@ describe('machine-readable marketing copy', () => {
     expect(text).not.toMatch(
       /v0\.2\.0|next self-hosted release|read-only|atomic|public read access only|round-trips? losslessly|queues a new publish/i,
     );
-    expect(text).toContain('draft, edit, move, translate, set visibility, and publish only after a confirmed preview');
+    expect(text).toContain('preview_publish');
+    expect(text).toContain('confirm: true');
     expect(text).toContain('Read only / Support writer / Full admin');
     expect(text).toContain('OAuth sign-in or expiring personal keys');
     expect(text).toContain('off by default for self-hosters');
@@ -47,6 +48,10 @@ describe('machine-readable marketing copy', () => {
       '/ar/compare/nibleaf-vs-mintlify.md',
       '/alternatives/readme.md',
       '/ar/alternatives/readme.md',
+      '/use-cases/support-teams.md',
+      '/ar/use-cases/support-teams.md',
+      '/use-cases/api-docs.md',
+      '/ar/use-cases/api-docs.md',
       '/cloud.md',
       '/blog.md',
       '/ar/blog.md',
@@ -59,7 +64,10 @@ describe('machine-readable marketing copy', () => {
   it('links only to product documentation slugs present in the repository', () => {
     const text = [marketingLlms(origin), marketingLlmsFull(origin)].join('\n');
     for (const match of text.matchAll(/https:\/\/docs\.nibleaf\.com\/([^\s)]+)/g)) {
-      const path = fileURLToPath(new URL(`../../../../docs/${match[1]}`, import.meta.url));
+      const slug = match[1] ?? '';
+      expect(slug).not.toMatch(/^(product\/|git-authoring$)/);
+      const source = slug.replace('use-nibleaf/', slug.endsWith('/git-authoring') ? '' : 'product/');
+      const path = fileURLToPath(new URL(`../../../../docs/${source}`, import.meta.url));
       expect(existsSync(`${path}.mdx`) || existsSync(`${path}.md`), match[0]).toBe(true);
     }
   });

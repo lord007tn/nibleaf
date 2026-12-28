@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { BLOG_ENTRIES } from '@/lib/blog';
 import { comparisons, nibleafPricing, roundups } from '@/lib/comparison-data';
 import { comparisonsAr, nibleafPricingAr, roundupsAr } from '@/lib/comparison-data.ar';
+import { marketingHtmlToMarkdown } from '@/lib/marketing-markdown';
 import { marketingSitemapEntries } from '@/lib/marketing-sitemap';
 import { ArabicAlternativesPage, ArabicComparePage } from './arabic-comparison-page';
 import { BlogIndexPage } from './blog';
@@ -63,6 +66,27 @@ describe('Arabic comparison pages', () => {
         .sort(),
     });
     expect(shape(arabic())).toEqual(shape(english()));
+  });
+
+  it.each(pages)('keeps proof links in HTML and Markdown for %s and %s', (path, englishPath, arabic, english) => {
+    for (const [route, renderPage, prefix] of [[path, arabic, 'ar/'], [englishPath, english, '']] as const) {
+      const root = renderPage();
+      const markdown = marketingHtmlToMarkdown(root.outerHTML, 'https://nibleaf.com' + route);
+      for (const [slug, source] of [
+        ['use-nibleaf/migration', 'product/migration.mdx'],
+        ['use-nibleaf/arabic-rtl', 'product/arabic-rtl.mdx'],
+        ['use-nibleaf/git-authoring', 'git-authoring.md'],
+        ['getting-started/cloud', 'getting-started/cloud.mdx'],
+        ['getting-started/self-hosted', 'getting-started/self-hosted.mdx'],
+        ['self-hosting/search-ai', 'self-hosting/search-ai.mdx'],
+        ['self-hosting/mcp', 'self-hosting/mcp.mdx'],
+      ] as const) {
+        const url = 'https://docs.nibleaf.com/' + prefix + slug;
+        expect(existsSync(join(process.cwd(), '../../docs', prefix, source)), url).toBe(true);
+        expect(root.querySelector('main a[href="' + url + '"]'), route).not.toBeNull();
+        expect(markdown).toContain('](' + url + ')');
+      }
+    }
   });
 
   it.each(pages)('links from %s only to existing pages, in Arabic where the site has one', (_path, _englishPath, arabic) => {
