@@ -238,11 +238,19 @@ export function ImportTab({ projectId }: { projectId?: string }) {
     }
     if (error instanceof ApiResponseError && error.status === 409) {
       if (source === 'gitbook') {
-        // The draft is no longer the one that was previewed, and the pressed Import goes with the report.
+        // The preview no longer holds, and the pressed Import goes with the report.
         flushSync(preview.clear);
         previewButton.current?.focus();
       }
-      toast.error(t(error.code === 'import:rehearsal_outdated' ? 'settings.import.rehearsal.outdated' : 'settings.import.conflict'));
+      toast.error(
+        t(
+          error.reason === 'preview_mismatch'
+            ? 'settings.import.rehearsal.mismatch'
+            : error.code === 'import:rehearsal_outdated'
+              ? 'settings.import.rehearsal.outdated'
+              : 'settings.import.conflict',
+        ),
+      );
       return;
     }
     if (importMayStillRun(error)) {

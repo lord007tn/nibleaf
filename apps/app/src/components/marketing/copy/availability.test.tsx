@@ -4,6 +4,7 @@ import path from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { comparisons, roundups } from '@/lib/comparison-data';
+import { comparisonsAr, roundupsAr } from '@/lib/comparison-data.ar';
 import { marketingFaqs } from '@/lib/marketing-faqs';
 import { marketingLlms, marketingLlmsFull, marketingPricingMarkdown } from '@/lib/marketing-llms';
 import { PricingPage } from '../pricing';
@@ -62,7 +63,7 @@ const copySources = [
     .map((file) => `${copyDir}/${file}`),
   'apps/app/src/components/marketing/cloud-page.tsx',
   'apps/app/src/components/marketing/pricing.tsx',
-  'apps/app/src/components/marketing/comparison-page.tsx',
+  'apps/app/src/components/marketing/comparison-view.tsx',
   'apps/app/src/lib/comparison-data.ts',
   'apps/app/src/lib/marketing-faqs.ts',
   'apps/app/src/lib/marketing-llms.ts',
@@ -113,7 +114,7 @@ describe('marketing copy says "rolling out" only for capabilities that are', () 
         USE_CASE_META,
         USE_CASES_TEASER,
       ]),
-      JSON.stringify([comparisons, roundups, marketingFaqs]),
+      JSON.stringify([comparisons, roundups, comparisonsAr, roundupsAr, marketingFaqs]),
       renderToStaticMarkup(<PricingPage />),
       ...[marketingLlms, marketingLlmsFull, marketingPricingMarkdown].map((render) => render('https://nibleaf.example')),
     ].join('\n');

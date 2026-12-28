@@ -67,7 +67,7 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const SUMMARY = { imported: 3, updated: 1, skipped: 0, warnings: [] };
 const ok = () => json(200, { data: SUMMARY });
 const REVISION = '1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d';
-const GUARD = { revision: REVISION, draft: 'draft-1', language: 'language-1' };
+const GUARD = { revision: REVISION, draft: 'draft-1', language: 'language-1', options: 'options-1' };
 const REPORT: ImportRehearsal = {
   version: 1,
   provider: 'gitbook',
@@ -708,12 +708,17 @@ describe('GitBook import preview', () => {
   });
 
   it.each([
-    ['the draft changed since the preview', 'import:rehearsal_outdated', 'settings.import.rehearsal.outdated'],
-    ['the draft changed during the import', undefined, 'settings.import.conflict'],
-  ] as const)('asks for a new preview when %s', async (_case, code, message) => {
+    ['the draft changed since the preview', { code: 'import:rehearsal_outdated' }, 'settings.import.rehearsal.outdated'],
+    [
+      'the preview was made with other options',
+      { code: 'import:rehearsal_outdated', details: { reason: 'preview_mismatch' } },
+      'settings.import.rehearsal.mismatch',
+    ],
+    ['the draft changed during the import', {}, 'settings.import.conflict'],
+  ] as const)('asks for a new preview when %s', async (_case, error, message) => {
     await tab('site-a');
     await ready(GITBOOK());
-    mocks.gitbook.mockImplementationOnce(refusal(409, code ? { code } : {}));
+    mocks.gitbook.mockImplementationOnce(refusal(409, error));
     await importGitbook();
     expect(errors()).toEqual([t(message)]);
     expect(reportSection()).toBeNull();
@@ -798,7 +803,7 @@ describe('GitBook import preview', () => {
     await ready(GITBOOK());
     await press(previewButton());
     expect(reportSection()?.querySelector('h2')?.textContent).toBe('معاينة الاستيراد');
-    expect(reportSection()?.textContent).toContain('تعديلات ستفقدها');
+    expect(reportSection()?.textContent).toContain('تعديلات ستُستبدل');
     expect([...(reportSection()?.querySelectorAll('[dir="ltr"]') ?? [])].map((item) => item.textContent)).toContain('/intro');
   });
 });

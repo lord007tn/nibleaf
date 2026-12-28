@@ -2,7 +2,9 @@ import { NibleafMark } from '@nibleaf/design-system/brand';
 import { ArrowLeft, ArrowRight, Check, Clock, Link2, Search } from 'lucide-react';
 import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
 import { Eyebrow, invertedOutlineButton, MarketingShell, primaryButton } from '@/components/cloud-marketing';
+import { ArabicShell } from '@/components/marketing/arabic-shell';
 import { type BlogMessageKey, blogText } from '@/components/marketing/blog-messages';
+import { arabicReadingTime } from '@/components/marketing/copy/arabic-reading-time';
 import { type BlogEntry, type BlogFaq, blogEntry, blogLanguage, blogReadingMinutes } from '@/lib/blog';
 import { MARKETING_ANALYTICS_CONSENT_EVENT, trackFirstPublishCta, trackFirstPublishLanding } from '@/lib/first-publish-activation';
 import { localeTag } from '@/lib/format';
@@ -41,15 +43,20 @@ function CoverPanel({ entry, className }: { className: string; entry: BlogEntry 
   );
 }
 
+/** The catalog's Arabic message has one plural form, so Arabic counts its minutes here. */
+const readingTime = (entry: BlogEntry) => {
+  const minutes = blogReadingMinutes(entry);
+  return blogLanguage(entry) === 'ar' ? arabicReadingTime(minutes) : blogText('blog.readingMinutes', 'en', { minutes });
+};
+
 function CardMeta({ entry }: { entry: BlogEntry }) {
-  const language = blogLanguage(entry);
   return (
     <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
       <time dateTime={entry.datePublished}>{dateFormatter(entry).format(new Date(entry.datePublished))}</time>
       <span aria-hidden="true">·</span>
       <span className="inline-flex items-center gap-1">
         <Clock aria-hidden="true" className="size-3.5" />
-        {blogText('blog.readingMinutes', language, { minutes: blogReadingMinutes(entry) })}
+        {readingTime(entry)}
       </span>
     </div>
   );
@@ -118,11 +125,12 @@ function ArticleCard({ entry, featured = false }: { entry: BlogEntry; featured?:
  * Blog index: a featured lead card, a responsive card grid, and a client-side
  * search over the in-memory corpus. Filter state never touches browser globals,
  * so the initial (unfiltered) render is identical on server and client.
+ * `/blog` renders it in English and `/ar/blog` in Arabic.
  */
-export function BlogIndexPage({ entries, stars = 0 }: { entries: BlogEntry[]; stars?: number }) {
-  // The blog index is an English marketing page: its chrome never follows the
-  // visitor's interface language (that switched it after load), like its shell.
-  const t = (key: BlogMessageKey, variables?: Parameters<typeof blogText>[2]) => blogText(key, 'en', variables);
+export function BlogIndexPage({ entries, language = 'en', stars = 0 }: { entries: BlogEntry[]; language?: 'ar' | 'en'; stars?: number }) {
+  // The index's chrome follows its URL, never the visitor's interface language
+  // (that switched it after load), like its shell.
+  const t = (key: BlogMessageKey, variables?: Parameters<typeof blogText>[2]) => blogText(key, language, variables);
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const filtered =
@@ -137,14 +145,16 @@ export function BlogIndexPage({ entries, stars = 0 }: { entries: BlogEntry[]; st
   const featured = q === '' ? filtered[0] : undefined;
   const grid = q === '' ? filtered.slice(1) : filtered;
 
-  return (
-    <MarketingShell stars={stars}>
+  const content = (
+    <>
       <section className="border-border border-b">
         <div className="mx-auto max-w-6xl px-6 pt-16 pb-10">
           <Eyebrow>{t('blog.eyebrow')}</Eyebrow>
           <div className="mt-4 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
             <div>
-              <h1 className="max-w-2xl text-balance font-semibold text-4xl tracking-tight sm:text-5xl">{t('blog.title')}</h1>
+              <h1 className="max-w-2xl text-balance font-semibold text-4xl tracking-tight rtl:leading-relaxed rtl:tracking-normal sm:text-5xl">
+                {t('blog.title')}
+              </h1>
               <p className="mt-4 max-w-2xl text-lg text-muted-foreground leading-relaxed">{t('blog.description')}</p>
             </div>
             <div className="relative w-full md:w-72">
@@ -184,8 +194,15 @@ export function BlogIndexPage({ entries, stars = 0 }: { entries: BlogEntry[]; st
           </div>
         ) : null}
       </section>
-      <BlogCta />
-    </MarketingShell>
+      <BlogCta language={language} />
+    </>
+  );
+  return language === 'ar' ? (
+    <ArabicShell englishHref="/blog" stars={stars}>
+      {content}
+    </ArabicShell>
+  ) : (
+    <MarketingShell stars={stars}>{content}</MarketingShell>
   );
 }
 
@@ -286,7 +303,7 @@ function BlogCta({ language = 'en' }: { language?: 'ar' | 'en' }) {
             <a className={primaryButton} href="/sign-up">
               {blogText('blog.createAccount', language)} <ArrowRight className="size-4 rtl:rotate-180" />
             </a>
-            <a className={invertedOutlineButton} href="/self-hosting">
+            <a className={invertedOutlineButton} href={language === 'ar' ? '/ar/self-hosting' : '/self-hosting'}>
               {blogText('blog.selfHostingGuide', language)}
             </a>
           </div>
@@ -396,7 +413,10 @@ export function ArticlePage({ children, entry, stars = 0 }: { children: ReactNod
   return (
     <MarketingShell stars={stars}>
       <article className="mx-auto max-w-3xl px-6 pt-12 pb-20" dir={arabic ? 'rtl' : 'ltr'} lang={language}>
-        <a className="inline-flex items-center gap-1.5 text-muted-foreground text-sm transition-colors hover:text-foreground" href="/blog">
+        <a
+          className="inline-flex items-center gap-1.5 text-muted-foreground text-sm transition-colors hover:text-foreground"
+          href={arabic ? '/ar/blog' : '/blog'}
+        >
           <ArrowLeft className="size-4 rtl:rotate-180" /> {blogText('blog.allArticles', language)}
         </a>
         <header className="mt-6">
@@ -417,7 +437,7 @@ export function ArticlePage({ children, entry, stars = 0 }: { children: ReactNod
                 </>
               ) : null}
               {' · '}
-              {blogText('blog.readingMinutes', language, { minutes: blogReadingMinutes(entry) })}
+              {readingTime(entry)}
               {' · '}
               {blogText('blog.by', language)}{' '}
               <a className="author font-medium text-foreground hover:underline" href="/about" rel="author">

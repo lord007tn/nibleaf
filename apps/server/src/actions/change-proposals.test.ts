@@ -286,7 +286,7 @@ describe('change proposals', () => {
     expect(draft('guide').content).toBe(FIXED.replace('The end.', 'Unfinished ending.'));
     expect((db.deployment.at(-1)?.approvedSnapshot as SiteSnapshot | undefined)?.pages[0]?.content).toBe(FIXED);
     expect(db.history).toHaveLength(1);
-    expect(db.history[0]?.slice(3)).toEqual(['editor', true]);
+    expect(db.history[0]?.slice(3)).toEqual(['editor', 'restore']);
   });
 
   it('writes nothing when the draft changed the same lines', async () => {

@@ -2343,6 +2343,7 @@ export const MESSAGE_IDS = {
   'settings.import.rehearsal.counts': 'settings_import_rehearsal_counts',
   'settings.import.rehearsal.countsFirst': 'settings_import_rehearsal_countsfirst',
   'settings.import.rehearsal.outdated': 'settings_import_rehearsal_outdated',
+  'settings.import.rehearsal.mismatch': 'settings_import_rehearsal_mismatch',
   'settings.import.rehearsal.unfinished': 'settings_import_rehearsal_unfinished',
   'settings.import.rehearsal.error': 'settings_import_rehearsal_error',
   'settings.import.rehearsal.blockers': 'settings_import_rehearsal_blockers',

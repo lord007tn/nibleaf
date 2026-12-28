@@ -4,6 +4,7 @@ import { slugify } from '@nibleaf/shared';
 import type { GhostImportBody } from '@nibleaf/validators';
 import { badRequest, ImportError } from '@/errors';
 import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
+import { createImportHistory, importHistoryWarnings } from '../import-overwrite';
 import { listLanguages } from '../languages';
 import { assertProjectInOrg } from '../projects';
 import { humanize, MAX_IMPORT_FILES } from './content';
@@ -31,7 +32,7 @@ import { emptySummary, type ImporterSource, type ImportSummary } from './types';
 export const ghostImporter: ImporterSource<GhostImportBody> = {
   id: 'ghost',
 
-  async run({ organizationId, projectId, input }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, input }): Promise<ImportSummary> {
     await assertProjectInOrg(organizationId, projectId);
     const draft = await captureImportDraft(projectId);
 
@@ -118,7 +119,9 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
           `${assets.skipped} remote image(s) could not be copied into project storage${reasons ? ` (${reasons})` : ''}. Their source URLs were preserved.`,
         );
       }
-      await promoteImportReplacementBranch(projectId, replacement.id, undefined, draft, true);
+      const history = createImportHistory(userId);
+      await promoteImportReplacementBranch(projectId, replacement.id, undefined, draft, true, undefined, history);
+      summary.warnings.push(...importHistoryWarnings(history));
       return summary;
     } catch (error) {
       await prisma.branch.deleteMany({ where: { id: replacement.id, projectId, isDefault: false } }).catch(() => undefined);
