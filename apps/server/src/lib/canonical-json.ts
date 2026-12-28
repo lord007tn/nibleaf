@@ -15,6 +15,6 @@ const canonicalJson = (value: unknown): string => {
   return JSON.stringify(value ?? null);
 };
 
-export const sha256Hex = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex');
+const sha256Hex = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex');
 
 export const canonicalHash = (value: unknown) => sha256Hex(canonicalJson(value));

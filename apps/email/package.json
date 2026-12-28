@@ -14,13 +14,13 @@
     "@nibleaf/email": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-email": "^6.11.13"
+    "react-email": "^6.11.21"
   },
   "devDependencies": {
     "@nibleaf/tsconfig": "workspace:*",
-    "@react-email/ui": "6.11.16",
-    "@types/react": "^19.3.0",
+    "@react-email/ui": "6.11.21",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
