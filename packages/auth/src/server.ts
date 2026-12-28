@@ -41,6 +41,7 @@ import {
   STARTER_GETTING_STARTED_TITLE,
 } from './starter-content';
 import { starterOrganizationName } from './starter-organization';
+import { createStarterPages, starterSite } from './starter-site';
 import { pickStarterSlug, starterFallbackSlug } from './starter-slug';
 
 const env = keys();
@@ -54,7 +55,7 @@ const captureGoogleTerms = createAuthMiddleware(async (context) => {
   // verified identity at creation can distinguish a new account safely.
   if (accepted === undefined || accepted === false) return;
   if (accepted !== true) throw termsRequired();
-  await addOAuthServerContext({ termsVersion: TERMS_VERSION });
+  await addOAuthServerContext({ termsVersion: TERMS_VERSION, signupLocale: resolveRequestLocale(context.headers) });
 });
 
 /** OAuth for MCP clients, or null when MCP is off or the public URL cannot
@@ -126,7 +127,7 @@ const uniqueStarterSlug = () => pickStarterSlug(async (slug) => (await prisma.pr
 /** Create the starter docs site (a customer-product docs template) for a freshly
  *  created workspace. Returns the project so the caller can auto-publish it, or
  *  null when the workspace already has one. */
-async function createStarterProject(organizationId: string, actorUserId: string): Promise<{ id: string } | null> {
+async function createStarterProject(organizationId: string, actorUserId: string, locale?: string): Promise<{ id: string } | null> {
   const existing = await prisma.project.findFirst({ where: { organizationId }, select: { id: true } });
   if (existing) {
     return null;
@@ -135,6 +136,7 @@ async function createStarterProject(organizationId: string, actorUserId: string)
   // a concurrent signup can grab the same slug between the check and the create
   // (TOCTOU). Retry on the unique-constraint violation, re-rolling the slug each
   // time, and fall back to a timestamped slug so provisioning never fails here.
+  const starter = starterSite(locale);
   const createProjectWithInvariants = async () => {
     for (let attempt = 0; attempt < 5; attempt++) {
       const slug = attempt < 4 ? await uniqueStarterSlug() : starterFallbackSlug();
@@ -144,9 +146,9 @@ async function createStarterProject(organizationId: string, actorUserId: string)
           const project = await tx.project.create({
             data: {
               organizationId,
-              name: 'Documentation',
+              name: starter.name,
               slug,
-              description: 'Your first documentation site.',
+              description: starter.description,
               // Seed the curated default preset (same as createProject in the
               // API) so the starter site never renders the legacy accent-only
               // palette; a stored `theme` opts the site into the theme resolver.
@@ -168,10 +170,14 @@ async function createStarterProject(organizationId: string, actorUserId: string)
             data: defaultAddons.auditEvents.map((event) => ({ ...event, nextConfig: event.nextConfig as Prisma.InputJsonValue })),
           });
           const language = await tx.language.create({
-            data: { projectId: project.id, code: 'en', label: 'English', direction: 'LTR', isDefault: true, position: 0 },
+            data: { projectId: project.id, ...starter.language, isDefault: true, position: 0 },
           });
           const branch = await tx.branch.create({ data: { projectId: project.id, name: 'main', isDefault: true }, omit: { forkBaseline: true } });
-          await seedStarterProjectPages(tx, project.id, language.id, branch.id);
+          if (starter.language.code === 'en') {
+            await seedStarterProjectPages(tx, project.id, language.id, branch.id);
+          } else {
+            await createStarterPages(tx, project.id, branch.id, language.id, starter.language.code, 'product-docs');
+          }
           return project;
         });
       } catch (error) {
@@ -431,7 +437,7 @@ async function provisionWorkspace(user: { id: string; name?: string | null; emai
     });
     await prisma.member.create({ data: { organizationId: org.id, userId: user.id, role: 'owner', orgRole: 'owner' } });
     await logPlatformEvent('signup_completed', { userId: user.id });
-    const project = await createStarterProject(org.id, user.id);
+    const project = await createStarterProject(org.id, user.id, locale);
     if (project) {
       await publishStarterSite(project.id, user.id, locale);
     }
@@ -601,7 +607,12 @@ const authInstance = betterAuth({
           // Invitations/join links and MCP use the OTP/Google paths above.
           return { data: user };
         },
-        after: (user, context) => provisionWorkspace(user, resolveRequestLocale(context?.headers), context?.headers ?? undefined),
+        after: async (user, context) => {
+          // The browser's Google callback does not repeat the auth client's locale header.
+          const saved = context?.path?.startsWith('/callback/') ? (await getOAuthState())?.serverContext?.signupLocale : undefined;
+          const locale = typeof saved === 'string' ? saved : resolveRequestLocale(context?.headers);
+          await provisionWorkspace(user, locale, context?.headers ?? undefined);
+        },
       },
     },
     // New sign-in alert — only on a sign-in from an IP we haven't seen for this user

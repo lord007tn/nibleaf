@@ -10,6 +10,13 @@ Search question checks now time out so a stalled check cannot block other sites.
 Server status explains how to fix a missing AI search index, a model mismatch,
 or a search service using the wrong collection.
 
+### Getting started
+
+New accounts get sample pages in their signup language. The sample site stays
+public but asks search engines to skip it until you change the pages, verify
+a custom domain or publish a new version. Imports now recognize the untouched
+first sample page in every signup language.
+
 ### Editor
 
 Editing the text of a footnote in the visual editor keeps it a footnote.
@@ -51,6 +58,10 @@ the canonical path without guessing from draft content.
 
 ### Added
 
+- **A guide for moving from Docusaurus.** The new page
+  `docs/product/migrate-from-docusaurus.mdx`, in English and Arabic, lists what a
+  Docusaurus site keeps, what changes and what is lost when its docs come in
+  through the Git connection, and what to do about each.
 - **Arabic comparison pages and an Arabic blog index.** The three comparisons
   (Mintlify, GitBook, Docusaurus) and the three lists of alternatives (Mintlify,
   GitBook, ReadMe) now exist in Arabic under `/ar/compare/` and
@@ -157,6 +168,24 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- **Self-hosting:** the install command no longer changes the shell you paste it into.
+  A failed check used to close the SSH session, and strict error handling stayed on
+  afterwards (#1070).
+- **Self-hosting:** the Compose files report Postgres as healthy only after its
+  first-time setup has finished. Replace your Compose file to get this (#1040).
+- **Self-hosting:** the documented restore test refuses every volume that already
+  exists, works in a shell used before, and covers sites that keep files in R2 or S3
+  (#1035, #1036, #1037). The restored site starts only after a finished restore, and not
+  with the live bucket. The upgrade steps now stop the old worker before the new version
+  starts, and stop at the first command that fails (#1084).
+- Comparison pages separate feature answers from notes in Markdown and wrap
+  long prices so the last column stays visible. Arabic pricing now asks readers
+  to check component and file compatibility at the export destination.
+
+- **Organization → Usage & billing** no longer says a self-hosted organization is on
+  Nibleaf Cloud's free beta. The plan reads "Free plan" on every server, and usage
+  that isn't counted says "Not counted" on its own meter instead of in a notice. The
+  admin panel no longer names Nibleaf Cloud either (#956).
 - Deleting a website no longer lets its repository, branch, integrations or Git
   webhook secret replace those of the one website left in the organization. This
   happened at the next change to an organization setting. A website already changed

@@ -3,6 +3,8 @@ import { Hono } from 'hono';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  starter: vi.fn(),
+  auto: vi.fn(),
   projectFindUnique: vi.fn(),
   deploymentFindFirst: vi.fn(),
   deploymentFindUnique: vi.fn(),
@@ -16,7 +18,8 @@ vi.mock('@nibleaf/database', () => ({
   deliveryPlanSelect: {},
   loadDefaultDeliveryPlan: async () => ({ key: 'free', active: true, entitlements: [] }),
   prisma: {
-    project: { findUnique: mocks.projectFindUnique },
+    project: { findUnique: mocks.projectFindUnique, findFirst: mocks.starter },
+    platformEvent: { findFirst: mocks.auto },
     deployment: { findFirst: mocks.deploymentFindFirst, findUnique: mocks.deploymentFindUnique },
   },
 }));
@@ -43,7 +46,18 @@ vi.mock('./reader-access', () => ({ resolveViewerAccess: vi.fn(async () => ({ ki
 import og from '@/modules/public/sites/og';
 import { trackProjectEvents } from './analytics';
 import { resolveViewerAccess } from './reader-access';
-import { getSite, getSiteOgData, getSitePage, getSitePageMarkdown, getSiteSitemap, invalidatePublishedSiteConfig, searchSite } from './sites';
+import {
+  getSite,
+  getSiteLlmsFullTxt,
+  getSiteLlmsTxt,
+  getSiteOgData,
+  getSitePage,
+  getSitePageMarkdown,
+  getSiteRobots,
+  getSiteSitemap,
+  invalidatePublishedSiteConfig,
+  searchSite,
+} from './sites';
 
 const page = (over: Partial<SnapshotPage> & Pick<SnapshotPage, 'id' | 'path' | 'position'>): SnapshotPage => ({
   parentId: null,
@@ -106,6 +120,67 @@ describe('getSitePage lede vs excerpt', () => {
     );
     mocks.deploymentFindFirst.mockResolvedValue({ id: `deployment-${Math.random()}`, version: 1 });
     mocks.deploymentFindUnique.mockResolvedValue({ snapshot });
+  });
+
+  const firstPublish = { id: 'initial', version: 1, pagesCount: 2, commitMessage: 'Publish starter site', createdAt: new Date('2026-08-02') };
+
+  it.each([{ version: 2 }, { commitMessage: null }, { commitMessage: 'Release' }])('keeps customer publishes discoverable %j', async (change) => {
+    mocks.deploymentFindFirst.mockResolvedValue({ ...firstPublish, ...change });
+    expect((await getSiteSitemap('project-1')).body).toContain('authentication');
+    expect(mocks.starter).not.toHaveBeenCalled();
+  });
+
+  it('does not trust a customer-supplied starter commit message', async () => {
+    mocks.deploymentFindFirst.mockResolvedValue(firstPublish);
+    mocks.auto.mockResolvedValue(null);
+    mocks.starter.mockResolvedValue({ _count: { pages: 2 } });
+    expect((await getSiteRobots('project-1')).body).toContain('Allow: /');
+  });
+
+  it('advertises a normal sitemap but respects an owner disabling indexing, even on an automatic publish', async () => {
+    expect((await getSiteRobots('project-1')).body).toContain('Sitemap:');
+    invalidatePublishedSiteConfig('project-1');
+    const find = mocks.projectFindUnique.getMockImplementation();
+    mocks.projectFindUnique.mockImplementation(async (args) => ({ ...(await find?.(args)), config: { seo: { allowIndex: false } } }));
+    mocks.deploymentFindFirst.mockResolvedValue(firstPublish);
+    mocks.auto.mockResolvedValue({ id: 'auto' });
+    mocks.starter.mockResolvedValue({ _count: { pages: 2 } });
+    expect((await getSiteRobots('project-1')).body).toBe('User-agent: *\nDisallow: /\n');
+  });
+
+  it('keeps the auto-publish public but out of discovery until a draft changes on the same deployment', async () => {
+    mocks.deploymentFindFirst.mockResolvedValue(firstPublish);
+    mocks.auto.mockResolvedValue({ id: 'auto' });
+    mocks.starter.mockResolvedValue({ _count: { pages: 2 } });
+    expect((await getSite('project-1')).project.config).toMatchObject({ visibility: 'public', seo: { allowIndex: false } });
+    expect((await getSiteRobots('project-1')).body).toBe('User-agent: *\nAllow: /\n');
+    expect((await getSiteSitemap('project-1')).body).not.toContain('<loc>');
+    expect((await getSiteLlmsTxt('project-1')).body).toBe('');
+    expect((await getSiteLlmsFullTxt('project-1')).body).toBe('');
+    await expect(getSitePageMarkdown('project-1', 'authentication')).rejects.toMatchObject({ status: 404 });
+    expect(mocks.starter).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: 'project-1',
+          deployments: { every: { id: 'initial' } },
+          domains: { none: { verified: true } },
+          pages: { none: { updatedAt: { gt: firstPublish.createdAt } } },
+        }),
+      }),
+    );
+    expect(mocks.auto).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'publish-ready:initial',
+          projectId: 'project-1',
+          type: 'publish_ready',
+          metadata: { path: ['auto'], equals: true },
+        },
+      }),
+    );
+    mocks.starter.mockResolvedValue(null);
+    expect((await getSiteSitemap('project-1')).body).toContain('authentication');
+    expect((await getSitePageMarkdown('project-1', 'authentication')).body).toContain(body);
   });
 
   it('lists every language and version in one sitemap with canonical path prefixes', async () => {

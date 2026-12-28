@@ -107,26 +107,33 @@ export type MeterView = {
   share: number | null;
   /** The bar: its width (a 2% sliver keeps a tiny amount visible; drawing only) and its value for assistive tech. */
   bar: { width: number; value: number; tone: 'primary' | 'warning' | 'danger' } | null;
-  /** Why the number is missing, when it is. */
+  /** Why the number is missing, when it is and the badge doesn't already say so. */
   missing: MessageKey | null;
 };
 
+/** Usage that isn't counted at all. The meter's badge says so, so no note repeats it. */
+const isNotCounted = (meter: Pick<MeterLike, 'quantity' | 'unavailableReason'>) =>
+  meter.quantity === null && meter.unavailableReason === 'metering_disabled';
+
 /** How one meter reads: its badge, its share of the limit and its bar, or why its number is missing. */
 export function meterView(meter: MeterLike): MeterView {
+  const notCounted = isNotCounted(meter);
   const partial = meter.availability === 'partial';
   const stateTone: MeterTone =
     meter.state === 'exceeded' ? 'danger' : meter.state === 'approaching' ? 'warning' : meter.state === 'available' ? 'success' : 'neutral';
-  const badge: MeterView['badge'] = partial
-    ? { label: 'settings.usage.state.partial', tone: 'neutral' }
-    : { label: STATE_TEXT[meter.state], tone: stateTone };
+  const badge: MeterView['badge'] = notCounted
+    ? { label: UNAVAILABLE_REASON_TEXT.metering_disabled, tone: 'neutral' }
+    : partial
+      ? { label: 'settings.usage.state.partial', tone: 'neutral' }
+      : { label: STATE_TEXT[meter.state], tone: stateTone };
   const limit = typeof meter.limit === 'string' ? meter.limit : null;
-  const missing = meter.quantity === null ? unavailableExplanationKey(meter.unavailableReason) : null;
+  const missing = meter.quantity === null && !notCounted ? unavailableExplanationKey(meter.unavailableReason) : null;
   // No ratio with a limit means a zero limit: no share to announce, only
   // whether it is exceeded (any use of a 0 limit is). Never invent "0%".
   const share = meter.ratio === null ? null : meter.ratio * 100;
   const percent = share ?? (meter.state === 'exceeded' ? 100 : 0);
   const bar =
-    limit && !missing
+    limit && meter.quantity !== null
       ? {
           width: Math.min(100, Math.max(percent > 0 ? 2 : 0, percent)),
           value: Math.min(100, Math.round(percent)),
@@ -137,12 +144,15 @@ export function meterView(meter: MeterLike): MeterView {
 }
 
 /**
- * When every missing number has the same reason (metering not turned on, say),
+ * When every missing number has the same reason (usage couldn't be read, say),
  * the page says it once instead of on each tile. Null when the reasons differ
- * or fewer than two numbers are missing.
+ * or fewer than two numbers are missing. Usage that isn't counted is left out:
+ * its own badge says so.
  */
 export function sharedMissingReason(meters: ReadonlyArray<Pick<MeterLike, 'quantity' | 'unavailableReason'>>): MessageKey | null {
-  const reasons = meters.filter((meter) => meter.quantity === null).map((meter) => unavailableExplanationKey(meter.unavailableReason));
+  const reasons = meters
+    .filter((meter) => meter.quantity === null && !isNotCounted(meter))
+    .map((meter) => unavailableExplanationKey(meter.unavailableReason));
   if (reasons.length < 2) return null;
   return reasons.every((reason) => reason === reasons[0]) ? (reasons[0] ?? null) : null;
 }

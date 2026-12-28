@@ -12,7 +12,7 @@
     volumes:
       - search-latency:/var/lib/postgresql
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U user -d reader_search_latency']
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U user -d reader_search_latency']
       interval: 1s
       timeout: 5s
       retries: 30

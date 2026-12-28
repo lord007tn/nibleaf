@@ -3,7 +3,7 @@ title: 'نسخ Nibleaf احتياطيًا واستعادته وترقيته'
 description: 'اجمع بيانات Postgres وتخزين الكائنات في مجموعة استعادة واحدة، واختبر الاستعادة في بيئة معزولة، ثم رقِّ إصدار Nibleaf المثبّت أو تراجع إلى الإصدار السابق.'
 audience: 'مشغّلو Nibleaf المستضاف ذاتيًا'
 content_type: 'how-to'
-last_reviewed: '2026-11-08'
+last_reviewed: '2026-12-28'
 verified_against: 'scripts/backup.sh, docker-compose.prod.yml, scripts/self-host-release.mjs, and packages/database/prisma/migrations'
 lang: 'ar'
 dir: 'rtl'
@@ -70,78 +70,263 @@ docker compose up -d
 
 ## اختبار الاستعادة
 
-لا تستبدل بيئة الإنتاج مطلقًا عند إجراء تمرين. أنشئ قاعدة بيانات ووجهة تخزين
-ومصدر تطبيق معزولة، ثم استعد النسخة فيها. على مضيف منفصل يملك منظومته الخاصة،
-وباستخدام قيمة `$STAMP` نفسها:
+يشغّل هذا الاختبار نسخة ثانية من Nibleaf من نسخة احتياطية، في مجلد جديد وباسم مشروع
+Compose جديد. تحتاج إلى `python3` على المضيف.
 
-اضبط `STAMP` على اللاحقة المشتركة لملفات النسخة. ابدأ بقاعدة جديدة فارغة ووحدة
-تخزين معزولة فارغة، ولا تشغّل خدمة الترحيل قبل الاستعادة. يرفض الفحص قاعدة بها
-جداول عامة. لا توجّه الأوامر إلى مشروع Compose الحي؛ عند الفشل أبقِ خدمات التطبيق متوقفة.
+يغطي الاختبار التثبيتات التي تستخدم ملف Compose المنشور لبيئة الإنتاج، حيث تكون كل
+البيانات في وحدات تخزين مسماة. يستخدم هذا الملف الاسم `nibleaf` لمستخدم قاعدة البيانات
+ولقاعدة البيانات، وتحدد الملفات المحفوظة الصورة الصحيحة له. لا يغطي الاختبار:
 
-جهّز أولًا مجلدًا جديدًا يضم `.env` وملف Compose المحفوظين. اضبط القيم الأربع الأولى:
-لاحقة النسخة، واسم مشروع لا يستخدمه أي تثبيت على هذا المضيف، والمجلد الذي يحوي ملفات
-النسخة، ومجلدًا جديدًا. يحمل ملفّا Compose المنشوران الاسم `nibleaf`، لذا من دون اسم
-مشروع جديد ستوقف هذه الأوامر الموقع الحي. إذا استخدمت `scripts/backup.sh`، فاحفظ أولًا
-`.env` وملف Compose بجانب النسخة باسمي `env-$STAMP` و`compose-$STAMP.yml`:
+- تثبيتات Coolify. راجع [المشكلة #1094](https://github.com/lord007tn/nibleaf/issues/1094).
+- التثبيتات التي تحفظ البيانات في مجلدات على المضيف (bind mounts). ترفضها كتلة الاستعادة.
+
+**إذا كانت ملفاتك في R2 أو S3،** فإن الأوامر تستعيد قاعدة البيانات فقط، لأن النسخة
+الاحتياطية لا تتضمن أرشيف تخزين. اضبط `BACKUP_STORAGE=external` أدناه. وقبل تشغيل
+التطبيق، انسخ حاوية التخزين (bucket) إلى حاوية جديدة بأدوات المزوّد، وضع اسم الحاوية
+الجديدة وبيانات اعتمادها الخاصة في `.env` الجديد. أعطِ النسخة اسمًا
+خاصًا بها: ترفض كتلة التشغيل اسم الحاوية الحية مهما كان عنوانها. لكنها لا تستطيع التعرّف
+على الحاوية الحية تحت اسم آخر، مثل اسم بديل. إذا تعذّر نسخ الحاوية، فتوقف بعد استعادة
+قاعدة البيانات وتحقق من السجلات فيها.
+
+افتح نافذة طرفية جديدة على المضيف لهذا الاختبار، وأغلقها عند الانتهاء. إذا لم تنتهِ كتلة
+الأوامر برسالتها الأخيرة (`Prepared …` أو `Restore finished …` أو `Started …`) فقد توقفت: اقرأ الخطأ
+ولا تتابع.
+
+### تجهيز مجلد جديد
+
+اضبط القيم الخمس الأولى:
+
+- `STAMP`: اللاحقة المشتركة بين ملفات نسختك الاحتياطية.
+- `COMPOSE_PROJECT_NAME`: اسم لا يستخدمه أي تثبيت على هذا المضيف. يحمل ملفّا Compose
+  المنشوران الاسم `nibleaf`، وهو الموقع الحي.
+- `BACKUPS`: المجلد الذي يحوي ملفات النسخة الاحتياطية.
+- `RESTORE_DIR`: مجلد جديد.
+- `BACKUP_STORAGE`: القيمة `bundled` لتخزين maxio المضمّن، و`external` لـR2 أو S3.
+
+إذا استخدمت `scripts/backup.sh`، فاحفظ أولًا `.env` وملف Compose بجانب النسخة باسمي
+`env-$STAMP` و`compose-$STAMP.yml`.
 
 ```bash
-set -eu
-export STAMP=YYYYMMDD-HHMMSS
-export COMPOSE_PROJECT_NAME=nibleaf-restore
-BACKUPS=/path/to/backups
-RESTORE_DIR="$HOME/nibleaf-restore"
-unset COMPOSE_FILE
-EXISTING=$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
-if [ -n "$EXISTING" ]; then
-  echo 'Refusing an existing Compose project; choose a new COMPOSE_PROJECT_NAME' >&2
-  exit 1
-fi
-ls -lh "$BACKUPS/nibleaf-db-$STAMP.dump" "$BACKUPS/nibleaf-storage-$STAMP.tar.gz" "$BACKUPS/env-$STAMP" "$BACKUPS/compose-$STAMP.yml"
-mkdir -m 700 "$RESTORE_DIR" "$RESTORE_DIR/backups"
-cp -p "$BACKUPS/nibleaf-db-$STAMP.dump" "$BACKUPS/nibleaf-storage-$STAMP.tar.gz" "$RESTORE_DIR/backups/"
-cp -p "$BACKUPS/compose-$STAMP.yml" "$RESTORE_DIR/docker-compose.yml"
-cp -p "$BACKUPS/env-$STAMP" "$RESTORE_DIR/.env"
-# Later commands in this directory must never select the live project.
-printf '\nCOMPOSE_PROJECT_NAME=%s\n' "$COMPOSE_PROJECT_NAME" >> "$RESTORE_DIR/.env"
-cd "$RESTORE_DIR"
+(
+  set +x
+  set -eu
+  umask 077
+  STAMP=YYYYMMDD-HHMMSS
+  COMPOSE_PROJECT_NAME=nibleaf-restore
+  BACKUPS=/path/to/backups
+  RESTORE_DIR="$HOME/nibleaf-restore"
+  BACKUP_STORAGE=bundled
+  case $COMPOSE_PROJECT_NAME in
+    '' | [!a-z0-9]* | *[!a-z0-9_-]*)
+      echo 'Refusing this COMPOSE_PROJECT_NAME; use lowercase letters, digits, hyphens and underscores' >&2
+      exit 1
+      ;;
+  esac
+  case $BACKUP_STORAGE in
+    bundled | external) ;;
+    *)
+      echo 'Set BACKUP_STORAGE to bundled or external' >&2
+      exit 1
+      ;;
+  esac
+  EXISTING=$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+  if [ -n "$EXISTING" ]; then
+    echo 'Refusing an existing Compose project; choose a new COMPOSE_PROJECT_NAME' >&2
+    exit 1
+  fi
+  ls -lh "$BACKUPS/nibleaf-db-$STAMP.dump" "$BACKUPS/env-$STAMP" "$BACKUPS/compose-$STAMP.yml"
+  if [ "$BACKUP_STORAGE" = bundled ]; then
+    ls -lh "$BACKUPS/nibleaf-storage-$STAMP.tar.gz"
+  fi
+  mkdir -m 700 "$RESTORE_DIR"
+  mkdir -m 700 "$RESTORE_DIR/backups"
+  cp -p "$BACKUPS/nibleaf-db-$STAMP.dump" "$RESTORE_DIR/backups/nibleaf-db.dump"
+  if [ "$BACKUP_STORAGE" = bundled ]; then
+    cp -p "$BACKUPS/nibleaf-storage-$STAMP.tar.gz" "$RESTORE_DIR/backups/nibleaf-storage.tar.gz"
+  fi
+  cp -p "$BACKUPS/compose-$STAMP.yml" "$RESTORE_DIR/docker-compose.yml"
+  cp -p "$BACKUPS/env-$STAMP" "$RESTORE_DIR/.env"
+  printf '\nCOMPOSE_PROJECT_NAME=%s\n' "$COMPOSE_PROJECT_NAME" >> "$RESTORE_DIR/.env"
+  unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES NIBLEAF_VERSION
+  unset STORAGE_PROVIDER STORAGE_ENDPOINT STORAGE_PUBLIC_ENDPOINT STORAGE_PUBLIC_URL STORAGE_BUCKET STORAGE_REGION
+  unset STORAGE_ACCESS_KEY_ID STORAGE_SECRET_ACCESS_KEY STORAGE_FORCE_PATH_STYLE STORAGE_AUTO_CORS STORAGE_CORS_ALLOWED_ORIGINS
+  unset STORAGE_REQUIRED_FOR_HEALTH CDN_URL
+  cd "$RESTORE_DIR"
+  docker compose -f docker-compose.yml --profile '*' config --format json | python3 -c '
+import json, sys
+from urllib.parse import urlsplit
+config = json.load(sys.stdin)
+buckets = set()
+found = False
+for service in config["services"].values():
+    settings = service.get("environment") or {}
+    if settings.get("STORAGE_BUCKET"):
+        found = True
+        if urlsplit(settings.get("STORAGE_ENDPOINT") or "").hostname not in config["services"]:
+            buckets.add(settings["STORAGE_BUCKET"].lower())
+if not found:
+    sys.exit("Refusing: the Compose file does not name a storage bucket")
+print(json.dumps(sorted(buckets)))
+' > restore-live-storage
+  printf '%s\n%s\n' "$COMPOSE_PROJECT_NAME" "$BACKUP_STORAGE" > restore-project
+  echo "Prepared $RESTORE_DIR"
+)
 ```
+
+إذا توقفت الكتلة بعد إنشاء المجلد، فاضبط قيمة جديدة لـ`RESTORE_DIR` ونفّذها مرة أخرى.
 
 إذا كان الموقع الحي ما زال يعمل، على هذا المضيف أو غيره، فعدّل `.env` الجديد قبل تشغيل
 التطبيق: غيّر `APP_PORT` و`APP_URL` و`STORAGE_PUBLIC_ENDPOINT` و`STORAGE_PUBLIC_URL`،
-وأي عنوان عام أو منفذ آخر ضبطته فيه أو في `docker-compose.yml`. أبقِ الأسرار كما هي.
+وأي عنوان عام أو منفذ آخر ضبطته فيه. أبقِ الأسرار كما هي.
 وجّه التخزين الخارجي وClickHouse وغيرهما من الخدمات الخارجية إلى نسخ معزولة، لأن عامل
-المعالجة (worker) المستعاد يمكنه الكتابة إليها. إذا كان ملف Compose يحدد أسماء ثابتة
-لوحدات التخزين، كما في ملف Coolify، فغيّرها قبل المتابعة.
+المعالجة (worker) المستعاد يمكنه الكتابة إليها.
 
-ثم نفّذ كتلة الاستعادة التالية في جلسة الصدفة نفسها.
+نفّذ الآن أي تغيير على `docker-compose.yml` الجديد، مثل تغيير منفذ. تقرأ الكتل هذا
+الملف وحده، ولا تقرأ ملف تجاوز، وترفضه كتلة التشغيل إذا تغيّر بعد الاستعادة. إذا كان الملف يحدد أسماء ثابتة لوحدات التخزين، فغيّر قيمة `name:` لكل
+وحدة، لا لوحدة تخزين الملفات وحدها. أي اسم تغفل عنه يخص الموقع الحي: تشغيل قاعدة بيانات
+ثانية على الوحدة الحية قد يتلفها. ترفض كتلة الاستعادة كل وحدة تخزين موجودة مسبقًا.
 
-استخدم مراجعة التطبيق التي أنشأت النسخة الاحتياطية. احتفظ بقاعدة البيانات ووحدة
-التخزين السابقتين ولا تربطهما بتجربة الاستعادة. أبقِ خدمات التطبيق متوقفة حتى التحقق
-من المخطط والسجلات المستعادة. عند الفشل احتفظ بالهدف والسجلات للتشخيص.
+### استعادة النسخة الاحتياطية
+
+افتح المجلد الذي حددته في `RESTORE_DIR`:
 
 ```bash
-set -eu
-if [ -z "${STAMP:-}" ] || [ -z "${COMPOSE_PROJECT_NAME:-}" ]; then
-  echo 'Prepare the isolated directory first' >&2
-  exit 1
-fi
-docker compose --profile admin stop app admin server worker
-# Resolve the target before starting maxio: a retained volume is never safe.
-RESTORE_STORAGE_VOLUME=$(docker compose config --format json | python3 -c 'import json,sys; c=json.load(sys.stdin); v=next(v["source"] for v in c["services"]["maxio"]["volumes"] if v["target"]=="/data"); print(c["volumes"][v]["name"])')
-test -n "$RESTORE_STORAGE_VOLUME"
-if docker volume inspect "$RESTORE_STORAGE_VOLUME" >/dev/null 2>&1; then
-  echo 'Refusing an existing storage volume; use a fresh isolated target' >&2
-  exit 1
-fi
-docker compose up -d --wait postgres dragonfly
-test "$(docker compose exec -T postgres psql -U nibleaf -d nibleaf -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")" = 0
-docker compose exec -T postgres pg_restore -U nibleaf -d nibleaf --exit-on-error < "backups/nibleaf-db-$STAMP.dump"
-docker volume create "$RESTORE_STORAGE_VOLUME" >/dev/null
-docker run --rm -v "$RESTORE_STORAGE_VOLUME":/data -v "$PWD/backups":/backup alpine:3.22 sh -ec 'test -z "$(ls -A /data)"; tar xzf "/backup/$1" -C /data' sh "nibleaf-storage-$STAMP.tar.gz"
+cd "$HOME/nibleaf-restore"
 ```
 
-بعد التحقق من المخطط وسجل الترحيلات والسجلات المستعادة، شغّل مراجعة التطبيق
-المتوافقة فقط باستخدام `docker compose up -d`.
+ثم استعد النسخة فيه. تشغّل هذه الكتلة Postgres وDragonfly فارغين فقط:
+
+```bash
+(
+  set +x
+  set -eu
+  if [ ! -s restore-project ]; then
+    echo 'Prepare the isolated directory first, then run this inside it' >&2
+    exit 1
+  fi
+  rm -f restore-complete
+  unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES NIBLEAF_VERSION
+  COMPOSE_PROJECT_NAME=$(sed -n 1p restore-project)
+  export COMPOSE_PROJECT_NAME
+  BACKUP_STORAGE=$(sed -n 2p restore-project)
+  case $BACKUP_STORAGE in
+    bundled) ls -lh backups/nibleaf-storage.tar.gz ;;
+    external) ;;
+    *)
+      echo 'Refusing: restore-project does not name the storage; prepare a new directory' >&2
+      exit 1
+      ;;
+  esac
+  EXISTING=$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+  if [ -n "$EXISTING" ]; then
+    echo 'Refusing an existing Compose project; prepare a new directory with a new COMPOSE_PROJECT_NAME' >&2
+    exit 1
+  fi
+  CHECKSUM=$(sha256sum < docker-compose.yml)
+  EXISTING_VOLUMES=$(docker volume ls --format '{{.Name}}')
+  export EXISTING_VOLUMES
+  RESTORE_STORAGE_VOLUME=$(docker compose -f docker-compose.yml --profile '*' config --format json | python3 -c '
+import json, os, sys
+config = json.load(sys.stdin)
+volumes = config.get("volumes") or {}
+existing = set(os.environ["EXISTING_VOLUMES"].splitlines())
+problems = [] if volumes else ["the Compose file has no named volumes"]
+for volume in volumes.values():
+    if volume["name"] in existing:
+        problems.append("the volume " + volume["name"] + " already exists")
+    if volume.get("driver_opts"):
+        problems.append("the volume " + volume["name"] + " has driver options and may point to live data")
+storage = ""
+for name, service in config["services"].items():
+    for mount in service.get("volumes") or []:
+        if mount["type"] == "bind" and not mount.get("read_only"):
+            problems.append("the service " + name + " writes to the host directory " + mount["source"])
+        if name == "maxio" and mount["type"] == "volume" and mount["target"] == "/data":
+            storage = volumes[mount["source"]]["name"]
+if problems:
+    sys.exit("\n".join("Refusing: " + problem for problem in problems))
+print(storage)
+')
+  docker compose -f docker-compose.yml up -d --wait postgres dragonfly
+  TRIES=0
+  until docker compose -f docker-compose.yml exec -T postgres pg_isready -h 127.0.0.1 -U nibleaf -d nibleaf; do
+    TRIES=$((TRIES + 1))
+    if [ "$TRIES" -ge 60 ]; then
+      echo "Postgres did not accept connections in time. Read its log: docker compose -p $COMPOSE_PROJECT_NAME logs postgres" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  TABLES=$(docker compose -f docker-compose.yml exec -T postgres psql -U nibleaf -d nibleaf -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")
+  if [ "$TABLES" != 0 ]; then
+    echo 'Refusing a database that already has tables' >&2
+    exit 1
+  fi
+  docker compose -f docker-compose.yml exec -T postgres pg_restore -U nibleaf -d nibleaf --exit-on-error < backups/nibleaf-db.dump
+  if [ "$BACKUP_STORAGE" = bundled ]; then
+    test -n "$RESTORE_STORAGE_VOLUME"
+    docker volume create "$RESTORE_STORAGE_VOLUME" >/dev/null
+    docker run --rm -v "$RESTORE_STORAGE_VOLUME":/data -v "$PWD/backups":/backup:ro alpine:3.22 sh -ec 'FILES=$(ls -A /data); test -z "$FILES"; tar xzf /backup/nibleaf-storage.tar.gz -C /data'
+  fi
+  printf '%s\n%s\n' "$COMPOSE_PROJECT_NAME" "$CHECKSUM" > restore-complete
+  echo 'Restore finished. The application is still stopped.'
+)
+```
+
+إذا رفضت الكتلة وحدة تخزين، فغيّر اسمها في `docker-compose.yml` الجديد ونفّذ الكتلة مرة
+أخرى. إذا لم يقبل Postgres الاتصالات في الوقت المحدد، فاقرأ سجله بالأمر الوارد في الرسالة.
+وإذا فشلت الكتلة بعد تشغيل قاعدة البيانات، فاحتفظ بتلك النسخة وسجلاتها للتشخيص، ثم أعد
+التجهيز باسم مشروع ومجلد جديدين. لا تحذف وحدة تخزين لتجاوز الفحص.
+
+### تشغيل التطبيق المستعاد
+
+استخدم إصدار التطبيق الذي أنشأ النسخة الاحتياطية. يحدده `.env` وملف Compose المحفوظان
+مسبقًا. بعد التحقق من المخطط وسجل الترحيلات والسجلات المستعادة، شغّله من المجلد نفسه.
+لا تعمل الكتلة إلا بعد اكتمال الاستعادة:
+
+```bash
+(
+  set +x
+  set -eu
+  if [ ! -s restore-complete ] || [ ! -s restore-live-storage ]; then
+    echo 'Refusing to start: the restore has not finished in this directory' >&2
+    exit 1
+  fi
+  COMPOSE_PROJECT_NAME=$(sed -n 1p restore-complete)
+  RESTORED_CHECKSUM=$(sed -n 2p restore-complete)
+  CHECKSUM=$(sha256sum < docker-compose.yml)
+  if [ -z "$COMPOSE_PROJECT_NAME" ] || [ "$CHECKSUM" != "$RESTORED_CHECKSUM" ]; then
+    echo 'Refusing to start: docker-compose.yml changed after the restore; undo the change or prepare again' >&2
+    exit 1
+  fi
+  export COMPOSE_PROJECT_NAME
+  unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES NIBLEAF_VERSION
+  unset STORAGE_PROVIDER STORAGE_ENDPOINT STORAGE_PUBLIC_ENDPOINT STORAGE_PUBLIC_URL STORAGE_BUCKET STORAGE_REGION
+  unset STORAGE_ACCESS_KEY_ID STORAGE_SECRET_ACCESS_KEY STORAGE_FORCE_PATH_STYLE STORAGE_AUTO_CORS STORAGE_CORS_ALLOWED_ORIGINS
+  unset STORAGE_REQUIRED_FOR_HEALTH CDN_URL
+  docker compose -f docker-compose.yml --profile '*' config --format json | python3 -c '
+import json, sys
+from urllib.parse import urlsplit
+config = json.load(sys.stdin)
+buckets = set()
+found = False
+for service in config["services"].values():
+    settings = service.get("environment") or {}
+    if settings.get("STORAGE_BUCKET"):
+        found = True
+        if urlsplit(settings.get("STORAGE_ENDPOINT") or "").hostname not in config["services"]:
+            buckets.add(settings["STORAGE_BUCKET"].lower())
+if not found:
+    sys.exit("Refusing: the Compose file does not name a storage bucket")
+with open("restore-live-storage") as file:
+    live = set(json.load(file))
+if live & buckets:
+    sys.exit("Refusing to start: .env still names the live bucket; set STORAGE_BUCKET to the copy")
+'
+  docker compose -f docker-compose.yml up -d
+  echo 'Started the restored application.'
+)
+```
 
 ثم تحقق من المشاريع والعضويات وأشجار الصفحات والمسودات الحالية وعمليات النشر ذات
 الحالة `READY` والأصول المرفوعة وعزل المصادقة والبحث العام.
@@ -166,12 +351,16 @@ API وعامل المعالجة (worker) جاهزين.
    ملف Compose الجديد إلى الخدمات:
 
    ```bash
-   VERSION=vX.Y.Z
-   d=$(mktemp -d)
-   curl -fsSLo "$d/docker-compose.yml" "https://github.com/lord007tn/nibleaf/releases/download/$VERSION/docker-compose.yml"
-   curl -fsSLo "$d/SHA256SUMS" "https://github.com/lord007tn/nibleaf/releases/download/$VERSION/SHA256SUMS"
-   (cd "$d" && grep '  docker-compose.yml$' SHA256SUMS | sha256sum -c -)
-   cp "$d/docker-compose.yml" "${COMPOSE_FILE:-docker-compose.yml}"
+   (
+     set -eu
+     VERSION=vX.Y.Z
+     d=$(mktemp -d)
+     trap 'rm -rf "$d"' EXIT
+     curl -fsSLo "$d/docker-compose.yml" "https://github.com/lord007tn/nibleaf/releases/download/$VERSION/docker-compose.yml"
+     curl -fsSLo "$d/SHA256SUMS" "https://github.com/lord007tn/nibleaf/releases/download/$VERSION/SHA256SUMS"
+     (cd "$d" && grep '  docker-compose.yml$' SHA256SUMS | sha256sum -c -)
+     cp "$d/docker-compose.yml" "${COMPOSE_FILE:-docker-compose.yml}"
+   )
    ```
 
 2. اضبط `NIBLEAF_VERSION` في `.env` على وسم الإصدار الموجود نفسه:
@@ -180,12 +369,24 @@ API وعامل المعالجة (worker) جاهزين.
    NIBLEAF_VERSION=vX.Y.Z
    ```
 
-3. اسحب الخدمات وأعد إنشاءها:
+3. نزّل الصور الجديدة، وأوقف التطبيق القديم، ثم شغّل الجديد. إذا فشل أمر، فلن تُنفَّذ
+   الأوامر التالية. أصلح المشكلة ونفّذ الكتلة مرة أخرى:
 
    ```bash
-   docker compose pull
-   docker compose up -d
+   (
+     set -eu
+     docker compose pull
+     docker compose --profile admin stop app admin server worker
+     docker compose up -d
+   )
    ```
+
+   إذا كنت تشغّل لوحة الإدارة، فاجعل الأمر الأخير في الكتلة
+   `docker compose --profile admin up -d`. يظل الموقع القديم يعمل أثناء التنزيل، ثم يتوقف من
+   أمر الإيقاف حتى تصبح الخدمات الجديدة سليمة. لا تتخطَّ أمر الإيقاف: يمكن لعامل
+   المعالجة (worker) القديم، إن ظل يعمل، أن يأخذ عملية نشر طُلبت من الإصدار الجديد وينشر
+   مسودات لم تُراجَع. عند الترقية من v0.2.1، قد تفشل عملية نشر كانت لا تزال تنتظر وتطلب
+   مراجعة جديدة. راجع التغييرات وانشر مرة أخرى.
 
 تحقق من ملخّص الصورة الرقمي، وسجل الترحيل، وسلامة الخدمات، وتسجيل الدخول،
 وعملية رفع واحدة، وعملية نشر واحدة، وعملية بحث واحدة، وصفحة عامة واحدة.
