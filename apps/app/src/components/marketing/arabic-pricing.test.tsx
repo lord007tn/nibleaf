@@ -29,6 +29,10 @@ describe('/ar/pricing', () => {
   const html = renderToStaticMarkup(<ArabicPricingPage />);
   const english = renderToStaticMarkup(<PricingPage />);
 
+  it('asks the reader to check component and asset compatibility at the destination', () => {
+    expect(parseHTML(html).document.querySelector('table')?.textContent).toContain('تحقّق من توافق المكوّنات والملفات في الوجهة');
+  });
+
   it('renders Arabic, right to left, with the language switch on /pricing', () => {
     expect(html).toMatch(/^<div lang="ar" dir="rtl"/);
     expect(html).toContain(

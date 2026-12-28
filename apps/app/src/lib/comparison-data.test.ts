@@ -96,6 +96,11 @@ const LOCALIZED_VALUES = /(?:^|\.)(?:path|url|sourceUrl|sourceLabel|asOf)$/;
 const monthNames = /December|ديسمبر/gu;
 
 describe('Arabic comparisons', () => {
+  it('detects a dropped Free plan name at the start of a sentence', () => {
+    expect(plans('Free supports custom domains.')).toEqual(['Free']);
+    expect(plans('Compare plans. Free supports custom domains.')).toEqual(['Free']);
+  });
+
   const pairs = [
     ...comparisons.map((english, index) => [english.path, english, comparisonsAr[index]] as const),
     ...roundups.map((english, index) => [english.path, english, roundupsAr[index]] as const),
