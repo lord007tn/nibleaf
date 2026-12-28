@@ -1,14 +1,7 @@
+import { arabicReadingTime } from './arabic-reading-time';
 import { availabilityNote, groupAvailabilityNote, heroAvailabilityNote } from './availability';
 import { LANDING_META } from './landing-meta';
 import type { LandingCopy } from './types';
-
-/** Arabic count phrase after «مدة القراءة:» (nominative): 1 دقيقة واحدة، 2 دقيقتان، 3–10 دقائق، 11+ دقيقة. */
-function arabicMinutes(minutes: number): string {
-  if (minutes === 1) return 'دقيقة واحدة';
-  if (minutes === 2) return 'دقيقتان';
-  if (minutes >= 3 && minutes <= 10) return `${minutes} دقائق`;
-  return `${minutes} دقيقة`;
-}
 
 // Written as Arabic, not translated line by line. Facts match landing.en.ts;
 // evidence is in .github/assets/feat-landing-marketing-refresh/fact-check/copy-notes.md. Cloud availability is
@@ -254,18 +247,18 @@ export const landingAr: LandingCopy = {
       },
       {
         label: 'Nibleaf مقابل Mintlify',
-        href: '/compare/nibleaf-vs-mintlify',
-        description: 'منظومة مفتوحة المصدر تستضيفها بنفسك، مقابل منصة Mintlify المستضافة. (بالإنجليزية)',
+        href: '/ar/compare/nibleaf-vs-mintlify',
+        description: 'منظومة مفتوحة المصدر تستضيفها بنفسك، مقابل منصة Mintlify المستضافة.',
       },
       {
         label: 'Nibleaf مقابل GitBook',
-        href: '/compare/nibleaf-vs-gitbook',
-        description: 'منتج مفتوح المصدر بالكامل، مقابل مساحة عمل GitBook المستضافة. (بالإنجليزية)',
+        href: '/ar/compare/nibleaf-vs-gitbook',
+        description: 'منتج مفتوح المصدر بالكامل، مقابل مساحة عمل GitBook المستضافة.',
       },
       {
         label: 'Nibleaf مقابل Docusaurus',
-        href: '/compare/nibleaf-vs-docusaurus',
-        description: 'محرر بصري ولوحة تحكم، مقابل إطار لبناء المواقع الثابتة. (بالإنجليزية)',
+        href: '/ar/compare/nibleaf-vs-docusaurus',
+        description: 'محرر بصري ولوحة تحكم، مقابل إطار لبناء المواقع الثابتة.',
       },
     ],
   },
@@ -315,14 +308,14 @@ export const landingAr: LandingCopy = {
     ],
     moreLinks: [
       { label: 'أسئلة أخرى في صفحة الأسعار (بالإنجليزية)', href: '/pricing#faq' },
-      { label: 'اقرأ المدونة', href: '/blog' },
+      { label: 'اقرأ المدونة', href: '/ar/blog' },
     ],
   },
   blog: {
     eyebrow: 'من المدونة',
     title: 'مقالات عن التوثيق',
-    allLink: { label: 'كل المقالات', href: '/blog' },
-    readingTime: (minutes) => `مدة القراءة: ${arabicMinutes(minutes)}`,
+    allLink: { label: 'كل المقالات', href: '/ar/blog' },
+    readingTime: arabicReadingTime,
   },
   finalCta: {
     title: 'امنح عملاءك وثائق تُجيبهم.',

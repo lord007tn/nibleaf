@@ -1,14 +1,7 @@
+import { arabicCount } from './arabic-count';
 import type { ShellCopy } from './types';
 
-/** Arabic count phrase for GitHub stars: 1 نجمة واحدة، 2 نجمتان، 3–10 نجوم، 11+ نجمة. */
-function arabicStars(count: number): string {
-  if (count === 1) return 'نجمة واحدة';
-  if (count === 2) return 'نجمتان';
-  const n = count.toLocaleString('en-US');
-  const mod100 = count % 100;
-  if (mod100 >= 3 && mod100 <= 10) return `${n} نجوم`;
-  return `${n} نجمة`;
-}
+const STARS = { one: 'نجمة واحدة', two: 'نجمتان', few: 'نجوم', many: 'نجمة' };
 
 // Every link target below exists today.
 export const shellAr: ShellCopy = {
@@ -29,7 +22,7 @@ export const shellAr: ShellCopy = {
   menu: { open: 'افتح القائمة', close: 'أغلق القائمة', title: 'القائمة' },
   github: {
     label: 'GitHub',
-    starsLabel: (count) => `${arabicStars(count)} على GitHub`,
+    starsLabel: (count) => `${arabicCount(count, STARS)} على GitHub`,
   },
   footer: {
     tagline: 'منصة توثيق ومركز مساعدة مفتوحة المصدر، والعربية فيها لغة أساسية.',
@@ -61,19 +54,19 @@ export const shellAr: ShellCopy = {
         title: 'المقارنات',
         links: [
           { label: 'منصات التوثيق للفرق العربية', href: '/ar/documentation-platforms' },
-          { label: 'مقابل Mintlify', href: '/compare/nibleaf-vs-mintlify' },
-          { label: 'مقابل GitBook', href: '/compare/nibleaf-vs-gitbook' },
-          { label: 'مقابل Docusaurus', href: '/compare/nibleaf-vs-docusaurus' },
-          { label: 'بدائل Mintlify', href: '/alternatives/mintlify' },
-          { label: 'بدائل GitBook', href: '/alternatives/gitbook' },
-          { label: 'بدائل ReadMe', href: '/alternatives/readme' },
+          { label: 'مقابل Mintlify', href: '/ar/compare/nibleaf-vs-mintlify' },
+          { label: 'مقابل GitBook', href: '/ar/compare/nibleaf-vs-gitbook' },
+          { label: 'مقابل Docusaurus', href: '/ar/compare/nibleaf-vs-docusaurus' },
+          { label: 'بدائل Mintlify', href: '/ar/alternatives/mintlify' },
+          { label: 'بدائل GitBook', href: '/ar/alternatives/gitbook' },
+          { label: 'بدائل ReadMe', href: '/ar/alternatives/readme' },
         ],
       },
       {
         title: 'موارد',
         links: [
           { label: 'الوثائق', href: 'https://docs.nibleaf.com?lang=ar', external: true },
-          { label: 'المدونة', href: '/blog' },
+          { label: 'المدونة', href: '/ar/blog' },
           { label: 'الأدلة العربية', href: '/ar/guides' },
           { label: 'للمطورين', href: '/developers' },
           { label: 'أداة فحص جاهزية RTL', href: '/tools/rtl-documentation-readiness' },

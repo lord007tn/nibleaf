@@ -4,6 +4,8 @@ import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
 import { badRequest, ImportError } from '@/errors';
 import { importDocumentSchema } from '@/validators/importers';
 import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
+import { importTransactionFailure } from '../import-draft';
+import { createImportHistory, type ImportHistory, importHistoryWarnings } from '../import-overwrite';
 import { createLanguage, updateLanguage } from '../languages';
 import { assertProjectInOrg } from '../projects';
 import { deriveTitle, MAX_IMPORT_FILES, parseFrontmatter, stableHash } from './content';
@@ -44,7 +46,7 @@ import { emptySummary, type ImporterSource, type ImportSummary } from './types';
 export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
   id: 'mintlify',
 
-  async run({ organizationId, projectId, input }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, input }): Promise<ImportSummary> {
     await assertProjectInOrg(organizationId, projectId);
     const draft = await captureImportDraft(projectId);
     // Read settings after the fingerprint: a change during this read or the
@@ -117,7 +119,8 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       };
       const defaultTarget = { ...currentTarget, branchId: replacementBranch.id };
       const assets = new RemoteAssetMigrator(projectId, 'mintlify');
-      const state: ImportState = { pages: 0, versions: new Set(), paths: new ImportFinalPaths(), routes: new Map(), prepare: [], write: [] };
+      const history = createImportHistory(userId);
+      const state: ImportState = { pages: 0, versions: new Set(), paths: new ImportFinalPaths(), routes: new Map(), prepare: [], write: [], history };
       summary.warnings.push(...languageResult.warnings);
       let chromeNodes: NavNode[];
 
@@ -190,13 +193,22 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         }
       }
 
-      await promoteImportReplacementBranch(projectId, replacementBranch.id, replacementConfig, draft, input.replaceExisting !== true);
+      await promoteImportReplacementBranch(
+        projectId,
+        replacementBranch.id,
+        replacementConfig,
+        draft,
+        input.replaceExisting !== true,
+        undefined,
+        history,
+      );
+      summary.warnings.push(...importHistoryWarnings(history));
       summary.warnings.push('Replaced the existing draft navigation only after the complete Mintlify import succeeded.');
 
       return summary;
     } catch (error) {
       await prisma.branch.deleteMany({ where: { id: replacementBranch.id, projectId, isDefault: false } }).catch(() => undefined);
-      throw error;
+      return importTransactionFailure(error);
     }
   },
 };
@@ -206,6 +218,7 @@ const ensureVersionTarget = async (
   defaultTarget: ImportTarget,
   version: { name: string; isDefault: boolean },
   summary: ImportSummary,
+  history: ImportHistory,
 ): Promise<ImportTarget> => {
   if (version.isDefault) {
     const branch = await prisma.branch.findUnique({ where: { id: defaultTarget.branchId }, select: { id: true, name: true } });
@@ -216,14 +229,16 @@ const ensureVersionTarget = async (
         await prisma.branch.update({ where: { id: branch.id }, data: { name: version.name }, select: { id: true } });
       } else if (collision.id !== branch.id) {
         summary.warnings.push(`Kept the existing default version "${branch.name}" because a separate "${version.name}" version already exists.`);
-        return { ...defaultTarget, branchId: collision.id };
+        return { ...defaultTarget, branchId: collision.id, history };
       }
     }
     return defaultTarget;
   }
-  const existing = await prisma.branch.findFirst({ where: { projectId, name: version.name }, select: { id: true } });
-  const branch = existing ?? (await prisma.branch.create({ data: { projectId, name: version.name, isDefault: false }, select: { id: true } }));
-  return { ...defaultTarget, branchId: branch.id };
+  const branch =
+    (await prisma.branch.findFirst({ where: { projectId, name: version.name }, select: { id: true } })) ??
+    (await prisma.branch.create({ data: { projectId, name: version.name, isDefault: false }, select: { id: true } }));
+  // Every version but the default is written in place, where people can edit it, not through the import branch.
+  return { ...defaultTarget, branchId: branch.id, history };
 };
 
 const importNavigation = async (
@@ -250,7 +265,7 @@ const importNavigation = async (
               state.versions.add(version.name);
               return {
                 nodes: version.isDefault ? [...unversioned, ...version.nodes] : [...version.nodes],
-                target: await ensureVersionTarget(defaultTarget.projectId, defaultTarget, version, summary),
+                target: await ensureVersionTarget(defaultTarget.projectId, defaultTarget, version, summary, state.history),
                 versionName: version.name,
               };
             }),
@@ -345,6 +360,7 @@ interface ImportState {
   routes: Map<string, Map<string, ReadonlyMap<string, string>>>;
   prepare: Array<() => void>;
   write: Array<() => Promise<void>>;
+  history: ImportHistory;
 }
 
 interface RepoRef {

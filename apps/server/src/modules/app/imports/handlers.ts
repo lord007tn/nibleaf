@@ -68,7 +68,7 @@ const app = new Hono<HonoEnv>()
     // Always present — the module is mounted under /projects/:projectId/settings/import.
     const projectId = ctx.req.param('projectId') ?? '';
     const summary = await trackedImport(projectId, 'mintlify', () =>
-      importers.mintlify.run({ organizationId, projectId, input: ctx.req.valid('json') }),
+      importers.mintlify.run({ organizationId, projectId, userId: user.id, input: ctx.req.valid('json') }),
     );
     await notifyImportCompleted(projectId, user.id, 'Mintlify', summary);
     return ctx.json({ data: summary }, 200);
@@ -78,7 +78,7 @@ const app = new Hono<HonoEnv>()
     const user = getContextUserOrThrow();
     const projectId = ctx.req.param('projectId') ?? '';
     const summary = await trackedImport(projectId, 'gitbook', () =>
-      importers.gitbook.run({ organizationId, projectId, input: ctx.req.valid('json') }),
+      importers.gitbook.run({ organizationId, projectId, userId: user.id, input: ctx.req.valid('json') }),
     );
     await notifyImportCompleted(projectId, user.id, 'GitBook', summary);
     return ctx.json({ data: summary }, 200);
@@ -104,7 +104,9 @@ const app = new Hono<HonoEnv>()
       const organizationId = getContextOrganizationIdOrThrow();
       const user = getContextUserOrThrow();
       const projectId = ctx.req.param('projectId') ?? '';
-      const summary = await trackedImport(projectId, 'ghost', () => importers.ghost.run({ organizationId, projectId, input: ctx.req.valid('json') }));
+      const summary = await trackedImport(projectId, 'ghost', () =>
+        importers.ghost.run({ organizationId, projectId, userId: user.id, input: ctx.req.valid('json') }),
+      );
       await notifyImportCompleted(projectId, user.id, 'Ghost', summary);
       return ctx.json({ data: summary }, 200);
     },
