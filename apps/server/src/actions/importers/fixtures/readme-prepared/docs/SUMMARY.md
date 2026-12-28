@@ -7,4 +7,3 @@
 ## Guides
 
 * [Limits](Guides/limits.md)
-* [Internal notes](Guides/internal-notes.md)

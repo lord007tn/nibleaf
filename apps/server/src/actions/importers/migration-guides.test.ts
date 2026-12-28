@@ -210,6 +210,34 @@ describe('a GitBook space', () => {
     expect((await importPages()).pages[0]).toMatchObject({ icon: 'rocket', title: 't'.repeat(200), description: 'd'.repeat(500) });
   });
 
+  it('cuts the names of page groups at 80 characters and sidebar titles at 120', async () => {
+    files({ 'SUMMARY.md': `## ${'g'.repeat(81)}\n\n* [${'s'.repeat(121)}](a.md)\n`, 'a.md': '# A\n' });
+    expect((await importPages()).pages[0]?.config).toMatchObject({ category: 'g'.repeat(80), sidebarTitle: 's'.repeat(120) });
+  });
+
+  it('keeps only plain text in cards and buttons, and drops API schemas', async () => {
+    files({
+      'README.md': [
+        '# Home',
+        '<table data-view="cards"><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>Install</td><td>Run <strong>it</strong> or <a href="a.md">read more</a>.</td></tr></tbody></table>',
+        '<a href="https://example.com" class="button primary">Get <em>started</em></a>',
+        '{% openapi-schemas spec="relay" schemas="Event" %}\n[Event](https://api.example.com/openapi.json)\n{% endopenapi-schemas %}',
+      ].join('\n\n'),
+    });
+    const content = (await importPages()).pages[0]?.content;
+    expect(content).toContain('Run it or read more.');
+    expect(content).toContain('>Get started</Button>');
+    expect(content).not.toMatch(/Event|openapi/);
+  });
+
+  it('refuses the import while SUMMARY.md lists a page that has no file', async () => {
+    mem.files.delete('guides/beta.md');
+    const report = await preview();
+    expect(report.importable).toBe(false);
+    expect(report.blockers).toEqual([{ kind: 'page', path: 'guides/beta.md', from: 'SUMMARY.md' }]);
+    await expect(importPages()).rejects.toMatchObject({ code: 'import:incomplete' });
+  });
+
   it('drops covers, tags, search settings and page conditions without saying so', async () => {
     const result = await importPages();
     expect(at(result, 'beta')).toMatchObject({ hidden: false, content: 'Only for beta customers.' });
@@ -296,13 +324,12 @@ describe('a ReadMe export through the GitBook import', () => {
       result = await importPages({ path: 'docs' });
     });
 
-    it('keeps titles, order, categories, subpages, descriptions and hidden pages', () => {
+    it('keeps titles, order, categories, subpages and descriptions', () => {
       expect(result.pages.map((page) => [page.path, page.title, heading(page), page.hidden])).toEqual([
         ['install', 'Install the agent', 'Getting Started', false],
         ['webhooks', 'Receive webhooks', 'Getting Started', false],
         ['webhooks/retries', 'Retries: how they work', undefined, false],
         ['limits', 'Limits', 'Guides', false],
-        ['internal-notes', 'Internal notes', 'Guides', true],
       ]);
       expect(at(result, 'install')).toMatchObject({ description: 'Run Acme Relay on one machine.', icon: 'rocket' });
       expect(JSON.stringify(result.pages)).not.toMatch(/Install Acme Relay|How to install/);
@@ -335,6 +362,23 @@ describe('a ReadMe export through the GitBook import', () => {
         { from: '/docs/limits', to: '/limits', status: 'applied' },
       ]);
     });
+  });
+
+  it('imports the first README.md of the folder although SUMMARY.md does not list it', async () => {
+    mem.files = readFixture('readme-prepared');
+    mem.files.set('docs/README.md', 'Not for customers.\n');
+    const result = await importPages({ path: 'docs' });
+    expect(result.pages[0]).toMatchObject({ title: 'Introduction', hidden: false, content: 'Not for customers.' });
+    expect((await preview({ path: 'docs' })).skipped).toEqual([]);
+  });
+
+  it('imports a hidden page that was left in the repository, and keeps it hidden', async () => {
+    mem.files = readFixture('readme-prepared');
+    const page = readFixture('readme-export').get('docs/Guides/internal-notes.md') ?? '';
+    mem.files.set('docs/Guides/internal-notes.md', page);
+    expect((await preview({ path: 'docs' })).skipped).toEqual([{ path: 'docs/Guides/internal-notes.md', reason: 'not_in_summary' }]);
+    mem.files.set('docs/SUMMARY.md', `${mem.files.get('docs/SUMMARY.md')}* [Internal notes](Guides/internal-notes.md)\n`);
+    expect(at(await importPages({ path: 'docs' }), 'internal-notes')).toMatchObject({ hidden: true, content: 'Not for customers.' });
   });
 
   it('keeps every /docs/ address when all pages are under one page named Docs', async () => {

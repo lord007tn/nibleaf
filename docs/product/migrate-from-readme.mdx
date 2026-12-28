@@ -32,13 +32,15 @@ examples. Nibleaf has no replacement for it.
 
 If you exceed one of these limits, the import stops and brings in nothing:
 
-- 500 pages in one import
-- 2 MB for each file
-- 32 MiB of text in total
+- 500 pages in one import. The names of categories in `SUMMARY.md` don't count.
+- 4,000 files, and 32 MiB of text in total
+- 2 MiB for each file
 - 10 minutes
 
-It copies up to 2,000 images, of up to 50 MB each. Other images stay at their old
-address.
+It copies up to 2,000 images. An image that is larger than 50 MiB, or that takes
+longer than 20 seconds to download, stays at its old address, and so does every image
+after the first 2,000. The Git connection for private docs has
+[other limits](#if-your-docs-must-stay-private).
 
 ## Before you start
 
@@ -52,18 +54,20 @@ address.
 ## Export your pages
 
 1. In ReadMe, open the **Versions** menu, select **...** next to a version, then
-   **Export**, and choose ZIP. ReadMe sends it to you by email.
+   **Export**, and choose ZIP. ReadMe sends it to you by email. The ZIP has no image
+   files, only their addresses, so keep your ReadMe project until the images are copied.
 2. Create a public GitHub repository for the move.
 3. Copy only the `docs` folder into it.
 4. Before you push, delete everything that not all readers may see, such as pages with
-   `hidden: true`. Anyone can read a public repository.
+   `hidden: true`. Anyone can read a public repository, also its earlier versions.
 
 If your project already syncs with a Git repository, you can copy the `docs` folder
-from there instead. Don't change the files in that repository: the changes go back to
+from there instead, without the Git history. Don't change the files in that repository: the changes go back to
 your ReadMe project.
 
 The export also has folders for the API reference, recipes, custom pages, and the
-changelog. See the table below for each.
+changelog. A folder may be missing if your project doesn't use it. In a synced
+repository, changelog posts are only on the `main` branch. See the table below for each.
 
 ## Prepare the files
 
@@ -93,10 +97,22 @@ changelog. See the table below for each.
 6. Push the files to GitHub.
 
 Don't skip `SUMMARY.md`. Without it, pages are sorted by file name and named after
-their file, and pages that aren't meant for readers are brought in too. A page that
-isn't in `SUMMARY.md` isn't imported.
+their file, and pages that aren't meant for readers are brought in too.
+
+A page that isn't in `SUMMARY.md` isn't imported, with one exception: `docs/README.md` is
+always imported. Don't use the list to keep a page secret. Confidential text must not be
+in the repository at all. If you delete a page, also delete its line in `SUMMARY.md` and
+the links to it. A listed page without a file stops the import.
 
 ## Import
+
+> [!WARNING]
+> Before you start, turn off everything that publishes your site automatically, such as
+> **Auto-publish** in **Settings → Git**, until the import has finished. Don't publish
+> while an import is running, or while the version list in the editor shows a version
+> whose name starts with `import-`. That is an unfinished import, and publishing would
+> show it to readers. If it is still there after the import has ended, start again with
+> a new Nibleaf site.
 
 1. In Nibleaf, open **Settings → Import** and choose **GitBook**.
 2. In **Public GitHub repository**, enter `owner/repository`.
@@ -106,26 +122,22 @@ isn't in `SUMMARY.md` isn't imported.
    don't go to Trash.
 5. Select **Preview import**. This changes nothing on your site.
 6. If you see **Fix these in the repository first**, a file in `SUMMARY.md` is missing
-   or larger than 2 MB. Fix it, push, and preview again.
+   or larger than 2 MiB. Fix it, push, and preview again.
 7. Check **New pages** and **Not imported** against your list of pages.
-8. Select **Import**, then **Show warnings** in the summary.
+8. Select **Import**. In the summary, select **Show warnings** if shown.
 
 The preview lists links to an address, such as `/limits`, under **Broken links** even
 if the page exists. Check them against your list, and rely on the check when you
 publish. The preview says nothing about ReadMe's syntax or `doc:` links.
 
 If you see **Could not preview this repository** and the repository, branch, and folder
-are right, search your files for character codes such as `&#xDC00;`. Codes from
-`&#xD800;` to `&#xDFFF;` can stop the preview. Replace them with the character itself.
+are right, search your files for broken character codes, from `&#xD800;` to `&#xDFFF;`.
+Two in a row, such as `&#xDC00;&#xDC00;`, can stop the preview. They don't stand for any
+character. Write the character that was meant if you know it. Otherwise, write `�` or
+delete the code.
 
 If the import fails, your draft stays as it was. The message can be as short as
 **Import failed**. Try again once. If it fails again, import fewer pages at a time.
-
-> [!WARNING]
-> Don't publish while an import is running, or while the version list in the editor
-> shows a version whose name starts with `import-`. That is an unfinished import, and
-> publishing would show it to readers. If it is still there after the import has
-> ended, start again with a new Nibleaf site.
 
 ## What is kept, changed, and lost
 
@@ -201,13 +213,19 @@ Use the SDK.
 
 ## Page addresses and old links
 
-In ReadMe, every guide is at `/docs/` and its own name. Nibleaf leaves out `/docs/` and
-the category, and puts a subpage under its page:
+On a ReadMe site with one project, a guide in the default version is at `/docs/` and its
+own name. Nibleaf leaves out `/docs/` and the category, takes the name from the file, and
+puts a subpage under its page. For such a site, if the names match:
 
 | File | Address in ReadMe | Address in Nibleaf |
 | --- | --- | --- |
 | `docs/Getting Started/install.md` | `/docs/install` | `/install` |
 | `docs/Getting Started/webhooks/retries.md` | `/docs/retries` | `/webhooks/retries` |
+
+Your addresses can differ. ReadMe can put a version, a project, or a language before
+`/docs/`. Nibleaf changes file names to lowercase letters, numbers, and dashes, and gives
+a page another address if two would share one. Compare your list of real addresses, with
+any version and language in them, with the addresses in the preview.
 
 **For up to 100 pages,** let the import add redirects. Create a file named
 `.gitbook.yaml` in the `docs` folder, with the old address and the file of each page:
@@ -230,22 +248,36 @@ heading `# Docs`, and list every page, also subpages, one level under it:
   * [Retries](<Getting Started/webhooks/retries.md>)
 ```
 
-Every page then keeps its address, such as `/docs/retries`, and you can replace `doc:`
-with `/docs/` in all links. You lose the category headings and the levels of
-subpages.
+A page whose file name matches its name in ReadMe then keeps an address such as
+`/docs/retries`, and you can replace `doc:` with `/docs/` in all links. You lose the
+category headings and the levels of subpages.
 
 ## If your docs must stay private
 
-Use the Git connection, which can read a private repository. Follow the steps in
+Use the Git connection, which can read a private repository. A private repository
+protects only the files. The Nibleaf site itself is public until you change it.
+
+> [!WARNING]
+> Do these steps before you connect the repository:
+>
+> 1. Create a **private** repository on GitHub.
+> 2. In your copy of the `docs` folder, delete the pages with `hidden: true` that readers
+>    must not see. The Git connection ignores this setting and makes them visible.
+> 3. In Nibleaf, open **Settings → Visibility & access**. Choose **Team only** or
+>    **Invited readers**, and select **Save visibility**.
+>
+> Before you publish, open **Settings → Visibility & access** again and check the choice.
+
+Then follow the steps in
 [Move from Docusaurus](/product/migrate-from-docusaurus#import-your-docs), with your
-ReadMe `docs` folder instead of the Docusaurus one. Keep their order: the files must
-arrive after you connect. If they are in the repository before that, they aren't
-imported, and the first pull request would delete them.
+private repository and your ReadMe `docs` folder instead of the Docusaurus one. Keep
+their order: the files must arrive after you connect. If they are in the repository
+before that, they aren't imported, and the first pull request would delete them.
 
 Make the changes in the table above, but not `SUMMARY.md`, `.gitbook.yaml`, or the new
 name for `index.md`. This route differs from the GitBook import:
 
-- **Pages with `hidden: true` become visible.** Delete them from the folder first.
+- It has its own limits: 2 MB for each file, 2,500 files, and 64 MiB of text in total.
 - `title` is kept.
 - The order is lost, and categories become groups that are part of the address, such as
   `/getting-started/install`. Use these addresses when you replace `doc:` links.
@@ -278,6 +310,8 @@ version and default language only.
 3. Select **Preview** and look at pages that had tabs, tables, or your own components.
 4. Select **Publish** and fix the pages under **Broken links**. This check doesn't look
    for missing images or `doc:` links.
-5. After you publish, open some old addresses from your list.
+5. A new Nibleaf site is public. If your docs aren't for everyone, check
+   **Settings → Visibility & access** before you publish.
+6. After you publish, open some old addresses from your list.
 
 Then follow [Switch over](/product/migration#switch-over) to move your domain.
