@@ -174,6 +174,12 @@ export const rehearseGitBookImport = async ({
   const store = createRehearsalStore(replaceExisting ? [] : site.rows, site.attached);
   const assets = new RehearsalAssetMigrator(projectId, 'gitbook', undefined, () => budget.check());
   const built = await buildGitBookPages(space, { target: base.target, store, assets, base, input, budget, summary, blocked });
+  if (replaceExisting) {
+    // As the import does when it replaces the draft (`carryOverToReplacement`).
+    const place = ({ kind, path }: RehearsalRow) => `${kind}:${path}`;
+    const hidden = new Set(site.rows.filter((row) => row.hidden).map(place));
+    for (const row of store.pages.values()) if (hidden.has(place(row))) row.hidden = true;
+  }
   for (const { id, source } of built.pages) if (store.tooLarge.has(id)) blocked({ kind: 'too_large', path: source });
 
   const unavailable = new Set([...blockers.values()].filter(({ kind }) => kind !== 'include').map(({ path }) => path));

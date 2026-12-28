@@ -441,7 +441,8 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
       ...(meta.description ? { description: meta.description.slice(0, 500) } : {}),
       ...(meta.icon ? { icon: meta.icon.slice(0, 64) } : {}),
       ...(Object.keys(config).length > 0 ? { config } : {}),
-      hidden: meta.hidden === true,
+      // The source can hide a page. It has no way to say "show", so a page hidden in Nibleaf stays hidden.
+      ...(meta.hidden ? { hidden: true } : {}),
       position,
     });
     for (const source of context.sourcesByRoute.get(node.route) ?? []) context.destinations.documents.set(source, id);

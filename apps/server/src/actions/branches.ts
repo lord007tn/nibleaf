@@ -20,6 +20,7 @@ import {
   recordLanded,
 } from './branch-fork';
 import { draftFingerprint, HAS_ATTACHMENTS, isSameDraft } from './import-draft';
+import { carryOverToReplacement } from './import-overwrite';
 import { recomputeProjectPaths } from './pages';
 import { copyTranslationReviews, foldTranslationReviews } from './translation-reviews';
 
@@ -112,6 +113,7 @@ export const promoteImportReplacementBranch = async (
       // Replacing main's pages is a structural page write: project lock first.
       await lockProject(tx, projectId);
       if (expectedDraft !== undefined && !isSameDraft(expectedDraft, await draftFingerprint(tx, projectId, main.id), true)) throw draftChanged();
+      await carryOverToReplacement(tx, projectId, main.id, branch.id);
       await tx.page.deleteMany({ where: { projectId, branchId: main.id } });
       await tx.page.updateMany({ where: { projectId, branchId: branch.id }, data: { branchId: main.id } });
       await forgetOtherForkPoints(tx, projectId, branch.id);
