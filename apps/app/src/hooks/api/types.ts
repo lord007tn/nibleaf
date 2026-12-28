@@ -35,6 +35,7 @@ export interface Language {
 }
 
 export interface Project {
+  untouchedStarter?: boolean;
   id: string;
   organizationId: string;
   name: string;

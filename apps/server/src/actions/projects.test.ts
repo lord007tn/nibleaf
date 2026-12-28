@@ -216,7 +216,7 @@ describe('project page counts', () => {
     // The same rule as the export itself: any finished publish that kept its site copy, not just the newest 50 attempts.
     expect(mocks.deploymentFindFirst).toHaveBeenCalledWith({
       where: { projectId: 'project-a', status: 'READY', snapshot: { not: 'DbNull' } },
-      select: { id: true },
+      select: { id: true, version: true, commitMessage: true, createdAt: true, pagesCount: true },
     });
     await expect(getProject('org-a', 'project-a')).resolves.toMatchObject({ hasPublishedVersion: false });
   });

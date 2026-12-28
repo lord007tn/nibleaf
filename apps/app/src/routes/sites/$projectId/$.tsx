@@ -172,8 +172,8 @@ export const Route = createFileRoute('/sites/$projectId/$')({
       const title = `${loaderData.openapi.title} — ${siteName}`;
       // The site's own (localized) description; never a fixed English sentence.
       const description = loaderData.site.languageConfig?.description || loaderData.site.project.description;
-      const noindex = loaderData.site.project.config?.visibility === 'private';
       const site = loaderData.site;
+      const noindex = site.project.config?.visibility === 'private' || site.project.config?.seo?.allowIndex === false;
       const options = { primaryDomain: site.project.primaryDomain, slug: site.project.slug, requestOrigin: loaderData.siteOrigin };
       const version = site.versions.find((item) => item.slug === loaderData.version && !item.isDefault);
       const resourcePath = [version?.slug, loaderData.openapi.path].filter(Boolean).join('/');

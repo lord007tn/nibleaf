@@ -22,3 +22,19 @@ reason = "Dev-only transitive dependency of ultracite with no patched release; n
 id = "GHSA-fc5q-39xc-vjpf"
 ignoreUntil = 2027-02-17T00:00:00Z
 reason = "Build/test/lint-only transitive dependency with no patched release; patterns are repository-controlled, no runtime exposure. Tracked in #879."
+
+[[IgnoredVulns]]
+# parse5 >= 7.0.0, < 8.1.1: two low surrogates in a row (U+DC00 U+DC00) in raw HTML make
+# the parser throw a RangeError. The copy found is 7.3.0, from rehype-raw > hast-util-raw 9.1.0;
+# our direct uses of parse5 are on 8.1.1 already.
+# Exposure: narrow. It is an uncaught exception, not a sanitizer bypass. Stored pages cannot
+# hold the input (PostgreSQL text is UTF-8, which has no lone surrogates), so readers, search
+# indexing, publish checks and exports are not affected. The one server path found is the GitBook
+# import preview, which decodes `&#xDC00;` before parsing: a signed-in member's own preview fails.
+# Why not upgraded: hast-util-raw 9.2.2 (parse5 8.1.1) drops the leading blank line of fenced
+# code blocks on pages with raw HTML or components, and drops text, links and images after some
+# unclosed tags. The inputs and counts are in the issue.
+# Removal tracked in https://github.com/lord007tn/nibleaf/issues/1061
+id = "GHSA-wp8c-jm64-5g84"
+ignoreUntil = 2027-02-24T00:00:00Z
+reason = "Denial of service only, not reachable from published pages; the fixed hast-util-raw 9.2.2 changes customers' code blocks. Tracked in #1061."

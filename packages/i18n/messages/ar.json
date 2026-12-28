@@ -958,6 +958,7 @@
   "settings_seo_socialimage_label": "صورة المشاركة الاجتماعية",
   "settings_seo_socialimage_hint": "تظهر عند مشاركة مستنداتك. يُوصى بحجم 1200×630.",
   "settings_seo_allowindex_title": "السماح لمحركات البحث",
+  "settings_seo_allowindex_starter": "نطلب من محركات البحث تجاهل هذا الموقع التجريبي. يسري هذا الإعداد عند تعديل صفحة أو إضافتها أو استيرادها أو إثبات ملكية نطاق مخصّص.",
   "settings_seo_allowindex_hint": "عند الإيقاف، تُضاف علامة noindex إلى كل صفحة.",
   "settings_domain_title": "نطاق مخصص",
   "settings_domain_description": "أضف نطاقك واتبع خطوات DNS، وسيتولى Nibleaf إصدار شهادة TLS وتجديدها تلقائياً.",
