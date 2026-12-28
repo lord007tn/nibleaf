@@ -20,6 +20,8 @@ Moving a footnote reference several paragraphs away can silently break its link.
 
 A list item that starts with an HTML block or a component can lose its nesting on save. Start the item with a line of ordinary text. [#871](https://github.com/lord007tn/nibleaf/issues/871)
 
+Saving bold or italic HTML can strip attributes and lose custom formatting. The text stays. Keep a source copy and edit outside the visual editor if the styling matters. [#575](https://github.com/lord007tn/nibleaf/issues/575)
+
 Outside Frame, the editor can read a backslash before a quote differently from the published page. Use a different pair of enclosing quotes and compare the saved value with the original. [#814](https://github.com/lord007tn/nibleaf/issues/814)
 
 A component with an expression containing tags or quotes can open as plain source or save incorrectly. Use simple quoted values or keep editing the source externally. [#714](https://github.com/lord007tn/nibleaf/issues/714)
@@ -28,19 +30,21 @@ Markdown exports can add blank lines around embedded HTML to make it safe. Compa
 
 Cards show the icon name and link as text fields while you write. Check the icon and open the link in the preview. [#964](https://github.com/lord007tn/nibleaf/issues/964)
 
-On a phone the insert button needs a pointer to appear. Type `/` on a new line to choose a block. [#961](https://github.com/lord007tn/nibleaf/issues/961)
+On a phone there is no insert button. Type `/` on a new line to choose a block. [#961](https://github.com/lord007tn/nibleaf/issues/961)
 
 ## Importing and syncing with Git
 
-A change on the base branch can overwrite a pending pull request’s text in the draft without a conflict. A deleted page can return from the other branch. Finish or reconcile the pull request before changing the same files, then compare both branches before publishing. [#1122](https://github.com/lord007tn/nibleaf/issues/1122)
+Any push to the base branch that triggers a sync can undo edits and delete new pages waiting in a pull request without warning. Merge the waiting pull request before anyone pushes to the base branch. [#1122](https://github.com/lord007tn/nibleaf/issues/1122)
 
-**Import existing docs** can report success with no pages when files predate the connection. **Commit and update draft PR** then proposes deleting them. Do not merge that request. Keep a repository copy and import into a separate site first. [#1105](https://github.com/lord007tn/nibleaf/issues/1105)
+**Import existing docs** can skip files present at connection time and the first pull request can propose deleting them. Close that request without merging. On a new site, connect a new GitHub repository containing only a README. Set **Content path** to `docs`, then push that folder and select **Import existing docs**. [#1105](https://github.com/lord007tn/nibleaf/issues/1105)
 
-In GitBook and Mintlify, **Replace the current draft with this repository** permanently deletes unmatched pages and their history. They skip Trash. Leave this off and remove unwanted pages individually. [#1082](https://github.com/lord007tn/nibleaf/issues/1082)
+In GitBook and Mintlify, **Replace the current draft with this repository** deletes every page in the main version and creates pages anew. Missing pages are lost without going to Trash. Even matching pages lose comments, reader permissions, translation reviews and earlier history. Leave this option off and remove unwanted pages individually. [#1082](https://github.com/lord007tn/nibleaf/issues/1082)
 
 Deleting or renaming a file in Git can silently delete the page, comments, history and reader permissions on sync. Keep the file until you have recorded discussions and access rules. Check access on any replacement before publishing. [#1075](https://github.com/lord007tn/nibleaf/issues/1075)
 
-During an import, a temporary version can be published with unfinished pages. Edits and comments there disappear if the import fails. Pause editing and publishing across the site until it finishes. [#1076](https://github.com/lord007tn/nibleaf/issues/1076)
+A crash during a GitBook, Mintlify or Ghost import can leave a version named `import-…`. **Do not publish the site while it is listed.** A normal publish makes that version available to readers too. Ask the server operator or support to remove it first. [#1020](https://github.com/lord007tn/nibleaf/issues/1020)
+
+Publishing during a GitBook, Mintlify or Ghost import exposes unfinished pages to readers. Edits and comments on the temporary version disappear if the import fails. Pause editing and publishing until the import finishes and the temporary version is gone. [#1076](https://github.com/lord007tn/nibleaf/issues/1076)
 
 Mintlify can overwrite a matching version even if the import later fails. Import into an empty site when version names overlap. [#1081](https://github.com/lord007tn/nibleaf/issues/1081)
 
@@ -52,7 +56,7 @@ Git sync can leave MDX import statements visible while custom components and sha
 
 Git sync leaves repository images behind. Upload them separately and update the links before publishing. [#1109](https://github.com/lord007tn/nibleaf/issues/1109)
 
-A folder named after another site language can stop the entire Git sync. Keep one language and version in scope. Check **Import into branch** and **Import into language** and move conflicting folders outside the selected content. [#1114](https://github.com/lord007tn/nibleaf/issues/1114)
+**Connect GitHub** syncs only the default version and language. A folder named after another site language can stop the whole sync. Move it outside the selected content path, sync again and add those translations by hand. [#1114](https://github.com/lord007tn/nibleaf/issues/1114)
 
 GitHub sync says “2 MiB” but refuses files over 2,000,000 bytes. Split larger pages before syncing. [#1121](https://github.com/lord007tn/nibleaf/issues/1121)
 
@@ -74,13 +78,11 @@ Removing a category or setting in GitBook can leave the previous value in Niblea
 
 Mintlify reports that it replaced navigation even when you kept the draft. Check the page tree before undoing anything. [#1021](https://github.com/lord007tn/nibleaf/issues/1021)
 
-A server crash can leave an unfinished import in the version list. Do not promote it. Verify the draft and retry on a test site. [#1020](https://github.com/lord007tn/nibleaf/issues/1020)
-
 GitBook preview can fail on consecutive invalid character references in captions, image descriptions or summaries. Replace them with the intended characters in the source. [#1119](https://github.com/lord007tn/nibleaf/issues/1119)
 
 GitBook or Ghost can show only “Import failed” when creating pages times out. Pause competing edits, check the draft and retry with fewer pages. [#1091](https://github.com/lord007tn/nibleaf/issues/1091)
 
-A busy message during a Mintlify import can also mean the write failed. If a retry fails, check the server logs before trying again. [#1092](https://github.com/lord007tn/nibleaf/issues/1092)
+A busy message during a Mintlify import can also mean a write failed. If one retry fails, stop. Check the draft and every other version the import writes to, then report the problem with the time of the attempt. [#1092](https://github.com/lord007tn/nibleaf/issues/1092)
 
 GitBook previews share import slots and GitHub request limits across sites on a server. Space out previews and wait for the limit to reset. [#1029](https://github.com/lord007tn/nibleaf/issues/1029)
 
@@ -90,13 +92,13 @@ GitBook page titles can become clickable links or lists in a downloaded Markdown
 
 A Git push still importing when you restore can publish over the restored site. Pause pushes and wait for imports and automatic publishes to finish before restoring. Check the live page afterward. [#1088](https://github.com/lord007tn/nibleaf/issues/1088)
 
-Git sync and **Promote into main** can overwrite pages without saving the previous text in page history. First choose **Settings → Exports → One-time export → Download the original Markdown ZIP** and keep a copy of each draft you need. [#1083](https://github.com/lord007tn/nibleaf/issues/1083)
+Git sync and **Promote into main** can overwrite pages without saving the previous text in page history. First choose **Settings → Exports → One-time export → Download the original Markdown ZIP** to save drafts. [Portable exports](#operations-and-recovery) omit them. [#1083](https://github.com/lord007tn/nibleaf/issues/1083)
 
 Changing a source page’s address can silently stop translation reviews for pages paired by address. Give both pages the same translation key before moving either and check coverage afterward. [#1055](https://github.com/lord007tn/nibleaf/issues/1055)
 
 A restore can stop a publish without email. A proposal can still say it failed after its text goes live, especially on large pages or with variables. Check the version and the live text before retrying. [#1089](https://github.com/lord007tn/nibleaf/issues/1089)
 
-Deleting a writer’s account during promotion can stop the promotion. Wait for account removal to finish, compare both versions and retry only if the changes are missing. [#1034](https://github.com/lord007tn/nibleaf/issues/1034)
+Deleting a writer’s account during promotion into main can stop the promotion. Wait for account removal to finish, compare both versions and retry only if the changes are missing. [#1034](https://github.com/lord007tn/nibleaf/issues/1034)
 
 Publish can still flag a corrected page if it mentions a field whose API type changed. Compare the example with the current API definition before dismissing the warning. [#1054](https://github.com/lord007tn/nibleaf/issues/1054)
 
@@ -130,27 +132,27 @@ On desktop the Mintlify price table can cut off the last column. Scroll the tabl
 
 ## Self-hosting and upgrades
 
-An old worker can publish a later draft instead of the reviewed pages. Stop every v0.2.1 application and worker before starting v0.3.0. Verify the published content before resuming writes. [#1084](https://github.com/lord007tn/nibleaf/issues/1084)
+The v0.2.1 worker, the service that processes publish jobs, can publish later edits instead of the reviewed pages. Stop the old application and all its workers before starting v0.3.0. Review and submit any waiting manual publishes again. [#1084](https://github.com/lord007tn/nibleaf/issues/1084)
 
 A restore test can overwrite existing data because it checks only the storage volume. Use a separate host with fresh volumes for every service and no live mounts. [#1035](https://github.com/lord007tn/nibleaf/issues/1035)
 
-Reusing an upgrade shell for a restore test can stop the live site. Start in a clean shell on an isolated host and verify the directory and Compose project before each step. [#1036](https://github.com/lord007tn/nibleaf/issues/1036)
+Reusing an upgrade shell for a restore test can stop the live site. Start a fresh shell on an isolated host. Before each step, verify the directory and the name Compose uses to group the test services. [#1036](https://github.com/lord007tn/nibleaf/issues/1036)
 
 With R2 or S3 the restore test expects a local archive you do not have. Restore a bucket copy in isolation and use a separate test configuration. Never point it at the live bucket. [#1037](https://github.com/lord007tn/nibleaf/issues/1037)
 
 The restore example assumes a fixed Postgres user and standard Compose syntax. For Coolify, use the configured database user and a compatible copy of the ClickHouse mounts on an isolated test host. [#1094](https://github.com/lord007tn/nibleaf/issues/1094)
 
-After a one-step upgrade, reload old Add-ons and Publish tabs. Wait until the rollback window closes to enable the help panel. Older versions can hide Google Analytics and Plausible under Integrations when the panel is enabled. [#1065](https://github.com/lord007tn/nibleaf/issues/1065)
+After upgrading in one step, reload open Add-ons and Publish tabs. Enable the help panel only once you are sure you will stay on v0.3.0. Returning to v0.2.1 requires restoring the pre-upgrade backup and loses later changes. [#1065](https://github.com/lord007tn/nibleaf/issues/1065)
 
-Pasting the install command into your current shell leaves an exit trap and can close your session on an error. Run it in a dedicated child shell. [#1070](https://github.com/lord007tn/nibleaf/issues/1070)
+The install command leaves a cleanup command set to run when you exit and can close your session on an error. Run it in a dedicated child shell. [#1070](https://github.com/lord007tn/nibleaf/issues/1070)
 
 The backup example also leaves strict error handling enabled. Run it in a separate shell so a later failed command cannot close your SSH session. [#1093](https://github.com/lord007tn/nibleaf/issues/1093)
 
-On first startup Postgres can report ready during initialization. Wait for a successful TCP connection from the application network before starting migrations. [#1040](https://github.com/lord007tn/nibleaf/issues/1040)
+On first startup Postgres can report ready too soon. Run `docker compose up -d postgres` alone. Inside the Postgres container, wait until `pg_isready -h 127.0.0.1 -U nibleaf -d nibleaf` reports “accepting connections”, then start the remaining services. [#1040](https://github.com/lord007tn/nibleaf/issues/1040)
 
 When the database check times out, the query keeps running. Close **Server status** during a database stall to avoid adding another query on every refresh. [#1057](https://github.com/lord007tn/nibleaf/issues/1057)
 
-The release acceptance test can select the wrong Compose configuration for an image identified only by digest. Supply the release tag and verify its digest separately. [#1038](https://github.com/lord007tn/nibleaf/issues/1038)
+The release acceptance test can select the wrong Compose configuration if you supply only the image’s unique checksum (digest). Use the release tag and verify the checksum separately. [#1038](https://github.com/lord007tn/nibleaf/issues/1038)
 
 The API and MCP can list server services you cannot connect for a site. Use **Settings → Integrations** to see the site’s choices. [#959](https://github.com/lord007tn/nibleaf/issues/959)
 
@@ -228,6 +230,8 @@ is a deployment starting point, not a managed-service commitment.
 
 Application snapshots protect readers from half-written drafts. They are not a
 replacement for synchronized Postgres and object-storage backups.
+
+The [original Markdown ZIP](#publishing-and-versions) includes drafts.
 
 Portable exports start from the latest `READY` deployment and cover Markdown,
 PDF, or static HTML. They do not preserve drafts, workspace identities, comments,

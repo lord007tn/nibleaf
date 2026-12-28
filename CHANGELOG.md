@@ -12,21 +12,29 @@ or a search service using the wrong collection.
 
 ### Upgrade actions
 
-- **Upgrade from v0.2.1 in one step.** Pause writes, back up Postgres, object
-  storage, configuration and keys together, and back up ClickHouse if enabled.
-  Complete an isolated restore test and verify the recovered records first.
-  Follow the [backup and upgrade guide](https://docs.nibleaf.com/self-hosting/backups-upgrades).
-- **Stop the old application and all its workers before starting v0.3.0.**
-  An old worker can take a new publish job and publish later edits instead of
-  the reviewed pages. Verify the live pages before resuming writes (#1084).
-- **Reload open Add-ons and Publish tabs.** Wait until the rollback window
-  closes before enabling the help panel. If you roll back after enabling it,
-  older versions can hide Google Analytics and Plausible in Integrations.
-  Identify sites with the panel enabled and upgrade them again promptly (#1065).
+- **Upgrade from v0.2.1 in one step.** Follow the [backup and upgrade guide](https://docs.nibleaf.com/self-hosting/backups-upgrades).
+  Back up Postgres, object storage, configuration and keys together, plus
+  ClickHouse if enabled. Test the restore in isolation and verify the records.
+  To capture writes made during the test, pause all writes and take a final
+  backup immediately before upgrading.
+- **Stop the old application before starting v0.3.0.** After `docker compose pull`,
+  run `docker compose --profile admin stop app admin server worker`. Confirm
+  all old services that process publish jobs (workers) have stopped before
+  running `docker compose up -d`. An old worker can publish later edits instead
+  of the reviewed pages. The new worker refuses manual publishes queued on
+  v0.2.1. Review and submit those again. Verify live pages before resuming
+  writes (#1084).
+- **Returning to v0.2.1 requires a restore.** This upgrade runs 28 database
+  migrations. Stop all writes and restore the final pre-upgrade backup before
+  starting v0.2.1. Never run it against the migrated database. Restoring the
+  backup loses all changes made after it was taken.
+- **Reload open Add-ons and Publish tabs.** Enable the help panel only once
+  you are sure you will stay on v0.3.0 (#1065).
 - **Changing the AI search embedding model?** Set a new
-  `QDRANT_COLLECTION_VERSION` even if the dimensions stay the same. Rebuild
-  and verify the new index before switching traffic. Otherwise unchanged pages
-  can keep embeddings from the old model (#1100).
+  `QDRANT_COLLECTION_VERSION` even if the dimensions stay the same. Sites
+  using their own AI key must save their connection again. Rebuild and verify
+  the new index before switching traffic. Otherwise unchanged pages can keep
+  embeddings from the old model (#1100).
 
 ### Publishing
 
