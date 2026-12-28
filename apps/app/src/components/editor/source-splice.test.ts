@@ -339,11 +339,11 @@ describe('footnotes', () => {
     expect(emitPreservingSource(editor, loaded)).toEqual({ markdown: source.replace('Limits', 'Limitsx'), rewritten: [] });
   });
 
-  it('an edited one is written as before, and only it', () => {
+  it('an edited one stays a footnote (#1058), and only it changes', () => {
     const loaded = load(SOURCE);
     type('ninety days', ' or so');
     expect(emitPreservingSource(editor, loaded)).toEqual({
-      markdown: SOURCE.replace('[^1]: After ninety days', '\\[^1\\]: After ninety days or so'),
+      markdown: SOURCE.replace('ninety days', 'ninety days or so'),
       rewritten: [],
     });
   });
@@ -641,7 +641,7 @@ describe('footnotes', () => {
   describe.each([
     ['an address', 'https://example.com/spec'],
     ['one word', 'Soon'],
-  ])('%s, which the editor reads as a link', (_name, text) => {
+  ])('%s, which is a link definition where there are no footnotes', (_name, text) => {
     const source = `Use _short_ names.\n\nSee the spec.[^1]\n\nAnd again.[^1]\n\n[^1]: ${text}\n`;
 
     it('is kept when neither it nor its call is edited', () => {
@@ -656,12 +656,12 @@ describe('footnotes', () => {
       ['called twice', source],
       ['called once', source.replace('And again.[^1]\n\n', '')],
       ['called in another case', source.replace('And again.[^1]', 'And [^N].').replace('spec.[^1]', 'spec.[^n]').replace('[^1]:', '[^n]:')],
-    ])('puts no stray text on the published page when a call is edited: %s', (_case, called) => {
+    ])('is kept, with no stray text on the published page, when a call is edited: %s', (_case, called) => {
       const loaded = load(called);
       type('See the spec', ' now');
-      const { markdown } = emitPreservingSource(editor, loaded);
+      const { markdown, rewritten } = emitPreservingSource(editor, loaded);
       expect(strayText(markdown)).toEqual([]);
-      expect(markdown).toBe(asBefore(loaded));
+      expect({ markdown, rewritten }).toEqual({ markdown: called.replace('See the spec', 'See the spec now'), rewritten: [] });
     });
   });
 
