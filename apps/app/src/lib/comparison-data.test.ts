@@ -73,24 +73,22 @@ const sentences = (value: unknown, path = ''): [path: string, text: string][] =>
 };
 
 const NUMBER_WORDS: [value: string, words: RegExp][] = [
-  ['1', /(?<!-)\bone\b(?!-)|واحد/giu],
-  ['2', /\btwo\b(?!-)|شهرين/giu],
-  ['5', /\bfive\b|خمسة/giu],
-  ['7', /\bseven\b|سبعة/giu],
-  ['10', /\bten\b|عشرة/giu],
+  ['1', /^(?:one|واحد)$/iu],
+  ['2', /^(?:two|شهرين)$/iu],
+  ['5', /^(?:five|خمسة)$/iu],
+  ['7', /^(?:seven|سبعة)$/iu],
+  ['10', /^(?:ten|عشرة)$/iu],
 ];
+const NUMBER = /\$?\d+(?:[.,]\d+)*|(?<!-)\b(?:one|two|ten)\b(?!-)|\b(?:five|seven)\b|واحد|شهرين|خمسة|سبعة|عشرة/giu;
 
-/** The numbers a sentence states, in digits or in words: `['$150', '$180']`. */
-const numbers = (text: string): string[] => {
+/** The numbers a sentence states, in digits or in words, in its own order: `['$150', '$180']`. */
+const numbers = (text: string): string[] =>
   // "i18n" is a word and "day one" an idiom, not amounts.
-  const plain = text.replaceAll(/i18n|day one/gu, '');
-  return [
-    ...(plain.match(/\$?\d+(?:[.,]\d+)*/gu) ?? []),
-    ...NUMBER_WORDS.flatMap(([value, words]) => Array.from(plain.matchAll(words), () => value)),
-  ].sort();
-};
+  (text.replaceAll(/i18n|day one/gu, '').match(NUMBER) ?? []).map((found) => NUMBER_WORDS.find(([, word]) => word.test(found))?.[0] ?? found);
 
-const paidPlans = (text: string): string[] => [...new Set(text.match(/\b(?:Starter|Pro|Business|Premium|Ultimate|Enterprise)\b/gu))].sort();
+/** Every plan name a sentence uses, repeats included. "Free" opening a sentence is the adjective ("Free while in beta"), except in "Free includes…". */
+const plans = (text: string): string[] =>
+  (text.match(/(?:(?<!^|[.!?] )\bFree|Free(?= includes)|\b(?:Starter|Pro|Business|Premium|Ultimate|Enterprise))\b/gu) ?? []).sort();
 
 /** What must be the same in both languages: everything but the sentences, and the dates and paths each has its own of. */
 const LOCALIZED_VALUES = /(?:^|\.)(?:path|url|sourceUrl|sourceLabel|asOf)$/;
@@ -113,8 +111,8 @@ describe('Arabic comparisons', () => {
     for (const [path, text] of sentences(english)) {
       if (LOCALIZED_VALUES.test(path)) continue;
       const translation = translated.get(path) ?? '';
-      expect(numbers(translation), `${path}: ${text}`).toEqual(numbers(text));
-      expect(paidPlans(translation), `${path}: ${text}`).toEqual(paidPlans(text));
+      expect.soft(numbers(translation), `${path}: ${text}\n${translation}`).toEqual(numbers(text));
+      expect.soft(plans(translation), `${path}: ${text}\n${translation}`).toEqual(plans(text));
     }
   });
 

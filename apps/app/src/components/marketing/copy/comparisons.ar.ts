@@ -19,6 +19,7 @@ interface PlanText {
 export interface PricingText {
   /** Only where the Arabic site has its own page for the source. */
   sourceUrl?: string;
+  /** Only where the English label is not the vendor's address. */
   sourceLabel?: string;
   rows: Record<string, PlanText>;
   note?: string;
@@ -73,7 +74,7 @@ const SUPPORT_MCP =
   'يستطيع MCP للدعم كتابة المسودات وتعديلها ونقلها وترجمتها وضبط ظهورها، ولا ينشر إلا بعد معاينة مؤكَّدة. ويوفّر مستويات صلاحيات جاهزة (القراءة فقط، ومساعد كتابة الدعم، وصلاحيات مشرف كاملة)، ويُربط بتسجيل الدخول عبر OAuth أو بمفاتيح شخصية تنتهي مدتها، وهو معطّل افتراضيًا عند الاستضافة الذاتية.';
 
 const SELF_HOSTING_CONFIG = `شيفرة مصدرية بترخيص ${license} وإعدادات تشغيل بـ Docker Compose`;
-const MARKDOWN_EXPORT = 'تصدير Markdown وMDX، مع التحقق من توافق المكوّنات والملفات في الوجهة';
+const MARKDOWN_EXPORT = 'تصدير Markdown وMDX. تحقّق من توافق المكوّنات والملفات في الوجهة';
 const GITHUB_PREVIEWS = 'معاينات غير قابلة للتغيير لطلبات السحب في حالة مسودة على GitHub';
 const OPENAPI_REFERENCES = 'مراجع OpenAPI 3.x يعرضها Scalar';
 const LLMS_TXT = 'ملف llms.txt لمساعدي الذكاء الاصطناعي';
@@ -161,6 +162,7 @@ export const PRICING_AR: Record<string, PricingText> = {
     note: 'تشمل خطة Starter ميزة Ask AI. وتضيف Pro تخصيص Ask AI وسجلًا لمدة سنة. وتضيف Enterprise واجهة Ask AI API.',
   },
   Docusaurus: {
+    sourceLabel: 'ترخيص MIT لمشروع Docusaurus',
     rows: {
       Docusaurus: {
         price: 'مجانًا',
@@ -531,7 +533,7 @@ export const COMPARISONS_AR: Record<string, ComparisonText> = {
 export const ALTERNATIVES_AR: Record<string, { description: string; bestFor: string }> = {
   Nibleaf: {
     description: `${ENTITY_SENTENCE} الإفصاح: Nibleaf منتجنا. يشمل المنتج الكتابة ثنائية الاتجاه عبر GitHub، ومعاينات طلبات السحب، والوصول الخاص للقرّاء، ومراجع OpenAPI يعرضها Scalar. ${ASK_AI} ${SUPPORT_MCP} وما زال ينقصه SAML/SCIM والمحتوى المتكيّف.`,
-    bestFor: 'الفِرق التي تريد محرّرًا مُدارًا في المتصفح، وتصدير Markdown، ودعمًا أساسيًا للعربية وRTL خلال المرحلة التجريبية المجانية للسحابة.',
+    bestFor: 'الفِرق التي تريد محرّرًا مُدارًا في المتصفح، وتصدير Markdown، ودعمًا مدمجًا للعربية وRTL خلال المرحلة التجريبية المجانية للسحابة.',
   },
   Docusaurus: {
     description:

@@ -1,14 +1,7 @@
+import { arabicCount } from './arabic-count';
 import type { ShellCopy } from './types';
 
-/** Arabic count phrase for GitHub stars: 1 نجمة واحدة، 2 نجمتان، 3–10 نجوم، 11+ نجمة. */
-function arabicStars(count: number): string {
-  if (count === 1) return 'نجمة واحدة';
-  if (count === 2) return 'نجمتان';
-  const n = count.toLocaleString('en-US');
-  const mod100 = count % 100;
-  if (mod100 >= 3 && mod100 <= 10) return `${n} نجوم`;
-  return `${n} نجمة`;
-}
+const STARS = { one: 'نجمة واحدة', two: 'نجمتان', few: 'نجوم', many: 'نجمة' };
 
 // Every link target below exists today.
 export const shellAr: ShellCopy = {
@@ -29,7 +22,7 @@ export const shellAr: ShellCopy = {
   menu: { open: 'افتح القائمة', close: 'أغلق القائمة', title: 'القائمة' },
   github: {
     label: 'GitHub',
-    starsLabel: (count) => `${arabicStars(count)} على GitHub`,
+    starsLabel: (count) => `${arabicCount(count, STARS)} على GitHub`,
   },
   footer: {
     tagline: 'منصة توثيق ومركز مساعدة مفتوحة المصدر، والعربية فيها لغة أساسية.',

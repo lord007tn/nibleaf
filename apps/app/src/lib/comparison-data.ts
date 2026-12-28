@@ -505,7 +505,7 @@ export const nibleafVsGitbook: Comparison = {
   ],
 };
 
-export const nibleafVsDocusaurus: Comparison = {
+const nibleafVsDocusaurus: Comparison = {
   slug: 'nibleaf-vs-docusaurus',
   path: '/compare/nibleaf-vs-docusaurus',
   competitorName: 'Docusaurus',
@@ -673,7 +673,7 @@ const mintlifyEntry: AlternativeEntry = {
   bestFor: 'API-heavy startup docs where AI tooling and an API playground matter most.',
 };
 
-export const mintlifyAlternatives: AlternativesRoundup = {
+const mintlifyAlternatives: AlternativesRoundup = {
   slug: 'mintlify',
   path: '/alternatives/mintlify',
   competitorName: 'Mintlify',
@@ -708,7 +708,7 @@ export const mintlifyAlternatives: AlternativesRoundup = {
   ],
 };
 
-export const gitbookAlternatives: AlternativesRoundup = {
+const gitbookAlternatives: AlternativesRoundup = {
   slug: 'gitbook',
   path: '/alternatives/gitbook',
   competitorName: 'GitBook',
@@ -743,7 +743,7 @@ export const gitbookAlternatives: AlternativesRoundup = {
   ],
 };
 
-export const readmeAlternatives: AlternativesRoundup = {
+const readmeAlternatives: AlternativesRoundup = {
   slug: 'readme',
   path: '/alternatives/readme',
   competitorName: 'ReadMe',
