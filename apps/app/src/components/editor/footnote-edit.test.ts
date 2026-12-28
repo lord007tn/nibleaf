@@ -277,6 +277,26 @@ describe('a footnote with several paragraphs', () => {
     expect(save(loaded)).toEqual({ markdown: source.replace('ninety', 'ninety more').replace('sooner', 'sooner still'), rewritten: [] });
   });
 
+  it('the second edited and a paragraph added under it', () => {
+    const loaded = load(source);
+    typeAfter('sooner', ' still');
+    const at = editor.state.doc.resolve(find('sooner').from).after(1);
+    editor.view.dispatch(editor.state.tr.insert(at, editor.schema.node('paragraph', null, editor.schema.text('New.'))));
+    const { markdown, rewritten } = save(loaded);
+    expect(footnotes(markdown)[1]?.text).toHaveLength(3);
+    expect(markdown).toContain('    - Two\n\nNew.\n\nThe end.');
+    expect(rewritten).toEqual([]);
+  });
+
+  it('the second given a language: it is code now, which is reported', () => {
+    const loaded = load(`${ONE}\n    Or sooner, on request.\n`);
+    const at = editor.state.doc.resolve(find('sooner').from).before(1);
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(at, 'language', 'md'));
+    const { markdown, rewritten } = save(loaded);
+    expect(footnotes(markdown)[1]?.text).toHaveLength(1);
+    expect(rewritten.map(({ before }) => before)).toEqual(['    Or sooner, on request.']);
+  });
+
   it('does not take in code that follows it once the text between them is removed', () => {
     const loaded = load(`${ONE}\nThen run:\n\n    pnpm install\n`);
     typeAfter('ninety', ' more');
