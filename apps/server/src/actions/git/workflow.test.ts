@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
   const prisma = {
+    $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
     branch: { findFirst: vi.fn() },
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => {
     gitPullRequest: { upsert: vi.fn() },
     gitSyncOperation: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     gitWebhookDelivery: { updateMany: vi.fn() },
+    pageRevision: { create: vi.fn(), findFirst: vi.fn() },
     pageGitImportSource: { deleteMany: vi.fn() },
     language: { findFirst: vi.fn() },
     page: {
@@ -85,7 +87,8 @@ vi.mock('./github', () => ({
     verifyWriteAccess = mocks.provider.verifyWriteAccess;
   },
 }));
-vi.mock('./reconcile', () => ({
+vi.mock('./reconcile', async (importOriginal) => ({
+  neverImported: (await importOriginal<typeof import('./reconcile')>()).neverImported,
   conflictSnapshotMatches: vi.fn(),
   repositoryOurs: vi.fn((_ownership: string, state: { baseContent: string | null; baseExists: boolean } | undefined, generated: string | null) =>
     _ownership === 'CUSTOMER' && state ? (state.baseExists ? state.baseContent : null) : generated,
@@ -779,15 +782,17 @@ describe('Git apply safety', () => {
     ]);
     expect(statuses()).toContain('SUCCEEDED');
     expect(mocks.prisma.gitConflict.upsert).not.toHaveBeenCalled();
-    expect(mocks.prisma.gitFileState.deleteMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ path: { in: ['guide.mdx'] } }) }),
-    );
+    // Read from the Nibleaf branch: the base branch may still have the file, and an import from it must not bring the page back.
+    expect(mocks.prisma.gitFileState.deleteMany).not.toHaveBeenCalled();
     expect(ledgerWrites().find((row) => row.path === 'guide/setup.mdx')?.pageId).toBe('page-setup');
 
     // Next push, from the ledger the pull left behind.
     vi.clearAllMocks();
     mocks.getCurrentSnapshot.mockResolvedValue({ ...currentSnapshot, pages: pageStore.rows.map(snapshotPage) });
-    mocks.prisma.gitFileState.findMany.mockResolvedValue([{ ...ledger('guide/setup.mdx', serializeGitPage(child)), pageId: 'page-setup' }]);
+    mocks.prisma.gitFileState.findMany.mockResolvedValue([
+      ledger('guide.mdx', '---\ntitle: "Guide"\n---\n\nGuide'),
+      { ...ledger('guide/setup.mdx', serializeGitPage(child)), pageId: 'page-setup' },
+    ]);
     mocks.prisma.gitSyncOperation.findUnique.mockResolvedValue({
       ...operation(),
       kind: 'PUSH',

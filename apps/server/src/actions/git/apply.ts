@@ -3,7 +3,8 @@ import { importedPageIcon } from '@nibleaf/shared/page-icons';
 import { MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '@nibleaf/shared/page-limits';
 import { themeContentLocation } from '@nibleaf/shared/theme-repository';
 import { joinPath, slugifyUnicode } from '@nibleaf/shared/utils';
-import { deriveTitle, humanize, parseFrontmatter } from '../importers/content';
+import { createImportHistory, type ImportHistory, saveOverwrittenPage } from '../import-overwrite';
+import { deriveTitle, humanize, parseFrontmatter, serializeGitPage } from '../importers/content';
 
 /**
  * Applies a reconciled Git result to Nibleaf pages inside ONE caller-owned
@@ -52,7 +53,40 @@ export interface GitApplyContext {
   snapshot: Parameters<typeof themeContentLocation>[1];
   /** Every page (any kind) of the authoring branch/language, as the merge read it. */
   observed: ReadonlyMap<string, ObservedPage>;
+  /** Keeps the text the sync writes over in each page's history. */
+  history?: ImportHistory;
 }
+
+/** The folders and the page name a repository file stands for: an index file is its folder's page. */
+const fileAddress = (relative: string): { folders: string[]; name: string } => {
+  const folders = relative.split('/').filter(Boolean);
+  const fileName = folders.pop() ?? 'index';
+  return { folders, name: /^(index|readme)$/i.test(fileName) ? (folders.pop() ?? 'index') : fileName };
+};
+
+/** The page a new repository file becomes. */
+const newPage = (raw: string, name: string, existingIcon?: string | null) => {
+  const { meta, body } = parseFrontmatter(raw);
+  return {
+    title: deriveTitle(meta, body, name),
+    content: body,
+    description: meta.description?.slice(0, 500) ?? null,
+    icon: importedPageIcon(meta.icon?.slice(0, 64), existingIcon) ?? null,
+  };
+};
+
+/** Whether importing this file would give the page as it is, however the file is formatted. */
+export const readsAsPage = (raw: string, relative: string, page: Pick<ObservedPage, 'title' | 'content' | 'description' | 'icon'>): boolean =>
+  serializeGitPage(newPage(raw, fileAddress(relative).name, page.icon)) === serializeGitPage(page);
+
+/** A page address without the `-2` a taken one gets: what a page and the file it came from have in common. */
+export const addressKey = (path: string): string => path.replace(/-\d+(?=\/|$)/g, '');
+
+/** The `addressKey` of the page a file is imported to. */
+export const importAddressKey = (relative: string): string => {
+  const { folders, name } = fileAddress(relative);
+  return addressKey([...folders, name].map((segment) => slugifyUnicode(segment)).join('/'));
+};
 
 /** Raised when pages changed after the merge read them; re-reconciling decides
  * whether each really conflicts. Nothing was written. */
@@ -215,18 +249,11 @@ class PageCreator {
         `${path} is outside the ${branch.name}/${language.code} content folder this connection syncs. Move or remove the file, or change the connection's language and version.`,
       );
     }
-    const segments = location.relative.split('/').filter(Boolean);
-    const fileName = segments.pop() ?? 'index';
-    const isIndex = /^(index|readme)$/i.test(fileName);
-    const leafName = isIndex ? (segments.pop() ?? 'index') : fileName;
+    const { folders, name } = fileAddress(location.relative);
     let parent: { id: string | null; path: string | null } = { id: null, path: null };
-    for (const segment of segments) parent = await this.group(parent, segment);
-    const parsed = parseFrontmatter(raw);
-    const created = await this.insert(parent, 'PAGE', deriveTitle(parsed.meta, parsed.body, leafName), this.uniqueSlug(parent.id, leafName, 'page'), {
-      content: parsed.body,
-      description: parsed.meta.description?.slice(0, 500) ?? null,
-      icon: importedPageIcon(parsed.meta.icon?.slice(0, 64)),
-    });
+    for (const segment of folders) parent = await this.group(parent, segment);
+    const { title, ...fields } = newPage(raw, name);
+    const created = await this.insert(parent, 'PAGE', title, this.uniqueSlug(parent.id, name, 'page'), fields);
     return created.id;
   }
 }
@@ -235,6 +262,8 @@ class PageCreator {
  * Apply every change, or throw. Returns the page id each changed path now maps
  * to (null when it no longer maps to a page). Conflicts are collected across
  * all changes and raised together, so one retry surfaces every affected page.
+ * A new file over the page size limit gets no page and is not in the result:
+ * one file must not keep the rest of a repository out.
  */
 export const applyGitContentChanges = async (
   tx: Prisma.TransactionClient,
@@ -243,7 +272,7 @@ export const applyGitContentChanges = async (
 ): Promise<Map<string, string | null>> => {
   const pageIds = new Map<string, string | null>();
   if (changes.length === 0) return pageIds;
-  const { projectId, observed } = context;
+  const { projectId, observed, history = createImportHistory() } = context;
 
   // Rules 2 and 6: any applied change takes the project lock first.
   await lockProject(tx, projectId);
@@ -285,7 +314,7 @@ export const applyGitContentChanges = async (
   const creator = new PageCreator(tx, context, tree);
   const treeById = new Map(tree.map((row) => [row.id, row]));
   const conflicts: string[] = [];
-  const tooLarge: string[] = [];
+  const tooLarge: Array<{ path: string; isNew: boolean }> = [];
   /** A descendant that must outlive the deletion of `id`'s page. */
   const mustStay = (id: string) => {
     const now = current.get(id);
@@ -346,14 +375,14 @@ export const applyGitContentChanges = async (
     const body = parseFrontmatter(change.content).body;
     const stored = change.pageId && seen ? current.get(change.pageId) : undefined;
     if (oversizedPageContent(body, stored?.content) !== null) {
-      tooLarge.push(change.path);
+      tooLarge.push({ path: change.path, isNew: !seen });
       continue;
     }
     if (change.pageId && seen) {
-      const updated = await tx.page.updateMany({
-        where: { id: change.pageId, projectId, ...revisionWhere(seen) },
-        data: pageData(change.content, seen.icon),
-      });
+      const data = pageData(change.content, seen.icon);
+      const overwritten = await tx.page.findFirst({ where: { id: change.pageId, projectId } });
+      if (overwritten) await saveOverwrittenPage(tx, history, overwritten, data);
+      const updated = await tx.page.updateMany({ where: { id: change.pageId, projectId, ...revisionWhere(seen) }, data });
       // A miss means the page was saved or deleted after the merge read it.
       if (updated.count === 0) conflicts.push(change.path);
       pageIds.set(change.path, change.pageId);
@@ -372,6 +401,6 @@ export const applyGitContentChanges = async (
     pageIds.set(change.path, await creator.create(change.path, change.content));
   }
   if (conflicts.length > 0) throw new GitApplyConflictError(conflicts);
-  if (tooLarge.length > 0) throw new GitContentTooLargeError(tooLarge);
+  if (tooLarge.some((file) => !file.isNew)) throw new GitContentTooLargeError(tooLarge.map((file) => file.path));
   return pageIds;
 };

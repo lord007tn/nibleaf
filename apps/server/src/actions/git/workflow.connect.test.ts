@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => {
       branch: { findFirst: vi.fn() },
       gitAuditEvent: { create: vi.fn() },
       gitConnection: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn(), upsert: vi.fn() },
-      gitFileState: { deleteMany: vi.fn(), upsert: vi.fn() },
+      gitFileState: { deleteMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]), upsert: vi.fn() },
       language: { findFirst: vi.fn() },
       page: { findMany: vi.fn() },
     },
@@ -80,7 +80,9 @@ const snapshot = {
   generatedAt: '2026-08-23T00:00:00.000Z',
 };
 
-const remoteFile = { path: 'guides/intro.md', sha: 'blob-1', content: '# Intro\n' };
+const remoteFile = { path: 'src/theme.ts', sha: 'blob-1', content: 'export {};\n' };
+/** A Markdown file without a page: nothing is agreed about it, so it gets no row. */
+const newDoc = { path: 'guides/intro.md', sha: 'blob-2', content: '# Intro\n' };
 
 const storedConnection = () => ({
   id: 'connection-1',
@@ -142,7 +144,7 @@ beforeEach(() => {
   mocks.prisma.language.findFirst.mockResolvedValue({ id: 'language-2' });
   mocks.provider.verifyWriteAccess.mockResolvedValue(undefined);
   mocks.provider.getBranchSha.mockImplementation(async (_repository: string, branch: string) => (branch === 'main' ? 'base-sha' : 'head-sha'));
-  mocks.provider.listThemeRepositoryFiles.mockResolvedValue([remoteFile]);
+  mocks.provider.listThemeRepositoryFiles.mockResolvedValue([remoteFile, newDoc]);
 });
 
 describe('connectGitHub with the real Git crypto', () => {

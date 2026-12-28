@@ -134,6 +134,42 @@ describe('GitHub provider adapter', () => {
     expect(request).toHaveBeenCalledOnce();
   });
 
+  it('lists a Markdown file over the size limit as too large, and reads the others', async () => {
+    const request = vi.fn(async (input: string | URL | Request) =>
+      String(input).includes('/git/trees/')
+        ? json({
+            truncated: false,
+            tree: [
+              { path: 'docs/large.md', type: 'blob', sha: 'large', size: 2_000_001 },
+              { path: 'docs/intro.md', type: 'blob', sha: 'intro', size: 5 },
+              { path: 'docs/logo.png', type: 'blob', sha: 'logo', size: 9 },
+            ],
+          })
+        : json({ encoding: 'base64', content: Buffer.from('Hello').toString('base64') }),
+    );
+    const provider = new GitHubProvider('token', request as typeof fetch);
+
+    expect(await provider.listThemeRepositoryFiles('acme/docs', 'head-sha', 'docs')).toEqual([
+      { path: 'docs/intro.md', sha: 'intro', content: 'Hello' },
+      { path: 'docs/large.md', sha: 'large', content: '', tooLarge: true },
+    ]);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('lists the versions of all files with one request, or none when GitHub cuts the list short', async () => {
+    const tree = [
+      { path: 'docs', type: 'tree', sha: 'folder' },
+      { path: 'docs/intro.md', type: 'blob', sha: 'intro', size: 5 },
+    ];
+    const request = vi.fn(async () => json({ truncated: false, tree }));
+    const provider = new GitHubProvider('token', request as typeof fetch);
+    expect(await provider.listFileVersions('acme/docs', 'main-sha')).toEqual(new Map([['docs/intro.md', 'intro']]));
+    expect(request).toHaveBeenCalledOnce();
+
+    request.mockImplementation(async () => json({ truncated: true, tree }));
+    expect(await provider.listFileVersions('acme/docs', 'main-sha')).toBeNull();
+  });
+
   it('rejects an unsafe cumulative managed payload before fetching blobs', async () => {
     const request = vi.fn(async (input: string | URL | Request) => {
       const url = String(input);

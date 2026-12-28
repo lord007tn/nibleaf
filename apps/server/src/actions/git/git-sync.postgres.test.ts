@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { themeRepositoryOwnershipForPath } from '@nibleaf/shared/theme-repository';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 // file ledger, locks, cascades and transactions are real PostgreSQL.
 const remote = vi.hoisted(() => ({ files: [] as Array<{ path: string; sha: string; content: string }>, repository: null as Repository | null }));
 /** A repository with real branches and commits, for the tests that follow a whole connection. */
+const blobSha = (content: string) => createHash('sha1').update(content).digest('hex');
 type Repository = { commits: Map<string, Map<string, string>>; heads: Map<string, string> };
 vi.mock('@nibleaf/bullmq', () => ({
   createJob: vi.fn(),
@@ -29,8 +30,14 @@ vi.mock('./github', () => ({
       remote.repository
         ? [...(remote.repository.commits.get(ref) ?? [])]
             .filter(([path]) => themeRepositoryOwnershipForPath(path, contentPath) !== null)
-            .map(([path, content]) => ({ path, sha: `blob-${path}`, content }))
+            .map(([path, content]) =>
+              Buffer.byteLength(content) > 2_000_000
+                ? { path, sha: blobSha(content), content: '', tooLarge: true as const }
+                : { path, sha: blobSha(content), content },
+            )
         : remote.files;
+    listFileVersions = async (_repository: string, ref: string) =>
+      new Map([...(remote.repository?.commits.get(ref) ?? [])].map(([path, content]) => [path, blobSha(content)]));
     listMarkdownFiles = async () => remote.files;
     createCommit = async (input: { baseSha: string; files: Array<{ path: string; content: string | null }> }) => {
       const files = new Map(remote.repository?.commits.get(input.baseSha));
@@ -63,6 +70,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
   let apply: typeof import('./apply');
   let workflow: typeof import('./workflow');
   let pages: typeof import('../pages');
+  let trash: typeof import('../page-trash');
   let content: typeof import('../importers/content');
   let deployments: typeof import('../deployments');
   let branches: typeof import('../branches');
@@ -76,6 +84,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     apply = await import('./apply');
     workflow = await import('./workflow');
     pages = await import('../pages');
+    trash = await import('../page-trash');
     content = await import('../importers/content');
     deployments = await import('../deployments');
     branches = await import('../branches');
@@ -649,7 +658,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
 
       const second = await connected(files);
       await importDocs(second);
-      await pages.deletePage(second.project.id, (await pageAt(second, 'usage')).id);
+      await trash.deletePage(second.project.id, (await pageAt(second, 'usage')).id);
       // A sync between the deletion and the commit does not bring the page back.
       await importDocs(second);
       expect(await pagesOf(second)).toEqual(['intro']);
@@ -660,7 +669,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     it('neither brings back nor doubles pages when it syncs again before the pull request is merged', async () => {
       const setup = await connected({ ...DOCS, 'docs/usage.mdx': '---\ntitle: "Usage"\n---\n\nUse it.' });
       await importDocs(setup);
-      await pages.deletePage(setup.project.id, (await pageAt(setup, 'usage')).id);
+      await trash.deletePage(setup.project.id, (await pageAt(setup, 'usage')).id);
       await commit(setup);
       const proposed = pullRequest();
       expect(proposed.deleted).toEqual(['docs/guides/setup.md', 'docs/usage.mdx']);
@@ -693,8 +702,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     }, 60_000);
 
     it('skips a file that is too large for a page, says so, and leaves it in the repository', async () => {
-      // Within the source limit, but 2.4 MiB once decoded.
-      const setup = await connected({ ...DOCS, 'docs/large.mdx': '\uFFFD'.repeat(800 * 1024) });
+      const setup = await connected({ ...DOCS, 'docs/large.mdx': 'x'.repeat(2_000_001) });
       const operation = await importDocs(setup);
       expect(operation.status).toBe('SUCCEEDED');
       expect(operation.changedFiles).toContainEqual(expect.objectContaining({ path: 'docs/large.mdx', status: 'skipped', reason: 'too-large' }));
@@ -733,6 +741,20 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect((await pageAt(setup, 'intro')).content).toBe('Hello again');
     }, 60_000);
 
+    it('imports what changed on the base branch while the repository was disconnected', async () => {
+      const setup = await connected();
+      await importDocs(setup);
+      await commit(setup);
+      await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+      commitTo('main', Object.fromEntries(filesOn('nibleaf/docs')));
+      commitTo('main', { 'docs/intro.mdx': '---\ntitle: "Intro"\n---\n\nFrom Git', 'docs/guides/setup.md': null });
+
+      await connect(setup);
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [{ path: 'docs/intro.mdx', status: 'modified' }] });
+      expect((await pageAt(setup, 'intro')).content).toBe('\nFrom Git');
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
+    }, 60_000);
+
     /** The rows a connection saved before the fix: every file, as if both sides had agreed on it. */
     const recordAsBefore = async (setup: Fixture) => {
       const connection = await db.prisma.gitConnection.findUniqueOrThrow({ where: { projectId: setup.project.id } });
@@ -761,29 +783,56 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
 
       // From here a deletion is a person's.
-      await pages.deletePage(setup.project.id, (await pageAt(setup, 'intro')).id);
+      await trash.deletePage(setup.project.id, (await pageAt(setup, 'intro')).id);
       await importDocs(setup);
       expect(await pagesOf(setup)).toEqual(['guides/setup']);
     }, 60_000);
 
     it('puts the files back in an open pull request that proposes to delete them', async () => {
-      const setup = await connected();
-      const connection = await recordAsBefore(setup);
-      // What the first commit of such a connection left: the files gone from the Nibleaf branch, and their rows gone.
-      remote.repository?.heads.set('nibleaf/docs', 'main-0');
-      commitTo('nibleaf/docs', { 'docs/intro.mdx': null, 'docs/guides/setup.md': null });
-      await db.prisma.gitFileState.deleteMany({ where: { connectionId: connection.id } });
+      // What the first commit of such a connection left: the generated files on the Nibleaf branch and in the
+      // recorded agreement, and the docs in neither.
+      const setup = await connected({ 'README.md': '# Acme\n' });
+      await commit(setup);
+      commitTo('main', DOCS);
+      // It had no note of which commit was read.
+      await db.prisma.gitAuditEvent.deleteMany({ where: { projectId: setup.project.id } });
       await db.prisma.gitConnection.update({
-        where: { id: connection.id },
-        data: { remoteHeadSha: remote.repository?.heads.get('nibleaf/docs') },
+        where: { projectId: setup.project.id },
+        data: { remoteBaseSha: remote.repository?.heads.get('main') },
       });
-      expect(pullRequest().deleted).toEqual(['docs/guides/setup.md', 'docs/intro.mdx']);
+      expect(pullRequest().deleted).toEqual(expect.arrayContaining(['docs/guides/setup.md', 'docs/intro.mdx']));
 
-      await importDocs(setup);
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED' });
       await commit(setup);
 
       expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
-      expect(pullRequest()).toEqual({ added: ['docs/guides/setup.mdx'], changed: [], deleted: ['docs/guides/setup.md'] });
+      expect(pullRequest().deleted.filter((path) => /\.mdx?$/.test(path) && path.startsWith('docs/'))).toEqual(['docs/guides/setup.md']);
+      expect(filesOn('nibleaf/docs').get('docs/intro.mdx')).toBe(INTRO);
+    }, 60_000);
+
+    it('keeps an edit that waits in the pull request, and syncs both sides once it is merged', async () => {
+      const setup = await connected({ 'docs/intro.mdx': INTRO });
+      await importDocs(setup);
+      const { id } = await pageAt(setup, 'intro');
+      await pages.updatePage(setup.project.id, id, { content: 'Second' });
+      await commit(setup);
+      // main still has the first text: nothing changed there.
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect((await pageAt(setup, 'intro')).content).toBe('Second');
+
+      // Merged while the writer goes on.
+      commitTo('main', Object.fromEntries(filesOn('nibleaf/docs')));
+      await pages.updatePage(setup.project.id, id, { content: 'Third' });
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect((await pageAt(setup, 'intro')).content).toBe('Third');
+      await commit(setup);
+      expect(pullRequest().changed).toContain('docs/intro.mdx');
+
+      // A later change on main is imported, and the text it replaces is in the page's history.
+      commitTo('main', { 'docs/intro.mdx': '---\ntitle: "Intro"\n---\n\nFrom Git' });
+      expect(await importDocs(setup)).toMatchObject({ changedFiles: [{ path: 'docs/intro.mdx', status: 'modified', page: true }] });
+      expect((await pageAt(setup, 'intro')).content).toBe('\nFrom Git');
+      expect(await db.prisma.pageRevision.count({ where: { pageId: id, content: 'Third' } })).toBe(1);
     }, 60_000);
   });
 });

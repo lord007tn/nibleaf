@@ -2,6 +2,8 @@ export interface RemoteFile {
   path: string;
   sha: string;
   content: string;
+  /** A Markdown file over the size a sync reads, listed with no content: it is skipped, and doesn't stop the others. */
+  tooLarge?: true;
 }
 
 interface CommitFile {
@@ -40,6 +42,9 @@ export interface GitProviderClient {
   /** Optional v1 theme-repository surface. Older provider adapters may keep
    * syncing Markdown only until they implement this bounded file listing. */
   listThemeRepositoryFiles?(repository: string, ref: string, contentPath: string): Promise<RemoteFile[]>;
+  /** Every file of a commit with its blob sha, without reading any content; null when GitHub can't list them all.
+   * Optional: without it, a sync can't tell a file nobody touched from one changed on the branch. */
+  listFileVersions?(repository: string, ref: string): Promise<ReadonlyMap<string, string> | null>;
   createCommit(input: GitCommitInput): Promise<string>;
   createBranch(repository: string, branch: string, sha: string): Promise<void>;
   updateBranch(repository: string, branch: string, sha: string, expectedOldSha: string): Promise<void>;
