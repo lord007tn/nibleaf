@@ -152,6 +152,10 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- Comparison pages separate feature answers from notes in Markdown and wrap
+  long prices so the last column stays visible. Arabic pricing now asks readers
+  to check component and file compatibility at the export destination.
+
 - **Organization → Usage & billing** no longer says a self-hosted organization is on
   Nibleaf Cloud's free beta. The plan reads "Free plan" on every server, and usage
   that isn't counted says "Not counted" on its own meter instead of in a notice. The
