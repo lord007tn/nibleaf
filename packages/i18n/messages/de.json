@@ -888,6 +888,7 @@
   "settings_seo_socialimage_label": "Soziales Image",
   "settings_seo_socialimage_hint": "Wird angezeigt, wenn Ihre Dokumente freigegeben werden. 1200×630 empfohlen.",
   "settings_seo_allowindex_title": "Suchmaschinen zulassen",
+  "settings_seo_allowindex_starter": "Wir bitten Suchmaschinen, diese Beispielwebsite zu überspringen, bis du eine Seite bearbeitest, hinzufügst oder importierst oder die Website selbst veröffentlichst.",
   "settings_seo_allowindex_hint": "Wenn diese Option deaktiviert ist, wird jeder Seite ein Noindex-Tag hinzugefügt.",
   "settings_domain_title": "Eigene Domain",
   "settings_domain_description": "Fügen Sie Ihre Domain hinzu, befolgen Sie die DNS-Schritte und Nibleaf stellt TLS automatisch bereit und erneuert es.",

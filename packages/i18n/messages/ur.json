@@ -888,6 +888,7 @@
   "settings_seo_socialimage_label": "سماجی تصویر",
   "settings_seo_socialimage_hint": "آپ کے دستاویزات کا اشتراک ہونے پر دکھایا جاتا ہے۔ 1200×630 تجویز کردہ۔",
   "settings_seo_allowindex_title": "سرچ انجنوں کو اجازت دیں",
+  "settings_seo_allowindex_starter": "جب تک آپ کسی صفحے میں ترمیم نہیں کرتے، کوئی صفحہ شامل یا درآمد نہیں کرتے یا خود سائٹ شائع نہیں کرتے، ہم سرچ انجنوں سے اس نمونہ سائٹ کو نظر انداز کرنے کو کہتے ہیں۔",
   "settings_seo_allowindex_hint": "آف ہونے پر، ہر صفحہ پر ایک noindex ٹیگ شامل کیا جاتا ہے۔",
   "settings_domain_title": "حسب ضرورت ڈومین",
   "settings_domain_description": "اپنا ڈومین شامل کریں، DNS مراحل پر عمل کریں، اور Nibleaf خود بخود TLS کی فراہمی اور تجدید کرے گا۔",

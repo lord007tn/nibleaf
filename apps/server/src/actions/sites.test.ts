@@ -122,7 +122,7 @@ describe('getSitePage lede vs excerpt', () => {
     mocks.deploymentFindUnique.mockResolvedValue({ snapshot });
   });
 
-  const firstPublish = { id: 'initial', version: 1, commitMessage: 'Publish starter site', createdAt: new Date('2026-08-02') };
+  const firstPublish = { id: 'initial', version: 1, pagesCount: 2, commitMessage: 'Publish starter site', createdAt: new Date('2026-08-02') };
 
   it.each([{ version: 2 }, { commitMessage: null }, { commitMessage: 'Release' }])('keeps customer publishes discoverable %j', async (change) => {
     mocks.deploymentFindFirst.mockResolvedValue({ ...firstPublish, ...change });
@@ -154,6 +154,16 @@ describe('getSitePage lede vs excerpt', () => {
           deployments: { every: { id: 'initial' } },
           pages: { none: { updatedAt: { gt: firstPublish.createdAt } } },
         }),
+      }),
+    );
+    expect(mocks.auto).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'publish-ready:initial',
+          projectId: 'project-1',
+          type: 'publish_ready',
+          metadata: { path: ['auto'], equals: true },
+        },
       }),
     );
     mocks.starter.mockResolvedValue(null);

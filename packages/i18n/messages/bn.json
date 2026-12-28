@@ -851,6 +851,7 @@
   "settings_seo_socialimage_label": "সামাজিক চিত্র",
   "settings_seo_socialimage_hint": "আপনার ডক্স শেয়ার করা হলে দেখানো হয়। 1200×630 প্রস্তাবিত।",
   "settings_seo_allowindex_title": "সার্চ ইঞ্জিনকে অনুমতি দিন",
+  "settings_seo_allowindex_starter": "আপনি কোনো পৃষ্ঠা সম্পাদনা, যোগ বা ইমপোর্ট না করা পর্যন্ত অথবা নিজে সাইটটি প্রকাশ না করা পর্যন্ত আমরা সার্চ ইঞ্জিনকে এই নমুনা সাইটটি এড়িয়ে যেতে বলি।",
   "settings_seo_allowindex_hint": "বন্ধ হলে, প্রতিটি পৃষ্ঠায় একটি noindex ট্যাগ যোগ করা হয়।",
   "settings_domain_title": "কাস্টম ডোমেইন",
   "settings_domain_description": "আপনার ডোমেন যোগ করুন, DNS পদক্ষেপগুলি অনুসরণ করুন, এবং Nibleaf স্বয়ংক্রিয়ভাবে TLS প্রভিশন এবং রিনিউ করবে৷",

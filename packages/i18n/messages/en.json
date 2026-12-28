@@ -938,6 +938,7 @@
   "settings_seo_socialimage_label": "Social image",
   "settings_seo_socialimage_hint": "Shown when your docs are shared. 1200×630 recommended.",
   "settings_seo_allowindex_title": "Allow search engines",
+  "settings_seo_allowindex_starter": "We ask search engines to skip this sample site until you edit, add or import a page or publish the site yourself.",
   "settings_seo_allowindex_hint": "When off, a noindex tag is added to every page.",
   "settings_domain_title": "Custom domain",
   "settings_domain_description": "Add your domain, follow the DNS steps, and Nibleaf will automatically provision and renew TLS.",

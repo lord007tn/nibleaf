@@ -457,10 +457,14 @@ describe('siteHead analytics scripts', () => {
     capabilities: { answer: false },
   });
 
-  it('sends a noindex header for a private site and for a refused shell, never for a public one', () => {
+  it('sends noindex for private, refused and index-disabled sites, preserving public customer domains', () => {
     expect(siteRobotsHeaders(shell({ visibility: 'private' }))).toEqual({ 'X-Robots-Tag': 'noindex, nofollow' });
     expect(siteRobotsHeaders(null)).toEqual({ 'X-Robots-Tag': 'noindex, nofollow' });
     expect(siteRobotsHeaders(shell({ visibility: 'public' }))).toBeUndefined();
+    const customer = shell({ visibility: 'public' });
+    customer.project.primaryDomain = 'docs.example.com';
+    expect(siteRobotsHeaders(customer)).toBeUndefined();
+    expect(siteHead(customer).meta).not.toContainEqual(expect.objectContaining({ name: 'robots' }));
     const starter = shell({ visibility: 'public', seo: { allowIndex: false } });
     starter.project.primaryDomain = 'docs.example.com';
     expect(siteRobotsHeaders(starter)).toEqual({ 'X-Robots-Tag': 'noindex, nofollow' });
