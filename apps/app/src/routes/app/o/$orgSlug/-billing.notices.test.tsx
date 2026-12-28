@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { INTERFACE_LOCALES, type Locale } from '@nibleaf/i18n/locales';
+import { INTERFACE_LOCALES } from '@nibleaf/i18n/locales';
 import { act, type ComponentType, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,9 +7,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // The real page, overview and catalogs: what an Owner reads, in every language.
 const mocks = vi.hoisted(() => ({ locale: 'en' as string, usage: {} as Record<string, unknown> }));
 
+// The catalogs as files: compiling every message of 12 languages for one page takes over a minute.
 vi.mock('@nibleaf/i18n/react', async () => {
-  const { translateFn } = await import('../../../../../../../packages/i18n/src/translate');
-  return { useT: () => (key: never, variables?: never) => translateFn(key, variables, mocks.locale as Locale) };
+  const { MESSAGE_IDS } = await import('../../../../../../../packages/i18n/src/message-ids');
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const catalogs = new Map<string, Record<string, unknown>>();
+  const catalog = (locale: string) => {
+    const loaded = catalogs.get(locale) ?? JSON.parse(readFileSync(resolve(process.cwd(), `../../packages/i18n/messages/${locale}.json`), 'utf8'));
+    catalogs.set(locale, loaded);
+    return loaded;
+  };
+  return {
+    useT: () => (key: keyof typeof MESSAGE_IDS, variables?: Record<string, string>) => {
+      const text = catalog(mocks.locale)[MESSAGE_IDS[key]];
+      if (typeof text !== 'string') throw new Error(`No plain ${mocks.locale} text for ${key}`);
+      return text.replace(/\{(\w+)\}/g, (_, name) => variables?.[name] ?? '');
+    },
+  };
 });
 vi.mock('@tanstack/react-router', () => ({
   createFileRoute: () => (options: Record<string, unknown>) => ({ options }),
