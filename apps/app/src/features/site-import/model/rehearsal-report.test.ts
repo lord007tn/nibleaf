@@ -16,7 +16,7 @@ const report = (part: Partial<ImportRehearsal> = {}): ImportRehearsal => ({
   createdAt: '2026-12-20T09:00:00.000Z',
   source: { repo: 'acme/handbook', ref: 'main', revision: REVISION },
   target: { language: 'en', replaceExisting: false },
-  guard: { revision: REVISION, draft: 'draft', language: 'lang' },
+  guard: { revision: REVISION, draft: 'draft', language: 'lang', options: 'options' },
   importable: true,
   blockers: [],
   pages: [],
@@ -145,7 +145,7 @@ describe('import preview as Markdown', () => {
       - \`gone.md\` (File not found) \`SUMMARY.md\`
       - \`huge.md\` (Larger than 2 MB)
 
-      ## Edits you will lose (1)
+      ## Edits that will be replaced (1)
 
       - Intro \`/intro\` (Edited 2026-12-18)
 

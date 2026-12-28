@@ -19,7 +19,8 @@ import {
   previewFingerprint,
   recordLanded,
 } from './branch-fork';
-import { draftFingerprint, HAS_ATTACHMENTS, isSameDraft } from './import-draft';
+import { draftChanged, draftFingerprint, HAS_ATTACHMENTS, importTransactionFailure, isSameDraft } from './import-draft';
+import { carryOverToReplacement, createImportHistory, type ImportHistory, saveOverwrittenPage } from './import-overwrite';
 import { recomputeProjectPaths } from './pages';
 import { copyTranslationReviews, foldTranslationReviews } from './translation-reviews';
 
@@ -71,14 +72,6 @@ const forgetOtherForkPoints = (tx: Prisma.TransactionClient, projectId: string, 
   tx.branch.updateMany({ where: { projectId, isDefault: false, id: { not: exceptId } }, data: { forkedAt: null, forkBaseline: Prisma.DbNull } });
 
 const importTransactionOptions = { isolationLevel: 'Serializable', timeout: 30_000 } as const;
-const draftChanged = () => conflict('The draft changed during import. Your edits were preserved; retry the import.');
-const importTransactionFailure = (error: unknown): never => {
-  if (isWriteConflict(error)) throw draftChanged();
-  if (error && typeof error === 'object' && 'code' in error && error.code === 'P2028') {
-    throw new AppError({ code: 'import:busy', message: 'The import could not complete. Try again shortly.' });
-  }
-  throw error;
-};
 
 export const captureImportDraft = async (projectId: string) => {
   const main = await getDefaultBranch(projectId);
@@ -102,8 +95,9 @@ export const promoteImportReplacementBranch = async (
   preserveExisting = false,
   /** Pages of the import branch the source wrote, also where that changed nothing. */
   importedIds: readonly string[] = [],
+  history: ImportHistory = createImportHistory(),
 ) => {
-  if (preserveExisting) return mergeBranch(projectId, id, {}, { expectedDraft, projectConfig, importedIds });
+  if (preserveExisting) return mergeBranch(projectId, id, {}, { expectedDraft, projectConfig, importedIds, history });
   const branch = await assertBranchInProject(projectId, id);
   if (branch.isDefault) throw conflict('The default branch cannot be promoted as an import replacement.');
   const main = await getDefaultBranch(projectId);
@@ -112,6 +106,7 @@ export const promoteImportReplacementBranch = async (
       // Replacing main's pages is a structural page write: project lock first.
       await lockProject(tx, projectId);
       if (expectedDraft !== undefined && !isSameDraft(expectedDraft, await draftFingerprint(tx, projectId, main.id), true)) throw draftChanged();
+      await carryOverToReplacement(tx, projectId, main.id, branch.id, history);
       await tx.page.deleteMany({ where: { projectId, branchId: main.id } });
       await tx.page.updateMany({ where: { projectId, branchId: branch.id }, data: { branchId: main.id } });
       await forgetOtherForkPoints(tx, projectId, branch.id);
@@ -492,7 +487,7 @@ export const mergeBranch = async (
   projectId: string,
   id: string,
   body: MergeBranchBody = {},
-  importGuard?: { expectedDraft?: string; projectConfig?: Prisma.InputJsonValue; importedIds?: readonly string[] },
+  importGuard?: { expectedDraft?: string; projectConfig?: Prisma.InputJsonValue; importedIds?: readonly string[]; history: ImportHistory },
 ) => {
   const { branch, main } = await assertPromotable(projectId, id);
   await prisma
@@ -578,6 +573,11 @@ export const mergeBranch = async (
             ...(content ? { content: content.content } : {}),
             ...(config ? { config: config.config ?? Prisma.DbNull } : {}),
           };
+          if (importGuard) {
+            const page = await tx.page.findFirst({ where: { ...row(update.id), projectId, branchId: main.id } });
+            if (!page) throw promoteRaced();
+            await saveOverwrittenPage(tx, importGuard.history, page, { ...update.data, content: content?.content, config: config?.config });
+          }
           one((await tx.page.updateMany({ where: { ...row(update.id), projectId, branchId: main.id }, data })).count);
         }
         for (const move of plan.moves) {
