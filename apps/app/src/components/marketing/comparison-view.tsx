@@ -254,7 +254,7 @@ function PricingTableView({ copy, lang, table }: PageLanguage & { table: Pricing
             {table.rows.map((row) => (
               <tr key={row.plan} className="border-border border-b align-top last:border-0">
                 <td className="px-2 py-3 font-medium sm:px-4">{row.plan}</td>
-                <td className="px-2 py-3 sm:px-4 sm:whitespace-nowrap sm:rtl:whitespace-normal">{isolateLatin(row.price, lang)}</td>
+                <td className="px-2 py-3 sm:px-4">{isolateLatin(row.price, lang)}</td>
                 <td className="px-2 py-3 text-muted-foreground leading-relaxed sm:px-4">{isolateLatin(row.includes, lang)}</td>
               </tr>
             ))}
@@ -359,7 +359,12 @@ function FeatureCellView({ copy, lang, cell, muted = false }: PageLanguage & { c
         <span className={`font-medium text-xs ${cell.value === 'planned' ? 'text-foreground' : 'text-muted-foreground'}`}>{label}</span>
       )}
       {/* Small print on the tinted rows needs full-strength text to pass AA (MKT-006). */}
-      {cell.note ? <span className="text-foreground/85 text-xs leading-snug">{isolateLatin(cell.note, lang)}</span> : null}
+      {cell.note ? (
+        <span className="text-foreground/85 text-xs leading-snug">
+          <span className="sr-only">: </span>
+          {isolateLatin(cell.note, lang)}
+        </span>
+      ) : null}
     </div>
   );
 }
