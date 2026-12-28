@@ -26,7 +26,7 @@ import {
   partitionMintlifyVersions,
 } from './mintlify-mapping';
 import { normalizeMintlifyMdx } from './mintlify-mdx';
-import { repositoryFileDetails, resolveMintlifyReferences } from './mintlify-references';
+import { resolveMintlifyReferences } from './mintlify-references';
 import {
   defaultImportTarget,
   ensureGroupPage,
@@ -35,6 +35,7 @@ import {
   reserveImportPage,
   writeImportPageContent,
 } from './persistence';
+import { repositoryFileDetails } from './repository-file';
 import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
 
 /**

@@ -37,8 +37,8 @@ import { getGitHubDefaultBranch, getGitHubSnapshot, getGitHubTextFile, githubRaw
 import { cleanUpImport } from './import-failure';
 import { databaseImportStore, type ImportStore } from './import-store';
 import { rewriteMintlifyInternalLinks } from './mintlify-links';
-import { repositoryFileDetails } from './mintlify-references';
 import { defaultImportTarget, type ImportTarget } from './persistence';
+import { repositoryFileDetails } from './repository-file';
 import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
 
 /**

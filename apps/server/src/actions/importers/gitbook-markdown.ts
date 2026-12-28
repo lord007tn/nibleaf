@@ -15,7 +15,7 @@ import {
 } from './import-fidelity';
 import { importCodeLines, importParagraphEnds, protectImportCode } from './import-markdown-code';
 import { markdownReferences, replaceImportReferences } from './import-references';
-import { repositoryFileDetails } from './mintlify-references';
+import { repositoryFileDetails } from './repository-file';
 
 /**
  * GitBook Git Sync Markdown → Nibleaf Markdown/MDX. GitBook stores its blocks

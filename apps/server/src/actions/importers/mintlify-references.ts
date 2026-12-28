@@ -1,15 +1,9 @@
 import path from 'node:path';
 import { ImportError } from '@/errors';
 import { importDocumentSchema, nonEmptyImportStringSchema } from '@/validators/importers';
+import { repositoryFileDetails } from './repository-file';
 
 const MAX_REFERENCE_DEPTH = 12;
-
-/**
- * Error details naming a file, only when it is a plain relative repository path: a source can hold a URL with a token in it.
- * A colon is refused anywhere, because a reference resolved under a folder turns `./https://host/x.json` into `docs/https:/host/x.json`.
- */
-export const repositoryFileDetails = (filePath: string): { path?: string } =>
-  filePath.length <= 200 && !/^[/\\]|:|\/\/|[?#%@]|\p{Cc}|(?:^|\/)\.\.(?:\/|$)/u.test(filePath) ? { path: filePath } : {};
 
 /** Neither the message nor the details repeat the reference, which can be a URL with a token in it: only the file that holds it is named. */
 const unsupported = (message: string) => new ImportError({ code: 'import:unsupported', message, details: { reason: 'unsupported_reference' } });
