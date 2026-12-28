@@ -3,7 +3,7 @@ title: 'Move your docs to Nibleaf'
 description: 'Import documentation from Mintlify, GitBook, Ghost, or a public Git repository, check that nothing was lost, and switch over without breaking links.'
 audience: 'documentation owners planning a platform migration'
 content_type: 'how-to'
-last_reviewed: '2026-12-27'
+last_reviewed: '2026-12-28'
 verified_against: 'apps/app/src/components/settings/import-tab.tsx and git-tab.tsx, apps/server/src/actions/importers, apps/server/src/actions/importers/content.ts, packages/cli/src, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -87,6 +87,9 @@ To bring in Markdown files from any other GitHub repository, choose
 **Git repository** in **Settings → Import** and select **Configure in Git
 settings**. Then follow [Connect a GitHub repository](/git-authoring). This is not
 a one-time import: it keeps Git and Nibleaf connected, so you can edit in both.
+
+If your docs are a Docusaurus site, follow
+[Move from Docusaurus](/product/migrate-from-docusaurus).
 
 One import can bring in up to 500 navigation entries, counting groups and pages.
 Split larger sources into smaller parts.
