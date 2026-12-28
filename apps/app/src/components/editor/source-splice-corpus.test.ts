@@ -2,6 +2,7 @@
 import { lostReaderWords, readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { createDocument, Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import type { FootnoteDefinition, Nodes } from 'mdast';
 import { afterAll, expect, it, vi } from 'vitest';
 import { applyCorpusEdits, type DifferentialEditor, serializerCorpus } from './__fixtures__/serializer-corpus';
 import { markdownToEmit } from './editor-change-origin';
@@ -65,10 +66,41 @@ const readerCalls = (markdown: string) => {
   return calls;
 };
 
-/** The footnotes readers are shown and can follow a call to. */
-const readerFootnotes = (markdown: string) => {
-  const { used, defined } = readerLabels(markdown);
-  return [...used].filter((label) => label.startsWith('^') && defined.has(label));
+const words = (text: string) => text.match(/[\p{L}\p{N}]{2,}/gu) ?? [];
+const textOf = (node: Nodes): string => [...readerNodes(node)].map((child) => ('value' in child ? child.value : '')).join(' ');
+
+/** By footnote, its text: also of one nothing calls. */
+const definitionsOf = (markdown: string) => {
+  const found = new Map<string, FootnoteDefinition>();
+  for (const node of readerNodes(readerTree(markdown)))
+    if (node.type === 'footnoteDefinition' && !found.has(node.identifier)) found.set(node.identifier, node);
+  return found;
+};
+
+/** How often each word is on the page outside every footnote. */
+const wordsOutside = (markdown: string) => {
+  const counts = new Map<string, number>();
+  const visit = (node: Nodes) => {
+    if (node.type === 'footnoteDefinition') return;
+    if ('value' in node) for (const word of words(node.value)) counts.set(word, (counts.get(word) ?? 0) + 1);
+    if ('children' in node) for (const child of node.children) visit(child);
+  };
+  visit(readerTree(markdown));
+  return counts;
+};
+
+/** The footnotes of `source`, and later paragraphs of them, whose words are ordinary text in `saved`, whatever became of their labels. */
+const footnotesAsText = (source: string, saved: string) => {
+  const after = definitionsOf(saved);
+  const before = wordsOutside(source);
+  const now = wordsOutside(saved);
+  const isShown = (text: string) => words(text).some((word) => (now.get(word) ?? 0) > (before.get(word) ?? 0));
+  return [...definitionsOf(source)].flatMap(([label, { children }]) => {
+    const left = after.get(label);
+    if (!left) return isShown(children.map(textOf).join(' ')) ? [label] : [];
+    const isLess = left.children.length < children.length;
+    return isLess && isShown(children.slice(1).map(textOf).join(' ')) ? [`${label}, a later paragraph`] : [];
+  });
 };
 
 /** The footnote calls in the blocks of `markdown` that are not in `source` as they are. */
@@ -101,14 +133,8 @@ it('every page reads as the one saved before, and few fall back to it', () => {
     const { markdown, rewritten } = emitPreservingSource(editor, loaded);
     const tried = parse.mock.calls[0]?.[0];
     parse.mockRestore();
-    // A footnote that is only text now is never so in silence (#1058).
-    if (rewritten.length === 0) {
-      const left = new Set(readerFootnotes(markdown));
-      expect(
-        readerFootnotes(source).filter((label) => !left.has(label) && markdown.includes(`\\[${label}\\]`)),
-        `page ${index}`,
-      ).toEqual([]);
-    }
+    // A footnote that is only text now is never so in silence (#1058), called or not, whatever its label is now.
+    if (rewritten.length === 0) expect(footnotesAsText(source, markdown), `page ${index}`).toEqual([]);
     if (markdown === before) {
       const isRejected = tried !== undefined && tried !== before;
       const isSkipped = tried === undefined && before !== source && source.trimEnd() !== loaded.serialized.trimEnd();

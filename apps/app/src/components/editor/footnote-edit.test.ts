@@ -297,6 +297,65 @@ describe('a footnote with several paragraphs', () => {
     expect(rewritten.map(({ before }) => before)).toEqual(['    Or sooner, on request.']);
   });
 
+  // What is after the caret leaves the footnote, so what is under that is only code to readers.
+  describe.each([
+    ['called', 'See.[^a]'],
+    ['called by nothing', 'See.'],
+  ])('that nobody edited, when it is %s', (_called, call) => {
+    const split = `${call}\n\n[^a]: First note.\n\n    Private continuation.\n`;
+
+    it('Enter before it is reported', () => {
+      const loaded = load(split);
+      editor.view.dispatch(editor.state.tr.split(find('note.').from));
+      expect(save(loaded)).toEqual({
+        markdown: `${call}\n\n[^a]: First \n\nnote.\n\n    Private continuation.\n`,
+        rewritten: [
+          {
+            before: '[^a]: First note.\n\n    Private continuation.',
+            after: '[^a]: First \n\nnote.\n\n    Private continuation.',
+          },
+        ],
+      });
+    });
+
+    it.each<[string, () => void]>([
+      [
+        'two paragraphs pasted',
+        () => {
+          editor.commands.setTextSelection(find('note.').from);
+          editor.view.pasteHTML('<p>One.</p><p>Two.</p>', new Event('paste') as ClipboardEvent);
+        },
+      ],
+      [
+        'a paragraph put above it',
+        () => {
+          const at = editor.state.doc.resolve(find('First').from).after(1);
+          editor.view.dispatch(editor.state.tr.insert(at, editor.schema.node('paragraph', null, editor.schema.text('New.'))));
+        },
+      ],
+      ['the first paragraph removed', () => removeBlock('First')],
+      [
+        'made a paragraph',
+        () => {
+          const at = find('Private').from;
+          editor.chain().setTextSelection(at).setNode('paragraph').run();
+        },
+      ],
+    ])('%s is reported', (_name, edit) => {
+      const loaded = load(split);
+      edit();
+      const { markdown, rewritten } = save(loaded);
+      expect(footnotes(markdown).a?.text.join() ?? '').not.toContain('Private');
+      expect(rewritten.some(({ before }) => before.includes('    Private continuation.'))).toBe(true);
+    });
+
+    it('removed on purpose, nothing is reported', () => {
+      const loaded = load(split);
+      removeBlock('Private');
+      expect(save(loaded).rewritten).toEqual([]);
+    });
+  });
+
   it('does not take in code that follows it once the text between them is removed', () => {
     const loaded = load(`${ONE}\nThen run:\n\n    pnpm install\n`);
     typeAfter('ninety', ' more');
@@ -305,22 +364,46 @@ describe('a footnote with several paragraphs', () => {
   });
 });
 
-describe('text readers were shown is not hidden in a footnote nothing calls', () => {
+describe('a footnote nothing calls is not shown to readers, and an edit does not show it (#1098)', () => {
   it.each<[string, string, () => void, string]>([
-    ['the footnote under it loses its label', `${TOP}Keys.[^b]\n\n[^a]: Old note.\n[^b]: After ninety days.\n`, () => replace('[^b]: ', ''), 'After'],
+    ['a letter typed in it', 'Intro.\n\n[^a]: Secret\n', () => typeAfter('Secret', 's'), 'Intro.\n\n[^a]: Secrets\n'],
+    [
+      'the first of two edited',
+      `${TOP}Keys.[^b]\n\n[^a]: Old note.\n[^b]: After ninety days.\n`,
+      () => typeAfter('Old', ' private'),
+      `${TOP}Keys.[^b]\n\n[^a]: Old private note.\n[^b]: After ninety days.\n`,
+    ],
+    [
+      'its later paragraph edited',
+      `${TOP}[^a]: Old note.\n\n    More of it.\n`,
+      () => typeAfter('More', ' still'),
+      `${TOP}[^a]: Old note.\n\n    More still of it.\n`,
+    ],
+  ])('%s', (_name, source, edit, expected) => {
+    const loaded = load(source);
+    edit();
+    expect(save(loaded)).toEqual({ markdown: expected, rewritten: [] });
+  });
+
+  it.each<[string, string, () => void, string]>([
+    [
+      'the footnote under it loses its label',
+      `${TOP}Keys.[^b]\n\n[^a]: Old note.\n[^b]: After ninety days.\n`,
+      () => replace('[^b]: ', ''),
+      'After ninety days.',
+    ],
     [
       'a paragraph is joined to it',
       `${TOP}[^a]: Old note.\n\nThe end.\n`,
       () => editor.view.dispatch(editor.state.tr.join(find('The end').from - 1)),
       'The end.',
     ],
-  ])('%s', (_name, source, edit, text) => {
+  ])('text readers were shown that it takes in is reported: %s', (_name, source, edit, text) => {
     const loaded = load(source);
     edit();
     const { markdown, rewritten } = save(loaded);
-    expect(footnotes(markdown)).toEqual({});
-    expect(markdown).toContain(text);
-    expect(rewritten).not.toEqual([]);
+    expect(markdown).toContain('\n[^a]: Old note.');
+    expect(rewritten.some(({ after }) => after.includes(text))).toBe(true);
   });
 
   it('one called only from a table stays when it is edited', () => {
@@ -343,6 +426,31 @@ describe('a footnote that cannot be kept is reported', () => {
     const { markdown, rewritten } = save(loaded);
     if (footnotes(markdown)[1]?.calls === 1) return;
     expect(rewritten).toContainEqual({ before: '[^1]: After ninety days.', after: expect.stringContaining(after) });
+  });
+
+  it.each<[string, () => void]>([
+    ['the ] of its label deleted', () => replace('[^a]', '[^a')],
+    ['its label deleted', () => replace('[^a]: ', '')],
+    [
+      'joined to the paragraph above without its label',
+      () => {
+        replace('[^a]: ', '');
+        editor.view.dispatch(editor.state.tr.join(find('Secret').from - 1));
+      },
+    ],
+  ])('although nothing on the page says its label: %s', (_name, edit) => {
+    const loaded = load('Intro.\n\n[^a]: Secret\n');
+    edit();
+    const { markdown, rewritten } = save(loaded);
+    expect(footnotes(markdown)).toEqual({});
+    expect(rewritten).toEqual([{ before: '[^a]: Secret', after: expect.stringContaining('Secret') }]);
+  });
+
+  it('removed while a paragraph next to it is edited, nothing is reported', () => {
+    const loaded = load('Intro.\n\n[^a]: Secret\n');
+    typeAfter('Intro', ' here');
+    removeBlock('Secret');
+    expect(save(loaded)).toEqual({ markdown: 'Intro here.\n', rewritten: [] });
   });
 
   it('removed with its call, nothing is reported', () => {

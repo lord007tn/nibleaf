@@ -7,7 +7,7 @@
  */
 import type { Editor } from '@tiptap/core';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@nibleaf/i18n/react', () => {
   const t = (key: string) => key;
@@ -49,7 +49,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// One case: once the form's `lazy` has loaded, React holds nothing back.
+// First: once the form's `lazy` has loaded, React holds nothing back.
 it('opens with the page text in the editor, and sends what was typed there', async () => {
   const onSend = vi.fn().mockResolvedValue({ id: 'proposal-1' });
   root.render(
@@ -80,4 +80,76 @@ it('opens with the page text in the editor, and sends what was typed there', asy
   await vi.waitFor(() => expect(onSend).toHaveBeenCalledOnce());
   expect(onSend.mock.calls[0]?.[0]).toMatchObject({ content: 'Most Refunds take 5 days.', reviewerId: 'mona' });
   expect(errors).toEqual([]);
+});
+
+describe('an edit that turns a footnote into text', () => {
+  const before = '[^a]: Counted from the invoice.';
+  const press = (text: string) => {
+    const found = [...document.querySelectorAll('button')].find((node) => node.textContent === text);
+    if (!found) throw new Error(`No ${text}`);
+    found.click();
+  };
+  const dialog = () => document.querySelector('[data-slot="dialog-content"]');
+  const status = () => host.querySelector('[role="status"]')?.textContent;
+  /** Open the form, and delete the `]` of the footnote's label. */
+  const breakLabel = async () => {
+    const onSend = vi.fn().mockResolvedValue({ id: 'proposal-1' });
+    root.render(
+      <ProposalForm
+        approvers={[{ value: 'mona', label: 'Mona' }]}
+        cancel={<a href="/editor" />}
+        direction="LTR"
+        initial={{ ...initial, content: `Refunds take 5 days.\n\n${before}\n` }}
+        languageCode="en"
+        onSend={onSend}
+        projectId="site-1"
+        withNote={false}
+      />,
+    );
+    await vi.waitFor(() => expect(host.querySelector('.ProseMirror')?.textContent).toContain('Counted'), { timeout: 3000 });
+    const { editor } = host.querySelector('.ProseMirror') as HTMLElement & { editor: Editor };
+    const at = editor.state.doc.child(0).nodeSize + 1 + '[^a'.length;
+    editor.view.dispatch(editor.state.tr.delete(at, at + 1));
+    return { onSend, editor };
+  };
+
+  it('is shown for review before it is sent, when only sending saved the edit', async () => {
+    const { onSend } = await breakLabel();
+    press('proposals.send');
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain(before));
+    expect(onSend).not.toHaveBeenCalled();
+    press('editor.sourceRewrite.keep');
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(onSend).not.toHaveBeenCalled();
+    press('proposals.send');
+    await vi.waitFor(() => expect(onSend).toHaveBeenCalledOnce());
+    expect(onSend.mock.calls[0]?.[0].content).toContain('\\[^a: Counted from the invoice.');
+  });
+
+  it('says so under the text, and once closed there it can be sent', async () => {
+    const { onSend, editor } = await breakLabel();
+    editor.view.dom.dispatchEvent(new FocusEvent('focus'));
+    editor.view.dom.dispatchEvent(new FocusEvent('blur'));
+    await vi.waitFor(() => expect(status()).toContain('editor.sourceRewrite.banner'));
+    // The form keeps no history to open.
+    press('editor.conflict.review');
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain(before));
+    expect(dialog()?.textContent).not.toContain('editor.history.title');
+    press('editor.sourceRewrite.keep');
+    await vi.waitFor(() => expect(status()).toBe(''));
+    press('proposals.send');
+    await vi.waitFor(() => expect(onSend).toHaveBeenCalledOnce());
+  });
+
+  it('can be corrected in Markdown from the review, and then sent', async () => {
+    const { onSend } = await breakLabel();
+    press('proposals.send');
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain(before));
+    press('editor.editSource');
+    await vi.waitFor(() => expect(host.querySelector('textarea[lang], textarea')).not.toBeNull());
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(host.querySelector('.ProseMirror')).toBeNull();
+    press('proposals.send');
+    await vi.waitFor(() => expect(onSend).toHaveBeenCalledOnce());
+  });
 });
