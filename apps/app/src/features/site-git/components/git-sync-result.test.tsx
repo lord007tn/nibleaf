@@ -43,7 +43,7 @@ it('says how many pages were imported, and how many files were skipped and why',
 
   await act(async () => root?.unmount());
   setLanguage('ar');
-  expect((await show(files)).lines()).toEqual(['تم استيراد صفحتين', 'تم تخطي ملف واحد: أكبر من الحد المسموح للصفحة (2 م.ب.)']);
+  expect((await show(files)).lines()).toEqual(['استُوردت صفحتان', 'تم تخطي ملف واحد: أكبر من الحد المسموح للصفحة (2 م.ب.)']);
 });
 
 it('says when no page changed, and nothing for a commit, an unfinished sync or an older server', async () => {

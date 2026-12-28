@@ -1809,12 +1809,12 @@
       "declarations": ["input count", "input form"],
       "selectors": ["form"],
       "match": {
-        "form=zero": "لم يتم استيراد أي صفحة",
-        "form=one": "تم استيراد صفحة واحدة",
-        "form=two": "تم استيراد صفحتين",
-        "form=few": "تم استيراد {count} صفحات",
-        "form=many": "تم استيراد {count} صفحة",
-        "form=*": "تم استيراد {count} صفحة"
+        "form=zero": "لم تُستورد أي صفحات",
+        "form=one": "استُوردت صفحة واحدة",
+        "form=two": "استُوردت صفحتان",
+        "form=few": "استُوردت {count} صفحات",
+        "form=many": "استُوردت {count} صفحة",
+        "form=*": "استُوردت {count} صفحة"
       }
     }
   ],
@@ -4176,8 +4176,8 @@
   "notifications_importready_imported_one": "استُوردت صفحة واحدة",
   "notifications_importready_imported_two": "استُوردت صفحتان",
   "notifications_importready_imported_few": "استُوردت {count} صفحات",
-  "notifications_importready_imported_many": "تم استيراد {count} صفحة",
-  "notifications_importready_imported_other": "تم استيراد {count} صفحة",
+  "notifications_importready_imported_many": "استُوردت {count} صفحة",
+  "notifications_importready_imported_other": "استُوردت {count} صفحة",
   "notifications_importready_updated_zero": "لم تُحدّث أي صفحات",
   "notifications_importready_updated_one": "حُدّثت صفحة واحدة",
   "notifications_importready_updated_two": "حُدّثت صفحتان",
