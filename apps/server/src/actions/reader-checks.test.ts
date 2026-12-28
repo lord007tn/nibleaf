@@ -378,6 +378,26 @@ describe('runs at the same time', () => {
     held[2]?.release();
     expect(await last).toMatchObject({ status: 'ready' });
   });
+
+  it('fails a stuck draft query and starts the next site', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      mocks.currentSnapshot.mockImplementationOnce(() => new Promise(() => {}));
+      const failed = vi.fn();
+      void getReaderCheckResults('project-1', 'draft').catch(failed);
+      await vi.advanceTimersByTimeAsync(0);
+      const next = getReaderCheckResults('project-2', 'draft');
+      await vi.advanceTimersByTimeAsync(9999);
+      expect(mocks.currentSnapshot).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(failed).toHaveBeenCalledWith(expect.objectContaining({ code: 'search:unavailable', message: expect.stringContaining('timed out') }));
+      expect(held[0]?.projectId).toBe('project-2');
+      held[0]?.release();
+      await expect(next).resolves.toMatchObject({ status: 'ready' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('saving questions', () => {

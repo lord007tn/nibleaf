@@ -3,20 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 type Env = Record<string, string | undefined>;
 const mocks = vi.hoisted(() => ({
   env: {} as Env,
+  indexState: vi.fn(),
   migrations: vi.fn(),
   redis: vi.fn(),
   ping: vi.fn(),
   heartbeat: vi.fn(),
   bucket: vi.fn(),
   storageKeys: vi.fn(),
-  qdrant: null as null | { servedCollection: ReturnType<typeof vi.fn> },
+  qdrant: null as null | { collection: string; servedCollection: ReturnType<typeof vi.fn> },
   qdrantClient: vi.fn(),
   analytics: vi.fn(),
   warn: vi.fn(),
 }));
 
 vi.mock('@nibleaf/logger', () => ({ createLogger: () => ({ warn: mocks.warn }) }));
-vi.mock('@nibleaf/database', () => ({ prisma: {}, readMigrationStatus: mocks.migrations }));
+vi.mock('@nibleaf/database', () => ({ prisma: { $queryRaw: mocks.indexState }, readMigrationStatus: mocks.migrations }));
 vi.mock('@nibleaf/bullmq/heartbeat', () => ({ readWorkerHeartbeat: mocks.heartbeat }));
 vi.mock('@nibleaf/clickhouse', () => ({ getAnalyticsHealth: mocks.analytics }));
 vi.mock('@nibleaf/qdrant', () => ({ getQdrantClient: mocks.qdrantClient }));
@@ -47,6 +48,7 @@ beforeEach(() => {
   mocks.heartbeat.mockResolvedValue(beat);
   mocks.bucket.mockResolvedValue('ok');
   mocks.storageKeys.mockImplementation(() => ({ STORAGE_PROVIDER: mocks.env.STORAGE_PROVIDER ?? 'maxio' }));
+  mocks.indexState.mockResolvedValue([{ mismatch: false }]);
   mocks.qdrant = null;
   mocks.qdrantClient.mockImplementation(() => mocks.qdrant);
   mocks.analytics.mockResolvedValue({ configured: false, latencyMs: null, status: 'disabled' });
@@ -129,8 +131,22 @@ describe('getServerStatus', () => {
     expect(await row('email')).toMatchObject({ status: 'configured', provider: 'smtp' });
   });
 
+  it.each([
+    [null, 'search_missing'],
+    ['leak-other', 'search_collection'],
+    ['leak-configured', 'search_model'],
+  ])('reports a search index problem when serving %s', async (served, issue) => {
+    mocks.env.SEARCH_EMBEDDING_MODEL = 'leak-model';
+    mocks.qdrant = { collection: 'leak-configured', servedCollection: vi.fn().mockResolvedValue(served) };
+    mocks.indexState.mockResolvedValue([{ mismatch: true }]);
+    const search = await row('search');
+    expect(search).toMatchObject({ status: 'needs_attention', issue });
+    expect(JSON.stringify(search)).not.toContain('leak');
+    if (issue !== 'search_model') expect(mocks.indexState).not.toHaveBeenCalled();
+  });
+
   it('tells a refused Qdrant key from an unreachable Qdrant', async () => {
-    mocks.qdrant = { servedCollection: vi.fn().mockResolvedValue(null) };
+    mocks.qdrant = { collection: 'configured', servedCollection: vi.fn().mockResolvedValue('configured') };
     expect(await row('search')).toMatchObject({ status: 'working' });
     mocks.qdrant.servedCollection.mockRejectedValue(Object.assign(new Error('Unauthorized'), { status: 401 }));
     expect(await row('search')).toMatchObject({ status: 'needs_attention', issue: 'search_refused' });
@@ -182,7 +198,7 @@ describe('getServerStatus', () => {
     mocks.redis.mockImplementation(never);
     mocks.bucket.mockImplementation(never);
     mocks.analytics.mockImplementation(never);
-    mocks.qdrant = { servedCollection: vi.fn(never) };
+    mocks.qdrant = { collection: 'configured', servedCollection: vi.fn(never) };
     const pending = (await load())();
     await vi.advanceTimersByTimeAsync(2000);
     const { services } = await pending;
@@ -243,7 +259,7 @@ describe('getServerStatus', () => {
     // Everything answers, then everything fails; a revision someone set by hand to a URL is dropped too.
     vi.stubEnv('NIBLEAF_REVISION', secrets.POSTGRES_URL);
     vi.stubEnv('NIBLEAF_IMAGE_VERSION', secrets.POSTGRES_URL);
-    mocks.qdrant = { servedCollection: vi.fn().mockResolvedValue('leak-collection') };
+    mocks.qdrant = { collection: 'configured', servedCollection: vi.fn().mockResolvedValue('leak-collection') };
     mocks.heartbeat.mockResolvedValue({ ...beat, revision: secrets.POSTGRES_URL });
     assertClean(JSON.stringify(await read()));
 
