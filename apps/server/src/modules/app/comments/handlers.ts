@@ -2,6 +2,7 @@ import { prisma } from '@nibleaf/database';
 import { createCommentBody, resolveCommentBody } from '@nibleaf/validators';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { getPage } from '@/actions/pages';
 import { assertProjectInOrg } from '@/actions/projects';
 import { notFound } from '@/errors';
 import { getContextOrganizationIdOrThrow, getContextUserOrThrow, type HonoEnv } from '@/lib/hono/context';
@@ -25,9 +26,7 @@ const app = new Hono<HonoEnv>()
     await assertProjectInOrg(getContextOrganizationIdOrThrow(), projectId);
     const user = getContextUserOrThrow();
     const body = ctx.req.valid('json');
-    if (body.pageId && !(await prisma.page.findFirst({ where: { id: body.pageId, projectId }, select: { id: true } }))) {
-      throw notFound('page', { id: body.pageId });
-    }
+    if (body.pageId) await getPage(projectId, body.pageId);
     const comment = await prisma.comment.create({
       data: {
         projectId,

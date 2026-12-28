@@ -19,7 +19,7 @@ export const dismissMentions = async (organizationId: string, projectId: string,
   await assertProjectInOrg(organizationId, projectId);
   const pageIds = [...new Set(items.map(({ pageId }) => pageId))];
   const [pages, spec] = await Promise.all([
-    prisma.page.findMany({ where: { projectId, id: { in: pageIds } }, select: { id: true } }),
+    prisma.page.findMany({ where: { projectId, id: { in: pageIds }, branch: { importStagingAt: null } }, select: { id: true } }),
     prisma.openApiDocument.findUnique({ where: { projectId }, select: { changes: true, contentHash: true } }),
   ]);
   const known = new Set(spec ? readApiChanges(spec.changes, spec.contentHash)?.changes.map(({ key }) => key) : []);

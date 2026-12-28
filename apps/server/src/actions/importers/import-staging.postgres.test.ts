@@ -29,6 +29,11 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
   let deployments: typeof import('../deployments');
   let mintlify: typeof import('./mintlify');
   let app: Hono;
+  let pages: typeof import('../pages');
+  let trash: typeof import('../page-trash');
+  let reviews: typeof import('../translation-reviews');
+  let access: typeof import('../reader-access');
+  let links: typeof import('../page-inbound-links');
   const ownedOrgs: string[] = [];
   const ownedUsers: string[] = [];
 
@@ -37,6 +42,11 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
     branches = await import('../branches');
     deployments = await import('../deployments');
     mintlify = await import('./mintlify');
+    pages = await import('../pages');
+    trash = await import('../page-trash');
+    reviews = await import('../translation-reviews');
+    access = await import('../reader-access');
+    links = await import('../page-inbound-links');
     const { AppError } = await import('@/errors');
     const comments = (await import('@/modules/app/comments/handlers')).default;
     app = new Hono()
@@ -149,5 +159,149 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
     await branches.createImportReplacementBranch(project.id, kind, true);
     expect((await branches.listBranches(project.id)).map((branch) => branch.name)).toEqual(['main']);
     expect((await deployments.getCurrentSnapshot(project.id)).project.versions.map((version) => version.name)).toEqual(['main']);
+  });
+
+  const versionedSource = () => {
+    source.files.set(
+      'docs.json',
+      JSON.stringify({
+        navigation: {
+          versions: [
+            { version: 'v2', default: true, pages: ['intro'] },
+            { version: 'v1', pages: ['old'] },
+          ],
+        },
+      }),
+    );
+    source.files.set('old.mdx', '---\ntitle: Old\n---\nOld text');
+  };
+  const rows = (projectId: string) =>
+    db.prisma.branch.findMany({ where: { projectId, isDefault: false }, select: { id: true, name: true, importStagingAt: true } });
+  /** As if the import last reported this long ago. */
+  const lastReported = (projectId: string, minutes: number) =>
+    db.prisma.branch.updateMany({
+      where: { projectId, importStagingAt: { not: null } },
+      data: { importStagingAt: new Date(Date.now() - minutes * 60_000) },
+    });
+
+  it('refuses every way to work in a staging version', async () => {
+    const { project, page, language, user } = await fixture();
+    const staging = await branches.createImportReplacementBranch(project.id, 'gitbook', true);
+    const staged = await db.prisma.page.findFirstOrThrow({ where: { branchId: staging.id } });
+    const refused = { status: 409, code: 'branch:importing' };
+    const attempts: Record<string, () => Promise<unknown>> = {
+      open: () => pages.getPage(project.id, staged.id),
+      list: () => pages.listPages(project.id, undefined, staging.id),
+      edit: () => pages.updatePage(project.id, staged.id, { content: 'Mine' }, user.id),
+      create: () => pages.createPage(project.id, { title: 'Mine', branchId: staging.id }, user.id),
+      createInside: () => pages.createPage(project.id, { title: 'Mine', parentId: staged.id }, user.id),
+      duplicate: () => pages.duplicatePage(project.id, staged.id),
+      move: () => pages.reorderPages(project.id, { pageId: staged.id, parentId: null, beforeId: null } as never),
+      reorder: () => pages.reorderPages(project.id, { items: [{ id: staged.id, parentId: null, position: 3 }] }),
+      delete: () => trash.deletePage(project.id, staged.id, user.id),
+      review: () =>
+        reviews.reviewTranslation(project.id, staged.id, { sourcePageId: page.id, expectedSourceHash: '', decision: 'updated' } as never, user.id),
+      grant: () => access.createAudience(project.id, user.id, { name: 'Team', pageIds: [staged.id] }),
+      links: () => links.getPageInboundLinks(project.id, staged.id),
+      promote: () => branches.mergeBranch(project.id, staging.id),
+      copy: () => branches.createBranch(project.id, { name: 'copy', fromBranchId: staging.id }),
+      remove: () => branches.deleteBranch(project.id, staging.id),
+    };
+    for (const [name, attempt] of Object.entries(attempts)) await expect(attempt(), name).rejects.toMatchObject(refused);
+    // The same work on the site's own version still goes through.
+    await expect(pages.updatePage(project.id, page.id, { content: 'Mine' }, user.id)).resolves.toMatchObject({ content: 'Mine' });
+    await expect(pages.createPage(project.id, { title: 'New', languageId: language.id }, user.id)).resolves.toMatchObject({ slug: 'new' });
+    expect(await db.prisma.page.count({ where: { branchId: staging.id } })).toBe(1);
+  });
+
+  it('leaves a staging version out of the Markdown export', async () => {
+    const { project } = await fixture();
+    await branches.createImportReplacementBranch(project.id, 'gitbook', true);
+    const { unzipSync } = await import('fflate');
+    const { data } = await (await import('../export')).exportProjectMarkdown(project.id);
+    expect(Object.keys(unzipSync(data)).sort()).toEqual(['main/en/welcome.md', 'project.json']);
+  });
+
+  it.each([true, false])('releases imported versions under the source name (replaceExisting: %s)', async (replaceExisting) => {
+    const { project, run } = await fixture();
+    versionedSource();
+    await run(replaceExisting);
+    const [version, ...others] = await rows(project.id);
+    expect(others).toEqual([]);
+    expect(version).toMatchObject({ name: 'v1', importStagingAt: null });
+    expect((await branches.listBranches(project.id)).map(({ name }) => name)).toEqual(['main', 'v1']);
+    // A second import writes into the same version instead of adding another.
+    await run(replaceExisting);
+    expect(await rows(project.id)).toEqual([version]);
+  });
+
+  it('removes every staging version of a failed import', async () => {
+    const { project, run } = await fixture();
+    versionedSource();
+    source.files.delete('old.mdx');
+    await expect(run()).rejects.toMatchObject({ code: 'import:incomplete' });
+    expect(await rows(project.id)).toEqual([]);
+  });
+
+  it('refuses the import when someone makes a version with an imported name meanwhile', async () => {
+    const { project, run } = await fixture();
+    versionedSource();
+    let made = false;
+    source.beforePage = async () => {
+      if (made || !(await db.prisma.branch.count({ where: { projectId: project.id, isDefault: false } }))) return;
+      if ((await rows(project.id)).length < 2) return;
+      made = true;
+      await branches.createBranch(project.id, { name: 'v1' });
+    };
+    await expect(run()).rejects.toMatchObject({ status: 409 });
+    expect(made).toBe(true);
+    expect((await rows(project.id)).map(({ name }) => name)).toEqual(['v1']);
+    expect(await db.prisma.page.count({ where: { projectId: project.id, title: { in: ['Old', 'Introduction'] } } })).toBe(0);
+  });
+
+  it('removes what a stopped server left at the next import, and never a version that is still reported', async () => {
+    const { project, run } = await fixture();
+    const person = await branches.createBranch(project.id, { name: 'import-gitbook-notes' });
+    const running = await branches.createImportReplacementBranch(project.id, 'gitbook', true);
+    // Another process runs this import: all this one sees is a recent report.
+    await lastReported(project.id, 55);
+    await run();
+    expect((await rows(project.id)).map(({ id }) => id).sort()).toEqual([person.id, running.id].sort());
+    await lastReported(project.id, 61);
+    await run();
+    expect((await rows(project.id)).map(({ id }) => id)).toEqual([person.id]);
+  });
+
+  it('removes what a stopped server left on a site that never imports again', async () => {
+    const { project } = await fixture();
+    await branches.createImportReplacementBranch(project.id, 'ghost', true);
+    await db.removeAbandonedImports();
+    expect(await rows(project.id)).toHaveLength(1);
+    await lastReported(project.id, 61);
+    await db.removeAbandonedImports();
+    expect(await rows(project.id)).toEqual([]);
+    expect(await db.prisma.page.count({ where: { projectId: project.id } })).toBe(1);
+  });
+
+  it('keeps reporting a running import until it is promoted', async () => {
+    const { project, main } = await fixture();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const staging = await branches.createImportReplacementBranch(project.id, 'gitbook', true);
+      const second = await branches.createImportVersionBranch(project.id, staging.id, 'mintlify');
+      await lastReported(project.id, 50);
+      vi.advanceTimersByTime(60_000);
+      await vi.waitFor(async () => {
+        const reported = await rows(project.id);
+        expect(reported).toHaveLength(2);
+        for (const { importStagingAt } of reported) expect(Math.abs(Date.now() - (importStagingAt?.getTime() ?? 0))).toBeLessThan(5 * 60_000);
+      });
+      await branches.promoteImportReplacementBranch(project.id, staging.id, undefined, undefined, true, [], undefined, new Map([['v1', second.id]]));
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect((await branches.listBranches(project.id)).map(({ id }) => id)[0]).toBe(main.id);
+    expect((await rows(project.id)).map(({ name, importStagingAt }) => [name, importStagingAt])).toEqual([['v1', null]]);
   });
 });

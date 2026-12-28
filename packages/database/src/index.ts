@@ -239,6 +239,39 @@ export const assignDefaultUsagePlan = async (tx: Prisma.TransactionClient, organ
   });
 };
 
+/** Delete the versions of imports whose server stopped, for one site or for all.
+ *
+ * A running import moves `importStagingAt` forward every minute, from whichever
+ * process runs it. An hour without that means nothing is running: the import
+ * could not still be reaching this database. The delete checks the time again in
+ * the same statement, so an import that reports meanwhile keeps its version.
+ * Versions without the mark are never touched. */
+export const removeAbandonedImports = async (projectId?: string): Promise<number> => {
+  const abandoned = Prisma.sql`"importStagingAt" < (now() AT TIME ZONE 'utc') - interval '1 hour' AND NOT "isDefault"`;
+  const rows = await prisma.$queryRaw<Array<{ id: string; projectId: string }>>`
+    SELECT "id", "projectId" FROM "branch"
+    WHERE ${abandoned} ${projectId ? Prisma.sql`AND "projectId" = ${projectId}` : Prisma.empty}
+    ORDER BY "importStagingAt" LIMIT 50`;
+  let removed = 0;
+  const errors: unknown[] = [];
+  for (const row of rows) {
+    try {
+      removed += await prisma.$transaction(
+        async (tx) => {
+          // Its pages go with it: a structural page change takes the project lock first.
+          await tx.$queryRaw`SELECT 1 FROM "project" WHERE "id" = ${row.projectId} FOR NO KEY UPDATE`;
+          return tx.$executeRaw`DELETE FROM "branch" WHERE "id" = ${row.id} AND ${abandoned}`;
+        },
+        { timeout: 30_000 },
+      );
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length > 0) throw new AggregateError(errors, `${errors.length} abandoned import version(s) could not be removed.`);
+  return removed;
+};
+
 if (keys().NODE_ENV !== 'production') {
   globalForPrisma.prisma = prisma;
 }

@@ -1,4 +1,5 @@
-import { type Branch, Prisma, prisma } from '@nibleaf/database';
+import { type Branch, Prisma, prisma, removeAbandonedImports } from '@nibleaf/database';
+import { createLogger } from '@nibleaf/logger';
 import { newId } from '@nibleaf/shared/ids';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '@nibleaf/shared/page-limits';
 import { joinPath } from '@nibleaf/shared/utils';
@@ -19,18 +20,27 @@ import {
   previewFingerprint,
   recordLanded,
 } from './branch-fork';
-import { draftChanged, draftFingerprint, HAS_ATTACHMENTS, importTransactionFailure, isSameDraft } from './import-draft';
+import { draftChanged, draftFingerprint, HAS_ATTACHMENTS, importTransactionFailure, isSameDraft, versionImporting } from './import-draft';
 import { carryOverToReplacement, createImportHistory, type ImportHistory, saveOverwrittenPage } from './import-overwrite';
+import { joinImportStaging, settleImportStaging, startImportStaging } from './import-staging';
 import { recomputeProjectPaths } from './pages';
 import { copyTranslationReviews, foldTranslationReviews } from './translation-reviews';
 
-/** The fork baseline is promote's bookkeeping and can be large; API responses
- *  and ordinary lookups leave it out. Only the promote read loads it. */
-const publicBranch = { forkBaseline: true } as const;
+const log = createLogger({ module: 'branches' });
 
-/** Every branch of a project, default ('main') first. */
-export const listBranches = async (projectId: string): Promise<Omit<Branch, 'forkBaseline'>[]> =>
-  await prisma.branch.findMany({ where: { projectId }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], omit: publicBranch });
+/** The fork baseline is promote's bookkeeping and can be large; API responses
+ *  and ordinary lookups leave it out. Only the promote read loads it. The import
+ *  mark is always empty on a version that is returned to anyone. */
+const publicBranch = { forkBaseline: true, importStagingAt: true } as const;
+type PublicBranch = Omit<Branch, keyof typeof publicBranch>;
+
+/** Every branch of a project, default ('main') first, without the ones an import is still filling. */
+export const listBranches = async (projectId: string): Promise<PublicBranch[]> =>
+  await prisma.branch.findMany({
+    where: { projectId, importStagingAt: null },
+    orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+    omit: publicBranch,
+  });
 
 /** The project's required default branch. Missing data is an invariant error. */
 export const getDefaultBranch = async (projectId: string, db: Prisma.TransactionClient = prisma) => {
@@ -41,25 +51,64 @@ export const getDefaultBranch = async (projectId: string, db: Prisma.Transaction
   return defaults[0];
 };
 
-/** Throw unless the branch exists in the project; returns it (without the
- *  fork baseline). */
-export const assertBranchInProject = async (projectId: string, id: string, db: Prisma.TransactionClient = prisma) => {
-  const branch = await db.branch.findFirst({ where: { id, projectId }, omit: publicBranch });
-  if (!branch) {
+/** Throw unless the branch exists in the project and people can work in it;
+ *  returns it (without the fork baseline). Only an import itself passes
+ *  `importing`, to reach the version it is filling. */
+export const assertBranchInProject = async (
+  projectId: string,
+  id: string,
+  db: Prisma.TransactionClient = prisma,
+  { importing = false }: { importing?: boolean } = {},
+): Promise<PublicBranch> => {
+  const found = await db.branch.findFirst({ where: { id, projectId }, omit: { forkBaseline: true } });
+  if (!found) {
     throw notFound('branch', { id });
   }
+  const { importStagingAt, ...branch } = found;
+  if (importStagingAt && !importing) throw versionImporting();
   return branch;
 };
 
 /** Create an empty, non-default branch used to assemble an authoritative
  * importer replacement away from the editable main tree. It is promoted only
  * after the whole import succeeds; failures can delete it without touching the
- * user's current draft. */
+ * user's current draft. Until then it is marked as import staging, which keeps it
+ * out of every list and publish. The mark goes with the version itself: the
+ * promote moves its pages to main and deletes it in one transaction. */
 export const createImportReplacementBranch = async (projectId: string, source: string, preserveExisting: boolean) => {
-  const name = `import-${source}-${newId()}`;
-  return preserveExisting
-    ? createBranch(projectId, { name })
-    : prisma.branch.create({ data: { projectId, name, isDefault: false }, omit: publicBranch });
+  await removeAbandonedImports(projectId).catch((error: unknown) => log.warn({ error, projectId }, 'abandoned imports will be removed later'));
+  const name = stagingName(source);
+  const branch = preserveExisting
+    ? await createBranch(projectId, { name }, { importing: true })
+    : await prisma.branch.create({ data: { projectId, name, isDefault: false, importStagingAt: new Date() }, omit: publicBranch });
+  await startImportStaging(branch.id);
+  return branch;
+};
+
+const stagingName = (source: string) => `import-${source}-${newId()}`;
+
+/** An empty version for pages the import adds beside main. It gets its real name,
+ *  and loses the mark, in the transaction that promotes `replacementId`. */
+export const createImportVersionBranch = async (projectId: string, replacementId: string, source: string) => {
+  const branch = await prisma.branch.create({
+    data: { projectId, name: stagingName(source), isDefault: false, importStagingAt: new Date() },
+    select: { id: true },
+  });
+  joinImportStaging(replacementId, branch.id);
+  return branch;
+};
+
+/** The versions an import adds beside main become ordinary ones, by the source's name. */
+const releaseImportVersions = async (tx: Prisma.TransactionClient, projectId: string, versions: ReadonlyMap<string, string>) => {
+  for (const [name, id] of versions) {
+    // Somebody made a version with this name since the import looked.
+    if (await tx.branch.findFirst({ where: { projectId, name }, select: { id: true } })) throw draftChanged();
+    const { count } = await tx.branch.updateMany({
+      where: { id, projectId, importStagingAt: { not: null } },
+      data: { name, importStagingAt: null },
+    });
+    if (count !== 1) throw draftChanged();
+  }
 };
 
 /** After main's pages are replaced (a replacing import; a promote merges in
@@ -96,9 +145,12 @@ export const promoteImportReplacementBranch = async (
   /** Pages of the import branch the source wrote, also where that changed nothing. */
   importedIds: readonly string[] = [],
   history: ImportHistory = createImportHistory(),
+  /** Staging versions that become ordinary ones with this promote: their final name and id. */
+  versions: ReadonlyMap<string, string> = new Map(),
 ) => {
-  if (preserveExisting) return mergeBranch(projectId, id, {}, { expectedDraft, projectConfig, importedIds, history });
-  const branch = await assertBranchInProject(projectId, id);
+  await settleImportStaging(id);
+  if (preserveExisting) return mergeBranch(projectId, id, {}, { expectedDraft, projectConfig, importedIds, history, versions });
+  const branch = await assertBranchInProject(projectId, id, prisma, { importing: true });
   if (branch.isDefault) throw conflict('The default branch cannot be promoted as an import replacement.');
   const main = await getDefaultBranch(projectId);
   await prisma
@@ -111,6 +163,7 @@ export const promoteImportReplacementBranch = async (
       await tx.page.updateMany({ where: { projectId, branchId: branch.id }, data: { branchId: main.id } });
       await forgetOtherForkPoints(tx, projectId, branch.id);
       await tx.branch.delete({ where: { id: branch.id }, select: { id: true } });
+      await releaseImportVersions(tx, projectId, versions);
       if (projectConfig !== undefined) {
         await tx.project.update({ where: { id: projectId }, data: { config: projectConfig } });
       }
@@ -138,7 +191,7 @@ const lockProject = (tx: Prisma.TransactionClient, projectId: string) =>
  *  under the project lock, before any copy is written, so a save can't land
  *  between what is copied and what the baseline says was copied. A source
  *  without a baseline gives none, and promoting the new version is refused. */
-export const createBranch = async (projectId: string, body: CreateBranchBody) => {
+export const createBranch = async (projectId: string, body: CreateBranchBody, { importing = false }: { importing?: boolean } = {}) => {
   const name = body.name.trim();
   const clash = await prisma.branch.findFirst({ where: { projectId, name }, select: { id: true } });
   if (clash) {
@@ -168,7 +221,10 @@ export const createBranch = async (projectId: string, body: CreateBranchBody) =>
         idMap.set(p.id, newId());
       }
       const copyIdOf = (pageId: string) => idMap.get(pageId) ?? newId();
-      const branch = await tx.branch.create({ data: { projectId, name, isDefault: false, forkedAt }, omit: publicBranch });
+      const branch = await tx.branch.create({
+        data: { projectId, name, isDefault: false, forkedAt, ...(importing ? { importStagingAt: new Date() } : {}) },
+        omit: publicBranch,
+      });
       if (sourcePages.length > 0) {
         await tx.page.createMany({
           data: sourcePages.map((p) => ({
@@ -328,8 +384,8 @@ const readPromoteState = async (db: Prisma.TransactionClient, projectId: string,
   return { branch, analysis: result ? { rows, ...result } : null };
 };
 
-const assertPromotable = async (projectId: string, id: string) => {
-  const branch = await assertBranchInProject(projectId, id);
+const assertPromotable = async (projectId: string, id: string, options?: { importing: boolean }) => {
+  const branch = await assertBranchInProject(projectId, id, prisma, options);
   if (branch.isDefault) {
     throw conflict('The default branch cannot be merged into itself.');
   }
@@ -487,9 +543,15 @@ export const mergeBranch = async (
   projectId: string,
   id: string,
   body: MergeBranchBody = {},
-  importGuard?: { expectedDraft?: string; projectConfig?: Prisma.InputJsonValue; importedIds?: readonly string[]; history: ImportHistory },
+  importGuard?: {
+    expectedDraft?: string;
+    projectConfig?: Prisma.InputJsonValue;
+    importedIds?: readonly string[];
+    history: ImportHistory;
+    versions?: ReadonlyMap<string, string>;
+  },
 ) => {
-  const { branch, main } = await assertPromotable(projectId, id);
+  const { branch, main } = await assertPromotable(projectId, id, { importing: importGuard !== undefined });
   await prisma
     .$transaction(
       async (tx) => {
@@ -642,6 +704,7 @@ export const mergeBranch = async (
         // be lost with the version.
         if ((await tx.page.count({ where: { projectId, branchId: branch.id } })) > 0) throw promoteRaced();
         await tx.branch.delete({ where: { id: branch.id }, select: { id: true } });
+        if (importGuard?.versions) await releaseImportVersions(tx, projectId, importGuard.versions);
         // Pages that landed on main under a new id: other versions note it, so
         // they fold into them (or, if main deletes them later, keep them
         // deleted) instead of bringing them back as new pages.
