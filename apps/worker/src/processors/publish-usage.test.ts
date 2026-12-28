@@ -282,6 +282,36 @@ describe('publish usage queue isolation', () => {
     expect(mocks.deploymentUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'FAILED' }) }));
   });
 
+  it('leaves the staging version of an import out of an automatic publish', async () => {
+    mocks.deploymentFindFirst.mockResolvedValue({ status: 'PENDING', snapshot: null });
+    const branches = [
+      { id: 'main', name: 'main', isDefault: true, importStagingAt: null },
+      { id: 'staging', name: 'import-gitbook-a', isDefault: false, importStagingAt: new Date() },
+    ];
+    // Answers the version filter as the database would.
+    mocks.projectFindUnique.mockImplementation(async ({ include }: { include?: { branches?: { where?: { importStagingAt?: null } } } }) => ({
+      id: 'project-a',
+      name: 'Docs',
+      slug: 'docs',
+      organizationId: 'org-a',
+      dataTenantId: 'org-a',
+      accessMode: 'PUBLIC',
+      config: {},
+      icon: null,
+      description: null,
+      languages: [{ code: 'en', label: 'English', direction: 'LTR', isDefault: true, enabled: true, config: null, projectTranslations: [] }],
+      branches: include?.branches?.where?.importStagingAt === null ? branches.filter((branch) => branch.importStagingAt === null) : branches,
+      addons: [],
+      organization: { usagePlan: null },
+    }));
+    mocks.pageFindMany.mockResolvedValue([]);
+    mocks.deploymentUpdate.mockImplementation(async ({ data }) => ({ status: 'READY', version: 1, createdById: 'author-a', ...data }));
+    const job = { data: { deploymentId: 'auto', projectId: 'project-a', auto: true } } as Job<PublishDeploymentJobData>;
+    await expect(handlePublishJobs(job)).resolves.toEqual({ pages: 0 });
+    expect(mocks.pageFindMany.mock.calls[0]?.[0].where.branchId).toEqual({ in: ['main'] });
+    expect(mocks.deploymentUpdate.mock.calls[0]?.[0].data.snapshot.project.versions.map(({ id }: { id: string }) => id)).toEqual(['main']);
+  });
+
   it('cannot revive a reaped deployment after building its index', async () => {
     mocks.deploymentFindFirst.mockResolvedValue({ status: 'PENDING', snapshot: null });
     mocks.projectFindUnique.mockResolvedValue({
