@@ -358,6 +358,15 @@ describe('Publish version page', () => {
     expect([...host.querySelectorAll('button')].some((button) => button.textContent === 'publishes.restore')).toBe(false);
   });
 
+  it('explains the rollback in the reader’s language instead of showing a raw error', async () => {
+    mocks.detail.mockReturnValue(
+      detail(item(4, 'FAILED', { errorDetails: { reason: 'rollback' }, error: 'raw error' }), { id: 'dep-5', version: 5 }, null),
+    );
+    await showVersion('dep-4');
+    expect(host.textContent).toContain('deploy.rollback.stopped');
+    expect(host.textContent).not.toContain('raw error');
+  });
+
   it('shows why a failed attempt failed and never offers to restore it', async () => {
     mocks.detail.mockReturnValue(
       detail(

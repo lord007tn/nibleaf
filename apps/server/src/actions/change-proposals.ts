@@ -504,46 +504,42 @@ export const approveChangeProposal = async (
   }
   if (scope.checks.length > 0) throw badRequest('Fix the broken links on the site before publishing.', { reason: 'publish_checks' });
 
-  const deployment: Deployment = await withPublishLock(
-    projectId,
-    async (tx) => {
-      const row = await lockProposal(tx, projectId, id);
-      // The same revision holds the same text, so `scope` is still this proposal's.
-      await assertApprovable(tx, row, actor.id, body);
-      if (await tx.deployment.findFirst({ where: { projectId, ...unsettledPublish }, select: { id: true } })) {
-        throw new AppError({
-          code: 'publish:busy',
-          message: 'Another publish is running. Try again in a moment.',
-          details: { reason: 'publish_running' },
-        });
-      }
-      const newest = await tx.deployment.findFirst({ where: { projectId, status: 'READY' }, orderBy: { version: 'desc' }, select: { id: true } });
-      if (newest?.id !== live.id) throw revisionChanged();
-      await mergeIntoDraft(tx, row, actor.id);
-      const created = await tx.deployment.create({
-        data: {
-          projectId,
-          version: await nextDeploymentVersion(tx, projectId),
-          status: 'PENDING',
-          approvedSnapshot: scope.snapshot as unknown as Prisma.InputJsonValue,
-          // No publish message: the public changelog shows it, and nobody wrote one for readers.
-          createdById: actor.id,
-        },
+  const deployment: Deployment = await withPublishLock(projectId, async (tx) => {
+    const row = await lockProposal(tx, projectId, id);
+    // The same revision holds the same text, so `scope` is still this proposal's.
+    await assertApprovable(tx, row, actor.id, body);
+    if (await tx.deployment.findFirst({ where: { projectId, ...unsettledPublish }, select: { id: true } })) {
+      throw new AppError({
+        code: 'publish:busy',
+        message: 'Another publish is running. Try again in a moment.',
+        details: { reason: 'publish_running' },
       });
-      await tx.changeProposal.update({
-        where: { id },
-        data: {
-          status: 'APPROVED',
-          approvedById: actor.id,
-          approvedAt: new Date(),
-          deploymentId: created.id,
-          events: { create: { userId: actor.id, type: 'approved', revision: row.revision } },
-        },
-      });
-      return created;
-    },
-    'NO KEY UPDATE',
-  );
+    }
+    const newest = await tx.deployment.findFirst({ where: { projectId, status: 'READY' }, orderBy: { version: 'desc' }, select: { id: true } });
+    if (newest?.id !== live.id) throw revisionChanged();
+    await mergeIntoDraft(tx, row, actor.id);
+    const created = await tx.deployment.create({
+      data: {
+        projectId,
+        version: await nextDeploymentVersion(tx, projectId),
+        status: 'PENDING',
+        approvedSnapshot: scope.snapshot as unknown as Prisma.InputJsonValue,
+        // No publish message: the public changelog shows it, and nobody wrote one for readers.
+        createdById: actor.id,
+      },
+    });
+    await tx.changeProposal.update({
+      where: { id },
+      data: {
+        status: 'APPROVED',
+        approvedById: actor.id,
+        approvedAt: new Date(),
+        deploymentId: created.id,
+        events: { create: { userId: actor.id, type: 'approved', revision: row.revision } },
+      },
+    });
+    return created;
+  });
 
   // The approver reviewed this text, so the grammar add-on doesn't hold it back.
   await enqueuePublish(deployment, { deploymentId: deployment.id, projectId, skipGrammarChecks: true, auto: false, locale });

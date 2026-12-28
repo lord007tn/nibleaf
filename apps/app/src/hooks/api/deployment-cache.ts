@@ -41,6 +41,9 @@ export const rollbackTarget = <T extends LiveCandidate>(
   current: LiveCandidate | undefined,
 ): T | undefined => liveRows(attempts, live).find((row) => row.id !== current?.id && (!current || row.version < current.version));
 
+export const stoppedByRollback = (details: unknown): boolean =>
+  typeof details === 'object' && details !== null && 'reason' in details && details.reason === 'rollback';
+
 export const isDeploymentInFlight = (status?: string): boolean => status === 'PENDING' || status === 'BUILDING';
 
 type AttemptState = { status: string; completedAt: string | null };

@@ -10,6 +10,7 @@ import { useT } from '@nibleaf/i18n/react';
 import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, RotateCcw } from 'lucide-react';
 import { QueryErrorState } from '@/components/query-error-state';
+import { stoppedByRollback } from '@/hooks/api/deployment-cache';
 import { type PublishChange, type PublishChangeSummary, usePublishHistoryDetail } from '@/hooks/api/publish-history';
 import type { Deployment } from '@/hooks/api/types';
 import { useFormatters } from '@/lib/format';
@@ -64,7 +65,12 @@ export default function PublishVersionPage() {
     );
   }
 
-  const failures = deployment.status === 'FAILED' ? publishFailureDetails(deployment as Pick<Deployment, 'error' | 'errorDetails'>) : [];
+  const failures =
+    deployment.status !== 'FAILED'
+      ? []
+      : stoppedByRollback(deployment.errorDetails)
+        ? [t('deploy.rollback.stopped')]
+        : publishFailureDetails(deployment as Pick<Deployment, 'error' | 'errorDetails'>);
   const at = deployment.completedAt ?? deployment.createdAt;
   return (
     <PageContainer>
