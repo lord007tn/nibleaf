@@ -72,6 +72,9 @@ export function composeOverride({ image } = {}) {
   return `${JSON.stringify({ services }, null, 2)}\n`;
 }
 
+/** One Compose file that merges the given files, the later ones over the earlier. */
+export const includeFiles = (...path) => `${JSON.stringify({ include: [{ path }] }, null, 2)}\n`;
+
 export function generateSecrets(random = randomBytes) {
   const hex = (bytes) => random(bytes).toString('hex');
   return {
@@ -185,7 +188,7 @@ export function documentedRestoreCommands(markdown, values) {
     if (lines.length !== 1) throw new Error(`The preparation block must set ${name} once, found ${lines.length}`);
     preparation = preparation.replace(lines[0][0], () => `${lines[0][1]}'${value.replaceAll("'", "'\\''")}'`);
   }
-  return { preparation, restore, start: only('start', 'docker compose up -d\n') };
+  return { preparation, restore, start: only('start', ' up -d\n') };
 }
 
 export function assertListedChecksum(checksums, filename, contents) {
@@ -265,8 +268,8 @@ function execute(what, command, args, { cwd, env, timeout = 600_000 } = {}) {
 }
 
 /** One Compose installation in its own directory, as the guided installer leaves it. */
-function installation(directory, project, override = OVERRIDE_FILE) {
-  const env = { COMPOSE_PROJECT_NAME: project, COMPOSE_FILE: `docker-compose.yml:${override}` };
+function installation(directory, project, files = `docker-compose.yml:${OVERRIDE_FILE}`) {
+  const env = { COMPOSE_PROJECT_NAME: project, COMPOSE_FILE: files };
   const compose = (what, ...args) => execute(what, 'docker', ['compose', ...args], { cwd: directory, env });
   return {
     directory,
@@ -590,9 +593,7 @@ async function main() {
               return match[1];
             });
             restored = await restore.step('restore with the documented commands', async () => {
-              // The guide's commands ignore COMPOSE_FILE, so the override needs the name Compose loads by itself.
-              const override = 'docker-compose.override.yml';
-              const target = installation(join(workspace, projects.restore), projects.restore, override);
+              const target = installation(join(workspace, projects.restore), projects.restore, 'docker-compose.yml');
               const guide = await readFile(join(root, 'docs', 'self-hosting', 'backups-upgrades.mdx'), 'utf8');
               commands = documentedRestoreCommands(guide, {
                 STAMP: stamp,
@@ -602,7 +603,12 @@ async function main() {
               });
               owned.push(target);
               execute('The documented preparation', 'bash', ['-c', commands.preparation], { cwd: workspace });
-              await writeFile(join(target.directory, override), composeOverride({ image: options.image }));
+              // The guide's commands read only docker-compose.yml, and changes to it belong here, before
+              // the restore. Including the saved file keeps it exactly as the backup holds it.
+              const compose = join(target.directory, 'docker-compose.yml');
+              await copyFile(compose, join(target.directory, 'saved-compose.yml'));
+              await writeFile(join(target.directory, OVERRIDE_FILE), composeOverride({ image: options.image }));
+              await writeFile(compose, includeFiles('saved-compose.yml', OVERRIDE_FILE));
               execute('The documented restore', 'bash', ['-c', commands.restore], { cwd: target.directory });
               return target;
             });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -307,7 +307,7 @@ async function drill(run) {
         },
       );
       const lines = (await readFile(calls, 'utf8')).split('\n').filter(Boolean);
-      return { status: result.status, stderr: result.stderr, calls: lines, unchanged: result.stderr.includes('unchanged') };
+      return { status: result.status, stdout: result.stdout, stderr: result.stderr, calls: lines, unchanged: result.stderr.includes('unchanged') };
     };
     await run({ live, backups, target, commands, paste });
   } finally {
@@ -456,7 +456,7 @@ for (const storage of ['bundled', 'external'])
       // The application starts only after the operator has checked the records.
       assert.deepEqual(
         result.calls.filter((call) => /compose .*\bup\b/.test(call)).map((call) => call.split('|').at(-1)),
-        ['compose up -d --wait postgres dragonfly'],
+        ['compose -f docker-compose.yml up -d --wait postgres dragonfly'],
       );
     }),
   );
@@ -493,11 +493,49 @@ test('documented start: only after the restore finished, with the same Compose f
     await writeFile(compose, 'name: changed\n');
     assert.match((await refuses('the Compose file changed')).stderr, /docker-compose\.yml/);
     await writeFile(compose, 'name: nibleaf\n');
-    // A second restore that fails takes the permission to start away again.
+    // A second restore that is refused or fails takes the permission to start away again.
+    assert.notEqual((await paste(restore, { cwd: target, existing: 'container' })).status, 0);
+    await refuses('a later restore was refused');
+    assert.equal((await paste(restore, { cwd: target })).status, 0);
     assert.notEqual((await paste(restore, { cwd: target, failOn: 'pg_restore' })).status, 0);
     await refuses('a later restore failed');
     for (const name of await readdir(target)) if (name.startsWith('restore-')) await writeFile(join(target, name), '');
     await refuses('empty markers');
+  }),
+);
+
+test('documented restore: a missing storage archive is never a finished restore', linux, () =>
+  drill(async ({ target, commands, paste }) => {
+    const { preparation, restore, start } = commands({ BACKUP_STORAGE: 'bundled' });
+    assert.equal((await paste(preparation)).status, 0);
+    await rm(join(target, 'backups', 'nibleaf-storage.tar.gz'));
+    const result = await paste(restore, { cwd: target });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /nibleaf-storage\.tar\.gz/);
+    assert.deepEqual(changing(result.calls), []);
+    const refused = await paste(start, { cwd: target });
+    assert.notEqual(refused.status, 0);
+    assert.deepEqual(started(refused), []);
+  }),
+);
+
+test('documented blocks: print no secret when the shell traces its commands, and read one Compose file', linux, () =>
+  drill(async ({ target, commands, paste }) => {
+    const { preparation, restore, start } = commands();
+    for (const [block, cwd] of [
+      [preparation, undefined],
+      [restore, target],
+      [start, target],
+    ]) {
+      const result = await paste(block, { cwd, setup: 'set -x' });
+      assert.equal(result.status, 0, result.stderr);
+      assert.doesNotMatch(result.stdout + result.stderr, /never-print-this/);
+      const compose = result.calls.filter((call) => call.includes('|compose '));
+      assert.ok(compose.length > 0);
+      // Compose would load docker-compose.override.yml too, which the checksum does not cover.
+      for (const call of compose) assert.match(call, /\|compose -f docker-compose\.yml /);
+    }
+    if (process.platform !== 'win32') assert.equal((await stat(join(target, 'restore-live-storage'))).mode % 0o100, 0);
   }),
 );
 
@@ -520,6 +558,8 @@ test('documented start: never uses the live bucket', linux, () =>
       // Exported values that look safe do not hide what .env says.
       ['', { STORAGE_BUCKET: 'copy' }],
       ['STORAGE_ENDPOINT=https://ACCOUNT.r2.example/\n', {}],
+      // The same name elsewhere may still be the live bucket under another address.
+      ['STORAGE_ENDPOINT=https://files.example\n', {}],
     ]) {
       await writeFile(environment, `${saved}${extra}`);
       const result = await paste(start, { cwd: target, exported });
@@ -529,15 +569,25 @@ test('documented start: never uses the live bucket', linux, () =>
       assert.deepEqual(started(result), []);
     }
 
+    // The drill's own maxio is isolated, whatever the bucket is called.
+    await writeFile(environment, `${saved}STORAGE_ENDPOINT=http://maxio:9000\n`);
+    assert.equal((await paste(start, { cwd: target })).status, 0);
+
     // The new .env names the copy, while the shell still exports the live bucket and its keys.
     await writeFile(environment, `${saved}STORAGE_BUCKET=copy\n`);
-    const exported = { ...live, STORAGE_ACCESS_KEY_ID: 'live-key', STORAGE_SECRET_ACCESS_KEY: 'live-secret' };
-    const result = await paste(`${start.replace('docker compose up -d', 'printenv | grep ^STORAGE_ >&2 || docker compose up -d')}`, {
+    const exported = {
+      ...live,
+      STORAGE_ACCESS_KEY_ID: 'live-key',
+      STORAGE_SECRET_ACCESS_KEY: 'live-secret',
+      CDN_URL: 'https://live.example',
+      STORAGE_REQUIRED_FOR_HEALTH: 'false',
+    };
+    const result = await paste(`${start.replace(/(docker compose .*up -d)/, 'printenv | grep -E "^(STORAGE_|CDN_URL)" >&2 || $1')}`, {
       cwd: target,
       exported,
     });
     assert.equal(result.status, 0, result.stderr);
-    assert.doesNotMatch(result.stderr, /STORAGE_/);
+    assert.doesNotMatch(result.stderr, /STORAGE_|CDN_URL/);
     assert.equal(started(result).length, 1);
   }),
 );
