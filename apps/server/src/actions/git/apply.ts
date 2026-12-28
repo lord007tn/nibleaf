@@ -85,10 +85,13 @@ export const readsAsPage = (raw: string, relative: string, page: Pick<ObservedPa
 /** A page address without the `-2` a taken one gets: what a page and the file it came from have in common. */
 export const addressKey = (path: string): string => path.replace(/-\d+(?=\/|$)/g, '');
 
+/** What a folder or file is called in an address when its own name has no letter or number, such as an emoji. */
+const UNNAMED = { group: 'group', page: 'page' } as const;
+
 /** The address a file's page gets when no other page has it. */
 export const importAddress = (relative: string): string => {
   const { folders, name } = fileAddress(relative);
-  return [...folders, name].map((segment) => slugifyUnicode(segment)).join('/');
+  return [...folders.map((folder) => slugifyUnicode(folder) || UNNAMED.group), slugifyUnicode(name) || UNNAMED.page].join('/');
 };
 
 /** Whether `path` is `address` with the number a taken address gets, in any of its parts. */
@@ -244,11 +247,11 @@ class PageCreator {
    * the rule the importers use, so earlier syncs' groups are reused. */
   private async group(parent: { id: string | null; path: string | null }, segment: string) {
     const title = humanize(segment);
-    const slug = slugifyUnicode(segment) || 'group';
+    const slug = slugifyUnicode(segment) || UNNAMED.group;
     const siblings = this.groups.filter((row) => row.parentId === parent.id);
     const existing = siblings.find((row) => row.slug === slug) ?? siblings.find((row) => row.title === title);
     if (existing) return existing;
-    const created = await this.insert(parent, 'GROUP', title, this.uniqueSlug(parent.id, slug, 'group'));
+    const created = await this.insert(parent, 'GROUP', title, this.uniqueSlug(parent.id, slug, UNNAMED.group));
     this.groups.push(created);
     return created;
   }
@@ -267,7 +270,7 @@ class PageCreator {
     let parent: { id: string | null; path: string | null } = { id: null, path: null };
     for (const segment of folders) parent = await this.group(parent, segment);
     const { title, ...fields } = newPage(raw, name);
-    const created = await this.insert(parent, 'PAGE', title, this.uniqueSlug(parent.id, name, 'page'), fields);
+    const created = await this.insert(parent, 'PAGE', title, this.uniqueSlug(parent.id, name, UNNAMED.page), fields);
     return created.id;
   }
 }

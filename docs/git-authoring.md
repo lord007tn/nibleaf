@@ -73,7 +73,8 @@ skipped, with the reason. Some files need your attention:
   choose the Git version, the page's earlier text stays in its History, unless it
   was over 512 KB. Recent operations names those pages.
 - **A file is too large for a page** (over 2 MB). It is skipped and stays in the
-  repository. Split it into smaller files, then sync again.
+  repository. Split it into smaller files, then sync again. If a file you already
+  imported grows over 2 MB, the whole sync stops until you make it smaller.
 - **A folder in the content path is named like another language or version of your
   site**, for example `fr/`. The import stops and names the file. Move the folder
   out of the content path, then import again.

@@ -1007,7 +1007,13 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
 
     it('links files with numbered names to their own pages when the repository is connected again', async () => {
       const same = mdx('Guide', 'The same text');
-      const setup = await connected({ 'docs/guide.md': same, 'docs/guide-2.md': same, 'docs/release-1.md': same, 'docs/release-2.md': same });
+      const setup = await connected({
+        'docs/guide.md': same,
+        'docs/guide-2.md': same,
+        'docs/release-1.md': same,
+        'docs/release-2.md': same,
+        'docs/🎉/🚀.md': same,
+      });
       await importDocs(setup);
       const { id } = await pageAt(setup, 'release-1');
       await trash.deletePage(setup.project.id, id);
@@ -1027,6 +1033,8 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         'docs/guide-2.md': 'guide-2',
         'docs/release-1.md': 'release-1',
         'docs/release-2.md': 'release-2',
+        // Names with no letter or number.
+        'docs/🎉/🚀.md': 'group/page',
       });
     }, 60_000);
 
