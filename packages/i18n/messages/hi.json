@@ -1771,7 +1771,7 @@
   "settings_import_rehearsal_blockers": "पहले रिपॉज़िटरी में इन्हें ठीक करें",
   "settings_import_rehearsal_missing": "फ़ाइल नहीं मिली",
   "settings_import_rehearsal_toolarge": "2 MB से बड़ा",
-  "settings_import_rehearsal_edits": "वे संपादन जो खो जाएँगे",
+  "settings_import_rehearsal_edits": "वे संपादन जो बदल दिए जाएँगे",
   "settings_import_rehearsal_editedon": "{date} को संपादित",
   "settings_import_rehearsal_removed": "हटाए जाने वाले पेज",
   "settings_import_rehearsal_comments": "टिप्पणियाँ: {count}",

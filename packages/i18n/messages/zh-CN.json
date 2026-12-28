@@ -1770,7 +1770,7 @@
   "settings_import_rehearsal_blockers": "请先在仓库中修复这些问题",
   "settings_import_rehearsal_missing": "找不到文件",
   "settings_import_rehearsal_toolarge": "大于 2 MB",
-  "settings_import_rehearsal_edits": "你将丢失的编辑",
+  "settings_import_rehearsal_edits": "将被替换的编辑",
   "settings_import_rehearsal_editedon": "编辑于 {date}",
   "settings_import_rehearsal_removed": "将被移除的页面",
   "settings_import_rehearsal_comments": "评论：{count}",

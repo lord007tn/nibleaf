@@ -1816,7 +1816,7 @@
   "settings_import_rehearsal_blockers": "پہلے ریپوزٹری میں انہیں درست کریں",
   "settings_import_rehearsal_missing": "فائل نہیں ملی",
   "settings_import_rehearsal_toolarge": "2 MB سے بڑا",
-  "settings_import_rehearsal_edits": "وہ ترامیم جو ضائع ہو جائیں گی",
+  "settings_import_rehearsal_edits": "وہ ترامیم جو بدل دی جائیں گی",
   "settings_import_rehearsal_editedon": "{date} کو ترمیم کی گئی",
   "settings_import_rehearsal_removed": "وہ صفحات جو ہٹا دیے جائیں گے",
   "settings_import_rehearsal_comments": "تبصرے: {count}",

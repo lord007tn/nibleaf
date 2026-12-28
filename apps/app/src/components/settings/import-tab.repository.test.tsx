@@ -803,7 +803,7 @@ describe('GitBook import preview', () => {
     await ready(GITBOOK());
     await press(previewButton());
     expect(reportSection()?.querySelector('h2')?.textContent).toBe('معاينة الاستيراد');
-    expect(reportSection()?.textContent).toContain('تعديلات ستفقدها');
+    expect(reportSection()?.textContent).toContain('تعديلات ستُستبدل');
     expect([...(reportSection()?.querySelectorAll('[dir="ltr"]') ?? [])].map((item) => item.textContent)).toContain('/intro');
   });
 });

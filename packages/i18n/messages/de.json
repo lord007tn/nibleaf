@@ -1825,7 +1825,7 @@
   "settings_import_rehearsal_blockers": "Zuerst im Repository beheben",
   "settings_import_rehearsal_missing": "Datei nicht gefunden",
   "settings_import_rehearsal_toolarge": "Größer als 2 MB",
-  "settings_import_rehearsal_edits": "Bearbeitungen, die verloren gehen",
+  "settings_import_rehearsal_edits": "Bearbeitungen, die ersetzt werden",
   "settings_import_rehearsal_editedon": "Bearbeitet am {date}",
   "settings_import_rehearsal_removed": "Seiten, die entfernt werden",
   "settings_import_rehearsal_comments": "Kommentare: {count}",

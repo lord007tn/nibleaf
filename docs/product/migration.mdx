@@ -141,8 +141,8 @@ The preview can't check everything:
 - Page addresses are worked out from `SUMMARY.md`. Compare a few with your
   GitBook site.
 - Images hosted on other sites are listed but not opened.
-- Edits made through Git aren't listed as edits you will lose. Neither are edits
-  made in a version that another version was created from, if you promote that
+- Edits made through Git aren't listed as edits that will be replaced. Neither are
+  edits made in a version that another version was created from, if you promote that
   other version.
 
 GitBook sections become sidebar headings and keep their GitBook addresses.
@@ -189,14 +189,22 @@ An import can change or remove pages in your draft:
   (Mintlify and GitBook) replaces your whole draft with the repository. Pages
   that aren't in the repository are deleted, and their history with them.
 
-A page or group you hid in Nibleaf stays hidden when a page is imported to the same
-address, with either kind of import. A GitBook file with `hidden: true` also hides
-its page. Removing that line doesn't show the page again: turn off **Hidden** in the
-page's settings.
+A page or group you hid in Nibleaf stays hidden when the source still has it at the
+same address, with either kind of import. When an import replaces your draft, this is
+also true if the repository turns that group into a page, or that page into a group. A
+page imported to another address is a new page and is visible, even if your earlier page
+is hidden. Check the navigation before you publish.
 
-To bring back text an import replaced, open the page, select **History**, and restore
-the entry saved when the import ran. History can't hold a page larger than 512 KB. Such
-a page is imported all the same, and **Show warnings** names it in the import summary.
+A GitBook file with `hidden: true` also hides its page. Removing that line doesn't show
+the page again: turn off **Hidden** in the page's settings.
+
+To bring back what an import replaced, open the page, select **History**, and restore
+the entry saved when the import ran. This restores the page's title, text, description,
+icon, settings, and whether it was hidden. It doesn't restore the page's address, its
+order and place in the navigation, or its translation key.
+
+History can't hold a page larger than 512 KB. Such a page is imported all the same, and
+**Show warnings** names it in the import summary.
 
 Before you import again, download your drafts: open
 **Settings → Exports → One-time export** and select

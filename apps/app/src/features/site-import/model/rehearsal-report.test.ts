@@ -145,7 +145,7 @@ describe('import preview as Markdown', () => {
       - \`gone.md\` (File not found) \`SUMMARY.md\`
       - \`huge.md\` (Larger than 2 MB)
 
-      ## Edits you will lose (1)
+      ## Edits that will be replaced (1)
 
       - Intro \`/intro\` (Edited 2026-12-18)
 

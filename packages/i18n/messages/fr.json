@@ -1825,7 +1825,7 @@
   "settings_import_rehearsal_blockers": "À corriger d’abord dans le dépôt",
   "settings_import_rehearsal_missing": "Fichier introuvable",
   "settings_import_rehearsal_toolarge": "Plus de 2 Mo",
-  "settings_import_rehearsal_edits": "Modifications que vous perdrez",
+  "settings_import_rehearsal_edits": "Modifications qui seront remplacées",
   "settings_import_rehearsal_editedon": "Modifiée le {date}",
   "settings_import_rehearsal_removed": "Pages qui seront supprimées",
   "settings_import_rehearsal_comments": "Commentaires : {count}",

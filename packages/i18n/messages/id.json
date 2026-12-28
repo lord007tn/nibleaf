@@ -1770,7 +1770,7 @@
   "settings_import_rehearsal_blockers": "Perbaiki ini dulu di repositori",
   "settings_import_rehearsal_missing": "File tidak ditemukan",
   "settings_import_rehearsal_toolarge": "Lebih dari 2 MB",
-  "settings_import_rehearsal_edits": "Suntingan yang akan hilang",
+  "settings_import_rehearsal_edits": "Suntingan yang akan diganti",
   "settings_import_rehearsal_editedon": "Disunting {date}",
   "settings_import_rehearsal_removed": "Halaman yang akan dihapus",
   "settings_import_rehearsal_comments": "Komentar: {count}",

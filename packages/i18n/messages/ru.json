@@ -1839,7 +1839,7 @@
   "settings_import_rehearsal_blockers": "Сначала исправьте это в репозитории",
   "settings_import_rehearsal_missing": "Файл не найден",
   "settings_import_rehearsal_toolarge": "Больше 2 МБ",
-  "settings_import_rehearsal_edits": "Правки, которые будут потеряны",
+  "settings_import_rehearsal_edits": "Правки, которые будут заменены",
   "settings_import_rehearsal_editedon": "Изменена {date}",
   "settings_import_rehearsal_removed": "Страницы, которые будут удалены",
   "settings_import_rehearsal_comments": "Комментарии: {count}",

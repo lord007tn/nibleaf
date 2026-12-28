@@ -1846,7 +1846,7 @@
   "settings_import_rehearsal_blockers": "Fix these in the repository first",
   "settings_import_rehearsal_missing": "File not found",
   "settings_import_rehearsal_toolarge": "Larger than 2 MB",
-  "settings_import_rehearsal_edits": "Edits you will lose",
+  "settings_import_rehearsal_edits": "Edits that will be replaced",
   "settings_import_rehearsal_editedon": "Edited {date}",
   "settings_import_rehearsal_removed": "Pages that will be removed",
   "settings_import_rehearsal_comments": "Comments: {count}",

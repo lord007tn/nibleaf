@@ -1825,7 +1825,7 @@
   "settings_import_rehearsal_blockers": "Corrija isto primeiro no repositório",
   "settings_import_rehearsal_missing": "Arquivo não encontrado",
   "settings_import_rehearsal_toolarge": "Mais de 2 MB",
-  "settings_import_rehearsal_edits": "Edições que você perderá",
+  "settings_import_rehearsal_edits": "Edições que serão substituídas",
   "settings_import_rehearsal_editedon": "Editada em {date}",
   "settings_import_rehearsal_removed": "Páginas que serão removidas",
   "settings_import_rehearsal_comments": "Comentários: {count}",
