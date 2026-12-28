@@ -182,9 +182,10 @@ An import can change or remove pages in your draft:
 - **An ordinary import overwrites matching pages.** When an imported page has the
   same address and place in the navigation as an existing page, Nibleaf replaces
   that page's title and text with the source version. For GitBook, the preview
-  lists the pages where this replaces your edits. Pages that aren't in the source
-  are kept, except untouched starter placeholder pages,
-  such as an unedited welcome page, which the import removes.
+  lists the pages where this replaces your edits. Pages missing from the source
+  stay in the draft except for the untouched first sample page (**Getting started**
+  in English or **مرحباً** in Arabic). The import keeps that page too if it has
+  child pages, comments or saved history.
 - **An import with Replace the current draft with this repository turned on**
   (Mintlify and GitBook) replaces your whole draft with the repository. Pages
   that aren't in the repository are deleted, and their history with them.

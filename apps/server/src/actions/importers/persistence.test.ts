@@ -1,5 +1,7 @@
 import { STARTER_GETTING_STARTED_CONTENT, STARTER_GETTING_STARTED_ICON, STARTER_GETTING_STARTED_TITLE } from '@nibleaf/auth/starter-content';
+import { INTERFACE_LOCALES } from '@nibleaf/i18n/locales';
 import { newsite_starter_welcome_content } from '@nibleaf/i18n/messages/newsite_starter_welcome_content';
+import { newsite_starter_welcome_title } from '@nibleaf/i18n/messages/newsite_starter_welcome_title';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Row = {
@@ -91,11 +93,21 @@ beforeEach(() => {
 });
 
 describe('removeImportPlaceholders', () => {
+  it.each(INTERFACE_LOCALES.filter(({ code }) => code !== 'en'))(
+    'recognizes the $code introduction without matching a rename',
+    ({ code: locale }) => {
+      const title = newsite_starter_welcome_title(undefined, { locale });
+      const welcome = starter({ slug: 'welcome', title, icon: null, content: newsite_starter_welcome_content(undefined, { locale }) });
+      expect(isPristineStarterPage(welcome)).toBe(true);
+      expect(isPristineStarterPage({ ...welcome, title: 'Our introduction' })).toBe(false);
+    },
+  );
+
   it('removes only the unedited Arabic welcome page', async () => {
     const welcome = starter({ slug: 'welcome', title: 'مرحباً', icon: null, content: newsite_starter_welcome_content(undefined, { locale: 'ar' }) });
     mocks.rows.push(welcome);
     await expect(removeImportPlaceholders(target)).resolves.toBe(1);
-    const edited = { ...welcome, content: welcome.content + 'منتجنا' };
+    const edited = { ...welcome, content: `${welcome.content}منتجنا` };
     mocks.rows.push(edited);
     await expect(removeImportPlaceholders(target)).resolves.toBe(0);
     expect(mocks.rows).toEqual([edited]);
@@ -175,7 +187,7 @@ describe('removeImportPlaceholders', () => {
     expect(mocks.rows.map((row) => row.id)).toEqual(attached ? ['copy', 'original'] : ['original']);
   });
 
-  it('never treats a blank Welcome page as a starter: no sign-up flow created one', async () => {
+  it('keeps a Welcome page whose starter text was cleared', async () => {
     mocks.rows.push(starter({ slug: 'welcome', title: 'Welcome', icon: null, content: '' }));
 
     await expect(removeImportPlaceholders(target)).resolves.toBe(0);

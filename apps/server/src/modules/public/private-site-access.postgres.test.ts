@@ -255,58 +255,55 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
     }
   });
 
-  it.each(['edit', 'add', 'publish', 'verify domain'])(
-    'releases all starter documents after a customer %s without flushing the snapshot',
-    async (action) => {
-      const { project } = await createSite(action);
-      const projectId = project.id;
-      const language = await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
-      const branch = await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
-      const draft = { projectId, languageId: language.id, branchId: branch.id };
-      const initial = new Date('2025-01-01');
-      await db.prisma.page.createMany({
-        data: SECRET_TITLES.map((title, index) => ({
-          ...draft,
-          title,
-          path: String(index),
-          slug: String(index),
-          updatedAt: initial,
-          createdAt: initial,
-        })),
-      });
-      const deployment = await db.prisma.deployment.update({
-        where: { projectId_version: { projectId, version: 1 } },
-        data: { commitMessage: 'Publish starter site', createdAt: new Date('2025-01-02') },
-      });
-      const receipt = await db.prisma.platformEvent.create({
-        data: { id: `publish-ready:${deployment.id}`, projectId, type: 'publish_ready', metadata: { auto: true, version: 1 } },
-      });
-      const get = (path: string) => app.request(`/api/public/sites/${projectId}/${path}`);
-      try {
-        const paths = ['page?path=guide', 'robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt', 'markdown?path=guide'];
-        for (const path of paths) {
-          const response = await get(path);
-          expect(response.status, path).toBe(path.startsWith('markdown') ? 404 : 200);
-          expect(response.headers.get('x-robots-tag'), path).toContain('noindex');
-          expect(response.headers.get('cache-control'), path).toContain('no-store');
-        }
-        if (action === 'verify domain')
-          await db.prisma.domain.create({
-            data: { projectId, domain: `${projectId}.example.test`, verified: true, verificationToken: randomUUID() },
-          });
-        if (action === 'edit') await db.prisma.page.updateMany({ where: { projectId, path: '0' }, data: { title: 'Edited title' } });
-        if (action === 'add') await db.prisma.page.create({ data: { ...draft, title: 'New', slug: 'new', path: 'new' } });
-        if (action === 'publish') await db.prisma.deployment.create({ data: { projectId, version: 2, status: 'PENDING' } });
-        for (const path of paths) {
-          const response = await get(path);
-          expect(response.status, path).toBe(200);
-          expect(response.headers.get('x-robots-tag'), path).toBeNull();
-        }
-      } finally {
-        await db.prisma.platformEvent.delete({ where: { id: receipt.id } });
+  it.each(['edit', 'add', 'publish', 'domain'])('releases starter documents without flushing the snapshot (%s)', async (action) => {
+    const { project } = await createSite(action);
+    const projectId = project.id;
+    const language = await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
+    const branch = await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
+    const draft = { projectId, languageId: language.id, branchId: branch.id };
+    const initial = new Date('2025-01-01');
+    await db.prisma.page.createMany({
+      data: SECRET_TITLES.map((title, index) => ({
+        ...draft,
+        title,
+        path: String(index),
+        slug: String(index),
+        updatedAt: initial,
+        createdAt: initial,
+      })),
+    });
+    const deployment = await db.prisma.deployment.update({
+      where: { projectId_version: { projectId, version: 1 } },
+      data: { commitMessage: 'Publish starter site', createdAt: new Date('2025-01-02') },
+    });
+    const receipt = await db.prisma.platformEvent.create({
+      data: { id: `publish-ready:${deployment.id}`, projectId, type: 'publish_ready', metadata: { auto: true, version: 1 } },
+    });
+    const get = (path: string) => app.request(`/api/public/sites/${projectId}/${path}`);
+    try {
+      const paths = ['page?path=guide', 'robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt', 'markdown?path=guide'];
+      for (const path of paths) {
+        const response = await get(path);
+        expect(response.status, path).toBe(path.startsWith('markdown') ? 404 : 200);
+        expect(response.headers.get('x-robots-tag'), path).toContain('noindex');
+        expect(response.headers.get('cache-control'), path).toContain('no-store');
       }
-    },
-  );
+      if (action === 'domain')
+        await db.prisma.domain.create({
+          data: { projectId, domain: `${projectId}.example.test`, verified: true, verificationToken: randomUUID() },
+        });
+      if (action === 'edit') await db.prisma.page.updateMany({ where: { projectId, path: '0' }, data: { title: 'Edited title' } });
+      if (action === 'add') await db.prisma.page.create({ data: { ...draft, title: 'New', slug: 'new', path: 'new' } });
+      if (action === 'publish') await db.prisma.deployment.create({ data: { projectId, version: 2, status: 'PENDING' } });
+      for (const path of paths) {
+        const response = await get(path);
+        expect(response.status, path).toBe(200);
+        expect(response.headers.get('x-robots-tag'), path).toBeNull();
+      }
+    } finally {
+      await db.prisma.platformEvent.delete({ where: { id: receipt.id } });
+    }
+  });
 
   const setMode = async (mode: Mode) => {
     await db.prisma.project.update({ where: { id: site.projectId }, data: { accessMode: mode } });

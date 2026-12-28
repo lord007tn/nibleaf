@@ -851,7 +851,7 @@
   "settings_seo_socialimage_label": "Citra sosial",
   "settings_seo_socialimage_hint": "Ditampilkan saat dokumen Anda dibagikan. 1200×630 direkomendasikan.",
   "settings_seo_allowindex_title": "Izinkan mesin pencari",
-  "settings_seo_allowindex_starter": "Kami meminta mesin pencari melewati situs contoh ini sampai Anda mengedit, menambahkan, atau mengimpor halaman atau menerbitkan sendiri situs ini.",
+  "settings_seo_allowindex_starter": "Kami meminta mesin pencari melewati situs contoh ini. Pengaturan ini berlaku setelah Anda mengedit, menambahkan, atau mengimpor halaman atau memverifikasi domain kustom.",
   "settings_seo_allowindex_hint": "Jika tidak aktif, tag noindex ditambahkan ke setiap halaman.",
   "settings_domain_title": "Domain khusus",
   "settings_domain_description": "Tambahkan domain Anda, ikuti langkah-langkah DNS, dan Nibleaf akan secara otomatis menyediakan dan memperbarui TLS.",

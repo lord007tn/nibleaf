@@ -9,8 +9,9 @@ manifest remains the authority for the latest published artifact.
 ### Getting started
 
 New accounts get sample pages in their signup language. The sample site stays
-public, but asks search engines to skip it until you edit, add or import pages
-or publish the site yourself.
+public but asks search engines to skip it until you change the pages, verify
+a custom domain or publish a new version. Imports now recognize the untouched
+first sample page in every signup language.
 
 ### Publishing
 

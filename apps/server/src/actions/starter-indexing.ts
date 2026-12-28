@@ -11,6 +11,7 @@ export async function untouchedStarter(projectId: string, deployment: StarterDep
   const original = await prisma.project.findFirst({
     where: {
       id: projectId,
+      domains: { none: { verified: true } },
       deployments: { every: { id: deployment.id } },
       pages: { none: { updatedAt: { gt: deployment.createdAt } } },
       pageTrash: { none: {} },

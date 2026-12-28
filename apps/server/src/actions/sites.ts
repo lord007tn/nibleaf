@@ -83,6 +83,7 @@ const resolveProjectId = async (identifier: string): Promise<string> => {
 };
 
 interface PublishedSite {
+  starterNoindex: boolean;
   snapshot: SiteSnapshot;
   version: number;
   deploymentId: string;
@@ -502,15 +503,16 @@ const getPublished = async (identifier: string): Promise<PublishedSite> => {
   if (!viewer) {
     throw notFound('site', { identifier: projectId, reason: 'private', gate: privateSiteGate(projectId, project, live.readerAccessRequests) });
   }
-  if (live.accessMode === 'PUBLIC' && (await untouchedStarter(projectId, deployment))) {
-    const config = project.config as SiteSeoConfig;
+  const config = project.config as SiteSeoConfig;
+  const starterNoindex = live.accessMode === 'PUBLIC' && config?.seo?.allowIndex !== false && (await untouchedStarter(projectId, deployment));
+  if (starterNoindex) {
     project.config = { ...config, seo: { ...config?.seo, allowIndex: false } };
   }
   const pages = filterPagesForReader(frozen.pages, viewer.allowedPageIds);
   // No page grant covers the API reference, so only site-wide viewers get it.
   const openapi = hasSiteWideAccess(viewer) ? frozen.openapi : null;
   const snapshot: SiteSnapshot = { ...frozen, project, pages, openapi };
-  return { snapshot: sanitizePublishedSiteActionUrls(snapshot), version: deployment.version, deploymentId: deployment.id, viewer };
+  return { starterNoindex, snapshot: sanitizePublishedSiteActionUrls(snapshot), version: deployment.version, deploymentId: deployment.id, viewer };
 };
 
 /** The live version as a reader with access to every page searches it, for checks
@@ -1131,7 +1133,9 @@ export const getSiteSitemap = async (identifier: string): Promise<SiteTextDocume
  *  sitemap is reachable at the app origin through the same-origin /api proxy
  *  (until per-site custom domains serve it from the domain root). */
 export const getSiteRobots = async (identifier: string): Promise<SiteTextDocument> => {
-  const { snapshot } = await getPublished(identifier);
+  const { snapshot, starterNoindex } = await getPublished(identifier);
+  // Crawlers must fetch the sample pages to see noindex. Do not advertise a sitemap.
+  if (starterNoindex) return { body: 'User-agent: *\nAllow: /\n', isPrivate: false, noindex: true };
   const projectId = snapshot.project.id;
   const config = seoConfigOf(snapshot);
   const isPrivate = config?.visibility === 'private';

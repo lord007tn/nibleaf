@@ -1,5 +1,5 @@
 import type { Prisma } from '@nibleaf/database';
-import { resolveLocale } from '@nibleaf/i18n/locales';
+import { type Locale, resolveLocale } from '@nibleaf/i18n/locales';
 import { newsite_productdocs } from '@nibleaf/i18n/messages/newsite_productdocs';
 // One module per message: the full catalog index is thousands of modules,
 // too heavy for everything that imports site creation (route guards included).
@@ -33,6 +33,12 @@ export function starterSite(requested?: string) {
   };
 }
 
+export const starterWelcome = (locale: Locale) => ({
+  slug: 'welcome',
+  title: newsite_starter_welcome_title(undefined, { locale }),
+  content: newsite_starter_welcome_content(undefined, { locale }),
+});
+
 /** Draft pages share the new site's transaction, language and default branch. */
 export async function createStarterPages(
   tx: Prisma.TransactionClient,
@@ -43,11 +49,7 @@ export async function createStarterPages(
   starter: 'blank' | 'help-center' | 'product-docs',
 ) {
   const options = { locale: resolveLocale(code) ?? 'en' } as const;
-  const welcome = {
-    slug: 'welcome',
-    title: newsite_starter_welcome_title(undefined, options),
-    content: newsite_starter_welcome_content(undefined, options),
-  };
+  const welcome = starterWelcome(options.locale);
   const gettingStarted = {
     slug: 'getting-started',
     title: newsite_starter_gettingstarted_title(undefined, options),

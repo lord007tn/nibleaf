@@ -851,7 +851,7 @@
   "settings_seo_socialimage_label": "社会形象",
   "settings_seo_socialimage_hint": "当你的文档被共享时显示。推荐1200×630。",
   "settings_seo_allowindex_title": "允许搜索引擎",
-  "settings_seo_allowindex_starter": "在您编辑、添加或导入页面，或自行发布网站之前，我们会要求搜索引擎跳过此示例网站。",
+  "settings_seo_allowindex_starter": "我们已要求搜索引擎跳过此示例网站。编辑、添加或导入页面，或验证自定义域名后，此设置即生效。",
   "settings_seo_allowindex_hint": "关闭时，将向每个页面添加 noindex 标记。",
   "settings_domain_title": "自定义域名",
   "settings_domain_description": "添加你的域，按照 DNS 步骤操作，Nibleaf 将自动配置和续订 TLS。",

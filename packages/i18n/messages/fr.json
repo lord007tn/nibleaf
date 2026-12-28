@@ -888,7 +888,7 @@
   "settings_seo_socialimage_label": "Image sociale",
   "settings_seo_socialimage_hint": "Affiché lorsque vos documents sont partagés. 1200×630 recommandé.",
   "settings_seo_allowindex_title": "Autoriser les moteurs de recherche",
-  "settings_seo_allowindex_starter": "Nous demandons aux moteurs de recherche d’ignorer ce site exemple jusqu’à ce que vous modifiiez, ajoutiez ou importiez une page ou publiiez le site vous-même.",
+  "settings_seo_allowindex_starter": "Nous demandons aux moteurs de recherche d’ignorer ce site exemple. Ce réglage prend effet dès que vous modifiez, ajoutez ou importez une page ou vérifiez un domaine personnalisé.",
   "settings_seo_allowindex_hint": "Lorsqu'elle est désactivée, une balise noindex est ajoutée à chaque page.",
   "settings_domain_title": "Domaine personnalisé",
   "settings_domain_description": "Ajoutez votre domaine, suivez les étapes DNS et Nibleaf provisionnera et renouvellera automatiquement TLS.",
