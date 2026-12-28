@@ -37,6 +37,8 @@ import { conflictSnapshotMatches, neverImported, reconcileOwnedFile, repositoryO
 import type { GitProviderClient, RemoteFile, RemotePullRequest } from './types';
 
 const MAX_ERROR = 500;
+/** Room to name the files of several conflicts. */
+const MAX_CONFLICT_REASONS = 4000;
 const MAX_AUDIT_METADATA = 30;
 const GIT_OPERATION_CLAIM_TIMEOUT = QUEUE_CONFIGS[QueueNames.GIT].operationClaimTimeout ?? 12 * 60 * 1000;
 /** One sync applies up to a few hundred files in a single transaction. */
@@ -597,11 +599,13 @@ const lastReadBefore = async (connection: GitConnection, branch: string, isHead:
   return last?.remoteSha ?? null;
 };
 
+type LocalRepository = Awaited<ReturnType<typeof localFiles>>;
+
 /** Settles what the recorded agreement alone gets wrong, before anything is compared. */
 const settleEntries = (
   entries: MergeEntry[],
   states: ReadonlyMap<string, { pageId: string | null; baseExists: boolean }>,
-  local: Awaited<ReturnType<typeof localFiles>>,
+  local: LocalRepository,
   theirs: ReadonlyMap<string, RemoteFile>,
   lastRead: LastRead,
   kind: string,
@@ -676,6 +680,79 @@ const settleEntries = (
 const hasConflict = (entry: MergeEntry): boolean => reconcileOwnedFile(entry.ownership, entry.base, entry.ours, entry.theirs).conflict;
 
 const chosenContent = (entry: MergeEntry): string | null => reconcileOwnedFile(entry.ownership, entry.base, entry.ours, entry.theirs).content;
+
+/** Pages by id, with the file each is written to. */
+const pageFiles = (local: LocalRepository): ReadonlyMap<string, string> => new Map([...local.pageIdByPath].map(([path, pageId]) => [pageId, path]));
+
+/** The file this one is renamed to: its page has another file now. */
+const replacementOf = (entry: MergeEntry, files: ReadonlyMap<string, string>): string | undefined =>
+  entry.ownership === 'SHARED' && entry.ours === null && entry.theirs !== null && entry.pageId ? files.get(entry.pageId) : undefined;
+
+/**
+ * A commit deletes a file whose page has another file now, such as a `.md` one
+ * that becomes `.mdx`. When this sync does not write that other file, whatever
+ * the reason, the deletion would take the page out of the repository: the
+ * person decides instead. `blocked` says why, by path.
+ */
+const askAboutUnwrittenReplacements = (
+  entries: MergeEntry[],
+  local: LocalRepository,
+  unreadable: ReadonlySet<string>,
+): { entries: MergeEntry[]; blocked: Map<string, string> } => {
+  const files = pageFiles(local);
+  const written = new Set(entries.map((entry) => entry.path));
+  const blocked = new Map<string, string>();
+  const asked = entries.map((entry): MergeEntry => {
+    const replacement = replacementOf(entry, files);
+    if (!replacement || written.has(replacement) || !(hasConflict(entry) || chosenContent(entry) === null)) return entry;
+    const page = local.files.get(replacement)?.page;
+    if (!page) {
+      blocked.set(
+        entry.path,
+        `The page of ${entry.path} belongs in ${replacement} now, which this connection does not write. Use the Git version to keep ${entry.path} as a page of its own, or the Nibleaf version to delete it.`,
+      );
+      // The file no longer stands for that page: kept, it gets its own.
+      return { ...entry, pageId: null };
+    }
+    // The page's text can stay in the file it came from.
+    const ours = serializeGitPage(page);
+    if (ours !== entry.theirs) {
+      const reason = unreadable.has(replacement)
+        ? 'the repository has another file there that is over 2 MB'
+        : 'this connection does not write that file';
+      blocked.set(
+        entry.path,
+        `${entry.path} cannot be renamed to ${replacement}: ${reason}. Both files stay. Choose the text to keep in ${entry.path}, or rename ${replacement} in the repository and commit again.`,
+      );
+    }
+    return { ...entry, ours };
+  });
+  return { entries: asked, blocked };
+};
+
+/**
+ * After the answers: a file whose replacement ends up holding Git's own text,
+ * or deleted, was not replaced. It stays, and gets a page of its own.
+ */
+const keepUnreplacedFiles = (
+  entries: MergeEntry[],
+  target: Map<string, string | null>,
+  resolutions: ReadonlyMap<string, string | null>,
+  local: LocalRepository,
+): MergeEntry[] => {
+  const files = pageFiles(local);
+  const byPath = new Map(entries.map((entry) => [entry.path, entry]));
+  return entries.map((entry) => {
+    const replacement = byPath.get(replacementOf(entry, files) ?? '');
+    // A person who wrote or deleted this very file has decided.
+    if (!replacement || resolutions.get(entry.path) === 'CUSTOM') return entry;
+    const content = target.get(replacement.path) ?? null;
+    const keptGit = resolutions.has(replacement.path) && content === replacement.theirs && content !== replacement.ours;
+    if (content !== null && !keptGit) return entry;
+    target.set(entry.path, entry.theirs);
+    return { ...entry, pageId: null };
+  });
+};
 
 const changedFileSummary = (entries: MergeEntry[], target: Map<string, string | null>, compare: 'ours' | 'theirs') =>
   entries
@@ -971,7 +1048,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     if (fatalRepositoryIssues.length > 0) {
       throw new Error(`Theme repository validation failed: ${fatalRepositoryIssues.map((issue) => issue.message).join(' ')}`);
     }
-    const entries = settleEntries(
+    const settled = settleEntries(
       mergeEntries(states, ours, theirs, connection.contentPath, local.pageIdByPath),
       stateByPath,
       local,
@@ -979,8 +1056,13 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       lastRead,
       operation.kind,
     ).filter((entry) => !unreadable.has(entry.path));
+    const { entries: compared, blocked } =
+      operation.kind === 'PUSH'
+        ? askAboutUnwrittenReplacements(settled, local, unreadable)
+        : { entries: settled, blocked: new Map<string, string>() };
+    const conflicting = (entry: MergeEntry) => blocked.has(entry.path) || hasConflict(entry);
     const existingConflicts = new Map(operation.conflicts.map((conflict) => [conflict.path, conflict]));
-    const staleResolutions = entries.flatMap((entry) => {
+    const staleResolutions = compared.flatMap((entry) => {
       const conflict = existingConflicts.get(entry.path);
       return conflict?.status === 'RESOLVED' && !conflictSnapshotMatches(conflict, entry) ? [{ entry, conflict }] : [];
     });
@@ -993,7 +1075,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
               baseContent: entry.base,
               oursContent: entry.ours,
               theirsContent: entry.theirs,
-              status: hasConflict(entry) ? 'OPEN' : 'SUPERSEDED',
+              status: conflicting(entry) ? 'OPEN' : 'SUPERSEDED',
               resolution: null,
               resolvedContent: null,
               resolvedById: null,
@@ -1003,7 +1085,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         ),
       );
     }
-    const newConflicts = entries.filter(hasConflict).filter((entry) => !existingConflicts.has(entry.path));
+    const newConflicts = compared.filter(conflicting).filter((entry) => !existingConflicts.has(entry.path));
     if (newConflicts.length > 0) {
       await prisma.gitConflict.createMany({
         data: newConflicts.map((entry) => ({
@@ -1017,10 +1099,23 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       });
     }
     const conflicts = await prisma.gitConflict.findMany({ where: { operationId: operation.id } });
-    if (conflicts.some((conflict) => conflict.status === 'OPEN')) {
+    const open = new Set(conflicts.filter((conflict) => conflict.status === 'OPEN').map((conflict) => conflict.path));
+    if (open.size > 0) {
+      const files = pageFiles(local);
+      // The conflict list names one file. When another one depends on the answer, say which.
+      const reasons = compared.flatMap((entry) => {
+        const replacement = replacementOf(entry, files);
+        if (open.has(entry.path) && blocked.has(entry.path)) return [blocked.get(entry.path)];
+        return replacement && open.has(replacement)
+          ? [
+              `${entry.path} becomes ${replacement}, but the repository has another file there. With the Nibleaf version, ${replacement} is replaced and ${entry.path} is deleted. With the Git version, both files stay.`,
+            ]
+          : [];
+      });
+      const error = reasons.length > 0 ? `Git sync found a conflict. ${reasons.join(' ')}`.slice(0, MAX_CONFLICT_REASONS) : null;
       await prisma.$transaction([
-        prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'CONFLICT', completedAt: null } }),
-        prisma.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'CONFLICT', lastSyncError: null } }),
+        prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'CONFLICT', error, completedAt: null } }),
+        prisma.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'CONFLICT', lastSyncError: error } }),
       ]);
       await audit(connection, operation.requestedById, 'operation.conflict_detected', { operationId, files: conflicts.length });
       return;
@@ -1029,8 +1124,10 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       conflicts.filter((conflict) => conflict.status === 'RESOLVED').map((conflict) => [conflict.path, conflict.resolvedContent]),
     );
     const target = new Map(
-      entries.map((entry) => [entry.path, resolved.has(entry.path) ? (resolved.get(entry.path) ?? null) : chosenContent(entry)]),
+      compared.map((entry) => [entry.path, resolved.has(entry.path) ? (resolved.get(entry.path) ?? null) : chosenContent(entry)]),
     );
+    const resolutions = new Map(conflicts.flatMap(({ path, status, resolution }) => (status === 'RESOLVED' ? [[path, resolution] as const] : [])));
+    const entries = keepUnreplacedFiles(compared, target, resolutions, local);
     const changes = changedFileSummary(entries, target, operation.kind === 'PUSH' ? 'theirs' : 'ours');
     let finalSha = remoteSha;
 

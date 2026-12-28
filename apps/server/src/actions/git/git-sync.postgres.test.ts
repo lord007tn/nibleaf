@@ -769,6 +769,10 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
           expect(pullRequest()).toMatchObject({ added: [], deleted: [] });
           expect(await pagesOf(setup)).toEqual(['guide']);
 
+          // With the page's text in the file, there is nothing left to ask.
+          if (choice === 'OURS') expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn('nibleaf/docs').has('docs/guide.md')).toBe(true);
+
           // Once the large file has another name, the page's file is renamed as usual.
           commitTo('nibleaf/docs', { 'docs/guide.mdx': null, 'docs/large.mdx': 'x'.repeat(2_000_001) });
           expect((await commit(setup)).status).toBe('SUCCEEDED');
