@@ -166,7 +166,7 @@ vi.mock('@/lib/reader-jwt', async (importOriginal) => {
   };
 });
 
-import { activateReaderInvitation, emergencyRevoke, jwtReaderHandoff, revokeReader } from './reader-access';
+import { activateReaderInvitation, emergencyRevoke, jwtReaderHandoff, revokeReader, testJwtAccess } from './reader-access';
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const TOKEN = 'invite-token';
@@ -392,5 +392,19 @@ describe('jwtReaderHandoff', () => {
     Object.assign(db.state.providers[0] as Row, { enabled: false });
     expect((await exchange()).status).toBe(404);
     expect(db.state.sessions).toHaveLength(0);
+  });
+});
+
+describe('testJwtAccess', () => {
+  it.each([
+    ['maps the token’s group to nothing', { partners: 'audience-1' }],
+    ['is empty', {}],
+  ])('refuses a correctly signed token when the claim mapping %s, as the exchange does', async (_case, claimMapping) => {
+    Object.assign(db.state.providers[0] as Row, { claimMapping });
+    const refusal = { status: 400, message: 'The JWT claims do not map to an authorized audience.' };
+    await expect(testJwtAccess('project-1', 'assertion')).rejects.toMatchObject(refusal);
+    const exchanged = await exchange();
+    expect(exchanged.status).toBe(refusal.status);
+    expect(await exchanged.text()).toContain(refusal.message);
   });
 });
