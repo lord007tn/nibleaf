@@ -111,7 +111,8 @@ secrets or private content.
    **Space folder (optional)**, for example `docs/guides`.
 2. Decide whether to turn on **Replace the current draft with this repository**.
    With it on, Nibleaf creates every page again: comments, page history and page
-   access on your current pages are deleted.
+   access on your current pages are deleted. A new page at the same address as a
+   current page starts its history with the text that page had.
 3. Select **Preview import**. This reads the repository and changes nothing on
    your site.
 4. Read the preview. To keep a copy, select **Download** and choose Markdown or
@@ -119,8 +120,8 @@ secrets or private content.
 5. Select **Import**.
 
 The import uses the commit you previewed, even if the repository has newer
-commits. If your draft changed after the preview, nothing is imported and you
-are asked to preview again.
+commits. If your draft changed after the preview, or the import settings aren't
+the ones you previewed, nothing is imported and you are asked to preview again.
 
 The preview lists:
 
@@ -180,13 +181,22 @@ An import can change or remove pages in your draft:
 
 - **An ordinary import overwrites matching pages.** When an imported page has the
   same address and place in the navigation as an existing page, Nibleaf replaces
-  that page's title and text with the source version. Edits you made to it in
-  Nibleaf are lost; for GitBook, the preview lists the pages concerned. Pages
-  that aren't in the source are kept, except untouched starter placeholder pages,
+  that page's title and text with the source version. For GitBook, the preview
+  lists the pages where this replaces your edits. Pages that aren't in the source
+  are kept, except untouched starter placeholder pages,
   such as an unedited welcome page, which the import removes.
 - **An import with Replace the current draft with this repository turned on**
   (Mintlify and GitBook) replaces your whole draft with the repository. Pages
-  that aren't in the repository are deleted.
+  that aren't in the repository are deleted, and their history with them.
+
+A page or group you hid in Nibleaf stays hidden when a page is imported to the same
+address, with either kind of import. A GitBook file with `hidden: true` also hides
+its page. Removing that line doesn't show the page again: turn off **Hidden** in the
+page's settings.
+
+To bring back text an import replaced, open the page, select **History**, and restore
+the entry saved when the import ran. History can't hold a page larger than 512 KB. Such
+a page is imported all the same, and **Show warnings** names it in the import summary.
 
 Before you import again, download your drafts: open
 **Settings → Exports → One-time export** and select

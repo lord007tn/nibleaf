@@ -141,6 +141,18 @@ the canonical path without guessing from draft content.
   stops when one of these was added to a page after the preview, or while the import
   was running; preview or import again (#1015, #1030). Anything added to the temporary
   version an import fills is still deleted if that import fails or stops (#1076).
+- **Importing again no longer shows pages you hid.** A page or group hidden in
+  Nibleaf stays hidden when a page is imported to its address, also with **Replace
+  the current draft with this repository** on. A GitBook file with `hidden: true`
+  still hides its page; removing that line no longer shows it, so show the page in
+  its settings (#1018). Pages that an earlier import already showed are not hidden
+  again: check them before you publish.
+- **Text an import replaces is in the page's History.** This covers GitBook, Mintlify
+  and Ghost, and pages in other versions that a Mintlify import updates. Pages larger
+  than 512 KB don't fit in History; the import's warnings name them (#1016).
+- A GitBook import is refused when its settings are not the ones that were previewed.
+  A preview made before this upgrade has to be made again. API callers send back the
+  whole `guard`, which has a new `options` field (#1031).
 - A GitBook, Mintlify or Ghost import that runs out of time while saving asks you
   to try again shortly, instead of showing a general error.
 - **API reference:** Saving or refreshing an OpenAPI document from a repository file
