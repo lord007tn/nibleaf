@@ -461,6 +461,10 @@ describe('siteHead analytics scripts', () => {
     expect(siteRobotsHeaders(shell({ visibility: 'private' }))).toEqual({ 'X-Robots-Tag': 'noindex, nofollow' });
     expect(siteRobotsHeaders(null)).toEqual({ 'X-Robots-Tag': 'noindex, nofollow' });
     expect(siteRobotsHeaders(shell({ visibility: 'public' }))).toBeUndefined();
+    const starter = shell({ visibility: 'public', seo: { allowIndex: false } });
+    starter.project.primaryDomain = 'docs.example.com';
+    expect(siteRobotsHeaders(starter)).toEqual({ 'X-Robots-Tag': 'noindex, nofollow' });
+    expect(siteHead(starter).meta).toContainEqual({ name: 'robots', content: 'noindex,nofollow' });
     expect(siteRobotsHeaders(shell(null))).toBeUndefined();
   });
 
