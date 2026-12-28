@@ -25,12 +25,8 @@ interface BlockRuler<T extends BlockState> {
   at(name: string, rule: BlockRule<T>): void;
 }
 
-const guarded = new WeakSet<object>();
-
-/** Keep markdown-it's link definitions from taking in a footnote. */
+/** Keep markdown-it's link definitions from taking in a footnote. Once per parser: the paragraph's setup sees to that. */
 export function readFootnotesAsText<T extends BlockState>({ block: { ruler } }: { block: { ruler: BlockRuler<T> } }): void {
-  if (guarded.has(ruler)) return;
-  guarded.add(ruler);
   // markdown-it has no way to read a rule by name: it is the one missing once disabled.
   const rules = ruler.getRules('');
   ruler.disable('reference');

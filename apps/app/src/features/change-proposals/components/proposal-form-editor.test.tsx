@@ -84,13 +84,13 @@ it('opens with the page text in the editor, and sends what was typed there', asy
 
 describe('an edit that turns a footnote into text', () => {
   const before = '[^a]: Counted from the invoice.';
+  const dialog = () => document.querySelector('[data-slot="dialog-content"]');
   const press = (text: string) => {
-    const found = [...document.querySelectorAll('button')].find((node) => node.textContent === text);
+    const found = [...(dialog() ?? document).querySelectorAll('button')].find((node) => node.textContent === text);
     if (!found) throw new Error(`No ${text}`);
     found.click();
   };
-  const dialog = () => document.querySelector('[data-slot="dialog-content"]');
-  const status = () => host.querySelector('[role="status"]')?.textContent;
+  const status = () => host.querySelector('[role="status"]')?.textContent ?? '';
   /** Open the form, and delete the `]` of the footnote's label. */
   const breakLabel = async () => {
     const onSend = vi.fn().mockResolvedValue({ id: 'proposal-1' });
@@ -146,7 +146,7 @@ describe('an edit that turns a footnote into text', () => {
     press('proposals.send');
     await vi.waitFor(() => expect(dialog()?.textContent).toContain(before));
     press('editor.editSource');
-    await vi.waitFor(() => expect(host.querySelector('textarea[lang], textarea')).not.toBeNull());
+    await vi.waitFor(() => expect(host.querySelector('textarea[placeholder="editor.markdownPlaceholder"]')).not.toBeNull());
     await vi.waitFor(() => expect(dialog()).toBeNull());
     expect(host.querySelector('.ProseMirror')).toBeNull();
     press('proposals.send');

@@ -10,9 +10,13 @@ manifest remains the authority for the latest published artifact.
 
 Editing the text of a footnote in the visual editor keeps it a footnote.
 It used to become plain text on the published page, along with the footnotes
-on the lines next to it and every reference to them. When a footnote cannot be
-kept, for example because its label was changed, the editor now says so and
-shows the original.
+on the lines next to it and every reference to them. A footnote that nothing on
+the page refers to stays hidden from readers when its text is edited. When a
+footnote cannot be kept, for example because its label was changed, the editor
+now says so and shows the original.
+
+The form for suggesting a change to a page now shows this message too, and asks
+before it sends a suggestion the author has not been told about.
 
 ### Publishing
 
