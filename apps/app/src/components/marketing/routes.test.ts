@@ -19,7 +19,7 @@ const MARKETING_ROUTE_IDS = new Set([
   '/use-cases/$slug',
   '/tools/$slug',
   '/ar/$page',
-  '/ar/use-cases/$slug',
+  '/ar/$section/$slug',
 ]);
 /** The app's real route tree, rebuilt from routeTree.gen.ts (ids, paths and
  *  parents) as component-free routes, so the router's own matching runs on it
@@ -80,13 +80,19 @@ describe('marketing URLs (#345)', () => {
     });
   });
 
-  it.each(['/nope', '/compare/nibleaf-vs-nothing', '/ar/use-cases', '/tools/other', '/pricing/extra', '/blog/%E0%A4%A'])(
-    'answers not found for %s',
-    async (path) => {
-      const error = await loadMarketingPage(path).catch((caught: unknown) => caught);
-      expect(isNotFound(error)).toBe(true);
-    },
-  );
+  it.each([
+    '/nope',
+    '/compare/nibleaf-vs-nothing',
+    '/ar/compare/nibleaf-vs-nothing',
+    '/ar/alternatives/nothing',
+    '/ar/use-cases',
+    '/tools/other',
+    '/pricing/extra',
+    '/blog/%E0%A4%A',
+  ])('answers not found for %s', async (path) => {
+    const error = await loadMarketingPage(path).catch((caught: unknown) => caught);
+    expect(isNotFound(error)).toBe(true);
+  });
 
   it('leaves the dashboard, auth and reader routes where they were', () => {
     expect(leafRouteId('/app/xyz')).not.toBe('/$page');
@@ -115,6 +121,28 @@ describe('marketing heads (#345)', () => {
     const meta = (head?.meta ?? []) as Meta[];
     expect(meta.find((entry) => entry.property === 'og:url')?.content).toBe(canonical[0]?.href);
     expect(meta.some((entry) => entry.title)).toBe(true);
+  });
+
+  it.each([
+    '/compare/nibleaf-vs-mintlify',
+    '/compare/nibleaf-vs-gitbook',
+    '/compare/nibleaf-vs-docusaurus',
+    '/alternatives/mintlify',
+    '/alternatives/gitbook',
+    '/alternatives/readme',
+    '/blog',
+  ])('pairs %s with its Arabic page through hreflang, both ways', async (path) => {
+    for (const page of [path, `/ar${path}`]) {
+      const { head } = await loadMarketingPage(page);
+      const alternates = ((head?.links ?? []) as Link[])
+        .filter((link) => link.rel === 'alternate')
+        .map((link) => [link.hrefLang, new URL(link.href ?? '').pathname]);
+      expect(alternates).toEqual([
+        ['en', path],
+        ['ar', `/ar${path}`],
+        ['x-default', path],
+      ]);
+    }
   });
 
   it('keeps the loader data the root route reads: an article’s language', async () => {

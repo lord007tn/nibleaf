@@ -26,13 +26,13 @@ describe('marketing landing page', () => {
     expect(sections.slice(2, 6).map((section) => section.id)).toEqual([...LANDING_STORY_IDS]);
   });
 
-  it.each(pages)('keeps a three-question FAQ teaser and links to the rest (%s)', (_lang, Page, copy) => {
+  it.each(pages)('keeps a three-question FAQ teaser and links to the rest (%s)', (lang, Page, copy) => {
     const root = render(Page);
     const featured = copy.faq.items.filter((item) => item.featured);
     expect(featured).toHaveLength(3);
     expect([...root.querySelectorAll('#faq details summary')].map((summary) => summary.textContent)).toEqual(featured.map((item) => item.q));
     for (const link of copy.faq.moreLinks) expect(root.querySelector(`#faq a[href="${link.href}"]`)?.textContent).toBe(link.label);
-    expect(copy.faq.moreLinks.map((link) => link.href)).toEqual(['/pricing#faq', '/blog']);
+    expect(copy.faq.moreLinks.map((link) => link.href)).toEqual(['/pricing#faq', lang === 'ar' ? '/ar/blog' : '/blog']);
   });
 
   it.each(pages)('links out to pricing, comparisons, use cases and the blog (%s)', (lang, Page, copy) => {

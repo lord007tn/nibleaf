@@ -21,6 +21,19 @@ describe('marketingCounterpart', () => {
     expect(marketingCounterpart('/ar/self-hosting')).toBe('/self-hosting');
   });
 
+  it.each([
+    '/compare/nibleaf-vs-mintlify',
+    '/compare/nibleaf-vs-gitbook',
+    '/compare/nibleaf-vs-docusaurus',
+    '/alternatives/mintlify',
+    '/alternatives/gitbook',
+    '/alternatives/readme',
+    '/blog',
+  ])('maps %s both ways', (path) => {
+    expect(marketingCounterpart(path)).toBe(`/ar${path}`);
+    expect(marketingCounterpart(`/ar${path}`)).toBe(path);
+  });
+
   it('has none for a page that exists in one language only', () => {
     expect(marketingCounterpart('/cloud')).toBeNull();
     expect(marketingCounterpart('/about')).toBeNull();
@@ -28,7 +41,7 @@ describe('marketingCounterpart', () => {
 });
 
 describe('Arabic addresses', () => {
-  it.each(['/ar/cloud', '/ar/about', '/ar/compare/nibleaf-vs-mintlify'])('%s, a page only in English, opens the English page', async (path) => {
+  it.each(['/ar/cloud', '/ar/about', '/ar/tools/rtl-documentation-readiness'])('%s, a page only in English, opens the English page', async (path) => {
     const outcome = await loadMarketingPage(path).catch((error: unknown) => error);
     expect(isRedirect(outcome)).toBe(true);
     expect((outcome as { options: { href?: string; statusCode?: number } }).options).toMatchObject({ href: path.slice(3), statusCode: 307 });
@@ -36,7 +49,7 @@ describe('Arabic addresses', () => {
 
   // The first page loaded pays for importing the marketing pages and their SEO
   // helpers, which can pass the default 5 s on a busy machine (as routes.test.ts).
-  it.each(['/ar/pricing', '/ar/self-hosting'])(
+  it.each(['/ar/pricing', '/ar/self-hosting', '/ar/compare/nibleaf-vs-mintlify', '/ar/alternatives/readme', '/ar/blog'])(
     '%s renders its own Arabic page instead of redirecting',
     async (path) => {
       const data = await loadMarketingPage(path);

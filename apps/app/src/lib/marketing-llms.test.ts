@@ -42,7 +42,15 @@ describe('machine-readable marketing copy', () => {
     const aliases = [...text.matchAll(/\]\((https:\/\/nibleaf\.example\/[^)]+\.md)\)/g)].flatMap((match) => (match[1] ? [match[1]] : []));
     expect(aliases.length).toBeGreaterThanOrEqual(20);
     for (const alias of aliases) expect(inventory.has(alias), alias).toBe(true);
-    for (const path of ['/compare/nibleaf-vs-mintlify.md', '/alternatives/readme.md', '/cloud.md', '/blog.md']) {
+    for (const path of [
+      '/compare/nibleaf-vs-mintlify.md',
+      '/ar/compare/nibleaf-vs-mintlify.md',
+      '/alternatives/readme.md',
+      '/ar/alternatives/readme.md',
+      '/cloud.md',
+      '/blog.md',
+      '/ar/blog.md',
+    ]) {
       expect(text).toContain(`${origin}${path}`);
     }
     expect(text).toContain(`${origin}/.well-known/security.txt`);

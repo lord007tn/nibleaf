@@ -69,14 +69,20 @@ describe('blog metadata manifest', () => {
     }
   });
 
-  it('uses the Arabic homepage owner in Arabic article breadcrumbs', () => {
+  it('uses the Arabic homepage and blog index in Arabic article breadcrumbs', () => {
     const entry = BLOG_ENTRIES.find((candidate) => candidate.language === 'ar');
     expect(entry).toBeDefined();
     const breadcrumb = JSON.parse(articleHead(entry as BlogEntry).scripts[1]?.children ?? '{}') as {
       itemListElement: { item: string }[];
     };
 
-    expect(new URL(breadcrumb.itemListElement[0]?.item ?? '').pathname).toBe('/ar');
+    expect(breadcrumb.itemListElement.slice(0, 2).map(({ item }) => new URL(item).pathname)).toEqual(['/ar', '/ar/blog']);
+  });
+
+  it('links Arabic articles to the Arabic comparison pages, never the English ones', () => {
+    for (const { slug } of BLOG_ENTRIES.filter((entry) => entry.language === 'ar')) {
+      expect(sourceBySlug.get(slug), slug).not.toMatch(/\]\(\/(?:compare|alternatives)\//u);
+    }
   });
 
   it('keeps the Arabic RTL checklist linked to the Arabic Markdown guide owner', () => {
