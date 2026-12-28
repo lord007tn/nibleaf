@@ -137,12 +137,23 @@ describe('getSitePage lede vs excerpt', () => {
     expect((await getSiteRobots('project-1')).body).toContain('Allow: /');
   });
 
+  it('advertises a normal sitemap but respects an owner disabling indexing, even on an automatic publish', async () => {
+    expect((await getSiteRobots('project-1')).body).toContain('Sitemap:');
+    invalidatePublishedSiteConfig('project-1');
+    const find = mocks.projectFindUnique.getMockImplementation();
+    mocks.projectFindUnique.mockImplementation(async (args) => ({ ...(await find?.(args)), config: { seo: { allowIndex: false } } }));
+    mocks.deploymentFindFirst.mockResolvedValue(firstPublish);
+    mocks.auto.mockResolvedValue({ id: 'auto' });
+    mocks.starter.mockResolvedValue({ _count: { pages: 2 } });
+    expect((await getSiteRobots('project-1')).body).toBe('User-agent: *\nDisallow: /\n');
+  });
+
   it('keeps the auto-publish public but out of discovery until a draft changes on the same deployment', async () => {
     mocks.deploymentFindFirst.mockResolvedValue(firstPublish);
     mocks.auto.mockResolvedValue({ id: 'auto' });
     mocks.starter.mockResolvedValue({ _count: { pages: 2 } });
     expect((await getSite('project-1')).project.config).toMatchObject({ visibility: 'public', seo: { allowIndex: false } });
-    expect((await getSiteRobots('project-1')).body).toContain('Disallow: /');
+    expect((await getSiteRobots('project-1')).body).toBe('User-agent: *\nAllow: /\n');
     expect((await getSiteSitemap('project-1')).body).not.toContain('<loc>');
     expect((await getSiteLlmsTxt('project-1')).body).toBe('');
     expect((await getSiteLlmsFullTxt('project-1')).body).toBe('');
@@ -152,6 +163,7 @@ describe('getSitePage lede vs excerpt', () => {
         where: expect.objectContaining({
           id: 'project-1',
           deployments: { every: { id: 'initial' } },
+          domains: { none: { verified: true } },
           pages: { none: { updatedAt: { gt: firstPublish.createdAt } } },
         }),
       }),

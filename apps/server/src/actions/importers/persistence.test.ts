@@ -1,4 +1,5 @@
 import { STARTER_GETTING_STARTED_CONTENT, STARTER_GETTING_STARTED_ICON, STARTER_GETTING_STARTED_TITLE } from '@nibleaf/auth/starter-content';
+import { newsite_starter_welcome_content } from '@nibleaf/i18n/messages/newsite_starter_welcome_content';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Row = {
@@ -18,7 +19,7 @@ type Row = {
 type Where = {
   id?: { in: string[] };
   parentId?: null | { in: string[] };
-  slug?: string;
+  slug?: string | { in: string[] };
   OR?: object[];
 };
 
@@ -69,7 +70,7 @@ beforeEach(() => {
     mocks.rows
       .filter((row) => {
         if (where.id && !where.id.in.includes(row.id)) return false;
-        if (where.slug && where.slug !== row.slug) return false;
+        if (where.slug && (typeof where.slug === 'string' ? where.slug !== row.slug : !where.slug.in.includes(row.slug))) return false;
         if (where.OR && !row.attached) return false;
         if (where.parentId === null) return row.parentId === null;
         if (where.parentId) return where.parentId.in.includes(row.parentId ?? '');
@@ -90,6 +91,16 @@ beforeEach(() => {
 });
 
 describe('removeImportPlaceholders', () => {
+  it('removes only the unedited Arabic welcome page', async () => {
+    const welcome = starter({ slug: 'welcome', title: 'مرحباً', icon: null, content: newsite_starter_welcome_content(undefined, { locale: 'ar' }) });
+    mocks.rows.push(welcome);
+    await expect(removeImportPlaceholders(target)).resolves.toBe(1);
+    const edited = { ...welcome, content: welcome.content + 'منتجنا' };
+    mocks.rows.push(edited);
+    await expect(removeImportPlaceholders(target)).resolves.toBe(0);
+    expect(mocks.rows).toEqual([edited]);
+  });
+
   it('removes a starter page that is still exactly as sign-up made it, ignoring whitespace', async () => {
     mocks.rows.push(starter({ content: STARTER_GETTING_STARTED_CONTENT.replace(/\n/g, '\n\n  ') }));
 
