@@ -1,0 +1,7 @@
+{
+  "name": "fictional-docusaurus-site",
+  "private": true,
+  "scripts": {
+    "build": "docusaurus build"
+  }
+}

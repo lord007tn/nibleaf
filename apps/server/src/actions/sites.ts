@@ -71,6 +71,7 @@ import { trackProjectEvent, trackProjectEvents } from './analytics';
 import { stableHash } from './importers/content';
 import { createNotificationsForOrgMembers } from './notifications';
 import { resolveViewerAccess, type ViewerAccess } from './reader-access';
+import { type StarterDeployment, starterDeploymentSelect, untouchedStarter } from './starter-indexing';
 
 /** Resolve a published site by its canonical project id. */
 const resolveProjectId = async (identifier: string): Promise<string> => {
@@ -82,13 +83,14 @@ const resolveProjectId = async (identifier: string): Promise<string> => {
 };
 
 interface PublishedSite {
+  starterNoindex: boolean;
   snapshot: SiteSnapshot;
   version: number;
   deploymentId: string;
   viewer: ViewerAccess;
 }
 
-type LiveDeployment = { id: string; version: number; frozen: SiteSnapshot };
+type LiveDeployment = StarterDeployment & { frozen: SiteSnapshot };
 
 /** The live, non-versioned site chrome fields read off the Project row. */
 interface LiveChromeRow {
@@ -296,7 +298,7 @@ const hasSiteWideAccess = (viewer: ViewerAccess): boolean => viewer.allowedPageI
 
 /** The live READY deployment and its frozen snapshot, or null when the project
  *  has nothing published. */
-const loadDeploymentSnapshot = async (deployment: { id: string; version: number } | null): Promise<LiveDeployment | null> => {
+const loadDeploymentSnapshot = async <T extends { id: string; version: number }>(deployment: T | null) => {
   if (!deployment) return null;
   let frozen = snapshotCache.get(deployment.id);
   if (!frozen) {
@@ -305,14 +307,14 @@ const loadDeploymentSnapshot = async (deployment: { id: string; version: number 
     frozen = row.snapshot as unknown as SiteSnapshot;
     snapshotCache.set(deployment.id, frozen);
   }
-  return { id: deployment.id, version: deployment.version, frozen };
+  return { ...deployment, frozen };
 };
 
 const findLiveDeployment = (projectId: string) =>
   prisma.deployment.findFirst({
     where: { projectId, status: 'READY' },
     orderBy: { version: 'desc' },
-    select: { id: true, version: true },
+    select: starterDeploymentSelect,
   });
 
 const loadLiveDeployment = async (projectId: string): Promise<LiveDeployment | null> => loadDeploymentSnapshot(await findLiveDeployment(projectId));
@@ -501,11 +503,16 @@ const getPublished = async (identifier: string): Promise<PublishedSite> => {
   if (!viewer) {
     throw notFound('site', { identifier: projectId, reason: 'private', gate: privateSiteGate(projectId, project, live.readerAccessRequests) });
   }
+  const config = project.config as SiteSeoConfig;
+  const starterNoindex = live.accessMode === 'PUBLIC' && config?.seo?.allowIndex !== false && (await untouchedStarter(projectId, deployment));
+  if (starterNoindex) {
+    project.config = { ...config, seo: { ...config?.seo, allowIndex: false } };
+  }
   const pages = filterPagesForReader(frozen.pages, viewer.allowedPageIds);
   // No page grant covers the API reference, so only site-wide viewers get it.
   const openapi = hasSiteWideAccess(viewer) ? frozen.openapi : null;
   const snapshot: SiteSnapshot = { ...frozen, project, pages, openapi };
-  return { snapshot: sanitizePublishedSiteActionUrls(snapshot), version: deployment.version, deploymentId: deployment.id, viewer };
+  return { starterNoindex, snapshot: sanitizePublishedSiteActionUrls(snapshot), version: deployment.version, deploymentId: deployment.id, viewer };
 };
 
 /** The live version as a reader with access to every page searches it, for checks
@@ -962,6 +969,7 @@ export const getSiteChangelogRss = async (identifier: string): Promise<SiteTextD
       entries,
     }),
     isPrivate: config?.visibility === 'private',
+    noindex: config?.seo?.allowIndex === false,
   };
 };
 
@@ -1057,6 +1065,7 @@ const escapeXml = (value: string): string =>
 export interface SiteTextDocument {
   body: string;
   isPrivate: boolean;
+  noindex?: boolean;
 }
 
 type SiteSeoConfig = { visibility?: string; seo?: { allowIndex?: boolean } } | null;
@@ -1085,7 +1094,11 @@ export const getSiteSitemap = async (identifier: string): Promise<SiteTextDocume
   const isPrivate = config?.visibility === 'private';
   // A private or index-disabled site has an empty sitemap.
   if (isPrivate || config?.seo?.allowIndex === false) {
-    return { body: '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>', isPrivate };
+    return {
+      body: '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>',
+      isPrivate,
+      noindex: true,
+    };
   }
   const defaultCode = defaultLanguage(snapshot.project).code;
   // Languages whose own SEO disallows indexing are excluded entirely.
@@ -1120,13 +1133,15 @@ export const getSiteSitemap = async (identifier: string): Promise<SiteTextDocume
  *  sitemap is reachable at the app origin through the same-origin /api proxy
  *  (until per-site custom domains serve it from the domain root). */
 export const getSiteRobots = async (identifier: string): Promise<SiteTextDocument> => {
-  const { snapshot } = await getPublished(identifier);
+  const { snapshot, starterNoindex } = await getPublished(identifier);
+  // Crawlers must fetch the sample pages to see noindex. Do not advertise a sitemap.
+  if (starterNoindex) return { body: 'User-agent: *\nAllow: /\n', isPrivate: false, noindex: true };
   const projectId = snapshot.project.id;
   const config = seoConfigOf(snapshot);
   const isPrivate = config?.visibility === 'private';
   // A private or index-disabled site disallows all crawling and omits the sitemap.
   if (isPrivate || config?.seo?.allowIndex === false) {
-    return { body: 'User-agent: *\nDisallow: /\n', isPrivate };
+    return { body: 'User-agent: *\nDisallow: /\n', isPrivate, noindex: true };
   }
   return {
     body: `User-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: *\nAllow: /\nSitemap: ${env.APP_URL}/api/public/sites/${projectId}/sitemap.xml\n`,
@@ -1159,7 +1174,7 @@ export const getSiteLlmsTxt = async (identifier: string): Promise<SiteTextDocume
   if (isPrivate)
     return { body: buildLlmsTxt(publicSiteSnapshot(published), `${env.APP_URL}/sites/${published.project.id}`, { privateSite: true }), isPrivate };
   if (config?.seo?.allowIndex === false) {
-    return { body: '', isPrivate };
+    return { body: '', isPrivate, noindex: true };
   }
   const cacheKey = llmsCacheKey(deploymentId, published);
   const cached = llmsTxtCache.get(cacheKey);
@@ -1187,7 +1202,7 @@ export const getSiteLlmsFullTxt = async (identifier: string): Promise<SiteTextDo
     };
   }
   if (config?.seo?.allowIndex === false) {
-    return { body: '', isPrivate };
+    return { body: '', isPrivate, noindex: true };
   }
   const cacheKey = llmsCacheKey(deploymentId, published);
   const cached = llmsFullTxtCache.get(cacheKey);

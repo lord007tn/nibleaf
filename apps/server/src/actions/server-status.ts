@@ -3,6 +3,7 @@ import { getAnalyticsHealth } from '@nibleaf/clickhouse';
 import { type MigrationStatus, prisma, readMigrationStatus } from '@nibleaf/database';
 import { createLogger } from '@nibleaf/logger';
 import { getQdrantClient } from '@nibleaf/qdrant';
+import { resolveWorkspaceAi } from '@nibleaf/search/workspace';
 import { checkBucket } from '@nibleaf/storage';
 import { env } from '@/env';
 import { aiSpendRedis } from '@/lib/ai-search/quota';
@@ -39,6 +40,9 @@ type ServiceIssue =
   | 'storage_refused'
   | 'storage_missing'
   | 'email_missing'
+  | 'search_missing'
+  | 'search_collection'
+  | 'search_model'
   | 'search_refused'
   | 'analytics_outdated'
   | 'domains_incomplete';
@@ -126,21 +130,75 @@ const readEmail = (heartbeat: Heartbeat | undefined) => {
   return { provider: reported, ...reading('configured') };
 };
 
-const readSearch = () =>
+const readSearchService = () =>
   probe('search', NOT_RESPONDING, async () => {
     // Inside the check: building the client throws for a URL without http:// or https://.
     const client = getQdrantClient();
     if (!client) return reading('not_set_up');
     try {
       // Unlike Qdrant's version endpoint, this one needs a valid API key.
-      await client.servedCollection();
-      return reading('working');
+      const served = await client.servedCollection();
+      if (!served) return reading('needs_attention', 'search_missing');
+      if (served !== client.collection) return reading('needs_attention', 'search_collection');
     } catch (error) {
       const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined;
       if (status === 401 || status === 403) return reading('needs_attention', 'search_refused');
       throw error;
     }
+
+    return reading('working');
   });
+
+interface LiveIndex {
+  projectId: string;
+  provider: string;
+  busy: boolean;
+  mismatch: boolean | null;
+}
+
+const readSearch = async () => {
+  const service = await readSearchService();
+  if (service.status !== 'working' && service.issue !== 'search_missing') return service;
+
+  // A failed database read says nothing about Qdrant's availability.
+  return probe('search-index', reading('unknown'), async (signal) => {
+    // Publishing marks the deployment ready before it queues the index job.
+    // Allow a minute for that handoff even when no run exists yet.
+    const sites = await prisma.$queryRaw<LiveIndex[]>`
+      SELECT d."projectId", COALESCE(p.config #>> '{search,aiProvider}', 'instance') AS provider,
+        (COALESCE(d."completedAt", d."createdAt") > NOW() - INTERVAL '1 minute' OR EXISTS (
+          SELECT 1 FROM search_index_run r
+          WHERE r."projectId" = d."projectId" AND r.status IN ('PENDING', 'RUNNING')
+        )) AS busy,
+        (SELECT r."embeddingModel" <> ${env.SEARCH_EMBEDDING_MODEL}
+         FROM search_index_run r
+         WHERE r."deploymentId" = d.id AND r.status = 'READY'
+           AND r."schemaVersion" = ${env.QDRANT_COLLECTION_VERSION}
+           AND r."vectorSize" = ${env.SEARCH_EMBEDDING_DIMENSIONS}
+         ORDER BY r."completedAt" DESC NULLS LAST, r."createdAt" DESC LIMIT 1) AS mismatch
+      FROM (
+        SELECT DISTINCT ON ("projectId") id, "projectId", "completedAt", "createdAt"
+        FROM deployment WHERE status = 'READY' ORDER BY "projectId", version DESC
+      ) d JOIN project p ON p.id = d."projectId"
+    `;
+    let result = reading('not_set_up');
+    for (const site of sites) {
+      signal.throwIfAborted();
+      if (site.provider === 'disabled') continue;
+      // Use the worker's credential and model checks for site-owned keys.
+      if (site.provider === 'instance' ? !env.OPENROUTER_API_KEY : !(await resolveWorkspaceAi(site.projectId))) continue;
+      if (site.busy) {
+        if (!result.issue) result = reading('configured');
+        continue;
+      }
+      if (service.issue === 'search_missing') return service;
+      if (site.mismatch) return reading('needs_attention', 'search_model');
+      if (site.mismatch === null) result = reading('needs_attention', 'search_missing');
+      else if (result.status === 'not_set_up') result = reading('working');
+    }
+    return result;
+  });
+};
 
 const readAnalytics = () =>
   probe('analytics', NOT_RESPONDING, async () => {
