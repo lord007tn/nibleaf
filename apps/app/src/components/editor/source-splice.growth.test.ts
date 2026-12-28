@@ -70,6 +70,28 @@ describe.runIf(growthTestsEnabled)('source splice growth', () => {
     }
   }, 120_000);
 
+  it('keeps 800 footnotes whose text was edited in one pass, against 200', () => {
+    const noted = (n: number) =>
+      `Start _here_.\n\n${Array.from({ length: n }, (_, index) => `Rule ${index}.[^${index}]\n\n[^${index}]: Limit ${index} applies.\n`).join('\n')}`;
+    const editNotes: Edit = (editor) => {
+      const { tr } = editor.state;
+      editor.state.doc.forEach((node, offset) => {
+        if (node.textContent.startsWith('[^')) tr.insertText('x', tr.mapping.map(offset + node.nodeSize - 2));
+      });
+      editor.view.dispatch(tr);
+    };
+    const small = edited(200, noted, editNotes);
+    const large = edited(800, noted, editNotes);
+    try {
+      expect(large.emit()).toEqual({ markdown: large.source.replaceAll('applies.', 'appliesx.'), rewritten: [] });
+      const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
+      expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+    } finally {
+      small.destroy();
+      large.destroy();
+    }
+  }, 120_000);
+
   it.each([
     ['keeps', 'x', 800, 0],
     // Typed calls make every one uncertain, and the 9 footnotes are text then too.

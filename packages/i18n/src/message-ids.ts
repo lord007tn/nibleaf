@@ -1463,6 +1463,7 @@ export const MESSAGE_IDS = {
   'settings.seo.socialImage.label': 'settings_seo_socialimage_label',
   'settings.seo.socialImage.hint': 'settings_seo_socialimage_hint',
   'settings.seo.allowIndex.title': 'settings_seo_allowindex_title',
+  'settings.seo.allowIndex.starter': 'settings_seo_allowindex_starter',
   'settings.seo.allowIndex.hint': 'settings_seo_allowindex_hint',
   'settings.domain.title': 'settings_domain_title',
   'settings.domain.description': 'settings_domain_description',

@@ -852,6 +852,7 @@
   "settings_seo_socialimage_label": "सामाजिक छवि",
   "settings_seo_socialimage_hint": "जब आपके दस्तावेज़ साझा किए जाते हैं तो दिखाया जाता है। 1200×630 अनुशंसित।",
   "settings_seo_allowindex_title": "खोज इंजनों को अनुमति दें",
+  "settings_seo_allowindex_starter": "हम सर्च इंजन से इस नमूना साइट को छोड़ने का अनुरोध करते हैं। यह सेटिंग तब लागू होगी जब आप कोई पेज संपादित, जोड़ या इंपोर्ट करेंगे या कस्टम डोमेन सत्यापित करेंगे।",
   "settings_seo_allowindex_hint": "बंद होने पर, प्रत्येक पेज पर एक नोइंडेक्स टैग जोड़ा जाता है।",
   "settings_domain_title": "कस्टम डोमेन",
   "settings_domain_description": "अपना डोमेन जोड़ें, DNS चरणों का पालन करें, और Nibleaf स्वचालित रूप से TLS का प्रावधान और नवीनीकरण करेगा।",

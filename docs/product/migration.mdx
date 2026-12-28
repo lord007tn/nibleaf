@@ -3,7 +3,7 @@ title: 'Move your docs to Nibleaf'
 description: 'Import documentation from Mintlify, GitBook, Ghost, or a public Git repository, check that nothing was lost, and switch over without breaking links.'
 audience: 'documentation owners planning a platform migration'
 content_type: 'how-to'
-last_reviewed: '2026-12-27'
+last_reviewed: '2026-12-28'
 verified_against: 'apps/app/src/components/settings/import-tab.tsx and git-tab.tsx, apps/server/src/actions/importers, apps/server/src/actions/importers/content.ts, packages/cli/src, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -87,6 +87,9 @@ To bring in Markdown files from any other GitHub repository, choose
 **Git repository** in **Settings → Import** and select **Configure in Git
 settings**. Then follow [Connect a GitHub repository](/git-authoring). This is not
 a one-time import: it keeps Git and Nibleaf connected, so you can edit in both.
+
+If your docs are a Docusaurus site, follow
+[Move from Docusaurus](/product/migrate-from-docusaurus).
 
 One import can bring in up to 500 navigation entries, counting groups and pages.
 Split larger sources into smaller parts.
@@ -182,9 +185,10 @@ An import can change or remove pages in your draft:
 - **An ordinary import overwrites matching pages.** When an imported page has the
   same address and place in the navigation as an existing page, Nibleaf replaces
   that page's title and text with the source version. For GitBook, the preview
-  lists the pages where this replaces your edits. Pages that aren't in the source
-  are kept, except untouched starter placeholder pages,
-  such as an unedited welcome page, which the import removes.
+  lists the pages where this replaces your edits. Pages missing from the source
+  stay in the draft except for the untouched first sample page (**Getting started**
+  in English or **مرحباً** in Arabic). The import keeps that page too if it has
+  child pages, comments or saved history.
 - **An import with Replace the current draft with this repository turned on**
   (Mintlify and GitBook) replaces your whole draft with the repository. Pages
   that aren't in the repository are deleted, and their history with them.

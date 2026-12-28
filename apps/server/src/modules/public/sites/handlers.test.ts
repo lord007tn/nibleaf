@@ -96,6 +96,13 @@ describe('published changelog RSS endpoint', () => {
 });
 
 describe('published page Markdown endpoint', () => {
+  it('keeps unavailable Markdown out of search', async () => {
+    mocks.getSitePageMarkdown.mockRejectedValueOnce(new AppError({ code: 'database:not_found', message: 'Missing' }));
+    const response = await app.request('/sites/project/markdown?path=guide');
+    expect(response.status).toBe(404);
+    expect(response.headers.get('x-robots-tag')).toContain('noindex');
+  });
+
   it('serves public snapshot Markdown without making it credential-dependent', async () => {
     mocks.getSitePageMarkdown.mockResolvedValueOnce({ body: '# Introduction\n\nStart here.\n', isPrivate: false });
     const response = await app.request('/sites/project/markdown?path=getting-started%2Fintroduction&lang=en');
