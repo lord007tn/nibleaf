@@ -265,6 +265,29 @@ it('keeps the address of an include out of the answer, and names the file that h
   expect(error).toMatchObject({ details: { path: 'README.md' } });
 });
 
+it.each([
+  ['a file name that holds a token', 'private?token=SECRET.md', 'missing.md', { path: 'missing.md' }],
+  ['a file name and a reference that both do', 'private?token=SECRET.md', 'https://host/a.md?token=SECRET', {}],
+  ['a credential longer than what is shown', 'README.md', `SECRET${'a'.repeat(194)}@host/a.md`, { path: 'README.md' }],
+])('keeps %s out of the answer about a missing include', async (_case, file, reference, details) => {
+  mem.repoFiles.set(file, `# Page\n\n{% include "${reference}" %}`);
+  const error = await runImport().catch((caught: unknown) => caught);
+  expect(error).toMatchObject({ code: 'import:incomplete' });
+  expect((error as AppError).details).toEqual(details);
+  expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
+});
+
+it.each([
+  ['cannot be downloaded', () => mem.failing.add('private?token=SECRET.md'), 'import:incomplete'],
+  ['is too large', () => mem.repoFiles.set('private?token=SECRET.md', 'x'.repeat(2 * 1024 * 1024 + 1)), 'import:limit'],
+])('keeps the name of a page that %s out of the answer', async (_case, prepare, code) => {
+  mem.repoFiles.set('private?token=SECRET.md', '# Page');
+  prepare();
+  const error = await runImport().catch((caught: unknown) => caught);
+  expect(error).toMatchObject({ code });
+  expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
+});
+
 it('keeps a query in a navigation entry out of the answer', async () => {
   mem.repoFiles.set('README.md', '# Home');
   mem.repoFiles.set('SUMMARY.md', '* [Missing](missing?token=SECRET.md)');

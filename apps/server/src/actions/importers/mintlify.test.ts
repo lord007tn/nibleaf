@@ -190,6 +190,7 @@ import { prisma } from '@nibleaf/database';
 import { AppError } from '@/errors';
 import { findImportedAsset, storeAsset } from '../assets';
 import { promoteImportReplacementBranch } from '../branches';
+import * as github from './github';
 import { importFailure } from './import-failure';
 import { mintlifyImporter } from './mintlify';
 
@@ -695,5 +696,33 @@ it('keeps an address or token in the navigation out of the answer', async () => 
   setNavigation([{ group: 'Docs', pages: ['guide?token=SECRET'] }]);
   const error = await runImport().catch((caught: unknown) => caught);
   expect(error).toBeInstanceOf(AppError);
+  expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
+});
+
+it.each([
+  ['is malformed', '{'],
+  ['is not an object', '[]'],
+  ['has no pages', '{"navigation":[]}'],
+  ['names a file that is missing', '{"navigation":{"$ref":"./missing?.json"}}'],
+  ['cannot be downloaded', null],
+])('keeps the path of a configuration that %s out of the answer', async (_case, content) => {
+  mem.repoFiles.set('private?token=SECRET/docs.json', content ?? '{}');
+  if (content === null) vi.spyOn(github, 'getGitHubTextFile').mockResolvedValueOnce(null);
+  const error = await runImport().catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(AppError);
+  // The message is also what the server writes at debug level.
+  expect((error as AppError).message).not.toContain('SECRET');
+  expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
+});
+
+it('keeps the name of a page that cannot be downloaded out of the answer', async () => {
+  setNavigation([{ group: 'Docs', pages: ['private?token=SECRET'] }]);
+  mem.repoFiles.set('private?token=SECRET.mdx', '# Page');
+  vi.spyOn(github, 'getGitHubTextFile').mockImplementation(async (...args) =>
+    args[3].endsWith('.mdx') ? null : (mem.repoFiles.get(args[3]) ?? null),
+  );
+  const error = await runImport().catch((caught: unknown) => caught);
+  vi.restoreAllMocks();
+  expect(error).toMatchObject({ code: 'import:incomplete' });
   expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
 });

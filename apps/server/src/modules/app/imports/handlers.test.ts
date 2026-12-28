@@ -30,7 +30,7 @@ vi.mock('@/middlewares/guard', async (original) => ({
   },
 }));
 
-import { AppError } from '@/errors';
+import { AppError, conflict } from '@/errors';
 import handlers from './handlers';
 
 const app = new Hono()
@@ -249,4 +249,84 @@ it('leaves an answer that already says why as it is, and out of the log', async 
   failsAt(new AppError({ code: 'import:limit', message: 'Too large.' }));
   expect(await answerOf(await post('gitbook'))).toMatchObject({ status: 422, code: 'import:limit' });
   expect(mocks.log).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['a class name', Object.assign(new Error('x'), { name: 'CustomerSecret' }), { name: 'Error', description: 'unrecognised' }],
+  [
+    'a constraint field',
+    Object.assign(new Error('x'), {
+      name: 'PrismaClientKnownRequestError',
+      code: 'P2002',
+      meta: { modelName: 'Page', target: ['ghp_SECRET', 'slug'] },
+    }),
+    { name: 'PrismaClientKnownRequestError', code: 'P2002', model: 'Page', fields: ['slug'] },
+  ],
+  [
+    'a constraint field without a model',
+    Object.assign(new Error('x'), { code: 'P2002', meta: { target: ['ghp_SECRET', 'CustomerSecret'] } }),
+    { code: 'P2002' },
+  ],
+  ['a model', Object.assign(new Error('x'), { code: 'P2025', meta: { modelName: 'CustomerSecret' } }), { code: 'P2025' }],
+  ['a code that looks like a system error', Object.assign(new Error('x'), { code: 'ESECRET' }), { description: 'unrecognised' }],
+  ['a code that looks like our own', Object.assign(new Error('x'), { code: 'customer:secret' }), { description: 'unrecognised' }],
+])('logs only names it knows, also below another error: %s', async (_case, error, cause) => {
+  for (const thrown of [error, new Error('Outer', { cause: error })]) {
+    mocks.log.mockReset();
+    failsAt(thrown);
+    await post('gitbook');
+    expect(JSON.stringify(mocks.log.mock.calls)).not.toMatch(/secret/i);
+    const logged = mocks.log.mock.calls[0]?.[0]?.cause;
+    expect(thrown === error ? logged : logged.cause).toMatchObject(cause);
+  }
+});
+
+it.each([
+  [
+    'a path',
+    new AppError({ code: 'import:incomplete', message: 'Missing.', details: { path: 'private?token=SECRET.md', sourceFile: 'a.md' } }),
+    { sourceFile: 'a.md' },
+  ],
+  ['a language code', conflict('A language with that code already exists.', { code: 'SECRET' }), undefined],
+  [
+    'the pages of a refused promote',
+    new AppError({
+      code: 'branch:promote_blocked',
+      message: 'Move SECRET first.',
+      details: { reason: 'cycle', changedOnMainSinceFork: [{ title: 'SECRET' }] },
+    }),
+    { reason: 'cycle' },
+  ],
+  [
+    'the addresses of pages that are too large',
+    new AppError({
+      code: 'page:too_large',
+      message: 'These pages are too large: guides/SECRET.',
+      details: { bytes: 3, limit: 2, pages: [{ path: 'SECRET' }] },
+    }),
+    { limit: 2 },
+  ],
+  [
+    'a Ghost tag that is not a language',
+    new AppError({ code: 'http:bad_request', message: 'Add these.', details: { reason: 'languages_missing', tags: ['ar', 'pt-br', 'SECRET'] } }),
+    { reason: 'languages_missing', tags: ['ar', 'pt-br'] },
+  ],
+])('checks what an answer from anywhere in an import carries: %s', async (_case, error, details) => {
+  failsAt(error);
+  const answer = await answerOf(await post('gitbook'));
+  expect(JSON.stringify(answer)).not.toContain('SECRET');
+  expect(answer).toMatchObject({ status: error.status, code: error.code });
+  expect(answer.details).toEqual(details);
+});
+
+it('keeps what the dashboard needs from a GitHub refusal', async () => {
+  const details = { provider: 'github', providerStatus: 403, reason: 'github_rate_limited', retryMinutes: 12 };
+  failsAt(new AppError({ code: 'http:bad_request', message: 'Limit.', details }));
+  expect((await answerOf(await post('gitbook'))).details).toEqual(details);
+});
+
+it('does not repeat the values of a request that is not valid', async () => {
+  const response = await post('gitbook', { repo: 'https://user:SECRET@host/x?token=SECRET', branch: 5, sourceUrl: 'SECRET' });
+  expect(response.status).toBe(422);
+  expect(await response.text()).not.toContain('SECRET');
 });
