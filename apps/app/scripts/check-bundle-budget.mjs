@@ -88,10 +88,15 @@ const profiles = {
 // and zod-csp sets zod's global config without importing zod. This also takes
 // in READER-05's trims, which kept the old budget. Measured 266.02 and 264.68 KiB
 // (about 272,404 and 271,032 bytes) locally; the margin is ~2 KiB.
+// public-docs and public-docs-index 274_400 → 276_400: main measured 267.95 KiB
+// (about 274,380 bytes), 20 bytes under, and chunk hash churn alone moves it
+// 10–30 bytes, so pull requests that change no reader code failed (#1080). The
+// growth since #957 (264.75 KiB) is reader features, mostly the help panel
+// (#1024). The margin is ~2 KiB again.
 const gzipBudgets = {
   'dashboard-home': dashboardHomeGzipBudget,
-  'public-docs': 274_400,
-  'public-docs-index': 274_400,
+  'public-docs': 276_400,
+  'public-docs-index': 276_400,
   'auth-sign-in': 324_100,
   'auth-sign-up': 327_100,
 };
