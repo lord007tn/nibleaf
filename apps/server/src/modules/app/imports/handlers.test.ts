@@ -95,7 +95,7 @@ const failsAt = (error: unknown, progress: Partial<Progress> = { stage: 'pages' 
     Object.assign(context.progress ?? {}, progress);
     throw error;
   });
-const answerOf = async (response: Response) => ({
+const answerOf = async (response: Response): Promise<Record<string, unknown>> => ({
   status: response.status,
   ...((await response.json()) as { error: Record<string, unknown> }).error,
 });

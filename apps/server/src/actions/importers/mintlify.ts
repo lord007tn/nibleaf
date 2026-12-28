@@ -35,7 +35,7 @@ import {
   reserveImportPage,
   writeImportPageContent,
 } from './persistence';
-import { repositoryFileDetails } from './repository-file';
+import { repositoryFileDetails, repositoryFileName } from './repository-file';
 import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
 
 /**
@@ -76,11 +76,12 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     if (!configPath) {
       throw badRequest('No docs.json or mint.json found — is this a Mintlify docs repository?', { reason: 'mintlify_config_missing' });
     }
+    const configName = repositoryFileName(configPath, 'the configuration file');
     const rawConfig = await loadText(configPath);
     if (rawConfig === null) {
       throw new ImportError({
         code: 'import:incomplete',
-        message: `Could not download ${configPath} from the repository.`,
+        message: `Could not download ${configName} from the repository.`,
         details: repositoryFileDetails(configPath),
       });
     }
@@ -90,7 +91,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     } catch (error) {
       throw new ImportError({
         code: 'import:invalid_document',
-        message: `Could not parse ${configPath} — it is not valid JSON.`,
+        message: `Could not parse ${configName} — it is not valid JSON.`,
         details: { reason: 'invalid_json', ...repositoryFileDetails(configPath) },
         cause: error,
       });
@@ -98,7 +99,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     const resolvedConfig = await resolveMintlifyReferences(parsedConfig, configPath, blobs, loadText);
     const checkedConfig = importDocumentSchema.safeParse(resolvedConfig);
     if (!checkedConfig.success) {
-      throw new ImportError({ code: 'import:invalid_document', message: `${configPath} must contain a JSON object.` });
+      throw new ImportError({ code: 'import:invalid_document', message: `${configName} must contain a JSON object.` });
     }
     const config = checkedConfig.data;
     progress.stage = 'pages';
@@ -160,7 +161,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         const { nodes, warnings: navWarnings } = parseMintlifyNavigation(config);
         summary.warnings.push(...navWarnings);
         if (nodes.length === 0) {
-          throw badRequest(`${configPath} has an empty navigation — nothing to import.`, { reason: 'no_pages' });
+          throw badRequest(`${configName} has an empty navigation — nothing to import.`, { reason: 'no_pages' });
         }
         chromeNodes = nodes;
         // So are the pages of a version the site already has.
@@ -194,7 +195,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         const { merged, set, kept } = mergeConfigPreservingExisting(existing, patch);
         if (set.length > 0) {
           replacementConfig = merged as Prisma.InputJsonValue;
-          summary.warnings.push(`Applied site settings from ${configPath}: ${set.join(', ')}.`);
+          summary.warnings.push(`Applied site settings from ${configName}: ${set.join(', ')}.`);
         }
         if (kept.length > 0) {
           summary.warnings.push(`Kept your existing settings for: ${kept.join(', ')}.`);
@@ -554,7 +555,7 @@ const importNodes = async (
       throw new ImportError({
         code: 'import:incomplete',
         message: 'A Mintlify page could not be downloaded; the draft was preserved. Try again.',
-        details: { path: filePath },
+        details: repositoryFileDetails(filePath),
       });
     }
     state.pages++;

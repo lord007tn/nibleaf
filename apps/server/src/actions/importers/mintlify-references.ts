@@ -1,14 +1,14 @@
 import path from 'node:path';
 import { ImportError } from '@/errors';
 import { importDocumentSchema, nonEmptyImportStringSchema } from '@/validators/importers';
-import { repositoryFileDetails } from './repository-file';
+import { repositoryFileDetails, repositoryFileName } from './repository-file';
 
 const MAX_REFERENCE_DEPTH = 12;
 
 /** Neither the message nor the details repeat the reference, which can be a URL with a token in it: only the file that holds it is named. */
 const unsupported = (message: string) => new ImportError({ code: 'import:unsupported', message, details: { reason: 'unsupported_reference' } });
 /** The file that holds a reference: itself reached through one when it is not the configuration. */
-const named = (filePath: string) => repositoryFileDetails(filePath).path ?? 'the configuration';
+const named = (filePath: string) => repositoryFileName(filePath, 'the configuration');
 const notFound = (message: string, filePath?: string) =>
   new ImportError({ code: 'import:not_found', message, details: filePath === undefined ? undefined : repositoryFileDetails(filePath) });
 

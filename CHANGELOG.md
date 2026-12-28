@@ -199,10 +199,9 @@ the canonical path without guessing from draft content.
 - A GitBook preview no longer fails on a page with character references such as
   `&#xDC00;`. Half a character on its own becomes the replacement character, as in a
   browser; two halves that write one character, such as an emoji, still give it (#1119).
-- **A refused import no longer repeats an address from the source.** When a Mintlify
-  `$ref`, a GitBook include or a navigation entry cannot be used, the API's answer
-  names the file that holds it, or nothing, instead of the reference, which can carry
-  a token.
+- **A refused import no longer repeats an address or a file name that can carry a
+  token.** The API's answer names a file of the source only when its whole path is a
+  plain one, without a query, an address or a backslash.
 - **API reference:** Saving or refreshing an OpenAPI document from a repository file
   reads the repository connected to that site, also when its organization has other
   sites with their own repositories. This includes repositories connected on the

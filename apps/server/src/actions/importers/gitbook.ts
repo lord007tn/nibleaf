@@ -216,7 +216,7 @@ export const loadGitBookSpace = async (
         throw new ImportError({
           code: 'import:incomplete',
           message: 'GitBook source content is missing; the draft was preserved.',
-          details: { path: filePath },
+          details: repositoryFileDetails(filePath),
         });
       budget.source(content);
       return content;

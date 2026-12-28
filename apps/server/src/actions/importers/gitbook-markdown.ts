@@ -670,11 +670,13 @@ const rebaseGitBookReferences = (content: string, fromDirectory: string, toDirec
   );
 };
 
-/** The file an include asks for. An include can hold any address, a token in it
- *  too: when it is not a plain path, only the page that holds it is named. */
+/** The file an include asks for, and the page that holds it. Either can carry a
+ *  token, so each is named only when it is a plain path. */
 const missingInclude = (reference: string, sourceFile: string) => {
-  const { path } = repositoryFileDetails(reference.slice(0, 200));
-  return path === undefined ? { path: sourceFile } : { path, sourceFile };
+  const { path } = repositoryFileDetails(reference);
+  const { path: holder } = repositoryFileDetails(sourceFile);
+  if (path === undefined) return holder === undefined ? {} : { path: holder };
+  return holder === undefined ? { path } : { path, sourceFile: holder };
 };
 
 /**

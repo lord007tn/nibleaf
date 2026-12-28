@@ -1,11 +1,15 @@
 import { existsSync } from 'node:fs';
+import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { Prisma } from '@nibleaf/database';
+import { AppError } from '@/errors';
 
 /**
  * What the server log may say about an error met during an import. An error's
  * message, path or values can hold the imported content or a token, so none of
  * them is ever written: only its class, its code, our own words for that code,
- * and where in our own source it was thrown.
+ * and where in our own source it was thrown. Each is looked up in a list, since
+ * a value from the source can have the shape of any name.
  */
 interface ErrorDescription {
   name?: string;
@@ -63,6 +67,11 @@ const DESCRIPTIONS = new Map([
   ['ENOENT', 'a file was not found'],
   ['EACCES', 'a file could not be opened'],
   ['ENOSPC', 'the disk is full'],
+  ['ERR_INVALID_URL', 'an address is not valid'],
+  ['UND_ERR_CONNECT_TIMEOUT', TIMED_OUT],
+  ['UND_ERR_HEADERS_TIMEOUT', TIMED_OUT],
+  ['UND_ERR_BODY_TIMEOUT', TIMED_OUT],
+  ['UND_ERR_SOCKET', CLOSED],
 ]);
 
 /** P2028 covers all of these; only Prisma's own message tells them apart. It is read here, not logged. */
@@ -78,12 +87,51 @@ const descriptionOf = (code: string | undefined, message: unknown): string => {
   return DESCRIPTIONS.get(code ?? '') ?? 'unrecognised';
 };
 
-const matching = (value: unknown, shape: RegExp): string | undefined => (typeof value === 'string' && shape.test(value) ? value : undefined);
-const CLASS_NAME = /^[A-Za-z]{1,60}$/;
-/** A Prisma code, a PostgreSQL state, a system error, or one of our own (`storage:error`). */
-const CODE = /^(?:P\d{4}|(?=.*\d)[0-9A-Z]{5}|E[A-Z]{3,20}|(?:ERR|UND_ERR)_[A-Z_]{1,40}|[a-z]{2,20}:[a-z_]{2,40})$/;
-const SQL_STATE = /^(?=.*\d)[0-9A-Z]{5}$/;
-const FIELD = /^[A-Za-z_]\w{0,60}$/;
+type Fields = Record<string, unknown>;
+const record = (value: unknown): Fields | undefined => (value && typeof value === 'object' ? (value as Fields) : undefined);
+
+/** The error classes of the runtime and of what the importers use. Any other is logged as `Error`. */
+const CLASS_NAMES = new Set([
+  ...[
+    'Error',
+    'TypeError',
+    'RangeError',
+    'SyntaxError',
+    'ReferenceError',
+    'URIError',
+    'AggregateError',
+    'AbortError',
+    'TimeoutError',
+    'DOMException',
+  ],
+  ...['PrismaClientKnownRequestError', 'PrismaClientUnknownRequestError', 'PrismaClientValidationError', 'PrismaClientInitializationError'],
+  ...['PrismaClientRustPanicError', 'TransactionManagerError', 'DriverAdapterError', 'DatabaseError'],
+  ...['AppError', 'ImportError', 'GhostExportError', 'HttpError', 'RequestError', 'YAMLParseError', 'ZodError', 'NoSuchKey', 'S3ServiceException'],
+]);
+
+/** A Prisma code is four digits, and a PostgreSQL state starts with one of PostgreSQL's own classes. */
+const PRISMA_CODE = /^P\d{4}$/;
+const SQL_STATE = /^(?:0[0-9ABFLPZ]|2[0-9BDF]|3[489BDF]|4[024]|5[345678]|F0|HV|P0|XX)[0-9A-Z]{3}$/;
+
+const codeOf = (error: Fields): string | undefined => {
+  // Our own errors take their code from a fixed list.
+  if (error instanceof AppError) return error.code;
+  return [error.originalCode, error.code].find(
+    (code): code is string =>
+      typeof code === 'string' && (DESCRIPTIONS.has(code) || Object.hasOwn(constants.errno, code) || PRISMA_CODE.test(code) || SQL_STATE.test(code)),
+  );
+};
+
+/** The model and the fields of a failed constraint, as far as our own schema has them. */
+const schemaNamesOf = (error: Fields, meta: Fields | undefined): Pick<ErrorDescription, 'model' | 'fields'> => {
+  const model = Object.values(Prisma.ModelName).find((name) => name === meta?.modelName);
+  const target = meta?.target ?? record(error.constraint)?.fields;
+  if (!Array.isArray(target)) return model ? { model } : {};
+  const known = new Set((model ? [model] : Object.values(Prisma.ModelName)).flatMap((name) => Object.keys(Prisma[`${name}ScalarFieldEnum`])));
+  // PostgreSQL puts a name with capitals in quotes.
+  const fields = target.flatMap((field) => (typeof field === 'string' ? [field.replaceAll('"', '')] : [])).filter((field) => known.has(field));
+  return { ...(model ? { model } : {}), ...(fields.length > 0 ? { fields } : {}) };
+};
 
 /** The folder that holds `apps` and `packages`, in the repository and in the image. */
 const ROOT = fileURLToPath(import.meta.url)
@@ -108,28 +156,23 @@ const framesOf = (stack: unknown): string[] => {
   return frames;
 };
 
-type Fields = Record<string, unknown>;
-const record = (value: unknown): Fields | undefined => (value && typeof value === 'object' ? (value as Fields) : undefined);
-
 export const describeError = (value: unknown, depth = 0): ErrorDescription | undefined => {
   const error = record(value);
   if (!error || depth > 4) return undefined;
   const meta = record(error.meta);
-  const code = matching(error.originalCode, CODE) ?? matching(error.code, CODE);
-  const name = matching(error.name, CLASS_NAME);
-  const model = matching(meta?.modelName, CLASS_NAME);
-  const target = meta?.target ?? record(error.constraint)?.fields;
-  const fields = Array.isArray(target) ? target.flatMap((field) => matching(field, FIELD) ?? []) : [];
+  const code = codeOf(error);
+  const name = typeof error.name === 'string' ? (CLASS_NAMES.has(error.name) ? error.name : 'Error') : undefined;
+  const { model, fields } = meta || error.constraint ? schemaNamesOf(error, meta) : {};
   const at = framesOf(error.stack);
   // A failed raw query can carry the PostgreSQL state alone.
-  const state = matching(meta?.code, SQL_STATE);
+  const state = typeof meta?.code === 'string' && SQL_STATE.test(meta.code) ? meta.code : undefined;
   const cause = describeError(error.cause ?? meta?.driverAdapterError ?? (state ? { code: state } : undefined), depth + 1);
   return {
     ...(name ? { name } : {}),
     ...(code ? { code } : {}),
     description: descriptionOf(code, error.message),
     ...(model ? { model } : {}),
-    ...(fields.length > 0 ? { fields } : {}),
+    ...(fields ? { fields } : {}),
     ...(at.length > 0 ? { at } : {}),
     ...(cause ? { cause } : {}),
   };
