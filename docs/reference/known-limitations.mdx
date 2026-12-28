@@ -1,18 +1,168 @@
 ---
 title: 'Known limitations and product boundaries'
-description: 'Evaluate Nibleaf honestly against beta operations, identity, Git workflows, API portals, exports, private readers, and search requirements.'
+description: 'Check what can be lost when editing, syncing or restoring a site and how to work around known problems in Nibleaf v0.3.0.'
 audience: 'technical evaluators, operators, and documentation leads'
 content_type: 'reference'
-last_reviewed: '2026-12-27'
-verified_against: 'release/self-host.json, translation-reviews.ts, workspace-ai.ts, ai.ts, api-mention-checks.ts, packages/cli/src/index.ts, packages/bullmq/src/jobs/ai-conversations.ts, and current reader source'
+last_reviewed: '2026-12-29'
+verified_against: 'Nibleaf v0.3.0 release preparation, open issues and main source'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'reference/known-limitations'
 ---
 
-Nibleaf is pre-1.0. Capability depends on the release you deploy, and `main` can
-contain features that are not in the latest GHCR release. Verify a required
-workflow against the exact tag before committing a production migration.
+Before editing, importing or upgrading Nibleaf v0.3.0, check the limits below. Keep a copy of your drafts before changing them.
+
+## Writing and editing
+
+Editing a footnote’s text can turn every reference to it into literal text. Keep the original Markdown and edit the note outside the visual editor. [#1058](https://github.com/lord007tn/nibleaf/issues/1058)
+
+Moving a footnote reference several paragraphs away can silently break its link. After moving or deleting a reference, check every footnote in the preview before publishing. [#1104](https://github.com/lord007tn/nibleaf/issues/1104)
+
+A list item that starts with an HTML block or a component can lose its nesting on save. Start the item with a line of ordinary text. [#871](https://github.com/lord007tn/nibleaf/issues/871)
+
+Outside Frame, the editor can read a backslash before a quote differently from the published page. Use a different pair of enclosing quotes and compare the saved value with the original. [#814](https://github.com/lord007tn/nibleaf/issues/814)
+
+A component with an expression containing tags or quotes can open as plain source or save incorrectly. Use simple quoted values or keep editing the source externally. [#714](https://github.com/lord007tn/nibleaf/issues/714)
+
+Markdown exports can add blank lines around embedded HTML to make it safe. Compare lists and paragraph breaks with the published page before reusing the export. [#684](https://github.com/lord007tn/nibleaf/issues/684)
+
+Cards show the icon name and link as text fields while you write. Check the icon and open the link in the preview. [#964](https://github.com/lord007tn/nibleaf/issues/964)
+
+On a phone the insert button needs a pointer to appear. Type `/` on a new line to choose a block. [#961](https://github.com/lord007tn/nibleaf/issues/961)
+
+## Importing and syncing with Git
+
+A change on the base branch can overwrite a pending pull request’s text in the draft without a conflict. A deleted page can return from the other branch. Finish or reconcile the pull request before changing the same files, then compare both branches before publishing. [#1122](https://github.com/lord007tn/nibleaf/issues/1122)
+
+**Import existing docs** can report success with no pages when files predate the connection. **Commit and update draft PR** then proposes deleting them. Do not merge that request. Keep a repository copy and import into a separate site first. [#1105](https://github.com/lord007tn/nibleaf/issues/1105)
+
+In GitBook and Mintlify, **Replace the current draft with this repository** permanently deletes unmatched pages and their history. They skip Trash. Leave this off and remove unwanted pages individually. [#1082](https://github.com/lord007tn/nibleaf/issues/1082)
+
+Deleting or renaming a file in Git can silently delete the page, comments, history and reader permissions on sync. Keep the file until you have recorded discussions and access rules. Check access on any replacement before publishing. [#1075](https://github.com/lord007tn/nibleaf/issues/1075)
+
+During an import, a temporary version can be published with unfinished pages. Edits and comments there disappear if the import fails. Pause editing and publishing across the site until it finishes. [#1076](https://github.com/lord007tn/nibleaf/issues/1076)
+
+Mintlify can overwrite a matching version even if the import later fails. Import into an empty site when version names overlap. [#1081](https://github.com/lord007tn/nibleaf/issues/1081)
+
+Import errors and preview reports can expose source addresses and access tokens. Remove secrets from the source before importing and redact reports before sharing. [#1073](https://github.com/lord007tn/nibleaf/issues/1073)
+
+GitBook preview omits some lost edits, access details and image failures. Replacement can also block promotion of other versions. Download the JSON report and compare drafts, permissions, images and links on a test site. [#1032](https://github.com/lord007tn/nibleaf/issues/1032)
+
+Git sync can leave MDX import statements visible while custom components and shared snippets disappear without warning. Replace them with their full Markdown content before syncing. [#1108](https://github.com/lord007tn/nibleaf/issues/1108)
+
+Git sync leaves repository images behind. Upload them separately and update the links before publishing. [#1109](https://github.com/lord007tn/nibleaf/issues/1109)
+
+A folder named after another site language can stop the entire Git sync. Keep one language and version in scope. Check **Import into branch** and **Import into language** and move conflicting folders outside the selected content. [#1114](https://github.com/lord007tn/nibleaf/issues/1114)
+
+GitHub sync says “2 MiB” but refuses files over 2,000,000 bytes. Split larger pages before syncing. [#1121](https://github.com/lord007tn/nibleaf/issues/1121)
+
+A starter page can take an incoming folder’s address, adding `-2` to the folder and changing every child link. Change the starter page’s address before syncing. [#1113](https://github.com/lord007tn/nibleaf/issues/1113)
+
+A folder’s index can become a separate page ending in `-2`. Give the page a unique name and update links in both directions. [#1111](https://github.com/lord007tn/nibleaf/issues/1111)
+
+Docusaurus heading IDs in braces appear as text and section links break. Remove the braces and ID, then copy the new heading link from the rendered page. [#1112](https://github.com/lord007tn/nibleaf/issues/1112)
+
+Git sync ignores Docusaurus sidebar labels, group names and ordering. Rebuild the navigation in the page tree and check it after each sync. [#1110](https://github.com/lord007tn/nibleaf/issues/1110)
+
+Docusaurus tabs appear as “Tab 1”, “Tab 2”. Use a Nibleaf Tab with a title for each choice. [#1107](https://github.com/lord007tn/nibleaf/issues/1107)
+
+Docusaurus notices display literal `:::note` or `:::warning` lines. Replace them with a bold label and the message in Markdown. [#1106](https://github.com/lord007tn/nibleaf/issues/1106)
+
+When a GitBook page and group share an address, each import can duplicate a whole section with another numbered suffix. Give each a distinct address before importing again. [#1017](https://github.com/lord007tn/nibleaf/issues/1017)
+
+Removing a category or setting in GitBook can leave the previous value in Nibleaf. Clear it manually after importing. [#1019](https://github.com/lord007tn/nibleaf/issues/1019)
+
+Mintlify reports that it replaced navigation even when you kept the draft. Check the page tree before undoing anything. [#1021](https://github.com/lord007tn/nibleaf/issues/1021)
+
+A server crash can leave an unfinished import in the version list. Do not promote it. Verify the draft and retry on a test site. [#1020](https://github.com/lord007tn/nibleaf/issues/1020)
+
+GitBook preview can fail on consecutive invalid character references in captions, image descriptions or summaries. Replace them with the intended characters in the source. [#1119](https://github.com/lord007tn/nibleaf/issues/1119)
+
+GitBook or Ghost can show only “Import failed” when creating pages times out. Pause competing edits, check the draft and retry with fewer pages. [#1091](https://github.com/lord007tn/nibleaf/issues/1091)
+
+A busy message during a Mintlify import can also mean the write failed. If a retry fails, check the server logs before trying again. [#1092](https://github.com/lord007tn/nibleaf/issues/1092)
+
+GitBook previews share import slots and GitHub request limits across sites on a server. Space out previews and wait for the limit to reset. [#1029](https://github.com/lord007tn/nibleaf/issues/1029)
+
+GitBook page titles can become clickable links or lists in a downloaded Markdown report. Read the report as plain text. [#1033](https://github.com/lord007tn/nibleaf/issues/1033)
+
+## Publishing and versions
+
+A Git push still importing when you restore can publish over the restored site. Pause pushes and wait for imports and automatic publishes to finish before restoring. Check the live page afterward. [#1088](https://github.com/lord007tn/nibleaf/issues/1088)
+
+Git sync and **Promote into main** can overwrite pages without saving the previous text in page history. First choose **Settings → Exports → One-time export → Download the original Markdown ZIP** and keep a copy of each draft you need. [#1083](https://github.com/lord007tn/nibleaf/issues/1083)
+
+Changing a source page’s address can silently stop translation reviews for pages paired by address. Give both pages the same translation key before moving either and check coverage afterward. [#1055](https://github.com/lord007tn/nibleaf/issues/1055)
+
+A restore can stop a publish without email. A proposal can still say it failed after its text goes live, especially on large pages or with variables. Check the version and the live text before retrying. [#1089](https://github.com/lord007tn/nibleaf/issues/1089)
+
+Deleting a writer’s account during promotion can stop the promotion. Wait for account removal to finish, compare both versions and retry only if the changes are missing. [#1034](https://github.com/lord007tn/nibleaf/issues/1034)
+
+Publish can still flag a corrected page if it mentions a field whose API type changed. Compare the example with the current API definition before dismissing the warning. [#1054](https://github.com/lord007tn/nibleaf/issues/1054)
+
+**API Reference** shows the specification’s location without its original repository and branch. Record both when connecting and check them before **Refresh source**. [#1043](https://github.com/lord007tn/nibleaf/issues/1043)
+
+“Could not refresh the OpenAPI source” gives no reason. Verify that the connected repository, branch and specification are still publicly readable and check the document in an OpenAPI validator. [#1042](https://github.com/lord007tn/nibleaf/issues/1042)
+
+## Search and AI answers
+
+After an embedding model change, reindexing can reuse old results if the dimensions match. Set a new `QDRANT_COLLECTION_VERSION`, rebuild the index and test known questions before switching traffic. [#1100](https://github.com/lord007tn/nibleaf/issues/1100)
+
+**Server status** can miss a model mismatch for sites with their own key, report “Not set up” before first publish or mistime an index warning outside UTC. Check each site’s model and last completed run, then test a published page. [#1102](https://github.com/lord007tn/nibleaf/issues/1102)
+
+One visitor using separate sessions or conversations can make a search or AI question look repeated. Check other feedback before treating it as a problem for multiple readers. [#1026](https://github.com/lord007tn/nibleaf/issues/1026)
+
+A vote dated in the future can bring a dismissed problem back. Check the event date before reopening work on that page. [#1028](https://github.com/lord007tn/nibleaf/issues/1028)
+
+Each visit to the site overview can repeat an expensive analytics query for AI questions. If analytics slows down, stop refreshing the overview while you investigate. [#1027](https://github.com/lord007tn/nibleaf/issues/1027)
+
+## Reading
+
+Changing language can open the wrong page when translations have different addresses and one is excluded from search engines. Use the direct translation link and keep the indexing restriction. [#1004](https://github.com/lord007tn/nibleaf/issues/1004)
+
+The help panel can lose a page after a redirect behind a proxy, stay blank in older Firefox or show a previous state. Choose **Open docs** or open the documentation directly in a new tab. [#1064](https://github.com/lord007tn/nibleaf/issues/1064)
+
+In the Markdown pricing table, included features can have blank cells in both languages. Check the marks on the web page before comparing plans. [#1117](https://github.com/lord007tn/nibleaf/issues/1117)
+
+In Markdown comparisons, an answer can run into its explanation. Read the web table to see where the answer ends. [#1085](https://github.com/lord007tn/nibleaf/issues/1085)
+
+On desktop the Mintlify price table can cut off the last column. Scroll the table horizontally or use the narrow layout. [#1086](https://github.com/lord007tn/nibleaf/issues/1086)
+
+## Self-hosting and upgrades
+
+An old worker can publish a later draft instead of the reviewed pages. Stop every v0.2.1 application and worker before starting v0.3.0. Verify the published content before resuming writes. [#1084](https://github.com/lord007tn/nibleaf/issues/1084)
+
+A restore test can overwrite existing data because it checks only the storage volume. Use a separate host with fresh volumes for every service and no live mounts. [#1035](https://github.com/lord007tn/nibleaf/issues/1035)
+
+Reusing an upgrade shell for a restore test can stop the live site. Start in a clean shell on an isolated host and verify the directory and Compose project before each step. [#1036](https://github.com/lord007tn/nibleaf/issues/1036)
+
+With R2 or S3 the restore test expects a local archive you do not have. Restore a bucket copy in isolation and use a separate test configuration. Never point it at the live bucket. [#1037](https://github.com/lord007tn/nibleaf/issues/1037)
+
+The restore example assumes a fixed Postgres user and standard Compose syntax. For Coolify, use the configured database user and a compatible copy of the ClickHouse mounts on an isolated test host. [#1094](https://github.com/lord007tn/nibleaf/issues/1094)
+
+After a one-step upgrade, reload old Add-ons and Publish tabs. Wait until the rollback window closes to enable the help panel. Older versions can hide Google Analytics and Plausible under Integrations when the panel is enabled. [#1065](https://github.com/lord007tn/nibleaf/issues/1065)
+
+Pasting the install command into your current shell leaves an exit trap and can close your session on an error. Run it in a dedicated child shell. [#1070](https://github.com/lord007tn/nibleaf/issues/1070)
+
+The backup example also leaves strict error handling enabled. Run it in a separate shell so a later failed command cannot close your SSH session. [#1093](https://github.com/lord007tn/nibleaf/issues/1093)
+
+On first startup Postgres can report ready during initialization. Wait for a successful TCP connection from the application network before starting migrations. [#1040](https://github.com/lord007tn/nibleaf/issues/1040)
+
+When the database check times out, the query keeps running. Close **Server status** during a database stall to avoid adding another query on every refresh. [#1057](https://github.com/lord007tn/nibleaf/issues/1057)
+
+The release acceptance test can select the wrong Compose configuration for an image identified only by digest. Supply the release tag and verify its digest separately. [#1038](https://github.com/lord007tn/nibleaf/issues/1038)
+
+The API and MCP can list server services you cannot connect for a site. Use **Settings → Integrations** to see the site’s choices. [#959](https://github.com/lord007tn/nibleaf/issues/959)
+
+**Usage & billing** shows the Cloud beta message even on your own server. Check your hosting and provider accounts for actual charges. [#956](https://github.com/lord007tn/nibleaf/issues/956)
+
+## Accessibility
+
+Some site themes make field borders hard to distinguish. Check the published site in both modes and choose a theme with stronger contrast between fields and their background. [#929](https://github.com/lord007tn/nibleaf/issues/929)
+
+## Arabic and right-to-left text
+
+Arabic lines can still wrap differently when the web font loads, especially on devices without Segoe UI. Wait for the font to load before checking line breaks or selecting text. [#967](https://github.com/lord007tn/nibleaf/issues/967)
 
 ## Identity and service commitments
 
@@ -138,19 +288,7 @@ ChatGPT and claude.ai connectors, needs the instance to be served over HTTPS
 (or loopback in development); see
 [OAuth for MCP clients](/self-hosting/mcp#oauth-for-mcp-clients).
 
-## Report a blocking gap
-
-Search the public issue tracker before filing a report. Include the release tag
-and digest, deployment type, expected result, actual result, and a minimal
-reproduction. Remove secrets, customer content, private hostnames, and tokens.
-Report vulnerabilities privately through the repository's `SECURITY.md` path.
-
-## Current-source features and operator checks
-
-The committed self-host manifest pins v0.2.1, which includes the Ask AI settings (called Smart AI in that release),
-streaming Ask AI chat, support-writer MCP/OAuth and the newer insights screens.
-The v0.2.0 image predates them. Their presence in source or in these guides does
-not prove availability on an older image or on Cloud. Check the actual serving revision and workflow.
+## Operator checks
 
 The provider settings are in **Settings → Ask AI**. Connection storage and
 selection are project-bound. Configure the site you intend to use;
@@ -169,3 +307,10 @@ sealed jobs before a planned key change and keep API/worker values consistent.
 The public-site CLI currently requires a valid OpenAPI document for its overall
 inspection to pass, including on documentation-only sites. See its individual
 checks in the [API and CLI reference](/reference/api).
+
+## Report a blocking gap
+
+Search the public issue tracker before filing a report. Include the release tag
+and digest, deployment type, expected result, actual result, and a minimal
+reproduction. Remove secrets, customer content, private hostnames, and tokens.
+Report vulnerabilities privately through the repository's `SECURITY.md` path.

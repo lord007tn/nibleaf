@@ -10,6 +10,24 @@ Search question checks now time out so a stalled check cannot block other sites.
 Server status explains how to fix a missing AI search index, a model mismatch,
 or a search service using the wrong collection.
 
+### Upgrade actions
+
+- **Upgrade from v0.2.1 in one step.** Pause writes, back up Postgres, object
+  storage, configuration and keys together, and back up ClickHouse if enabled.
+  Complete an isolated restore test and verify the recovered records first.
+  Follow the [backup and upgrade guide](https://docs.nibleaf.com/self-hosting/backups-upgrades).
+- **Stop the old application and all its workers before starting v0.3.0.**
+  An old worker can take a new publish job and publish later edits instead of
+  the reviewed pages. Verify the live pages before resuming writes (#1084).
+- **Reload open Add-ons and Publish tabs.** Wait until the rollback window
+  closes before enabling the help panel. If you roll back after enabling it,
+  older versions can hide Google Analytics and Plausible in Integrations.
+  Identify sites with the panel enabled and upgrade them again promptly (#1065).
+- **Changing the AI search embedding model?** Set a new
+  `QDRANT_COLLECTION_VERSION` even if the dimensions stay the same. Rebuild
+  and verify the new index before switching traffic. Otherwise unchanged pages
+  can keep embeddings from the old model (#1100).
+
 ### Publishing
 
 Restoring an earlier version now stops unfinished publishes for that site.
@@ -53,10 +71,7 @@ the canonical path without guessing from draft content.
   under Settings → Add-ons; every other page and website still refuses framing.
   Private docs show only a link. `X-Frame-Options` is now set by the app server
   for pages and by the route rules for files and the API proxy: if a proxy of
-  yours adds that header itself, the panel stays blocked. **Release this at least
-  one version after the Add-ons page fix (#1006), never in the same one:** a
-  dashboard tab opened before that fix fails on Settings → Add-ons as soon as the
-  server lists this add-on, until the tab is reloaded.
+  yours adds that header itself, the panel stays blocked.
 - **A redirect rule to a full address opens it as a new page.** A rule whose
   target is a complete `https://` address, even on the same website, now always
   loads that page from the server instead of switching to it inside the open one.
