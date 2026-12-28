@@ -6,8 +6,8 @@ import type { MarketingSeo } from '@/lib/marketing-seo';
 
 const pageHead = ({ breadcrumbLd, canonicalHref, pageMeta }: MarketingSeo) => ({
   meta: pageMeta({
-    title: 'Nibleaf developer resources: OpenAPI, llms.txt, and Markdown',
-    description: 'Discover the Nibleaf public reader API, OpenAPI schema, Markdown content negotiation, llms files, and authentication boundaries.',
+    title: 'Nibleaf developers: MCP server, OpenAPI and Markdown',
+    description: 'Draft and edit docs with Nibleaf’s MCP server. Preview changes before publishing, or read published pages as Markdown.',
     path: '/developers',
   }),
   links: [{ rel: 'canonical', href: canonicalHref('/developers') }],

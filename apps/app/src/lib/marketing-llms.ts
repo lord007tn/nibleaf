@@ -4,11 +4,11 @@ import { marketingMarkdownSourceUrls } from '@/lib/marketing-sitemap';
 const capabilities = `Nibleaf is an AGPL-3.0 documentation platform with a browser editor over Markdown/MDX, versioned publishing, built-in search, Arabic/RTL authoring, and custom domains.
 
 - Authoring: visual and source editing, supported MDX components, review comments on supported block anchors, and a command palette. A guided dashboard home with a start-here checklist is available on Nibleaf Cloud and in self-hosted v0.2.1. Exported components and assets need compatible rendering at the destination; arbitrary MDX fidelity is not guaranteed.
-- Publishing: preflight and confirmation queue an immutable snapshot deployment with monitored status. The last ready publication stays live during a new deployment. Rollback creates a new ready deployment from an earlier published snapshot.
+- Publishing: preflight and confirmation queue an immutable snapshot deployment with monitored status. The last ready publication stays live during a new deployment. Rollback restores an earlier published snapshot through a new deployment.
 - Search: built-in Orama full-text/fuzzy search that needs no AI key or Qdrant. Section links, recent queries, cross-language results, keyboard/mobile controls, retry states, and optional hybrid retrieval (Qdrant, an embedding connection, an index, and an evaluated cutover from the default shadow mode) are available on Nibleaf Cloud and in self-hosted v0.2.1.
 - Ask AI reader chat with section citations, follow-ups, refusal and optional support links, workspace OpenAI/OpenRouter keys, the support MCP, and docs-owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1.
-- Ask AI prerequisites: an AI provider key from the workspace or instance, per-site opt-in, and a ready published index; self-hosters also need the optional Qdrant service, and answers from the instance key need SEARCH_ANSWER_ENABLED=true. Request and token budgets apply. Workspace keys can fund embeddings and answers. The editor writing assistant separately uses the instance key.
-- Support MCP: project-bound tools can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. Presets are Read only / Support writer / Full admin, with OAuth sign-in or expiring personal keys. MCP is off by default for self-hosters. Writes affect the working copy; publishing includes the project's pending changes and needs a fresh preview token plus confirmation. No arbitrary deletion or general settings-write tools are exposed.
+- Ask AI prerequisites: an AI provider key from the workspace or instance, per-site opt-in, and a ready published index; self-hosters also need the optional Qdrant service, and answers from the instance key need SEARCH_ANSWER_ENABLED=true. Request and token budgets apply. Workspace keys can fund embeddings and answers. The editor writing assistant can use the site’s AI connection or the instance provider. Reader opt-in is separate.
+- Support MCP: project-bound tools can draft, edit, move, translate and set page visibility in the working copy. Presets are Read only / Support writer / Full admin, with OAuth sign-in or expiring personal keys. MCP is off by default for self-hosters. Before publishing, call preview_publish and show the user the preview. Publishing includes everyone’s pending changes. The preview lists up to 50 changed pages. If the list is truncated, ask the user to review the full list in the dashboard’s publish dialog before approving. Only after explicit approval, call publish_changes with confirm: true and the preview token. The token expires after 10 minutes. If pending changes differ, request a new preview and approval. No arbitrary deletion or general settings-write tools are exposed.
 - Analytics: first-party event analytics. Consent-aware event handling, hashed identities, search-text controls and docs-owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Insights cover pages, channels, failed searches, feedback, AI crawler activity, AI referrals, and web vitals; self-hosters need optional ClickHouse and its ingestion/migrations. Crawler requests are not proof of training or citation. Unavailable data stays unknown. Assistant conversation, rating, content-gap and usage reports additionally depend on capture, consent, encryption-key configuration and ingestion; provider-reported cost may be unknown.
 - Themes: Harbor, Manuscript, and Signal reader layouts with light/dark and RTL support, available on Nibleaf Cloud and in self-hosted v0.2.1.
 - Languages: English and Arabic authoring, RTL editor/reader behavior, per-language page trees, and hreflang for linked, enabled, indexable translations. There are 12 interface locale options, with some strings still in English.
@@ -26,7 +26,7 @@ export function marketingLlms(origin: string): string {
 
 > Documentation with a visual Markdown editor, publishing, search, Arabic/RTL, a free cloud beta, and self-hosting.
 
-Last reviewed: 2026-11-07
+Last reviewed: 2026-12-29
 
 ${capabilities}
 
@@ -42,6 +42,10 @@ ${operations}
 - [Arabic self-hosting](${origin}/ar/self-hosting.md)
 - [English guides](${origin}/guides.md)
 - [Arabic guides](${origin}/ar/guides.md)
+- [Documentation for support teams](${origin}/use-cases/support-teams.md)
+- [Arabic documentation for support teams](${origin}/ar/use-cases/support-teams.md)
+- [API documentation](${origin}/use-cases/api-docs.md)
+- [Arabic API documentation](${origin}/ar/use-cases/api-docs.md)
 - [Platform comparison](${origin}/documentation-platforms.md)
 - [Arabic platform comparison](${origin}/ar/documentation-platforms.md)
 - [Nibleaf vs Mintlify](${origin}/compare/nibleaf-vs-mintlify.md)
@@ -77,7 +81,7 @@ Request public pages with Accept: text/markdown or use their Markdown aliases. R
 export function marketingLlmsFull(origin: string): string {
   return `# Nibleaf — full description
 
-Last reviewed: 2026-11-07
+Last reviewed: 2026-12-29
 
 ${capabilities}
 
@@ -87,15 +91,16 @@ ${operations}
 
 ## Product documentation
 
-- [Authoring](https://docs.nibleaf.com/product/authoring)
-- [Ask AI](https://docs.nibleaf.com/product/ai-assistant)
-- [Support MCP](https://docs.nibleaf.com/product/ai-assistants)
+- [Authoring](https://docs.nibleaf.com/use-nibleaf/authoring)
+- [Ask AI](https://docs.nibleaf.com/use-nibleaf/ai-assistant)
+- [Support MCP](https://docs.nibleaf.com/use-nibleaf/ai-assistants)
+- [AI provider setup](https://docs.nibleaf.com/use-nibleaf/smart-ai)
 - [Search and AI configuration](https://docs.nibleaf.com/self-hosting/search-ai)
-- [Analytics](https://docs.nibleaf.com/product/analytics)
+- [Analytics](https://docs.nibleaf.com/use-nibleaf/analytics)
 - [ClickHouse setup](https://docs.nibleaf.com/self-hosting/clickhouse-analytics)
-- [Themes](https://docs.nibleaf.com/product/themes)
-- [Git authoring](https://docs.nibleaf.com/git-authoring)
-- [Exports](https://docs.nibleaf.com/product/exports)
+- [Themes](https://docs.nibleaf.com/use-nibleaf/themes)
+- [Git authoring](https://docs.nibleaf.com/use-nibleaf/git-authoring)
+- [Exports](https://docs.nibleaf.com/use-nibleaf/exports)
 - [Backups and upgrades](https://docs.nibleaf.com/self-hosting/backups-upgrades)
 - [Pricing](${origin}/pricing.md)
 - [Public source](https://github.com/lord007tn/nibleaf)
@@ -113,7 +118,7 @@ ${marketingMarkdownSourceUrls(origin)
 export function marketingPricingMarkdown(origin: string): string {
   return `# Nibleaf pricing
 
-Last reviewed: 2026-11-07
+Last reviewed: 2026-12-29
 
 ${operations}
 
