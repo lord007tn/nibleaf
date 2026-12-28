@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 type Env = Record<string, string | undefined>;
 const mocks = vi.hoisted(() => ({
   env: {} as Env,
+  provider: vi.fn(),
   indexState: vi.fn(),
   migrations: vi.fn(),
   redis: vi.fn(),
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   warn: vi.fn(),
 }));
 
+vi.mock('@nibleaf/search/workspace', () => ({ resolveWorkspaceAi: mocks.provider }));
 vi.mock('@nibleaf/logger', () => ({ createLogger: () => ({ warn: mocks.warn }) }));
 vi.mock('@nibleaf/database', () => ({ prisma: { $queryRaw: mocks.indexState }, readMigrationStatus: mocks.migrations }));
 vi.mock('@nibleaf/bullmq/heartbeat', () => ({ readWorkerHeartbeat: mocks.heartbeat }));
@@ -26,6 +28,7 @@ vi.mock('@nibleaf/storage/keys', () => ({ keys: mocks.storageKeys }));
 vi.mock('@/lib/ai-search/quota', () => ({ aiSpendRedis: mocks.redis }));
 vi.mock('@/env', () => ({ env: mocks.env }));
 
+const live = { projectId: 'site', provider: 'instance', busy: false, mismatch: null };
 const REVISION = '24070a8f0'.padEnd(40, '0');
 const beat = { revision: REVISION, queues: 'ok', email: 'disabled', stale: false };
 
@@ -48,7 +51,8 @@ beforeEach(() => {
   mocks.heartbeat.mockResolvedValue(beat);
   mocks.bucket.mockResolvedValue('ok');
   mocks.storageKeys.mockImplementation(() => ({ STORAGE_PROVIDER: mocks.env.STORAGE_PROVIDER ?? 'maxio' }));
-  mocks.indexState.mockResolvedValue([{ mismatch: false }]);
+  mocks.provider.mockResolvedValue(null);
+  mocks.indexState.mockResolvedValue([{ ...live, mismatch: false }]);
   mocks.qdrant = null;
   mocks.qdrantClient.mockImplementation(() => mocks.qdrant);
   mocks.analytics.mockResolvedValue({ configured: false, latencyMs: null, status: 'disabled' });
@@ -138,21 +142,45 @@ describe('getServerStatus', () => {
   ])('reports a search index problem when serving %s', async (served, issue) => {
     mocks.env.SEARCH_EMBEDDING_MODEL = 'leak-model';
     mocks.qdrant = { collection: 'leak-configured', servedCollection: vi.fn().mockResolvedValue(served) };
-    mocks.indexState.mockResolvedValue([{ mismatch: true }]);
+    mocks.env.OPENROUTER_API_KEY = 'test';
+    mocks.indexState.mockResolvedValue([{ ...live, mismatch: true }]);
     const search = await row('search');
     expect(search).toMatchObject({ status: 'needs_attention', issue });
     expect(JSON.stringify(search)).not.toContain('leak');
-    if (issue !== 'search_model') expect(mocks.indexState).not.toHaveBeenCalled();
+    if (issue === 'search_collection') expect(mocks.indexState).not.toHaveBeenCalled();
   });
 
   it('reports an empty collection when no live deployment has a completed index', async () => {
     mocks.qdrant = { collection: 'configured', servedCollection: vi.fn().mockResolvedValue('configured') };
-    mocks.indexState.mockResolvedValue([]);
+    mocks.env.OPENROUTER_API_KEY = 'test';
+    mocks.indexState.mockResolvedValue([live]);
     expect(await row('search')).toMatchObject({ status: 'needs_attention', issue: 'search_missing' });
+  });
+
+  it.each([null, 'configured'])('avoids false missing-index warnings when serving %s', async (served) => {
+    mocks.qdrant = { collection: 'configured', servedCollection: vi.fn().mockResolvedValue(served) };
+    mocks.indexState.mockResolvedValue([live]);
+    expect(await row('search')).toMatchObject({ status: 'not_set_up', issue: null });
+    mocks.env.OPENROUTER_API_KEY = 'test';
+    mocks.indexState.mockResolvedValue([]);
+    expect(await row('search')).toMatchObject({ status: 'not_set_up', issue: null });
+    mocks.indexState.mockResolvedValue([{ ...live, busy: true }]);
+    expect(await row('search')).toMatchObject({ status: 'configured', issue: null });
+    mocks.indexState.mockResolvedValue([{ ...live, provider: 'openai' }]);
+    expect(await row('search')).toMatchObject({ status: 'not_set_up', issue: null });
+    mocks.provider.mockResolvedValue({ providerId: 'openai' });
+    expect(await row('search')).toMatchObject({ status: 'needs_attention', issue: 'search_missing' });
+  });
+
+  it('does not blame Qdrant for a failed database read', async () => {
+    mocks.qdrant = { collection: 'configured', servedCollection: vi.fn().mockResolvedValue('configured') };
+    mocks.indexState.mockRejectedValue(new Error('database offline'));
+    expect(await row('search')).toMatchObject({ status: 'unknown', issue: null });
   });
 
   it('tells a refused Qdrant key from an unreachable Qdrant', async () => {
     mocks.qdrant = { collection: 'configured', servedCollection: vi.fn().mockResolvedValue('configured') };
+    mocks.env.OPENROUTER_API_KEY = 'test';
     expect(await row('search')).toMatchObject({ status: 'working' });
     mocks.qdrant.servedCollection.mockRejectedValue(Object.assign(new Error('Unauthorized'), { status: 401 }));
     expect(await row('search')).toMatchObject({ status: 'needs_attention', issue: 'search_refused' });

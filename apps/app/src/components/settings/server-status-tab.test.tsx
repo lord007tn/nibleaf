@@ -98,8 +98,8 @@ describe('ServerStatusTab', () => {
   });
 
   it.each([
-    ['search_missing', 'Build it in search settings.'],
-    ['search_model', 'Rebuild it with the current model.'],
+    ['search_missing', 'Build it in a site’s search settings.'],
+    ['search_model', 'Set a new QDRANT_COLLECTION_VERSION. Rebuild all site indexes, then switch the read alias.'],
     ['search_collection', 'Rebuild all site indexes, then switch the read alias.'],
   ] as const)('explains how to recover from %s', async (issue, action) => {
     api.status.mockImplementation(() => ok(status([{ id: 'search', provider: 'qdrant', status: 'needs_attention', issue }])));
