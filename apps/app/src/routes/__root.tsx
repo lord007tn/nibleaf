@@ -27,12 +27,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       return { meta: document, links: [{ rel: 'stylesheet', href: appCss }] };
     }
     return {
-      meta: [
-        ...document,
-        { title: 'Nibleaf Cloud — documentation workspace' },
-        { name: 'application-name', content: 'Nibleaf' },
-        { name: 'theme-color', content: '#181612' },
-      ],
+      meta: [...document, { title: 'Nibleaf' }, { name: 'application-name', content: 'Nibleaf' }, { name: 'theme-color', content: '#181612' }],
       links: [
         { rel: 'stylesheet', href: appCss },
         { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
