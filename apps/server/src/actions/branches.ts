@@ -664,8 +664,8 @@ export const mergeBranch = async (
       { timeout: 60_000, ...(importGuard ? { isolationLevel: 'Serializable' as const } : {}) },
     )
     .catch((error: unknown) => {
-      if (isWriteConflict(error)) throw promoteRaced();
       if (importGuard) return importTransactionFailure(error);
+      if (isWriteConflict(error)) throw promoteRaced();
       throw error;
     });
   return main;

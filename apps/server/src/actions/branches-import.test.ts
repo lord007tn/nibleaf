@@ -16,7 +16,7 @@ vi.mock('@nibleaf/database', () => ({
 }));
 
 import { captureImportDraft, mergeBranch, promoteImportReplacementBranch } from './branches';
-import { isSameDraft } from './import-draft';
+import { importTransactionFailure, isSameDraft } from './import-draft';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -96,20 +96,55 @@ it('uses metadata without loading page content for fingerprints', async () => {
   expect(args.select.updatedAt).toBe(true);
   expect(args.select.content).toBeUndefined();
 });
+
+/** Prisma gives every transaction API error this code; the message says which it is. */
+const transactionError = (message: string) => Object.assign(new Error(`Transaction API error: ${message}`), { code: 'P2028' });
+const expired = transactionError('A query cannot be executed on an expired transaction. The timeout for this transaction was 30000 ms.');
+
+it.each([
+  ['no connection came free', transactionError('Unable to start a transaction in the given time.'), 'import:busy'],
+  ['the pool is used up', { code: 'P2024' }, 'import:busy'],
+  ['PostgreSQL has no connection left', { code: 'P2010', meta: { driverAdapterError: { cause: { originalCode: '53300' } } } }, 'import:busy'],
+  ['the transaction expired', expired, 'import:timed_out'],
+  ['a statement was cancelled', { code: 'P2010', meta: { driverAdapterError: { cause: { originalCode: '57014' } } } }, 'import:timed_out'],
+  ['a lock never came free', { code: 'P2010', meta: { driverAdapterError: { cause: { originalCode: '55P03' } } } }, 'import:timed_out'],
+  ['another write came first', { code: 'P2034' }, 'database:conflict'],
+])('answers with what a retry can fix, and keeps the cause: %s', (_case, error, code) => {
+  let answer: unknown;
+  try {
+    importTransactionFailure(error);
+  } catch (caught) {
+    answer = caught;
+  }
+  expect(answer).toMatchObject({ code });
+  expect((answer as Error).cause).toBe(error);
+  // Answering twice changes nothing: Mintlify passes an answered error on.
+  expect(() => importTransactionFailure(answer)).toThrow(answer as Error);
+});
+
+it.each([
+  'Transaction already closed: A query cannot be executed on a committed transaction.',
+  'Transaction already closed: A query cannot be executed on a transaction that was rolled back.',
+  'Transaction not found.',
+])('does not call a mistake in our own code busy: %s', async (message) => {
+  const error = transactionError(message);
+  db.$transaction.mockRejectedValueOnce(error);
+  await expect(captureImportDraft('project')).rejects.toBe(error);
+});
+
 it('maps transaction expiration on snapshot and promotion', async () => {
-  db.$transaction.mockRejectedValueOnce({ code: 'P2028' });
-  await expect(captureImportDraft('project')).rejects.toMatchObject({ status: 503, code: 'import:busy' });
-  db.$transaction.mockRejectedValueOnce({ code: 'P2028' });
+  db.$transaction.mockRejectedValueOnce(expired);
+  await expect(captureImportDraft('project')).rejects.toMatchObject({ status: 503, code: 'import:timed_out' });
+  db.$transaction.mockRejectedValueOnce(expired);
   await expect(promoteImportReplacementBranch('project', 'import')).rejects.toMatchObject({ status: 503 });
 });
 
 // GitBook, Mintlify and Ghost all promote an ordinary re-import this way.
-it('answers busy when a preserving import runs out of time, and leaves a version promote as it was', async () => {
-  const expired = { code: 'P2028' };
+it('answers a timeout when a preserving import runs out of time, and leaves a version promote as it was', async () => {
   db.$transaction.mockRejectedValueOnce(expired);
   await expect(promoteImportReplacementBranch('project', 'import', undefined, 'draft', true)).rejects.toMatchObject({
     status: 503,
-    code: 'import:busy',
+    code: 'import:timed_out',
   });
   db.$transaction.mockRejectedValueOnce(expired);
   await expect(mergeBranch('project', 'version')).rejects.toBe(expired);

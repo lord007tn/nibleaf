@@ -19,6 +19,7 @@ import { prisma } from '@nibleaf/database';
 import { promoteImportReplacementBranch } from '../branches';
 import { ghostImporter } from './ghost';
 import { upsertLeafPage } from './persistence';
+import { startImportProgress } from './types';
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -63,13 +64,16 @@ it('imports a public Ghost post through conversion, image reuse, and persistence
 
 it('discards staged Ghost pages after a conversion/persistence failure without promoting them', async () => {
   vi.mocked(upsertLeafPage).mockRejectedValueOnce(new Error('write failed'));
+  const progress = startImportProgress();
   await expect(
     ghostImporter.run({
+      progress,
       organizationId: 'org',
       projectId: 'project',
       input: { posts: [{ id: 'one', title: 'One', slug: 'one', html: '<p>One</p>' }] },
     }),
   ).rejects.toThrow('write failed');
+  expect(progress).toEqual({ stage: 'pages', mayHaveChanged: false });
   expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
   expect(prisma.branch.deleteMany).toHaveBeenCalledWith({ where: { id: 'isolated-ghost', projectId: 'project', isDefault: false } });
 });

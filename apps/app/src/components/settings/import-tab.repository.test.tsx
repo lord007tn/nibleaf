@@ -558,7 +558,7 @@ describe('Mintlify and GitBook imports own their request', () => {
     await ready(MINTLIFY());
     mocks.mintlify.mockImplementationOnce(answer);
     await press(importButton());
-    expect(mocks.error.mock.calls).toEqual([[message()]]);
+    expect(errors()).toEqual([message()]);
   });
 
   it.each([
@@ -801,12 +801,14 @@ describe('GitBook import preview', () => {
     ['a missing or private repository', refusal(400, { details: { reason: 'repository_not_found' } }), 'settings.import.reason.repositoryNotFound'],
     ['a repository without pages', refusal(400, { details: { reason: 'no_pages' } }), 'settings.import.reason.noPages'],
     ['too many imports', refusal(503, { code: 'import:busy' }), 'settings.import.busy'],
+    ['a timeout', refusal(503, { code: 'import:timed_out', details: { mayHaveChanged: false } }), 'settings.import.rehearsal.failed'],
+    ['a server problem', refusal(500, { code: 'import:failed', details: { mayHaveChanged: false } }), 'settings.import.rehearsal.failed'],
   ] as const)('never says a preview may still be importing: %s', async (_case, answer, message) => {
     await tab('site-a');
     await ready(GITBOOK());
     mocks.rehearsal.mockImplementationOnce(answer);
     await press(previewButton());
-    expect(mocks.error.mock.calls).toEqual([[t(message)]]);
+    expect(errors()).toEqual([t(message)]);
     expect(reportSection()).toBeNull();
     expect(previewPosts()).toHaveLength(1);
   });

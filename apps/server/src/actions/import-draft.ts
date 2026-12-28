@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@nibleaf/database';
 import { AppError, conflict } from '@/errors';
-import { isWriteConflict } from '@/lib/sql-state';
+import { isDatabaseBusy, isDatabaseTimeout, isWriteConflict } from '@/lib/sql-state';
 
 /**
  * What a person can leave on a page that the database deletes with it. A page
@@ -22,11 +22,14 @@ export const HAS_ATTACHMENTS = {
 export const draftChanged = () => conflict('The draft changed during import. Your edits were preserved; retry the import.');
 
 /** Answers a transaction that failed because of another write, or ran out of
- *  time, with what the person can do. Anything else is thrown as it is. */
+ *  time, with what the person can do, keeping the error as the cause. Anything
+ *  else is thrown as it is. */
 export const importTransactionFailure = (error: unknown): never => {
-  if (isWriteConflict(error)) throw draftChanged();
-  if (error && typeof error === 'object' && 'code' in error && error.code === 'P2028') {
-    throw new AppError({ code: 'import:busy', message: 'The import could not complete. Try again shortly.' });
+  if (error instanceof AppError) throw error;
+  if (isWriteConflict(error)) throw Object.assign(draftChanged(), { cause: error });
+  if (isDatabaseBusy(error)) throw new AppError({ code: 'import:busy', message: 'The server is busy. Try again shortly.', cause: error });
+  if (isDatabaseTimeout(error)) {
+    throw new AppError({ code: 'import:timed_out', message: 'The import timed out. Try again, or import less content at a time.', cause: error });
   }
   throw error;
 };

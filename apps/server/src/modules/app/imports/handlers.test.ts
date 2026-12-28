@@ -95,7 +95,10 @@ const failsAt = (error: unknown, progress: Partial<Progress> = { stage: 'pages' 
     Object.assign(context.progress ?? {}, progress);
     throw error;
   });
-const answerOf = async (response: Response) => ({ status: response.status, ...((await response.json()) as { error: Record<string, unknown> }).error });
+const answerOf = async (response: Response) => ({
+  status: response.status,
+  ...((await response.json()) as { error: Record<string, unknown> }).error,
+});
 
 it.each([
   ['a transaction that was already committed', 'Transaction already closed: A query cannot be executed on a committed transaction.'],
@@ -123,4 +126,47 @@ it('says that an import timed out while it created pages, and that nothing chang
     expect.objectContaining({ projectId: 'p1', importer: 'gitbook', stage: 'pages', cause: expect.objectContaining({ code: 'P2028' }) }),
     expect.any(String),
   );
+});
+
+it.each([
+  ['a timeout', transactionError(EXPIRED), 'import:timed_out', true],
+  ['a mistake', transactionError('Transaction not found.'), 'import:failed', true],
+])('says that the site may have changed after %s, when it may', async (_case, error, code, mayHaveChanged) => {
+  failsAt(error, { stage: 'pages', mayHaveChanged });
+  expect(await answerOf(await post('gitbook'))).toMatchObject({ code, details: { mayHaveChanged } });
+});
+
+it('does not promise that nothing changed when the last step fails for an unknown reason', async () => {
+  failsAt(Object.assign(new Error('Server has closed the connection.'), { code: 'P1017' }), { stage: 'promote' });
+  expect(await answerOf(await post('gitbook'))).toMatchObject({ code: 'import:failed', details: { mayHaveChanged: true } });
+});
+
+it.each([
+  ['a parser error that quotes the page', new SyntaxError('Unexpected token S, "SECRET page text" is not valid JSON')],
+  ['a Prisma error that lists its values', Object.assign(new Error('Invalid value: content: SECRET'), { name: 'PrismaClientValidationError' })],
+  ['a value PostgreSQL refused', Object.assign(new Error('invalid input syntax for type uuid: "SECRET"'), { code: '22P02' })],
+  ['an address with a token', new TypeError('Request to https://files.example/a?token=SECRET failed')],
+  ['a message with a line that looks like a stack', new Error('Bad page:\n    at SECRET')],
+  ['a cause below another error', new Error('Outer', { cause: new Error('SECRET') })],
+])('keeps imported content and tokens out of the answer and the log: %s', async (_case, error) => {
+  failsAt(error);
+  const response = await post('gitbook');
+  expect(await response.text()).not.toContain('SECRET');
+  expect(mocks.log).toHaveBeenCalledOnce();
+  expect(JSON.stringify(mocks.log.mock.calls)).not.toContain('SECRET');
+});
+
+it('answers and logs a preview that fails like an import', async () => {
+  mocks.rehearse.mockRejectedValue(new RangeError('Invalid code point 1114112'));
+  expect(await answerOf(await post('gitbook/rehearsal'))).toMatchObject({ status: 500, code: 'import:failed', details: { mayHaveChanged: false } });
+  expect(mocks.log).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ stage: 'preview', cause: expect.objectContaining({ message: 'Invalid code point 1114112' }) }),
+    expect.any(String),
+  );
+});
+
+it('leaves an answer that already says why as it is, and out of the log', async () => {
+  failsAt(new AppError({ code: 'import:limit', message: 'Too large.' }));
+  expect(await answerOf(await post('gitbook'))).toMatchObject({ status: 422, code: 'import:limit' });
+  expect(mocks.log).not.toHaveBeenCalled();
 });

@@ -34,7 +34,7 @@ import {
   reserveImportPage,
   writeImportPageContent,
 } from './persistence';
-import { emptySummary, type ImporterSource, type ImportSummary } from './types';
+import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
 
 /**
  * Mintlify importer: pull a public GitHub docs repo (docs.json 2024+ schema or
@@ -46,13 +46,14 @@ import { emptySummary, type ImporterSource, type ImportSummary } from './types';
 export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
   id: 'mintlify',
 
-  async run({ organizationId, projectId, userId, input }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, input, progress = startImportProgress() }): Promise<ImportSummary> {
     await assertProjectInOrg(organizationId, projectId);
     const draft = await captureImportDraft(projectId);
     // Read settings after the fingerprint: a change during this read or the
     // download must invalidate promotion rather than restore stale settings.
     const project = await assertProjectInOrg(organizationId, projectId);
 
+    progress.stage = 'source';
     const [owner, name] = input.repo.split('/');
     if (!owner || !name) {
       throw badRequest('Use the form owner/repo.');
@@ -98,6 +99,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       throw new ImportError({ code: 'import:invalid_document', message: `${configPath} must contain a JSON object.` });
     }
     const config = checkedConfig.data;
+    progress.stage = 'pages';
 
     const replacementBranch = await createImportReplacementBranch(projectId, 'mintlify', input.replaceExisting !== true);
     try {
@@ -125,6 +127,8 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       let chromeNodes: NavNode[];
 
       if (languageResult.languages.length > 0) {
+        // Languages are the site's own: they are saved right away, not with the pages.
+        progress.mayHaveChanged = true;
         chromeNodes = languageResult.languages.find((language) => language.isDefault)?.nodes ?? languageResult.languages[0]?.nodes ?? [];
         const orderedLanguages = languageResult.languages
           .map((language, position) => ({ language, position }))
@@ -157,6 +161,8 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
           throw badRequest(`${configPath} has an empty navigation — nothing to import.`, { reason: 'no_pages' });
         }
         chromeNodes = nodes;
+        // So are the pages of a version the site already has.
+        progress.mayHaveChanged = partitionMintlifyVersions(nodes).versions.length > 0;
         await importNavigation(nodes, defaultTarget, undefined, input.replaceExisting !== true, repository, baseDir, blobs, assets, summary, state);
       }
       await state.paths.resolve();
@@ -193,6 +199,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         }
       }
 
+      progress.stage = 'promote';
       await promoteImportReplacementBranch(
         projectId,
         replacementBranch.id,

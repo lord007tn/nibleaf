@@ -5,7 +5,7 @@ import type { MintlifyImportBody } from '@nibleaf/validators';
 import { unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_IMPORT_FILES } from './content';
-import type { ImportSummary } from './types';
+import { type ImportSummary, startImportProgress } from './types';
 
 /**
  * Importer-level tests for the Mintlify nav walk (slug collisions, hash
@@ -259,7 +259,11 @@ describe('Mintlify replacement safety', () => {
   });
 
   it.each([
-    ['runs out of time', { code: 'P2028' }, { code: 'import:busy', status: 503 }],
+    [
+      'runs out of time',
+      { code: 'P2028', message: 'A query cannot be executed on an expired transaction.' },
+      { code: 'import:timed_out', status: 503 },
+    ],
     ['meets another write', { code: 'P2034' }, { code: 'database:conflict', status: 409 }],
   ])('says what to do when writing a page %s', async (_case, thrown, answer) => {
     setNavigation([{ group: 'Docs', pages: ['intro'] }]);
@@ -267,6 +271,20 @@ describe('Mintlify replacement safety', () => {
     mem.writeError = Object.assign(new Error('Transaction failed'), thrown);
     await expect(runImport()).rejects.toMatchObject(answer);
     expect(prisma.branch.deleteMany).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['one set of pages', [{ group: 'Docs', pages: ['intro'] }], false],
+    ['languages', { languages: [{ language: 'en', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, true],
+    ['versions', { versions: [{ version: 'v2', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, true],
+  ])('knows whether the site may have changed when a source with %s fails', async (_case, navigation, mayHaveChanged) => {
+    setNavigation(navigation);
+    mem.repoFiles.set('intro.mdx', '# Intro');
+    mem.writeError = new Error('write failed');
+    const progress = startImportProgress();
+    const input = { repo: 'acme/docs', branch: 'main' } as MintlifyImportBody;
+    await expect(mintlifyImporter.run({ organizationId: 'org', projectId: 'project', input, progress })).rejects.toThrow();
+    expect(progress).toEqual({ stage: 'pages', mayHaveChanged });
   });
 
   it('uses explicit navigation as the exact source of truth for a replacement import', async () => {
