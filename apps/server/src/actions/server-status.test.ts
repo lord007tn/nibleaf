@@ -145,6 +145,12 @@ describe('getServerStatus', () => {
     if (issue !== 'search_model') expect(mocks.indexState).not.toHaveBeenCalled();
   });
 
+  it('reports an empty collection when no live deployment has a completed index', async () => {
+    mocks.qdrant = { collection: 'configured', servedCollection: vi.fn().mockResolvedValue('configured') };
+    mocks.indexState.mockResolvedValue([]);
+    expect(await row('search')).toMatchObject({ status: 'needs_attention', issue: 'search_missing' });
+  });
+
   it('tells a refused Qdrant key from an unreachable Qdrant', async () => {
     mocks.qdrant = { collection: 'configured', servedCollection: vi.fn().mockResolvedValue('configured') };
     expect(await row('search')).toMatchObject({ status: 'working' });

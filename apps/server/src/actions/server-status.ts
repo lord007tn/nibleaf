@@ -39,6 +39,9 @@ type ServiceIssue =
   | 'storage_refused'
   | 'storage_missing'
   | 'email_missing'
+  | 'search_missing'
+  | 'search_collection'
+  | 'search_model'
   | 'search_refused'
   | 'analytics_outdated'
   | 'domains_incomplete';
@@ -133,13 +136,36 @@ const readSearch = () =>
     if (!client) return reading('not_set_up');
     try {
       // Unlike Qdrant's version endpoint, this one needs a valid API key.
-      await client.servedCollection();
-      return reading('working');
+      const served = await client.servedCollection();
+      if (!served) return reading('needs_attention', 'search_missing');
+      if (served !== client.collection) return reading('needs_attention', 'search_collection');
     } catch (error) {
       const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined;
       if (status === 401 || status === 403) return reading('needs_attention', 'search_refused');
       throw error;
     }
+
+    // The collection name includes the schema and vector size, but two models
+    // can share both. Check the last successful build for each live deployment.
+    const [index] = await prisma.$queryRaw<{ mismatch: boolean }[]>`
+      SELECT bool_or(latest."embeddingModel" <> ${env.SEARCH_EMBEDDING_MODEL}) AS mismatch
+      FROM (
+        SELECT DISTINCT ON (r."deploymentId") r."embeddingModel"
+        FROM search_index_run r
+        JOIN deployment d ON d.id = r."deploymentId"
+        WHERE r.status = 'READY' AND d.status = 'READY'
+          AND r."schemaVersion" = ${env.QDRANT_COLLECTION_VERSION}
+          AND r."vectorSize" = ${env.SEARCH_EMBEDDING_DIMENSIONS}
+          AND NOT EXISTS (
+            SELECT 1 FROM deployment newer
+            WHERE newer."projectId" = d."projectId" AND newer.status = 'READY' AND newer.version > d.version
+          )
+        ORDER BY r."deploymentId", r."completedAt" DESC NULLS LAST, r."createdAt" DESC
+      ) latest
+      HAVING count(*) > 0
+    `;
+    if (!index) return reading('needs_attention', 'search_missing');
+    return index.mismatch ? reading('needs_attention', 'search_model') : reading('working');
   });
 
 const readAnalytics = () =>

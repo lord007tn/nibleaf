@@ -139,8 +139,12 @@ describe('repository-backed OpenAPI on a site connected from the Git page', () =
     await syncOpenApiDocument(ORGANIZATION, 'site-a');
 
     expect(requested()).toEqual(['https://raw.githubusercontent.com/acme/api-a/main/openapi.json']);
-    const [, options] = network.stream.mock.calls[0];
-    expect(Object.keys(options.headers).map((key) => key.toLowerCase()).sort()).toEqual(['accept', 'user-agent']);
+    const options = network.stream.mock.calls[0]?.[1];
+    expect(
+      Object.keys(options.headers)
+        .map((key) => key.toLowerCase())
+        .sort(),
+    ).toEqual(['accept', 'user-agent']);
     expect(JSON.stringify(options.headers)).not.toContain('stored-test-token');
   });
 

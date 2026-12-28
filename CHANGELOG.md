@@ -6,6 +6,10 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+Search question checks now time out so a stalled check cannot block other sites.
+Server status explains how to fix a missing AI search index, a model mismatch,
+or a search service using the wrong collection.
+
 ### Publishing
 
 Restoring an earlier version now stops unfinished publishes for that site.
