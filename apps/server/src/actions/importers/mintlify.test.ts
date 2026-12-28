@@ -218,7 +218,15 @@ describe('Mintlify replacement safety', () => {
 
     await runImport();
 
-    expect(promoteImportReplacementBranch).toHaveBeenCalledWith('project', 'import-branch', undefined, 'draft-before-source-read', true);
+    expect(promoteImportReplacementBranch).toHaveBeenCalledWith(
+      'project',
+      'import-branch',
+      undefined,
+      'draft-before-source-read',
+      true,
+      undefined,
+      expect.anything(),
+    );
   });
 
   it('says which configuration problem it found', async () => {

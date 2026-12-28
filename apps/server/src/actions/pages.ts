@@ -537,7 +537,7 @@ export const updatePage = async (projectId: string, id: string, body: UpdatePage
             config: nextConfig === undefined ? page.config : nextConfig,
           },
           userId,
-          options?.restore ?? false,
+          options?.restore ? 'restore' : 'save',
         );
         const updated = await tx.page
           .update({

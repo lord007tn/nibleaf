@@ -5,6 +5,7 @@ import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-l
 import { baselineOf } from '../branch-fork';
 import { getDefaultBranch } from '../branches';
 import { HAS_ATTACHMENTS } from '../import-draft';
+import { type ImportHistory, saveOverwrittenPage } from '../import-overwrite';
 import { getDefaultLanguage } from '../languages';
 import { assertPageContentFits, createPage } from '../pages';
 import { CLEANUP_TRANSACTION, isCleanupLockTimeout, limitCleanupLockWait } from './cleanup-locks';
@@ -20,6 +21,9 @@ export interface ImportTarget {
   projectId: string;
   branchId: string;
   languageId: string;
+  /** Set when these pages are the site's own, not the import branch's copies:
+   *  each keeps its earlier state in its history before it is overwritten. */
+  history?: ImportHistory;
 }
 
 /** The project's default branch + language — where importers without an explicit target write. */
@@ -222,6 +226,7 @@ const persistPage = async (
     languageId,
     branchId,
   });
+  target.history?.settled.add(created.id);
   // createPage has no visibility input; hidden pages are flagged right after.
   if (page.hidden) await prisma.page.update({ where: { id: created.id }, data: { hidden: true } });
   return { outcome: 'imported', id: created.id };
@@ -232,9 +237,13 @@ export const writeImportPageContent = async (target: ImportTarget, id: string, c
   await updateImportPage(target, id, { content }, content);
 };
 
-const updateImportPage = async (target: ImportTarget, id: string, data: Prisma.PageUpdateInput, content?: string) => {
+type ImportPageData = Partial<ReturnType<typeof overwrittenPageFields>> & { content?: string };
+
+const updateImportPage = async (target: ImportTarget, id: string, data: ImportPageData, content?: string) => {
   const where = { id, projectId: target.projectId, branchId: target.branchId, languageId: target.languageId };
-  if (content === undefined || !exceedsUtf8Bytes(content, MAX_PAGE_CONTENT_BYTES)) {
+  const { history } = target;
+  const oversized = content !== undefined && exceedsUtf8Bytes(content, MAX_PAGE_CONTENT_BYTES);
+  if (!oversized && !history) {
     await prisma.page.update({ where, data });
     return;
   }
@@ -242,7 +251,9 @@ const updateImportPage = async (target: ImportTarget, id: string, data: Prisma.P
     const [stored] = await tx.$queryRaw<Array<{ content: string }>>`
       SELECT content FROM "page" WHERE id = ${id} AND "projectId" = ${target.projectId}
       AND "branchId" = ${target.branchId} AND "languageId" = ${target.languageId} FOR NO KEY UPDATE`;
-    assertPageContentFits(content, stored?.content);
+    if (oversized) assertPageContentFits(content, stored?.content);
+    const page = history && (await tx.page.findFirst({ where }));
+    if (page) await saveOverwrittenPage(tx, history, page, data);
     await tx.page.update({ where, data });
   });
 };

@@ -4,16 +4,22 @@ import { PAGE_HISTORY_IDLE_MS, PAGE_HISTORY_INTERVAL_MS, PAGE_HISTORY_MAX_BYTES,
 import { exceedsUtf8Bytes } from '@nibleaf/shared/page-limits';
 import { badRequest } from '@/errors';
 
+/** Why a page is about to change. A save is throttled; a restore and an import
+ *  always leave what they replace in the history. */
+type SnapshotTrigger = 'save' | 'restore' | 'import';
+
 /** Caller holds the page row lock. Throttling, insertion, pruning and the page
- * write all commit together, including across tabs and server processes. */
+ * write all commit together, including across tabs and server processes.
+ * Before an import, `stored` means the history holds the page as it was. */
 export async function snapshotPage(
   tx: Prisma.TransactionClient,
   page: Page,
   next: { title: string; content: string; description?: string | null; icon?: string | null; hidden?: boolean; config?: unknown },
   userId: string | undefined,
-  beforeRestore: boolean,
+  trigger: SnapshotTrigger,
 ): Promise<'stored' | 'unchanged' | 'throttled' | 'too-large'> {
   if (page.kind !== 'PAGE') return 'unchanged';
+  const beforeRestore = trigger === 'restore';
   const settings = { description: page.description, icon: page.icon, hidden: page.hidden, config: page.config };
   const nextSettings = {
     description: next.description === undefined ? page.description : next.description,
@@ -34,8 +40,8 @@ export async function snapshotPage(
   const tooLarge = contentBytes > PAGE_REVISION_MAX_BYTES;
   if (beforeRestore && tooLarge)
     throw badRequest('The current draft is too large to back up before restoring.', { reason: 'history_snapshot_too_large' });
-  let due = beforeRestore;
-  if (userId && !beforeRestore) {
+  let due = trigger !== 'save';
+  if (userId && trigger === 'save') {
     const state = await tx.pageRevisionState.findUnique({ where: { pageId_userId: { pageId: page.id, userId } } });
     due =
       !state ||
@@ -57,7 +63,8 @@ export async function snapshotPage(
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: { title: true, content: true, description: true, icon: true, hidden: true, config: true },
     });
-    if (latest && isDeepStrictEqual(latest, { title: snapshot.title, content: snapshot.content, ...settings })) return 'unchanged';
+    if (latest && isDeepStrictEqual(latest, { title: snapshot.title, content: snapshot.content, ...settings }))
+      return trigger === 'import' ? 'stored' : 'unchanged';
   }
   await tx.pageRevision.create({
     data: {
@@ -69,11 +76,13 @@ export async function snapshotPage(
       ...settings,
       config: snapshot.config ?? Prisma.JsonNull,
       contentBytes,
+      // The database allows only these two; an import's entry reads as an autosave.
       reason: beforeRestore ? 'before-restore' : 'autosave',
       createdAt: now,
     },
   });
-  if (userId) {
+  // An import is not an edit the next import could lose.
+  if (userId && trigger !== 'import') {
     await tx.pageRevisionState.upsert({
       where: { pageId_userId: { pageId: page.id, userId } },
       create: { projectId: page.projectId, pageId: page.id, userId, lastSavedAt: now, lastSnapshotAt: now },

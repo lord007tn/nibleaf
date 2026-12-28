@@ -5,6 +5,7 @@ import type { GitbookImportBody, PageConfig, ProjectConfig } from '@nibleaf/vali
 import { AppError, badRequest, ImportError } from '@/errors';
 import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
 import { isSameDraft } from '../import-draft';
+import { createImportHistory, importHistoryWarnings } from '../import-overwrite';
 import { assertProjectInOrg } from '../projects';
 import { MAX_IMPORT_FILES } from './content';
 import { type ImportDestinations, ImportFinalPaths } from './final-paths';
@@ -48,7 +49,7 @@ import { emptySummary, type ImporterSource, type ImportSummary } from './types';
 export const gitbookImporter: ImporterSource<GitbookImportBody> = {
   id: 'gitbook',
 
-  async run({ organizationId, projectId, input }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, input }): Promise<ImportSummary> {
     const budget = new GitBookImportBudget();
     const base = await readImportBase(organizationId, projectId);
     const { expected } = input;
@@ -59,6 +60,7 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
         message: 'The draft changed since the preview. Nothing was imported; preview again.',
       });
     }
+    const history = createImportHistory(userId);
     const summary = emptySummary();
     const space = await loadGitBookSpace(input, budget, summary, { revision: expected?.revision });
 
@@ -89,7 +91,9 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
         base.draft,
         input.replaceExisting !== true,
         pages.map(({ id }) => id),
+        history,
       );
+      summary.warnings.push(...importHistoryWarnings(history));
       if (input.replaceExisting) {
         summary.warnings.push('Replaced the existing draft navigation only after the complete GitBook import succeeded.');
       }

@@ -558,7 +558,11 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
 
   const IMPORTERS = ['GitBook', 'Mintlify', 'Ghost'] as const;
   /** Imports one page into the site. */
-  const importInto = async (importer: (typeof IMPORTERS)[number], scope: { organizationId: string; projectId: string }, replaceExisting = false) => {
+  const importInto = async (
+    importer: (typeof IMPORTERS)[number],
+    scope: { organizationId: string; projectId: string; userId?: string },
+    replaceExisting = false,
+  ) => {
     if (importer === 'Ghost') {
       const input = { posts: [{ id: 'post', title: 'Welcome', slug: 'welcome', html: '<p>First</p>' }] };
       return ghost.ghostImporter.run({ ...scope, input });
@@ -800,7 +804,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
   it.each(AGAIN)('%s leaves the text it overwrites in the page history, and it can be restored (replace=%s)', async (importer, replaceExisting) => {
     await withWriter(async (writer) => {
       const { org, project } = await fixture();
-      const scope = { organizationId: org.id, projectId: project.id };
+      const scope = { organizationId: org.id, projectId: project.id, userId: writer };
       await importInto(importer, scope);
       const before = await importedPage(project.id, importer);
       // Written without a history entry of its own, as every save between two entries is.
@@ -808,7 +812,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
       await importInto(importer, scope, replaceExisting);
       const after = await importedPage(project.id, importer);
       expect(after.content).toBe(before.content);
-      expect(await revisionsOf(after.id)).toMatchObject([{ title: 'Our title', content: 'Our text.' }]);
+      expect(await revisionsOf(after.id)).toMatchObject([{ title: 'Our title', content: 'Our text.', userId: writer }]);
 
       const { entries } = await pageHistory.listPageHistory(project.id, after.id, { source: 'revision' });
       const selection = { source: 'revision' as const, entryId: entries[0]?.id ?? '' };
