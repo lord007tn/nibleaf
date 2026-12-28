@@ -46,7 +46,7 @@ const sitePaths = new Set([...marketingSitemapEntries().map((entry) => entry.pat
 describe('Arabic comparison pages', () => {
   it.each(pages)('allows long prices to wrap on %s and %s', (_path, _englishPath, arabic, english) => {
     for (const root of [english(), arabic()]) {
-      const prices = root.querySelectorAll('section[aria-label] table tbody td:nth-child(2)');
+      const prices = root.querySelectorAll('#pricing tbody td:nth-child(2)');
       expect(prices.length).toBeGreaterThan(0);
       for (const price of prices) expect(price.className).not.toContain('whitespace-nowrap');
     }

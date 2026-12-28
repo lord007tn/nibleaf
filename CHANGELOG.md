@@ -141,6 +141,10 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- Comparison pages separate feature answers from notes in Markdown and wrap
+  long prices so the last column stays visible. Arabic pricing now asks readers
+  to check component and file compatibility at the export destination.
+
 - Deleting a website no longer lets its repository, branch, integrations or Git
   webhook secret replace those of the one website left in the organization. This
   happened at the next change to an organization setting. A website already changed

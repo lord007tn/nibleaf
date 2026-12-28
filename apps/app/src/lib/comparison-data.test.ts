@@ -86,9 +86,21 @@ const numbers = (text: string): string[] =>
   // "i18n" is a word and "day one" an idiom, not amounts.
   (text.replaceAll(/i18n|day one/gu, '').match(NUMBER) ?? []).map((found) => NUMBER_WORDS.find(([, word]) => word.test(found))?.[0] ?? found);
 
-/** Every plan name a sentence uses, repeats included. "Free" opening a sentence is the adjective ("Free while in beta"), except in "Free includes…". */
-const plans = (text: string): string[] =>
-  (text.match(/(?:(?<!^|[.!?] )\bFree|Free(?= includes)|\b(?:Starter|Pro|Business|Premium|Ultimate|Enterprise))\b/gu) ?? []).sort();
+// The feature heading "Free plan" is generic. In "Mintlify also offers a Free plan", Free is a name.
+const freeDescriptions = [
+  /^Free plan$/u,
+  /^Free cloud beta at nibleaf\.com$/u,
+  /^Free while in beta$/u,
+  /^Free under AGPL-3\.0$/u,
+  /\bFree during beta;/u,
+  /^Free, MIT-licensed/u,
+  /^Free, open-source/u,
+];
+const plans = (text: string, path = ''): string[] => {
+  if (path.endsWith('.price') && text === 'Free') return [];
+  const names = freeDescriptions.reduce((sentence, phrase) => sentence.replace(phrase, ''), text);
+  return (names.match(/\b(?:Free|Starter|Pro|Business|Premium|Ultimate|Enterprise)\b/gu) ?? []).sort();
+};
 
 /** What must be the same in both languages: everything but the sentences, and the dates and paths each has its own of. */
 const LOCALIZED_VALUES = /(?:^|\.)(?:path|url|sourceUrl|sourceLabel|asOf)$/;
@@ -117,7 +129,7 @@ describe('Arabic comparisons', () => {
       if (LOCALIZED_VALUES.test(path)) continue;
       const translation = translated.get(path) ?? '';
       expect.soft(numbers(translation), `${path}: ${text}\n${translation}`).toEqual(numbers(text));
-      expect.soft(plans(translation), `${path}: ${text}\n${translation}`).toEqual(plans(text));
+      expect.soft(plans(translation, path), `${path}: ${text}\n${translation}`).toEqual(plans(text, path));
     }
   });
 
