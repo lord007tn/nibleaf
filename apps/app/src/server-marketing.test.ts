@@ -19,17 +19,20 @@ beforeEach(() => {
   );
 });
 
-it.each(['/', '/ar', '/pricing', '/about', '/developers'])('shares eligible marketing HTML at %s with hash CSP', async (path) => {
-  const first = await server.fetch(new Request(`https://nibleaf.com${path}`));
-  const second = await server.fetch(new Request(`https://nibleaf.com${path}`, { headers: { 'user-agent': 'Googlebot' } }));
-  expect(first.headers.get('cache-control')).toBe('public, max-age=60, s-maxage=300');
-  expect(first.headers.get('content-security-policy')).toContain('sha256-');
-  expect(first.headers.get('content-security-policy')).toBe(second.headers.get('content-security-policy'));
-  expect(await first.text()).toBe(await second.text());
-  const head = await server.fetch(new Request(`https://nibleaf.com${path}`, { method: 'HEAD' }));
-  expect(await head.text()).toBe('');
-  expect(head.headers.get('content-security-policy')).toBe(first.headers.get('content-security-policy'));
-});
+it.each(['/', '/ar', '/pricing', '/about', '/developers', '/ar/compare/nibleaf-vs-mintlify', '/ar/alternatives/readme', '/ar/blog'])(
+  'shares eligible marketing HTML at %s with hash CSP',
+  async (path) => {
+    const first = await server.fetch(new Request(`https://nibleaf.com${path}`));
+    const second = await server.fetch(new Request(`https://nibleaf.com${path}`, { headers: { 'user-agent': 'Googlebot' } }));
+    expect(first.headers.get('cache-control')).toBe('public, max-age=60, s-maxage=300');
+    expect(first.headers.get('content-security-policy')).toContain('sha256-');
+    expect(first.headers.get('content-security-policy')).toBe(second.headers.get('content-security-policy'));
+    expect(await first.text()).toBe(await second.text());
+    const head = await server.fetch(new Request(`https://nibleaf.com${path}`, { method: 'HEAD' }));
+    expect(await head.text()).toBe('');
+    expect(head.headers.get('content-security-policy')).toBe(first.headers.get('content-security-policy'));
+  },
+);
 
 it.each([
   ['https://nibleaf.com/', { cookie: 'better-auth.session_token=fixture' }],
@@ -60,6 +63,16 @@ it.each([
     `<https://nibleaf.com${path}.md>; rel="alternate"; type="text/markdown", <https://nibleaf.com/llms.txt>; rel="describedby"`,
   );
   expect(await response.text()).toContain(body);
+});
+
+it.each(['/ar/compare/nibleaf-vs-gitbook', '/ar/alternatives/mintlify', '/ar/blog'])('serves %s.md as the Markdown of its page', async (path) => {
+  mocks.handler.mockImplementation(
+    async () => new Response('<!doctype html><html><body><main><h1>صفحة</h1></main></body></html>', { headers: { 'content-type': 'text/html' } }),
+  );
+  const response = await server.fetch(new Request(`https://nibleaf.com${path}.md`));
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-type')).toContain('text/markdown');
+  expect(await response.text()).toContain('# صفحة');
 });
 
 it('ignores a forwarded scheme that is not http or https', async () => {

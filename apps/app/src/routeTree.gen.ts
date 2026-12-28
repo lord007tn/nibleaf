@@ -38,7 +38,7 @@ import { Route as WelcomeNameRouteImport } from './routes/welcome.name'
 import { Route as AppdashboardSettingsRouteImport } from './routes/app/(dashboard)/settings'
 import { Route as AppOOrgSlugRouteRouteImport } from './routes/app/o/$orgSlug/route'
 import { Route as AppProjectsProjectIdRouteRouteImport } from './routes/app/projects/$projectId/route'
-import { Route as ArUseCasesSlugRouteImport } from './routes/ar/use-cases/$slug'
+import { Route as ArSectionSlugRouteImport } from './routes/ar/$section/$slug'
 import { Route as SitesProjectIdIndexRouteImport } from './routes/sites/$projectId/index'
 import { Route as SitesProjectIdSplatRouteImport } from './routes/sites/$projectId/$'
 import { Route as SitesProjectIdChangelogRouteImport } from './routes/sites/$projectId/changelog'
@@ -210,9 +210,9 @@ const AppProjectsProjectIdRouteRoute =
     path: '/projects/$projectId',
     getParentRoute: () => AppRouteRoute,
   } as any)
-const ArUseCasesSlugRoute = ArUseCasesSlugRouteImport.update({
-  id: '/ar/use-cases/$slug',
-  path: '/ar/use-cases/$slug',
+const ArSectionSlugRoute = ArSectionSlugRouteImport.update({
+  id: '/ar/$section/$slug',
+  path: '/ar/$section/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SitesProjectIdIndexRoute = SitesProjectIdIndexRouteImport.update({
@@ -385,7 +385,7 @@ export interface FileRoutesByFullPath {
   '/app/o/$orgSlug': typeof AppOOrgSlugRouteRouteWithChildren
   '/app/projects/$projectId': typeof AppProjectsProjectIdRouteRouteWithChildren
   '/app/settings': typeof AppdashboardSettingsRoute
-  '/ar/use-cases/$slug': typeof ArUseCasesSlugRoute
+  '/ar/$section/$slug': typeof ArSectionSlugRoute
   '/sites/$projectId/$': typeof SitesProjectIdSplatRoute
   '/sites/$projectId/changelog': typeof SitesProjectIdChangelogRoute
   '/sites/$projectId/': typeof SitesProjectIdIndexRoute
@@ -437,7 +437,7 @@ export interface FileRoutesByTo {
   '/welcome/name': typeof WelcomeNameRoute
   '/app/o/$orgSlug': typeof AppOOrgSlugRouteRouteWithChildren
   '/app/settings': typeof AppdashboardSettingsRoute
-  '/ar/use-cases/$slug': typeof ArUseCasesSlugRoute
+  '/ar/$section/$slug': typeof ArSectionSlugRoute
   '/sites/$projectId/$': typeof SitesProjectIdSplatRoute
   '/sites/$projectId/changelog': typeof SitesProjectIdChangelogRoute
   '/sites/$projectId': typeof SitesProjectIdIndexRoute
@@ -494,7 +494,7 @@ export interface FileRoutesById {
   '/app/o/$orgSlug': typeof AppOOrgSlugRouteRouteWithChildren
   '/app/projects/$projectId': typeof AppProjectsProjectIdRouteRouteWithChildren
   '/app/(dashboard)/settings': typeof AppdashboardSettingsRoute
-  '/ar/use-cases/$slug': typeof ArUseCasesSlugRoute
+  '/ar/$section/$slug': typeof ArSectionSlugRoute
   '/sites/$projectId/$': typeof SitesProjectIdSplatRoute
   '/sites/$projectId/changelog': typeof SitesProjectIdChangelogRoute
   '/sites/$projectId/': typeof SitesProjectIdIndexRoute
@@ -551,7 +551,7 @@ export interface FileRouteTypes {
     | '/app/o/$orgSlug'
     | '/app/projects/$projectId'
     | '/app/settings'
-    | '/ar/use-cases/$slug'
+    | '/ar/$section/$slug'
     | '/sites/$projectId/$'
     | '/sites/$projectId/changelog'
     | '/sites/$projectId/'
@@ -603,7 +603,7 @@ export interface FileRouteTypes {
     | '/welcome/name'
     | '/app/o/$orgSlug'
     | '/app/settings'
-    | '/ar/use-cases/$slug'
+    | '/ar/$section/$slug'
     | '/sites/$projectId/$'
     | '/sites/$projectId/changelog'
     | '/sites/$projectId'
@@ -659,7 +659,7 @@ export interface FileRouteTypes {
     | '/app/o/$orgSlug'
     | '/app/projects/$projectId'
     | '/app/(dashboard)/settings'
-    | '/ar/use-cases/$slug'
+    | '/ar/$section/$slug'
     | '/sites/$projectId/$'
     | '/sites/$projectId/changelog'
     | '/sites/$projectId/'
@@ -705,7 +705,7 @@ export interface RootRouteChildren {
   ToolsSlugRoute: typeof ToolsSlugRoute
   UseCasesSlugRoute: typeof UseCasesSlugRoute
   WelcomeNameRoute: typeof WelcomeNameRoute
-  ArUseCasesSlugRoute: typeof ArUseCasesSlugRoute
+  ArSectionSlugRoute: typeof ArSectionSlugRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -913,11 +913,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectIdRouteRouteImport
       parentRoute: typeof AppRouteRoute
     }
-    '/ar/use-cases/$slug': {
-      id: '/ar/use-cases/$slug'
-      path: '/ar/use-cases/$slug'
-      fullPath: '/ar/use-cases/$slug'
-      preLoaderRoute: typeof ArUseCasesSlugRouteImport
+    '/ar/$section/$slug': {
+      id: '/ar/$section/$slug'
+      path: '/ar/$section/$slug'
+      fullPath: '/ar/$section/$slug'
+      preLoaderRoute: typeof ArSectionSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sites/$projectId/': {
@@ -1272,7 +1272,7 @@ const rootRouteChildren: RootRouteChildren = {
   ToolsSlugRoute: ToolsSlugRoute,
   UseCasesSlugRoute: UseCasesSlugRoute,
   WelcomeNameRoute: WelcomeNameRoute,
-  ArUseCasesSlugRoute: ArUseCasesSlugRoute,
+  ArSectionSlugRoute: ArSectionSlugRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

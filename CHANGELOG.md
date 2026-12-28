@@ -35,6 +35,14 @@ the canonical path without guessing from draft content.
 
 ### Added
 
+- **Arabic comparison pages and an Arabic blog index.** The three comparisons
+  (Mintlify, GitBook, Docusaurus) and the three lists of alternatives (Mintlify,
+  GitBook, ReadMe) now exist in Arabic under `/ar/compare/` and
+  `/ar/alternatives/`, with the same facts and check date as the English pages,
+  and `/ar/blog` lists the Arabic articles at their existing addresses. Each page
+  and its English counterpart link to each other, and the Arabic footer, home page
+  and articles now lead to the Arabic pages. A test fails if the two languages
+  show different rows, plans or numbers.
 - **Help panel.** A new add-on puts a Help button in your own product that opens
   your published docs beside it, at the page and section you choose, in the
   person's language, with search. An Admin lists the websites that may show it
