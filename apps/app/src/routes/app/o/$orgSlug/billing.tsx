@@ -3,7 +3,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { MessageKey } from '@nibleaf/i18n';
 import { useT } from '@nibleaf/i18n/react';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { Info } from 'lucide-react';
 import { PageHeader } from '@/components/app/page-header';
 import { AdminRequired } from '@/components/organization/admin-required';
 import { isOrgAdmin, useCurrentOrganization } from '@/components/organization/organization-context';
@@ -51,15 +50,6 @@ function BillingPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader description={t('organization.billing.subtitle', { org: organization.name })} title={t('nav.billing')} />
-      <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-4">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-          <Info className="size-5" />
-        </span>
-        <div className="leading-snug">
-          <div className="font-medium text-sm">{t('organization.billing.notice.title')}</div>
-          <p className="mt-0.5 text-muted-foreground text-sm">{t('organization.billing.notice.description')}</p>
-        </div>
-      </div>
       {usage.isError && !usage.data ? (
         <QueryErrorState onRetry={() => void usage.refetch()} retrying={usage.isFetching} />
       ) : (
