@@ -1,10 +1,12 @@
+import { createHash } from 'node:crypto';
 import { type Prisma, prisma } from '@nibleaf/database';
 import type { ImportRehearsalBlock, ImportRehearsalBlocker, ImportRehearsalSkipped } from '@nibleaf/shared/import-rehearsal';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
-import type { GitbookImportBody, PageConfig, ProjectConfig } from '@nibleaf/validators';
+import type { GitbookImportBody, GitbookRehearsalBody, PageConfig, ProjectConfig } from '@nibleaf/validators';
 import { AppError, badRequest, ImportError } from '@/errors';
 import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
 import { isSameDraft } from '../import-draft';
+import { createImportHistory, importHistoryWarnings } from '../import-overwrite';
 import { assertProjectInOrg } from '../projects';
 import { MAX_IMPORT_FILES } from './content';
 import { type ImportDestinations, ImportFinalPaths } from './final-paths';
@@ -48,10 +50,17 @@ import { emptySummary, type ImporterSource, type ImportSummary } from './types';
 export const gitbookImporter: ImporterSource<GitbookImportBody> = {
   id: 'gitbook',
 
-  async run({ organizationId, projectId, input }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, input }): Promise<ImportSummary> {
     const budget = new GitBookImportBudget();
     const base = await readImportBase(organizationId, projectId);
     const { expected } = input;
+    if (expected && expected.options !== importOptions(input)) {
+      throw new AppError({
+        code: 'import:rehearsal_outdated',
+        message: 'The preview was not made with these import options. Nothing was imported; preview again.',
+        details: { reason: 'preview_mismatch' },
+      });
+    }
     const sameDraft = !expected || isSameDraft(expected.draft, base.draft, input.replaceExisting === true);
     if (expected && (!sameDraft || expected.language !== base.target.languageId)) {
       throw new AppError({
@@ -59,6 +68,7 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
         message: 'The draft changed since the preview. Nothing was imported; preview again.',
       });
     }
+    const history = createImportHistory(userId);
     const summary = emptySummary();
     const space = await loadGitBookSpace(input, budget, summary, { revision: expected?.revision });
 
@@ -89,7 +99,9 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
         base.draft,
         input.replaceExisting !== true,
         pages.map(({ id }) => id),
+        history,
       );
+      summary.warnings.push(...importHistoryWarnings(history));
       if (input.replaceExisting) {
         summary.warnings.push('Replaced the existing draft navigation only after the complete GitBook import succeeded.');
       }
@@ -99,6 +111,23 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
       throw error;
     }
   },
+};
+
+/** The space's folder as the repository names it; empty for the whole repository. */
+const requestedFolder = ({ path }: Pick<GitbookImportBody, 'path'>) => path?.trim().replace(/^\/+|\/+$/g, '') ?? '';
+
+/**
+ * Everything a person chooses for an import, as one value: a preview returns it
+ * and the import refuses any other. It guards against a mix-up, not against the
+ * caller, who may import without a preview.
+ */
+export const importOptions = (input: GitbookRehearsalBody): string => {
+  const { repo, branch, sourceUrl, path, replaceExisting, ...rest } = input;
+  // A field added later must be added here too.
+  rest satisfies Record<string, never>;
+  return createHash('sha256')
+    .update(JSON.stringify([repo, branch?.trim() || null, sourceUrl ?? null, requestedFolder({ path }), replaceExisting === true]))
+    .digest('hex');
 };
 
 /** The site as it is before the import: a preview and the import start from the same facts. */
@@ -189,7 +218,7 @@ export const loadGitBookSpace = async (
     return pending;
   };
 
-  const requestedPath = input.path?.trim().replace(/^\/+|\/+$/g, '') ?? '';
+  const requestedPath = requestedFolder(input);
   const space = findGitBookSpace(paths, requestedPath);
   if (!space) {
     throw badRequest('The folder path must stay inside the repository.');
@@ -441,7 +470,8 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
       ...(meta.description ? { description: meta.description.slice(0, 500) } : {}),
       ...(meta.icon ? { icon: meta.icon.slice(0, 64) } : {}),
       ...(Object.keys(config).length > 0 ? { config } : {}),
-      hidden: meta.hidden === true,
+      // The source can hide a page. It has no way to say "show", so a page hidden in Nibleaf stays hidden.
+      ...(meta.hidden ? { hidden: true } : {}),
       position,
     });
     for (const source of context.sourcesByRoute.get(node.route) ?? []) context.destinations.documents.set(source, id);

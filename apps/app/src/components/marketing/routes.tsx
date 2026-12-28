@@ -49,6 +49,13 @@ export const MARKETING_ROUTES: readonly MarketingRouteEntry[] = [
   { path: '/alternatives/mintlify', module: () => import('./pages/alternatives-mintlify') },
   { path: '/alternatives/gitbook', module: () => import('./pages/alternatives-gitbook') },
   { path: '/alternatives/readme', module: () => import('./pages/alternatives-readme') },
+  { path: '/ar/blog', module: () => import('./pages/ar-blog-index') },
+  { path: '/ar/compare/nibleaf-vs-mintlify', module: () => import('./pages/ar-compare-nibleaf-vs-mintlify') },
+  { path: '/ar/compare/nibleaf-vs-gitbook', module: () => import('./pages/ar-compare-nibleaf-vs-gitbook') },
+  { path: '/ar/compare/nibleaf-vs-docusaurus', module: () => import('./pages/ar-compare-nibleaf-vs-docusaurus') },
+  { path: '/ar/alternatives/mintlify', module: () => import('./pages/ar-alternatives-mintlify') },
+  { path: '/ar/alternatives/gitbook', module: () => import('./pages/ar-alternatives-gitbook') },
+  { path: '/ar/alternatives/readme', module: () => import('./pages/ar-alternatives-readme') },
   { path: '/ar/documentation-platforms', module: () => import('./pages/ar-documentation-platforms') },
   { path: '/ar/guides', module: () => import('./pages/ar-guides') },
   { path: '/ar/pricing', module: () => import('./pages/ar-pricing') },
@@ -95,17 +102,29 @@ export type MarketingPageData = Record<string, unknown> & {
 // so does the client after a navigation.
 const loaded = new Map<string, MarketingPageModule>();
 
-/** The loader of every marketing route: the page's data, with its head and
- *  which entry rendered it. An unknown path is not found, as before. */
 /** The same page in the other marketing language, when the site has it
- *  (MKT-002): `/pricing` ↔ `/ar/pricing`, `/` ↔ `/ar`. */
+ *  (MKT-002): `/pricing` ↔ `/ar/pricing`, `/` ↔ `/ar`. The answer always
+ *  starts with one slash: `//pricing` would name another host. */
 export const marketingCounterpart = (pathname: string): string | null => {
-  const clean = pathname.replace(/\/+$/, '') || '/';
+  const clean = `/${segmentsOf(pathname).join('/')}`;
   const arabic = clean === '/ar' || clean.startsWith('/ar/');
   const other = arabic ? clean.slice(3) || '/' : clean === '/' ? '/ar' : `/ar${clean}`;
   return matchMarketingRoute(other) ? other : null;
 };
 
+/** The English page an Arabic address without a page of its own names, if the
+ *  site has it. A route pattern matches any slug, so this asks the sitemap,
+ *  which lists every page and article, and answers with the page's own address. */
+const englishPageFor = async (pathname: string): Promise<string | null> => {
+  const [language, ...rest] = segmentsOf(pathname);
+  if (language !== 'ar' || rest[0]?.toLowerCase() === 'ar') return null;
+  const { marketingSitemapEntries } = await import('@/lib/marketing-sitemap');
+  const english = `/${rest.join('/')}`.toLowerCase();
+  return marketingSitemapEntries().find(({ path }) => path === english)?.path ?? null;
+};
+
+/** The loader of every marketing route: the page's data, with its head and
+ *  which entry rendered it. An unknown path is not found, as before. */
 export const loadMarketingPage = async (pathname: string): Promise<MarketingPageData> => {
   const match = matchMarketingRoute(pathname);
   if (!match) {
@@ -113,7 +132,7 @@ export const loadMarketingPage = async (pathname: string): Promise<MarketingPage
     // opens the English page rather than a dead end (MKT-002). Temporary: a
     // translation takes the address over by adding its route above, as
     // `/ar/pricing` and `/ar/self-hosting` have.
-    const english = pathname.startsWith('/ar/') ? marketingCounterpart(pathname) : null;
+    const english = await englishPageFor(pathname);
     if (english) throw redirect({ href: english, statusCode: 307 });
     throw notFound();
   }

@@ -46,7 +46,15 @@ it('imports a public Ghost post through conversion, image reuse, and persistence
     },
   });
   expect(result).toMatchObject({ imported: 1, assetsSkipped: 0 });
-  expect(promoteImportReplacementBranch).toHaveBeenCalledWith('project', 'isolated-ghost', undefined, 'original-draft', true);
+  expect(promoteImportReplacementBranch).toHaveBeenCalledWith(
+    'project',
+    'isolated-ghost',
+    undefined,
+    'original-draft',
+    true,
+    undefined,
+    expect.anything(),
+  );
   expect(upsertLeafPage).toHaveBeenCalledWith(
     { projectId: 'project', branchId: 'isolated-ghost', languageId: 'en' },
     expect.objectContaining({ title: 'Welcome', content: expect.stringContaining('/stored.png') }),

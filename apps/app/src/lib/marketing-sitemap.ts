@@ -1,5 +1,5 @@
 import { markdownAlternateUrl } from '@nibleaf/shared/markdown-discovery';
-import { BLOG_ENTRIES } from '@/lib/blog';
+import { BLOG_ENTRIES, type BlogEntry } from '@/lib/blog';
 
 export interface MarketingSitemapEntry {
   path: string;
@@ -11,7 +11,7 @@ export interface MarketingSitemapEntry {
  * appended from the article frontmatter registry. */
 export const MARKETING_SITEMAP: MarketingSitemapEntry[] = [
   { path: '/', lastmod: '2026-12-27' },
-  { path: '/ar', lastmod: '2026-11-14' },
+  { path: '/ar', lastmod: '2026-12-28' },
   { path: '/documentation-platforms', lastmod: '2026-12-27' },
   { path: '/ar/documentation-platforms', lastmod: '2026-12-27' },
   { path: '/guides', lastmod: '2026-12-27' },
@@ -37,16 +37,32 @@ export const MARKETING_SITEMAP: MarketingSitemapEntry[] = [
   { path: '/alternatives/mintlify', lastmod: '2026-12-27' },
   { path: '/alternatives/gitbook', lastmod: '2026-12-27' },
   { path: '/alternatives/readme', lastmod: '2026-12-27' },
+  { path: '/ar/compare/nibleaf-vs-mintlify', lastmod: '2026-12-28' },
+  { path: '/ar/compare/nibleaf-vs-gitbook', lastmod: '2026-12-28' },
+  { path: '/ar/compare/nibleaf-vs-docusaurus', lastmod: '2026-12-28' },
+  { path: '/ar/alternatives/mintlify', lastmod: '2026-12-28' },
+  { path: '/ar/alternatives/gitbook', lastmod: '2026-12-28' },
+  { path: '/ar/alternatives/readme', lastmod: '2026-12-28' },
   { path: '/terms', lastmod: '2026-08-15' },
   { path: '/privacy', lastmod: '2026-08-15' },
 ];
 
-/** All marketing sitemap entries: static routes + /blog + one URL per article. */
+/** A blog index changes when one of the articles it lists does, or on `since`, when the index itself last did. */
+const blogIndexLastmod = (entries: BlogEntry[], since: string) =>
+  entries.reduce((max, entry) => (entry.dateModified > max ? entry.dateModified : max), since);
+
+/** All marketing sitemap entries: static routes + both blog indexes + one URL per article. */
 export function marketingSitemapEntries(): MarketingSitemapEntry[] {
-  const blogLastmod = BLOG_ENTRIES.reduce((max, entry) => (entry.dateModified > max ? entry.dateModified : max), '2026-07-13');
   return [
     ...MARKETING_SITEMAP,
-    { path: '/blog', lastmod: blogLastmod },
+    { path: '/blog', lastmod: blogIndexLastmod(BLOG_ENTRIES, '2026-07-13') },
+    {
+      path: '/ar/blog',
+      lastmod: blogIndexLastmod(
+        BLOG_ENTRIES.filter((entry) => entry.language === 'ar'),
+        '2026-12-28',
+      ),
+    },
     ...BLOG_ENTRIES.map((entry) => ({ path: `/blog/${entry.slug}`, lastmod: entry.dateModified })),
   ];
 }
