@@ -47,8 +47,16 @@ export function DeveloperResourcesPage({ stars = 0 }: { stars?: number }) {
           </div>
           <h1 className="mt-4 text-balance font-semibold text-4xl tracking-tight sm:text-5xl">Nibleaf developer resources</h1>
           <p className="mx-auto mt-4 max-w-3xl text-balance text-lg text-muted-foreground leading-relaxed">
-            Discover the supported public reader API, machine-readable product files, and Markdown negotiation contract without guessing private
-            dashboard routes.
+            Connect an MCP client to{' '}
+            <a className="underline underline-offset-2" href="https://docs.nibleaf.com/use-nibleaf/ai-assistants#connect-your-assistant">
+              Nibleaf Cloud
+            </a>{' '}
+            or{' '}
+            <a className="underline underline-offset-2" href="https://docs.nibleaf.com/self-hosting/mcp#configure-a-client">
+              a self-hosted instance
+            </a>{' '}
+            to draft and edit documentation. Review all pending project changes before you confirm publication. Use the public reader API or request
+            published pages as Markdown.
           </p>
         </div>
       </section>
