@@ -45,6 +45,7 @@ describe('imported GitBook pages in the reader', () => {
   });
 
   it('shows the name of a variable, not its value', () => {
+    // Defect #1141: update the guide when this is fixed.
     expect(texts(imported('install'), 'p')).toContain('The current version is space.vars.version.');
   });
 
@@ -68,6 +69,7 @@ describe('imported GitBook pages in the reader', () => {
   });
 });
 
+// Defect #1147, and #1146 for text shown as code: update the guide when these are fixed.
 describe('ReadMe pages in the reader, before the changes the guide asks for', () => {
   const exported = (file: string) => page(`readme-export/docs/${file}`);
 
@@ -128,6 +130,12 @@ describe('ReadMe pages in the reader, changed as the guide says', () => {
     expect(callouts(root)).toEqual(['info', 'warning', 'danger']);
     expect(texts(root, '[role=tab]')).toEqual(['npm', 'pnpm']);
     expect(root.querySelector('a[href="/webhooks/retries#back-off"]')?.textContent).toBe('retries');
+  });
+
+  it('leaves a video address as a link when no import has converted it', () => {
+    const limits = prepared('Guides/limits.md');
+    expect(limits.querySelector('[data-provider]')).toBeNull();
+    expect(limits.querySelector('a[href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"]')).not.toBeNull();
   });
 
   it('shows tabs, cards, columns and tables', () => {

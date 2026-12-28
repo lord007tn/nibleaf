@@ -491,6 +491,7 @@ it('keeps /docs/ in the addresses when the docs are in a docs folder inside the 
 
 it('shows hidden ReadMe pages, splits a page from its subpages, and leaves images on ReadMe', async () => {
   // The route docs/product/migrate-from-readme.mdx gives for docs that can't be in a public repository.
+  // Defects #1148 (hidden), #1111 (index.md) and #1109 (images): update the guide when these are fixed.
   const root = resolve(import.meta.dirname, 'fixtures/readme-export');
   await importFiles(
     readdirSync(root, { recursive: true, withFileTypes: true })

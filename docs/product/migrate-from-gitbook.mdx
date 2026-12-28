@@ -1,0 +1,240 @@
+---
+title: 'Move from GitBook'
+description: 'Bring a GitBook space into Nibleaf from its Git Sync repository, read the preview, see what is kept, changed, and lost, and keep your old links working.'
+audience: 'documentation owners moving a GitBook site'
+content_type: 'how-to'
+last_reviewed: '2026-12-29'
+verified_against: 'apps/server/src/actions/importers/migration-guides.test.ts, gitbook-rehearsal.test.ts, gitbook-budget.ts and ghost-assets.ts, apps/server/src/actions/branches.ts, apps/app/src/components/migration-pages.test.tsx, apps/app/src/components/settings/import-tab.tsx, and packages/i18n/messages'
+lang: 'en'
+dir: 'ltr'
+translation_key: 'product/migrate-from-gitbook'
+---
+
+This guide is for teams whose docs are on GitBook. Nibleaf imports a GitBook space
+from its Git Sync repository on GitHub. You get the pages, their order, most GitBook
+blocks, and the images as a draft, after a preview that changes nothing.
+
+Two things need work from you. Most page addresses change, because Nibleaf leaves
+the name of a page group out of them. Some content is lost without a warning. Read
+[what is kept and what is lost](#what-is-kept-changed-and-lost) before you start,
+and [Move your docs to Nibleaf](/product/migration) for how to plan and switch
+over.
+
+## Should you move now?
+
+Wait if your readers depend on content that changes for each visitor, on variables,
+or on API pages that GitBook builds from an OpenAPI file. The import doesn't keep
+them, so you would have to rebuild them by hand.
+
+If you exceed one of these limits, the import stops and brings in nothing:
+
+- 500 pages and page groups in one import
+- 2 MB for each file, and for each page with its reusable content
+- 32 MiB of text in total
+- 10 minutes
+
+It copies up to 2,000 images, of up to 50 MB each. Other images stay at their old
+address.
+
+## Before you start
+
+- You need to be the site's Owner or an Admin.
+- Use a new Nibleaf site, so you can practice without touching live docs.
+- Keep your GitBook site running, and make a list of its page addresses.
+- Plan one import for each space. An import fills only the default version and
+  default language of your site.
+
+## Get your docs out of GitBook
+
+GitBook's PDF export can't be imported. Nibleaf reads the Markdown files that Git
+Sync writes, from a public repository on GitHub.
+
+1. In GitBook, open **Git Sync** for your site and connect an empty GitHub
+   repository. Choose the direction from GitBook to GitHub.
+2. Create a second GitHub repository for the move, and make it public.
+3. Copy the files into it, including `.gitbook.yaml` and the `.gitbook` folder,
+   whose names start with a dot. If your synced repository is private or on GitLab,
+   copy from there in the same way.
+4. Before you push, delete everything that not all readers may see: secrets, hidden
+   pages, and pages or blocks shown only to some visitors. Anyone can read a public
+   repository.
+
+> [!WARNING]
+> Check the direction before you start Git Sync. In the other direction, an empty
+> repository replaces the content of your GitBook site.
+
+Work in the second repository. Changes in the first one go back to your GitBook
+site.
+
+## Prepare the files
+
+Go through [the table](#what-is-kept-changed-and-lost) and make the changes you need.
+It is quickest to change text in the files with search and replace. Then decide what
+to do about [page addresses](#page-addresses-and-old-links), and push.
+
+## Preview the import
+
+1. In Nibleaf, open **Settings → Import** and choose **GitBook**.
+2. In **Public GitHub repository**, enter `owner/repository` of the second
+   repository.
+3. If the repository holds several spaces, enter the folder of one of them in
+   **Space folder (optional)**. Without it, Nibleaf picks one space and doesn't
+   mention the others.
+4. In **Source site URL (optional)**, enter the address of your GitBook site. Full
+   links to your own pages can then become page links.
+5. Leave **Replace the current draft with this repository** off. See
+   [the two kinds of import](#the-two-kinds-of-import).
+6. Select **Preview import**.
+
+Read the preview from top to bottom:
+
+| In the preview | What it means | What to do |
+| --- | --- | --- |
+| **Fix these in the repository first** | A file is missing or larger than 2 MB. You can't import until this list is gone. | Fix the files, push, and preview again. |
+| **Edits that will be replaced** | Someone changed these pages in Nibleaf, and the import writes over them. | Copy the edits you want to keep. |
+| **Pages that will be removed** | These pages are deleted from your draft. | Turn off **Replace the current draft with this repository** if you need them. |
+| **Addresses that change** | Another page already uses the address. The list leaves out addresses that change because of a page group. | Rename one of the files. |
+| **Redirects** | What happens to each redirect in `.gitbook.yaml`. | Fix the ones that aren't added. |
+| **Images to check** | The image is missing, or is on another site and wasn't checked. | Add missing images to the repository. |
+| **Broken links** | No file matches the link, or the heading isn't on that page. | Fix the link. |
+| **Content that changes** | A block becomes a link or plain text, or a condition is removed. | See the table below. |
+| **Not imported** | Links to other sites, repeated entries, and files that aren't in `SUMMARY.md`. | Add the files you need to `SUMMARY.md`. |
+
+The preview doesn't tell you about page groups in addresses, page conditions,
+variables, attached files, covers, or tags. The table below does.
+
+If you see **Could not preview this repository** and the repository, branch, and
+folder are right, search your files for character codes such as `&#xDC00;`. Codes from
+`&#xD800;` to `&#xDFFF;` can stop the preview. Replace them with the character itself.
+
+## Import
+
+1. Select **Import** under the preview. Nibleaf imports the version of the files that
+   you previewed.
+2. Select **Show warnings** in the summary, and deal with each one. Links to other
+   GitBook spaces are listed only here.
+3. Check the draft in the editor. Readers see nothing until you publish.
+
+If the import fails, your draft stays as it was. The message can be as short as
+**Import failed**. Try again once. If it fails again, import fewer pages at a time.
+
+> [!WARNING]
+> Don't publish while an import is running, or while the version list in the editor
+> shows a version whose name starts with `import-`. That is an unfinished import, and
+> publishing would show it to readers. If it is still there after the import has
+> ended, start again with a new Nibleaf site.
+
+### The two kinds of import
+
+- **With "Replace the current draft with this repository" off:** pages in the
+  repository are added. A page that already has the same address gets the title and
+  text from the repository. Your other pages stay, except a first sample page that
+  nobody has changed.
+- **With it on:** Nibleaf deletes every page of your site's default version, in every
+  language, and creates the pages of the repository. The comments, page history, and
+  page access of the deleted pages are deleted too. The pages don't go to Trash, so
+  you can't bring them back. Only a page whose address is in the repository keeps its
+  earlier text, up to 512 KB, as the first entry in **History**.
+
+Leave it off on a new site. Before you turn it on, download your drafts as described
+in [Before you import again](/product/migration#before-you-import-again).
+
+To bring in a second space, import it with the switch off. A page at the same address
+as one you already imported replaces it. This often happens to the first page of a
+space, so give each `README.md` its own title in `SUMMARY.md`.
+
+## What is kept, changed, and lost
+
+| In GitBook | In Nibleaf | What to do |
+| --- | --- | --- |
+| Pages, subpages, and their order | Kept, as listed in `SUMMARY.md`. | Nothing. |
+| Page groups | Changed. A group becomes a heading in the sidebar, and its name is left out of the page addresses. | See [addresses](#page-addresses-and-old-links). |
+| Icon of a page group | Changed. Its name shows as text, such as ":book: Guides". | In `SUMMARY.md`, delete the `<i>` tag and the text inside it. |
+| Pages after a `***` line in `SUMMARY.md` | Changed. They join the group above. | Give them a heading of their own, or move them to the top. |
+| Links to other sites in the page list | Lost. | Add them under **Settings → Appearance → Navbar**, in **Anchors**. |
+| Page title and sidebar title | Kept. The `#` heading of the file is the title. The name in `SUMMARY.md` is the sidebar title if it differs. Titles are cut at 200 characters. | Nothing. |
+| Description | Kept, up to 500 characters. | Nothing. |
+| Page icon | Kept if Nibleaf has an icon with the same name. Otherwise lost. | Choose another in **Page settings**. |
+| Hidden pages | Kept hidden. | Nothing. |
+| Pages shown only to some visitors (`if` at the top of the file) | Changed. Every reader sees the page, and you get no warning. | Delete the page from the repository. |
+| Pages kept out of search (`noIndex`, `noRobotsIndex`) | Changed. They can be found again, and you get no warning. | To keep a page out of search engines, turn on **Hide from search engines** in **Page settings**. |
+| Page layout | Wide pages stay wide. A page that hides GitBook's page list hides **On this page** instead. | Check **Page settings**. |
+| Covers, tags, and search keywords | Lost, with no warning. | Put a cover image in the page if you need it. |
+| Hints | Kept. | Nothing. |
+| Tabs, steps, columns, expandable text, cards, buttons, and updates | Kept. Update tags are lost. | Nothing. |
+| Code blocks | Kept with their title. Line numbers and wrapping settings are lost. | Nothing. |
+| Formulas | Kept. | Nothing. |
+| Images | Copied to Nibleaf with their caption. Sizes and separate images for dark mode are lost. | Check large images. |
+| Attached files | Changed. The card links to the file in your GitHub repository, and you get no warning. | Keep the repository public, or host the file elsewhere and change the link. |
+| Reusable content | Changed. Its text is copied into each page, so you edit each copy separately. | Nothing. |
+| Variables | Changed. Readers see the name, such as `space.vars.version`, and you get no warning. | Before you import, replace each one with its value. |
+| Conditions inside a page | Changed. Every reader sees the content. | Delete what not everyone may see. |
+| API blocks | Changed. Each becomes a card. The card has a link only if the block has the address of the file. | Upload the OpenAPI file in **Settings → API Reference**, and link to it. |
+| Embeds | YouTube, Vimeo, Loom, and Wistia videos still play. Others become a link. | Nothing. |
+| Links between pages | Kept. | Nothing. |
+| Links to a heading with its own id | Break. The preview lists them under **Broken links**. | Link to the heading's text, such as `#check-the-agent`. |
+| Links to another space | Not changed. They still open GitBook. | Link to the new page after you import that space. |
+| Redirects | The ones in `.gitbook.yaml` are added if your Nibleaf site has none yet. The ones in GitBook's site settings aren't in the repository. | Add the others in **Settings → Redirects**. |
+| Comments, change requests, site design, and your domain | Not in the repository, so not imported. | Set up the design and domain in Nibleaf. |
+
+## Page addresses and old links
+
+In GitBook, the name of a page group is part of the address. Nibleaf leaves it out. It
+takes the last part from the file name, and the parts before it from the parent pages:
+
+| In `SUMMARY.md` | Address in GitBook | Address in Nibleaf |
+| --- | --- | --- |
+| `getting-started/install.md` in the group "Getting started" | `/getting-started/install` | `/install` |
+| `guides/webhooks/retries.md` under the page `guides/webhooks/README.md`, in the group "Guides" | `/guides/webhooks/retries` | `/webhooks/retries` |
+
+Compare the addresses in the preview with your list. If you changed the slug of a page
+in GitBook, rename its file to match.
+
+**For up to 100 pages,** add redirects before you import. In `.gitbook.yaml`, write the
+old address and the file of each page:
+
+```yaml
+redirects:
+  getting-started/install: getting-started/install.md
+  guides/webhooks/retries: guides/webhooks/retries.md
+```
+
+Leave out hidden pages: a redirect to a hidden page stops you from publishing. A site
+can have up to 100 redirects.
+
+**For more pages,** keep the old addresses instead. In `SUMMARY.md`, turn the group into
+a page and put its pages under it:
+
+```md
+* [Getting started](getting-started/README.md)
+  * [Install](getting-started/install.md)
+```
+
+Then create `getting-started/README.md` with a `#` heading and a short text. The
+folder must have the same name as the group in the old address. The pages are now
+under a page instead of a heading, and `/getting-started/install` stays the same.
+
+## Versions and translations
+
+GitBook keeps each version and each language in a space of its own, and Nibleaf
+imports into the default version and default language only.
+
+- **Versions:** create a version with **New version** in the editor's
+  **More options**. It starts as a copy of the version you are viewing, so replace
+  the text of the pages that differ. You can also leave old versions on GitBook and
+  link to them.
+- **Translations:** [add each language](/product/arabic-rtl), create its pages, and
+  paste in the text. Give each page the same **Translation key** as the original.
+
+## Check before you publish
+
+1. Compare the number of pages with your GitBook site.
+2. Search the pages for `space.vars`, `page.vars`, and `raw.githubusercontent.com`.
+3. Select **Preview** and look at pages that had API blocks, files, or embeds.
+4. Make sure that no page is visible that only some visitors could see before.
+5. Select **Publish** and fix the pages under **Broken links**. This check doesn't
+   look for missing images.
+6. After you publish, open some old addresses from your list.
+
+Then follow [Switch over](/product/migration#switch-over) to move your domain. Delete
+the public repository only when no page links to a file in it.

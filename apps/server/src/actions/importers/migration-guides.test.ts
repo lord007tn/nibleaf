@@ -140,7 +140,7 @@ describe('a GitBook space', () => {
 
   it('keeps pages, nesting and order, and leaves the name of a page group out of the address', async () => {
     const result = await importPages();
-    // GitBook serves these at /getting-started/install, /guides/webhooks/retries and so on. Defect: see the guide.
+    // GitBook serves these at /getting-started/install, /guides/webhooks/retries and so on. Defect #1139: update the guide when this is fixed.
     expect(outline(result)).toEqual([
       'PAGE welcome',
       'PAGE install',
@@ -155,6 +155,7 @@ describe('a GitBook space', () => {
   });
 
   it('turns page groups into sidebar headings, with the icon name as text and no end at a separator', async () => {
+    // Defect #1143: update the guide when this is fixed.
     const result = await importPages();
     expect(result.pages.map((page) => [page.path, heading(page)])).toEqual([
       ['welcome', undefined],
@@ -199,7 +200,7 @@ describe('a GitBook space', () => {
       description: 'Send events from your app to any service.',
       // Nibleaf has no icon called hand-wave.
       icon: null,
-      // GitBook hides its page list here. Nibleaf hides "On this page" instead.
+      // GitBook hides its page list here. Nibleaf hides "On this page" instead (defect #1144).
       config: { mode: 'wide', hideToc: true },
     });
     expect(at(result, 'install')).toMatchObject({ title: 'Install the Acme Relay agent', config: { sidebarTitle: 'Install the agent' } });
@@ -212,6 +213,7 @@ describe('a GitBook space', () => {
   it('drops covers, tags, search settings and page conditions without saying so', async () => {
     const result = await importPages();
     expect(at(result, 'beta')).toMatchObject({ hidden: false, content: 'Only for beta customers.' });
+    // Defect #1140: update the guide when this is fixed.
     // Neither the pages, the import summary nor the preview has a trace of them.
     const { pages, ...report } = await preview();
     expect(pages.map(({ source }) => source)).toContain('guides/beta.md');
@@ -227,9 +229,9 @@ describe('a GitBook space', () => {
     }
     expect(at(result, 'install').content).toContain('Write to support with your event ID. See [errors](/errors).');
     expect(at(result, 'install').content).toContain('](https://images.nibleaf.example/dashboard%20%281%29.png)');
-    // Shown as written: the variable's value is in .gitbook/vars.yaml.
+    // Defect #1141. Shown as written: the variable's value is in .gitbook/vars.yaml.
     expect(at(result, 'install').content).toContain('<code class="expression">space.vars.version</code>');
-    // Files other than images stay on GitHub, and nothing says so.
+    // Defect #1142. Files other than images stay on GitHub, and nothing says so.
     expect(at(result, 'configure').content).toMatch(/title="plans\.csv" href="https:\/\/raw\.githubusercontent\.com\/acme\/docs\//);
     expect(JSON.stringify(result.summary)).not.toContain('plans.csv');
   });
@@ -316,6 +318,7 @@ describe('a ReadMe export through the GitBook import', () => {
     });
 
     it('links pages by their new address, which the preview lists as broken and the publish check accepts', async () => {
+      // Defect #1145: update the guide when this is fixed.
       expect(brokenLinks(result)).toEqual([]);
       expect((await preview({ path: 'docs' })).links.map(({ reference }) => reference)).toEqual([
         '/webhooks/retries#back-off',
@@ -345,6 +348,7 @@ describe('a ReadMe export through the GitBook import', () => {
   });
 
   it('leaves doc: links as written, and reports them nowhere', async () => {
+    // Defect #1147: update the guide when this is fixed.
     files({ 'README.md': '# Home\n\n[Install](doc:install)\n', 'install.md': '# Install\n' });
     const result = await importPages();
     expect(result.pages[0]?.content).toBe('[Install](doc:install)');

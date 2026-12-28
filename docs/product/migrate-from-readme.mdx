@@ -1,0 +1,283 @@
+---
+title: 'Move from ReadMe'
+description: 'Bring the guides of a ReadMe project into Nibleaf from its Markdown export, see what you must prepare by hand, and keep your old links working.'
+audience: 'documentation owners moving a ReadMe project'
+content_type: 'how-to'
+last_reviewed: '2026-12-29'
+verified_against: 'apps/server/src/actions/importers/migration-guides.test.ts, docusaurus.test.ts, gitbook-budget.ts and ghost-assets.ts, apps/app/src/components/migration-pages.test.tsx, apps/app/src/components/settings/import-tab.tsx, and packages/i18n/messages'
+lang: 'en'
+dir: 'ltr'
+translation_key: 'product/migrate-from-readme'
+---
+
+This guide is for teams whose docs are on ReadMe. Nibleaf has no ReadMe importer. You
+export your pages as Markdown files, prepare them by hand, and bring them in with the
+GitBook import, which can read a folder of Markdown files.
+
+If you follow the steps below and the import succeeds, you get your guides as a draft,
+with their titles, order, categories, and images. You rebuild the API reference, the
+versions, and the translations by hand. Read
+[what is kept and what is lost](#what-is-kept-changed-and-lost) before you start, and
+[Move your docs to Nibleaf](/product/migration) for how to plan and switch over.
+
+## Should you move now?
+
+The import doesn't convert ReadMe's own syntax, such as callouts and code tabs. You
+change it in the files, with search and replace or by hand. You also write a list of
+all your pages. For a few dozen pages this is manageable. For hundreds, try a few
+pages first to see how long it takes.
+
+Wait if your readers depend on personal content, such as their own API key in the
+examples. Nibleaf has no replacement for it.
+
+If you exceed one of these limits, the import stops and brings in nothing:
+
+- 500 pages in one import
+- 2 MB for each file
+- 32 MiB of text in total
+- 10 minutes
+
+It copies up to 2,000 images, of up to 50 MB each. Other images stay at their old
+address.
+
+## Before you start
+
+- You need to be the site's Owner or an Admin.
+- Use a new Nibleaf site, so you can practice without touching live docs.
+- Keep your ReadMe project running, and make a list of its page addresses.
+- The import needs a public GitHub repository. If your docs can't be public for the
+  time of the move, see
+  [If your docs must stay private](#if-your-docs-must-stay-private).
+
+## Export your pages
+
+1. In ReadMe, open the **Versions** menu, select **...** next to a version, then
+   **Export**, and choose ZIP. ReadMe sends it to you by email.
+2. Create a public GitHub repository for the move.
+3. Copy only the `docs` folder into it.
+4. Before you push, delete everything that not all readers may see, such as pages with
+   `hidden: true`. Anyone can read a public repository.
+
+If your project already syncs with a Git repository, you can copy the `docs` folder
+from there instead. Don't change the files in that repository: the changes go back to
+your ReadMe project.
+
+The export also has folders for the API reference, recipes, custom pages, and the
+changelog. See the table below for each.
+
+## Prepare the files
+
+1. Rename every `index.md` file to `README.md`. In ReadMe, this file is the page that
+   has the other pages of its folder under it. With the new name it stays that way.
+2. In the `docs` folder, create a file named `SUMMARY.md` that lists your pages. Write
+   each category as a heading, and put subpages under their page, two spaces further
+   in:
+
+   ```md
+   ## Getting Started
+
+   * [Install the agent](<Getting Started/install.md>)
+   * [Receive webhooks](<Getting Started/webhooks/README.md>)
+     * [Retries](<Getting Started/webhooks/retries.md>)
+
+   ## Guides
+
+   * [Limits](Guides/limits.md)
+   ```
+
+   Take the order from the `_order.yaml` files, and the names from `title` at the top
+   of each page. If a path has a space, put it between `<` and `>`.
+3. In all files, replace `excerpt:` with `description:`.
+4. Change ReadMe's syntax as described in [the table](#what-is-kept-changed-and-lost).
+5. Add redirects as described in [Page addresses](#page-addresses-and-old-links).
+6. Push the files to GitHub.
+
+Don't skip `SUMMARY.md`. Without it, pages are sorted by file name and named after
+their file, and pages that aren't meant for readers are brought in too. A page that
+isn't in `SUMMARY.md` isn't imported.
+
+## Import
+
+1. In Nibleaf, open **Settings → Import** and choose **GitBook**.
+2. In **Public GitHub repository**, enter `owner/repository`.
+3. In **Space folder (optional)**, enter `docs`.
+4. Leave **Replace the current draft with this repository** off. When it is on, Nibleaf
+   deletes every page of your site's default version, in every language. The pages
+   don't go to Trash.
+5. Select **Preview import**. This changes nothing on your site.
+6. If you see **Fix these in the repository first**, a file in `SUMMARY.md` is missing
+   or larger than 2 MB. Fix it, push, and preview again.
+7. Check **New pages** and **Not imported** against your list of pages.
+8. Select **Import**, then **Show warnings** in the summary.
+
+The preview lists links to an address, such as `/limits`, under **Broken links** even
+if the page exists. Check them against your list, and rely on the check when you
+publish. The preview says nothing about ReadMe's syntax or `doc:` links.
+
+If you see **Could not preview this repository** and the repository, branch, and folder
+are right, search your files for character codes such as `&#xDC00;`. Codes from
+`&#xD800;` to `&#xDFFF;` can stop the preview. Replace them with the character itself.
+
+If the import fails, your draft stays as it was. The message can be as short as
+**Import failed**. Try again once. If it fails again, import fewer pages at a time.
+
+> [!WARNING]
+> Don't publish while an import is running, or while the version list in the editor
+> shows a version whose name starts with `import-`. That is an unfinished import, and
+> publishing would show it to readers. If it is still there after the import has
+> ended, start again with a new Nibleaf site.
+
+## What is kept, changed, and lost
+
+The second column says what happens if you don't change the file.
+
+| In ReadMe | In Nibleaf | What to do |
+| --- | --- | --- |
+| Pages, subpages, and order | Kept if you write `SUMMARY.md`. | See [Prepare the files](#prepare-the-files). |
+| Categories | Become headings in the sidebar, from the headings in `SUMMARY.md`. | Nothing more. |
+| `title` | Lost. The name in `SUMMARY.md` is used instead. If the text starts with a `#` heading, that heading becomes the title, and the name in `SUMMARY.md` the sidebar title. | Delete a `#` heading at the top if you don't want it as the title. |
+| `excerpt` | Lost. | Rename it to `description`. Up to 500 characters are kept. |
+| `hidden: true` | Kept. The page is hidden. | Nothing. |
+| `icon` | Lost, unless it is the name of a Nibleaf icon, such as `rocket`. | Choose an icon in **Page settings**. |
+| `metadata`, `deprecated`, and `next` | Lost. | Set the title and description for search engines in **Page settings**. Turn on **Hide from search engines** for pages with `robots: noindex`. |
+| Link pages | Lost if they aren't in `SUMMARY.md`. Otherwise they become empty pages. | Add the link under **Settings → Appearance → Navbar**, in **Anchors**. |
+| Emoji callouts, such as `> 🚧 Title` | Not converted. Readers see a quote with the emoji. | Replace with `<Info>`, `<Check>`, `<Warning>`, or `<Danger>`. Write the title as a bold first line. |
+| `<Callout>` | Changed. The text is kept, but every callout has the same color and icon. | Replace `<Callout icon="🚧" theme="warn">` with `<Warning>`, and `</Callout>` with `</Warning>`. |
+| Code tabs | Changed. The blocks show one under the other, with their names. | Put the blocks inside `<CodeGroup>`, with an empty line before and after each one. |
+| `<Tabs>`, `<Cards>`, and `<Columns>` | Changed. The text inside shows as code, because ReadMe indents it by four spaces. | Delete the spaces at the start of these lines. Replace `<Cards columns={2}>` with `<CardGroup cols="2">`, and `</Cards>` with `</CardGroup>`. |
+| `<Accordion>` | Kept. | Nothing. |
+| `<Table>` | Breaks. Cells are missing, and tags show as code. | Rewrite it as a Markdown table. Tables written with `\|` are kept. |
+| Images | Copied to Nibleaf, also from `<Image>`. Captions are lost. | Write important captions as text. |
+| `<Embed>` | Lost. Readers see nothing in its place. | For a YouTube, Vimeo, Loom, or Wistia video, put its address on a line of its own. |
+| `<HTMLBlock>` | Changed. Readers see stray characters, such as `` {` ``. | Rewrite it as Markdown. |
+| Old blocks, such as `[block:image]` | Not converted. Readers see their code. | Rewrite them as Markdown. |
+| Reusable content and your own components | Lost. Readers see nothing in their place, and you get no warning. | Paste in the text, from the `custom_blocks` folder. |
+| Variables, such as `<<apiKey>>` and `{user.name}` | Lost. Readers see `<>` or the code. | Write an example value. |
+| Links such as `doc:limits` | Break. Readers see text without a link, and you get no warning. | Replace with the new address, such as `/limits`. |
+| Links such as `ref:createevent` | Break in the same way. | Link to your new API reference. |
+| API reference | Not imported. The files hold only settings. | Upload your OpenAPI file, from the `reference` folder, in **Settings → API Reference**. Copy pages with your own text into `docs`. |
+| Recipes, custom pages, and changelog | Not imported. | Copy pages you want to keep into `docs`, and add them to `SUMMARY.md`. |
+| Site design, domain, and user accounts | Not imported. | Set them up in Nibleaf. |
+
+For example, change this callout:
+
+```md
+> 🚧 Keep the key private
+>
+> Never commit it.
+```
+
+to this:
+
+```mdx
+<Warning>
+
+**Keep the key private**
+
+Never commit it.
+
+</Warning>
+```
+
+And change these tabs:
+
+```mdx
+<Tabs>
+  <Tab title="Node.js">
+    Use the SDK.
+  </Tab>
+</Tabs>
+```
+
+to this:
+
+```mdx
+<Tabs>
+<Tab title="Node.js">
+Use the SDK.
+</Tab>
+</Tabs>
+```
+
+## Page addresses and old links
+
+In ReadMe, every guide is at `/docs/` and its own name. Nibleaf leaves out `/docs/` and
+the category, and puts a subpage under its page:
+
+| File | Address in ReadMe | Address in Nibleaf |
+| --- | --- | --- |
+| `docs/Getting Started/install.md` | `/docs/install` | `/install` |
+| `docs/Getting Started/webhooks/retries.md` | `/docs/retries` | `/webhooks/retries` |
+
+**For up to 100 pages,** let the import add redirects. Create a file named
+`.gitbook.yaml` in the `docs` folder, with the old address and the file of each page:
+
+```yaml
+redirects:
+  docs/install: Getting Started/install.md
+  docs/retries: Getting Started/webhooks/retries.md
+```
+
+Leave out hidden pages: a redirect to a hidden page stops you from publishing. A site
+can have up to 100 redirects, and the import adds them only if the site has none yet.
+
+**For more pages,** keep the old addresses instead. Create `docs/README.md` with the
+heading `# Docs`, and list every page, also subpages, one level under it:
+
+```md
+* [Docs](README.md)
+  * [Install the agent](<Getting Started/install.md>)
+  * [Retries](<Getting Started/webhooks/retries.md>)
+```
+
+Every page then keeps its address, such as `/docs/retries`, and you can replace `doc:`
+with `/docs/` in all links. You lose the category headings and the levels of
+subpages.
+
+## If your docs must stay private
+
+Use the Git connection, which can read a private repository. Follow the steps in
+[Move from Docusaurus](/product/migrate-from-docusaurus#import-your-docs), with your
+ReadMe `docs` folder instead of the Docusaurus one. Keep their order: the files must
+arrive after you connect. If they are in the repository before that, they aren't
+imported, and the first pull request would delete them.
+
+Make the changes in the table above, but not `SUMMARY.md`, `.gitbook.yaml`, or the new
+name for `index.md`. This route differs from the GitBook import:
+
+- **Pages with `hidden: true` become visible.** Delete them from the folder first.
+- `title` is kept.
+- The order is lost, and categories become groups that are part of the address, such as
+  `/getting-started/install`. Use these addresses when you replace `doc:` links.
+- A page with subpages becomes a page beside a group, and one of the two gets a number,
+  such as `/getting-started/webhooks-2`.
+- Images stay on ReadMe's server, and you get no warning. Upload each one in the editor
+  before you close your ReadMe project.
+- A video address on a line of its own stays a link.
+- There is no preview, and no redirects are added.
+
+## Versions and translations
+
+Each ReadMe version is an export of its own, and Nibleaf imports into the default
+version and default language only.
+
+- **Versions:** create a version with **New version** in the editor's
+  **More options**. It starts as a copy of the version you are viewing, so replace
+  the text of the pages that differ. You can also leave old versions on ReadMe and link
+  to them.
+- **Translations:** [add each language](/product/arabic-rtl), create its pages, and
+  paste in the text. Give each page the same **Translation key** as the original.
+
+## Check before you publish
+
+1. Search the files in your repository for `doc:`, `ref:`, `<<`, `[block:`, `<Callout`,
+   `<Cards`, `<Table`, `<Embed`, and `<HTMLBlock`. None should be left, except in code
+   examples.
+2. Search the pages for `files.readme.io`. An image that still has this address wasn't
+   copied, and breaks when you close your ReadMe project.
+3. Select **Preview** and look at pages that had tabs, tables, or your own components.
+4. Select **Publish** and fix the pages under **Broken links**. This check doesn't look
+   for missing images or `doc:` links.
+5. After you publish, open some old addresses from your list.
+
+Then follow [Switch over](/product/migration#switch-over) to move your domain.

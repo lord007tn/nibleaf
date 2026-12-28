@@ -3,7 +3,7 @@ title: 'انقل توثيقك إلى Nibleaf'
 description: 'استورد التوثيق من Mintlify أو GitBook أو Ghost أو مستودع Git عام، وتحقّق من عدم فقدان أي شيء، ثم انتقل دون تعطيل الروابط.'
 audience: 'مالكو التوثيق الذين يخططون للانتقال بين المنصات'
 content_type: 'how-to'
-last_reviewed: '2026-12-28'
+last_reviewed: '2026-12-29'
 verified_against: 'apps/app/src/components/settings/import-tab.tsx and git-tab.tsx, apps/server/src/actions/importers, apps/server/src/actions/importers/content.ts, packages/cli/src, and packages/i18n/messages'
 lang: 'ar'
 dir: 'rtl'
@@ -81,8 +81,11 @@ translation_key: 'product/migration'
 [اربط مستودع GitHub](/ar/git-authoring). هذا ليس استيرادًا لمرة واحدة، بل يُبقي Git
 وNibleaf متصلين لتتمكن من التحرير فيهما معًا.
 
-إذا كان توثيقك موقع Docusaurus، فاتبع
-[الانتقال من Docusaurus](/ar/product/migrate-from-docusaurus).
+لبعض المنصات دليل خاص بها يوضّح ما يبقى وما يتغيّر وما يُفقد:
+
+- [الانتقال من Docusaurus](/ar/product/migrate-from-docusaurus)
+- [الانتقال من GitBook](/ar/product/migrate-from-gitbook)
+- [الانتقال من ReadMe](/ar/product/migrate-from-readme)
 
 يمكن للاستيراد الواحد أن يجلب حتى 500 عنصر تنقّل، تشمل المجموعات والصفحات. قسّم
 المصادر الأكبر إلى أجزاء أصغر.
@@ -99,6 +102,9 @@ translation_key: 'product/migration'
 عام، فانسخها أولًا إلى مستودع عام مؤقت، بعد إزالة أي أسرار أو محتوى خاص.
 
 ### الاستيراد من GitBook
+
+لمعرفة ما يُفقد دون تحذير، وكيف تحافظ على عمل الروابط القديمة، اقرأ أولًا
+[الانتقال من GitBook](/ar/product/migrate-from-gitbook).
 
 1. أدخل **مستودع GitHub عام** الخاص بـ Git Sync، و**الفرع (اختياري)**. وإذا كان المستودع
    يضم عدة مساحات GitBook، فأدخل أيضًا **مجلد المساحة (اختياري)**، مثل `docs/guides`.
@@ -132,7 +138,9 @@ translation_key: 'product/migration'
 - لا تظهر التعديلات التي أُجريت عبر Git ضمن التعديلات التي ستُستبدل، ولا التعديلات
   التي أُجريت في إصدار أُنشئ منه إصدار آخر، إذا رقّيت ذلك الإصدار الآخر.
 
-تصبح أقسام GitBook عناوين في الشريط الجانبي وتحتفظ بعناوين GitBook.
+تصبح مجموعات الصفحات في GitBook عناوين في الشريط الجانبي، ولا تدخل أسماؤها في روابط
+الصفحات، لذلك تتغيّر معظم الروابط. راجع
+[عناوين الصفحات والروابط القديمة](/ar/product/migrate-from-gitbook#عناوين-الصفحات-والروابط-القديمة).
 
 ### الاستيراد من Ghost
 
