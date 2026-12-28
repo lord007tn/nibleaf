@@ -135,8 +135,8 @@ the canonical path without guessing from draft content.
 
 - **Organization → Usage & billing** no longer says a self-hosted organization is on
   Nibleaf Cloud's free beta. The plan reads "Free plan" on every server, and usage
-  that isn't counted says "Not counted" on its own meter instead of in a notice. The admin panel no longer names
-  Nibleaf Cloud either (#956).
+  that isn't counted says "Not counted" on its own meter instead of in a notice. The
+  admin panel no longer names Nibleaf Cloud either (#956).
 - Deleting a website no longer lets its repository, branch, integrations or Git
   webhook secret replace those of the one website left in the organization. This
   happened at the next change to an organization setting. A website already changed
