@@ -6,6 +6,14 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+### Editor
+
+Editing the text of a footnote in the visual editor keeps it a footnote.
+It used to become plain text on the published page, along with the footnotes
+on the lines next to it and every reference to them. When a footnote cannot be
+kept, for example because its label was changed, the editor now says so and
+shows the original.
+
 ### Publishing
 
 Restoring an earlier version now stops unfinished publishes for that site.

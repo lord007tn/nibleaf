@@ -173,7 +173,7 @@ describe('text pasted into a footnote', () => {
   };
 
   it.each([
-    ['text', '<span> or a hundred</span>', ['After ninety or a hundred days.']],
+    ['text', '<span>-nine</span>', ['After ninety-nine days.']],
     ['formatted text', '<p><strong>bold</strong> and <a href="/x">linked</a></p>', ['After ninetybold and linked days.']],
   ])('%s is part of it', (_name, html, text) => {
     const loaded = load(ONE);
@@ -282,6 +282,32 @@ describe('a footnote with several paragraphs', () => {
     typeAfter('ninety', ' more');
     removeBlock('Then run');
     expect(readerTree(save(loaded).markdown).children.at(-1)?.type).toBe('code');
+  });
+});
+
+describe('text readers were shown is not hidden in a footnote nothing calls', () => {
+  it.each<[string, string, () => void, string]>([
+    ['the footnote under it loses its label', `${TOP}Keys.[^b]\n\n[^a]: Old note.\n[^b]: After ninety days.\n`, () => replace('[^b]: ', ''), 'After'],
+    [
+      'a paragraph is joined to it',
+      `${TOP}[^a]: Old note.\n\nThe end.\n`,
+      () => editor.view.dispatch(editor.state.tr.join(find('The end').from - 1)),
+      'The end.',
+    ],
+  ])('%s', (_name, source, edit, text) => {
+    const loaded = load(source);
+    edit();
+    const { markdown, rewritten } = save(loaded);
+    expect(footnotes(markdown)).toEqual({});
+    expect(markdown).toContain(text);
+    expect(rewritten).not.toEqual([]);
+  });
+
+  it('one called only from a table stays when it is edited', () => {
+    const source = `${TOP}| Plan | Days |\n| --- | --- |\n| Free | Ninety[^1] |\n\n[^1]: After ninety days.\n`;
+    const loaded = load(source);
+    typeAfter('After ninety', ' more');
+    expect(save(loaded)).toEqual({ markdown: source.replace('After ninety', 'After ninety more'), rewritten: [] });
   });
 });
 

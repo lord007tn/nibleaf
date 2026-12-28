@@ -25,23 +25,20 @@ afterAll(() => editor.destroy());
 const { parser, serializer } = (
   editor.storage as unknown as { markdown: { parser: { parse(source: string): string }; serializer: { serialize(doc: PMNode): string } } }
 ).markdown;
-const FALLBACKS = 50;
-/** Pages where a footnote the editor reads as a link was written as one: always saved as before. */
-const FOOTNOTE_FALLBACKS = 54;
+const FALLBACKS = 47;
 /** Pages where a definition may have lost its last use, or a footnote its second paragraph. */
 const UNSURE_FALLBACKS = 40;
 /** Of all those, the pages with no footnote and no link definition. */
 const ORDINARY_FALLBACKS = 8;
 /**
  * Kept pages that do not read back as the serializer's page does, which itself does not read
- * back as the editor's. The edited block is written the same in both: `x\~~_y_z~~` (447) and
- * `**Aw**ords` (763), whose marks are then text. Another block differs, and the kept source
+ * back as the editor's. The edited block is written the same in both: `snake\**_case\**_name`
+ * (289), `x\~~_y_z~~` (447) and `**Aw**ords` (763), whose marks are then text. Another block differs, and the kept source
  * is the one that reads as the editor has it.
  */
-const READ_OTHERWISE = [447, 763];
+const READ_OTHERWISE = [289, 447, 763];
 /** Footnote calls readers still have in a block the writer edited, where the serializer's page has only text. All but one: the count was 1 when no call was kept. */
-const CALLS_KEPT = 55;
-const LINK_LIKE_FOOTNOTE = /\[\^[^\]]+\]\(/;
+const CALLS_KEPT = 90;
 
 /** The labels readers follow and define, footnotes' starting with `^`, and the text right after a footnote's marker. */
 const readerLabels = (markdown: string) => {
@@ -68,6 +65,12 @@ const readerCalls = (markdown: string) => {
   return calls;
 };
 
+/** The footnotes readers are shown and can follow a call to. */
+const readerFootnotes = (markdown: string) => {
+  const { used, defined } = readerLabels(markdown);
+  return [...used].filter((label) => label.startsWith('^') && defined.has(label));
+};
+
 /** The footnote calls in the blocks of `markdown` that are not in `source` as they are. */
 const callsInEdited = (markdown: string, source: string) =>
   readerTree(markdown)
@@ -85,7 +88,6 @@ it('every page reads as the one saved before, and few fall back to it', () => {
   const strangers: string[] = [];
   let kept = 0;
   let fellBack = 0;
-  let footnotes = 0;
   let unsure = 0;
   let ordinary = 0;
   let callsKept = 0;
@@ -96,14 +98,21 @@ it('every page reads as the one saved before, and few fall back to it', () => {
     const saved = getMarkdown(editor);
     const before = markdownToEmit(loaded, saved);
     const parse = vi.spyOn(parser, 'parse');
-    const { markdown } = emitPreservingSource(editor, loaded);
+    const { markdown, rewritten } = emitPreservingSource(editor, loaded);
     const tried = parse.mock.calls[0]?.[0];
     parse.mockRestore();
+    // A footnote that is only text now is never so in silence (#1058).
+    if (rewritten.length === 0) {
+      const left = new Set(readerFootnotes(markdown));
+      expect(
+        readerFootnotes(source).filter((label) => !left.has(label) && markdown.includes(`\\[${label}\\]`)),
+        `page ${index}`,
+      ).toEqual([]);
+    }
     if (markdown === before) {
       const isRejected = tried !== undefined && tried !== before;
       const isSkipped = tried === undefined && before !== source && source.trimEnd() !== loaded.serialized.trimEnd();
       if (isRejected) fellBack += 1;
-      else if (isSkipped && LINK_LIKE_FOOTNOTE.test(before)) footnotes += 1;
       else if (isSkipped) unsure += 1;
       if ((isRejected || isSkipped) && readerLabels(source).defined.size === 0) ordinary += 1;
       continue;
@@ -142,11 +151,10 @@ it('every page reads as the one saved before, and few fall back to it', () => {
       if (block !== reread[at] && (block !== held[at] || held.length !== shown.length)) strangers.push(`page ${index}, block ${at}: ${block}`);
   }
   expect(kept).toBeGreaterThan(400);
-  expect({ otherwise, strangers, fellBack, footnotes, unsure, ordinary, callsKept }).toEqual({
+  expect({ otherwise, strangers, fellBack, unsure, ordinary, callsKept }).toEqual({
     otherwise: READ_OTHERWISE,
     strangers: [],
     fellBack: FALLBACKS,
-    footnotes: FOOTNOTE_FALLBACKS,
     unsure: UNSURE_FALLBACKS,
     ordinary: ORDINARY_FALLBACKS,
     callsKept: CALLS_KEPT,
