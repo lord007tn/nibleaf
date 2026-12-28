@@ -172,6 +172,17 @@ describe('getServerStatus', () => {
     expect(await row('search')).toMatchObject({ status: 'needs_attention', issue: 'search_missing' });
   });
 
+  it('ignores a disabled site with an old model and keeps a busy site neutral', async () => {
+    mocks.qdrant = { collection: 'configured', servedCollection: vi.fn().mockResolvedValue('configured') };
+    mocks.env.OPENROUTER_API_KEY = 'test';
+    const enabled = { ...live, mismatch: false };
+    const disabled = { ...live, projectId: 'disabled', provider: 'disabled', mismatch: true };
+    mocks.indexState.mockResolvedValue([enabled, disabled]);
+    expect(await row('search')).toMatchObject({ status: 'working', issue: null });
+    mocks.indexState.mockResolvedValue([enabled, { ...live, projectId: 'new', busy: true }]);
+    expect(await row('search')).toMatchObject({ status: 'configured', issue: null });
+  });
+
   it('does not blame Qdrant for a failed database read', async () => {
     mocks.qdrant = { collection: 'configured', servedCollection: vi.fn().mockResolvedValue('configured') };
     mocks.indexState.mockRejectedValue(new Error('database offline'));

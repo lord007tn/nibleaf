@@ -3,6 +3,7 @@ import { getAnalyticsHealth } from '@nibleaf/clickhouse';
 import { type MigrationStatus, prisma, readMigrationStatus } from '@nibleaf/database';
 import { createLogger } from '@nibleaf/logger';
 import { getQdrantClient } from '@nibleaf/qdrant';
+import { resolveWorkspaceAi } from '@nibleaf/search/workspace';
 import { checkBucket } from '@nibleaf/storage';
 import { env } from '@/env';
 import { aiSpendRedis } from '@/lib/ai-search/quota';
@@ -129,7 +130,7 @@ const readEmail = (heartbeat: Heartbeat | undefined) => {
   return { provider: reported, ...reading('configured') };
 };
 
-const readSearch = () =>
+const readSearchService = () =>
   probe('search', NOT_RESPONDING, async () => {
     // Inside the check: building the client throws for a URL without http:// or https://.
     const client = getQdrantClient();
@@ -145,28 +146,59 @@ const readSearch = () =>
       throw error;
     }
 
-    // The collection name includes the schema and vector size, but two models
-    // can share both. Check the last successful build for each live deployment.
-    const [index] = await prisma.$queryRaw<{ mismatch: boolean }[]>`
-      SELECT bool_or(latest."embeddingModel" <> ${env.SEARCH_EMBEDDING_MODEL}) AS mismatch
-      FROM (
-        SELECT DISTINCT ON (r."deploymentId") r."embeddingModel"
-        FROM search_index_run r
-        JOIN deployment d ON d.id = r."deploymentId"
-        WHERE r.status = 'READY' AND d.status = 'READY'
-          AND r."schemaVersion" = ${env.QDRANT_COLLECTION_VERSION}
-          AND r."vectorSize" = ${env.SEARCH_EMBEDDING_DIMENSIONS}
-          AND NOT EXISTS (
-            SELECT 1 FROM deployment newer
-            WHERE newer."projectId" = d."projectId" AND newer.status = 'READY' AND newer.version > d.version
-          )
-        ORDER BY r."deploymentId", r."completedAt" DESC NULLS LAST, r."createdAt" DESC
-      ) latest
-      HAVING count(*) > 0
-    `;
-    if (!index) return reading('needs_attention', 'search_missing');
-    return index.mismatch ? reading('needs_attention', 'search_model') : reading('working');
+    return reading('working');
   });
+
+interface LiveIndex {
+  projectId: string;
+  provider: string;
+  busy: boolean;
+  mismatch: boolean | null;
+}
+
+const readSearch = async () => {
+  const service = await readSearchService();
+  if (service.status !== 'working' && service.issue !== 'search_missing') return service;
+
+  // A failed database read says nothing about Qdrant's availability.
+  return probe('search-index', reading('unknown'), async (signal) => {
+    // Publishing marks the deployment ready before it queues the index job.
+    // Allow a minute for that handoff even when no run exists yet.
+    const sites = await prisma.$queryRaw<LiveIndex[]>`
+      SELECT d."projectId", COALESCE(p.config #>> '{search,aiProvider}', 'instance') AS provider,
+        (COALESCE(d."completedAt", d."createdAt") > NOW() - INTERVAL '1 minute' OR EXISTS (
+          SELECT 1 FROM search_index_run r
+          WHERE r."projectId" = d."projectId" AND r.status IN ('PENDING', 'RUNNING')
+        )) AS busy,
+        (SELECT r."embeddingModel" <> ${env.SEARCH_EMBEDDING_MODEL}
+         FROM search_index_run r
+         WHERE r."deploymentId" = d.id AND r.status = 'READY'
+           AND r."schemaVersion" = ${env.QDRANT_COLLECTION_VERSION}
+           AND r."vectorSize" = ${env.SEARCH_EMBEDDING_DIMENSIONS}
+         ORDER BY r."completedAt" DESC NULLS LAST, r."createdAt" DESC LIMIT 1) AS mismatch
+      FROM (
+        SELECT DISTINCT ON ("projectId") id, "projectId", "completedAt", "createdAt"
+        FROM deployment WHERE status = 'READY' ORDER BY "projectId", version DESC
+      ) d JOIN project p ON p.id = d."projectId"
+    `;
+    let result = reading('not_set_up');
+    for (const site of sites) {
+      signal.throwIfAborted();
+      if (site.provider === 'disabled') continue;
+      // Use the worker's credential and model checks for site-owned keys.
+      if (site.provider === 'instance' ? !env.OPENROUTER_API_KEY : !(await resolveWorkspaceAi(site.projectId))) continue;
+      if (site.busy) {
+        if (!result.issue) result = reading('configured');
+        continue;
+      }
+      if (service.issue === 'search_missing') return service;
+      if (site.mismatch) return reading('needs_attention', 'search_model');
+      if (site.mismatch === null) result = reading('needs_attention', 'search_missing');
+      else if (result.status === 'not_set_up') result = reading('working');
+    }
+    return result;
+  });
+};
 
 const readAnalytics = () =>
   probe('analytics', NOT_RESPONDING, async () => {
