@@ -249,3 +249,59 @@ export interface MarketingPageMeta {
   /** Breadcrumb names: the home page, then this page. */
   breadcrumb: [home: string, page: string];
 }
+
+/** Running text with links in it. `hrefLang` marks a link to a page in the other language. */
+export type RichText = (string | (Cta & { hrefLang?: MarketingLang }))[];
+
+/** The vendor documents behind a feature matrix; the links are in `comparison-view.tsx`. */
+export type ComparisonSourceKey =
+  | 'editor'
+  | 'languages'
+  | 'headless'
+  | 'staticExport'
+  | 'analytics'
+  | 'gitlab'
+  | 'bitbucket'
+  | 'multiRepo'
+  | 'selfHosting'
+  | 'plans'
+  | 'renderer'
+  | 'documentation'
+  | 'internationalization';
+
+/**
+ * The words around the data on `/compare/*` and `/alternatives/*` and their
+ * `/ar` pages. The comparisons themselves are in `lib/comparison-data.ts` and,
+ * for Arabic, `comparisons.ar.ts`.
+ */
+export interface ComparisonPageCopy {
+  hero: { compareEyebrow: string; alternativesEyebrow: string; disclosure: (asOf: string) => string; availability: RichText };
+  /** Shown on the GitBook and Mintlify pages. */
+  guide: { label: string; text: RichText };
+  alternatives: { title: string; ourProduct: string; bestFor: string };
+  pricing: {
+    eyebrow: string;
+    compareTitle: (competitor: string) => string;
+    alternativesTitle: (competitor: string) => string;
+    lead: (asOf: string) => string;
+    caption: (product: string, asOf: string) => string;
+    columns: { plan: string; price: string; includes: string };
+    /** The text around the source link. */
+    source: { before: string; after: (asOf: string) => string };
+  };
+  features: {
+    eyebrow: string;
+    title: (competitor: string) => string;
+    caption: (competitor: string) => string;
+    column: string;
+    values: { yes: string; no: string; partial: string; planned: string; unknown: string };
+    legend: RichText;
+    referencesTitle: string;
+    exportsLink: Cta;
+    sources: Record<ComparisonSourceKey, string>;
+  };
+  choosing: { eyebrow: string; title: string; lead: string };
+  verdict: { eyebrow: string; title: string };
+  faq: { eyebrow: string; title: string };
+  finalCta: { title: string; body: string; primary: Cta; secondary: Cta };
+}

@@ -30,6 +30,8 @@ export interface ImportSummary {
 interface ImporterContext<TInput = unknown> {
   organizationId: string;
   projectId: string;
+  /** Who runs it: the author of the history entries it leaves. */
+  userId?: string;
   input: TInput;
 }
 

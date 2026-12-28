@@ -33,7 +33,7 @@ export function articleHead(entry: BlogEntry, translation?: BlogEntry) {
     },
     breadcrumbLd([
       { name: t('home'), path: arabic ? '/ar' : '/' },
-      { name: t('blog'), path: '/blog' },
+      { name: t('blog'), path: arabic ? '/ar/blog' : '/blog' },
       { name: entry.title, path },
     ]),
     ...(entry.faqs && entry.faqs.length > 0 ? [faqLd(entry.faqs.map((faq) => ({ q: faq.question, a: faq.answer })))] : []),

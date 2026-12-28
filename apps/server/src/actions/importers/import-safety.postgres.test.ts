@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { STARTER_GETTING_STARTED_CONTENT, STARTER_GETTING_STARTED_ICON, STARTER_GETTING_STARTED_TITLE } from '@nibleaf/auth/starter-content';
 import type { Prisma } from '@nibleaf/database';
+import { PAGE_REVISION_MAX_BYTES } from '@nibleaf/shared/page-history';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const source = vi.hoisted(() => ({ files: new Map<string, string>(), beforeRead: async () => undefined }));
@@ -22,6 +23,20 @@ vi.mock('./github', async () => {
   };
 });
 
+/** The pages the last GitBook preview built, which its report shows only in part. */
+const previewed = vi.hoisted(() => ({ rows: (): Array<{ path: string; kind: string; hidden: boolean }> => [] }));
+vi.mock('./import-store', async (original) => {
+  const real = await original<typeof import('./import-store')>();
+  return {
+    ...real,
+    createRehearsalStore: (...args: Parameters<typeof real.createRehearsalStore>) => {
+      const store = real.createRehearsalStore(...args);
+      previewed.rows = () => [...store.pages.values()];
+      return store;
+    },
+  };
+});
+
 describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with PostgreSQL', () => {
   let db: typeof import('@nibleaf/database');
   let branches: typeof import('../branches');
@@ -30,6 +45,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
   let gitbook: typeof import('./gitbook');
   let rehearsal: typeof import('./gitbook-rehearsal');
   let pageActions: typeof import('../pages');
+  let pageHistory: typeof import('../page-history');
   let persistence: typeof import('./persistence');
   const ownedOrgs: string[] = [];
 
@@ -42,6 +58,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     gitbook = await import('./gitbook');
     rehearsal = await import('./gitbook-rehearsal');
     pageActions = await import('../pages');
+    pageHistory = await import('../page-history');
     persistence = await import('./persistence');
   }, 60_000);
   afterAll(async () => {
@@ -362,7 +379,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     };
     /** The pages whose edits the import would overwrite. */
     const lost = async () => (await preview()).pages.filter(({ editedAt }) => editedAt).map(({ path }) => path);
-    return { project, main, pages, preview, run, seed, editAs, lost };
+    return { org, project, main, pages, preview, run, seed, editAs, lost };
   };
   type Previewable = Awaited<ReturnType<typeof previewable>>;
 
@@ -554,13 +571,17 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
   const pageExists = async (id: string) => (await db.prisma.page.count({ where: { id } })) === 1;
 
   const IMPORTERS = ['GitBook', 'Mintlify', 'Ghost'] as const;
-  /** Imports one page into the site without replacing its draft. */
-  const importInto = async (importer: (typeof IMPORTERS)[number], scope: { organizationId: string; projectId: string }) => {
+  /** Imports one page into the site. */
+  const importInto = async (
+    importer: (typeof IMPORTERS)[number],
+    scope: { organizationId: string; projectId: string; userId?: string },
+    replaceExisting = false,
+  ) => {
     if (importer === 'Ghost') {
       const input = { posts: [{ id: 'post', title: 'Welcome', slug: 'welcome', html: '<p>First</p>' }] };
       return ghost.ghostImporter.run({ ...scope, input });
     }
-    const input = { repo: 'synthetic/docs', replaceExisting: false };
+    const input = { repo: 'synthetic/docs', replaceExisting };
     if (importer === 'Mintlify') return mintlify.mintlifyImporter.run({ ...scope, input });
     source.files = new Map([
       ['SUMMARY.md', '* [Home](README.md)\n'],
@@ -745,5 +766,209 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     );
     expect(error).toMatchObject({ status: 409 });
     expect(await pageExists(page.id)).toBe(true);
+  });
+
+  /** The one page an importer writes with `importInto`, on the site's default version. */
+  const importedPage = (projectId: string, importer: (typeof IMPORTERS)[number]) =>
+    db.prisma.page.findFirstOrThrow({
+      where: { projectId, kind: 'PAGE', slug: { GitBook: 'home', Mintlify: 'intro', Ghost: 'welcome' }[importer], branch: { isDefault: true } },
+    });
+  const revisionsOf = (pageId: string) =>
+    db.prisma.pageRevision.findMany({
+      where: { pageId },
+      orderBy: { createdAt: 'desc' },
+      select: { title: true, content: true, hidden: true, userId: true },
+    });
+  /** Every way to import again. Ghost has no replacing import. */
+  const AGAIN = [...IMPORTERS.map((importer) => [importer, false] as const), ['GitBook', true] as const, ['Mintlify', true] as const];
+
+  it.each(AGAIN)('%s keeps a page hidden that was hidden in Nibleaf (replace=%s)', async (importer, replaceExisting) => {
+    const { org, project } = await fixture();
+    const scope = { organizationId: org.id, projectId: project.id };
+    await importInto(importer, scope);
+    await db.prisma.page.update({ where: { id: (await importedPage(project.id, importer)).id }, data: { hidden: true } });
+    await importInto(importer, scope, replaceExisting);
+    expect((await importedPage(project.id, importer)).hidden).toBe(true);
+  });
+
+  it.each([false, true])('previews a page hidden in Nibleaf as it will be after the import (replace=%s)', async (replaceExisting) => {
+    const { project, preview, run } = await previewable();
+    await run(await preview());
+    const setup = { projectId: project.id, path: 'setup' };
+    await db.prisma.page.updateMany({ where: setup, data: { hidden: true } });
+    const report = await preview(replaceExisting);
+    expect(report.pages.find(({ path }) => path === '/setup')).toMatchObject({ status: 'identical' });
+    await run(report);
+    expect(await db.prisma.page.findFirstOrThrow({ where: setup })).toMatchObject({ hidden: true });
+  });
+
+  // Without a SUMMARY.md a folder is a page when it has a README, and a group when it has none.
+  it.each([
+    ['group', 'page', 'guides/README.md'],
+    ['page', 'group', 'guides/start.md'],
+  ] as const)('keeps an address hidden when a replacing import turns its %s into a %s, and previews it so', async (was, becomes, file) => {
+    const { project, main, preview, run, seed } = await previewable();
+    const kind = { group: 'GROUP', page: 'PAGE' } as const;
+    const guides = await seed('guides', { title: 'Guides', kind: kind[was] });
+    await db.prisma.page.update({ where: { id: guides.id }, data: { hidden: true } });
+    source.files = new Map([
+      ['README.md', '# Home'],
+      ['guides/start.md', '# Start'],
+      [file, '# Guides'],
+    ]);
+    const report = await preview(true);
+    const seen = (rows: ReturnType<typeof previewed.rows>) =>
+      rows.map(({ path, kind, hidden }) => ({ path, kind, hidden })).sort((a, b) => a.path.localeCompare(b.path));
+    const expected = seen(previewed.rows());
+    await run(report);
+    const imported = seen(await db.prisma.page.findMany({ where: { projectId: project.id, branchId: main.id } }));
+    expect(imported).toContainEqual({ path: 'guides', kind: kind[becomes], hidden: true });
+    expect(expected).toEqual(imported);
+  });
+
+  it('hides a page on a re-import once its GitBook file says hidden, and shows no page again by itself', async () => {
+    const { project, preview, run } = await previewable();
+    await run(await preview());
+    const setup = () => db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, path: 'setup' } });
+    expect((await setup()).hidden).toBe(false);
+    source.files.set('setup/README.md', '---\nhidden: true\n---\n\n# Setup');
+    await run(await preview());
+    expect((await setup()).hidden).toBe(true);
+    source.files.set('setup/README.md', '# Setup');
+    await run(await preview());
+    expect((await setup()).hidden).toBe(true);
+  });
+
+  it.each(AGAIN)('%s leaves the text it overwrites in the page history, and it can be restored (replace=%s)', async (importer, replaceExisting) => {
+    await withWriter(async (writer) => {
+      const { org, project } = await fixture();
+      const scope = { organizationId: org.id, projectId: project.id, userId: writer };
+      await importInto(importer, scope);
+      const before = await importedPage(project.id, importer);
+      // Written without a history entry of its own, as every save between two entries is.
+      await db.prisma.page.update({ where: { id: before.id }, data: { title: 'Our title', content: 'Our text.' } });
+      await importInto(importer, scope, replaceExisting);
+      const after = await importedPage(project.id, importer);
+      expect(after.content).toBe(before.content);
+      expect(await revisionsOf(after.id)).toMatchObject([{ title: 'Our title', content: 'Our text.', userId: writer }]);
+
+      const { entries } = await pageHistory.listPageHistory(project.id, after.id, { source: 'revision' });
+      const selection = { source: 'revision' as const, entryId: entries[0]?.id ?? '' };
+      const { expectedUpdatedAt } = await pageHistory.comparePageHistory(project.id, after.id, selection);
+      await pageHistory.restorePageHistory(project.id, after.id, { ...selection, expectedUpdatedAt }, writer);
+      expect(await importedPage(project.id, importer)).toMatchObject({ id: after.id, title: 'Our title', content: 'Our text.' });
+    });
+  });
+
+  it.each(IMPORTERS)('%s adds nothing to the history of a page it does not change', async (importer) => {
+    const { org, project } = await fixture();
+    const scope = { organizationId: org.id, projectId: project.id };
+    await importInto(importer, scope);
+    await importInto(importer, scope);
+    expect(await revisionsOf((await importedPage(project.id, importer)).id)).toEqual([]);
+  });
+
+  it.each(AGAIN)(
+    '%s names a page whose text is too large for the page history, and still imports (replace=%s)',
+    async (importer, replaceExisting) => {
+      const { org, project } = await fixture();
+      const scope = { organizationId: org.id, projectId: project.id };
+      await importInto(importer, scope);
+      const before = await importedPage(project.id, importer);
+      await db.prisma.page.update({ where: { id: before.id }, data: { content: 'x'.repeat(PAGE_REVISION_MAX_BYTES + 1) } });
+      const summary = await importInto(importer, scope, replaceExisting);
+      const after = await importedPage(project.id, importer);
+      expect(after.content).toBe(before.content);
+      expect(await revisionsOf(after.id)).toEqual([]);
+      expect(summary.warnings).toContainEqual(expect.stringMatching(new RegExp(`512 KB.*/${before.path}`)));
+    },
+  );
+
+  it('keeps one history entry of a page a Mintlify import overwrites in another version', async () => {
+    const { project, run } = await fixture();
+    source.files.set(
+      'docs.json',
+      JSON.stringify({
+        navigation: {
+          versions: [
+            { version: 'v2', default: true, pages: ['intro'] },
+            { version: 'v1', pages: ['old'] },
+          ],
+        },
+      }),
+    );
+    source.files.set('old.mdx', '---\ntitle: Old\n---\nImported old.');
+    await run();
+    const old = await db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, slug: 'old', branch: { name: 'v1' } } });
+    expect(await revisionsOf(old.id)).toEqual([]);
+    await db.prisma.page.update({ where: { id: old.id }, data: { title: 'Our old', content: 'Our old text.' } });
+    await run();
+    expect(await db.prisma.page.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({ title: 'Old', content: 'Imported old.' });
+    expect(await revisionsOf(old.id)).toMatchObject([{ title: 'Our old', content: 'Our old text.' }]);
+  });
+
+  // A Mintlify import writes a page of another version twice: its title first, its text once every address is known.
+  it.each(['old', 'added'])('refuses a Mintlify import that would replace text saved in another version while it ran (page %s)', async (slug) => {
+    await withWriter(async (writer) => {
+      const { org, project, run } = await fixture();
+      const versions = (pages: string[]) =>
+        JSON.stringify({
+          navigation: {
+            versions: [
+              { version: 'v2', default: true, pages: ['intro'] },
+              { version: 'v1', pages },
+            ],
+          },
+        });
+      source.files.set('docs.json', versions(['old', 'last']));
+      for (const name of ['old', 'added', 'last']) source.files.set(`${name}.mdx`, `---\ntitle: ${name}\n---\nImported ${name}.`);
+      await run();
+      const inVersion = (name: string) => db.prisma.page.findFirst({ where: { projectId: project.id, slug: name, branch: { name: 'v1' } } });
+      const old = await inVersion('old');
+      await pageActions.updatePage(project.id, old?.id ?? '', { title: 'Our old', content: 'Our old text.' }, writer);
+
+      source.files.set('docs.json', versions(['old', 'added', 'last']));
+      const again = () =>
+        mintlify.mintlifyImporter.run({
+          organizationId: org.id,
+          projectId: project.id,
+          userId: writer,
+          input: { repo: 'synthetic/docs', replaceExisting: true },
+        });
+      let saved = false;
+      source.beforeRead = async () => {
+        const page = await inVersion(slug);
+        if (saved || page?.title !== slug) return;
+        saved = true;
+        await pageActions.updatePage(project.id, page.id, { content: 'Saved during the import.' }, writer);
+      };
+      await expect(again()).rejects.toMatchObject({ status: 409 });
+      expect(saved).toBe(true);
+      const kept = await inVersion(slug);
+      expect(kept?.content).toBe('Saved during the import.');
+
+      // The next import replaces it, and leaves it in the history.
+      await again();
+      expect((await inVersion(slug))?.content).toBe(`Imported ${slug}.`);
+      expect((await revisionsOf(kept?.id ?? '')).map(({ content }) => content)).toContain('Saved during the import.');
+    });
+  });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])('refuses a GitBook import with another choice than the previewed one (previewed replace=%s, sent replace=%s)', async (previewed, sent) => {
+    const { org, project, pages, preview, seed } = await previewable();
+    await seed('home', { title: 'Home', content: 'Before.' });
+    const { guard } = await preview(previewed);
+    const before = await pages();
+    const input = { repo: 'synthetic/docs', replaceExisting: sent, expected: guard };
+    await expect(gitbook.gitbookImporter.run({ organizationId: org.id, projectId: project.id, input })).rejects.toMatchObject({
+      code: 'import:rehearsal_outdated',
+      status: 409,
+      details: { reason: 'preview_mismatch' },
+    });
+    expect(await pages()).toEqual(before);
+    expect(await db.prisma.branch.count({ where: { projectId: project.id } })).toBe(1);
   });
 });

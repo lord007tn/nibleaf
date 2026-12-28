@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BLOG_ENTRIES } from './blog';
 import { MARKETING_SITEMAP, marketingMarkdownSourceUrls, marketingSitemap, marketingSitemapEntries } from './marketing-sitemap';
 
 describe('marketing sitemap', () => {
@@ -7,7 +8,7 @@ describe('marketing sitemap', () => {
 
     expect(lastmodByPath).toEqual({
       '/': '2026-12-27',
-      '/ar': '2026-11-14',
+      '/ar': '2026-12-28',
       '/documentation-platforms': '2026-12-27',
       '/ar/documentation-platforms': '2026-12-27',
       '/ar/guides': '2026-12-27',
@@ -33,9 +34,25 @@ describe('marketing sitemap', () => {
       '/alternatives/mintlify': '2026-12-27',
       '/alternatives/gitbook': '2026-12-27',
       '/alternatives/readme': '2026-12-27',
+      '/ar/compare/nibleaf-vs-mintlify': '2026-12-28',
+      '/ar/compare/nibleaf-vs-gitbook': '2026-12-28',
+      '/ar/compare/nibleaf-vs-docusaurus': '2026-12-28',
+      '/ar/alternatives/mintlify': '2026-12-28',
+      '/ar/alternatives/gitbook': '2026-12-28',
+      '/ar/alternatives/readme': '2026-12-28',
       '/terms': '2026-08-15',
       '/privacy': '2026-08-15',
     });
+  });
+
+  it('dates the Arabic blog index by its Arabic articles, and never before the day it was added', () => {
+    const lastmod = marketingSitemapEntries().find((entry) => entry.path === '/ar/blog')?.lastmod;
+    const newestArabicArticle = BLOG_ENTRIES.filter((entry) => entry.language === 'ar')
+      .map((entry) => entry.dateModified)
+      .sort()
+      .at(-1);
+    expect(newestArabicArticle).toBeDefined();
+    expect(lastmod).toBe([newestArabicArticle, '2026-12-28'].sort().at(-1));
   });
 
   it('renders one canonical XML entry per route with its recorded lastmod', () => {
@@ -65,6 +82,8 @@ describe('marketing sitemap', () => {
     expect(new Set(sources).size).toBe(entries.length);
     expect(sources).toContain('https://nibleaf.com/_index.md');
     expect(sources).toContain('https://nibleaf.com/ar/guides.md');
+    expect(sources).toContain('https://nibleaf.com/ar/compare/nibleaf-vs-gitbook.md');
+    expect(sources).toContain('https://nibleaf.com/ar/blog.md');
     expect(sources).toContain('https://nibleaf.com/pricing.md');
     expect(sources.every((source) => source.endsWith('.md'))).toBe(true);
   });

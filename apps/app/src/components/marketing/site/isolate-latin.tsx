@@ -5,19 +5,24 @@ import type { ReactNode } from 'react';
  * support@nibleaf.com): it starts with a letter and ends with a letter or
  * digit, so the sentence's own punctuation stays outside it.
  */
-const LATIN_RUN = /[A-Za-z](?:[\w.@/+:-]*[A-Za-z0-9])?(?:[ \t]+[A-Za-z0-9](?:[\w.@/+:-]*[A-Za-z0-9])?)*/g;
+const LATIN_RUN = /[A-Za-z](?:[\w.@/+:-]*[A-Za-z0-9])?(?:[ \t]+[A-Za-z0-9](?:[\w.@/+:-]*[A-Za-z0-9])?)*/;
+
+/** A dollar price. After an Arabic word its sign would jump to the other side of the number (`12$`). */
+const PRICE = /\$\d(?:[\d.,]*\d)?/;
+const ISOLATED = new RegExp(`${PRICE.source}|${LATIN_RUN.source}`, 'g');
 
 /**
- * Wraps each Latin run of an Arabic string in `<bdi>`, so product names,
- * versions and addresses keep their own left-to-right order inside the
- * right-to-left sentence and never pull neighbouring punctuation across.
+ * Wraps each Latin run and dollar price of an Arabic string in `<bdi>`, so
+ * product names, versions, addresses and amounts keep their own left-to-right
+ * order inside the right-to-left sentence and never pull neighbouring
+ * punctuation across.
  * English strings come back unchanged.
  */
 export function isolateLatin(text: string, lang: 'en' | 'ar'): ReactNode {
   if (lang !== 'ar') return text;
   const parts: ReactNode[] = [];
   let last = 0;
-  for (const match of text.matchAll(LATIN_RUN)) {
+  for (const match of text.matchAll(ISOLATED)) {
     const start = match.index ?? 0;
     if (start > last) parts.push(text.slice(last, start));
     // A short hyphenated token (JSON-LD, AGPL-3.0) stays on one line: broken at
@@ -26,7 +31,7 @@ export function isolateLatin(text: string, lang: 'en' | 'ar'): ReactNode {
     const token = match[0];
     const keepWhole = token.length <= 12 && /[-/]/.test(token) && !/\s/.test(token);
     parts.push(
-      <bdi key={start} className={keepWhole ? 'whitespace-nowrap' : undefined}>
+      <bdi key={start} dir={token.startsWith('$') ? 'ltr' : undefined} className={keepWhole ? 'whitespace-nowrap' : undefined}>
         {token}
       </bdi>,
     );

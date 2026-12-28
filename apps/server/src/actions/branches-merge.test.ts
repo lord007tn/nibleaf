@@ -1,3 +1,4 @@
+import { PAGE_REVISION_MAX_BYTES } from '@nibleaf/shared/page-history';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Row = {
@@ -30,10 +31,11 @@ const state = vi.hoisted(() => ({
 }));
 const db = vi.hoisted(() => ({
   branch: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
-  page: { findMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn(), count: vi.fn() },
+  page: { findMany: vi.fn(), findFirst: vi.fn(), createMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn(), count: vi.fn() },
   comment: { groupBy: vi.fn(), updateMany: vi.fn() },
   audienceGrant: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
   pageRevisionState: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
+  pageRevision: { findFirst: vi.fn(), create: vi.fn() },
   pageGitImportSource: { findMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn() },
   language: { findMany: vi.fn() },
   $queryRaw: vi.fn(),
@@ -52,6 +54,7 @@ vi.mock('@nibleaf/database', () => {
 vi.mock('./pages', () => ({ recomputeProjectPaths: recompute }));
 
 import { createBranch, getMergePreview, mergeBranch, promoteImportReplacementBranch } from './branches';
+import { createImportHistory, importHistoryWarnings } from './import-overwrite';
 
 const FORK = new Date('2026-11-01T10:00:00.000Z');
 const AFTER = new Date('2026-11-02T10:00:00.000Z');
@@ -103,6 +106,7 @@ beforeEach(() => {
     if (where.id) return state.rows.filter((r) => where.id.in.includes(r.id));
     return state.rows.filter((r) => r.branchId === where.branchId);
   });
+  db.page.findFirst.mockImplementation(async ({ where }) => state.rows.find((r) => r.id === where.id) ?? null);
   db.page.updateMany.mockResolvedValue({ count: 1 });
   db.page.deleteMany.mockImplementation(async ({ where }) => ({ count: where.id.in.length }));
   db.page.count.mockResolvedValue(0);
@@ -331,6 +335,34 @@ describe('mergeBranch', () => {
     await promoteImportReplacementBranch('project', 'v2', undefined, undefined, true, [copyOf('billing'), copyOf('intro')]);
     expect(db.pageRevisionState.deleteMany.mock.calls).toEqual([[{ where: { projectId: 'project', pageId: { in: ['billing', 'intro'] } } }]]);
     expect(db.pageRevisionState.upsert).not.toHaveBeenCalled();
+  });
+
+  it('puts a page in its history before an import overwrites it, and not when a version is promoted', async () => {
+    const copyOf = await forkMain();
+    edit(copyOf('billing'), { content: 'Imported.', contentHash: 'imported', updatedAt: AFTER });
+    await mergeBranch('project', 'v2');
+    expect(db.pageRevision.create).not.toHaveBeenCalled();
+    db.page.updateMany.mockClear();
+    const history = createImportHistory('importer');
+    await promoteImportReplacementBranch('project', 'v2', undefined, undefined, true, [], history);
+    expect(db.pageRevision.create).toHaveBeenCalledExactlyOnceWith({
+      data: expect.objectContaining({ pageId: 'billing', userId: 'importer', content: 'Text of billing', reason: 'autosave' }),
+    });
+    expect(db.pageRevision.create).toHaveBeenCalledBefore(db.page.updateMany);
+    expect(importHistoryWarnings(history)).toEqual([]);
+  });
+
+  it('names a page whose text is too large for the history, and still imports it', async () => {
+    const copyOf = await forkMain();
+    edit('billing', { content: 'x'.repeat(PAGE_REVISION_MAX_BYTES) });
+    edit(copyOf('billing'), { content: 'Imported.', contentHash: 'imported', updatedAt: AFTER });
+    const history = createImportHistory();
+    await promoteImportReplacementBranch('project', 'v2', undefined, undefined, true, [], history);
+    expect(db.pageRevision.create).not.toHaveBeenCalled();
+    expect(db.page.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { content: 'Imported.' } }));
+    expect(importHistoryWarnings(history)).toEqual([
+      'The earlier text of this page was over the page history limit of 512 KB, so History does not have it: /billing.',
+    ]);
   });
 
   it('refuses to copy a version body that would grow a main page past the size cap, and writes nothing', async () => {

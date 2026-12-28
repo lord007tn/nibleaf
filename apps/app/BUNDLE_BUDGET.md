@@ -1,6 +1,6 @@
 # JavaScript bundle budget
 
-Public documentation pages have a 274,400-byte gzip JavaScript budget. The
+Public documentation pages have a 276,400-byte gzip JavaScript budget. The
 budget applies to each representative direct-navigation profile in
 `scripts/check-bundle-budget.mjs` and keeps a small regression buffer above the
 measured size. CI also rejects public profiles that contain known
@@ -165,6 +165,15 @@ include that chunk. So:
   `forbiddenPublicModules`, so docs pages can't start loading it.
 
 ## Budget history
+
+### 274,400 → 276,400 bytes: the margin was used up
+
+On main@2fbfc8009 public-docs measured 267.95 KiB against 267.97 KiB, 20 bytes
+under, and chunk hash churn alone moves it 10–30 bytes. A pull request that
+changed no reader code (#1080) measured 267.97 KiB and failed by a few bytes.
+The growth since the entry below (264.75 KiB) is reader features, mostly the
+in-app help panel (#1024). The new budget restores a margin of about 2 KiB; it
+does not make room for a new feature. public-docs-index measured 266.57 KiB.
 
 ### 274,400 bytes, unchanged: the session cache, query keys and mutation observer out
 

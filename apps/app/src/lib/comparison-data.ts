@@ -1,3 +1,4 @@
+import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, README_FACTS, usd } from '@/lib/comparison-facts';
 import { ENTITY_SENTENCE } from '@/lib/marketing-seo';
 
 /**
@@ -8,10 +9,26 @@ import { ENTITY_SENTENCE } from '@/lib/marketing-seo';
  * `sourceUrl`. Where an official page renders a price dynamically (so we could
  * not verify the number), we link to the page instead of quoting a figure.
  * Nibleaf's own gaps are stated plainly and point at the public roadmap.
+ *
+ * Competitor prices, limits and the check date come from comparison-facts.ts,
+ * which the Arabic wording (components/marketing/copy/comparisons.ar.ts) reads
+ * too. The Arabic pages take plan names, sources and yes/no values from the
+ * objects here (comparison-data.ar.ts), so a row added or renamed here needs its
+ * Arabic wording there; comparison-data.test.ts fails until it has one.
  */
 
 /** Date the competitor pricing pages were last checked. */
-const AS_OF = 'December 27, 2026';
+const AS_OF = checkedOn('en');
+
+/** Counts the sentences below spell out. A new value needs its word here. */
+const WORDS = { 1: 'one', 2: 'two', 5: 'five', 10: 'ten' } as const;
+const capitalized = (word: string) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+
+const { starter: mintlifyStarter, pro: mintlifyPro } = MINTLIFY_FACTS;
+const { premium: gitbookPremium, ultimate: gitbookUltimate, perUser: gitbookPerUser } = GITBOOK_FACTS;
+const { starter: readmeStarter, pro: readmePro } = README_FACTS;
+const mintlifyFreeEditors = `${capitalized(WORDS[MINTLIFY_FACTS.freeEditors])} editors`;
+const gitbookFreeUsers = `${WORDS[GITBOOK_FACTS.free.users]} user`;
 
 type FeatureValue = 'yes' | 'no' | 'partial' | 'planned' | 'unknown';
 
@@ -130,17 +147,17 @@ const mintlifyPricing: PricingTable = {
     {
       plan: 'Free',
       price: 'Free',
-      includes: 'Five editors, custom domain, web editor, private team authentication, MCP server and API playground.',
+      includes: `${mintlifyFreeEditors}, custom domain, web editor, private team authentication, MCP server and API playground.`,
     },
     {
       plan: 'Starter',
-      price: '$150/month billed annually ($180/month billed monthly)',
-      includes: 'Ten editors, writing agent, Autopilot, preview deployments and 5,000 credits per month.',
+      price: `${usd(mintlifyStarter.annual)}/month billed annually (${usd(mintlifyStarter.monthly)}/month billed monthly)`,
+      includes: `${capitalized(WORDS[mintlifyStarter.editors])} editors, writing agent, Autopilot, preview deployments and ${count(mintlifyStarter.credits)} credits per month.`,
     },
     {
       plan: 'Pro',
-      price: '$450/month billed annually ($540/month billed monthly)',
-      includes: 'Starter features, unlimited editors, Assistant, passwords, analytics, admin APIs and 10,000 credits per month.',
+      price: `${usd(mintlifyPro.annual)}/month billed annually (${usd(mintlifyPro.monthly)}/month billed monthly)`,
+      includes: `Starter features, unlimited editors, Assistant, passwords, analytics, admin APIs and ${count(mintlifyPro.credits)} credits per month.`,
     },
     {
       plan: 'Enterprise',
@@ -148,7 +165,7 @@ const mintlifyPricing: PricingTable = {
       includes: 'Automations, SSO, SCIM, role-based permissions, advanced insights, performance SLA, multi-repo support, migration and self-hosting.',
     },
   ],
-  note: 'Starter and Pro overages cost $0.01 per credit. Enterprise credits are custom. Mintlify also offers static HTML, CSS and JavaScript export by request on Enterprise and headless frontends that use managed services.',
+  note: `Starter and Pro overages cost ${usd(MINTLIFY_FACTS.overagePerCredit)} per credit. Enterprise credits are custom. Mintlify also offers static HTML, CSS and JavaScript export by request on Enterprise and headless frontends that use managed services.`,
 };
 
 const gitbookPricing: PricingTable = {
@@ -159,18 +176,18 @@ const gitbookPricing: PricingTable = {
   rows: [
     {
       plan: 'Free',
-      price: '$0 per site/month',
-      includes: 'One user, custom domain, block editor, GitHub and GitLab sync, API playgrounds, preview deployments and page views.',
+      price: `${usd(GITBOOK_FACTS.free.price)} per site/month`,
+      includes: `${capitalized(gitbookFreeUsers)}, custom domain, block editor, GitHub and GitLab sync, API playgrounds, preview deployments and page views.`,
     },
     {
       plan: 'Premium',
-      price: '$125 per site/month + $12 per user/month (billed annually)',
-      includes: 'AI Assistant with 5,000 credits, advanced insights, search insights, user feedback and redirects.',
+      price: `${usd(gitbookPremium.annual)} per site/month + ${usd(gitbookPerUser.annual)} per user/month (billed annually)`,
+      includes: `AI Assistant with ${count(gitbookPremium.credits)} credits, advanced insights, search insights, user feedback and redirects.`,
     },
     {
       plan: 'Ultimate',
-      price: '$250 per site/month + $12 per user/month (billed annually)',
-      includes: 'Premium features, authenticated access, adaptive content, Assistant customization and 10,000 credits.',
+      price: `${usd(gitbookUltimate.annual)} per site/month + ${usd(gitbookPerUser.annual)} per user/month (billed annually)`,
+      includes: `Premium features, authenticated access, adaptive content, Assistant customization and ${count(gitbookUltimate.credits)} credits.`,
     },
     {
       plan: 'Enterprise',
@@ -178,7 +195,7 @@ const gitbookPricing: PricingTable = {
       includes: 'SAML SSO, white-glove migration, custom integrations, dedicated support.',
     },
   ],
-  note: 'GitBook advertises two months free with annual billing. With monthly billing, Premium costs $150 and Ultimate costs $300 per site per month, plus $15 per user per month.',
+  note: `GitBook advertises ${WORDS[GITBOOK_FACTS.annualFreeMonths]} months free with annual billing. With monthly billing, Premium costs ${usd(gitbookPremium.monthly)} and Ultimate costs ${usd(gitbookUltimate.monthly)} per site per month, plus ${usd(gitbookPerUser.monthly)} per user per month.`,
 };
 
 const readmePricing: PricingTable = {
@@ -190,13 +207,12 @@ const readmePricing: PricingTable = {
     {
       plan: 'Starter',
       price: 'Free',
-      includes:
-        '1 project, Markdown guides, API reference, 1 published version, custom domain, two-way sync, 7-day usage analytics, llms.txt and MCP server.',
+      includes: `${readmeStarter.projects} project, Markdown guides, API reference, ${readmeStarter.publishedVersions} published version, custom domain, two-way sync, ${readmeStarter.analyticsDays}-day usage analytics, llms.txt and MCP server.`,
     },
     {
       plan: 'Pro',
-      price: '$250/month (billed annually)',
-      includes: '1 project, unlimited versions, branching and reviews, private docs, changelog, recipes, custom MDX components.',
+      price: `${usd(readmePro.annual)}/month (billed annually)`,
+      includes: `${readmePro.projects} project, unlimited versions, branching and reviews, private docs, changelog, recipes, custom MDX components.`,
     },
     {
       plan: 'Enterprise',
@@ -253,7 +269,7 @@ export const nibleafVsMintlify: Comparison = {
     {
       feature: 'Free plan',
       nibleaf: yes('Cloud free during beta'),
-      competitor: yes('Five editors'),
+      competitor: yes(mintlifyFreeEditors),
     },
     { feature: 'Custom domains', nibleaf: yes(), competitor: yes('Included on Free') },
     {
@@ -349,7 +365,7 @@ export const nibleafVsMintlify: Comparison = {
     },
     {
       q: 'How much does Mintlify cost?',
-      a: 'As of December 27, 2026, Mintlify offers Free and custom Enterprise plans. Starter and Pro cost $150 and $450 per month with annual billing, or $180 and $540 with monthly billing.',
+      a: `As of ${AS_OF}, Mintlify offers Free and custom Enterprise plans. Starter and Pro cost ${usd(mintlifyStarter.annual)} and ${usd(mintlifyPro.annual)} per month with annual billing, or ${usd(mintlifyStarter.monthly)} and ${usd(mintlifyPro.monthly)} with monthly billing.`,
     },
     {
       q: 'Can I migrate docs from Mintlify to Nibleaf?',
@@ -373,7 +389,7 @@ export const nibleafVsGitbook: Comparison = {
   heading: 'Nibleaf vs GitBook',
   breadcrumbName: 'Nibleaf vs GitBook',
   directAnswer: [
-    'GitBook offers a free site for one user. Premium and Ultimate charge per site and per user. Nibleaf is a documentation platform with a free cloud beta, Markdown export, and Arabic/RTL support. GitBook also publishes its reader renderer under GPLv3, but its workspace and editor remain part of the hosted service.',
+    `GitBook offers a free site for ${gitbookFreeUsers}. Premium and Ultimate charge per site and per user. Nibleaf is a documentation platform with a free cloud beta, Markdown export, and Arabic/RTL support. GitBook also publishes its reader renderer under GPLv3, but its workspace and editor remain part of the hosted service.`,
     ENTITY_SENTENCE,
   ],
   competitorPricing: gitbookPricing,
@@ -396,7 +412,9 @@ export const nibleafVsGitbook: Comparison = {
     {
       feature: 'No per-seat fees',
       nibleaf: yes('Cloud is free during beta'),
-      competitor: no('$12 per user/month billed annually or $15 monthly on Premium and Ultimate'),
+      competitor: no(
+        `${usd(gitbookPerUser.annual)} per user/month billed annually or ${usd(gitbookPerUser.monthly)} monthly on Premium and Ultimate`,
+      ),
     },
     {
       feature: 'Arabic & RTL with per-language page trees',
@@ -470,7 +488,7 @@ export const nibleafVsGitbook: Comparison = {
     },
     {
       q: 'How much does GitBook cost?',
-      a: 'As of December 27, 2026, GitBook Free includes one user and a custom domain. With annual billing, Premium costs $125 and Ultimate costs $250 per site per month, plus $12 per user per month. Enterprise pricing is custom.',
+      a: `As of ${AS_OF}, GitBook Free includes ${gitbookFreeUsers} and a custom domain. With annual billing, Premium costs ${usd(gitbookPremium.annual)} and Ultimate costs ${usd(gitbookUltimate.annual)} per site per month, plus ${usd(gitbookPerUser.annual)} per user per month. Enterprise pricing is custom.`,
     },
     {
       q: 'Can I self-host GitBook?',
@@ -487,7 +505,7 @@ export const nibleafVsGitbook: Comparison = {
   ],
 };
 
-export const nibleafVsDocusaurus: Comparison = {
+const nibleafVsDocusaurus: Comparison = {
   slug: 'nibleaf-vs-docusaurus',
   path: '/compare/nibleaf-vs-docusaurus',
   competitorName: 'Docusaurus',
@@ -643,8 +661,7 @@ const scalarEntry: AlternativeEntry = {
 const gitbookEntry: AlternativeEntry = {
   name: 'GitBook',
   url: 'https://www.gitbook.com',
-  description:
-    'GitBook Free includes one user, a custom domain, a block editor and GitHub and GitLab sync. Premium adds AI search and Ultimate adds authenticated access.',
+  description: `GitBook Free includes ${gitbookFreeUsers}, a custom domain, a block editor and GitHub and GitLab sync. Premium adds AI search and Ultimate adds authenticated access.`,
   bestFor: 'Teams that want a managed, all-in-one docs tool and are happy with SaaS pricing.',
 };
 
@@ -656,7 +673,7 @@ const mintlifyEntry: AlternativeEntry = {
   bestFor: 'API-heavy startup docs where AI tooling and an API playground matter most.',
 };
 
-export const mintlifyAlternatives: AlternativesRoundup = {
+const mintlifyAlternatives: AlternativesRoundup = {
   slug: 'mintlify',
   path: '/alternatives/mintlify',
   competitorName: 'Mintlify',
@@ -691,7 +708,7 @@ export const mintlifyAlternatives: AlternativesRoundup = {
   ],
 };
 
-export const gitbookAlternatives: AlternativesRoundup = {
+const gitbookAlternatives: AlternativesRoundup = {
   slug: 'gitbook',
   path: '/alternatives/gitbook',
   competitorName: 'GitBook',
@@ -726,7 +743,7 @@ export const gitbookAlternatives: AlternativesRoundup = {
   ],
 };
 
-export const readmeAlternatives: AlternativesRoundup = {
+const readmeAlternatives: AlternativesRoundup = {
   slug: 'readme',
   path: '/alternatives/readme',
   competitorName: 'ReadMe',
@@ -748,7 +765,7 @@ export const readmeAlternatives: AlternativesRoundup = {
     },
     {
       q: 'How much does ReadMe cost?',
-      a: 'As of December 27, 2026, ReadMe Starter is free for one project with an API reference, custom domain and Ask AI. Pro costs $250 per month billed annually for one project. Enterprise has custom annual pricing.',
+      a: `As of ${AS_OF}, ReadMe Starter is free for ${WORDS[readmeStarter.projects]} project with an API reference, custom domain and Ask AI. Pro costs ${usd(readmePro.annual)} per month billed annually for ${WORDS[readmePro.projects]} project. Enterprise has custom annual pricing.`,
     },
     {
       q: 'Does Nibleaf have an interactive API reference like ReadMe?',
