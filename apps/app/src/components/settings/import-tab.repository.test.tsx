@@ -477,6 +477,28 @@ describe('Mintlify and GitBook imports own their request', () => {
   it.each([
     ['import:busy', refusal(503, { code: 'import:busy' }), () => t('settings.import.busy')],
     [
+      'import:timed_out with nothing changed',
+      refusal(503, { code: 'import:timed_out', details: { mayHaveChanged: false } }),
+      () => 'The import timed out. No pages were added or changed. Try again. If it times out again, import less content at a time.',
+    ],
+    [
+      'import:timed_out after it may have changed something',
+      refusal(503, { code: 'import:timed_out', details: { mayHaveChanged: true } }),
+      () => 'The import timed out. Some pages, languages or versions may have changed. Check them, then import less content at a time.',
+    ],
+    [
+      'import:failed with nothing changed',
+      refusal(500, { code: 'import:failed', details: { mayHaveChanged: false } }),
+      () =>
+        'The import stopped because of a problem on the server. No pages were added or changed. Try again in a few minutes. If it keeps failing, contact Nibleaf support on Cloud or your server administrator if you self-host.',
+    ],
+    [
+      'import:failed after it may have changed something',
+      refusal(500, { code: 'import:failed', details: { mayHaveChanged: true } }),
+      () =>
+        'The import stopped because of a problem on the server. Some pages, languages or versions may have changed. Check them before you import again. If it keeps failing, contact Nibleaf support on Cloud or your server administrator if you self-host.',
+    ],
+    [
       'import:incomplete with its file and path',
       refusal(422, { code: 'import:incomplete', details: { path: 'guides/intro.mdx', sourceFile: 'docs.json' } }),
       () => `${t('settings.import.incomplete')} (docs.json: guides/intro.mdx)`,

@@ -6,7 +6,7 @@ import MarkdownIt from 'markdown-it';
 import { describe, expect, it } from 'vitest';
 import { rewriteGitBookImages } from './gitbook-assets';
 import { convertGitBookMarkdown, findGitBookSpaceLinks } from './gitbook-markdown';
-import { normalizeImportFidelity } from './import-fidelity';
+import { decodeImportEntities, normalizeImportFidelity } from './import-fidelity';
 import { protectImportCode } from './import-markdown-code';
 import { rewriteMintlifyAssetReferences } from './mintlify-assets';
 import { mintlifyInternalLinkTargets, rewriteMintlifyInternalLinks } from './mintlify-links';
@@ -42,6 +42,19 @@ it.each([
   const output = normalizeImportFidelity(source);
   expect(output).toContain(expected);
   if (source.includes('.mp4')) expect(output).toMatch(/^<video\b/);
+});
+
+it.each([
+  ['one low surrogate', '&#xDC00;', '\uFFFD'],
+  ['two low surrogates in a row', '&#xDC00;&#xDC00;', '\uFFFD\uFFFD'],
+  ['the ends of the range', '&#xD800;&#xDBFF;&#xDFFF;', '\uFFFD\uFFFD\uFFFD'],
+  ['decimal references', '&#55296;&#56320;&#57343;', '\uFFFD\uFFFD\uFFFD'],
+  ['lower case and leading zeroes', '&#x00dc00;&#0056320;', '\uFFFD\uFFFD'],
+  ['a pair written as two references, as a browser reads it', '&#xD83D;&#xDE00;', '\uFFFD\uFFFD'],
+  ['both neighbours of the range', '&#xD7FF;&#xE000;', '\uD7FF\uE000'],
+  ['ordinary text around one', 'Caf&#233; &#x1F600; &amp; &#xDC00;!', 'Café 😀 & \uFFFD!'],
+])('decodes surrogate references as HTML does: %s', (_case, source, decoded) => {
+  expect(decodeImportEntities(source)).toBe(decoded);
 });
 
 it('promotes standalone URLs with structural quote and CRLF bytes', () => {
