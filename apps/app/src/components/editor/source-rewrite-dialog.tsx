@@ -20,7 +20,7 @@ export default function SourceRewriteDialog({
   parts: readonly RewrittenPart[];
   onClose: () => void;
   onKeep: () => void;
-  onOpenHistory: () => void;
+  onOpenHistory?: () => void;
   onEditSource: () => void;
 }) {
   const t = useT();
@@ -59,9 +59,11 @@ export default function SourceRewriteDialog({
           ) : null}
         </section>
         <DialogFooter>
-          <Button onClick={onOpenHistory} variant="ghost">
-            {t('editor.history.title')}
-          </Button>
+          {onOpenHistory ? (
+            <Button onClick={onOpenHistory} variant="ghost">
+              {t('editor.history.title')}
+            </Button>
+          ) : null}
           <Button onClick={onEditSource} variant="outline">
             {t('editor.editSource')}
           </Button>
