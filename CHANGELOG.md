@@ -10,6 +10,13 @@ Search question checks now time out so a stalled check cannot block other sites.
 Server status explains how to fix a missing AI search index, a model mismatch,
 or a search service using the wrong collection.
 
+### Getting started
+
+New accounts get sample pages in their signup language. The sample site stays
+public but asks search engines to skip it until you change the pages, verify
+a custom domain or publish a new version. Imports now recognize the untouched
+first sample page in every signup language.
+
 ### Publishing
 
 Restoring an earlier version now stops unfinished publishes for that site.
@@ -157,6 +164,10 @@ the canonical path without guessing from draft content.
   their next sync. If an open Nibleaf pull request deletes docs that were never
   imported, do not merge it: select **Sync latest changes**, then commit again
   (#1105).
+- Comparison pages separate feature answers from notes in Markdown and wrap
+  long prices so the last column stays visible. Arabic pricing now asks readers
+  to check component and file compatibility at the export destination.
+
 - **Organization → Usage & billing** no longer says a self-hosted organization is on
   Nibleaf Cloud's free beta. The plan reads "Free plan" on every server, and usage
   that isn't counted says "Not counted" on its own meter instead of in a notice. The
