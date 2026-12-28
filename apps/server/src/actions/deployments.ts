@@ -578,25 +578,14 @@ const publishBoundExceeded = (error: unknown): boolean => {
   return cause?.originalCode === '55P03' || cause?.originalCode === '57014';
 };
 
-/** Run `work` holding the project row (FOR SHARE by default), within publishLockBounds;
- *  exceeding them is a retryable `publish:busy`. A version conflict (P2002)
- *  runs it again from the start, inside the same overall deadline.
- *
- *  Lock order: the project row only. Structural page writes take it FOR NO
- *  KEY UPDATE and then page rows; this takes it FOR SHARE, which conflicts
- *  with them but not with other publishes, saves that do not move a page, or
- *  inserts that reference the project. `work` only reads and inserts a
- *  deployment row, locking no page or deployment row, so a transaction
- *  waiting on this one holds nothing it needs.
- *
- *  `work` that also writes a page (approving a change proposal) asks for
- *  `NO KEY UPDATE`, the lock structural page writes take, and then locks its
- *  page row: the same project-then-page order. Every publish and rollback of an
- *  existing site creates its row through here, so none can do it in between. */
+/** Order version allocation per project, including the draft read. A rollback
+ *  must wait for that read, and another publish must not force the reader to
+ *  retry version allocation on the far side of a rollback. NO KEY UPDATE
+ *  still allows foreign key checks. Take the project before any page
+ *  (approval) or deployment (rollback), as structural page writes do. */
 export const withPublishLock = <T>(
   projectId: string,
   work: (tx: Prisma.TransactionClient) => Promise<T>,
-  lock: 'SHARE' | 'NO KEY UPDATE' = 'SHARE',
   lockTimeoutMs = publishLockBounds.lockTimeoutMs,
 ): Promise<T> => {
   const { poolWaitMs, totalMs } = publishLockBounds;
@@ -613,8 +602,7 @@ export const withPublishLock = <T>(
           // set_config(…, true) is SET LOCAL with bind parameters: this transaction only.
           await tx.$queryRaw`SELECT set_config('lock_timeout', ${`${within(lockTimeoutMs)}ms`}, true) AS lock_timeout,
             set_config('statement_timeout', ${`${within(statementTimeoutMs)}ms`}, true) AS statement_timeout`;
-          if (lock === 'SHARE') await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR SHARE`;
-          else await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR NO KEY UPDATE`;
+          await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR NO KEY UPDATE`;
           return await work(tx);
         },
         { maxWait: within(poolWaitMs), timeout: remaining },
@@ -782,9 +770,9 @@ export const createDeployment = async (
   if (body.reviewedDeploymentId) {
     const reviewed = await prisma.deployment.findFirst({
       where: { id: body.reviewedDeploymentId, projectId, status: 'FAILED' },
-      select: { approvedSnapshot: true, version: true },
+      select: { approvedSnapshot: true, version: true, errorDetails: true },
     });
-    if (!reviewed?.approvedSnapshot) {
+    if (!reviewed?.approvedSnapshot || (isPlainObject(reviewed.errorDetails) && reviewed.errorDetails.reason === 'rollback')) {
       throw new AppError({ code: 'mcp:preview_stale', message: 'Review the changes again before publishing.' });
     }
     reviewedInput = reviewed.approvedSnapshot as unknown as SiteSnapshot;
@@ -840,17 +828,27 @@ export const createDeployment = async (
 export const rollbackDeployment = async (organizationId: string, projectId: string, deploymentId: string, userId: string, locale?: string) => {
   const project = await assertProjectInOrg(organizationId, projectId);
   assertNotTakenDown(project);
-  const target = await prisma.deployment.findFirst({ where: { id: deploymentId, projectId } });
-  if (!target) {
-    throw notFound('deployment', { id: deploymentId });
-  }
-  if (target.status !== 'READY' || !target.snapshot) {
-    throw badRequest('Only a published deployment with a snapshot can be rolled back to.', { id: deploymentId });
-  }
-  // Under the project lock, so an approval (which publishes from the version live
-  // when it started) either comes first or sees this row and is refused.
-  const createRow = async (tx: Prisma.TransactionClient) =>
-    tx.deployment.create({
+  const createRow = async (tx: Prisma.TransactionClient) => {
+    const target = await tx.deployment.findFirst({ where: { id: deploymentId, projectId } });
+    if (!target) {
+      throw notFound('deployment', { id: deploymentId });
+    }
+    if (target.status !== 'READY' || !target.snapshot) {
+      throw badRequest('Only a published deployment with a snapshot can be rolled back to.', { id: deploymentId });
+    }
+    // Compete on the same rows as the worker's conditional BUILDING -> READY
+    // write. If it wins first, leave that READY snapshot intact. Otherwise
+    // neither a running build nor a delayed claim can activate after commit.
+    await tx.deployment.updateMany({
+      where: { projectId, ...unsettledPublish },
+      data: {
+        status: 'FAILED',
+        completedAt: new Date(),
+        error: 'A rollback stopped this publish. Review the drafts before publishing again.',
+        errorDetails: { reason: 'rollback' },
+      },
+    });
+    return tx.deployment.create({
       data: {
         projectId,
         version: await nextDeploymentVersion(tx, projectId),
@@ -865,6 +863,7 @@ export const rollbackDeployment = async (organizationId: string, projectId: stri
         createdById: userId,
       },
     });
-  const deployment = await withPublishLock(projectId, createRow, 'SHARE', publishLockBounds.totalMs);
+  };
+  const deployment = await withPublishLock(projectId, createRow, publishLockBounds.totalMs);
   return enqueuePublish(deployment, { deploymentId: deployment.id, projectId, auto: false, locale });
 };

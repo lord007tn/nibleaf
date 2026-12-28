@@ -4044,6 +4044,7 @@
   "failures_redirectseditor": "有些重定向需要处理。再次发布前，请让网站管理员检查它们。",
   "editor_reorderslugtaken": "该分组中已存在使用此地址的页面。请先更改它的地址。",
   "deploy_rollback_restoring": "正在恢复版本 {version}…",
+  "deploy_rollback_stopped": "恢复先前版本时停止了本次发布。请在重新发布前检查草稿。",
   "deploy_rollback_superseded": "此次回滚之后又发布了更新的版本，因此读者看到的是该版本。",
   "deploy_rollback_supersededtitle": "已有更新的版本上线",
   "editor_pendinguploadlimit": "待处理的上传已达上限。请完成正在进行的上传，或在自动清理后重试。",

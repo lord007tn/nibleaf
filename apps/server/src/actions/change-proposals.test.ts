@@ -436,6 +436,38 @@ describe('change proposals', () => {
     expect(await states()).toEqual(['publish_failed', 'publish_failed']);
   });
 
+  it.each(['x'.repeat(128 * 1024), 'more\n'.repeat(2001)])(
+    'recognizes the approved text after the page grows past the diff limit (#%#)',
+    async (extra) => {
+      const id = await propose();
+      const body = await review(id);
+      const { deploymentId } = await approve(id);
+      failPublish(deploymentId);
+      goLive(3, `${CONTENT}\n${extra}`);
+      expect((await getChangeProposal('site', id, actor('editor'))).state).toBe('publish_failed');
+      goLive(4, `${FIXED}\n${extra}`);
+      expect(await getChangeProposal('site', id, actor('editor'))).toMatchObject({
+        state: 'published',
+        deployment: null,
+        blocker: null,
+        can: { approve: false },
+      });
+      expect((await listChangeProposals('site', { status: 'closed' })).items).toMatchObject([{ id, state: 'published' }]);
+      await expect(approve(id, 'editor', body)).rejects.toMatchObject({ code: 'proposal:closed' });
+      expect(db.deployment).toHaveLength(4);
+    },
+  );
+
+  it('shows the change already live during an automatic retry, without offering another publish', async () => {
+    const id = await propose();
+    const { deploymentId } = await approve(id);
+    Object.assign(failPublish(deploymentId), { completedAt: null });
+    expect((await getChangeProposal('site', id, actor('editor'))).state).toBe('publishing');
+    goLive(3, FIXED);
+    expect(await getChangeProposal('site', id, actor('editor'))).toMatchObject({ state: 'published', deployment: null, can: { approve: false } });
+    expect((await listChangeProposals('site', { status: 'closed' })).items).toMatchObject([{ id, state: 'published' }]);
+  });
+
   it('names the documentation version only when the site has several', async () => {
     const id = await propose();
     expect((await getChangeProposal('site', id, actor('editor'))).version).toBeNull();

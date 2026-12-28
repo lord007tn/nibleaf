@@ -441,6 +441,7 @@ export const MESSAGE_IDS = {
   'admin.pagination.next': 'admin_pagination_next',
 
   'deploy.rollback.supersededTitle': 'deploy_rollback_supersededtitle',
+  'deploy.rollback.stopped': 'deploy_rollback_stopped',
   'deploy.rollback.superseded': 'deploy_rollback_superseded',
   'editor.reorderSlugTaken': 'editor_reorderslugtaken',
   'deploy.rollback.restoring': 'deploy_rollback_restoring',

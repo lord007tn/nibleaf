@@ -439,7 +439,7 @@ const adoptsFirstTitle = (page: { title: string; slug: string }, body: UpdatePag
  *  to put the page live at its current address). The same "published" the
  *  dashboard uses (pending changes against the newest live version). Read
  *  under the structural lock (project row FOR NO KEY UPDATE). A publish takes
- *  the same row FOR SHARE while it reads the drafts and creates its PENDING row
+ *  the same row FOR NO KEY UPDATE while it reads the drafts and creates its PENDING row
  *  (createDeployment in ./deployments), so the two never interleave. */
 const pageAddressMayBeLive = async (tx: Prisma.TransactionClient, projectId: string, pageId: string): Promise<boolean> => {
   const [row] = await tx.$queryRaw<Array<{ live: boolean }>>`

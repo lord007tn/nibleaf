@@ -73,7 +73,21 @@ export const mergeProposal = (base: ProposalText, draft: ProposalText, proposed:
 /** Whether the live page already has the proposal's change, with or without
  *  other edits elsewhere on it. */
 export const carriesChange = (live: SiteSnapshot, page: SnapshotPage, base: ProposalText, proposed: ProposalText): boolean => {
-  const merged = mergeProposal(publishedText(live, base), page, publishedText(live, proposed));
+  const before = publishedText(live, base);
+  const after = publishedText(live, proposed);
+  if (sameText(before, after)) return false;
+  if (sameText(after, page)) return true;
+  if (pageDiffLimit(page.content)) {
+    // Never split or diff a large live page. Check changed fields only. For
+    // added sections require the complete proposed body at a line boundary,
+    // and reject an ambiguous match (e.g. a deletion leaving just a prefix).
+    if (before.title !== after.title && page.title !== after.title) return false;
+    if ((before.description || null) !== (after.description || null) && (page.description || null) !== (after.description || null)) return false;
+    if (before.content === after.content || page.content === after.content) return true;
+    const includesBody = (body: string) => page.content.startsWith(`${body}\n`) || page.content.endsWith(`\n${body}`);
+    return after.content !== '' && page.content !== before.content && includesBody(after.content) && !includesBody(before.content);
+  }
+  const merged = mergeProposal(before, page, after);
   return merged !== null && sameText(merged, page);
 };
 

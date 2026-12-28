@@ -4052,6 +4052,7 @@
   "failures_redirectseditor": "Beberapa pengalihan perlu diperiksa. Minta Admin situs untuk meninjaunya sebelum menerbitkan lagi.",
   "editor_reorderslugtaken": "Halaman dengan alamat ini sudah ada di grup itu. Ubah dulu alamatnya.",
   "deploy_rollback_restoring": "Memulihkan versi {version}…",
+  "deploy_rollback_stopped": "Pemulihan versi sebelumnya menghentikan publikasi ini. Tinjau draf sebelum menerbitkan lagi.",
   "deploy_rollback_superseded": "Publikasi yang lebih baru tayang setelah pemulihan ini, jadi pembaca melihat versi tersebut.",
   "deploy_rollback_supersededtitle": "Versi yang lebih baru sudah tayang",
   "editor_pendinguploadlimit": "Batas unggahan tertunda telah tercapai. Selesaikan unggahan yang sedang berjalan atau coba lagi setelah pembersihan otomatis.",

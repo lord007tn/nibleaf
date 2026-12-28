@@ -95,7 +95,7 @@ const enqueueWebhookPublish = async (organizationId: string, projectId: string, 
   const owner = await webhookPublishAuthor(organizationId);
 
   // The worker reads the drafts after this row exists. Created under the
-  // project lock like createDeployment's row (withPublishLock: FOR SHARE, the
+  // project lock like createDeployment's row (withPublishLock: FOR NO KEY UPDATE, the
   // same bounds, version-conflict retries), so a first-title address adoption
   // in progress commits first, and a later one sees this PENDING row and keeps
   // the address being published.
