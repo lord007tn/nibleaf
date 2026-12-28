@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { proposalKeys } from '@/features/change-proposals/api/keys';
 import { readerCheckKeys } from '@/features/reader-checks/api/keys';
 import { queryKeys } from './query-keys';
 import type { Deployment, Project } from './types';
@@ -40,6 +41,9 @@ export const rollbackTarget = <T extends LiveCandidate>(
   live: readonly T[] | undefined,
   current: LiveCandidate | undefined,
 ): T | undefined => liveRows(attempts, live).find((row) => row.id !== current?.id && (!current || row.version < current.version));
+
+export const stoppedByRollback = (details: unknown): boolean =>
+  typeof details === 'object' && details !== null && 'reason' in details && details.reason === 'rollback';
 
 export const isDeploymentInFlight = (status?: string): boolean => status === 'PENDING' || status === 'BUILDING';
 
@@ -108,6 +112,9 @@ export const syncPublishReceipt = (
     return false;
   }
   void queryClient.resetQueries({ queryKey: queryKeys.deployments.changes(projectId), exact: true });
+  // A full publish can carry an approved change whose own attempt failed.
+  void queryClient.invalidateQueries({ queryKey: proposalKeys.list(projectId, 'closed') });
+  void queryClient.invalidateQueries({ queryKey: proposalKeys.details(projectId) });
   // Search questions compare the draft with the live version, which just changed.
   void queryClient.resetQueries({ queryKey: readerCheckKeys.allResults(projectId) });
   void queryClient.invalidateQueries({ queryKey: queryKeys.deployments.latest(projectId) });

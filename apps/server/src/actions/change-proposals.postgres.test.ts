@@ -341,7 +341,7 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     hooks.beforeMerge = async () => {
       full = deployments.createDeployment(s.id, s.id, s.team.owner.id, {});
       // It waits for the project row this approval holds.
-      expect(await untilWaiting('%FROM "project"%FOR SHARE%')).toBe(true);
+      expect(await untilWaiting('%FROM "project"%FOR NO KEY UPDATE%')).toBe(true);
     };
     const { version } = await approve(s, id);
     const next = await db.prisma.deployment.findUniqueOrThrow({ where: { id: (await full)?.id ?? '' } });
@@ -359,7 +359,7 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     let waited = false;
     hooks.beforeMerge = async () => {
       rollback = deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id);
-      waited = await untilWaiting('%FROM "project"%FOR SHARE%');
+      waited = await untilWaiting('%FROM "project"%FOR NO KEY UPDATE%');
     };
     const approved = await approve(s, id);
     const restored = await rollback;
@@ -372,6 +372,59 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     expect((await snapshotOf(newest?.id ?? '')).pages.map(({ content }) => content)).toContain('Live other');
   }, 60_000);
 
+  it('stops an older build at activation, including redelivery, without indexing it', async () => {
+    const s = await site();
+    const { createJob } = await import('@nibleaf/bullmq');
+    const full = await deployments.createDeployment(s.id, s.id, s.team.owner.id, {});
+    const queued = await deployments.createDeployment(s.id, s.id, s.team.owner.id, {});
+    await db.prisma.deployment.update({ where: { id: queued.id }, data: { status: 'FAILED', completedAt: null } });
+    const dimensions = await import(new URL('../../../worker/src/lib/publish-image-dimensions.ts', import.meta.url).href);
+    const pause = vi.spyOn(dimensions, 'addPublishedImageDimensions').mockImplementationOnce(async () => {
+      const restored = await deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id);
+      await build(s.id, restored.id);
+    });
+    try {
+      expect(await build(s.id, full.id)).toEqual({ pages: 0 });
+      expect(pause).toHaveBeenCalledOnce();
+      for (const id of [full.id, queued.id]) {
+        expect(await build(s.id, id)).toEqual({ pages: 0 });
+        expect(await deployments.getDeployment(s.id, id)).toMatchObject({
+          status: 'FAILED',
+          completedAt: expect.any(Date),
+          snapshot: null,
+          errorDetails: { reason: 'rollback' },
+        });
+        expect(createJob).not.toHaveBeenCalledWith(
+          'search',
+          expect.objectContaining({ data: { projectId: s.id, deploymentId: id } }),
+          expect.anything(),
+        );
+      }
+      expect((await deployments.getLatestReadyDeployment(s.id))?.version).toBe(4);
+      const next = await publishAll(s.id, s.team.owner.id);
+      expect((await deployments.getLatestReadyDeployment(s.id))?.id).toBe(next);
+    } finally {
+      pause.mockRestore();
+    }
+  }, 60_000);
+
+  it('keeps the live version if queueing a rollback fails, without reviving the cancelled input', async () => {
+    const s = await site();
+    const other = await site();
+    const full = await deployments.createDeployment(s.id, s.id, s.team.owner.id, {});
+    const independent = await deployments.createDeployment(other.id, other.id, other.team.owner.id, {});
+    const { createJob } = await import('@nibleaf/bullmq');
+    vi.mocked(createJob).mockRejectedValueOnce(new Error('Queue unavailable'));
+    await expect(deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id)).rejects.toMatchObject({ code: 'http:internal' });
+    expect(await build(s.id, full.id)).toEqual({ pages: 0 });
+    expect((await deployments.getLatestReadyDeployment(s.id))?.id).toBe(s.liveId);
+    await expect(deployments.createDeployment(s.id, s.id, s.team.owner.id, { reviewedDeploymentId: full.id })).rejects.toMatchObject({
+      code: 'mcp:preview_stale',
+    });
+    await build(other.id, independent.id);
+    expect((await deployments.getLatestReadyDeployment(other.id))?.id).toBe(independent.id);
+  }, 60_000);
+
   it('refuses an approval while a rollback is on its way', async () => {
     const s = await site();
     const id = await propose(s);
@@ -381,13 +434,13 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     expect((await draftOf(s.guide.id)).content).toBe(CONTENT);
   }, 60_000);
 
-  it('rolls back as before without a proposal: the next version, the same content, beside another publish', async () => {
+  it('rolls back as before without a proposal: the next version, the same content, beside a foreign key check', async () => {
     const s = await site();
     await db.prisma.page.update({ where: { id: s.other.id }, data: { content: 'Newer other' } });
     await publishAll(s.id, s.team.owner.id);
-    // A publish holds the project row in the mode a rollback asks for, so neither waits.
+    // A foreign key check can still reference the site while it rolls back.
     const restored = await db.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${s.id} FOR SHARE`;
+      await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${s.id} FOR KEY SHARE`;
       return deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id);
     });
     expect(restored).toMatchObject({ version: 3, status: 'PENDING', commitMessage: 'Rollback to v1', createdById: s.team.owner.id });
@@ -406,7 +459,7 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     await withBounds({ lockTimeoutMs: 300, statementTimeoutMs: 300 }, () =>
       whileHeld(s.id, async () => {
         restored = deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id).catch((error: unknown) => error);
-        expect(await untilWaiting('%FROM "project"%FOR SHARE%')).toBe(true);
+        expect(await untilWaiting('%FROM "project"%FOR NO KEY UPDATE%')).toBe(true);
         // It starts later and gives up, so the rollback has outwaited the same limit.
         await expect(deployments.createDeployment(s.id, s.id, s.team.owner.id, {})).rejects.toMatchObject({ code: 'publish:busy' });
       }),
@@ -508,6 +561,28 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     await publishAll(s.id, s.team.owner.id);
     expect(await proposals.getChangeProposal(s.id, id, s.team.viewer)).toMatchObject({ state: 'published', deployment: null, blocker: null });
     expect((await proposals.listChangeProposals(s.id, { status: 'closed' })).items).toMatchObject([{ id, state: 'published' }]);
+  }, 60_000);
+
+  it('recognizes Publish anyway even when search delivery fails after READY', async () => {
+    const s = await site();
+    const id = await propose(s);
+    const { deploymentId } = await approve(s, id);
+    await db.prisma.deployment.update({ where: { id: deploymentId }, data: { status: 'FAILED', completedAt: new Date() } });
+    const retry = await deployments.createDeployment(s.id, s.id, s.team.owner.id, { reviewedDeploymentId: deploymentId, skipGrammarChecks: true });
+    const { createJob } = await import('@nibleaf/bullmq');
+    vi.mocked(createJob).mockRejectedValueOnce(new Error('Search unavailable'));
+    await expect(build(s.id, retry.id)).rejects.toThrow('Search unavailable');
+    expect((await deployments.getLatestReadyDeployment(s.id))?.id).toBe(retry.id);
+    expect(await proposals.getChangeProposal(s.id, id, s.team.editor)).toMatchObject({
+      state: 'published',
+      deployment: null,
+      blocker: null,
+      can: { approve: false },
+    });
+    await build(s.id, retry.id);
+    expect((await proposals.listChangeProposals(s.id, { status: 'closed' })).items).toMatchObject([{ id, state: 'published' }]);
+    expect((await deployments.getDeployment(s.id, deploymentId)).status).toBe('FAILED');
+    expect(await publishes(s)).toBe(3);
   }, 60_000);
 
   it('can be tried again after its publish failed, changing the draft only once', async () => {

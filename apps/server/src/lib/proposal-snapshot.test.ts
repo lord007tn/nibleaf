@@ -101,6 +101,19 @@ describe('carriesChange', () => {
   const proposed = { ...base, content: 'Install {{version}}\n\nOpen the app' };
   const carries = (extra: Partial<SnapshotPage>) => carriesChange(live(), page('a', 'Install 2.0\n\nOpen the app', extra), base, proposed);
 
+  it('requires the changed fields and rejects an unchanged original beside a copied correction on a large page', () => {
+    const extra = 'x'.repeat(PAGE_DIFF_MAX_BYTES);
+    const original = 'Install 2.0\n\nOpen teh app';
+    const fixed = 'Install 2.0\n\nOpen the app';
+    expect(carries({ content: `${extra}\n${fixed}` })).toBe(true);
+    expect(carries({ content: `${original}\n${extra}\n${fixed}` })).toBe(false);
+    expect(carries({ content: `${fixed} later\n${extra}` })).toBe(false);
+    const large = page('a', `${fixed}\n${extra}`);
+    expect(carriesChange(live(), large, base, { ...proposed, description: 'Added' })).toBe(false);
+    expect(carriesChange(live(), large, base, { ...proposed, title: 'New' })).toBe(false);
+    expect(carriesChange(live(), { ...large, title: 'New' }, base, { ...base, title: 'New' })).toBe(true);
+  });
+
   it('finds the change in the live page, also beside later edits', () => {
     expect(carries({})).toBe(true);
     expect(carries({ title: 'Renamed later', content: 'Install 2.0 today\n\nOpen the app' })).toBe(true);

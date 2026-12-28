@@ -34,6 +34,7 @@ vi.mock('@nibleaf/database', () => {
       findUnique: mocks.deploymentFindUnique,
       findMany: mocks.deploymentFindMany,
       create: mocks.deploymentCreate,
+      updateMany: vi.fn(),
       aggregate: mocks.deploymentAggregate,
     },
   };
