@@ -68,7 +68,7 @@ const analyzeExport = (source: string, render: boolean) => {
     const span = codeSpans.get(token);
     if (span) {
       let at = span.start + token.markup.length;
-      for (;;) {
+      while (true) {
         const next = span.source.indexOf('`', at);
         if (next < 0) throw new Error('Missing closing code delimiter');
         at = next;

@@ -1093,7 +1093,7 @@ function EditorPage() {
     // Typing while a slow request runs must also reach the server before a
     // navigation or publish can proceed.
     let fresh = serialized;
-    for (;;) {
+    while (true) {
       const snapshot: PageDraft = { id: pageId, ...current.draft, expectedUpdatedAt: current.synced?.updatedAt };
       if (fresh) sentRef.current = snapshot;
       setStatus('saving');

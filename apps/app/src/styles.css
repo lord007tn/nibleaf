@@ -75,7 +75,7 @@
    * and code columns no longer lined up. Arabic letters inside code still fall
    * back to an Arabic face, glyph by glyph. */
   .nibleaf-site-chrome
-  :is(pre, code, kbd, samp):is(:lang(ar), :lang(fa), :lang(ur)) {
+    :is(pre, code, kbd, samp):is(:lang(ar), :lang(fa), :lang(ur)) {
     font-family: var(--font-mono, ui-monospace, monospace);
   }
   .nibleaf-site-chrome
@@ -173,7 +173,7 @@
   /* Manuscript: a tall, quiet masthead on the muted band; the chapter deck
    * below it does the wayfinding. */
   .nibleaf-site-chrome[data-documentation-template="manuscript"]
-  [data-theme-region="header-shell"] {
+    [data-theme-region="header-shell"] {
     position: static;
     border-bottom: 1px solid var(--theme-border);
     background: var(--theme-canvas);
@@ -196,7 +196,7 @@
 
   /* Signal: a flat, sticky toolbar that fuses with the console frame. */
   .nibleaf-site-chrome[data-documentation-template="signal"]
-  [data-theme-region="header-shell"] {
+    [data-theme-region="header-shell"] {
     position: sticky;
     top: 0;
     margin: 0;
@@ -231,8 +231,8 @@
       );
     }
 
-    .dark .documentation-signal-reader,
-    .documentation-signal-reader:where(.dark *) {
+    .documentation-signal-reader:where(.dark *),
+    .dark .documentation-signal-reader {
       background: var(--theme-code);
     }
 
@@ -755,12 +755,12 @@
 
   /* Accordions, frames, file trees, and the API panels share one surface. */
   .nibleaf-site-chrome
-  :is(
-    [data-theme-component="accordion-group"],
-    [data-theme-component="frame"],
-    [data-theme-component="file-tree"],
-    [data-theme-component="api-example"]
-  ) {
+    :is(
+      [data-theme-component="accordion-group"],
+      [data-theme-component="frame"],
+      [data-theme-component="file-tree"],
+      [data-theme-component="api-example"]
+    ) {
     background: var(--theme-surface);
     border-color: var(--theme-border);
   }
@@ -781,9 +781,7 @@
  * generated max-width, color, transition, and animation utilities on the same
  * nodes (the code block's hardcoded panel colour, the deck's list margins). */
 @layer utilities {
-  /* biome-ignore lint/style/noDescendingSpecificity: utilities-layer width tokens intentionally override template component layout. */
   .nibleaf-site-chrome [data-theme-region="header"],
-  /* biome-ignore lint/style/noDescendingSpecificity: utilities-layer width tokens intentionally override template component layout. */
   .nibleaf-site-chrome [data-theme-region="tabs"],
   .nibleaf-site-chrome [data-theme-region="content-shell"],
   .nibleaf-site-chrome [data-theme-region="footer"] {
@@ -990,11 +988,11 @@
  * Design-system components (data-slot) draw their own ring, and scroll regions
  * draw theirs inside the box. Unlayered, so it wins over the base layer. */
 .nibleaf-site-chrome
-:is(a, button, summary, [tabindex]):not(
-  [data-slot],
-  [data-scroll-region],
-  [tabindex="-1"]
-):focus-visible {
+  :is(a, button, summary, [tabindex]):not(
+    [data-slot],
+    [data-scroll-region],
+    [tabindex="-1"]
+  ):focus-visible {
   outline: 2px solid var(--ring, currentColor);
   outline-offset: 2px;
 }

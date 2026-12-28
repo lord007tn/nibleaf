@@ -10,18 +10,7 @@ import type { LimitState, UsageAvailability } from '@nibleaf/usage';
 
 /** The meter's icon, by name; components map names to icons. */
 export type MeterIcon =
-  | 'users'
-  | 'hardDrive'
-  | 'globe'
-  | 'files'
-  | 'eye'
-  | 'search'
-  | 'bot'
-  | 'arrowDown'
-  | 'arrowUp'
-  | 'boxes'
-  | 'database'
-  | 'rocket';
+  'users' | 'hardDrive' | 'globe' | 'files' | 'eye' | 'search' | 'bot' | 'arrowDown' | 'arrowUp' | 'boxes' | 'database' | 'rocket';
 
 const METERS: Readonly<Record<string, { icon: MeterIcon; label: MessageKey }>> = {
   editor_seat: { icon: 'users', label: 'settings.usage.meter.editorSeat' },

@@ -204,8 +204,7 @@ export const themeImportBodySchema = z
 export type ThemeImportBody = z.infer<typeof themeImportBodySchema>;
 
 export type ThemeTemplateParseResult =
-  | { success: true; template: ThemeTemplateV1; migratedFrom?: 0 }
-  | { success: false; message: string; issues?: z.core.$ZodIssue[] };
+  { success: true; template: ThemeTemplateV1; migratedFrom?: 0 } | { success: false; message: string; issues?: z.core.$ZodIssue[] };
 
 export const parseThemeTemplate = (input: unknown): ThemeTemplateParseResult => {
   const inspection = inspectThemeTemplateInput(input);

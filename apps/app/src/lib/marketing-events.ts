@@ -3,11 +3,7 @@ import { sendMarketingAnalyticsEvent } from './marketing-analytics';
 
 export type FirstPublishSource = 'docker_compose_guide' | 'mintlify_introduction' | 'rtl_readiness_grader';
 export type MarketingEventName =
-  | 'first_publish_cta_clicked'
-  | 'first_publish_landing_viewed'
-  | 'free_tool_started'
-  | 'free_tool_completed'
-  | 'free_tool_cta_clicked';
+  'first_publish_cta_clicked' | 'first_publish_landing_viewed' | 'free_tool_started' | 'free_tool_completed' | 'free_tool_cta_clicked';
 
 type MarketingEventProperties = {
   first_publish_landing_viewed: {

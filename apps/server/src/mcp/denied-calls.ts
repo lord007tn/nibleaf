@@ -42,7 +42,7 @@ export const bufferMcpRequest = async (request: Request, maxBytes: number): Prom
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  for (;;) {
+  while (true) {
     const { done, value } = await reader.read();
     if (done) break;
     chunks.push(value);

@@ -244,7 +244,7 @@ export function positionedLines(pieces: Iterable<{ text: string; owner: Serializ
   let owner: SerializedLineOwner | null = null;
   for (const piece of pieces) {
     let start = 0;
-    for (;;) {
+    while (true) {
       const end = piece.text.indexOf('\n', start);
       const part = piece.text.slice(start, end < 0 ? undefined : end);
       if (part && piece.owner && (!owner || piece.owner.depth >= owner.depth)) owner = piece.owner;

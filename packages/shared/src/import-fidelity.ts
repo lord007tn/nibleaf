@@ -100,7 +100,7 @@ const appendOrphanVideoChildren = (source: string, from: number, prefix: string,
   const gap = /[ \t]*(?:\r?\n[ \t>]*)?/y;
   let continuesContainer: ReturnType<typeof importContainerContinuation> | undefined;
   let cursor = from;
-  for (;;) {
+  while (true) {
     gap.lastIndex = cursor;
     const separator = gap.exec(source)?.[0] ?? '';
     const start = cursor + separator.length;

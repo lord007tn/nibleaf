@@ -78,7 +78,7 @@ const dropRawRegions = (value: string): string => {
   const next = RAW_REGIONS.map(({ open }) => lower.indexOf(open));
   let output = '';
   let cursor = 0;
-  for (;;) {
+  while (true) {
     for (const [index, region] of RAW_REGIONS.entries()) {
       if ((next[index] ?? -1) !== -1 && (next[index] ?? 0) < cursor) next[index] = lower.indexOf(region.open, cursor);
     }

@@ -37,7 +37,7 @@ const expandedColumns = (line: string): string => {
 const importFenceLine = (line: string): { content: string; containers: ImportContainer[] } => {
   const containers: ImportContainer[] = [];
   let cursor = 0;
-  for (;;) {
+  while (true) {
     const start = cursor;
     while (line[cursor] === ' ') cursor++;
     if (line[cursor] === '>') {

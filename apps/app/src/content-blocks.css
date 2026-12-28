@@ -24,14 +24,14 @@
 @layer components {
   /* Like typeset, stay out of components that draw their own chrome. */
   .nibleaf-content
-  :where(*):not(
-    :where(
-      .not-typeset,
-      [data-not-typeset],
-      .not-typeset *,
-      [data-not-typeset] *
-    )
-  ) {
+    :where(*):not(
+      :where(
+        .not-typeset,
+        [data-not-typeset],
+        .not-typeset *,
+        [data-not-typeset] *
+      )
+    ) {
     /* Tables: one rounded frame on the scroll wrapper, a rule around every
        cell, and a tinted header row. The table's own hidden border wins the
        collapsed-border contest on its outer edges, so only the rules between
@@ -118,9 +118,9 @@
       padding-inline-start: 1.6em;
     }
     &:where(
-        li.task-list-item > input[type="checkbox"],
-        ul[data-type="taskList"] > li > label > input[type="checkbox"]
-      ) {
+      li.task-list-item > input[type="checkbox"],
+      ul[data-type="taskList"] > li > label > input[type="checkbox"]
+    ) {
       appearance: none;
       display: inline-block;
       flex: none;
@@ -139,16 +139,16 @@
       top: calc((1lh - 1em) / 2);
     }
     &:where(
-        li.task-list-item > input[type="checkbox"]:checked,
-        ul[data-type="taskList"] > li > label > input[type="checkbox"]:checked
-      ) {
+      li.task-list-item > input[type="checkbox"]:checked,
+      ul[data-type="taskList"] > li > label > input[type="checkbox"]:checked
+    ) {
       border-color: var(--primary);
       background-color: var(--primary);
     }
     &:where(li.task-list-item):has(> input[type="checkbox"]:checked)::before,
     &:where(ul[data-type="taskList"] > li > label):has(
-        > input[type="checkbox"]:checked
-      )::after {
+      > input[type="checkbox"]:checked
+    )::after {
       content: "";
       position: absolute;
       inset-inline-start: 0;
@@ -164,9 +164,9 @@
       pointer-events: none;
     }
     &:where(
-        li.task-list-item > input[type="checkbox"],
-        ul[data-type="taskList"] > li > label > input[type="checkbox"]
-      ):focus-visible {
+      li.task-list-item > input[type="checkbox"],
+      ul[data-type="taskList"] > li > label > input[type="checkbox"]
+    ):focus-visible {
       outline: 2px solid var(--ring, currentColor);
       outline-offset: 2px;
     }
@@ -175,15 +175,15 @@
        unchecked: draw the native checkbox instead. */
     @media (forced-colors: active), print {
       &:where(
-          li.task-list-item > input[type="checkbox"],
-          ul[data-type="taskList"] > li > label > input[type="checkbox"]
-        ) {
+        li.task-list-item > input[type="checkbox"],
+        ul[data-type="taskList"] > li > label > input[type="checkbox"]
+      ) {
         appearance: auto;
       }
       &:where(li.task-list-item):has(> input[type="checkbox"]:checked)::before,
       &:where(ul[data-type="taskList"] > li > label):has(
-          > input[type="checkbox"]:checked
-        )::after {
+        > input[type="checkbox"]:checked
+      )::after {
         content: none;
       }
     }

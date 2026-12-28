@@ -1449,7 +1449,7 @@ function enclosingClosers(tokens: TagToken[], pairs: Map<number, number>): Map<n
     const last = heap.pop() ?? 0;
     if (heap.length === 0) return;
     let at = 0;
-    for (;;) {
+    while (true) {
       const left = 2 * at + 1;
       if (left >= heap.length) break;
       const right = left + 1;

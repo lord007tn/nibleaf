@@ -62,7 +62,7 @@ export const replaceTagAttributes = (text: string, opener: RegExp, pattern: RegE
   let out = '';
   let copied = 0;
   let from = 0;
-  for (;;) {
+  while (true) {
     opener.lastIndex = from;
     const start = opener.exec(text)?.index;
     if (start === undefined) break;
@@ -92,7 +92,7 @@ const scanBracketLinks = (
   const nextBracket = forwardIndexOf(text, ']');
   const nextParen = forwardIndexOf(text, ')');
   let from = 0;
-  for (;;) {
+  while (true) {
     const start = text.indexOf(prefix, from);
     if (start === -1) return;
     const labelStart = start + prefix.length;
@@ -177,7 +177,7 @@ export const replaceMarkdownImageTargets = (text: string, replacer: (before: str
   let out = '';
   let copied = 0;
   let from = 0;
-  for (;;) {
+  while (true) {
     const start = text.indexOf('![', from);
     if (start === -1) break;
     const close = nextBracket(start + 2);
@@ -217,7 +217,7 @@ export const replaceElements = (text: string, names: readonly string[], replacem
   const lastClose = new Map(names.map((name) => [name, -2]));
   let out = '';
   let copied = 0;
-  for (;;) {
+  while (true) {
     const open = opener.exec(text);
     if (!open) break;
     const name = (open[1] as string).toLowerCase();
@@ -501,7 +501,7 @@ export const replaceSelfClosingTags = (text: string, names: readonly string[], r
   };
   let out = '';
   let copied = 0;
-  for (;;) {
+  while (true) {
     const open = opener.exec(text);
     if (!open) break;
     const attributesStart = open.index + open[0].length;
@@ -568,7 +568,7 @@ export const markdownAndHtmlImages = (text: string): string[] => {
   // The next place each kind could start (-1: none can match any more).
   let markdown = -2;
   let html = -2;
-  for (;;) {
+  while (true) {
     if (markdown !== -1 && markdown < from) markdown = text.indexOf('![', from);
     if (html !== -1 && html < from) {
       HTML_IMAGE_OPEN.lastIndex = from;

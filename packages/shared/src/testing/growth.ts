@@ -131,7 +131,7 @@ export const growthMs = <T>(
   for (let first = timeSmall(); first < minMs && repeat < MAX_REPEAT && performance.now() < deadline; first = timeSmall()) {
     repeat = nextRepeat(repeat, first, minMs);
   }
-  for (;;) {
+  while (true) {
     timeLarge();
     const times: [number[], number[]] = [[], []];
     for (let round = 0; round < samples; round += 1) {
@@ -189,7 +189,7 @@ export const growthMsAsync = async <T>(
   for (let first = await timeSmall(); first < minMs && repeat < MAX_REPEAT && performance.now() < deadline; first = await timeSmall()) {
     repeat = nextRepeat(repeat, first, minMs);
   }
-  for (;;) {
+  while (true) {
     await timeLarge();
     const times: [number[], number[]] = [[], []];
     for (let round = 0; round < samples; round += 1) {

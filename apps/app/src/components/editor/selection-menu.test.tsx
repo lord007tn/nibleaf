@@ -108,7 +108,7 @@ async function mountPage({
  *  both run while waiting. */
 async function waitFor(assertion: () => void, timeout = 2000) {
   const end = Date.now() + timeout;
-  for (;;) {
+  while (true) {
     try {
       assertion();
       return;

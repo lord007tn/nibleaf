@@ -21,7 +21,7 @@ function manualClock() {
     /** Move time forward `ms`, running each timer that falls due, in order. */
     advance(ms: number) {
       const end = now + ms;
-      for (;;) {
+      while (true) {
         const next = timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
         if (!next) break;
         timers = timers.filter((timer) => timer !== next);

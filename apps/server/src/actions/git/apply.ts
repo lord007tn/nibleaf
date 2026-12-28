@@ -42,8 +42,7 @@ export type ObservedPage = {
 
 /** One page change computed by reconciliation. */
 export type GitContentChange =
-  | { type: 'delete'; path: string; pageId: string }
-  | { type: 'write'; path: string; pageId: string | null; content: string };
+  { type: 'delete'; path: string; pageId: string } | { type: 'write'; path: string; pageId: string | null; content: string };
 
 export interface GitApplyContext {
   projectId: string;

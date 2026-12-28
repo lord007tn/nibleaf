@@ -38,7 +38,7 @@ export function GitConflictCard({ projectId, conflict }: { projectId: string; co
           ] as const
         ).map(([label, value]) => (
           <div key={label}>
-            <Label>{label}</Label>
+            <span className="flex text-sm leading-none font-medium">{label}</span>
             <pre className="mt-1 max-h-52 overflow-auto whitespace-pre-wrap rounded-md border bg-background p-3 text-xs">
               {value ?? t('settings.git.workflow.conflict.deleted')}
             </pre>
