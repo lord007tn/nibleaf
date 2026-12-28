@@ -265,6 +265,14 @@ it('keeps the address of an include out of the answer, and names the file that h
   expect(error).toMatchObject({ details: { path: 'README.md' } });
 });
 
+it('keeps a query in a navigation entry out of the answer', async () => {
+  mem.repoFiles.set('README.md', '# Home');
+  mem.repoFiles.set('SUMMARY.md', '* [Missing](missing?token=SECRET.md)');
+  const error = await runImport().catch((caught: unknown) => caught);
+  expect(error).toMatchObject({ code: 'import:incomplete' });
+  expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
+});
+
 it('reports the unchanged navigation limit before promotion', async () => {
   for (let index = 0; index < 501; index++) mem.repoFiles.set(`p${index}.md`, `# Page ${index}`);
   mem.repoFiles.set('SUMMARY.md', Array.from({ length: 501 }, (_, index) => `* [Page ${index}](p${index}.md)`).join('\n'));

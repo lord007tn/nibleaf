@@ -11,15 +11,17 @@ const MAX_REFERENCE_DEPTH = 12;
 export const repositoryFileDetails = (filePath: string): { path?: string } =>
   filePath.length <= 200 && !/^[/\\]|:|\/\/|[?#%@]|\p{Cc}|(?:^|\/)\.\.(?:\/|$)/u.test(filePath) ? { path: filePath } : {};
 
-/** The reference itself stays out of the details; see {@link repositoryFileDetails}. */
+/** Neither the message nor the details repeat the reference, which can be a URL with a token in it: only the file that holds it is named. */
 const unsupported = (message: string) => new ImportError({ code: 'import:unsupported', message, details: { reason: 'unsupported_reference' } });
+/** The file that holds a reference: itself reached through one when it is not the configuration. */
+const named = (filePath: string) => repositoryFileDetails(filePath).path ?? 'the configuration';
 const notFound = (message: string, filePath?: string) =>
   new ImportError({ code: 'import:not_found', message, details: filePath === undefined ? undefined : repositoryFileDetails(filePath) });
 
-const referenceTarget = (document: unknown, fragment: string) => {
+const referenceTarget = (document: unknown, fragment: string, currentPath: string) => {
   if (!fragment) return document;
   if (!fragment.startsWith('/')) {
-    throw unsupported(`Unsupported Mintlify JSON reference fragment "#${fragment}".`);
+    throw unsupported(`A $ref in ${named(currentPath)} has an unsupported fragment.`);
   }
   let value = document;
   for (const rawPart of fragment.slice(1).split('/')) {
@@ -30,7 +32,7 @@ const referenceTarget = (document: unknown, fragment: string) => {
     }
     const object = importDocumentSchema.safeParse(value);
     if (!object.success || !(part in object.data)) {
-      throw notFound(`Mintlify JSON reference fragment "#${fragment}" was not found.`);
+      throw notFound(`A $ref in ${named(currentPath)} names a fragment that was not found.`);
     }
     value = object.data[part];
   }
@@ -40,11 +42,11 @@ const referenceTarget = (document: unknown, fragment: string) => {
 const referencedPath = (currentPath: string, reference: string) => {
   const [rawPath = '', fragment = ''] = reference.split('#', 2);
   if (!rawPath || /^(?:[a-z]+:)?\/\//i.test(rawPath) || rawPath.startsWith('/')) {
-    throw unsupported(`Unsupported Mintlify JSON reference "${reference}".`);
+    throw unsupported(`A $ref in ${named(currentPath)} does not name a file of the repository.`);
   }
   const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(currentPath), rawPath.replaceAll('\\', '/')));
   if (resolved === '..' || resolved.startsWith('../') || !resolved.endsWith('.json')) {
-    throw unsupported(`Mintlify JSON reference must stay inside the repository: "${reference}".`);
+    throw unsupported(`A $ref in ${named(currentPath)} must name a JSON file inside the repository.`);
   }
   return { path: resolved, fragment };
 };
@@ -71,14 +73,14 @@ export const resolveMintlifyReferences = async (
       const target = referencedPath(currentPath, reference.data);
       const identity = `${target.path}#${target.fragment}`;
       if (stack.includes(identity)) {
-        throw unsupported(`Circular Mintlify JSON reference detected at "${reference.data}".`);
+        throw unsupported(`A $ref in ${named(currentPath)} leads back to itself.`);
       }
       if (!files.has(target.path)) {
-        throw notFound(`Mintlify JSON reference "${target.path}" was not found in the repository.`, target.path);
+        throw notFound(`A file named by a $ref in ${named(currentPath)} was not found in the repository.`, target.path);
       }
       const raw = await load(target.path);
       if (raw === null) {
-        throw notFound(`Could not download Mintlify JSON reference "${target.path}".`, target.path);
+        throw notFound(`Could not download a file named by a $ref in ${named(currentPath)}.`, target.path);
       }
       let referenced: unknown;
       try {
@@ -86,12 +88,17 @@ export const resolveMintlifyReferences = async (
       } catch (error) {
         throw new ImportError({
           code: 'import:invalid_document',
-          message: `Mintlify JSON reference "${target.path}" is not valid JSON.`,
+          message: `A file named by a $ref in ${named(currentPath)} is not valid JSON.`,
           details: { reason: 'invalid_json', ...repositoryFileDetails(target.path) },
           cause: error,
         });
       }
-      const resolvedTarget = await resolveValue(referenceTarget(referenced, target.fragment), target.path, [...stack, identity], depth + 1);
+      const resolvedTarget = await resolveValue(
+        referenceTarget(referenced, target.fragment, currentPath),
+        target.path,
+        [...stack, identity],
+        depth + 1,
+      );
       const siblings = Object.fromEntries(Object.entries(object.data).filter(([key]) => key !== '$ref'));
       if (Object.keys(siblings).length === 0) return resolvedTarget;
       const resolvedSiblings = await resolveValue(siblings, currentPath, stack, depth + 1);

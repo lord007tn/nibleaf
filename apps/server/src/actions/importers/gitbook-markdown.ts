@@ -15,6 +15,7 @@ import {
 } from './import-fidelity';
 import { importCodeLines, importParagraphEnds, protectImportCode } from './import-markdown-code';
 import { markdownReferences, replaceImportReferences } from './import-references';
+import { repositoryFileDetails } from './mintlify-references';
 
 /**
  * GitBook Git Sync Markdown → Nibleaf Markdown/MDX. GitBook stores its blocks
@@ -669,6 +670,13 @@ const rebaseGitBookReferences = (content: string, fromDirectory: string, toDirec
   );
 };
 
+/** The file an include asks for. An include can hold any address, a token in it
+ *  too: when it is not a plain path, only the page that holds it is named. */
+const missingInclude = (reference: string, sourceFile: string) => {
+  const { path } = repositoryFileDetails(reference.slice(0, 200));
+  return path === undefined ? { path: sourceFile } : { path, sourceFile };
+};
+
 /**
  * Inline GitBook reusable content (`{% include ".gitbook/includes/x.md" %}`).
  * Paths resolve relative to the including file; nested includes are expanded up
@@ -708,7 +716,7 @@ export const expandGitBookIncludes = async (
       throw new ImportError({
         code: 'import:incomplete',
         message: 'GitBook source content is missing; the draft was preserved.',
-        details: { path: reference.slice(0, 200), sourceFile },
+        details: missingInclude(reference, sourceFile),
       });
     }
     if (stack.includes(path)) {
@@ -724,7 +732,7 @@ export const expandGitBookIncludes = async (
       throw new ImportError({
         code: 'import:incomplete',
         message: 'GitBook source content is missing; the draft was preserved.',
-        details: { path: reference.slice(0, 200), sourceFile },
+        details: missingInclude(reference, sourceFile),
       });
     const { body } = parseGitBookFrontmatter(raw);
     const expanded = await expandGitBookIncludes(body.trim(), path, resolve, load, warnings, [...stack, path], budget, notes);

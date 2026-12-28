@@ -192,11 +192,17 @@ the canonical path without guessing from draft content.
   runs out of time, also while it creates pages, now says that it timed out, whether
   pages may have changed, and what to do. A problem on the server is no longer
   answered as "busy, try again". The server log has a line for each of these with
-  the site, the importer, the step and the cause, and without page content. The API
+  the site, the importer, the step and the cause: error classes, codes and places in
+  Nibleaf's own source, never an error's message or a value from the source. The API
   answers with the new codes `import:timed_out` (503) and `import:failed` (500);
   a timeout used to be `import:busy` (#1091, #1092).
 - A GitBook preview no longer fails on a page with character references such as
-  `&#xDC00;`. They become the replacement character, as in a browser (#1119).
+  `&#xDC00;`. Half a character on its own becomes the replacement character, as in a
+  browser; two halves that write one character, such as an emoji, still give it (#1119).
+- **A refused import no longer repeats an address from the source.** When a Mintlify
+  `$ref`, a GitBook include or a navigation entry cannot be used, the API's answer
+  names the file that holds it, or nothing, instead of the reference, which can carry
+  a token.
 - **API reference:** Saving or refreshing an OpenAPI document from a repository file
   reads the repository connected to that site, also when its organization has other
   sites with their own repositories. This includes repositories connected on the

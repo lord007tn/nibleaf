@@ -34,8 +34,10 @@ import {
   parseGitBookFrontmatter,
 } from './gitbook-markdown';
 import { getGitHubDefaultBranch, getGitHubSnapshot, getGitHubTextFile, githubRawUrl } from './github';
+import { cleanUpImport } from './import-failure';
 import { databaseImportStore, type ImportStore } from './import-store';
 import { rewriteMintlifyInternalLinks } from './mintlify-links';
+import { repositoryFileDetails } from './mintlify-references';
 import { defaultImportTarget, type ImportTarget } from './persistence';
 import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
 
@@ -110,7 +112,9 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
       }
       return summary;
     } catch (error) {
-      await prisma.branch.deleteMany({ where: { id: replacementBranch.id, projectId, isDefault: false } }).catch(() => undefined);
+      await cleanUpImport({ projectId, importer: 'gitbook', progress }, () =>
+        prisma.branch.deleteMany({ where: { id: replacementBranch.id, projectId, isDefault: false } }),
+      );
       throw error;
     }
   },
@@ -400,7 +404,7 @@ const checkMissing = (nodes: readonly GitBookNavNode[], files: ReadonlySet<strin
         throw new ImportError({
           code: 'import:incomplete',
           message: 'GitBook source content is missing; the draft was preserved.',
-          details: { path: node.path },
+          details: repositoryFileDetails(node.path),
         });
       }
       missing(node.path);

@@ -20,6 +20,7 @@ import {
   parseGhostExport,
   resolveGhostLanguage,
 } from './ghost-mapping';
+import { cleanUpImport } from './import-failure';
 import { ensureGroupPage, type ImportTarget, removeImportPlaceholders, upsertLeafPage } from './persistence';
 import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
 
@@ -127,7 +128,9 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
       summary.warnings.push(...importHistoryWarnings(history));
       return summary;
     } catch (error) {
-      await prisma.branch.deleteMany({ where: { id: replacement.id, projectId, isDefault: false } }).catch(() => undefined);
+      await cleanUpImport({ projectId, importer: 'ghost', progress }, () =>
+        prisma.branch.deleteMany({ where: { id: replacement.id, projectId, isDefault: false } }),
+      );
       throw error;
     }
   },

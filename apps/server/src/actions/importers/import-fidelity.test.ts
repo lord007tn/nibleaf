@@ -47,13 +47,17 @@ it.each([
 it.each([
   ['one low surrogate', '&#xDC00;', '\uFFFD'],
   ['two low surrogates in a row', '&#xDC00;&#xDC00;', '\uFFFD\uFFFD'],
-  ['the ends of the range', '&#xD800;&#xDBFF;&#xDFFF;', '\uFFFD\uFFFD\uFFFD'],
-  ['decimal references', '&#55296;&#56320;&#57343;', '\uFFFD\uFFFD\uFFFD'],
+  ['the ends of the range', '&#xD800; &#xDBFF; &#xDC00; &#xDFFF;', '\uFFFD \uFFFD \uFFFD \uFFFD'],
+  ['decimal references', '&#55296; &#56320;&#57343;', '\uFFFD \uFFFD\uFFFD'],
   ['lower case and leading zeroes', '&#x00dc00;&#0056320;', '\uFFFD\uFFFD'],
-  ['a pair written as two references, as a browser reads it', '&#xD83D;&#xDE00;', '\uFFFD\uFFFD'],
+  ['a character written as two references', 'a&#xD83D;&#xDE00;b', 'a😀b'],
+  ['the same in decimal, and mixed', '&#55357;&#56832;&#xD83D;&#56832;', '😀😀'],
+  ['the two halves in the wrong order', '&#xDE00;&#xD83D;', '\uFFFD\uFFFD'],
+  ['two halves with text between them', '&#xD83D; &#xDE00;', '\uFFFD \uFFFD'],
+  ['a half next to a whole character', '&#xD83D;&#xD83D;&#xDE00;&#xDE00;', '\uFFFD😀\uFFFD'],
   ['both neighbours of the range', '&#xD7FF;&#xE000;', '\uD7FF\uE000'],
   ['ordinary text around one', 'Caf&#233; &#x1F600; &amp; &#xDC00;!', 'Café 😀 & \uFFFD!'],
-])('decodes surrogate references as HTML does: %s', (_case, source, decoded) => {
+])('decodes surrogate references: %s', (_case, source, decoded) => {
   expect(decodeImportEntities(source)).toBe(decoded);
 });
 

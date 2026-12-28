@@ -12,6 +12,7 @@ import { deriveTitle, MAX_IMPORT_FILES, parseFrontmatter, stableHash } from './c
 import { type ImportDestinations, ImportFinalPaths } from './final-paths';
 import { RemoteAssetMigrator } from './ghost-assets';
 import { getGitHubDefaultBranch, getGitHubSnapshot, getGitHubTextFile, githubRawUrl } from './github';
+import { cleanUpImport } from './import-failure';
 import { resolveMintlifyConfigAsset, rewriteMintlifyAssetReferences } from './mintlify-assets';
 import { buildMintlifyRouteMap, mintlifyInternalLinkTargets, normalizedSourcePath, rewriteMintlifyInternalLinks } from './mintlify-links';
 import {
@@ -214,7 +215,9 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
 
       return summary;
     } catch (error) {
-      await prisma.branch.deleteMany({ where: { id: replacementBranch.id, projectId, isDefault: false } }).catch(() => undefined);
+      await cleanUpImport({ projectId, importer: 'mintlify', progress }, () =>
+        prisma.branch.deleteMany({ where: { id: replacementBranch.id, projectId, isDefault: false } }),
+      );
       return importTransactionFailure(error);
     }
   },
@@ -542,7 +545,7 @@ const importNodes = async (
       throw new ImportError({
         code: 'import:incomplete',
         message: 'A Mintlify navigation page is missing; the draft was preserved. Check the navigation path and try again.',
-        details: { path: node.path },
+        details: repositoryFileDetails(node.path),
       });
     }
     const raw = await repo.loadText(filePath);

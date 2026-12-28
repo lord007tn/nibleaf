@@ -9,14 +9,15 @@ export interface ImportFidelityIssue {
   reference: string;
 }
 
-/** Half of a surrogate pair is no character: HTML reads a reference to one as U+FFFD,
- *  and the raw half would make the HTML parser throw. */
-const characterOf = (code: number): string => (code >= 0xd8_00 && code <= 0xdf_ff ? '\uFFFD' : String.fromCodePoint(Math.min(0x10_ff_ff, code)));
-
+/** Decodes the character references an import meets. Two references that together
+ *  write one character (`&#xD83D;&#xDE00;`, from exporters that count in UTF-16)
+ *  give that character. Half of one on its own is U+FFFD, as in HTML: the raw half
+ *  would make the HTML parser throw. */
 export const decodeImportEntities = (value: string): string =>
   value
-    .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) => characterOf(Number.parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_match, decimal: string) => characterOf(Number(decimal)))
+    .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) => String.fromCodePoint(Math.min(0x10_ff_ff, Number.parseInt(hex, 16))))
+    .replace(/&#(\d+);/g, (_match, decimal: string) => String.fromCodePoint(Math.min(0x10_ff_ff, Number(decimal))))
+    .replace(/\p{Surrogate}/gu, '\uFFFD')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&lt;/g, '<')
