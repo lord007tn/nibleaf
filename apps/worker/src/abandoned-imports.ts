@@ -14,10 +14,17 @@ const sweepAbandonedImports = async (): Promise<void> => {
   }
 };
 
-/** Once on boot, then on an interval. */
+/** Once on boot, then on an interval, never two at once. */
 export const startAbandonedImportSweeper = (): NodeJS.Timeout => {
-  const timer = setInterval(() => void sweepAbandonedImports(), SWEEP_INTERVAL_MS);
+  let running = false;
+  const sweep = async () => {
+    if (running) return;
+    running = true;
+    await sweepAbandonedImports();
+    running = false;
+  };
+  const timer = setInterval(() => void sweep(), SWEEP_INTERVAL_MS);
   timer.unref();
-  void sweepAbandonedImports();
+  void sweep();
   return timer;
 };

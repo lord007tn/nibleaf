@@ -148,7 +148,7 @@ the canonical path without guessing from draft content.
 - **An unfinished import is never published.** While a GitBook, Mintlify or Ghost
   import runs, its pages are left out of every publish, export and version list,
   and nobody can edit, comment on or give access to them. If the server stops
-  during an import, Nibleaf removes what it left behind after about an hour. A
+  during an import, Nibleaf removes what it left behind after about a day. A
   version left by an import that stopped before this release stays: the
   self-hosting troubleshooting guide says how to find and remove it.
 - Comparison pages separate feature answers from notes in Markdown and wrap

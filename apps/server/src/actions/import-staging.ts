@@ -1,5 +1,6 @@
 import { Prisma, prisma } from '@nibleaf/database';
 import { createLogger } from '@nibleaf/logger';
+import { importStopped } from './import-draft';
 
 const log = createLogger({ module: 'import-staging' });
 
@@ -8,7 +9,7 @@ const log = createLogger({ module: 'import-staging' });
  * finished. While the import runs, this process keeps moving that time forward
  * for all of its versions. A time that stopped moving is how another process
  * knows the server that ran the import is gone (`removeAbandonedImports` in
- * @nibleaf/database, which waits an hour).
+ * @nibleaf/database, which waits a day).
  */
 const REPORT_EVERY_MS = 60_000;
 
@@ -21,10 +22,18 @@ interface Run {
 /** The imports running in this process, by their main staging version. */
 const runs = new Map<string, Run>();
 
+/** Mark a version in the transaction that creates it. Every mark is the
+ *  database's time, so servers whose clocks differ agree on what is abandoned. */
+export const markImportStaging = (tx: Prisma.TransactionClient, id: string) =>
+  tx.$executeRaw`UPDATE "branch" SET "importStagingAt" = now() AT TIME ZONE 'utc' WHERE "id" = ${id}`;
+
+/** Move the marks forward; answers how many of the versions still have one. `updatedAt` stays put. */
+const renew = (ids: Iterable<string>) =>
+  prisma.$executeRaw`UPDATE "branch" SET "importStagingAt" = now() AT TIME ZONE 'utc'
+    WHERE "id" IN (${Prisma.join([...ids])}) AND "importStagingAt" IS NOT NULL`;
+
 const report = (run: Run): Promise<unknown> => {
-  // The database's clock, so servers whose clocks differ agree. `updatedAt` stays put.
-  run.reporting ??= prisma.$executeRaw`UPDATE "branch" SET "importStagingAt" = now() AT TIME ZONE 'utc'
-    WHERE "id" IN (${Prisma.join([...run.ids])}) AND "importStagingAt" IS NOT NULL`
+  run.reporting ??= renew(run.ids)
     .catch((error: unknown) => log.warn({ error }, 'could not report a running import; it will be reported again'))
     .finally(() => {
       run.reporting = null;
@@ -40,20 +49,37 @@ export const startImportStaging = async (id: string) => {
 };
 
 /** Another staging version of the same import. */
-export const joinImportStaging = (runId: string, id: string) => {
-  runs.get(runId)?.ids.add(id);
+export const joinImportStaging = async (runId: string, id: string) => {
+  const run = runs.get(runId);
+  if (!run) return;
+  run.ids.add(id);
+  // A report already on its way does not include this version.
+  await run.reporting;
+  await report(run);
 };
 
 /** Stop reporting before the import's last transaction: a report that lands
- *  during it would make that transaction fail. One last report leaves it an
- *  hour, far more than its timeout. */
+ *  during it would make that transaction fail. One last report must reach every
+ *  version of the import. If it does not, the import stops here. */
 export const settleImportStaging = async (id: string) => {
   const run = runs.get(id);
-  if (!run) return;
-  clearInterval(run.timer);
+  if (run) clearInterval(run.timer);
   runs.delete(id);
-  await run.reporting;
-  await report(run);
+  await run?.reporting;
+  const ids = run?.ids ?? new Set([id]);
+  const renewed = await renew(ids).catch((error: unknown) => {
+    log.warn({ error }, 'could not confirm the versions of an import before its last step');
+    return 0;
+  });
+  if (renewed !== ids.size) throw importStopped();
+};
+
+/** In the import's last transaction, after the project lock: every version it
+ *  is about to use is still there and still its own. The rows stay locked. */
+export const assertImportStaging = async (tx: Prisma.TransactionClient, projectId: string, ids: readonly string[]) => {
+  const held = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "branch"
+    WHERE "id" IN (${Prisma.join([...ids])}) AND "projectId" = ${projectId} AND "importStagingAt" IS NOT NULL ORDER BY "id" FOR UPDATE`;
+  if (held.length !== ids.length) throw importStopped();
 };
 
 /** After a failed import: delete its staging versions. A version that a finished

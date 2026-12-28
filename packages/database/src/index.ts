@@ -239,19 +239,24 @@ export const assignDefaultUsagePlan = async (tx: Prisma.TransactionClient, organ
   });
 };
 
+/** A day, because nothing is gained sooner: a marked version is hidden and never
+ *  published. An import that was only suspended or cut off keeps its versions. */
+const ABANDONED_IMPORT_HOURS = 24;
+/** At most 20 deletes of 30 seconds: less than the worker's 15 minutes between runs. */
+const ABANDONED_IMPORT_BATCH = 20;
+
 /** Delete the versions of imports whose server stopped, for one site or for all.
  *
  * A running import moves `importStagingAt` forward every minute, from whichever
- * process runs it. An hour without that means nothing is running: the import
- * could not still be reaching this database. The delete checks the time again in
- * the same statement, so an import that reports meanwhile keeps its version.
- * Versions without the mark are never touched. */
+ * process runs it. The delete checks the time again in the same statement, so an
+ * import that reports meanwhile keeps its version. An import that still loses its
+ * version fails before it changes main. Versions without the mark are never touched. */
 export const removeAbandonedImports = async (projectId?: string): Promise<number> => {
-  const abandoned = Prisma.sql`"importStagingAt" < (now() AT TIME ZONE 'utc') - interval '1 hour' AND NOT "isDefault"`;
+  const abandoned = Prisma.sql`"importStagingAt" < (now() AT TIME ZONE 'utc') - ${ABANDONED_IMPORT_HOURS}::int * interval '1 hour' AND NOT "isDefault"`;
   const rows = await prisma.$queryRaw<Array<{ id: string; projectId: string }>>`
     SELECT "id", "projectId" FROM "branch"
     WHERE ${abandoned} ${projectId ? Prisma.sql`AND "projectId" = ${projectId}` : Prisma.empty}
-    ORDER BY "importStagingAt" LIMIT 50`;
+    ORDER BY "importStagingAt" LIMIT ${ABANDONED_IMPORT_BATCH}`;
   let removed = 0;
   const errors: unknown[] = [];
   for (const row of rows) {

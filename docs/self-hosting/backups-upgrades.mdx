@@ -183,7 +183,8 @@ backup. Then:
    NIBLEAF_VERSION=vX.Y.Z
    ```
 
-3. Pull and recreate the services:
+3. Wait for running imports to finish, and start no new one until every service runs
+   the new release. Then pull and recreate the services:
 
    ```bash
    docker compose pull

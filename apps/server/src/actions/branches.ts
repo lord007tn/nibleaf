@@ -22,7 +22,7 @@ import {
 } from './branch-fork';
 import { draftChanged, draftFingerprint, HAS_ATTACHMENTS, importTransactionFailure, isSameDraft, versionImporting } from './import-draft';
 import { carryOverToReplacement, createImportHistory, type ImportHistory, saveOverwrittenPage } from './import-overwrite';
-import { joinImportStaging, settleImportStaging, startImportStaging } from './import-staging';
+import { assertImportStaging, joinImportStaging, markImportStaging, settleImportStaging, startImportStaging } from './import-staging';
 import { recomputeProjectPaths } from './pages';
 import { copyTranslationReviews, foldTranslationReviews } from './translation-reviews';
 
@@ -78,23 +78,25 @@ export const assertBranchInProject = async (
 export const createImportReplacementBranch = async (projectId: string, source: string, preserveExisting: boolean) => {
   await removeAbandonedImports(projectId).catch((error: unknown) => log.warn({ error, projectId }, 'abandoned imports will be removed later'));
   const name = stagingName(source);
-  const branch = preserveExisting
-    ? await createBranch(projectId, { name }, { importing: true })
-    : await prisma.branch.create({ data: { projectId, name, isDefault: false, importStagingAt: new Date() }, omit: publicBranch });
+  const branch = preserveExisting ? await createBranch(projectId, { name }, { importing: true }) : await createEmptyStaging(projectId, name);
   await startImportStaging(branch.id);
   return branch;
 };
+
+const createEmptyStaging = (projectId: string, name: string) =>
+  prisma.$transaction(async (tx) => {
+    const branch = await tx.branch.create({ data: { projectId, name, isDefault: false }, omit: publicBranch });
+    await markImportStaging(tx, branch.id);
+    return branch;
+  });
 
 const stagingName = (source: string) => `import-${source}-${newId()}`;
 
 /** An empty version for pages the import adds beside main. It gets its real name,
  *  and loses the mark, in the transaction that promotes `replacementId`. */
 export const createImportVersionBranch = async (projectId: string, replacementId: string, source: string) => {
-  const branch = await prisma.branch.create({
-    data: { projectId, name: stagingName(source), isDefault: false, importStagingAt: new Date() },
-    select: { id: true },
-  });
-  joinImportStaging(replacementId, branch.id);
+  const branch = await createEmptyStaging(projectId, stagingName(source));
+  await joinImportStaging(replacementId, branch.id);
   return branch;
 };
 
@@ -157,6 +159,7 @@ export const promoteImportReplacementBranch = async (
     .$transaction(async (tx) => {
       // Replacing main's pages is a structural page write: project lock first.
       await lockProject(tx, projectId);
+      await assertImportStaging(tx, projectId, [branch.id, ...versions.values()]);
       if (expectedDraft !== undefined && !isSameDraft(expectedDraft, await draftFingerprint(tx, projectId, main.id), true)) throw draftChanged();
       await carryOverToReplacement(tx, projectId, main.id, branch.id, history);
       await tx.page.deleteMany({ where: { projectId, branchId: main.id } });
@@ -221,10 +224,8 @@ export const createBranch = async (projectId: string, body: CreateBranchBody, { 
         idMap.set(p.id, newId());
       }
       const copyIdOf = (pageId: string) => idMap.get(pageId) ?? newId();
-      const branch = await tx.branch.create({
-        data: { projectId, name, isDefault: false, forkedAt, ...(importing ? { importStagingAt: new Date() } : {}) },
-        omit: publicBranch,
-      });
+      const branch = await tx.branch.create({ data: { projectId, name, isDefault: false, forkedAt }, omit: publicBranch });
+      if (importing) await markImportStaging(tx, branch.id);
       if (sourcePages.length > 0) {
         await tx.page.createMany({
           data: sourcePages.map((p) => ({
@@ -555,6 +556,10 @@ export const mergeBranch = async (
   await prisma
     .$transaction(
       async (tx) => {
+        if (importGuard) {
+          await lockProject(tx, projectId);
+          await assertImportStaging(tx, projectId, [branch.id, ...(importGuard.versions?.values() ?? [])]);
+        }
         const state = await readPromoteState(tx, projectId, branch.id, main.id, true);
         const expectedDraft = importGuard?.expectedDraft;
         if (expectedDraft !== undefined && !isSameDraft(expectedDraft, await draftFingerprint(tx, projectId, main.id), false)) throw draftChanged();

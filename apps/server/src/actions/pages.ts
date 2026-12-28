@@ -69,6 +69,13 @@ export const getPage = async (projectId: string, id: string) => {
   return page;
 };
 
+/** The same refusals without reading the page, for writes that only point at it. */
+export const assertPageOpen = async (projectId: string, id: string) => {
+  const page = await prisma.page.findFirst({ where: { id, projectId }, select: { branch: { select: { importStagingAt: true } } } });
+  if (!page) throw notFound('page', { id });
+  if (page.branch?.importStagingAt) throw versionImporting();
+};
+
 /** How much of the body the generated description is built from, before and
  *  after variables. `pageDescriptionText` reads at most the first 4 KB after the
  *  frontmatter, so 8 KB always covers it. */

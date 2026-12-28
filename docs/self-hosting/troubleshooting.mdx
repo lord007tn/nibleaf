@@ -159,8 +159,8 @@ database status manually.
 ## A stopped import left a version behind
 
 If the server stops during a GitBook, Mintlify, or Ghost import, the unfinished
-version is hidden and never published. Nibleaf removes it by itself: at least an
-hour after the import stopped, at the website's next import or by the worker.
+version is hidden and never published. Nibleaf removes it by itself: at least 24
+hours after the import stopped, at the website's next import or by the worker.
 
 An import that stopped on v0.2.1 or earlier can have left an ordinary version,
 which is published with the others. Nibleaf does not remove it, because a person

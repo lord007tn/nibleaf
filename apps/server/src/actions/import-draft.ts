@@ -28,13 +28,14 @@ export const versionImporting = () =>
     message: 'This version belongs to an import that is still running. When the import finishes, reload and try again.',
   });
 
+/** The import cannot finish now, and changed nothing. */
+export const importStopped = () => new AppError({ code: 'import:busy', message: 'The import could not complete. Try again shortly.' });
+
 /** Answers a transaction that failed because of another write, or ran out of
  *  time, with what the person can do. Anything else is thrown as it is. */
 export const importTransactionFailure = (error: unknown): never => {
   if (isWriteConflict(error)) throw draftChanged();
-  if (error && typeof error === 'object' && 'code' in error && error.code === 'P2028') {
-    throw new AppError({ code: 'import:busy', message: 'The import could not complete. Try again shortly.' });
-  }
+  if (error && typeof error === 'object' && 'code' in error && error.code === 'P2028') throw importStopped();
   throw error;
 };
 
