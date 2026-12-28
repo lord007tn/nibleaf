@@ -25,20 +25,31 @@ to be the site's Owner or an Admin.
      open the dashboard or edit anything, and they don't take a seat.
 3. Select **Save visibility**, then confirm with **Change visibility**.
 
-The change applies to your published site straight away. You don't need to publish
-again. On a private site, visitors who aren't signed in see a sign-in page instead of
-your docs.
+Saving changes who can read your site from then on. You don't need to publish again. On a
+private site, people who open a page in a browser without signing in see a sign-in page
+instead of your docs.
 
-Set this before you publish docs that you import. Two settings from other tools don't
+> [!WARNING]
+> Making a site private doesn't take back what was already public. Pages can stay
+> reachable for up to about 6 minutes, and images and other files for up to a day.
+> Search results can show them for longer, and people keep the copies they saved. Make
+> the site private before you publish anything sensitive for the first time.
+
+Also do this before you publish docs that you import. Two settings from other tools don't
 carry over:
 
 - The Git connection ignores `hidden: true` in your files, so a hidden page becomes a
   visible one.
 - A GitBook import drops the conditions that limit who can see a page, so everyone who
-  can read your site can read that page.
+  can read your site can read that page, unless you
+  [set up audiences](#limit-readers-to-some-pages) for those pages in Nibleaf.
 
-Unpublished draft previews are always limited to the site's team, whatever mode
-you choose.
+Previews of unpublished changes work in two ways:
+
+- **Preview** in the editor always needs a signed-in member of the site's team.
+- The preview link of a Git pull request depends on this setting. On a **Public** site,
+  anyone who has the link can read the unpublished pages. On a private site, only team
+  members who are signed in to the dashboard can.
 
 A [help panel](/product/help-panel) in your product never shows private docs, only
 a link to them.
@@ -64,10 +75,11 @@ You can also let people in without an invitation:
 
 - **A whole email domain:** enter it in **Allowed email domains** and select
   **Save changes**. Anyone with an address at that domain can sign in with a code and
-  read the whole site.
+  read the whole site. If you remove the domain later, people who already signed in
+  through it keep their access. Revoke them one by one.
 - **People who ask:** under **Access requests**, turn on
   **Let people ask for access**. If you approve a request, the person gets an
-  invitation.
+  invitation to read the whole site.
 
 Connect your [custom domain](/product/custom-domains) before you invite readers.
 Invitation links use your primary domain, so readers stay signed in on your
@@ -90,7 +102,9 @@ Readers limited to some pages see only those pages, plus the groups that contain
 them, in navigation and search.
 
 To change what a reader can read, invite the same address again with another choice.
-They have to sign in again.
+They have to accept the invitation or sign in again. After that, devices where they
+signed in earlier can work again too, with the new choice. If an old device must lose
+access for good, select **Revoke** for the reader first, and then invite them again.
 
 ## Sign readers in from your own portal
 
@@ -99,7 +113,9 @@ to the docs without a separate invitation. This uses a JWT, a short signed
 message from your system that says who the reader is and which groups they
 belong to.
 
-Open **Advanced access**, find **JWT portal handoff**, and fill in:
+Portal sign-in works only while the site is set to **Invited readers**. Create the
+[audiences](#limit-readers-to-some-pages) for your groups first. Then open
+**Advanced access**, find **JWT portal handoff**, and fill in:
 
 - **Issuer** and **Audience:** the exact `iss` and `aud` values your system puts in the
   token.
@@ -108,12 +124,18 @@ Open **Advanced access**, find **JWT portal handoff**, and fill in:
 - **Groups claim:** the name of the claim that lists the reader's groups.
 - **Claim mapping:** which group gets which Nibleaf audience, as JSON, such as
   `{"customer": "audience_id"}`. The dashboard doesn't show audience IDs. An Admin who is
-  signed in can read them in the reply of
+  signed in can copy each one from `data.audiences[].id` in the reply of
   `GET /api/app/projects/{projectId}/reader-access`.
 
-Leave **Enable JWT handoff** off and select **Save changes**. Paste a signed sample token
-under **Test JWT** and select the button to check it without signing anyone in. Then turn
-on **Enable JWT handoff**, select **Save changes**, and confirm.
+Then test the settings before you turn them on:
+
+1. Leave **Enable JWT handoff** off and select **Save changes**.
+2. Paste a signed sample token under **Test JWT** and select the button. This signs
+   nobody in.
+3. Look at `audienceIds` in the result. It must list the audiences you expect. If it is
+   empty, the mapping is wrong and readers will be refused, even though the result says
+   **JWT valid**.
+4. Turn on **Enable JWT handoff**, select **Save changes**, and confirm.
 
 Your portal then posts the token to Nibleaf:
 
@@ -221,19 +243,38 @@ If a portal key or reader may be compromised:
 2. Select **Revoke** for each reader who must not come back. Emergency revocation alone
    doesn't block readers: they can sign in again with a code sent to their email. If an
    email domain isn't safe, also remove it from **Allowed email domains**.
-3. Replace your portal's signing key and publish the new public keys.
+3. Replace your portal's signing key and publish the new public keys. If you use a
+   **JWKS URL**, Nibleaf can accept the old key for up to 10 more minutes. Keep JWT
+   handoff off until then.
 4. Review the list of recent activity under **Audit and emergency revocation**, and
    correct any wrong settings.
 5. Test a new token, turn JWT handoff back on, and invite readers again where
    needed.
 
 Emergency revocation doesn't sign out your team. To stop a team member from reading a
-private site, remove them from the site's team.
+private site:
+
+1. In **Settings → Team**, remove them from the site. Owners and Admins of the
+   organization can always read every site, whatever you choose here. For them, also
+   change their role in the [organization](/product/team), or remove them from it.
+2. Under **People with access**, select **Revoke** if the same address is listed as a
+   reader.
+3. If their address is at a domain in **Allowed email domains**, they can still sign in
+   as a reader. Remove the domain, or invite the address and then select **Revoke**, which
+   blocks it.
+4. If you use portal sign-in, remove their access to the docs in your portal.
 
 ## What stays private
 
 When a site is private, Nibleaf checks access on the server for every page,
-search, the sitemap, `llms.txt`, analytics, and uploaded files. Visitors who
-aren't signed in get a sign-in page with your site's name, logo, and colors, but nothing
-from its content. Private pages are never stored in shared caches. Uploaded files are protected per site, not per page, so a reader with
-access to any page can open files linked from the site.
+search, the sitemap, `llms.txt`, analytics, and uploaded files. In a browser, visitors
+who aren't signed in get a sign-in page with your site's name, logo, and colors, but
+nothing from its content. Direct requests for the content, such as a file or
+`llms.txt`, get a "not found" response. Private pages are never stored in shared caches.
+
+Who can open an uploaded file depends on what they may read:
+
+- Someone who can read the whole site can open any file of the site.
+- A reader limited to some pages can open a file only if one of those pages, or the
+  site's own design, such as its logo, uses it.
+- The logo and icon on the sign-in page are public.
