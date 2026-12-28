@@ -12,6 +12,8 @@ describe('machine-readable marketing copy', () => {
       /v0\.2\.0|next self-hosted release|read-only|atomic|public read access only|round-trips? losslessly|queues a new publish/i,
     );
     expect(text).toContain('preview_publish');
+    expect(text).toContain('up to 50 changed pages');
+    expect(text).toContain('full list in the dashboard');
     expect(text).toContain('confirm: true');
     expect(text).toContain('Read only / Support writer / Full admin');
     expect(text).toContain('OAuth sign-in or expiring personal keys');
