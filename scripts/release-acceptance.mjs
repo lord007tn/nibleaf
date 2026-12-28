@@ -167,7 +167,7 @@ export function createRecorder({ redact, now = Date.now, log = () => undefined }
   };
 }
 
-/** The preparation and restore commands exactly as the operator guide prints them, so a mistake
+/** The preparation, restore and start commands exactly as the operator guide prints them, so a mistake
  *  there fails here. Only the values the guide tells the operator to set are filled in.
  *  Each block must work in a shell of its own, so they are returned separately. */
 export function documentedRestoreCommands(markdown, values) {
@@ -185,7 +185,7 @@ export function documentedRestoreCommands(markdown, values) {
     if (lines.length !== 1) throw new Error(`The preparation block must set ${name} once, found ${lines.length}`);
     preparation = preparation.replace(lines[0][0], () => `${lines[0][1]}'${value.replaceAll("'", "'\\''")}'`);
   }
-  return { preparation, restore };
+  return { preparation, restore, start: only('start', 'docker compose up -d\n') };
 }
 
 export function assertListedChecksum(checksums, filename, contents) {
@@ -548,10 +548,11 @@ async function main() {
           published.push(await publishJourney(scenario, http, account, from, { onKnownUploadBug }));
 
           await scenario.step('upgrade to the candidate', async () => {
-            // As the guide says: no worker of the previous release may take a job from the new API.
-            stack.compose('docker compose stop', '--profile', 'admin', 'stop', 'app', 'admin', 'server', 'worker');
             await writeFile(join(stack.directory, 'docker-compose.yml'), candidateCompose);
             await writeFile(join(stack.directory, OVERRIDE_FILE), composeOverride({ image: options.image }));
+            // In the guide's order: the new file first, then the stop, so no worker of the
+            // previous release can take a job from the new API.
+            stack.compose('docker compose stop', '--profile', 'admin', 'stop', 'app', 'admin', 'server', 'worker');
             stack.start();
           });
           await scenario.check('candidate reports its revision', () => http.health(revision));
@@ -565,6 +566,7 @@ async function main() {
       if (upgraded) {
         const restore = recorder.scenario('backup and restore');
         let restored = stack;
+        let commands;
         await attempt(
           () => restored,
           async () => {
@@ -588,12 +590,11 @@ async function main() {
               return match[1];
             });
             restored = await restore.step('restore with the documented commands', async () => {
-              // The guide creates the directory, so the override stays outside it.
-              const override = join(workspace, 'compose.restore.json');
-              await writeFile(override, composeOverride({ image: options.image }));
+              // The guide's commands ignore COMPOSE_FILE, so the override needs the name Compose loads by itself.
+              const override = 'docker-compose.override.yml';
               const target = installation(join(workspace, projects.restore), projects.restore, override);
               const guide = await readFile(join(root, 'docs', 'self-hosting', 'backups-upgrades.mdx'), 'utf8');
-              const commands = documentedRestoreCommands(guide, {
+              commands = documentedRestoreCommands(guide, {
                 STAMP: stamp,
                 COMPOSE_PROJECT_NAME: target.env.COMPOSE_PROJECT_NAME,
                 BACKUPS: join(stack.directory, 'backups'),
@@ -601,10 +602,15 @@ async function main() {
               });
               owned.push(target);
               execute('The documented preparation', 'bash', ['-c', commands.preparation], { cwd: workspace });
+              await writeFile(join(target.directory, override), composeOverride({ image: options.image }));
               execute('The documented restore', 'bash', ['-c', commands.restore], { cwd: target.directory });
               return target;
             });
-            await restore.step('start the restored installation', () => restored.start());
+            await restore.step('start the restored installation with the documented commands', () => {
+              execute('The documented start', 'bash', ['-c', commands.start], { cwd: restored.directory });
+              // The same files again: changes nothing, and waits until every service is healthy.
+              restored.start();
+            });
             await verifyPublished(restore, http, published[0], `restored ${from} content`);
             await verifyPublished(restore, http, published[1], 'restored candidate content');
             account.cookie = await restore.step('restored: sign in', () => http.signIn(account.email));
