@@ -34,6 +34,8 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
   let reviews: typeof import('../translation-reviews');
   let access: typeof import('../reader-access');
   let links: typeof import('../page-inbound-links');
+  let history: typeof import('../page-history');
+  let openapi: typeof import('../openapi');
   const ownedOrgs: string[] = [];
   const ownedUsers: string[] = [];
 
@@ -47,6 +49,8 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
     reviews = await import('../translation-reviews');
     access = await import('../reader-access');
     links = await import('../page-inbound-links');
+    history = await import('../page-history');
+    openapi = await import('../openapi');
     const { AppError } = await import('@/errors');
     const comments = (await import('@/modules/app/comments/handlers')).default;
     app = new Hono()
@@ -448,4 +452,50 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
     expect([409, 503]).toContain(await promoting);
     expect(await mainPages(main.id)).toEqual(before);
   }, 30_000);
+
+  it('keeps an address an import is about to use from the API Reference', async () => {
+    const { org, project, language } = await fixture();
+    const staging = await branches.createImportReplacementBranch(project.id, 'mintlify', false);
+    await db.prisma.page.create({
+      data: {
+        projectId: project.id,
+        branchId: staging.id,
+        languageId: language.id,
+        title: 'API',
+        slug: 'api-reference',
+        path: 'api-reference',
+        content: 'Imported',
+      },
+    });
+    const save = (path: string) =>
+      openapi.upsertOpenApiDocument(org.id, project.id, {
+        title: 'API Reference',
+        path,
+        source: { type: 'upload', content: JSON.stringify({ openapi: '3.1.0', info: { title: 'API', version: '1' }, paths: {} }) },
+      });
+    // The import puts its page on main; readers would get that page instead of the API Reference.
+    await expect(save('api-reference')).rejects.toMatchObject({ status: 400 });
+    expect(await db.prisma.openApiDocument.count({ where: { projectId: project.id } })).toBe(0);
+    await expect(save('api')).resolves.toMatchObject({ path: 'api' });
+  });
+
+  it.each(['search description', 'edit history', 'published history', 'history comparison'])(
+    'does not show the %s of a staged page',
+    async (what) => {
+      const { project, page } = await fixture();
+      const staging = await branches.createImportReplacementBranch(project.id, 'gitbook', true);
+      const staged = await db.prisma.page.findFirstOrThrow({ where: { branchId: staging.id } });
+      const read = async (pageId: string) => {
+        if (what === 'search description') return pages.getPageSearchDescription(project.id, pageId);
+        if (what === 'edit history') return history.listPageHistory(project.id, pageId, { source: 'revision' });
+        if (what === 'published history') return history.listPageHistory(project.id, pageId, { source: 'published' });
+        const entry = await db.prisma.pageRevision.create({
+          data: { projectId: project.id, pageId, title: 'Before', content: 'Before', contentBytes: 6, reason: 'autosave' },
+        });
+        return history.comparePageHistory(project.id, pageId, { source: 'revision', entryId: entry.id });
+      };
+      await expect(read(staged.id)).rejects.toMatchObject({ status: 409, code: 'branch:importing' });
+      await expect(read(page.id)).resolves.toBeTruthy();
+    },
+  );
 });
