@@ -46,6 +46,10 @@ the canonical path without guessing from draft content.
 
 ### Added
 
+- **A guide for moving from Docusaurus.** The new page
+  `docs/product/migrate-from-docusaurus.mdx`, in English and Arabic, lists what a
+  Docusaurus site keeps, what changes and what is lost when its docs come in
+  through the Git connection, and what to do about each.
 - **Arabic comparison pages and an Arabic blog index.** The three comparisons
   (Mintlify, GitBook, Docusaurus) and the three lists of alternatives (Mintlify,
   GitBook, ReadMe) now exist in Arabic under `/ar/compare/` and

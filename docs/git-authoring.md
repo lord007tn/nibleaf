@@ -50,7 +50,7 @@ again, and never writes it to logs.
    - the **Base branch** your docs come from, usually `main`;
    - a separate **Dedicated Nibleaf branch**, for example `nibleaf/docs`, where
      Nibleaf writes its changes;
-   - the **Docs path**, the folder that holds your docs (`docs` by default).
+   - the **Content path**, the folder that holds your docs (`docs` by default).
 4. **Review:** check the account, source, and destination, then select
    **Connect GitHub**.
 
@@ -61,7 +61,7 @@ separate steps.
 
 Open **Import and sync** and select **Import existing docs**. Nibleaf reads the
 base branch and creates a draft page for each `.md` and `.mdx` file already in the
-docs path. After the first sync the button is **Sync latest changes**: it compares
+content path. After the first sync the button is **Sync latest changes**: it compares
 the base branch with the last version both sides agreed on, and updates your
 pages. Imported changes are drafts until you publish.
 
@@ -74,9 +74,9 @@ skipped, with the reason. Some files need your attention:
   was over 512 KB. Recent operations names those pages.
 - **A file is too large for a page** (over 2 MB). It is skipped and stays in the
   repository. Split it into smaller files, then sync again.
-- **A folder in the docs path is named like another language or version of your
+- **A folder in the content path is named like another language or version of your
   site**, for example `fr/`. The import stops and names the file. Move the folder
-  out of the docs path, then import again.
+  out of the content path, then import again.
 - **Images** are not imported. They stay in the repository.
 
 When a file is deleted in Git, the next sync moves its page to **Trash**, where you
@@ -136,10 +136,10 @@ file, Nibleaf keeps that change automatically.
 
 ## How files are laid out in the repository
 
-Inside the docs path, Nibleaf uses this layout:
+Inside the content path, Nibleaf uses this layout:
 
 ```text
-content/
+docs/
   guides/authentication.mdx        default language
   ar/guides/authentication.mdx     other languages, by language code
   versions/v1/guides/...           other documentation versions
