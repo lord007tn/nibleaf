@@ -3,7 +3,7 @@ title: 'Connect a GitHub repository'
 description: 'Connect GitHub so browser edits become a draft pull request, repository changes flow back into Nibleaf, and conflicts are never overwritten silently.'
 audience: 'site admins and documentation teams using GitHub'
 content_type: 'how-to'
-last_reviewed: '2026-12-27'
+last_reviewed: '2026-12-28'
 verified_against: 'apps/app/src/components/settings/git-tab.tsx and git-workflow.tsx, apps/server/src/actions/git, apps/worker/src/processors/git.ts, packages/shared/src/theme-repository.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -50,7 +50,7 @@ again, and never writes it to logs.
    - the **Base branch** your docs come from, usually `main`;
    - a separate **Dedicated Nibleaf branch**, for example `nibleaf/docs`, where
      Nibleaf writes its changes;
-   - the **Docs path**, the folder that holds your docs (`content` by default).
+   - the **Docs path**, the folder that holds your docs (`docs` by default).
 4. **Review:** check the account, source, and destination, then select
    **Connect GitHub**.
 
@@ -59,9 +59,24 @@ separate steps.
 
 ## Bring repository changes into Nibleaf
 
-Open **Import and sync** and select **Sync latest changes**. Nibleaf reads the
-base branch, compares it with the last version both sides agreed on, and updates
-your pages. Imported changes are drafts until you publish.
+Open **Import and sync** and select **Import existing docs**. Nibleaf reads the
+base branch and creates a draft page for each `.md` and `.mdx` file already in the
+docs path. After the first sync the button is **Sync latest changes**: it compares
+the base branch with the last version both sides agreed on, and updates your
+pages. Imported changes are drafts until you publish.
+
+**Recent operations** says how many pages were imported and how many files were
+skipped, with the reason. Some files need your attention:
+
+- **A page already has the file's address and different text**, such as a sample
+  page. Nibleaf reports a conflict and changes nothing until you choose. If you
+  choose the Git version, the page's earlier text stays in its History.
+- **A file is too large for a page** (over 2 MB). It is skipped and stays in the
+  repository. Split it into smaller files, then sync again.
+- **A folder in the docs path is named like another language or version of your
+  site**, for example `fr/`. The import stops and names the file. Move the folder
+  out of the docs path, then import again.
+- **Images** are not imported. They stay in the repository.
 
 To sync automatically after every push, add a webhook in GitHub. Open
 **Connection settings** in Nibleaf to copy the payload URL and secret. In GitHub,
@@ -79,6 +94,15 @@ set the content type to `application/json`, and subscribe to **Pushes** and
 Nibleaf commits to the dedicated branch and creates or updates one draft pull
 request. It never force-pushes. If the branch changed on GitHub in the meantime,
 Nibleaf stops so you can sync first.
+
+Nibleaf saves pages as `.mdx`. For a page imported from a `.md` file, the first
+pull request deletes the `.md` file and adds the `.mdx` one. Otherwise, a pull
+request deletes a file only when someone deleted its page in Nibleaf. A file that
+was never imported is never deleted.
+
+If a pull request opened by an earlier Nibleaf version deletes docs that were
+never imported, don't merge it. Select **Sync latest changes**, then commit again:
+Nibleaf puts the docs back in the same pull request.
 
 Each pull request gets its own preview, a private, unlisted copy of the docs that
 search engines don't index. You can follow it in **Pull requests and previews**.

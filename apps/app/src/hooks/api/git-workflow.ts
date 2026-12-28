@@ -19,7 +19,8 @@ export interface GitOperation {
   kind: string;
   status: string;
   commitMessage: string | null;
-  changedFiles: Array<{ path: string; status: string }> | null;
+  /** `page`: whether the file is a page; absent from an operation a server older than #1105 ran. */
+  changedFiles: Array<{ path: string; status: string; page?: boolean }> | null;
   pullRequestNo: number | null;
   pullRequestUrl: string | null;
   error: string | null;

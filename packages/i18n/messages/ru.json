@@ -1769,6 +1769,31 @@
   "settings_git_legacy_switched": "Новое подключение включено. Старый импорт отключён.",
   "settings_git_workflow_saveconnection": "Сохранить соединение",
   "settings_git_workflow_recentoperations": "Недавние операции",
+  "settings_git_workflow_result_imported": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Импортирована {count} страница",
+        "form=few": "Импортированы {count} страницы",
+        "form=many": "Импортировано {count} страниц",
+        "form=*": "Импортировано {count} страницы"
+      }
+    }
+  ],
+  "settings_git_workflow_result_skipped": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "Пропущен {count} файл: слишком большой для страницы (больше 2 МБ)",
+        "form=few": "Пропущены {count} файла: слишком большие для страницы (больше 2 МБ)",
+        "form=many": "Пропущено {count} файлов: слишком большие для страницы (больше 2 МБ)",
+        "form=*": "Пропущено {count} файла: слишком большие для страницы (больше 2 МБ)"
+      }
+    }
+  ],
+  "settings_git_workflow_result_nochanges": "Страницы не изменились",
   "settings_import_title": "Импортировать контент",
   "settings_import_description": "Перенесите существующие документы в Nibleaf с другой платформы. Повторный импорт перезаписывает ваши правки на тех же страницах.",
   "settings_import_workspace_emptytitle": "Выбирайте, где будет храниться ваш контент",

@@ -1,5 +1,8 @@
 /** Generated from the canonical Paraglide message IDs. */
 export const MESSAGE_IDS = {
+  'settings.git.workflow.result.imported': 'settings_git_workflow_result_imported',
+  'settings.git.workflow.result.skipped': 'settings_git_workflow_result_skipped',
+  'settings.git.workflow.result.noChanges': 'settings_git_workflow_result_nochanges',
   'settings.git.connect.pasteFirst': 'settings_git_connect_pastefirst',
   'settings.apiKeys.rotating': 'settings_apikeys_rotating',
   'settings.integrations.group.sync': 'settings_integrations_group_sync',

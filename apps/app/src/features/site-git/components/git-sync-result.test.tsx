@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+// What "Import existing docs" says when it is done (#1105), with the real EN/AR catalogs.
+import { setLanguage } from '@nibleaf/i18n';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, expect, it, vi } from 'vitest';
+
+import type { GitOperation } from '@/hooks/api';
+import { GitRecentOperations } from './git-workflow-readouts';
+
+vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+
+let root: Root | undefined;
+const show = async (changedFiles: GitOperation['changedFiles'], fields: Partial<GitOperation> = {}) => {
+  const host = document.createElement('div');
+  root = createRoot(host);
+  const operation: GitOperation = {
+    id: 'op-1',
+    kind: 'PULL',
+    status: 'SUCCEEDED',
+    commitMessage: null,
+    pullRequestNo: null,
+    pullRequestUrl: null,
+    error: null,
+    createdAt: '2026-12-28T09:00:00.000Z',
+    conflicts: [],
+    changedFiles,
+    ...fields,
+  };
+  await act(async () => root?.render(<GitRecentOperations operations={[operation]} />));
+  return { host, lines: () => [...host.querySelectorAll('p')].map((line) => line.textContent) };
+};
+const imported = (count: number) => Array.from({ length: count }, (_, index) => ({ path: `docs/page-${index}.md`, status: 'added', page: true }));
+
+afterEach(async () => {
+  await act(async () => setLanguage('en'));
+  await act(async () => root?.unmount());
+});
+
+it('says how many pages were imported, and how many files were skipped and why', async () => {
+  const files = [...imported(2), { path: 'docs/large.md', status: 'skipped', page: true }, { path: 'package.json', status: 'added', page: false }];
+  expect((await show(files)).lines()).toEqual(['2 pages imported', '1 file skipped: too large for a page (over 2 MB)']);
+
+  await act(async () => root?.unmount());
+  setLanguage('ar');
+  expect((await show(files)).lines()).toEqual(['تم استيراد صفحتين', 'تم تخطي ملف واحد: أكبر من الحد المسموح للصفحة (2 م.ب.)']);
+});
+
+it('says when no page changed, and nothing for a commit, an unfinished sync or an older server', async () => {
+  expect((await show([])).lines()).toEqual(['No page changes']);
+  expect((await show([{ path: 'docs/a.md', status: 'modified', page: true }])).lines()).toEqual([]);
+  expect((await show(imported(1), { kind: 'PUSH' })).lines()).toEqual([]);
+  expect((await show([], { status: 'RUNNING' })).lines()).toEqual([]);
+  expect((await show([{ path: 'docs/a.md', status: 'added' }])).lines()).toEqual([]);
+});
+
+it('lists ten files until asked for the rest', async () => {
+  const { host } = await show(imported(12));
+  expect(host.querySelectorAll('li')).toHaveLength(10);
+  await act(async () => host.querySelector('button')?.click());
+  expect(host.querySelectorAll('li')).toHaveLength(12);
+  expect(host.querySelector('button')).toBeNull();
+});
