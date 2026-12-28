@@ -83,8 +83,10 @@ Compose جديد. تحتاج إلى `python3` على المضيف.
 **إذا كانت ملفاتك في R2 أو S3،** فإن الأوامر تستعيد قاعدة البيانات فقط، لأن النسخة
 الاحتياطية لا تتضمن أرشيف تخزين. اضبط `BACKUP_STORAGE=external` أدناه. وقبل تشغيل
 التطبيق، انسخ حاوية التخزين (bucket) إلى حاوية جديدة بأدوات المزوّد، وضع اسم الحاوية
-الجديدة وبيانات اعتمادها الخاصة في `.env` الجديد. ترفض كتلة التشغيل اسم حاوية الموقع
-الحي مع عنوانها، لكنها لا تستطيع التعرّف على الحاوية نفسها تحت عنوان آخر. إذا تعذّر نسخ الحاوية، فتوقف بعد استعادة قاعدة البيانات وتحقق من السجلات فيها.
+الجديدة وبيانات اعتمادها الخاصة في `.env` الجديد. أعطِ النسخة اسمًا
+خاصًا بها: ترفض كتلة التشغيل اسم الحاوية الحية مهما كان عنوانها. لكنها لا تستطيع التعرّف
+على الحاوية الحية تحت اسم آخر، مثل اسم بديل. إذا تعذّر نسخ الحاوية، فتوقف بعد استعادة
+قاعدة البيانات وتحقق من السجلات فيها.
 
 افتح نافذة طرفية جديدة على المضيف لهذا الاختبار، وأغلقها عند الانتهاء. إذا لم تنتهِ كتلة
 الأوامر برسالتها الأخيرة (`Prepared …` أو `Restore finished …` أو `Started …`) فقد توقفت: اقرأ الخطأ
@@ -106,7 +108,9 @@ Compose جديد. تحتاج إلى `python3` على المضيف.
 
 ```bash
 (
+  set +x
   set -eu
+  umask 077
   STAMP=YYYYMMDD-HHMMSS
   COMPOSE_PROJECT_NAME=nibleaf-restore
   BACKUPS=/path/to/backups
@@ -146,23 +150,25 @@ Compose جديد. تحتاج إلى `python3` على المضيف.
   unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES NIBLEAF_VERSION
   unset STORAGE_PROVIDER STORAGE_ENDPOINT STORAGE_PUBLIC_ENDPOINT STORAGE_PUBLIC_URL STORAGE_BUCKET STORAGE_REGION
   unset STORAGE_ACCESS_KEY_ID STORAGE_SECRET_ACCESS_KEY STORAGE_FORCE_PATH_STYLE STORAGE_AUTO_CORS STORAGE_CORS_ALLOWED_ORIGINS
-  CONFIG=$(cd "$RESTORE_DIR" && docker compose --profile '*' config --format json)
-  printf '%s' "$CONFIG" | python3 -c '
+  unset STORAGE_REQUIRED_FOR_HEALTH CDN_URL
+  cd "$RESTORE_DIR"
+  docker compose -f docker-compose.yml --profile '*' config --format json | python3 -c '
 import json, sys
 from urllib.parse import urlsplit
 config = json.load(sys.stdin)
-targets = set()
+buckets = set()
+found = False
 for service in config["services"].values():
     settings = service.get("environment") or {}
     if settings.get("STORAGE_BUCKET"):
-        endpoint = (settings.get("STORAGE_ENDPOINT") or "").rstrip("/").lower()
-        targets.add((endpoint, settings["STORAGE_BUCKET"]))
-if not targets:
+        found = True
+        if urlsplit(settings.get("STORAGE_ENDPOINT") or "").hostname not in config["services"]:
+            buckets.add(settings["STORAGE_BUCKET"].lower())
+if not found:
     sys.exit("Refusing: the Compose file does not name a storage bucket")
-live = [target for target in sorted(targets) if urlsplit(target[0]).hostname not in config["services"]]
-print(json.dumps(live))
-' > "$RESTORE_DIR/restore-live-storage"
-  printf '%s\n' "$COMPOSE_PROJECT_NAME" > "$RESTORE_DIR/restore-project"
+print(json.dumps(sorted(buckets)))
+' > restore-live-storage
+  printf '%s\n%s\n' "$COMPOSE_PROJECT_NAME" "$BACKUP_STORAGE" > restore-project
   echo "Prepared $RESTORE_DIR"
 )
 ```
@@ -175,8 +181,8 @@ print(json.dumps(live))
 وجّه التخزين الخارجي وClickHouse وغيرهما من الخدمات الخارجية إلى نسخ معزولة، لأن عامل
 المعالجة (worker) المستعاد يمكنه الكتابة إليها.
 
-نفّذ الآن أي تغيير على `docker-compose.yml` الجديد، مثل تغيير منفذ. ترفض كتلة التشغيل ملفًا
-تغيّر بعد الاستعادة. إذا كان الملف يحدد أسماء ثابتة لوحدات التخزين، فغيّر قيمة `name:` لكل
+نفّذ الآن أي تغيير على `docker-compose.yml` الجديد، مثل تغيير منفذ. تقرأ الكتل هذا
+الملف وحده، ولا تقرأ ملف تجاوز، وترفضه كتلة التشغيل إذا تغيّر بعد الاستعادة. إذا كان الملف يحدد أسماء ثابتة لوحدات التخزين، فغيّر قيمة `name:` لكل
 وحدة، لا لوحدة تخزين الملفات وحدها. أي اسم تغفل عنه يخص الموقع الحي: تشغيل قاعدة بيانات
 ثانية على الوحدة الحية قد يتلفها. ترفض كتلة الاستعادة كل وحدة تخزين موجودة مسبقًا.
 
@@ -192,24 +198,34 @@ cd "$HOME/nibleaf-restore"
 
 ```bash
 (
+  set +x
   set -eu
   if [ ! -s restore-project ]; then
     echo 'Prepare the isolated directory first, then run this inside it' >&2
     exit 1
   fi
+  rm -f restore-complete
   unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES NIBLEAF_VERSION
-  COMPOSE_PROJECT_NAME=$(cat restore-project)
+  COMPOSE_PROJECT_NAME=$(sed -n 1p restore-project)
   export COMPOSE_PROJECT_NAME
+  BACKUP_STORAGE=$(sed -n 2p restore-project)
+  case $BACKUP_STORAGE in
+    bundled) ls -lh backups/nibleaf-storage.tar.gz ;;
+    external) ;;
+    *)
+      echo 'Refusing: restore-project does not name the storage; prepare a new directory' >&2
+      exit 1
+      ;;
+  esac
   EXISTING=$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
   if [ -n "$EXISTING" ]; then
     echo 'Refusing an existing Compose project; prepare a new directory with a new COMPOSE_PROJECT_NAME' >&2
     exit 1
   fi
   CHECKSUM=$(sha256sum < docker-compose.yml)
-  CONFIG=$(docker compose --profile '*' config --format json)
   EXISTING_VOLUMES=$(docker volume ls --format '{{.Name}}')
   export EXISTING_VOLUMES
-  RESTORE_STORAGE_VOLUME=$(printf '%s' "$CONFIG" | python3 -c '
+  RESTORE_STORAGE_VOLUME=$(docker compose -f docker-compose.yml --profile '*' config --format json | python3 -c '
 import json, os, sys
 config = json.load(sys.stdin)
 volumes = config.get("volumes") or {}
@@ -231,10 +247,9 @@ if problems:
     sys.exit("\n".join("Refusing: " + problem for problem in problems))
 print(storage)
 ')
-  rm -f restore-complete
-  docker compose up -d --wait postgres dragonfly
+  docker compose -f docker-compose.yml up -d --wait postgres dragonfly
   TRIES=0
-  until docker compose exec -T postgres pg_isready -h 127.0.0.1 -U nibleaf -d nibleaf; do
+  until docker compose -f docker-compose.yml exec -T postgres pg_isready -h 127.0.0.1 -U nibleaf -d nibleaf; do
     TRIES=$((TRIES + 1))
     if [ "$TRIES" -ge 60 ]; then
       echo "Postgres did not accept connections in time. Read its log: docker compose -p $COMPOSE_PROJECT_NAME logs postgres" >&2
@@ -242,13 +257,13 @@ print(storage)
     fi
     sleep 1
   done
-  TABLES=$(docker compose exec -T postgres psql -U nibleaf -d nibleaf -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")
+  TABLES=$(docker compose -f docker-compose.yml exec -T postgres psql -U nibleaf -d nibleaf -Atc "SELECT count(*) FROM pg_tables WHERE schemaname='public'")
   if [ "$TABLES" != 0 ]; then
     echo 'Refusing a database that already has tables' >&2
     exit 1
   fi
-  docker compose exec -T postgres pg_restore -U nibleaf -d nibleaf --exit-on-error < backups/nibleaf-db.dump
-  if [ -f backups/nibleaf-storage.tar.gz ]; then
+  docker compose -f docker-compose.yml exec -T postgres pg_restore -U nibleaf -d nibleaf --exit-on-error < backups/nibleaf-db.dump
+  if [ "$BACKUP_STORAGE" = bundled ]; then
     test -n "$RESTORE_STORAGE_VOLUME"
     docker volume create "$RESTORE_STORAGE_VOLUME" >/dev/null
     docker run --rm -v "$RESTORE_STORAGE_VOLUME":/data -v "$PWD/backups":/backup:ro alpine:3.22 sh -ec 'FILES=$(ls -A /data); test -z "$FILES"; tar xzf /backup/nibleaf-storage.tar.gz -C /data'
@@ -271,6 +286,7 @@ print(storage)
 
 ```bash
 (
+  set +x
   set -eu
   if [ ! -s restore-complete ] || [ ! -s restore-live-storage ]; then
     echo 'Refusing to start: the restore has not finished in this directory' >&2
@@ -287,24 +303,27 @@ print(storage)
   unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_ENV_FILES NIBLEAF_VERSION
   unset STORAGE_PROVIDER STORAGE_ENDPOINT STORAGE_PUBLIC_ENDPOINT STORAGE_PUBLIC_URL STORAGE_BUCKET STORAGE_REGION
   unset STORAGE_ACCESS_KEY_ID STORAGE_SECRET_ACCESS_KEY STORAGE_FORCE_PATH_STYLE STORAGE_AUTO_CORS STORAGE_CORS_ALLOWED_ORIGINS
-  CONFIG=$(docker compose --profile '*' config --format json)
-  printf '%s' "$CONFIG" | python3 -c '
+  unset STORAGE_REQUIRED_FOR_HEALTH CDN_URL
+  docker compose -f docker-compose.yml --profile '*' config --format json | python3 -c '
 import json, sys
+from urllib.parse import urlsplit
 config = json.load(sys.stdin)
-targets = set()
+buckets = set()
+found = False
 for service in config["services"].values():
     settings = service.get("environment") or {}
     if settings.get("STORAGE_BUCKET"):
-        endpoint = (settings.get("STORAGE_ENDPOINT") or "").rstrip("/").lower()
-        targets.add((endpoint, settings["STORAGE_BUCKET"]))
-if not targets:
+        found = True
+        if urlsplit(settings.get("STORAGE_ENDPOINT") or "").hostname not in config["services"]:
+            buckets.add(settings["STORAGE_BUCKET"].lower())
+if not found:
     sys.exit("Refusing: the Compose file does not name a storage bucket")
 with open("restore-live-storage") as file:
-    live = {tuple(target) for target in json.load(file)}
-if live & targets:
-    sys.exit("Refusing to start: .env still names the live bucket; set STORAGE_BUCKET and STORAGE_ENDPOINT to the copy")
+    live = set(json.load(file))
+if live & buckets:
+    sys.exit("Refusing to start: .env still names the live bucket; set STORAGE_BUCKET to the copy")
 '
-  docker compose up -d
+  docker compose -f docker-compose.yml up -d
   echo 'Started the restored application.'
 )
 ```
