@@ -47,6 +47,11 @@ const mem = vi.hoisted(() => ({
   },
 }));
 
+const log = vi.hoisted(() => vi.fn());
+vi.mock('@nibleaf/logger', async (original) => ({
+  ...(await original<typeof import('@nibleaf/logger')>()),
+  createLogger: () => ({ error: log, warn: log }),
+}));
 vi.mock('@nibleaf/database', () => ({
   prisma: {
     page: {
@@ -182,8 +187,10 @@ vi.mock('./persistence', () => ({
 }));
 
 import { prisma } from '@nibleaf/database';
+import { AppError } from '@/errors';
 import { findImportedAsset, storeAsset } from '../assets';
 import { promoteImportReplacementBranch } from '../branches';
+import { importFailure } from './import-failure';
 import { mintlifyImporter } from './mintlify';
 
 // Some tests here work through large generated case sets or whole documentation
@@ -650,4 +657,43 @@ describe('mintlify import cap', () => {
     expect(mem.rows).toHaveLength(MAX_IMPORT_FILES);
     expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
   });
+});
+
+it.each([
+  [
+    'the database refuses',
+    () => vi.mocked(prisma.branch.deleteMany).mockRejectedValueOnce(Object.assign(new Error('Gone: SECRET'), { code: 'P1001' })),
+    1,
+  ],
+  ['the temporary version is not found', () => vi.mocked(prisma.branch.deleteMany).mockResolvedValueOnce({ count: 0 }), 0],
+])('does not promise that nothing changed when the clean-up cannot be confirmed: %s', async (_case, cleanUp, logged) => {
+  const progress = startImportProgress();
+  setNavigation([{ group: 'Docs', pages: ['intro'] }]);
+  mem.repoFiles.set('intro.mdx', '# Intro');
+  mem.writeError = new Error('write failed');
+  cleanUp();
+  const error = await mintlifyImporter
+    .run({ organizationId: 'org', projectId: 'project', progress, input: { repo: 'acme/docs', branch: 'main' } as MintlifyImportBody })
+    .catch((caught: unknown) => caught);
+  expect(error).toMatchObject({ message: 'write failed' });
+  expect(progress).toEqual({ stage: 'pages', mayHaveChanged: true });
+  expect(log).toHaveBeenCalledTimes(logged);
+  if (logged) {
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: 'project', importer: 'mintlify', stage: 'clean-up', cause: expect.objectContaining({ code: 'P1001' }) }),
+      expect.any(String),
+    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain('SECRET');
+  }
+  expect(importFailure(error, { projectId: 'project', importer: 'mintlify', progress })).toMatchObject({
+    code: 'import:failed',
+    details: { mayHaveChanged: true },
+  });
+});
+
+it('keeps an address or token in the navigation out of the answer', async () => {
+  setNavigation([{ group: 'Docs', pages: ['guide?token=SECRET'] }]);
+  const error = await runImport().catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(AppError);
+  expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
 });

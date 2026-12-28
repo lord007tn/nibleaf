@@ -101,10 +101,18 @@ const answerOf = async (response: Response) => ({
 });
 
 it.each([
-  ['a transaction that was already committed', 'Transaction already closed: A query cannot be executed on a committed transaction.'],
-  ['a transaction that was rolled back', 'Transaction already closed: A query cannot be executed on a transaction that was rolled back.'],
-  ['a transaction nobody knows', 'Transaction not found. Transaction ID is invalid.'],
-])('does not answer "busy, try again" for %s, and logs its cause', async (_case, message) => {
+  [
+    'a transaction that was already committed',
+    'Transaction already closed: A query cannot be executed on a committed transaction.',
+    'a transaction was used after it had closed',
+  ],
+  [
+    'a transaction that was rolled back',
+    'Transaction already closed: A query cannot be executed on a transaction that was rolled back.',
+    'a transaction was used after it had closed',
+  ],
+  ['a transaction nobody knows', 'Transaction not found. Transaction ID is invalid.', 'a transaction was not found'],
+])('does not answer "busy, try again" for %s, and logs its cause', async (_case, message, description) => {
   failsAt(transactionError(message));
   expect(await answerOf(await post('gitbook'))).toMatchObject({ status: 500, code: 'import:failed', details: { mayHaveChanged: false } });
   expect(mocks.log).toHaveBeenCalledExactlyOnceWith(
@@ -113,7 +121,7 @@ it.each([
       importer: 'gitbook',
       stage: 'pages',
       answer: 'import:failed',
-      cause: expect.objectContaining({ code: 'P2028', message: `Transaction API error: ${message}` }),
+      cause: expect.objectContaining({ code: 'P2028', description }),
     }),
     expect.any(String),
   );
@@ -141,26 +149,98 @@ it('does not promise that nothing changed when the last step fails for an unknow
   expect(await answerOf(await post('gitbook'))).toMatchObject({ code: 'import:failed', details: { mayHaveChanged: true } });
 });
 
+/** A raw query's error, as Prisma and its PostgreSQL adapter nest it. */
+const rawQueryError = (originalCode: string, originalMessage: string) =>
+  Object.assign(new Error(`Raw query failed. Code: \`${originalCode}\`. Message: \`${originalMessage}\``), {
+    name: 'PrismaClientKnownRequestError',
+    code: 'P2010',
+    meta: { driverAdapterError: { name: 'DriverAdapterError', cause: { originalCode, originalMessage, detail: originalMessage } } },
+  });
+const withStack = (error: Error, stack: string) => Object.assign(error, { stack });
+const SOURCE_ROOT = process.cwd().replaceAll('\\', '/');
+
 it.each([
-  ['a parser error that quotes the page', new SyntaxError('Unexpected token S, "SECRET page text" is not valid JSON')],
-  ['a Prisma error that lists its values', Object.assign(new Error('Invalid value: content: SECRET'), { name: 'PrismaClientValidationError' })],
-  ['a value PostgreSQL refused', Object.assign(new Error('invalid input syntax for type uuid: "SECRET"'), { code: '22P02' })],
-  ['an address with a token', new TypeError('Request to https://files.example/a?token=SECRET failed')],
-  ['a message with a line that looks like a stack', new Error('Bad page:\n    at SECRET')],
-  ['a cause below another error', new Error('Outer', { cause: new Error('SECRET') })],
-])('keeps imported content and tokens out of the answer and the log: %s', async (_case, error) => {
+  [
+    'a unique value in PostgreSQL',
+    Object.assign(new Error('Key (title)=(SECRET roadmap) already exists.'), {
+      name: 'DatabaseError',
+      code: '23505',
+      detail: 'Key (title)=(SECRET)',
+    }),
+    { code: '23505', description: 'a value that must be unique already exists' },
+  ],
+  [
+    'the parameters of a raw query',
+    rawQueryError('22P02', "invalid input syntax, parameters: 'SECRET', 'SECRET-2'"),
+    { code: 'P2010', description: 'a raw query failed', cause: { cause: { code: '22P02', description: 'a value has the wrong format' } } },
+  ],
+  ['an unquoted token', new TypeError('Bad credentials ghp_SECRET for sk_live_SECRET'), { name: 'TypeError', description: 'unrecognised' }],
+  [
+    'a local file path',
+    Object.assign(new Error("ENOENT: no such file or directory, open '/srv/SECRET/export.json'"), {
+      code: 'ENOENT',
+      path: '/srv/SECRET/export.json',
+    }),
+    { code: 'ENOENT', description: 'a file was not found' },
+  ],
+  [
+    'a storage key',
+    Object.assign(new Error('The key "sites/SECRET/image.png" does not exist'), {
+      name: 'NoSuchKey',
+      code: 'NoSuchKey',
+      Key: 'sites/SECRET/image.png',
+    }),
+    { name: 'NoSuchKey', description: 'unrecognised' },
+  ],
+  [
+    'a recognised cause below another error',
+    new Error('Outer SECRET', { cause: Object.assign(new Error('read ECONNRESET SECRET'), { code: 'ECONNRESET' }) }),
+    { name: 'Error', cause: { code: 'ECONNRESET', description: 'the connection was closed' } },
+  ],
+  [
+    'a stack frame named after the imported files',
+    withStack(new Error('Bad page'), `Error: Bad page\n    at SECRET (${SOURCE_ROOT}/src/SECRET.ts:1:2)\n    at /srv/export/SECRET.md:3:4`),
+    { name: 'Error', description: 'unrecognised' },
+  ],
+  ['a message that looks like a stack', new Error(`Bad page:\n    at SECRET (${SOURCE_ROOT}/src/SECRET.ts:1:2)`), { name: 'Error' }],
+  ['a parser error that quotes the page', new SyntaxError('Unexpected token S, "SECRET page text" is not valid JSON'), { name: 'SyntaxError' }],
+  [
+    'a Prisma error that lists its values',
+    Object.assign(new Error('Invalid value: content: SECRET'), { name: 'PrismaClientValidationError' }),
+    { name: 'PrismaClientValidationError' },
+  ],
+  ['a code made of data', Object.assign(new Error('x'), { name: 'SECRET name', code: 'SECRET code' }), { description: 'unrecognised' }],
+  [
+    'the values next to a model and its fields',
+    Object.assign(new Error('Unique constraint failed'), {
+      name: 'PrismaClientKnownRequestError',
+      code: 'P2002',
+      meta: { modelName: 'Page', target: ['projectId', 'slug', 'SECRET value'], value: 'SECRET' },
+    }),
+    { code: 'P2002', model: 'Page', fields: ['projectId', 'slug'], description: 'a value that must be unique already exists' },
+  ],
+])('keeps data out of the answer and the log, and still says what failed: %s', async (_case, error, cause) => {
   failsAt(error);
   const response = await post('gitbook');
   expect(await response.text()).not.toContain('SECRET');
   expect(mocks.log).toHaveBeenCalledOnce();
   expect(JSON.stringify(mocks.log.mock.calls)).not.toContain('SECRET');
+  expect(mocks.log.mock.calls[0]?.[0]).toMatchObject({ projectId: 'p1', importer: 'gitbook', stage: 'pages', cause });
+});
+
+it('logs where in our own source an error was thrown, and nothing else about the stack', async () => {
+  failsAt(new Error('Bad page'));
+  await post('gitbook');
+  const at: string[] = mocks.log.mock.calls[0]?.[0]?.cause?.at ?? [];
+  expect(at[0]).toMatch(/^apps\/server\/src\/modules\/app\/imports\/handlers\.test\.ts:\d+$/);
+  expect(at.every((line) => /^(?:apps|packages)\/[\w-]+\/src\/[\w./-]+:\d+$/.test(line))).toBe(true);
 });
 
 it('answers and logs a preview that fails like an import', async () => {
   mocks.rehearse.mockRejectedValue(new RangeError('Invalid code point 1114112'));
   expect(await answerOf(await post('gitbook/rehearsal'))).toMatchObject({ status: 500, code: 'import:failed', details: { mayHaveChanged: false } });
   expect(mocks.log).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ stage: 'preview', cause: expect.objectContaining({ message: 'Invalid code point 1114112' }) }),
+    expect.objectContaining({ stage: 'preview', cause: expect.objectContaining({ name: 'RangeError' }) }),
     expect.any(String),
   );
 });

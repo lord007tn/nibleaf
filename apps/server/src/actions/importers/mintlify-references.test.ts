@@ -28,15 +28,27 @@ describe('Mintlify JSON references', () => {
 
   it.each([
     'https://files.example.invalid/nav.json?token=fixture-secret',
+    'https://user:fixture-secret@files.example.invalid/nav.json',
+    '../fixture-secret.json',
+    './missing/fixture-secret?.json',
     './nav.json?token=fixture-secret&as=.json',
     './https:/files.example.invalid/fixture-secret.json',
     './nav.json#fixture-secret',
     './nav.json#/fixture-secret',
     `./${'a'.repeat(200)}-fixture-secret.json`,
-  ])('keeps a signed or odd reference out of the details: %s', async (reference) => {
+  ])('keeps a signed or odd reference out of the answer, and names the file that holds it: %s', async (reference) => {
     const error = await resolve({ $ref: reference }, { 'nav.json': '{}' }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ImportError);
-    expect(JSON.stringify((error as ImportError).details ?? {})).not.toContain('fixture-secret');
+    // What the API sends, and the message the server's debug log gets.
+    expect(JSON.stringify((error as ImportError).toJSON())).not.toContain('fixture-secret');
+    expect((error as ImportError).message).toContain('docs.json');
+  });
+
+  it('keeps a circular reference out of the answer', async () => {
+    const error = await resolve({ $ref: './fixture-secret.json' }, { 'fixture-secret.json': '{"$ref":"./fixture-secret.json"}' }).catch(
+      (caught: unknown) => caught,
+    );
+    expect((error as ImportError).toJSON()).toMatchObject({ error: { code: 'import:unsupported', details: { reason: 'unsupported_reference' } } });
   });
 
   // A missing target, then a target that is not JSON: both error paths name the file.
@@ -51,7 +63,7 @@ describe('Mintlify JSON references', () => {
     ).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ImportError);
     expect((error as ImportError).details ?? {}).not.toHaveProperty('path');
-    expect(JSON.stringify((error as ImportError).details ?? {})).not.toContain('fixture-secret');
+    expect(JSON.stringify((error as ImportError).toJSON())).not.toContain('fixture-secret');
   });
 
   it('names a referenced file that is not JSON', async () => {
