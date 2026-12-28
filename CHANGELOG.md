@@ -156,6 +156,16 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- **Self-hosting:** the install command no longer changes the shell you paste it into.
+  A failed check used to close the SSH session, and strict error handling stayed on
+  afterwards (#1070).
+- **Self-hosting:** the Compose files report Postgres as healthy only after its
+  first-time setup has finished. Replace your Compose file to get this (#1040).
+- **Self-hosting:** the documented restore test refuses every volume that already
+  exists, works in a shell used before, and covers sites that keep files in R2 or S3
+  (#1035, #1036, #1037). The restored site starts only after a finished restore, and not
+  with the live bucket. The upgrade steps now stop the old worker before the new version
+  starts, and stop at the first command that fails (#1084).
 - Comparison pages separate feature answers from notes in Markdown and wrap
   long prices so the last column stays visible. Arabic pricing now asks readers
   to check component and file compatibility at the export destination.

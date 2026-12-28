@@ -1,8 +1,12 @@
 #!/bin/sh
-set -eu
 
 # Nibleaf interactive production installer. Release automation replaces both
 # placeholders before publishing this file as a versioned, checksummed asset.
+
+# Everything runs in a subshell, so sourcing this file cannot change the caller's
+# shell, and a download cut short cannot run half of the installation.
+(
+set -eu
 
 RELEASE_VERSION='{{NIBLEAF_RELEASE_VERSION}}'
 RELEASE_COMPOSE_SHA256='{{NIBLEAF_COMPOSE_SHA256}}'
@@ -232,3 +236,4 @@ if [ "$EMAIL_DELIVERY_REQUIRED" = false ]; then
 else
   say 'Next: configure DNS/TLS, open /sign-up for the first owner, then set DISABLE_SIGNUP=true if this is a private instance.'
 fi
+)

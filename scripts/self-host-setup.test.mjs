@@ -210,6 +210,20 @@ test('development mail capture and every datastore publish on loopback only', ()
   assert.ok(readme.indexOf('\npnpm db:generate') < readme.indexOf('\npnpm db:seed'));
 });
 
+test('Postgres is healthy only once it answers over TCP, which its first-time setup server never does', () => {
+  for (const file of [
+    'docker-compose.yml',
+    'docker-compose.prod.yml',
+    'docker-compose.coolify.yml',
+    'docker-compose.dev.yml',
+    'tests/integration/reader-search-latency/compose.yaml',
+  ]) {
+    const checks = read(file).match(/^.*pg_isready.*$/gm);
+    assert.equal(checks?.length, 1, file);
+    assert.match(checks[0], /pg_isready -h 127\.0\.0\.1 /, file);
+  }
+});
+
 test('documented dev launcher loads root env for every frontend task', () => {
   const directory = mkdtempSync(join(tmpdir(), 'nibleaf-dev-env-'));
   try {

@@ -24,7 +24,8 @@ services:
     volumes:
       - nibleaf-pg:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U nibleaf -d nibleaf']
+      # Over TCP: the image's first-time setup server answers only on the Unix socket.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U nibleaf -d nibleaf']
       interval: 5s
       timeout: 5s
       retries: 10

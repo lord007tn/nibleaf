@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import README from '../../../../README.md?raw';
 import PRODUCTION_COMPOSE from '../../../../release/published/docker-compose.yml?raw';
 import INSTALL_TEMPLATE from '../../../../release/published/install.sh?raw';
 import { renderSelfHostInstaller, SELF_HOST_INSTALL_COMMAND, SELF_HOST_RELEASE, selfHostReleaseBaseUrl } from './self-host-release';
@@ -22,5 +23,7 @@ describe('self-host release integrity', () => {
     expect(SELF_HOST_INSTALL_COMMAND).toContain(SELF_HOST_RELEASE.installerSha256);
     expect(SELF_HOST_INSTALL_COMMAND).toContain('openssl dgst -sha256');
     expect(SELF_HOST_INSTALL_COMMAND).not.toContain('| sh');
+    // The README is checked against scripts/self-host-release.mjs, so this keeps both copies equal.
+    expect(README.split(/\r?\n/)).toContain(SELF_HOST_INSTALL_COMMAND);
   });
 });
