@@ -156,23 +156,16 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
-- **Connecting a repository that already has docs imports them.** **Import existing
-  docs** used to report success and create no page, and the first pull request then
-  proposed deleting every one of those files. Now each Markdown file becomes a
-  draft page, and a file that was never imported is never proposed for deletion.
-  The Git settings say how many pages were imported and how many files were skipped
-  and why. A page that already has a file's address is reported as a conflict, and a
-  page that Git overwrites keeps its earlier text in History. Syncing before the
-  pull request is merged no longer conflicts on generated files or undoes pages
-  that wait in it. **Upgrade action:** existing connections repair themselves on
-  their next sync. If an open Nibleaf pull request deletes docs that were never
-  imported, do not merge it: select **Sync latest changes**, then commit again.
-  An older connection that linked a page to a file with different text now asks
-  which to keep. A page whose file was deleted in Git goes to Trash instead of being
-  removed for good, and replacing the draft with another import no longer proposes
-  deleting the repository's files. Check the first pull request before merging it:
-  Nibleaf still keeps only the title, description and icon at the top of each file
-  (#1105, #1121).
+- **Self-hosting:** the install command no longer changes the shell you paste it into.
+  A failed check used to close the SSH session, and strict error handling stayed on
+  afterwards (#1070).
+- **Self-hosting:** the Compose files report Postgres as healthy only after its
+  first-time setup has finished. Replace your Compose file to get this (#1040).
+- **Self-hosting:** the documented restore test refuses every volume that already
+  exists, works in a shell used before, and covers sites that keep files in R2 or S3
+  (#1035, #1036, #1037). The restored site starts only after a finished restore, and not
+  with the live bucket. The upgrade steps now stop the old worker before the new version
+  starts, and stop at the first command that fails (#1084).
 - Comparison pages separate feature answers from notes in Markdown and wrap
   long prices so the last column stays visible. Arabic pricing now asks readers
   to check component and file compatibility at the export destination.
@@ -249,6 +242,23 @@ the canonical path without guessing from draft content.
 - Serve anonymous marketing HTML with deterministic completed rendering and a
   hash-based script CSP, with credential/query bypass and an EN/AR framework
   upgrade guard. Dashboard and reader routes retain nonce CSP (#329).
+- **Connecting a repository that already has docs imports them.** **Import existing
+  docs** used to report success and create no page, and the first pull request then
+  proposed deleting every one of those files. Now each Markdown file becomes a
+  draft page, and a file that was never imported is never proposed for deletion.
+  The Git settings say how many pages were imported and how many files were skipped
+  and why. A page that already has a file's address is reported as a conflict, and a
+  page that Git overwrites keeps its earlier text in History. Syncing before the
+  pull request is merged no longer conflicts on generated files or undoes pages
+  that wait in it. **Upgrade action:** existing connections repair themselves on
+  their next sync. If an open Nibleaf pull request deletes docs that were never
+  imported, do not merge it: select **Sync latest changes**, then commit again.
+  An older connection that linked a page to a file with different text now asks
+  which to keep. A page whose file was deleted in Git goes to Trash instead of being
+  removed for good, and replacing the draft with another import no longer proposes
+  deleting the repository's files. Check the first pull request before merging it:
+  Nibleaf still keeps only the title, description and icon at the top of each file
+  (#1105, #1121).
 
 ## v0.2.1
 
