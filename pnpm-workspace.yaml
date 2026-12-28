@@ -10,9 +10,9 @@ allowBuilds:
   prisma: true
 
   sharp: true
-  '@openrouter/sdk@1.5.125': false
+  '@openrouter/sdk@1.5.283': false
   vue-demi@0.14.10: false
-  workerd@1.20261119.1: false
+  workerd@1.20261217.1: false
 nodeLinker: hoisted
 
 overrides:

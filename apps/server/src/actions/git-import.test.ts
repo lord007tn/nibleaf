@@ -22,14 +22,21 @@ const mocks = vi.hoisted(() => ({
   },
   files: new Map<string, string>(),
   failingPath: null as string | null,
+  git: {} as Record<string, unknown>,
+  gitLab: vi.fn(),
   rows: [] as Row[],
   sources: [] as Source[],
   ids: 0,
 }));
 
 vi.mock('@nibleaf/database', () => ({ prisma: mocks.prisma }));
+vi.mock('got', () => ({ default: mocks.gitLab }));
+vi.mock('node:dns/promises', () => {
+  const lookup = async () => [{ address: '93.184.216.34', family: 4 }];
+  return { default: { lookup }, lookup };
+});
 vi.mock('./project-settings-storage', () => ({
-  readProjectGitSettings: async () => ({ provider: 'github', repo: 'acme/docs', branch: 'main', path: 'docs' }),
+  readProjectGitSettings: async () => mocks.git,
   writeProjectSettings: vi.fn(async () => undefined),
 }));
 vi.mock('./projects', () => ({ assertProjectInOrg: vi.fn() }));
@@ -93,6 +100,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.files.clear();
   mocks.failingPath = null;
+  mocks.git = { provider: 'github', repo: 'acme/docs', branch: 'main', path: 'docs' };
   mocks.rows = [];
   mocks.sources = [];
   mocks.ids = 0;
@@ -475,6 +483,13 @@ describe('importFromGitProvider', () => {
     expect(mocks.rows.find((row) => row.id === 'page-current')?.content).toBe('new');
     expect(mocks.rows.find((row) => row.id === 'page-stale')?.content).toBe('merged copy');
     expect(mocks.prisma.pageGitImportSource.create).not.toHaveBeenCalled();
+  });
+
+  it('names the folder among what a GitLab 404 may mean', async () => {
+    mocks.git = { provider: 'gitlab', repo: 'acme/docs', branch: 'main', path: 'missing' };
+    mocks.gitLab.mockResolvedValue({ ok: false, statusCode: 404, body: '{}' });
+    await expect(runImport()).rejects.toMatchObject({ details: { reason: 'repository_or_folder_not_found' } });
+    expect(String(mocks.gitLab.mock.calls[0]?.[0])).toContain('path=missing');
   });
 
   it('writes nothing when a file cannot be downloaded part-way through', async () => {

@@ -1,6 +1,6 @@
 import { canonicalHash } from '@/lib/canonical-json';
 
-export { canonicalHash, sha256Hex } from '@/lib/canonical-json';
+export { canonicalHash } from '@/lib/canonical-json';
 
 import { type Prisma, prisma } from '@nibleaf/database';
 import { z } from 'zod';

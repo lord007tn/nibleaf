@@ -1,14 +1,5 @@
 import { type Prisma, prisma } from '@nibleaf/database';
-
-const parseOrganizationMetadata = (raw: string | null): Record<string, unknown> => {
-  if (!raw) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-};
+import { metadataWithSiteSettings } from '@nibleaf/shared';
 
 export const readProjectGitSettings = async (projectId: string): Promise<Record<string, unknown>> => {
   const row = await prisma.projectGitSettings.findUnique({ where: { projectId }, select: { settings: true } });
@@ -39,9 +30,10 @@ export const writeProjectSettings = async (
 ) =>
   prisma.$transaction(async (tx) => {
     const project = await lockProjectSettings(tx, projectId);
-    const [git, legacy, org] = await Promise.all([
+    const [git, legacy, secret, org] = await Promise.all([
       tx.projectGitSettings.findUnique({ where: { projectId } }),
       tx.projectLegacySettings.findUnique({ where: { projectId } }),
+      tx.projectGitWebhookSecret.findUnique({ where: { projectId }, select: { secret: true } }),
       tx.organization.findUniqueOrThrow({ where: { id: project.organizationId }, select: { metadata: true } }),
     ]);
     const next = change({ git: (git?.settings ?? {}) as Record<string, unknown>, legacy: (legacy?.metadata ?? {}) as Record<string, unknown> });
@@ -51,11 +43,34 @@ export const writeProjectSettings = async (
     await tx.projectGitSettings.upsert({ where: { projectId }, create: { projectId, settings }, update: { settings } });
     await tx.projectLegacySettings.upsert({ where: { projectId }, create: { projectId, metadata }, update: { metadata } });
     // Rollout mirror only. Website reads exclusively use the project rows above.
-    const old = parseOrganizationMetadata(org.metadata);
-    const oldGit = old.git as Record<string, unknown> | undefined;
-    const mirrorGit = { ...settings, ...(oldGit?.webhookSecret ? { webhookSecret: oldGit.webhookSecret } : {}) };
+    // It never keeps another website's keys: with one website, the
+    // legacy_org_settings trigger copies the whole mirror back into its rows.
     await tx.organization.update({
       where: { id: project.organizationId },
-      data: { metadata: JSON.stringify({ ...old, ...metadata, git: mirrorGit }) },
+      data: { metadata: metadataWithSiteSettings(org.metadata, { git: settings, legacy: metadata, webhookSecret: secret?.secret ?? null }) },
     });
   });
+
+/**
+ * Organization metadata as an organization-level write must store it. While the
+ * organization has one website, the legacy_org_settings trigger copies the
+ * metadata's website part into that website on every update, so that part has to
+ * be the website's own: the stored one may come from a website that was deleted
+ * or moved away (#1022). Call it with the organization row locked.
+ */
+export const withOnlySiteSettings = async (tx: Prisma.TransactionClient, organizationId: string, metadata: string): Promise<string> => {
+  const [site, another] = await tx.project.findMany({ where: { organizationId }, select: { id: true }, take: 2 });
+  if (another) return metadata;
+  if (!site) return metadataWithSiteSettings(metadata, null);
+  const where = { projectId: site.id };
+  const [git, legacy, secret] = await Promise.all([
+    tx.projectGitSettings.findUnique({ where }),
+    tx.projectLegacySettings.findUnique({ where }),
+    tx.projectGitWebhookSecret.findUnique({ where, select: { secret: true } }),
+  ]);
+  return metadataWithSiteSettings(metadata, {
+    git: git?.settings ?? null,
+    legacy: legacy?.metadata ?? null,
+    webhookSecret: secret?.secret ?? null,
+  });
+};

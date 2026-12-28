@@ -16,7 +16,6 @@ export const selfHostingEn: SelfHostingCopy = {
       'The pinned container release can be fetched anonymously from GHCR.',
       'The installer and production Compose file are pinned to one release and protected by committed SHA-256 digests.',
       'The production Compose file keeps PostgreSQL, cache, workers, and storage on the internal network.',
-      'The install path is tested on a disposable Linux runner before release.',
     ],
     guide: { label: 'Follow the deployment guide', href: '/blog/self-host-documentation-site-docker-compose' },
   },

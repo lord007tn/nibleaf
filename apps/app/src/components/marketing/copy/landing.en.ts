@@ -237,6 +237,11 @@ export const landingEn: LandingCopy = {
     body: 'Side-by-side comparisons that link to each vendor’s official pages and say plainly what Nibleaf doesn’t do yet.',
     links: [
       {
+        label: 'Compare documentation platforms',
+        href: '/documentation-platforms',
+        description: 'Compare six platforms for Arabic, RTL, editing and hosting.',
+      },
+      {
         label: 'Nibleaf vs Mintlify',
         href: '/compare/nibleaf-vs-mintlify',
         description: 'A self-hostable open-source stack versus Mintlify’s hosted platform.',

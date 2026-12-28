@@ -10,4 +10,5 @@ export * from './public-markdown-content';
 export * from './rbac';
 export * from './redirects';
 export * from './site';
+export * from './site-settings-mirror';
 export * from './utils';
