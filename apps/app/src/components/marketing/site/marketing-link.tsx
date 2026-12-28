@@ -14,7 +14,7 @@ function destination(href: string): MarketingCtaDestination | undefined {
   if (page === '/self-hosting') return 'self_hosting';
   if (page === '/pricing') return 'pricing';
   if (path === '/contact') return 'contact';
-  if (path.startsWith('/compare/') || path === '/ar/documentation-platforms') return 'comparison';
+  if (page.startsWith('/compare/') || path === '/ar/documentation-platforms') return 'comparison';
   if (path === '/tools/rtl-documentation-readiness') return 'rtl_tool';
   return undefined;
 }

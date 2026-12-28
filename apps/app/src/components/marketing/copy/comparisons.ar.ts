@@ -1,0 +1,644 @@
+import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, NIBLEAF_FACTS, README_FACTS, usd } from '@/lib/comparison-facts';
+
+/**
+ * The Arabic wording of the comparisons in `lib/comparison-data.ts`, written as
+ * Arabic. It holds sentences only: `lib/comparison-data.ar.ts` joins them to the
+ * English data, which supplies plan names, sources and yes/no values, and the
+ * numbers come from `lib/comparison-facts.ts`. Feature rows, plans and
+ * alternatives are keyed by their English name; `comparison-data.test.ts` fails
+ * when one is missing or a sentence states a different number or plan.
+ */
+
+interface PlanText {
+  /** Only for Nibleaf's own options, which are not plan names. */
+  plan?: string;
+  price: string;
+  includes: string;
+}
+
+export interface PricingText {
+  /** Only where the Arabic site has its own page for the source. */
+  sourceUrl?: string;
+  /** Only where the English label is not the vendor's address. */
+  sourceLabel?: string;
+  rows: Record<string, PlanText>;
+  note?: string;
+}
+
+interface FeatureText {
+  feature: string;
+  nibleaf?: string;
+  competitor?: string;
+}
+
+interface PageText {
+  metaTitle: string;
+  metaDescription: string;
+  /** The page heading, and its breadcrumb name. */
+  heading: string;
+  directAnswer: string[];
+  faqs: { q: string; a: string }[];
+}
+
+export interface ComparisonText extends PageText {
+  features: Record<string, FeatureText>;
+  pickCompetitor: { title: string; reasons: string[] };
+  pickNibleaf: { title: string; reasons: string[] };
+  verdict: string[];
+}
+
+export type RoundupText = PageText;
+
+const AS_OF = checkedOn('ar');
+const { license, release, importNodeLimit } = NIBLEAF_FACTS;
+const { starter: mintlifyStarter, pro: mintlifyPro } = MINTLIFY_FACTS;
+const { premium: gitbookPremium, ultimate: gitbookUltimate, perUser: gitbookPerUser } = GITBOOK_FACTS;
+const { starter: readmeStarter, pro: readmePro } = README_FACTS;
+
+// Counts written as Arabic words. A new value needs its phrase here.
+const EDITORS = { 5: 'خمسة محررين', 10: 'عشرة محررين' } as const;
+const ONE_USER = { 1: { subject: 'مستخدم واحد', object: 'مستخدمًا واحدًا' } } as const;
+const ONE_PROJECT = { 1: 'مشروع واحد' } as const;
+const ONE_VERSION = { 1: 'إصدار منشور واحد' } as const;
+const MONTHS = { 2: 'شهرين' } as const;
+const gitbookFreeUsers = ONE_USER[GITBOOK_FACTS.free.users];
+
+const ENTITY_SENTENCE =
+  'Nibleaf منصة توثيق بمحرّر مرئي فوق Markdown، ونشر بإصدارات، ودعم للعربية وRTL، ونطاقات مخصّصة، وبحث، وتحليلات، وخدمة سحابية مجانية خلال المرحلة التجريبية على nibleaf.com.';
+
+const AVAILABLE = `على Nibleaf Cloud وفي الإصدار ${release} للاستضافة الذاتية`;
+
+const ASK_AI = `تتوفر محادثة «اسأل المساعد» للقرّاء، مع الإحالة إلى الأقسام وأسئلة المتابعة، ومفاتيح OpenAI/OpenRouter لمساحة العمل، وMCP للدعم، ورؤى أصحاب الوثائق ${AVAILABLE}. يحتاج «اسأل المساعد» إلى مفتاح من مزوّد ذكاء اصطناعي لمساحة العمل أو للخادم، وتفعيله لكل موقع، وخدمة Qdrant عند الاستضافة الذاتية. وتحتاج رؤى أصحاب الوثائق إلى ClickHouse الاختياري عند الاستضافة الذاتية. ويستخدم مساعد الكتابة في المحرّر مفتاح الخادم.`;
+
+const SUPPORT_MCP =
+  'يستطيع MCP للدعم كتابة المسودات وتعديلها ونقلها وترجمتها وضبط ظهورها، ولا ينشر إلا بعد معاينة مؤكَّدة. ويوفّر مستويات صلاحيات جاهزة (القراءة فقط، ومساعد كتابة الدعم، وصلاحيات مشرف كاملة)، ويُربط بتسجيل الدخول عبر OAuth أو بمفاتيح شخصية تنتهي مدتها، وهو معطّل افتراضيًا عند الاستضافة الذاتية.';
+
+const SELF_HOSTING_CONFIG = `شيفرة مصدرية بترخيص ${license} وإعدادات تشغيل بـ Docker Compose`;
+const MARKDOWN_EXPORT = 'تصدير Markdown وMDX. تحقّق من توافق المكوّنات والملفات في الوجهة';
+const GITHUB_PREVIEWS = 'معاينات غير قابلة للتغيير لطلبات السحب في حالة مسودة على GitHub';
+const OPENAPI_REFERENCES = 'مراجع OpenAPI 3.x يعرضها Scalar';
+const LLMS_TXT = 'ملف llms.txt لمساعدي الذكاء الاصطناعي';
+const PAGE_TREES = 'العربية وRTL مع شجرة صفحات لكل لغة';
+const FROM_DAY_ONE = 'مدمجة منذ البداية';
+
+export const PRICING_AR: Record<string, PricingText> = {
+  Nibleaf: {
+    sourceUrl: '/ar/pricing',
+    sourceLabel: 'nibleaf.com/ar/pricing',
+    rows: {
+      Cloud: {
+        plan: 'السحابة',
+        price: 'مجانًا خلال المرحلة التجريبية',
+        includes:
+          'لوحة تحكم ومواقع وثائق مستضافة، وقاعدة بيانات وتخزين نديرهما عنك، ونطاقات مخصّصة، وتحليلات أساسية، وبحث مدمج. مجانًا خلال المرحلة التجريبية، بلا بطاقة دفع عند التسجيل. وتسري ضوابط الميزات والحصص التي يضعها المشغّل.',
+      },
+      'Self-hosted': {
+        plan: 'الاستضافة الذاتية',
+        price: `مجانًا بترخيص ${license}`,
+        includes:
+          'شيفرة مصدرية عامة وإعدادات للاستضافة الذاتية تشمل التطبيق وواجهة API وعامل المعالجة (worker) وPostgreSQL والذاكرة المؤقتة وتخزينًا متوافقًا مع S3 يضبطه مشغّل الخادم. راجع ملفات الإصدار ومتطلبات التثبيت قبل التشغيل.',
+      },
+    },
+    note: 'لا توجد اليوم خطة سحابية مدفوعة. وتتولى أنت عند الاستضافة الذاتية DNS وTLS والنسخ الاحتياطية والمراقبة والترقيات.',
+  },
+  Mintlify: {
+    rows: {
+      Free: {
+        price: 'مجانًا',
+        includes: `${EDITORS[MINTLIFY_FACTS.freeEditors]}، ونطاق مخصّص، ومحرّر ويب، ومصادقة خاصة بالفريق، وخادم MCP، وملعب API.`,
+      },
+      Starter: {
+        price: `${usd(mintlifyStarter.annual)} شهريًا عند الدفع سنويًا (${usd(mintlifyStarter.monthly)} عند الدفع شهريًا)`,
+        includes: `${EDITORS[mintlifyStarter.editors]}، ووكيل للكتابة، وAutopilot، ومعاينات النشر، ورصيد شهري قدره ${count(mintlifyStarter.credits)}.`,
+      },
+      Pro: {
+        price: `${usd(mintlifyPro.annual)} شهريًا عند الدفع سنويًا (${usd(mintlifyPro.monthly)} عند الدفع شهريًا)`,
+        includes: `ميزات Starter، وعدد غير محدود من المحررين، والمساعد Assistant، وكلمات المرور، والتحليلات، وواجهات API للإدارة، ورصيد شهري قدره ${count(mintlifyPro.credits)}.`,
+      },
+      Enterprise: {
+        price: 'حسب الطلب',
+        includes:
+          'الأتمتة، وSSO، وSCIM، والأذونات حسب الأدوار، والرؤى المتقدمة، واتفاقية مستوى خدمة للأداء، ودعم المستودعات المتعددة، والترحيل، والاستضافة الذاتية.',
+      },
+    },
+    note: `تبلغ تكلفة تجاوز الرصيد في Starter وPro ${usd(MINTLIFY_FACTS.overagePerCredit)} لكل وحدة رصيد. ويُحدَّد رصيد Enterprise حسب الطلب. وتوفّر Mintlify أيضًا لخطة Enterprise تصديرًا ثابتًا بصيغة HTML وCSS وJavaScript عند الطلب، وواجهات مخصّصة (headless) تستخدم خدمات مُدارة.`,
+  },
+  GitBook: {
+    rows: {
+      Free: {
+        price: `${usd(GITBOOK_FACTS.free.price)} شهريًا لكل موقع`,
+        includes: `${gitbookFreeUsers.subject}، ونطاق مخصّص، ومحرّر كتلي، ومزامنة GitHub وGitLab، وملاعب API، ومعاينات النشر، ومشاهدات الصفحات.`,
+      },
+      Premium: {
+        price: `${usd(gitbookPremium.annual)} شهريًا لكل موقع + ${usd(gitbookPerUser.annual)} شهريًا لكل مستخدم (عند الدفع سنويًا)`,
+        includes: `مساعد بالذكاء الاصطناعي برصيد قدره ${count(gitbookPremium.credits)}، ورؤى متقدمة، ورؤى البحث، وملاحظات المستخدمين، وإعادة التوجيه.`,
+      },
+      Ultimate: {
+        price: `${usd(gitbookUltimate.annual)} شهريًا لكل موقع + ${usd(gitbookPerUser.annual)} شهريًا لكل مستخدم (عند الدفع سنويًا)`,
+        includes: `ميزات Premium، ووصول القرّاء بعد المصادقة، ومحتوى متكيّف، وتخصيص المساعد، ورصيد قدره ${count(gitbookUltimate.credits)}.`,
+      },
+      Enterprise: {
+        price: 'حسب الطلب',
+        includes: 'SAML SSO، وترحيل يتولاه فريق GitBook، وتكاملات مخصّصة، ودعم مخصّص.',
+      },
+    },
+    note: `تعلن GitBook ${MONTHS[GITBOOK_FACTS.annualFreeMonths]} مجانًا عند الدفع سنويًا. وعند الدفع شهريًا، تبلغ التكلفة الشهرية لكل موقع ${usd(gitbookPremium.monthly)} لخطة Premium و${usd(gitbookUltimate.monthly)} لخطة Ultimate، ويُضاف ${usd(gitbookPerUser.monthly)} شهريًا لكل مستخدم.`,
+  },
+  ReadMe: {
+    rows: {
+      Starter: {
+        price: 'مجانًا',
+        includes: `${ONE_PROJECT[readmeStarter.projects]}، وأدلة Markdown، ومرجع API، و${ONE_VERSION[readmeStarter.publishedVersions]}، ونطاق مخصّص، ومزامنة ثنائية الاتجاه، وتحليلات استخدام لمدة ${readmeStarter.analyticsDays} أيام، وllms.txt، وخادم MCP.`,
+      },
+      Pro: {
+        price: `${usd(readmePro.annual)} شهريًا (عند الدفع سنويًا)`,
+        includes: `${ONE_PROJECT[readmePro.projects]}، وعدد غير محدود من الإصدارات، وفروع ومراجعات، ووثائق خاصة، وسجل تغييرات، ووصفات (recipes)، ومكوّنات MDX مخصّصة.`,
+      },
+      Enterprise: {
+        price: 'تواصل مع المبيعات (دفع سنوي)',
+        includes: 'SSO/OAuth، وسجلات التدقيق، وأدوار المستخدمين والتحكم في الوصول، وإزالة علامة ReadMe، ودعم مخصّص.',
+      },
+    },
+    note: 'تشمل خطة Starter ميزة Ask AI. وتضيف Pro تخصيص Ask AI وسجلًا لمدة سنة. وتضيف Enterprise واجهة Ask AI API.',
+  },
+  Docusaurus: {
+    sourceLabel: 'ترخيص MIT لمشروع Docusaurus',
+    rows: {
+      Docusaurus: {
+        price: 'مجانًا',
+        includes: 'مفتوح المصدر بترخيص MIT. تدفع فقط مقابل استضافة الملفات الثابتة، سواء على GitHub Pages أو Netlify أو خوادمك.',
+      },
+    },
+  },
+};
+
+const mintlify: ComparisonText = {
+  metaTitle: 'Nibleaf مقابل Mintlify: المحرّر والأسعار وRTL ووثائق API',
+  metaDescription: 'قارن بين Nibleaf وMintlify في الأسعار والمحرّر وقابلية نقل Markdown والعربية وRTL وأدوات API وتوفّر الاستضافة الذاتية حاليًا.',
+  heading: 'Nibleaf مقابل Mintlify',
+  directAnswer: [
+    `Mintlify منصة مُدارة ومصقولة، فيها أدوات API وخيار واجهة مخصّصة (headless). وتشمل خطة Enterprise الاستضافة الذاتية والتصدير الثابت عند الطلب. أما Nibleaf فيقدّم محرّرًا مرئيًا فوق Markdown، وسحابة مجانية خلال المرحلة التجريبية، ودعمًا للعربية وRTL، وإصدارًا عامًا للاستضافة الذاتية الكاملة بترخيص ${license}.`,
+    ENTITY_SENTENCE,
+  ],
+  features: {
+    'Public self-hosting': {
+      feature: 'استضافة ذاتية متاحة للجميع',
+      nibleaf: SELF_HOSTING_CONFIG,
+      competitor:
+        'توفّر خطة Enterprise الاستضافة الذاتية. وتدعم Mintlify أيضًا التصدير الثابت عند الطلب في Enterprise، والواجهات المخصّصة (headless) مع خدمات مُدارة.',
+    },
+    'WYSIWYG editor over plain Markdown': {
+      feature: 'محرّر مرئي فوق Markdown عادي',
+      nibleaf: 'كتل بأسلوب Notion، والمحتوى يبقى Markdown',
+      competitor: 'محرّر ويب فوق ملفات MDX',
+    },
+    'Free plan': {
+      feature: 'خطة مجانية',
+      nibleaf: 'السحابة مجانية خلال المرحلة التجريبية',
+      competitor: EDITORS[MINTLIFY_FACTS.freeEditors],
+    },
+    'Custom domains': { feature: 'نطاقات مخصّصة', competitor: 'مضمّنة في Free' },
+    'Arabic & RTL with per-language page trees': {
+      feature: PAGE_TREES,
+      nibleaf: FROM_DAY_ONE,
+      competitor: 'العربية من اللغات الموثّقة. اختبر التحرير وتخطيط القارئ من اليمين إلى اليسار بمحتوى يمثّل وثائقك',
+    },
+    'Built-in privacy-friendly analytics': {
+      feature: 'تحليلات مدمجة تراعي الخصوصية',
+      nibleaf: `تحليلات من الطرف الأول. وتتوفر رؤى أصحاب الوثائق (فجوات البحث، وملاحظات القرّاء، ونشاط زواحف الذكاء الاصطناعي، ومؤشرات أداء الويب، مع ClickHouse الاختياري عند الاستضافة الذاتية) ${AVAILABLE}.`,
+      competitor: 'تبدأ تحليلات المنصة والوكلاء من Pro. وتتطلب الرؤى المتقدمة خطة Enterprise.',
+    },
+    'Markdown export & portability': {
+      feature: 'تصدير Markdown وقابلية نقله',
+      nibleaf: MARKDOWN_EXPORT,
+      competitor: 'المحتوى محفوظ في ملفات MDX',
+    },
+    'llms.txt for AI assistants': { feature: LLMS_TXT, nibleaf: 'يُنشأ لكل موقع منشور' },
+    'OpenAPI playground / API try-it': {
+      feature: 'ملعب OpenAPI وتجربة API',
+      nibleaf: OPENAPI_REFERENCES,
+      competitor: 'مضمّن في Free',
+    },
+    'Preview deployments': { feature: 'معاينات النشر', nibleaf: GITHUB_PREVIEWS, competitor: 'بدءًا من Starter' },
+    'Changelog RSS': {
+      feature: 'خلاصة RSS لسجل التغييرات',
+      nibleaf: 'خلاصة RSS 2.0 لكل سجل تغييرات منشور',
+      competitor: 'خلاصة لسجل التغييرات يمكن الاشتراك فيها',
+    },
+    'Real-time multi-user editing': {
+      feature: 'تحرير لحظي لعدة مستخدمين',
+      nibleaf: 'تتوفر التعليقات ومراجعة Git، ولا يتوفر التحرير المشترك المباشر ولا إظهار الموجودين في الصفحة',
+      competitor: 'تعاون لحظي في محرّر الويب',
+    },
+    'Git providers': {
+      feature: 'مزوّدو Git',
+      nibleaf: 'سير عمل ثنائي الاتجاه مع GitHub. أما الاستيراد من GitLab العام ومن مستودعات Git العامة فأحادي الاتجاه',
+      competitor: 'GitHub وGitLab. ويتطلب Bitbucket Cloud والمشاريع متعددة المستودعات خطة Enterprise.',
+    },
+    'Custom components, CSS, and JavaScript': {
+      feature: 'مكوّنات وCSS وJavaScript مخصّصة',
+      nibleaf: 'مجموعة مختارة من مكوّنات MDX القابلة للنقل، مع إعدادات للهوية البصرية. ولا تُقبل شيفرة حرّة تعمل داخل الموقع',
+      competitor: 'مكوّنات مخصّصة، مع التخصيص بـ CSS وJavaScript',
+    },
+    'Reader personalization and adaptive content': {
+      feature: 'التخصيص للقارئ والمحتوى المتكيّف',
+      nibleaf: 'وصول خاص للقرّاء، وجماهير مستهدفة، وأذونات لكل صفحة، وربط المجموعات عبر JWT، بلا محتوى متكيّف',
+      competitor: 'وصول خاص للفريق في Free، وكلمات مرور في Pro، وOAuth وJWT والتخصيص في Enterprise',
+    },
+    'Third-party integrations and platform webhooks': {
+      feature: 'تكاملات خارجية وwebhooks للمنصة',
+      nibleaf: 'GA4 وPlausible وwebhooks من Git والوصول عبر API',
+      competitor: 'تبدأ webhooks وwebsockets من Pro. وتُدرج التكاملات ضمن Enterprise.',
+    },
+    'AI assistant & agent': {
+      feature: 'مساعد ووكيل بالذكاء الاصطناعي',
+      nibleaf: `${ASK_AI} ${SUPPORT_MCP}`,
+      competitor: 'وكيل للكتابة بدءًا من Starter، ومساعد للقرّاء بدءًا من Pro',
+    },
+    'SSO / SCIM': { feature: 'SSO وSCIM', competitor: 'خطة Enterprise' },
+  },
+  pickCompetitor: {
+    title: 'متى تختار Mintlify بدلًا منه؟',
+    reasons: [
+      'تريد وكيلًا للكتابة في Starter أو مساعدًا مُدارًا في Pro. أما «اسأل المساعد» في Nibleaf فيحتاج إلى إعداد مزوّد وتفعيله للموقع.',
+      'تحتاج إلى التحرير المشترك اللحظي، أو سير عمل GitLab، أو ميزات Enterprise مثل Bitbucket Cloud والمشاريع متعددة المستودعات والاستضافة الذاتية.',
+      'تحتاج إلى مكوّنات مخصّصة بلا قيود وCSS أو JavaScript داخل الموقع، أو محتوى متكيّف، أو مجموعة واسعة من التكاملات المُدارة.',
+      'تحتاج اليوم إلى SSO وSCIM وضمانات الامتثال المؤسسي.',
+    ],
+  },
+  pickNibleaf: {
+    title: 'متى تختار Nibleaf؟',
+    reasons: [
+      'تريد محرّرًا في المتصفح فوق Markdown قابل للتصدير، وتفضّل خدمة مُدارة في المرحلة التجريبية أو تشغيل المنظومة الكاملة بـ Compose من مصدر عام.',
+      'يفضّل كتّابك محرّرًا مرئيًا بأسلوب Notion على تحرير ملفات MDX، ويبقى المحتوى Markdown عاديًا.',
+      'تريد محرّرًا يراعي RTL وبحثًا مخصّصًا للعربية، إضافةً إلى التنقل المترجم وتخطيط القارئ.',
+      'تريد تحليلات مدمجة للقرّاء، وتقبل معالجة Cloudflare في الخدمة المُدارة.',
+      'تريد تصدير Markdown عادي، مع خيار تشغيل المنظومة الكاملة من شيفرة عامة وإعدادات للاستضافة الذاتية.',
+    ],
+  },
+  verdict: [
+    'Mintlify هي المنتج الأنضج اليوم. تشمل خطة Free نطاقًا مخصّصًا ومحرّر ويب وخادم MCP وملعب API. وتضيف Starter المعاينات ووكيل الكتابة. وتضيف Pro المساعد. وتوثّق Mintlify التعريب، والواجهات المخصّصة (headless)، والتصدير الثابت عند الطلب في Enterprise. اختبر التحرير وتخطيط القارئ من اليمين إلى اليسار في فترة تجربة.',
+    'يتفوّق Nibleaf في الاستضافة الذاتية للمنظومة الكاملة، وتحرير Markdown من المتصفح، والكتابة متعددة اللغات وRTL، وسير عمل مركّز ثنائي الاتجاه مع GitHub، ومراجع OpenAPI يعرضها Scalar ويمكنك استضافتها بنفسك. وما زالت Mintlify متقدمة في التعاون اللحظي، وتنوّع المزوّدين، والمكوّنات المخصّصة التي تعمل داخل الموقع، والتكاملات، والتخصيص، وحوكمة الهوية المؤسسية.',
+  ],
+  faqs: [
+    {
+      q: 'هل Nibleaf بديل جيد لـ Mintlify؟',
+      a: `قد يكون كذلك إذا كان يهمك تحرير Markdown من المتصفح ودعم العربية وRTL. يغطي Nibleaf Cloud التحرير والنشر بإصدارات والبحث والنطاقات المخصّصة والتحليلات خلال المرحلة التجريبية المجانية، ويمكنك استضافة إصدار ${license} بنفسك. وما زالت Mintlify متقدمة في أدوات API.`,
+    },
+    {
+      q: 'هل Mintlify مفتوحة المصدر؟',
+      a: `منصة Mintlify مغلقة المصدر، مع أن بعض مكوّناتها مفتوح المصدر. وتذكر صفحة أسعارها الاستضافة الذاتية في Enterprise فقط. أما مستودع Nibleaf العام فمرخّص بـ ${license}، ويمكن تثبيته بـ Docker Compose.`,
+    },
+    {
+      q: 'كم تكلّف Mintlify؟',
+      a: `في ${AS_OF}، تقدّم Mintlify خطة Free، وخطة Enterprise يُحدَّد سعرها حسب الطلب. وتبلغ تكلفة Starter وPro شهريًا ${usd(mintlifyStarter.annual)} و${usd(mintlifyPro.annual)} على الترتيب عند الدفع سنويًا، أو ${usd(mintlifyStarter.monthly)} و${usd(mintlifyPro.monthly)} عند الدفع شهريًا.`,
+    },
+    {
+      q: 'هل أستطيع ترحيل وثائقي من Mintlify إلى Nibleaf؟',
+      a: `نعم. يستورد Nibleaf مستودعات GitHub العامة التي تحتوي على docs.json أو mint.json، وينقل التنقل والصفحات والهوية البصرية للموقع. يشمل حدّ ${importNodeLimit} عنصر المجموعات والصفحات معًا، ويُتجاوز ما زاد عليه. وتبقى المكوّنات غير المدعومة في ملفات MDX المستوردة لتراجعها يدويًا، لأن Nibleaf لا يضمن انتقال طريقة العرض الخاصة بـ Mintlify.`,
+    },
+    {
+      q: 'ما الذي ينقص Nibleaf اليوم مقارنةً بـ Mintlify؟',
+      a: 'لا يوفّر Nibleaf حاليًا التحرير المشترك المباشر، ولا الكتابة ثنائية الاتجاه مع GitLab أو Bitbucket، ولا المشاريع متعددة المستودعات (يتزامن موقع Nibleaf مع مستودع واحد)، ولا مكوّنات أو JavaScript بلا قيود داخل الموقع، ولا المحتوى المتكيّف، ولا تنوّع تكاملات Mintlify، ولا SAML SSO وSCIM للمؤسسات كما في Enterprise. ويوفّر Nibleaf الجماهير المستهدفة، وتسليم هوية القارئ عبر JWT، ومعاينات طلبات السحب في حالة مسودة على GitHub، والتصدير، وخلاصة RSS لسجل التغييرات.',
+    },
+  ],
+};
+
+const gitbook: ComparisonText = {
+  metaTitle: 'Nibleaf مقابل GitBook: مقارنة واضحة للأسعار والميزات',
+  metaDescription: 'Nibleaf مقابل GitBook: الأسعار الحالية، والمحرّر، وسير عمل Git، والعربية وRTL، وقابلية نقل Markdown، وتوفّر الاستضافة الذاتية.',
+  heading: 'Nibleaf مقابل GitBook',
+  directAnswer: [
+    `توفّر GitBook موقعًا مجانيًا ل${gitbookFreeUsers.subject}. وتُحسب تكلفة Premium وUltimate لكل موقع ولكل مستخدم. أما Nibleaf فمنصة توثيق بسحابة مجانية خلال المرحلة التجريبية، وتصدير Markdown، ودعم للعربية وRTL. وتنشر GitBook أيضًا عارض مواقعها بترخيص GPLv3، لكن مساحة العمل والمحرّر يبقيان ضمن الخدمة المستضافة.`,
+    ENTITY_SENTENCE,
+  ],
+  features: {
+    'Public self-hosting': {
+      feature: 'استضافة ذاتية متاحة للجميع',
+      nibleaf: SELF_HOSTING_CONFIG,
+      competitor: 'عارض المواقع المنشورة بترخيص GPLv3، من دون مساحة العمل الكاملة',
+    },
+    'WYSIWYG block editor': {
+      feature: 'محرّر كتلي مرئي',
+      nibleaf: 'بأسلوب Notion، ويحفظ المحتوى Markdown عاديًا',
+      competitor: 'محرّر قائم على الكتل',
+    },
+    'Custom domain on the free plan': {
+      feature: 'نطاق مخصّص في الخطة المجانية',
+      nibleaf: 'مضمّن في المرحلة التجريبية المجانية',
+      competitor: 'مضمّن في Free',
+    },
+    'No per-seat fees': {
+      feature: 'بلا رسوم لكل مقعد',
+      nibleaf: 'السحابة مجانية خلال المرحلة التجريبية',
+      competitor: `${usd(gitbookPerUser.annual)} شهريًا لكل مستخدم عند الدفع سنويًا، أو ${usd(gitbookPerUser.monthly)} عند الدفع شهريًا، في Premium وUltimate`,
+    },
+    'Arabic & RTL with per-language page trees': {
+      feature: PAGE_TREES,
+      nibleaf: FROM_DAY_ONE,
+      competitor: 'اختبر في فترة تجربة كتل التحرير العربية وتخطيط القارئ اللذين تحتاج إليهما. لم نتحقق من وجود ضمان حالي لدعم RTL.',
+    },
+    'Built-in analytics': {
+      feature: 'تحليلات مدمجة',
+      nibleaf: 'مضمّنة وتراعي الخصوصية',
+      competitor: 'مشاهدات الصفحات في كل الخطط. وتبدأ رؤى البحث وملاحظات القرّاء من Premium.',
+    },
+    'Markdown export & portability': {
+      feature: 'تصدير Markdown وقابلية نقله',
+      nibleaf: MARKDOWN_EXPORT,
+      competitor: 'عبر المزامنة مع GitHub وGitLab',
+    },
+    'llms.txt for AI assistants': {
+      feature: LLMS_TXT,
+      nibleaf: 'يُنشأ لكل موقع منشور',
+      competitor: 'توفّر أيضًا llms-full.txt، ونسخة Markdown لكل صفحة، وMCP',
+    },
+    'Two-way git sync': {
+      feature: 'مزامنة Git ثنائية الاتجاه',
+      nibleaf: 'الكتابة عبر GitHub بطلبات سحب في حالة مسودة. وما زال GitLab أحادي الاتجاه',
+      competitor: 'GitHub وGitLab، في الخطة المجانية',
+    },
+    'API playground': { feature: 'ملعب API', nibleaf: OPENAPI_REFERENCES, competitor: 'في الخطة المجانية' },
+    'Preview deployments': { feature: 'معاينات النشر', nibleaf: GITHUB_PREVIEWS, competitor: 'في الخطة المجانية' },
+    'Reader authentication & adaptive content': {
+      feature: 'مصادقة القرّاء والمحتوى المتكيّف',
+      nibleaf: 'دعوات، وتسليم الهوية عبر JWT، ووصول محدّد بالصفحات، بلا تخصيص متكيّف',
+      competitor: 'خطة Ultimate',
+    },
+    'AI search & assistant': {
+      feature: 'البحث والمساعد بالذكاء الاصطناعي',
+      nibleaf: ASK_AI,
+      competitor: 'بحث وإجابات بالذكاء الاصطناعي بدءًا من Premium، برصيد استخدام',
+    },
+    'SAML SSO': { feature: 'SAML SSO', competitor: 'خطة Enterprise' },
+  },
+  pickCompetitor: {
+    title: 'متى تختار GitBook بدلًا منه؟',
+    reasons: [
+      'تحتاج اليوم إلى مزامنة GitLab ثنائية الاتجاه. سير العمل ثنائي الاتجاه في Nibleaf مخصّص حاليًا لـ GitHub.',
+      'تحتاج إلى محتوى يتكيّف مع القارئ، لا إلى دعوات وتسليم الهوية عبر JWT ووصول محدّد بالصفحات.',
+      'تريد مساعدًا مستضافًا بالذكاء الاصطناعي يُشغَّل نيابةً عنك، من دون أن تضبط مزوّدي الاسترجاع والإجابة الاختياريين وتقيّمهم.',
+      'تحتاج اليوم إلى SAML SSO أو إلى حوكمة GitBook المؤسسية الناضجة.',
+    ],
+  },
+  pickNibleaf: {
+    title: 'متى تختار Nibleaf؟',
+    reasons: [
+      'تحتاج إلى تشغيل المحرّر ومسار النشر وموقع القارئ معًا على بنيتك. لا تتيح GitBook الاستضافة الذاتية إلا لعارض المواقع المنشورة.',
+      'تريد كتابة تراعي RTL، وشجرة صفحات لكل لغة، وبحثًا بالعربية. اختبر ما يقابل ذلك في GitBook بمحتوى يمثّل وثائقك.',
+      'تريد أن يبقى محتواك Markdown عاديًا يمكنك تصديره ونقله متى شئت.',
+    ],
+  },
+  verdict: [
+    'GitBook منتج مستضاف قوي، يقدّم مزامنة Git وملاعب API ومعاينات النشر في الخطة المجانية، ومصادقة القرّاء وميزات الذكاء الاصطناعي في الخطط الأعلى. وعارض مواقعها المنشورة مفتوح المصدر ويمكن استضافته ذاتيًا، لكن GitBook لا تشجّع هذا المسار ولا تضمن دعمه أو صيانته أو تحديثه، ولا يشمل مساحة العمل والمحرّر المستضافين.',
+    `يغطي Nibleaf Cloud التحرير المرئي فوق Markdown، والنشر بإصدارات، والبحث، والنطاقات المخصّصة، والتحليلات، والعربية وRTL، ومعاينات طلبات السحب على GitHub، والوصول الخاص للقرّاء، ومراجع OpenAPI من Scalar. ${ASK_AI} ${SUPPORT_MCP} إذا كنت تحتاج اليوم إلى مزامنة GitLab ثنائية الاتجاه، أو محتوى متكيّف، أو مساعد مستضاف يُشغَّل بالكامل نيابةً عنك، أو SAML، فإن GitBook هي الخيار الأسلم.`,
+  ],
+  faqs: [
+    {
+      q: 'هل Nibleaf بديل جيد لـ GitBook؟',
+      a: 'قد يكون كذلك للفرق التي تريد محرّرًا كتليًا فوق Markdown، ودعم العربية وRTL، والاستضافة الذاتية للمنظومة الكاملة، ومعاينات طلبات السحب على GitHub، والوصول الخاص للقرّاء. وتقدّم GitBook مزامنة GitLab ثنائية الاتجاه، ومحتوى متكيّفًا، وإجابات مُدارة بالذكاء الاصطناعي، وSSO للمؤسسات. ويحتاج «اسأل المساعد» في Nibleaf إلى مفتاح مزوّد وتفعيله للموقع.',
+    },
+    {
+      q: 'كم تكلّف GitBook؟',
+      a: `في ${AS_OF}، تشمل خطة Free في GitBook ${gitbookFreeUsers.object} ونطاقًا مخصّصًا. وعند الدفع سنويًا، تبلغ التكلفة الشهرية لكل موقع ${usd(gitbookPremium.annual)} لخطة Premium و${usd(gitbookUltimate.annual)} لخطة Ultimate، ويُضاف ${usd(gitbookPerUser.annual)} شهريًا لكل مستخدم. ويُحدَّد سعر Enterprise حسب الطلب.`,
+    },
+    {
+      q: 'هل أستطيع استضافة GitBook ذاتيًا؟',
+      a: `يمكن استضافة عارض المواقع المنشورة من GitBook ذاتيًا بترخيص GPLv3، لكن GitBook لا تشجّع هذا المسار ولا تضمن دعمه أو صيانته أو تحديثه. ولا يشمل ذلك مساحة العمل والمحرّر المستضافين. أما Nibleaf فينشر منظومته الكاملة بترخيص ${license} مع إعدادات Docker Compose للاستضافة الذاتية.`,
+    },
+    {
+      q: 'هل في Nibleaf مزامنة Git مثل GitBook؟',
+      a: 'نعم مع GitHub. يستطيع Nibleaf حفظ تعديلات المتصفح في التزامات على فرع مخصّص، وإنشاء طلب سحب في حالة مسودة أو تحديثه، وتسوية التغييرات الواردة من المستودع، ونشر معاينة غير قابلة للتغيير بوسم noindex. أما اتصالات GitLab الحالية فما زالت أحادية الاتجاه.',
+    },
+    {
+      q: 'أيهما أفضل لوثائق بالعربية أو بلغة RTL؟',
+      a: 'يوفّر Nibleaf شجرة صفحات لكل لغة، وواجهة محرّر وقارئ تراعي RTL، وبحثًا بلغتين. ولم نتحقق من وجود ضمان حالي للتحرير بـ RTL في GitBook. جرّب في كل منتج الفقرات والقوائم والجداول العربية نفسها، والنص مختلط اللغات، وتخطيط القارئ، قبل أن تختار.',
+    },
+  ],
+};
+
+const docusaurus: ComparisonText = {
+  metaTitle: 'Nibleaf مقابل Docusaurus: منصة توثيق أم موقع ثابت؟',
+  metaDescription:
+    'Nibleaf مقابل Docusaurus: منصة توثيق من المتصفح مقابل docs-as-code بموقع ثابت، مع مقارنة التحرير والبحث والاستضافة والعربية وRTL والملكية.',
+  heading: 'Nibleaf مقابل Docusaurus',
+  directAnswer: [
+    `Docusaurus مولّد مواقع ثابتة مجاني بترخيص MIT، ومصدره من ملفات MDX محفوظ في Git. أما Nibleaf فمنصة توثيق بمحرّر مرئي ونشر وبحث وتحليلات، وسحابة مجانية خلال المرحلة التجريبية، وإصدار عام للاستضافة الذاتية بترخيص ${license}.`,
+    ENTITY_SENTENCE,
+  ],
+  features: {
+    'Open source': { feature: 'مفتوح المصدر', nibleaf: license, competitor: 'MIT' },
+    'WYSIWYG editor for non-developers': {
+      feature: 'محرّر مرئي لغير المطورين',
+      nibleaf: 'كتل بأسلوب Notion فوق Markdown عادي',
+      competitor: 'تُحرَّر ملفات MDX في محرّر الشيفرة لديك',
+    },
+    'Hosted option': {
+      feature: 'خيار مستضاف',
+      nibleaf: 'سحابة مجانية خلال المرحلة التجريبية على nibleaf.com',
+      competitor: 'تبني الملفات الثابتة وتنشرها بنفسك',
+    },
+    'Publish without a build pipeline': {
+      feature: 'النشر من دون مسار بناء',
+      nibleaf: 'انشر مباشرةً من المحرّر',
+      competitor: 'تبني الملفات الثابتة، ثم تنشرها أو تعيد نشرها',
+    },
+    'Built-in search': {
+      feature: 'بحث مدمج',
+      nibleaf: `بحث مدمج من Orama، نصي كامل وتقريبي. وتتوفر روابط الأقسام، وعمليات البحث الأخيرة، والنتائج من اللغات الأخرى، وحالات إعادة المحاولة، والاسترجاع الاختياري عبر Qdrant ${AVAILABLE}`,
+      competitor: 'عادةً عبر تكامل Algolia أو إضافات المجتمع',
+    },
+    'i18n incl. RTL': {
+      feature: 'التدويل، ومنه RTL',
+      nibleaf: 'شجرة صفحات لكل لغة، والعربية فيها لغة أساسية',
+      competitor: 'التدويل مدمج، ولغات RTL مدعومة',
+    },
+    Versioning: { feature: 'الإصدارات', nibleaf: 'كل نشر لقطة محفوظة', competitor: 'إصدارات الوثائق مدمجة' },
+    'Custom domains': { feature: 'نطاقات مخصّصة', competitor: 'عبر الاستضافة التي تنشر عليها' },
+    'Built-in reader analytics': {
+      feature: 'تحليلات مدمجة للقرّاء',
+      nibleaf: `تحليلات أحداث من الطرف الأول. وتتوفر معالجة الأحداث وفق موافقة القارئ، وضوابط حفظ نص البحث، ورؤى أصحاب الوثائق (مع ClickHouse الاختياري عند الاستضافة الذاتية) ${AVAILABLE}.`,
+      competitor: 'تضيف أداة التحليلات بنفسك',
+    },
+    'Full code-level theme control (React)': {
+      feature: 'تحكم كامل في المظهر من الشيفرة (React)',
+      nibleaf: 'المظهر والهوية البصرية ومكوّنات MDX، من دون شيفرة حرّة',
+      competitor: 'مشروع React تملك شيفرته',
+    },
+    'OpenAPI playground / API try-it': {
+      feature: 'ملعب OpenAPI وتجربة API',
+      nibleaf: OPENAPI_REFERENCES,
+      competitor: 'عبر إضافات المجتمع',
+    },
+    'Docs-as-code with git and PR reviews': {
+      feature: 'سير docs-as-code مع Git ومراجعة طلبات السحب',
+      nibleaf: 'كتابة ثنائية الاتجاه عبر GitHub بطلبات سحب في حالة مسودة ومعاينات غير قابلة للتغيير',
+      competitor: 'مستودعك هو مصدر الحقيقة',
+    },
+  },
+  pickCompetitor: {
+    title: 'متى تختار Docusaurus بدلًا منه؟',
+    reasons: [
+      'كتّابك مطورون، ووثائقك موجودة في مستودع Git مع مراجعة طلبات السحب.',
+      'تريد تحكمًا كاملًا من الشيفرة: هو مشروع React/MDX، فيمكنك تخصيص كل شيء فيه.',
+      'تريد استضافة ثابتة مجانية في أي مكان (GitHub Pages أو Netlify أو شبكة CDN لديك) من دون منصة وسيطة.',
+      'تعتمد على إضافاته: بحث Algolia، وإضافات OpenAPI، والمدونات، وغيرها.',
+    ],
+  },
+  pickNibleaf: {
+    title: 'متى تختار Nibleaf؟',
+    reasons: [
+      'يكتب وثائقك أشخاص غير مطورين: يمنحهم Nibleaf محرّرًا مرئيًا بأسلوب Notion، من دون حاجة إلى Git أو Node.js.',
+      'تريد النشر من المتصفح مع فحص مسبق وتأكيد ولقطات غير قابلة للتغيير ومتابعة لحالة النشر.',
+      'تريد بحثًا وتحليلات مدمجة للقرّاء، من دون ربط Algolia أو خدمة تحليلات.',
+      'تريد خيارًا مُدارًا مجانيًا خلال المرحلة التجريبية بنطاقات مخصّصة، ولا تحتاج إلى الاستضافة الذاتية فورًا.',
+      'تحتاج إلى التحرير بالعربية وRTL في واجهة الكتابة نفسها، لا في الصفحة المنشورة فقط.',
+    ],
+  },
+  verdict: [
+    'Docusaurus ممتاز في ما صُمم له. إذا كان مهندسوك مرتاحين للعمل في Git ويريدون التحكم في مشروع React، فهو مجاني وله إصدار عام ناضج.',
+    'يتخلى Nibleaf عن جزء من هذا التحكم في الشيفرة مقابل منصة يستطيع غير المتخصصين تشغيلها: محرّر حقيقي، ونشر من المتصفح بتأكيد وطابور نشر، وبحث وتحليلات مدمجة، وخيار مستضاف. وكثيرًا ما يضيق docs-as-code بالفرق عندما يحتاج مديرو المنتج وفريق الدعم والكتّاب التقنيون إلى المساهمة من دون طلب سحب. ولهذه الحالة بُني Nibleaf.',
+  ],
+  faqs: [
+    {
+      q: 'هل Docusaurus مجاني؟',
+      a: 'نعم. Docusaurus مفتوح المصدر بترخيص MIT. تدفع فقط مقابل استضافة الملفات الثابتة، وقد تكون مجانية على خدمات مثل GitHub Pages.',
+    },
+    {
+      q: 'ما الفرق بين Nibleaf وDocusaurus؟',
+      a: `Docusaurus مولّد مواقع ثابتة: المحتوى ملفات MDX في Git، والمطورون يبنون الموقع وينشرونه. أما Nibleaf فمنصة توثيق بمحرّر مرئي فوق Markdown، ونشر بإصدارات، وبحث وتحليلات مدمجة، وسحابة مجانية خلال المرحلة التجريبية، وإصدار عام للاستضافة الذاتية بترخيص ${license}.`,
+    },
+    {
+      q: 'هل يدعم Docusaurus العربية وRTL؟',
+      a: 'نعم. يذكر توثيق التدويل في Docusaurus أن اللغات المكتوبة من اليمين إلى اليسار، مثل العربية والعبرية، مدعومة. ويضيف Nibleaf تجربة كتابة تراعي RTL: شجرة صفحات لكل لغة، ومحرّر يتعامل مع نص RTL مباشرةً.',
+    },
+    {
+      q: 'هل أستطيع استضافة Nibleaf وDocusaurus ذاتيًا؟',
+      a: 'موقع Docusaurus ملفات ثابتة تقدّمها من أي خادم ويب أو شبكة CDN. أما Nibleaf فتطبيق متكامل بشيفرة مصدرية عامة وإعدادات تشغيل بـ Docker Compose.',
+    },
+    {
+      q: 'أيهما أفضل لغير المطورين؟',
+      a: 'Nibleaf. يكتب المساهمون في محرّر مرئي بأسلوب Notion وينشرون من المتصفح. أما في Docusaurus فيحرّرون ملفات MDX، وتمر التغييرات عبر Git ومسار بناء.',
+    },
+  ],
+};
+
+export const COMPARISONS_AR: Record<string, ComparisonText> = {
+  'nibleaf-vs-mintlify': mintlify,
+  'nibleaf-vs-gitbook': gitbook,
+  'nibleaf-vs-docusaurus': docusaurus,
+};
+
+/** The tools the /alternatives pages list, by name. */
+export const ALTERNATIVES_AR: Record<string, { description: string; bestFor: string }> = {
+  Nibleaf: {
+    description: `${ENTITY_SENTENCE} الإفصاح: Nibleaf منتجنا. يشمل المنتج الكتابة ثنائية الاتجاه عبر GitHub، ومعاينات طلبات السحب، والوصول الخاص للقرّاء، ومراجع OpenAPI يعرضها Scalar. ${ASK_AI} ${SUPPORT_MCP} وما زال ينقصه SAML/SCIM والمحتوى المتكيّف.`,
+    bestFor: 'الفِرق التي تريد محرّرًا مُدارًا في المتصفح، وتصدير Markdown، ودعمًا مدمجًا للعربية وRTL خلال المرحلة التجريبية المجانية للسحابة.',
+  },
+  Docusaurus: {
+    description:
+      'مولّد مواقع ثابتة مجاني من Meta بترخيص MIT. تكتب MDX في مستودعك، وتضمّن مكوّنات React، وتحصل على الإصدارات والتدويل (ومنه لغات RTL) من دون إعداد إضافي. وتبني الملفات الناتجة وتستضيفها بنفسك.',
+    bestFor: 'فرق المطورين التي تريد docs-as-code مع تحكم كامل في مشروع React.',
+  },
+  Starlight: {
+    description: 'قالب توثيق مجاني ومفتوح المصدر مبني على Astro. تكتب Markdown أو Markdoc أو MDX، وتحصل على موقع ثابت سريع فيه بحث وتدويل ووضع داكن.',
+    bestFor: 'مواقع التوثيق الثابتة السريعة بأقل إعداد، خصوصًا إذا كنت تفضّل Astro.',
+  },
+  Scalar: {
+    description:
+      'توثيق يبدأ من API: مراجع تفاعلية تُولَّد من مستندات OpenAPI/AsyncAPI، وأدلة Markdown/MDX، ومزامنة Git ثنائية الاتجاه. عميل API لديها مفتوح المصدر (MIT)، وخططها هي Free وPro وBusiness وEnterprise. ويتطلب نشر موقع وثائق خطة مدفوعة بعد تجربة مدتها سبعة أيام.',
+    bestFor: 'الفِرق التي يكون توثيقها في الأساس مرجع API.',
+  },
+  GitBook: {
+    description: `تشمل خطة Free في GitBook ${gitbookFreeUsers.object} ونطاقًا مخصّصًا ومحرّرًا كتليًا ومزامنة GitHub وGitLab. وتضيف Premium البحث بالذكاء الاصطناعي، وتضيف Ultimate وصول القرّاء بعد المصادقة.`,
+    bestFor: 'الفِرق التي تريد أداة توثيق مُدارة ومتكاملة ويناسبها تسعير SaaS.',
+  },
+  Mintlify: {
+    description:
+      'تشمل خطة Free في Mintlify نطاقًا مخصّصًا ومحرّر ويب وملعب API. وتضيف Starter وكيلًا للكتابة ومعاينات، وتضيف Pro المساعد، وتوفّر Enterprise تسجيل الدخول الموحّد (SSO) والاستضافة الذاتية. وتدعم Mintlify أيضًا الواجهات المخصّصة (headless) والتصدير الثابت عند الطلب في Enterprise.',
+    bestFor: 'وثائق الشركات الناشئة التي تعتمد كثيرًا على API، حيث الأولوية لأدوات الذكاء الاصطناعي وملعب API.',
+  },
+};
+
+const isNibleafFree = (infrastructure: string) => ({
+  q: 'هل Nibleaf مجاني فعلًا؟',
+  a: `Nibleaf Cloud مجاني خلال المرحلة التجريبية، بحدود استخدام عادل وبلا بطاقة دفع. ولا توجد اليوم خطة سحابية مدفوعة. وإصدار الاستضافة الذاتية مجاني بترخيص ${license}، ${infrastructure}`,
+});
+
+export const ROUNDUPS_AR: Record<string, RoundupText> = {
+  mintlify: {
+    metaTitle: 'بدائل Mintlify: 5 أدوات مستضافة ومفتوحة المصدر (2026)',
+    metaDescription: 'قارن خمسة بدائل لـ Mintlify في المحرّر وسير عمل API والاستضافة والعربية وRTL والأسعار والتوفّر العام المُتحقَّق منه.',
+    heading: 'بدائل Mintlify',
+    directAnswer: [
+      'يعتمد أفضل بديل لـ Mintlify على سير العمل. يقدّم Nibleaf محرّرًا مرئيًا فوق Markdown، ودعمًا للعربية وRTL، وسحابة مجانية خلال المرحلة التجريبية، وإصدارًا عامًا للاستضافة الذاتية. وDocusaurus وStarlight مولّدا مواقع ثابتة، وتبدأ Scalar من API، وGitBook محرّر مستضاف آخر.',
+      ENTITY_SENTENCE,
+    ],
+    faqs: [
+      {
+        q: 'ما أفضل بديل مفتوح المصدر لـ Mintlify؟',
+        a: `Docusaurus وStarlight خياران قويان مفتوحا المصدر إذا كنت تفضّل مولّدًا ثابتًا وسير docs-as-code. أما Nibleaf فهو خيار المنظومة الكاملة: يشمل مستودعه العام المرخّص بـ ${license} إعدادات تشغيل بـ Docker Compose.`,
+      },
+      {
+        q: 'ما أفضل بديل مجاني لـ Mintlify؟',
+        a: 'Docusaurus وStarlight برنامجان مجانيان، وتتوقف تكلفة الاستضافة على المكان الذي تنشر فيه الملفات الثابتة. وNibleaf Cloud مجاني خلال المرحلة التجريبية. وتقدّم Mintlify أيضًا خطة Free.',
+      },
+      {
+        q: 'لماذا قد أنتقل من Mintlify؟',
+        a: 'من الأسباب الشائعة أن تريد نموذج ملكية مختلفًا، أو سير docs-as-code بموقع ثابت، أو Markdown قابلًا للتصدير في محرّر من المتصفح، أو سير كتابة يراعي RTL مع بحث بالعربية. اختبر هذه الاحتياجات في المنتجين، فما زالت Mintlify خيارًا قويًا.',
+      },
+      isNibleafFree('ويدفع المشغّلون فقط مقابل بنيتهم التحتية وخدماتهم.'),
+    ],
+  },
+  gitbook: {
+    metaTitle: 'بدائل GitBook: 5 أدوات مفتوحة المصدر ومستضافة (2026)',
+    metaDescription: 'قارن خمسة بدائل لـ GitBook في المحرّر وسير عمل Git والاستضافة والنطاقات المخصّصة والأسعار والتوفّر العام المُتحقَّق منه.',
+    heading: 'بدائل GitBook',
+    directAnswer: [
+      'إذا كان محرّر GitBook الكتلي يعجبك لكنك تريد نموذج ملكية أو تسعير مختلفًا، فقارن سير الكتابة أولًا. يوفّر Nibleaf محرّرًا في المتصفح وتصدير Markdown، وDocusaurus وStarlight خياران ثابتان لسير docs-as-code، وتبدأ Scalar من API، وMintlify هي أقرب منصة مستضافة لوثائق المطورين. وتوفّر GitBook نفسها عارضًا للقرّاء بترخيص GPLv3 يمكنك استضافته، من دون مساحة عملها الكاملة.',
+      ENTITY_SENTENCE,
+    ],
+    faqs: [
+      {
+        q: 'ما أفضل بديل مفتوح المصدر لـ GitBook؟',
+        a: `Docusaurus وStarlight خياران قويان مفتوحا المصدر إذا كنت تفضّل مولّدًا ثابتًا. وNibleaf أقرب إلى سير عمل GitBook بمحرّر المتصفح، ويوفّر سحابة مجانية خلال المرحلة التجريبية وإصدارًا عامًا للاستضافة الذاتية بترخيص ${license}.`,
+      },
+      {
+        q: 'ما أرخص بديل لـ GitBook بنطاق مخصّص؟',
+        a: 'تشمل خطة Free في GitBook وخطة Free في Mintlify نطاقًا مخصّصًا. ويشمل Nibleaf النطاقات المخصّصة في سحابته المجانية خلال المرحلة التجريبية. وتدعم المولّدات الثابتة النطاقات المخصّصة عبر الاستضافة التي تختارها.',
+      },
+      {
+        q: 'هل أستطيع استضافة بديل لـ GitBook ذاتيًا؟',
+        a: `نعم. ينتج Docusaurus وStarlight ملفات ثابتة تستضيفها في أي مكان. ويستطيع عارض GitBook المرخّص بـ GPLv3 نشر موقع قارئ تستضيفه بنفسك، من دون مساحة العمل المستضافة الكاملة. وينشر Nibleaf منظومته الكاملة بترخيص ${license} مع إعدادات تشغيل بـ Docker Compose.`,
+      },
+      {
+        q: 'ما الذي ينقص Nibleaf مقارنةً بـ GitBook؟',
+        a: `ينقص Nibleaf الكتابة ثنائية الاتجاه مع GitLab، والمحتوى المتكيّف، وSAML SSO. ${ASK_AI} ${SUPPORT_MCP}`,
+      },
+    ],
+  },
+  readme: {
+    metaTitle: 'بدائل ReadMe: 5 خيارات لوثائق API والمنتجات (2026)',
+    metaDescription: 'قارن خمسة بدائل لـ ReadMe في أدوات API والمحرّر وأدلة المنتج والاستضافة والأسعار والتوفّر العام المُتحقَّق منه.',
+    heading: 'بدائل ReadMe',
+    directAnswer: [
+      'أقوى ما في ReadMe أنها مركز مستضاف لمراجع API. ويجمع Nibleaf بين الأدلة ووثائق المنتج والتحرير من المتصفح والعربية وRTL ومراجع OpenAPI يعرضها Scalar، على السحابة وفي الاستضافة الذاتية.',
+      ENTITY_SENTENCE,
+    ],
+    faqs: [
+      {
+        q: 'ما أفضل بديل مفتوح المصدر لـ ReadMe؟',
+        a: `لمراجع API، لدى Scalar عميل مفتوح المصدر، وهي تولّد المراجع من مستندات OpenAPI. ويغطي Docusaurus ذلك عبر إضافات المجتمع. ويشمل إصدار Nibleaf العام بترخيص ${license} مراجع OpenAPI يعرضها Scalar إلى جانب محرّر الأدلة.`,
+      },
+      {
+        q: 'كم تكلّف ReadMe؟',
+        a: `في ${AS_OF}، خطة Starter في ReadMe مجانية ل${ONE_PROJECT[readmeStarter.projects]} مع مرجع API ونطاق مخصّص وAsk AI. وتبلغ تكلفة Pro ${usd(readmePro.annual)} شهريًا عند الدفع سنويًا ل${ONE_PROJECT[readmePro.projects]}. ويُحدَّد سعر Enterprise السنوي حسب الطلب.`,
+      },
+      {
+        q: 'هل في Nibleaf مرجع API تفاعلي مثل ReadMe؟',
+        a: 'نعم. يتحقق Nibleaf من مستندات OpenAPI 3.x، وينشر صفحات مولَّدة لنقاط API والمخططات بـ Scalar، ويتيح تجربة API من المتصفح إلى جانب الأدلة والتوثيق بالعربية والإنجليزية.',
+      },
+      isNibleafFree('ويدفع المشغّلون مقابل بنيتهم التحتية وخدماتهم.'),
+    ],
+  },
+};

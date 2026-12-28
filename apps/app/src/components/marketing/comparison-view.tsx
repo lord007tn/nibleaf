@@ -1,0 +1,464 @@
+import { NibleafMark } from '@nibleaf/design-system/brand';
+import { ArrowRight, Check, ExternalLink, Minus, X } from 'lucide-react';
+import { Fragment, type ReactNode } from 'react';
+import type { AlternativesRoundup, Comparison, FaqEntry, FeatureCell, FeatureRow, PickReasons, PricingTable } from '@/lib/comparison-data';
+import type { ComparisonPageCopy, ComparisonSourceKey, MarketingLang, RichText } from './copy/types';
+import { isolateLatin } from './site/isolate-latin';
+import { Eyebrow, invertedOutlineButton, primaryButton } from './site/primitives';
+
+const featureSources: Record<string, { key: ComparisonSourceKey; href: string }[]> = {
+  Mintlify: [
+    { key: 'editor', href: 'https://www.mintlify.com/docs/editor/tutorial' },
+    { key: 'languages', href: 'https://www.mintlify.com/docs/guides/internationalization' },
+    { key: 'headless', href: 'https://www.mintlify.com/docs/guides/custom-frontend' },
+    { key: 'staticExport', href: 'https://www.mintlify.com/docs/api/static-export/overview' },
+    { key: 'analytics', href: 'https://www.mintlify.com/docs/analytics' },
+    { key: 'gitlab', href: 'https://www.mintlify.com/docs/deploy/gitlab' },
+    { key: 'bitbucket', href: 'https://www.mintlify.com/docs/deploy/bitbucket' },
+    { key: 'multiRepo', href: 'https://www.mintlify.com/docs/deploy/multi-repo' },
+    { key: 'selfHosting', href: 'https://www.mintlify.com/pricing' },
+  ],
+  GitBook: [
+    { key: 'plans', href: 'https://www.gitbook.com/pricing' },
+    { key: 'renderer', href: 'https://github.com/GitbookIO/gitbook' },
+  ],
+  Docusaurus: [
+    { key: 'documentation', href: 'https://docusaurus.io/docs' },
+    { key: 'internationalization', href: 'https://docusaurus.io/docs/i18n/introduction' },
+  ],
+};
+
+/** The words around the data, and the language both are in. */
+interface PageLanguage {
+  copy: ComparisonPageCopy;
+  lang: MarketingLang;
+}
+
+export interface ComparisonViewProps extends PageLanguage {
+  data: Comparison;
+  nibleafPricing: PricingTable;
+}
+
+export interface AlternativesViewProps extends PageLanguage {
+  data: AlternativesRoundup;
+  nibleafPricing: PricingTable;
+}
+
+/** Arabic headings keep normal tracking and a taller line: tight tracking breaks up joined letters. */
+const arabicHeading = 'rtl:leading-relaxed rtl:tracking-normal';
+
+/**
+ * Shared page templates for the /compare/nibleaf-vs-* and /alternatives/* SEO
+ * pages, in either marketing language: `comparison-page.tsx` and
+ * `arabic-comparison-page.tsx` render them in their own shell. Layout and tokens
+ * follow cloud-marketing.tsx. Claims and numbers come from the loader
+ * (lib/comparison-data.ts, and its Arabic wording) so they stay dated and
+ * sourced; the words around them come from `copy/comparison-page.*.ts`.
+ */
+export function ComparisonView({ data, nibleafPricing, copy, lang }: ComparisonViewProps) {
+  return (
+    <>
+      <PageHero
+        copy={copy}
+        lang={lang}
+        eyebrow={copy.hero.compareEyebrow}
+        heading={data.heading}
+        paragraphs={data.directAnswer}
+        asOf={data.competitorPricing.asOf}
+      />
+      {data.slug === 'nibleaf-vs-gitbook' || data.slug === 'nibleaf-vs-mintlify' ? <GitbookMintlifyGuideLink copy={copy} lang={lang} /> : null}
+      <PricingSection
+        copy={copy}
+        lang={lang}
+        competitor={data.competitorPricing}
+        nibleaf={nibleafPricing}
+        title={copy.pricing.compareTitle(data.competitorPricing.productName)}
+      />
+      <FeatureMatrix copy={copy} lang={lang} competitorName={data.competitorName} rows={data.features} />
+      <WhenToPick copy={copy} lang={lang} pickCompetitor={data.pickCompetitor} pickNibleaf={data.pickNibleaf} />
+      <VerdictSection copy={copy} lang={lang} paragraphs={data.verdict} />
+      <FaqSection copy={copy} lang={lang} faqs={data.faqs} />
+      <MarketingCta copy={copy} lang={lang} />
+    </>
+  );
+}
+
+export function AlternativesView({ data, nibleafPricing, copy, lang }: AlternativesViewProps) {
+  return (
+    <>
+      <PageHero
+        copy={copy}
+        lang={lang}
+        eyebrow={copy.hero.alternativesEyebrow}
+        heading={data.heading}
+        paragraphs={data.directAnswer}
+        asOf={data.competitorPricing.asOf}
+      />
+      {data.slug === 'gitbook' || data.slug === 'mintlify' ? <GitbookMintlifyGuideLink copy={copy} lang={lang} /> : null}
+      <section className="mx-auto max-w-4xl px-6 py-20">
+        <h2 className={`font-semibold text-3xl tracking-tight ${arabicHeading}`}>{copy.alternatives.title}</h2>
+        <ol className="mt-10 space-y-6">
+          {data.alternatives.map((alt, i) => (
+            <li
+              key={alt.name}
+              className={`rounded-xl border bg-card p-7 ${alt.isNibleaf ? 'border-primary/30 ring-1 ring-primary/20' : 'border-border'}`}
+            >
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-mono font-semibold text-2xl text-muted-foreground/40 leading-none">{`0${i + 1}`}</span>
+                <h3 className="flex items-center gap-2 font-semibold text-lg tracking-tight">
+                  {alt.isNibleaf ? <NibleafMark className="size-5" /> : null}
+                  {alt.name}
+                </h3>
+                {alt.isNibleaf ? (
+                  <span className="rounded-full bg-primary px-2.5 py-0.5 font-medium text-primary-foreground text-xs">
+                    {copy.alternatives.ourProduct}
+                  </span>
+                ) : (
+                  <a
+                    className="inline-flex items-center gap-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
+                    href={alt.url}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <bdi>{alt.url.replace(/^https?:\/\//, '')}</bdi> <ExternalLink className="size-3" />
+                  </a>
+                )}
+              </div>
+              <p className="mt-3 text-muted-foreground text-sm leading-relaxed">{isolateLatin(alt.description, lang)}</p>
+              <p className="mt-3 text-sm">
+                <span className="font-medium">{copy.alternatives.bestFor}</span>{' '}
+                <span className="text-muted-foreground">{isolateLatin(alt.bestFor, lang)}</span>
+              </p>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <PricingSection
+        copy={copy}
+        lang={lang}
+        competitor={data.competitorPricing}
+        nibleaf={nibleafPricing}
+        title={copy.pricing.alternativesTitle(data.competitorName)}
+      />
+      <FaqSection copy={copy} lang={lang} faqs={data.faqs} />
+      <MarketingCta copy={copy} lang={lang} />
+    </>
+  );
+}
+
+/** Copy with links in it, each Latin run isolated in Arabic. */
+function Rich({ text, lang, linkClassName }: { text: RichText; lang: MarketingLang; linkClassName: string }) {
+  return text.map((part) =>
+    typeof part === 'string' ? (
+      <Fragment key={part}>{isolateLatin(part, lang)}</Fragment>
+    ) : (
+      <a key={part.href} className={linkClassName} href={part.href} hrefLang={part.hrefLang}>
+        {isolateLatin(part.label, lang)}
+      </a>
+    ),
+  );
+}
+
+function GitbookMintlifyGuideLink({ copy, lang }: PageLanguage) {
+  return (
+    <aside className="mx-auto mt-8 max-w-3xl px-6" aria-label={copy.guide.label}>
+      <p className="rounded-xl border border-border bg-card px-5 py-4 text-muted-foreground text-sm leading-relaxed">
+        <Rich text={copy.guide.text} lang={lang} linkClassName="font-medium text-foreground underline underline-offset-2" />
+      </p>
+    </aside>
+  );
+}
+
+function PageHero({
+  copy,
+  lang,
+  eyebrow,
+  heading,
+  paragraphs,
+  asOf,
+}: PageLanguage & { eyebrow: string; heading: string; paragraphs: string[]; asOf: string }) {
+  return (
+    <section className="border-border border-b">
+      <div className="mx-auto max-w-3xl px-6 py-20">
+        <div className="flex justify-center">
+          <Eyebrow>{eyebrow}</Eyebrow>
+        </div>
+        <h1 className={`mt-4 text-balance text-center font-semibold text-4xl tracking-tight sm:text-5xl ${arabicHeading}`}>
+          {isolateLatin(heading, lang)}
+        </h1>
+        {paragraphs.map((p, i) => (
+          <p
+            key={p}
+            className={`mx-auto mt-5 max-w-2xl leading-relaxed ${i === 0 ? 'text-lg text-muted-foreground' : 'text-muted-foreground text-sm'}`}
+          >
+            {isolateLatin(p, lang)}
+          </p>
+        ))}
+        <p className="mx-auto mt-6 max-w-2xl border-border border-t pt-4 text-muted-foreground text-xs leading-relaxed">
+          {isolateLatin(copy.hero.disclosure(asOf), lang)}
+        </p>
+        <p className="mx-auto mt-4 max-w-2xl text-muted-foreground text-sm leading-relaxed">
+          <Rich text={copy.hero.availability} lang={lang} linkClassName="underline underline-offset-2" />
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function PricingSection({
+  copy,
+  lang,
+  competitor,
+  nibleaf,
+  title,
+}: PageLanguage & { competitor: PricingTable; nibleaf: PricingTable; title: string }) {
+  return (
+    <section className="border-border border-y bg-card/40" id="pricing">
+      <div className="mx-auto max-w-6xl px-6 py-20">
+        <div className="max-w-2xl">
+          <Eyebrow>{copy.pricing.eyebrow}</Eyebrow>
+          <h2 className={`mt-4 font-semibold text-3xl tracking-tight ${arabicHeading}`}>{isolateLatin(title, lang)}</h2>
+          <p className="mt-3 text-lg text-muted-foreground">{copy.pricing.lead(competitor.asOf)}</p>
+        </div>
+        <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-2">
+          <PricingTableView copy={copy} lang={lang} table={competitor} />
+          <PricingTableView copy={copy} lang={lang} table={nibleaf} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PricingTableView({ copy, lang, table }: PageLanguage & { table: PricingTable }) {
+  const external = table.sourceUrl.startsWith('http');
+  return (
+    <div className="min-w-0">
+      <h3 className="font-semibold text-lg tracking-tight">{table.productName}</h3>
+      {/* A scrollable region a keyboard can reach, named after its table (MKT-006). */}
+      <section
+        className="mt-4 overflow-x-auto rounded-xl border border-border bg-card shadow-xs focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard (WCAG 2.1.1, axe scrollable-region-focusable).
+        tabIndex={0}
+        aria-label={table.productName}
+      >
+        <table className="w-full table-fixed text-start text-sm sm:min-w-[26rem] sm:table-auto">
+          <caption className="sr-only">{copy.pricing.caption(table.productName, table.asOf)}</caption>
+          <thead>
+            <tr className="border-border border-b bg-muted/40 text-muted-foreground">
+              <th className="px-2 py-3 text-start font-medium sm:px-4">{copy.pricing.columns.plan}</th>
+              <th className="px-2 py-3 text-start font-medium sm:px-4">{copy.pricing.columns.price}</th>
+              <th className="px-2 py-3 text-start font-medium sm:px-4">{copy.pricing.columns.includes}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.map((row) => (
+              <tr key={row.plan} className="border-border border-b align-top last:border-0">
+                <td className="px-2 py-3 font-medium sm:px-4">{row.plan}</td>
+                <td className="px-2 py-3 sm:px-4 sm:whitespace-nowrap sm:rtl:whitespace-normal">{isolateLatin(row.price, lang)}</td>
+                <td className="px-2 py-3 text-muted-foreground leading-relaxed sm:px-4">{isolateLatin(row.includes, lang)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      {table.note ? <p className="mt-3 text-muted-foreground text-xs leading-relaxed">{isolateLatin(table.note, lang)}</p> : null}
+      <p className="mt-2 text-muted-foreground text-xs">
+        {copy.pricing.source.before}
+        <a
+          className="underline underline-offset-2 hover:text-foreground"
+          href={table.sourceUrl}
+          {...(external ? { rel: 'noopener noreferrer', target: '_blank' } : {})}
+        >
+          <bdi>{table.sourceLabel}</bdi>
+        </a>
+        {copy.pricing.source.after(table.asOf)}
+      </p>
+    </div>
+  );
+}
+
+function FeatureMatrix({ copy, lang, competitorName, rows }: PageLanguage & { competitorName: string; rows: FeatureRow[] }) {
+  return (
+    <section className="mx-auto max-w-4xl px-6 py-20" id="features">
+      <div className="max-w-2xl">
+        <Eyebrow>{copy.features.eyebrow}</Eyebrow>
+        <h2 className={`mt-4 font-semibold text-3xl tracking-tight ${arabicHeading}`}>{isolateLatin(copy.features.title(competitorName), lang)}</h2>
+      </div>
+      {/* A scrollable region a keyboard can reach, named after its table (MKT-006). */}
+      <section
+        className="mt-10 overflow-x-auto rounded-xl border border-border bg-card shadow-xs focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard (WCAG 2.1.1, axe scrollable-region-focusable).
+        tabIndex={0}
+        aria-label={copy.features.title(competitorName)}
+      >
+        <table className="w-full table-fixed text-sm sm:min-w-[34rem] sm:table-auto">
+          <caption className="sr-only">{copy.features.caption(competitorName)}</caption>
+          <thead>
+            <tr className="border-border border-b bg-muted/40">
+              <th className="px-2 py-3 text-start font-medium text-muted-foreground sm:px-5">{copy.features.column}</th>
+              <th className="w-auto px-2 py-3 font-medium sm:w-40 sm:px-4">
+                <span className="flex items-center justify-center gap-1.5">
+                  <NibleafMark className="size-4" /> Nibleaf
+                </span>
+              </th>
+              <th className="w-auto px-2 py-3 text-center font-medium text-muted-foreground sm:w-40 sm:px-4">{competitorName}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.feature} className="border-border border-b align-top last:border-0">
+                <td className="px-2 py-3.5 sm:px-5">{isolateLatin(row.feature, lang)}</td>
+                <td className="bg-primary/5 px-2 py-3.5 sm:px-4">
+                  <FeatureCellView copy={copy} lang={lang} cell={row.nibleaf} />
+                </td>
+                <td className="px-2 py-3.5 sm:px-4">
+                  <FeatureCellView copy={copy} lang={lang} cell={row.competitor} muted />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      <p className="mt-4 text-muted-foreground text-xs leading-relaxed">
+        <Rich text={copy.features.legend} lang={lang} linkClassName="underline underline-offset-2 hover:text-foreground" />
+      </p>
+      <p className="mt-4 text-muted-foreground text-sm">{copy.features.referencesTitle}</p>
+      <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <li>
+          <a className="underline underline-offset-2" href={copy.features.exportsLink.href}>
+            {isolateLatin(copy.features.exportsLink.label, lang)}
+          </a>
+        </li>
+        {(featureSources[competitorName] ?? []).map((source) => (
+          <li key={source.href}>
+            <a className="underline underline-offset-2" href={source.href}>
+              {isolateLatin(copy.features.sources[source.key], lang)}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function FeatureCellView({ copy, lang, cell, muted = false }: PageLanguage & { cell: FeatureCell; muted?: boolean }) {
+  const icon: Record<string, ReactNode> = {
+    yes: <Check className={`size-4 ${muted ? 'text-muted-foreground' : 'text-primary'}`} aria-hidden="true" />,
+    no: <X className="size-4 text-muted-foreground/50" aria-hidden="true" />,
+    partial: <Minus className="size-4 text-muted-foreground" aria-hidden="true" />,
+  };
+  const label = copy.features.values[cell.value];
+  return (
+    <div className="flex flex-col items-center gap-1 text-center">
+      {icon[cell.value] ? (
+        <span className="flex items-center gap-1.5">
+          {icon[cell.value]}
+          <span className="sr-only">{label}</span>
+        </span>
+      ) : (
+        <span className={`font-medium text-xs ${cell.value === 'planned' ? 'text-foreground' : 'text-muted-foreground'}`}>{label}</span>
+      )}
+      {/* Small print on the tinted rows needs full-strength text to pass AA (MKT-006). */}
+      {cell.note ? <span className="text-foreground/85 text-xs leading-snug">{isolateLatin(cell.note, lang)}</span> : null}
+    </div>
+  );
+}
+
+function WhenToPick({ copy, lang, pickCompetitor, pickNibleaf }: PageLanguage & { pickCompetitor: PickReasons; pickNibleaf: PickReasons }) {
+  return (
+    <section className="border-border border-y bg-card/40" id="when">
+      <div className="mx-auto max-w-6xl px-6 py-20">
+        <div className="max-w-2xl">
+          <Eyebrow>{copy.choosing.eyebrow}</Eyebrow>
+          <h2 className={`mt-4 font-semibold text-3xl tracking-tight ${arabicHeading}`}>{copy.choosing.title}</h2>
+          <p className="mt-3 text-lg text-muted-foreground">{copy.choosing.lead}</p>
+        </div>
+        <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <PickCard lang={lang} pick={pickCompetitor} />
+          <PickCard lang={lang} pick={pickNibleaf} featured />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PickCard({ lang, pick, featured = false }: { lang: MarketingLang; pick: PickReasons; featured?: boolean }) {
+  return (
+    <div className={`rounded-xl border bg-card p-7 ${featured ? 'border-primary/30 ring-1 ring-primary/20' : 'border-border'}`}>
+      <h3 className={`font-semibold text-lg tracking-tight ${arabicHeading}`}>{isolateLatin(pick.title, lang)}</h3>
+      <ul className="mt-5 space-y-3 text-sm">
+        {pick.reasons.map((reason) => (
+          <li key={reason} className="flex items-start gap-2.5 leading-relaxed">
+            <Check className={`mt-0.5 size-4 shrink-0 ${featured ? 'text-primary' : 'text-muted-foreground'}`} />
+            <span>{isolateLatin(reason, lang)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function VerdictSection({ copy, lang, paragraphs }: PageLanguage & { paragraphs: string[] }) {
+  return (
+    <section className="mx-auto max-w-3xl px-6 py-20" id="verdict">
+      <Eyebrow>{copy.verdict.eyebrow}</Eyebrow>
+      <h2 className={`mt-4 font-semibold text-3xl tracking-tight ${arabicHeading}`}>{copy.verdict.title}</h2>
+      {paragraphs.map((p) => (
+        <p key={p} className="mt-5 text-muted-foreground leading-relaxed">
+          {isolateLatin(p, lang)}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+function FaqSection({ copy, lang, faqs }: PageLanguage & { faqs: FaqEntry[] }) {
+  return (
+    <section className="mx-auto max-w-3xl px-6 pb-24" id="faq">
+      <div className="flex flex-col items-center text-center">
+        <Eyebrow>{copy.faq.eyebrow}</Eyebrow>
+        <h2 className={`mt-4 font-semibold text-3xl tracking-tight sm:text-4xl ${arabicHeading}`}>{copy.faq.title}</h2>
+      </div>
+      <div className="mt-12 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+        {faqs.map((item) => (
+          <details key={item.q} className="group px-6 py-1 open:bg-muted/30">
+            <summary className="flex list-none items-center justify-between gap-4 py-4 font-medium">
+              <span>{isolateLatin(item.q, lang)}</span>
+              <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border text-muted-foreground transition-transform group-open:rotate-45">
+                +
+              </span>
+            </summary>
+            <p className="pb-4 text-muted-foreground text-sm leading-relaxed">{isolateLatin(item.a, lang)}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function MarketingCta({ copy, lang }: PageLanguage) {
+  return (
+    <section className="mx-auto max-w-5xl px-6 pb-24">
+      <div className="relative overflow-hidden rounded-2xl border border-border bg-foreground px-8 py-14 text-center text-background">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.12]"
+          style={{ backgroundImage: 'radial-gradient(var(--background) 1px, transparent 1px)', backgroundSize: '22px 22px' }}
+          aria-hidden="true"
+        />
+        <div className="relative">
+          <h2 className={`font-semibold text-3xl tracking-tight ${arabicHeading}`}>{isolateLatin(copy.finalCta.title, lang)}</h2>
+          <p className="mx-auto mt-3 max-w-xl text-background/75">{isolateLatin(copy.finalCta.body, lang)}</p>
+          <div className="mt-7 flex flex-wrap justify-center gap-3">
+            <a className={`${primaryButton} group`} href={copy.finalCta.primary.href}>
+              {copy.finalCta.primary.label}{' '}
+              <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
+            </a>
+            <a className={invertedOutlineButton} href={copy.finalCta.secondary.href}>
+              {copy.finalCta.secondary.label}
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

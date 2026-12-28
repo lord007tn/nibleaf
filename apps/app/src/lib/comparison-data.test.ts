@@ -1,6 +1,8 @@
 import { 'marketing.release.searchPublishing' as searchPublishing } from '@nibleaf/i18n/messages';
 import { describe, expect, it } from 'vitest';
-import { comparisons, nibleafVsGitbook, nibleafVsMintlify, roundups } from './comparison-data';
+import { ALTERNATIVES_AR, COMPARISONS_AR, PRICING_AR, ROUNDUPS_AR } from '@/components/marketing/copy/comparisons.ar';
+import { comparisons, nibleafPricing, nibleafVsGitbook, nibleafVsMintlify, type PricingTable, roundups } from './comparison-data';
+import { comparisonsAr, nibleafPricingAr, roundupsAr } from './comparison-data.ar';
 import { marketingFaqs } from './marketing-faqs';
 
 const serialized = JSON.stringify([...comparisons, ...roundups]);
@@ -59,6 +61,102 @@ describe('competitor facts', () => {
     expect(serialized).not.toMatch(/hashed identities|New insights are|analytics with consent/);
     for (const locale of ['en', 'ar'] as const) {
       expect(searchPublishing({}, { locale })).not.toMatch(/section links|روابط للأقسام/);
+    }
+  });
+});
+
+/** Every sentence of an object, by its path: `features.3.competitor.note`. */
+const sentences = (value: unknown, path = ''): [path: string, text: string][] => {
+  if (typeof value === 'string') return [[path, value]];
+  if (!value || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, child]) => sentences(child, path ? `${path}.${key}` : key));
+};
+
+const NUMBER_WORDS: [value: string, words: RegExp][] = [
+  ['1', /^(?:one|واحد)$/iu],
+  ['2', /^(?:two|شهرين)$/iu],
+  ['5', /^(?:five|خمسة)$/iu],
+  ['7', /^(?:seven|سبعة)$/iu],
+  ['10', /^(?:ten|عشرة)$/iu],
+];
+const NUMBER = /\$?\d+(?:[.,]\d+)*|(?<!-)\b(?:one|two|ten)\b(?!-)|\b(?:five|seven)\b|واحد|شهرين|خمسة|سبعة|عشرة/giu;
+
+/** The numbers a sentence states, in digits or in words, in its own order: `['$150', '$180']`. */
+const numbers = (text: string): string[] =>
+  // "i18n" is a word and "day one" an idiom, not amounts.
+  (text.replaceAll(/i18n|day one/gu, '').match(NUMBER) ?? []).map((found) => NUMBER_WORDS.find(([, word]) => word.test(found))?.[0] ?? found);
+
+/** Every plan name a sentence uses, repeats included. "Free" opening a sentence is the adjective ("Free while in beta"), except in "Free includes…". */
+const plans = (text: string): string[] =>
+  (text.match(/(?:(?<!^|[.!?] )\bFree|Free(?= includes)|\b(?:Starter|Pro|Business|Premium|Ultimate|Enterprise))\b/gu) ?? []).sort();
+
+/** What must be the same in both languages: everything but the sentences, and the dates and paths each has its own of. */
+const LOCALIZED_VALUES = /(?:^|\.)(?:path|url|sourceUrl|sourceLabel|asOf)$/;
+
+const monthNames = /December|ديسمبر/gu;
+
+describe('Arabic comparisons', () => {
+  const pairs = [
+    ...comparisons.map((english, index) => [english.path, english, comparisonsAr[index]] as const),
+    ...roundups.map((english, index) => [english.path, english, roundupsAr[index]] as const),
+    ['Nibleaf pricing', nibleafPricing, nibleafPricingAr] as const,
+  ];
+
+  it.each(pairs)('%s has the same rows, answers and reasons in Arabic', (_name, english, arabic) => {
+    expect(sentences(arabic).map(([path]) => path)).toEqual(sentences(english).map(([path]) => path));
+  });
+
+  it.each(pairs)('%s states the same numbers and plans in Arabic', (_name, english, arabic) => {
+    const translated = new Map(sentences(arabic));
+    for (const [path, text] of sentences(english)) {
+      if (LOCALIZED_VALUES.test(path)) continue;
+      const translation = translated.get(path) ?? '';
+      expect.soft(numbers(translation), `${path}: ${text}\n${translation}`).toEqual(numbers(text));
+      expect.soft(plans(translation), `${path}: ${text}\n${translation}`).toEqual(plans(text));
+    }
+  });
+
+  it('keeps every value, plan name, product name and vendor source of the English page', () => {
+    for (const [index, english] of comparisons.entries()) {
+      const arabic = comparisonsAr[index];
+      expect(arabic?.path).toBe(`/ar${english.path}`);
+      const values = (rows: typeof english.features = []) => rows.map((row) => [row.nibleaf.value, row.competitor.value]);
+      expect(values(arabic?.features)).toEqual(values(english.features));
+    }
+    for (const [index, english] of roundups.entries()) {
+      expect(roundupsAr[index]?.path).toBe(`/ar${english.path}`);
+      expect(roundupsAr[index]?.alternatives.map(({ name }) => name)).toEqual(english.alternatives.map(({ name }) => name));
+    }
+    const vendorTable = ({ productName, sourceUrl, rows }: PricingTable) => ({ productName, sourceUrl, plans: rows.map(({ plan }) => plan) });
+    for (const [index, english] of [...comparisons, ...roundups].entries()) {
+      const arabic = [...comparisonsAr, ...roundupsAr][index];
+      expect(arabic && vendorTable(arabic.competitorPricing)).toEqual(vendorTable(english.competitorPricing));
+    }
+  });
+
+  it('carries the English check date', () => {
+    for (const [index, english] of [...comparisons, ...roundups].entries()) {
+      const arabic = [...comparisonsAr, ...roundupsAr][index]?.competitorPricing.asOf ?? '';
+      expect(english.competitorPricing.asOf).toBe('December 27, 2026');
+      expect(arabic).toBe('27 ديسمبر 2026');
+      expect(numbers(arabic)).toEqual(numbers(english.competitorPricing.asOf));
+      expect(arabic.match(monthNames)).toHaveLength(1);
+    }
+  });
+
+  it('holds no Arabic wording for a row, plan or tool the English pages dropped', () => {
+    for (const { slug, features } of comparisons) {
+      expect(Object.keys(COMPARISONS_AR[slug]?.features ?? {}).sort()).toEqual(features.map((row) => row.feature).sort());
+    }
+    expect(Object.keys(COMPARISONS_AR).sort()).toEqual(comparisons.map(({ slug }) => slug).sort());
+    expect(Object.keys(ROUNDUPS_AR).sort()).toEqual(roundups.map(({ slug }) => slug).sort());
+    expect(Object.keys(ALTERNATIVES_AR).sort()).toEqual(
+      [...new Set(roundups.flatMap(({ alternatives }) => alternatives.map(({ name }) => name)))].sort(),
+    );
+    const tables = [nibleafPricing, ...[...comparisons, ...roundups].map(({ competitorPricing }) => competitorPricing)];
+    expect(Object.keys(PRICING_AR).sort()).toEqual([...new Set(tables.map(({ productName }) => productName))].sort());
+    for (const { productName, rows } of tables) {
+      expect(Object.keys(PRICING_AR[productName]?.rows ?? {}).sort()).toEqual(rows.map(({ plan }) => plan).sort());
     }
   });
 });
