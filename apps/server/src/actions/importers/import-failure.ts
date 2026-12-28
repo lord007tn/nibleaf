@@ -34,7 +34,7 @@ const framesOf = ({ stack, message }: Error): string[] => {
 };
 
 /** An error and its causes for the server log: what failed and where, never page text, tokens or addresses. */
-export const describeCause = (error: unknown, depth = 0): Record<string, unknown> | undefined => {
+const describeCause = (error: unknown, depth = 0): Record<string, unknown> | undefined => {
   if (!error || typeof error !== 'object' || depth > 4) return undefined;
   const record = error as Record<string, unknown>;
   const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
