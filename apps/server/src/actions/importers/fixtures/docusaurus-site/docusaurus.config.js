@@ -10,7 +10,7 @@ export default {
       {
         redirects: [
           { from: '/docs/setup', to: '/docs/getting-started/installation' },
-          { from: ['/docs/hooks', '/docs/callbacks'], to: '/docs/guides/webhooks' },
+          { from: ['/docs/hooks', '/docs/callbacks'], to: '/docs/receive-events' },
         ],
       },
     ],

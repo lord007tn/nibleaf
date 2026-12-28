@@ -234,6 +234,13 @@ const importSite = async () => {
   return sync();
 };
 
+const importFiles = async (files: Array<[string, string]>) => {
+  repository = new Map();
+  await connect();
+  repository = new Map(files);
+  return sync();
+};
+
 const pages = () => fake.tables.page.all().filter((row) => row.kind === 'PAGE');
 const groups = () => fake.tables.page.all().filter((row) => row.kind === 'GROUP');
 const at = (path: string) => {
@@ -262,6 +269,7 @@ beforeEach(() => {
 
 describe('connecting a Docusaurus repository', () => {
   it('imports nothing when the docs are in the repository before it is connected, and the first pull request deletes them', async () => {
+    // Defect #1105: update the guide when this is fixed.
     repository = new Map(fixture);
     await connect();
 
@@ -275,6 +283,7 @@ describe('connecting a Docusaurus repository', () => {
   });
 
   it('imports the docs when they arrive after connecting, and nothing outside the docs path', async () => {
+    // Defect #1114 (versions and translations) and #1111 (reference-2): update the guide when this is fixed.
     expect(await importSite()).toMatchObject({ status: 'SUCCEEDED' });
 
     // No blog post, no version 1.0, no French page.
@@ -295,6 +304,7 @@ describe('connecting a Docusaurus repository', () => {
   });
 
   it('gives a folder another address when a starter page already has its address', async () => {
+    // Defect #1113: update the guide when this is fixed.
     await fake.prisma.page.create({
       data: {
         projectId: 'project-1',
@@ -317,7 +327,8 @@ describe('connecting a Docusaurus repository', () => {
     expect(at('getting-started-2/configuration').title).toBe('Configure Acme Relay');
   });
 
-  it('refuses the whole import when a folder of the docs path is named like another language of the site', async () => {
+  it('refuses the whole import when a folder directly in the docs path is named like another language of the site', async () => {
+    // Defect #1114: update the guide when this is fixed.
     fake.languages = [ENGLISH, FRENCH];
     repository = new Map();
     await connect();
@@ -328,13 +339,51 @@ describe('connecting a Docusaurus repository', () => {
 
     await expect(sync()).rejects.toThrow('docs/fr/intro.md is outside the Main/en content folder this connection syncs.');
     expect(pages()).toEqual([]);
+
+    // Deeper down, the same name is an ordinary folder.
+    await importFiles([['docs/guides/fr/intro.md', 'Bonjour']]);
+    expect(at('guides/fr/intro').content).toBe('Bonjour');
   });
 
-  it('turns an edit made in Git into a conflict until the first pull request is merged', async () => {
-    await importSite();
-    repository.set('docs/intro.md', '---\ntitle: "Edited in Git"\n---\n\nEdited');
-    expect(await sync()).toMatchObject({ status: 'CONFLICT' });
-    expect(fake.tables.gitConflict.all().map((row) => row.path)).toEqual(['docs/intro.md']);
+  it('gives the number suffix to the page or the group, whichever comes second, and no group to a folder with only an index', async () => {
+    // Defect #1111: update the guide when this is fixed.
+    await importFiles([
+      ['docs/early/index.md', 'Index'],
+      ['docs/early/later.md', 'Later'],
+      ['docs/late/earlier.md', 'Earlier'],
+      ['docs/late/index.md', 'Index'],
+      ['docs/only/index.md', 'Index'],
+    ]);
+    expect(outline()).toEqual(['PAGE early', 'GROUP early-2', 'PAGE early-2/later', 'GROUP late', 'PAGE late/earlier', 'PAGE late-2', 'PAGE only']);
+  });
+
+  it('reads only the first line of a title or description, and cuts long ones', async () => {
+    await importFiles([
+      ['docs/folded.md', '---\ntitle: >-\n  A folded title\ndescription: >\n  Sends events\n  to any service.\n---\nText'],
+      ['docs/literal.md', '---\ntitle: Literal\ndescription: |\n  Sends events.\n---\nText'],
+      ['docs/long.md', `---\ntitle: ${'t'.repeat(201)}\ndescription: ${'d'.repeat(501)}\n---\nText`],
+    ]);
+    expect(at('folded')).toMatchObject({ title: '>-', description: '>', content: 'Text' });
+    expect(at('literal')).toMatchObject({ title: 'Literal', description: '|' });
+    expect(at('long')).toMatchObject({ title: 't'.repeat(200), description: 'd'.repeat(500) });
+  });
+
+  it('turns an edit made in Git before the first pull request into a conflict, unless the file is written as Nibleaf writes it', async () => {
+    const asNibleaf = '---\ntitle: "Same"\n---\n\nText';
+    await importFiles([
+      ['docs/markdown.md', asNibleaf],
+      ['docs/same.mdx', asNibleaf],
+      ['docs/unquoted.mdx', '---\ntitle: Unquoted\n---\n\nText'],
+    ]);
+    const edit = async (path: string) => {
+      repository.set(path, `${repository.get(path)} edited`);
+      return sync();
+    };
+    expect(await edit('docs/same.mdx')).toMatchObject({ status: 'SUCCEEDED' });
+    expect(at('same').content).toBe('\nText edited');
+    expect(await edit('docs/unquoted.mdx')).toMatchObject({ status: 'CONFLICT' });
+    expect(await edit('docs/markdown.md')).toMatchObject({ status: 'CONFLICT' });
+    expect([...new Set(fake.tables.gitConflict.all().map((row) => row.path))].sort()).toEqual(['docs/markdown.md', 'docs/unquoted.mdx']);
   });
 
   it('renames .md files to .mdx in the first pull request, keeps only front matter Nibleaf uses, and then syncs edits', async () => {
@@ -348,6 +397,16 @@ describe('connecting a Docusaurus repository', () => {
       'docs/reference/errors.md',
       'docs/reference/index.md',
     ]);
+    // Each removed file has a replacement, which is how the guide tells readers to check the pull request.
+    expect(commits.map((file) => file.path)).toEqual(
+      expect.arrayContaining([
+        'docs/getting-started/01-installation.mdx',
+        'docs/guides/support.mdx',
+        'docs/intro.mdx',
+        'docs/reference/errors.mdx',
+        'docs/reference-2.mdx',
+      ]),
+    );
     const intro = commits.find((file) => file.path === 'docs/intro.mdx')?.content;
     expect(intro).toMatch(/^---\ntitle: "Acme Relay"\ndescription: "Send events from your app to any service."\n---\n\n# Welcome/);
     // The files of a runnable Nibleaf site come with it; the repository's own files stay.
@@ -368,6 +427,7 @@ describe('what an imported Docusaurus page keeps', () => {
   beforeEach(importSite);
 
   it('takes the title and description from front matter, and nothing else', () => {
+    // Defect #1110 (sidebar_label): update the guide when this is fixed.
     expect(at('intro')).toMatchObject({ title: 'Acme Relay', description: 'Send events from your app to any service.' });
     // sidebar_label is not read: without a title, the first heading is the title. The heading stays in the text.
     expect(at('getting-started/configuration')).toMatchObject({ title: 'Configure Acme Relay', description: null });
@@ -378,6 +438,7 @@ describe('what an imported Docusaurus page keeps', () => {
   });
 
   it('names groups after their folder and orders everything by file name', () => {
+    // Defect #1110: update the guide when this is fixed.
     expect(groups().map((row) => row.title)).toEqual(['Getting Started', 'Guides', 'Reference']);
     // sidebar_position says configuration comes first, sidebars.js that the introduction does.
     const inOrder = (parentId: unknown) =>
@@ -392,6 +453,7 @@ describe('what an imported Docusaurus page keeps', () => {
   });
 
   it('leaves the text of every page as written', () => {
+    // Defect #1106, #1107, #1108, #1109 or #1112: update the guide when this is fixed.
     const source = (path: string) => fixture.get(path)?.replace(/^---\n[\s\S]*?\n---\n/, '');
     expect(at('getting-started/01-installation').content).toBe(source('docs/getting-started/01-installation.md'));
     expect(at('getting-started/configuration').content).toBe(source('docs/getting-started/configuration.mdx'));
@@ -401,11 +463,12 @@ describe('what an imported Docusaurus page keeps', () => {
     expect(at('guides/support').content).toBe(source('docs/guides/_support.mdx'));
   });
 
-  it('keeps links that follow the folders, and reports the others as broken', () => {
+  it('keeps links between pages that did not move, and reports the others as broken', () => {
+    // Defect #1111 (index.md): update the guide when this is fixed.
     expect(brokenLinks()).toEqual([
       'guides/webhooks -> ../reference/index.md',
       'intro -> ./getting-started/installation',
-      'intro -> /docs/guides/webhooks',
+      'intro -> /docs/reference/errors',
       'reference-2 -> ./errors.md',
     ]);
   });
@@ -423,5 +486,5 @@ it('keeps /docs/ in the addresses when the docs are in a docs folder inside the 
 
   expect(at('docs/guides/webhooks').title).toBe('Receive webhooks');
   expect(groups()[0]).toMatchObject({ title: 'Docs', path: 'docs' });
-  expect(brokenLinks()).not.toContain('docs/intro -> /docs/guides/webhooks');
+  expect(brokenLinks()).not.toContain('docs/intro -> /docs/reference/errors');
 });

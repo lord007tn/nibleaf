@@ -15,7 +15,7 @@ Start with [the installation page](./getting-started/01-installation.md), or rea
 
 Jump to [retries](./guides/webhooks.mdx#retry-a-delivery) or to [the next section](#how-it-works).
 
-Read about [webhooks by site address](/docs/guides/webhooks).
+Read about [error codes by site address](/docs/reference/errors).
 
 ## How it works
 

@@ -20,6 +20,18 @@ connection, which copies their text and doesn't convert Docusaurus syntax. Read
 and [Move your docs to Nibleaf](/product/migration) for how to plan and switch
 over.
 
+## Should you move now?
+
+Wait if your readers depend on versions, translations, or your own React
+components. The import doesn't bring them in, so you would have to rebuild them by
+hand.
+
+The import also has size limits, and it brings in nothing if you exceed one:
+
+- 2 MB for each file
+- 2,500 files
+- 64 MiB of text in total
+
 ## Before you start
 
 - You need to be the site's Owner or an Admin.
@@ -30,6 +42,14 @@ over.
 > Don't connect your Docusaurus repository itself. Nibleaf doesn't import files
 > that were already in the repository when you connected it, and the first pull
 > request it creates would delete them. Use a new repository, as described below.
+
+If you already connected your Docusaurus repository:
+
+1. Don't merge the pull request that Nibleaf opened. Close it on GitHub.
+2. In Nibleaf, open **Settings → Git → Connection settings** and select
+   **Disconnect**.
+3. Leave the repository as it is, and start again with a new Nibleaf site and a
+   new repository.
 
 ## Import your docs
 
@@ -50,13 +70,23 @@ over.
    There is no preview. When the import finishes, **Status and activity** shows
    it under **Recent operations**.
 7. In the editor, arrange the navigation and upload your images.
-8. In **Settings → Git**, open **Create or update PR**, select
-   **Commit and update draft PR**, and merge the pull request on GitHub. Until you
-   do, a file that someone edits in Git shows as a **Conflict** at the next sync.
+8. In **Settings → Git**, open **Create or update PR** and select
+   **Commit and update draft PR**.
+9. On GitHub, read the pull request's list of files before you merge. For each
+   removed file, look for the `.mdx` file that replaces it, or make sure you
+   deleted that page on purpose. If any other file is removed, stop and don't
+   merge.
+10. Merge the pull request.
 
-The pull request renames your `.md` files to `.mdx`, keeps only the title,
-description, and icon at the top of each file, and adds the files of a Nibleaf
-site that can run on its own.
+The pull request renames your `.md` files to `.mdx`, so GitHub can show the old
+names as removed. A page whose address changed gets a new file name too, such as
+`reference-2.mdx` for `reference/index.md`. The pull request also keeps only the
+title, description, and icon at the top of each file, and adds the files of a
+Nibleaf site that can run on its own.
+
+Edit in Nibleaf, not in Git, until you merge. Before then, an edit in Git to an
+imported file shows as a **Conflict** at the next sync, unless the file was
+already written exactly as Nibleaf writes it.
 
 ## What is kept, changed, and lost
 
@@ -66,21 +96,21 @@ steps 4 and 6.
 | In Docusaurus | In Nibleaf | What to do |
 | --- | --- | --- |
 | Pages and nested folders | Kept. Folders become groups. | Nothing. |
-| Order (`sidebars.js`, `sidebar_position`) | Lost. Pages and groups are sorted by file name. Links in `sidebars.js` are dropped. | Drag pages and groups into order in the editor. |
-| `_category_.json` | Lost. A group is named after its folder, and generated index pages are gone. | Use **Rename** on each group. |
-| `index.md` in a folder | Changed. It becomes a page beside the group, at an address such as `/reference-2`. | Rename the file, for example to `overview.md`. |
-| `title` and `description` | Kept. Without a `title`, the first heading becomes the title. | Nothing. |
+| Order (`sidebars.js`, `sidebar_position`) | Lost. Pages and groups are sorted by file name. Links in `sidebars.js` are dropped. | Drag pages and groups into order in the editor. Add links to other sites again under **Settings → Appearance → Navbar**, in **Anchors**. |
+| `_category_.json` | Lost. A group is named after its folder, and generated index pages are gone. | Use **Rename** on each group. If readers need an index page, write one with links to the group's pages. |
+| `index.md` in a folder | Changed. It becomes a page beside the group. Both want the folder's address, so one of them gets a number suffix, such as `/reference-2`. A folder with only an `index.md` becomes a page, not a group. | If the folder has other pages, rename the file, for example to `overview.md`. |
+| `title` and `description` | Kept if the value is on one line. A value over several lines is lost: readers see only its first line, such as `>`. Titles are cut at 200 characters and descriptions at 500. Without a `title`, the first `#` heading becomes the title. | Before you import, put each value on one line and shorten long ones. |
 | A `#` heading at the top of a page | Kept in the text, so readers see it under the page title. | Delete it if the page also has a `title`. Otherwise, move it to `title`. |
 | `sidebar_label` | Lost. | Set **Sidebar title** in **Page settings → More options**. |
-| `id`, `slug`, and `tags` | Lost. | See [addresses](#page-addresses-and-old-links) for `slug`. |
+| `id`, `slug`, and `tags` | Lost, with the pages that list each tag. | Nothing for `id`. For `slug`, see [addresses](#page-addresses-and-old-links). For `tags`, link related pages to each other. |
 | Notes such as `:::note` and `:::tip` | Not converted. Readers see the `:::` lines as text. | Replace with `<Note>`, `<Tip>`, `<Warning>`, or `<Danger>`. Write a title as a bold first line. |
-| `<Tabs>` and `<TabItem>` | Changed. The tabs work, but are labeled "Tab 1" and "Tab 2". | Replace `<TabItem value="npm" label="npm">` with `<Tab title="npm">`. |
+| `<Tabs>` and `<TabItem>` | Changed. The tabs work, but are labeled "Tab 1" and "Tab 2". | Replace `<TabItem value="npm" label="npm">` with `<Tab title="npm">`, and `</TabItem>` with `</Tab>`. |
 | Code blocks and `title="…"` | Kept. | Nothing. |
-| Highlighted lines and `showLineNumbers` | Lost. `highlight-next-line` comments show in the code. Without a `title`, `showLineNumbers` shows as the title. | Delete them. |
+| Highlighted lines and `showLineNumbers` | Lost. `highlight-next-line` comments show in the code. Without a `title`, `showLineNumbers` shows as the title. | Delete the highlight comments, `showLineNumbers`, and line ranges such as `{2}`. Keep the code itself. |
 | `import` lines | Not converted. Readers see them as text. | Delete them. |
 | Custom React components | Lost. Readers see nothing in their place, and you get no warning. | Replace with text or a [Nibleaf component](/product/markdown-mdx). |
 | Shared parts, such as `_support.mdx` | Changed. Each file becomes a page, and pages that used it show nothing in its place. | Paste the text into each page and delete the file. |
-| Links to a file, such as `./setup.md` | Kept, also with a heading such as `./setup.md#install`. Links to an `index.md` break. | Fix links to renamed files. |
+| Links to a file, such as `./setup.md` | Kept, also with a heading such as `./setup.md#install`, if neither page moves. Links to or from a page that moves break, such as an `index.md` that becomes `/reference-2`. | Fix links to files you renamed, and the links inside every page that moved. |
 | Links without `.md`, or starting with `/docs/` | Break if the page's address changed. | Link to the file or the new address. |
 | Heading ids, such as `{#install}` | Not converted. Readers see the id, and links to it break. | Delete the id and link to the heading's text, such as `#install-the-app`. |
 | Images in `static` or next to pages | Lost. Pages still point to the old place. | Upload each image in the editor. |
@@ -142,9 +172,10 @@ The import fills only the default version and default language of your site. The
 - **Translations:** [add each language](/product/arabic-rtl), create its pages, and
   paste in the text. Give each page the same **Translation key** as the original.
 
-Don't copy a translation into the content path. If a folder there has the code of
-another language on your site, such as `fr`, the import stops and brings in
-nothing.
+Don't copy a translation into the content path. If a folder directly inside it has
+the code of another language on your site, such as `docs/fr`, the import stops and
+brings in nothing. A folder deeper down, such as `docs/guides/fr`, is imported
+like any other.
 
 ## Check before you publish
 
