@@ -741,6 +741,82 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(pullRequest().deleted).toEqual(['docs/guides/setup.md']);
     }, 60_000);
 
+    describe('a page whose new file cannot be written', () => {
+      const GUIDE = '# Guide\n\nRead me.\n';
+      const resolve = async (setup: Fixture, operation: Awaited<ReturnType<typeof commit>>, path: string, choice: 'OURS' | 'THEIRS') => {
+        const conflict = operation.conflicts.find((item) => item.path === path);
+        await workflow.resolveGitConflict(setup.project.id, conflict?.id ?? '', 'synthetic', choice);
+        await workflow.processGitOperation(operation.id);
+        return db.prisma.gitSyncOperation.findUniqueOrThrow({ where: { id: operation.id }, include: { conflicts: true } });
+      };
+
+      it.each(['OURS', 'THEIRS'] as const)(
+        'keeps guide.md when an unrelated guide.mdx is too large to read, and asks (%s)',
+        async (choice) => {
+          const setup = await connected({ 'docs/guide.md': GUIDE, 'docs/guide.mdx': 'x'.repeat(2_000_001) });
+          expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect(await pagesOf(setup)).toEqual(['guide']);
+
+          const asked = await commit(setup);
+          expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path: 'docs/guide.md', theirsContent: GUIDE }] });
+          expect(asked.error).toMatch(/conflict.*docs\/guide\.md.*docs\/guide\.mdx/is);
+          expect(remote.repository?.heads.has('nibleaf/docs')).toBe(false);
+
+          // Either answer keeps the file: "Use Nibleaf" writes the page's text into it.
+          expect(await resolve(setup, asked, 'docs/guide.md', choice)).toMatchObject({ status: 'SUCCEEDED', error: null });
+          expect(filesOn('nibleaf/docs').get('docs/guide.md')).toBe(choice === 'THEIRS' ? GUIDE : asked.conflicts[0]?.oursContent);
+          expect(filesOn('nibleaf/docs').get('docs/guide.md')).toContain('Read me.');
+          expect(pullRequest()).toMatchObject({ added: [], deleted: [] });
+          expect(await pagesOf(setup)).toEqual(['guide']);
+
+          // Once the large file has another name, the page's file is renamed as usual.
+          commitTo('nibleaf/docs', { 'docs/guide.mdx': null, 'docs/large.mdx': 'x'.repeat(2_000_001) });
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn('nibleaf/docs').has('docs/guide.md')).toBe(false);
+          expect(filesOn('nibleaf/docs').get('docs/guide.mdx')).toContain('Read me.');
+        },
+        60_000,
+      );
+
+      it('keeps the file of a page that moved to a language this connection does not write', async () => {
+        const setup = await connected({ 'docs/guide.md': GUIDE });
+        const french = await db.prisma.language.create({ data: { projectId: setup.project.id, code: 'fr', label: 'French' } });
+        await importDocs(setup);
+        const page = await pageAt(setup, 'guide');
+        await pages.reorderPages(setup.project.id, { items: [{ id: page.id, parentId: null, position: 0, languageId: french.id }] });
+
+        const asked = await commit(setup);
+        expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path: 'docs/guide.md', oursContent: null, theirsContent: GUIDE }] });
+        expect(asked.error).toMatch(/conflict.*docs\/guide\.md.*docs\/fr\/guide\.mdx/is);
+        expect(remote.repository?.heads.has('nibleaf/docs')).toBe(false);
+
+        // Git's file becomes a page of this language again, and the moved page stays as it is.
+        expect((await resolve(setup, asked, 'docs/guide.md', 'THEIRS')).status).toBe('SUCCEEDED');
+        expect(pullRequest()).toEqual({ added: [], changed: [], deleted: [] });
+        expect(await db.prisma.page.findUniqueOrThrow({ where: { id: page.id } })).toMatchObject({ languageId: french.id, content: page.content });
+        expect(await db.prisma.page.count({ where: { projectId: setup.project.id, languageId: setup.language.id } })).toBe(1);
+      }, 60_000);
+
+      it("keeps guide.md when the person keeps Git's unrelated guide.mdx", async () => {
+        const setup = await connected({ 'docs/guide.md': GUIDE });
+        await importDocs(setup);
+        const other = '---\ntitle: "Other"\n---\n\nSomething else';
+        commitTo('main', { 'docs/guide.mdx': other });
+
+        const asked = await commit(setup);
+        expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path: 'docs/guide.mdx', theirsContent: other }] });
+        expect((await resolve(setup, asked, 'docs/guide.mdx', 'THEIRS')).status).toBe('SUCCEEDED');
+        expect(pullRequest()).toEqual({ added: [], changed: [], deleted: [] });
+        expect(asked.error).toMatch(/conflict.*docs\/guide\.md.*docs\/guide\.mdx/is);
+
+        // Both files have their own page now, so the next commit can rename guide.md.
+        expect(await pagesOf(setup)).toEqual(['guide', 'guide-2']);
+        await commit(setup);
+        expect(pullRequest()).toEqual({ added: ['docs/guide-2.mdx'], changed: [], deleted: ['docs/guide.md'] });
+        expect(filesOn('nibleaf/docs').get('docs/guide-2.mdx')).toContain('Read me.');
+      }, 60_000);
+    });
+
     it('refuses a folder named like another language with its reason, and proposes no deletion', async () => {
       const setup = await fixture();
       await db.prisma.language.create({ data: { projectId: setup.project.id, code: 'fr', label: 'French' } });
