@@ -372,6 +372,42 @@ describe.skipIf(process.env.CHANGE_PROPOSALS_POSTGRES !== '1')('change proposals
     expect((await snapshotOf(newest?.id ?? '')).pages.map(({ content }) => content)).toContain('Live other');
   }, 60_000);
 
+  it('stops an older build at activation, including redelivery, without indexing it', async () => {
+    const s = await site();
+    const { createJob } = await import('@nibleaf/bullmq');
+    const full = await deployments.createDeployment(s.id, s.id, s.team.owner.id, {});
+    const queued = await deployments.createDeployment(s.id, s.id, s.team.owner.id, {});
+    await db.prisma.deployment.update({ where: { id: queued.id }, data: { status: 'FAILED', completedAt: null } });
+    const dimensions = await import(new URL('../../../worker/src/lib/publish-image-dimensions.ts', import.meta.url).href);
+    const pause = vi.spyOn(dimensions, 'addPublishedImageDimensions').mockImplementationOnce(async () => {
+      const restored = await deployments.rollbackDeployment(s.id, s.id, s.liveId, s.team.owner.id);
+      await build(s.id, restored.id);
+    });
+    try {
+      expect(await build(s.id, full.id)).toEqual({ pages: 0 });
+      expect(pause).toHaveBeenCalledOnce();
+      for (const id of [full.id, queued.id]) {
+        expect(await build(s.id, id)).toEqual({ pages: 0 });
+        expect(await deployments.getDeployment(s.id, id)).toMatchObject({
+          status: 'FAILED',
+          completedAt: expect.any(Date),
+          snapshot: null,
+          errorDetails: { reason: 'rollback' },
+        });
+        expect(createJob).not.toHaveBeenCalledWith(
+          'search',
+          expect.objectContaining({ data: { projectId: s.id, deploymentId: id } }),
+          expect.anything(),
+        );
+      }
+      expect((await deployments.getLatestReadyDeployment(s.id))?.version).toBe(4);
+      const next = await publishAll(s.id, s.team.owner.id);
+      expect((await deployments.getLatestReadyDeployment(s.id))?.id).toBe(next);
+    } finally {
+      pause.mockRestore();
+    }
+  }, 60_000);
+
   it('refuses an approval while a rollback is on its way', async () => {
     const s = await site();
     const id = await propose(s);

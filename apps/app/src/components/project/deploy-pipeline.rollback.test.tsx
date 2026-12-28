@@ -394,6 +394,19 @@ describe('rollback progress', () => {
       expect(mocks.success).toHaveBeenCalledWith('deploy.published', expect.objectContaining({ action: expect.anything() }));
     });
 
+    it('explains why a rollback stopped the tracked publish', async () => {
+      mocks.deployments.data = [
+        {
+          ...deployment('first-1', 1, 'FAILED'),
+          completedAt: '2026-11-07T00:05:00Z',
+          errorDetails: { reason: 'rollback' } as Deployment['errorDetails'],
+        },
+      ];
+      await renderFirst();
+      expect(container.textContent).toContain('deploy.rollback.stopped');
+      expect(mocks.success).not.toHaveBeenCalled();
+    });
+
     it('toasts a publish that fails while the dialog is closed, exactly once', async () => {
       mocks.deployments.data = [deployment('first-1', 1, 'BUILDING')];
       await renderFirst(false);

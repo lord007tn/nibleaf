@@ -111,6 +111,27 @@ describe.skipIf(process.env.PUBLISH_ADOPTION_POSTGRES !== '1')('publish and firs
     return { published, draft, divergedWithoutRedirect: published !== draft && redirects.length === 0 };
   };
 
+  it('orders a rollback after a full publish paused between reading drafts and allocating a version', async () => {
+    const { id } = await fixture();
+    const target = await db.prisma.deployment.create({
+      data: { projectId: id, version: 1, status: 'READY', snapshot: { pages: [] } },
+    });
+    let rollback: ReturnType<typeof deployments.rollbackDeployment> | undefined;
+    hooks.afterSnapshotRead = async () => {
+      rollback = deployments.rollbackDeployment(id, id, target.id, id);
+      await settledOrWaiting(rollback, '%FROM "project"%FOR NO KEY UPDATE%');
+    };
+    const full = await deployments.createDeployment(id, id, id, {});
+    const restored = await rollback;
+    expect(restored?.version).toBe(full.version + 1);
+    expect(await deployments.getDeployment(id, full.id)).toMatchObject({
+      status: 'FAILED',
+      completedAt: expect.any(Date),
+      errorDetails: { reason: 'rollback' },
+    });
+    expect((await deployments.getLatestReadyDeployment(id))?.id).toBe(target.id);
+  }, 60_000);
+
   it('a first-title adoption between a publish reading the drafts and creating its row waits for the row, so the page goes live where its draft is', async () => {
     const f = await fixture();
     let adoption: Promise<{ path: string; title: string }> | undefined;
