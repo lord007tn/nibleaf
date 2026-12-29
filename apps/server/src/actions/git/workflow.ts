@@ -1468,9 +1468,11 @@ export const getReadyGitPreview = async (token: string, headers: Headers) => {
   if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) throw notFound('git preview');
   const preview = await prisma.gitPreview.findUnique({
     where: { token },
-    select: { status: true, snapshot: true, completedAt: true, projectId: true, project: { select: { accessMode: true } } },
+    select: { status: true, snapshot: true, completedAt: true, projectId: true, project: { select: { accessMode: true, takedownAt: true } } },
   });
   if (preview?.status !== 'READY' || !preview.snapshot) throw notFound('git preview');
+  // A site taken down by moderation answers here as its published address does, to members too.
+  if (preview.project.takedownAt) throw notFound('site', { identifier: preview.projectId, reason: 'takedown' });
   if (preview.project.accessMode !== 'PUBLIC' && !(await isSiteMemberRequest(preview.projectId, headers))) {
     throw notFound('git preview', { reason: 'private' });
   }
