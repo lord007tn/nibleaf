@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { type GitConnection, prisma } from '@nibleaf/database';
+import type { SiteSnapshot } from '@nibleaf/shared/site';
 import { gitWebhookParams } from '@nibleaf/validators';
 import { type Context, Hono } from 'hono';
 import {
@@ -13,8 +14,10 @@ import { extractPushBranch, getStoredGitConfig, runGitWebhookSync, verifyGitHubS
 import { readGitWebhookSecret } from '@/actions/git-webhook-secret';
 import { env } from '@/env';
 import { AppError, badRequest, notFound } from '@/errors';
+import { streamStoredAsset } from '@/lib/asset-stream';
 import type { HonoEnv } from '@/lib/hono/context';
 import { validator } from '@/lib/hono/validate';
+import { previewUsesFile, withPreviewFiles } from '@/lib/preview-files';
 import gitRoutes from './routes';
 
 const unauthorized = (message: string) => new AppError({ code: 'http:unauthorized', message });
@@ -115,10 +118,24 @@ const app = new Hono<HonoEnv>()
     return ctx.json({ data: { ok: true } }, 200);
   })
   .get('/previews/:token', ...gitRoutes.preview, async (ctx) => {
-    const preview = await getReadyGitPreview(ctx.req.param('token'), ctx.req.raw.headers);
+    const token = ctx.req.param('token');
+    const preview = await getReadyGitPreview(token, ctx.req.raw.headers);
     ctx.header('Cache-Control', 'private, no-store');
     ctx.header('X-Robots-Tag', 'noindex, nofollow');
-    return ctx.json({ data: preview }, 200);
+    // In report mode the public address serves every file, also when the check below would miss one.
+    if (env.PUBLISHED_FILES_CHECK === 'report') return ctx.json({ data: preview }, 200);
+    const snapshot = withPreviewFiles(preview.snapshot as unknown as SiteSnapshot, token, env.APP_URL);
+    return ctx.json({ data: { ...preview, snapshot } }, 200);
+  })
+  // A file that a page of this preview shows, for whoever may open the preview.
+  .get('/previews/:token/files/*', ...gitRoutes.previewFile, async (ctx) => {
+    const token = ctx.req.param('token');
+    const key = decodeURIComponent(ctx.req.path.slice(ctx.req.path.indexOf('/files/') + '/files/'.length));
+    const asset = await prisma.asset.findUnique({ where: { key }, select: { projectId: true } });
+    const open = async () => (await getReadyGitPreview(token, ctx.req.raw.headers)).snapshot as unknown as SiteSnapshot;
+    if (!asset?.projectId || !key.startsWith(`projects/${asset.projectId}/assets/`)) throw notFound('asset', { key });
+    if (!(await previewUsesFile(token, key, ctx.req.raw.headers, open))) throw notFound('asset', { key });
+    return streamStoredAsset(ctx, key, true);
   })
   .post('/webhook/:projectId', ...gitRoutes.webhook, validator('param', gitWebhookParams), async (ctx) => {
     const { projectId } = ctx.req.valid('param');

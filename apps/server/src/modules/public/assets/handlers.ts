@@ -1,12 +1,9 @@
 import { posix } from 'node:path';
-import { Readable } from 'node:stream';
 import { prisma } from '@nibleaf/database';
-import { getObjectStream, headObject } from '@nibleaf/storage';
 import { Hono } from 'hono';
 import { getProjectAssetAccess, isPrivateSiteBrandingAsset, isProjectTakenDown } from '@/actions/sites';
 import { notFound } from '@/errors';
-import { publicAssetResponseHeaders } from '@/lib/asset-response';
-import { deliveryCacheHeaders } from '@/lib/delivery-cache';
+import { streamStoredAsset } from '@/lib/asset-stream';
 import type { HonoEnv } from '@/lib/hono/context';
 import assetRoutes from './routes';
 
@@ -58,30 +55,8 @@ const app = new Hono<HonoEnv>().get('/*', ...assetRoutes.get, async (ctx) => {
   if (projectId && !viewer && !signInBranding) {
     throw notFound('asset', { key });
   }
-  const head = await headObject(key).catch(() => null);
-  if (!head) {
-    throw notFound('asset', { key });
-  }
-  const stream = await getObjectStream(key);
-  const headers = publicAssetResponseHeaders(head.ContentType);
-  ctx.header('Content-Type', headers.contentType);
-  if (headers.contentDisposition) {
-    ctx.header('Content-Disposition', headers.contentDisposition);
-  }
-  if (headers.contentSecurityPolicy) {
-    ctx.header('Content-Security-Policy', headers.contentSecurityPolicy);
-  }
-  // Long-lived but NOT immutable: a taken-down asset must become unreachable in
-  // caches within a day rather than being pinned for a year.
-  // Reader/workspace responses vary by a private session cookie and must never
-  // enter a shared cache. Public assets retain the historical one-day policy.
   const isPrivate = signInBranding || Boolean(viewer && viewer.kind !== 'public');
-  for (const [name, value] of Object.entries(deliveryCacheHeaders(isPrivate, 'public, max-age=86400'))) {
-    ctx.header(name, value);
-  }
-  // A private site's images and files stay out of image search too.
-  if (isPrivate) ctx.header('X-Robots-Tag', 'noindex, nofollow');
-  return ctx.body(Readable.toWeb(stream) as ReadableStream);
+  return streamStoredAsset(ctx, key, isPrivate);
 });
 
 export default app;
