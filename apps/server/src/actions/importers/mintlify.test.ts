@@ -202,6 +202,7 @@ import { promoteImportReplacementBranch } from '../branches';
 import * as github from './github';
 import { importFailure } from './import-failure';
 import { mintlifyImporter } from './mintlify';
+import { MintlifyAccess } from './mintlify-access';
 
 // Some tests here work through large generated case sets or whole documentation
 // corpora. On a loaded CI runner such tests have taken ~28x as long as on a laptop
@@ -223,6 +224,46 @@ const setNavigation = (navigation: unknown): void => {
 beforeEach(() => {
   vi.clearAllMocks();
   mem.reset();
+});
+
+describe('unlisted Mintlify files', () => {
+  const scan = (count: number, read: (file: string) => Promise<string | null>) => {
+    const access = new MintlifyAccess(read, false);
+    const files = new Set([
+      ...Array.from({ length: count }, (_, i) => `${i}.md`),
+      '.git/info.md',
+      'sub/.draft/x.md',
+      'node_modules/a.md',
+      'sub/node_modules/b.md',
+    ]);
+    return access.detectSignIn(() => undefined, files, '', read).then(() => access);
+  };
+  it('stops after ten seconds and counts pending and unscheduled reads', async () => {
+    vi.useFakeTimers();
+    try {
+      const read = vi.fn(async () => new Promise<string>((resolve) => setTimeout(() => resolve('Text'), 20_000)));
+      const task = scan(23, read);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(read).toHaveBeenCalledTimes(10);
+      expect((await task).warnings()[0]).toContain('settings: 23.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('stops at three failed reads', async () => {
+    const read = vi.fn(async () => null);
+    expect((await scan(32, read)).warnings()[0]).toContain('settings: 32.');
+    expect(read.mock.calls.length).toBeLessThanOrEqual(10);
+  });
+  it('finds a sign in the last batch', async () => {
+    const access = await scan(23, async (path) => (path === '22.md' ? '---\npublic: true\n---\n' : 'Text'));
+    expect(access.fields('intro', 'intro.md', {}).hidden).toBe(true);
+  });
+  it('reads only eligible files once', async () => {
+    const read = vi.fn(async () => 'Text');
+    await scan(3, read);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe('Mintlify reader access', () => {
@@ -292,9 +333,66 @@ describe('Mintlify reader access', () => {
     expect(warnings[0]).toContain('settings: 3.');
   });
 
+  const secret = '<Visibility for="signed-in">\nSECRET\n</Visibility>';
+  it.each([
+    ['numbered list', `1. \`\`\`bash\n   npm i\n   \`\`\`\n\n${secret}`],
+    ['bullet list', `- \`\`\`js\n  npm i\n  \`\`\`\n\n${secret}`],
+    ['stray ticks', `The \` key.\n\n${secret}\n\nThe \` key.`],
+    ['tick before inline code', `The \` key.\n${secret.replace('SECRET', '`x` SECRET')}`],
+    ['indented example', `    \`\`\`js\n\n${secret}`],
+    ['deeply indented fence', `\`\`\`js\n        \`\`\`\n\`\`\`\n\n${secret}`],
+    ['JSX comment', secret.replace('SECRET', '{/* </Visibility> */} SECRET')],
+    ['HTML comment', secret.replace('SECRET', '<!-- </Visibility> --> SECRET')],
+    ['attribute', secret.replace('SECRET', '<Card title="</Visibility>">SECRET</Card>')],
+    ['space and case', secret.replace('<Visibility', '< vISIbility')],
+    ['code example', `~~~mdx\n${secret}\n~~~`],
+    ['unmatched closing', 'SECRET</Visibility>'],
+  ])('removes restricted text or hides the page for %s', async (_, body) => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('intro.mdx', body);
+    const { warnings } = await runImport();
+    const row = page('intro');
+    expect(row).toBeDefined();
+    if (row?.content?.includes('SECRET')) {
+      expect(row.hidden).toBe(true);
+      expect(warnings.join(' ')).toMatch(/could not separate.*intro.mdx/);
+    }
+    expect(warnings.join(' ')).toContain('intro.mdx');
+  });
+
+  it.each([
+    ['Plain `text`.\n\nMore.', 'Plain `text`.\n\nMore.'],
+    ['<Visibility for="signed-out">Hello</Visibility>', 'Hello'],
+  ])('keeps public text %s', async (raw, expected) => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('intro.mdx', raw);
+    await runImport();
+    expect(page('intro')?.content).toBe(expected);
+    expect(page('intro')?.hidden).toBeUndefined();
+  });
+
+  it.each(['title: [Guide] Setup\n---\n\n```yaml\ngroups: [admin]\n```', 'bad: [\n\npublic: false', `bad: [\n${'line\n'.repeat(49)}groups: []`])(
+    'ignores settings outside broken front matter %s',
+    async (text) => {
+      setNavigation({ pages: ['intro', 'broken'] });
+      file('intro');
+      mem.repoFiles.set('broken.mdx', `---\n${text}`);
+      await runImport();
+      expect(page('intro')?.hidden).toBeUndefined();
+      expect(page('broken')?.hidden).toBe(true);
+    },
+  );
+
+  it('ends display metadata at an empty settings block', async () => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('intro.mdx', '---\n---\n<Visibility for="signed-in">\ndescription: SECRET\n---\n</Visibility>');
+    await runImport();
+    expect(page('intro')?.description).toBeUndefined();
+  });
+
   it('keeps only anonymous content and code examples before finding links', async () => {
     setNavigation({ pages: ['intro'] });
-    const fence = '~~~mdx\n<Visibility for="signed-in">Example</Visibility>\n~~~';
+    const fence = '~~~mdx\n<Visibility for="signed-out">Example</Visibility>\n~~~';
     mem.repoFiles.set(
       'intro.mdx',
       [
