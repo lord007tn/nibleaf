@@ -71,7 +71,11 @@ Nibleaf hides a page with `hidden: true`, `draft: true`, `published: false`,
 After publication the page is missing from navigation, search, Ask AI, the sitemap
 and both `llms` files. Its address, Markdown and reader API return 404.
 Git can hide a page or exclude it from search. Only the dashboard can show it or restore indexing.
-If you remove a restriction in Git, **Recent operations** names the file and tells you which setting remains on.
+If Git removes a restriction since the last sync of that branch, **Recent operations** names the file and tells you which setting remains on.
+If you show a page in the dashboard, syncing from the main branch can hide it again until you merge the pull request.
+
+If Nibleaf cannot read the settings at the top of a file, it hides the page and names the file in **Recent operations**.
+A common cause is a colon in an unquoted value, such as `title: Guide: Setup`.
 
 `noindex: true`, `noIndex: true`, `noRobotsIndex: true` and `robots: noindex`
 (including ReadMe's `metadata.robots`) turn on **Hide from search engines**.

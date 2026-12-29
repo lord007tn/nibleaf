@@ -9,7 +9,8 @@ manifest remains the authority for the latest published artifact.
 Git sync keeps hidden, draft, unpublished, unlisted and conditional pages out of
 the published site. It imports search exclusions, names affected files in Recent
 operations and writes visibility settings back to Git. Only the dashboard can
-show a hidden page or restore indexing.
+show a hidden page or restore indexing. The older one-way Git import also hides
+restricted pages and lists their files.
 
 The developer page links directly to MCP client setup. English and Arabic
 comparisons now link to import, GitHub sync and Arabic writing guides.

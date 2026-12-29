@@ -1087,27 +1087,33 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect(await db.prisma.page.count({ where: { projectId: setup.project.id, languageId: setup.language.id, hidden: true } })).toBe(1);
       }, 60_000);
 
-      it("keeps guide.md when the person keeps Git's unrelated guide.mdx", async () => {
-        const setup = await connected({ 'docs/guide.md': GUIDE });
-        await importDocs(setup);
-        await db.prisma.page.update({ where: { id: (await pageAt(setup, 'guide')).id }, data: { hidden: true } });
-        const other = '---\ntitle: "Other"\n---\n\nSomething else';
-        commitTo('main', { 'docs/guide.mdx': other });
+      it.each([false, true])(
+        "keeps guide.md when the person keeps Git's unrelated guide.mdx (hidden %s)",
+        async (hidden) => {
+          const setup = await connected({ 'docs/guide.md': GUIDE });
+          await importDocs(setup);
+          if (hidden) await db.prisma.page.update({ where: { id: (await pageAt(setup, 'guide')).id }, data: { hidden: true } });
+          const other = '---\ntitle: "Other"\n---\n\nSomething else';
+          commitTo('main', { 'docs/guide.mdx': other });
 
-        const asked = await commit(setup);
-        expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path: 'docs/guide.mdx', theirsContent: other }] });
-        expect((await resolve(setup, asked, 'docs/guide.mdx', 'THEIRS')).status).toBe('SUCCEEDED');
-        expect(pullRequest()).toEqual({ added: [], changed: [], deleted: [] });
-        expect(asked.error).toMatch(/conflict.*docs\/guide\.md.*docs\/guide\.mdx/is);
+          const asked = await commit(setup);
+          expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path: 'docs/guide.mdx', theirsContent: other }] });
+          const resolved = await resolve(setup, asked, 'docs/guide.mdx', 'THEIRS');
+          expect(resolved.status).toBe('SUCCEEDED');
+          if (hidden) expect(resolved.changedFiles).toContainEqual(expect.objectContaining({ path: 'docs/guide.md', hidden: true }));
+          expect(pullRequest()).toEqual({ added: [], changed: hidden ? ['docs/guide.mdx'] : [], deleted: [] });
+          expect(asked.error).toMatch(/conflict.*docs\/guide\.md.*docs\/guide\.mdx/is);
 
-        expect((await pageAt(setup, 'guide-2')).hidden).toBe(true);
-        expect((await pageAt(setup, 'guide')).hidden).toBe(true);
-        // Both files have their own page now, so the next commit can rename guide.md.
-        expect(await pagesOf(setup)).toEqual(['guide', 'guide-2']);
-        await commit(setup);
-        expect(pullRequest()).toEqual({ added: ['docs/guide-2.mdx'], changed: ['docs/guide.mdx'], deleted: ['docs/guide.md'] });
-        expect(filesOn('nibleaf/docs').get('docs/guide-2.mdx')).toContain('Read me.');
-      }, 60_000);
+          expect((await pageAt(setup, 'guide-2')).hidden).toBe(hidden);
+          expect((await pageAt(setup, 'guide')).hidden).toBe(hidden);
+          // Both files have their own page now, so the next commit can rename guide.md.
+          expect(await pagesOf(setup)).toEqual(['guide', 'guide-2']);
+          await commit(setup);
+          expect(pullRequest()).toEqual({ added: ['docs/guide-2.mdx'], changed: hidden ? ['docs/guide.mdx'] : [], deleted: ['docs/guide.md'] });
+          expect(filesOn('nibleaf/docs').get('docs/guide-2.mdx')).toContain('Read me.');
+        },
+        60_000,
+      );
     });
 
     it('refuses a folder named like another language with its reason, and proposes no deletion', async () => {

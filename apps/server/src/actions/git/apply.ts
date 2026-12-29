@@ -72,10 +72,10 @@ const fileAddress = (relative: string): { folders: string[]; name: string } => {
 };
 
 /** The page a new repository file becomes. */
-export const newPage = (raw: string, relative: string, existingIcon?: string | null) => {
+export const newPage = (raw: string, relative: string, existingIcon?: string | null, inherited?: Visibility) => {
   const { meta, body, flags } = readGitFile(raw);
   return {
-    ...visibilityFields(flags),
+    ...visibilityFields({ hidden: flags.hidden || inherited?.hidden, noindex: flags.noindex || inherited?.noindex }),
     title: deriveTitle(meta, body, fileAddress(relative).name),
     content: body,
     description: meta.description?.slice(0, 500) ?? null,
@@ -173,6 +173,7 @@ const sameRevision = (a: Revision, b: Revision) =>
  *  icon the page already had (an older value round-trips unchanged). */
 const pageData = (raw: string, existingIcon?: string | null) => {
   const parsed = readGitFile(raw);
+  if (parsed.flags.unreadable) return { content: parsed.body };
   return {
     content: parsed.body,
     ...(parsed.meta.title ? { title: parsed.meta.title.slice(0, 200) } : {}),
@@ -265,7 +266,7 @@ class PageCreator {
     return created;
   }
 
-  async create(path: string, raw: string): Promise<string> {
+  async create(path: string, raw: string, flags?: Visibility): Promise<string> {
     const { branch, language } = this.context;
     // Repository layout v2: the default language/version lives at the content
     // root, other languages under `<lang>/`, other versions under `versions/<slug>/`.
@@ -278,7 +279,7 @@ class PageCreator {
     const { folders, name } = fileAddress(location.relative);
     let parent: { id: string | null; path: string | null } = { id: null, path: null };
     for (const segment of folders) parent = await this.group(parent, segment);
-    const { title, ...fields } = newPage(raw, location.relative);
+    const { title, ...fields } = newPage(raw, location.relative, undefined, flags);
     const created = await this.insert(parent, 'PAGE', title, this.uniqueSlug(parent.id, name, UNNAMED.page), fields);
     return created.id;
   }
@@ -438,7 +439,7 @@ export const applyGitContentChanges = async (
     }
     // A stale link to a page outside this sync's branch and language is left
     // untouched; the file gets its own page here instead.
-    pageIds.set(change.path, await creator.create(change.path, change.content));
+    pageIds.set(change.path, await creator.create(change.path, change.content, change.flags));
   }
   if (conflicts.length > 0) throw new GitApplyConflictError(conflicts);
   if (tooLarge.some((file) => !file.isNew)) throw new GitContentTooLargeError(tooLarge.map((file) => file.path));

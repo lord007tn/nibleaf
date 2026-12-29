@@ -31,6 +31,7 @@ export const readGitFile = (raw: string) => {
   const unreadable = () => (isRule(text) ? plain : { ...plain, body, flags: { hidden: true, unreadable: true } as Visibility });
   if (!closing) return unreadable();
   const header = text.slice(0, closing.index);
+  if (header.split('\n').every((line) => !line.trim() || line.trimStart().startsWith('#'))) return { ...plain, body };
   try {
     const doc = parseDocument(header, { uniqueKeys: false, logLevel: 'silent' });
     if (doc.errors.length || !isMap(doc.contents)) return unreadable();

@@ -14,8 +14,9 @@ import { z } from 'zod';
 import { AppError, badRequest } from '@/errors';
 import { isPrivateIp } from '@/lib/client-ip';
 import { assertBranchInProject, getDefaultBranch } from './branches';
+import { readGitFile } from './git/visibility';
 import { CLEANUP_TRANSACTION, isCleanupLockTimeout, limitCleanupLockWait } from './importers/cleanup-locks';
-import { deriveTitle, humanize, MAX_IMPORT_FILES, parseFrontmatter } from './importers/content';
+import { deriveTitle, humanize, MAX_IMPORT_FILES } from './importers/content';
 import { getGitHubTextFile, listGitHubFiles } from './importers/github';
 import { ensureGroupPage, type ImportTarget } from './importers/persistence';
 import { assertLanguageInProject, getDefaultLanguage } from './languages';
@@ -38,6 +39,7 @@ export interface GitImportSummary {
   /** Repository paths skipped (and counted in `skipped`) because the file, or
    *  the page it would write, is over the page size cap. */
   tooLarge: string[];
+  hidden?: string[];
 }
 
 /** Repository files are read up to this size. It is above the page cap so a
@@ -484,19 +486,20 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     file: (typeof loaded)[number];
     name: string;
     body: string;
-    fields: { title: string; content: string; description?: string; icon?: string };
+    fields: { hidden?: true; title: string; content: string; description?: string; icon?: string };
     parentId: string | null;
     pageId: string | null;
     adopted: boolean;
   };
   const plans: Plan[] = loaded.map((file) => {
-    const { meta, body } = parseFrontmatter(file.text);
+    const { meta, body, flags } = readGitFile(file.text);
     const { name } = importFileLocation(file.rel);
     return {
       file,
       name,
       body,
       fields: {
+        ...(flags.hidden && { hidden: true }),
         title: deriveTitle(meta, body, name),
         content: body,
         ...(meta.description ? { description: meta.description.slice(0, 500) } : {}),
@@ -533,6 +536,13 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     }
   }
 
+  const recordImport = (plan: Plan, result: 'updated' | 'imported') => {
+    summary[result]++;
+    if (plan.fields.hidden) {
+      summary.hidden ??= [];
+      summary.hidden.push(plan.file.source);
+    }
+  };
   for (const plan of plans) {
     if (plan.pageId) {
       if (plan.adopted) {
@@ -564,7 +574,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
           if (outcome === 'too-large') summary.tooLarge.push(plan.file.source);
           continue;
         }
-        summary.updated++;
+        recordImport(plan, 'updated');
         continue;
       }
       try {
@@ -575,7 +585,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
         summary.skipped++;
         continue;
       }
-      summary.updated++;
+      recordImport(plan, 'updated');
       continue;
     }
     // A new page has no stored body: over the cap it is skipped and reported.
@@ -586,13 +596,18 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     }
     // A new file always gets a new page; createPage picks a slug no sibling
     // (page or folder group) uses yet, and the source row keeps it stable.
-    const created = await createPage(projectId, {
-      ...plan.fields,
-      slug: slugifyUnicode(plan.name) || 'page',
-      parentId: plan.parentId,
-      branchId: target.branchId,
-      languageId: target.languageId,
-    });
+    const created = await createPage(
+      projectId,
+      {
+        ...plan.fields,
+        slug: slugifyUnicode(plan.name) || 'page',
+        parentId: plan.parentId,
+        branchId: target.branchId,
+        languageId: target.languageId,
+      },
+      undefined,
+      { hidden: plan.fields.hidden },
+    );
     try {
       await prisma.pageGitImportSource.create({ data: { ...scope, pageId: created.id, path: plan.file.source } });
     } catch (error) {
@@ -637,7 +652,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
       summary.skipped++;
       continue;
     }
-    summary.imported++;
+    recordImport(plan, 'imported');
   }
 
   // Record that this repo is connected + when it last imported.
