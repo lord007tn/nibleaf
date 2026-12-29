@@ -11,7 +11,7 @@ describe('marketing sitemap', () => {
       '/ar': '2026-12-29',
       '/documentation-platforms': '2026-12-29',
       '/ar/documentation-platforms': '2026-12-29',
-      '/ar/guides': '2026-12-27',
+      '/ar/guides': '2026-12-29',
       '/cloud': '2026-11-07',
       '/ar/cloud': '2026-12-29',
       '/pricing': '2026-12-29',
@@ -28,7 +28,7 @@ describe('marketing sitemap', () => {
       '/ar/use-cases/support-teams': '2026-12-29',
       '/ar/use-cases/product-docs': '2026-12-27',
       '/ar/use-cases/api-docs': '2026-12-27',
-      '/guides': '2026-12-27',
+      '/guides': '2026-12-29',
       '/tools/rtl-documentation-readiness': '2026-12-27',
       '/compare/nibleaf-vs-mintlify': '2026-12-29',
       '/compare/nibleaf-vs-gitbook': '2026-12-29',
@@ -43,7 +43,7 @@ describe('marketing sitemap', () => {
       '/ar/alternatives/gitbook': '2026-12-29',
       '/ar/alternatives/readme': '2026-12-29',
       '/terms': '2026-08-15',
-      '/privacy': '2026-08-15',
+      '/privacy': '2026-09-09',
     });
   });
 
