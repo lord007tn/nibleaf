@@ -4,6 +4,7 @@ import type { RestorePageTrashBody } from '@nibleaf/validators';
 import { z } from 'zod';
 import { AppError, conflict, notFound } from '@/errors';
 import { assertBranchInProject, getDefaultBranch } from './branches';
+import { versionImporting } from './import-draft';
 import { pageStructureRevision, recomputeProjectPaths, STRUCTURAL_UPDATE_TIMEOUT_MS, uniqueSiblingSlug } from './pages';
 
 /**
@@ -275,8 +276,9 @@ export const deletePage = async (projectId: string, id: string, deletedById?: st
     async (tx) => {
       await lockProjectTree(tx, projectId);
       await purgeExpiredPageTrash(tx, projectId);
-      const root = await tx.page.findFirst({ where: { id, projectId } });
+      const root = await tx.page.findFirst({ where: { id, projectId }, include: { branch: { select: { importStagingAt: true } } } });
       if (!root) throw notFound('page', { id });
+      if (root.branch?.importStagingAt) throw versionImporting();
       const tree = await tx.page.findMany({ where: { projectId, branchId: root.branchId }, select: { id: true, parentId: true } });
       const ids = subtreeIds(tree, id);
       const pages = (await Promise.all(chunks(ids).map((chunk) => tx.page.findMany({ where: { projectId, id: { in: chunk } } })))).flat();

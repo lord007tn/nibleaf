@@ -184,6 +184,15 @@ the canonical path without guessing from draft content.
   (#1035, #1036, #1037). The restored site starts only after a finished restore, and not
   with the live bucket. The upgrade steps now stop the old worker before the new version
   starts, and stop at the first command that fails (#1084).
+- **An import's temporary versions are never published.** While a GitBook, Mintlify
+  or Ghost import runs, the versions it adds are left out of every publish, export
+  and version list, and nobody can edit, comment on or give access to them. If the
+  server stops during an import, Nibleaf removes them after about a day. Mintlify
+  still writes directly to a version the site already has, including a source
+  version named `main`: those pages can be published during the import, and stay
+  changed if it fails (#1081, #1130). A version left by an import that stopped before
+  this release stays: the self-hosting troubleshooting guide says how to find and
+  remove it.
 - Comparison pages separate feature answers from notes in Markdown and wrap
   long prices so the last column stays visible. Arabic pricing now asks readers
   to check component and file compatibility at the export destination.

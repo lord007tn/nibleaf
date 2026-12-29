@@ -378,7 +378,9 @@ backup. Then:
    NIBLEAF_VERSION=vX.Y.Z
    ```
 
-3. Download the new images, stop the old application, then start the new one. If one
+3. Wait for running imports to finish, and do not start a new one until every service
+   runs the new version.
+   Download the new images, stop the old application, then start the new one. If one
    command fails, the next ones do not run. Fix the problem and run the block again:
 
    ```bash
