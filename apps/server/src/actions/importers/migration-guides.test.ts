@@ -3,6 +3,7 @@ import { relative, resolve } from 'node:path';
 import type { ImportRehearsal } from '@nibleaf/shared/import-rehearsal';
 import { findBrokenInternalLinks } from '@nibleaf/shared/publish-checks';
 import { buildSnapshot } from '@nibleaf/shared/site';
+import { resolveSitePage } from '@nibleaf/shared/site-route';
 import type { GitbookImportBody } from '@nibleaf/validators';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -97,31 +98,32 @@ const at = ({ pages }: Pick<Imported, 'pages'>, path: string) => {
 };
 const outline = ({ pages }: Imported) => pages.map((row) => `${row.kind} ${row.path}`);
 const heading = (page: RehearsalRow) => (page.config as { category?: string } | null)?.category;
+/** The imported pages as the next publish would freeze them. */
+const published = ({ pages }: Pick<Imported, 'pages'>) =>
+  buildSnapshot(
+    {
+      id: 'project',
+      name: 'Acme Relay',
+      slug: 'acme',
+      description: null,
+      icon: null,
+      config: null,
+      languages: [{ id: 'lang-en', code: 'en', label: 'English', direction: 'LTR', isDefault: true, enabled: true, position: 0 }],
+      branches: [{ id: 'main', name: 'Main', slug: 'main', isDefault: true }],
+    } as unknown as Parameters<typeof buildSnapshot>[0],
+    pages.map((page) => ({
+      ...page,
+      languageId: 'lang-en',
+      languageCode: 'en',
+      branchId: 'main',
+      createdAt: '2026-12-29T00:00:00.000Z',
+      updatedAt: '2026-12-29T00:00:00.000Z',
+    })) as unknown as Parameters<typeof buildSnapshot>[1],
+    '2026-12-29T00:00:00.000Z',
+  );
 /** What the publish dialog lists under Broken links. */
-const brokenLinks = ({ pages }: Imported) =>
-  findBrokenInternalLinks(
-    buildSnapshot(
-      {
-        id: 'project',
-        name: 'Acme Relay',
-        slug: 'acme',
-        description: null,
-        icon: null,
-        config: null,
-        languages: [{ id: 'lang-en', code: 'en', label: 'English', direction: 'LTR', isDefault: true, enabled: true, position: 0 }],
-        branches: [{ id: 'main', name: 'Main', slug: 'main', isDefault: true }],
-      } as unknown as Parameters<typeof buildSnapshot>[0],
-      pages.map((page) => ({
-        ...page,
-        languageId: 'lang-en',
-        languageCode: 'en',
-        branchId: 'main',
-        createdAt: '2026-12-29T00:00:00.000Z',
-        updatedAt: '2026-12-29T00:00:00.000Z',
-      })) as unknown as Parameters<typeof buildSnapshot>[1],
-      '2026-12-29T00:00:00.000Z',
-    ),
-  )
+const brokenLinks = (result: Imported) =>
+  findBrokenInternalLinks(published(result))
     .map((link) => `${link.page.path} -> ${link.href}`)
     .sort();
 const files = (contents: Record<string, string>) => {
@@ -238,15 +240,69 @@ describe('a GitBook space', () => {
     await expect(importPages()).rejects.toMatchObject({ code: 'import:incomplete' });
   });
 
-  it('drops covers, tags, search settings and page conditions without saying so', async () => {
+  it('drops covers and tags without saying so', async () => {
+    const everything = JSON.stringify([await importPages(), await preview()]).toLowerCase();
+    for (const lost of ['cover', 'tags']) expect(everything).not.toContain(lost);
+  });
+
+  it('hides a page that GitBook shows only to some visitors, so its address does not open, and names it', async () => {
     const result = await importPages();
-    expect(at(result, 'beta')).toMatchObject({ hidden: false, content: 'Only for beta customers.' });
-    // Defect #1140: update the guide when this is fixed.
-    // Neither the pages, the import summary nor the preview has a trace of them.
-    const { pages, ...report } = await preview();
-    expect(pages.map(({ source }) => source)).toContain('guides/beta.md');
-    const everything = JSON.stringify([result, report]);
-    for (const lost of ['cover', 'tags', 'noindex', 'visitor.claims', 'guides/beta']) expect(everything.toLowerCase()).not.toContain(lost);
+    expect(at(result, 'beta')).toMatchObject({ hidden: true, content: 'Only for beta customers.' });
+    const site = published(result);
+    expect(resolveSitePage(site, 'errors')?.page.path).toBe('errors');
+    expect(resolveSitePage(site, 'beta')).toBeNull();
+    const report = await preview();
+    expect(report.blocks).toContainEqual({ page: 'guides/beta.md', kind: 'page_condition' });
+    expect(result.summary.warnings.filter((warning) => /some visitors/.test(warning) && warning.includes('guides/beta.md'))).toHaveLength(1);
+    // The condition itself comes from the source and is not repeated.
+    expect(JSON.stringify([result.summary, report])).not.toContain('visitor.claims');
+  });
+
+  it('keeps pages that GitBook keeps out of search out of search, and names them', async () => {
+    mem.files.set('reference/errors.md', '---\nnoRobotsIndex: true\n---\n# Errors\n');
+    const result = await importPages();
+    for (const path of ['beta', 'errors']) expect(at(result, path).config).toMatchObject({ seo: { noindex: true } });
+    expect(at(result, 'errors').hidden).toBe(false);
+    const report = await preview();
+    expect(report.blocks.filter(({ kind }) => (kind as string) === 'no_index').map(({ page }) => page)).toEqual([
+      'guides/beta.md',
+      'reference/errors.md',
+    ]);
+    expect(result.summary.warnings.filter((warning) => warning.includes('Hide from search engines'))).toEqual([
+      expect.stringContaining('guides/beta.md, reference/errors.md'),
+    ]);
+  });
+
+  it('hides the pages under a page with a condition too, and names all of them in one line each', async () => {
+    files({
+      'SUMMARY.md': '* [Home](README.md)\n* [Beta](beta.md)\n  * [Setup](beta/setup.md)\n    * [Keys](beta/keys.md)\n* [Open](open.md)\n',
+      'README.md': '# Home\n',
+      'beta.md': '---\nif: visitor.claims.beta == true\n---\n# Beta\n',
+      'beta/setup.md': '# Setup\n',
+      'beta/keys.md': '# Keys\n',
+      'open.md': '# Open\n',
+    });
+    const result = await importPages();
+    expect(result.pages.filter(({ hidden }) => hidden).map(({ path }) => path)).toEqual(['beta', 'beta/setup', 'beta/setup/keys']);
+    for (const path of ['beta', 'beta/setup', 'beta/setup/keys']) expect(resolveSitePage(published(result), path)).toBeNull();
+    expect((await preview()).blocks).toEqual([
+      { page: 'beta.md', kind: 'page_condition' },
+      { page: 'beta/setup.md', kind: 'parent_condition' },
+      { page: 'beta/keys.md', kind: 'parent_condition' },
+    ]);
+    expect(result.summary.warnings).toHaveLength(2);
+    expect(result.summary.warnings[1]).toContain('beta/setup.md, beta/keys.md');
+  });
+
+  it('hides a page that is already on the site when GitBook now limits it, and keeps its other search settings', async () => {
+    files({ 'README.md': '# Home\n', 'beta.md': '# Beta\n' });
+    const first = await importPages();
+    at(first, 'beta').config = { seo: { metaTitle: 'Beta program' } };
+    mem.files.set('beta.md', '---\nif: visitor.claims.beta\nnoIndex: true\n---\n# Beta\n');
+    const second = await importPages({}, first.pages);
+    expect(at(second, 'beta')).toMatchObject({ hidden: true, config: { seo: { metaTitle: 'Beta program', noindex: true } } });
+    mem.rows = first.pages as unknown as typeof mem.rows;
+    expect((await preview()).pages.find(({ source }) => source === 'beta.md')).toMatchObject({ status: 'changed', changes: ['details'] });
   });
 
   it('converts blocks, images and links, and copies reusable content into the page', async () => {
@@ -277,6 +333,8 @@ describe('a GitBook space', () => {
       { page: 'guides/webhooks/README.md', kind: 'condition' },
       { page: 'guides/webhooks/README.md', kind: 'openapi', name: 'POST /events' },
       { page: 'guides/webhooks/README.md', kind: 'openapi', name: 'GET /hooks' },
+      { page: 'guides/beta.md', kind: 'page_condition' },
+      { page: 'guides/beta.md', kind: 'no_index' },
     ]);
     expect(report.links.map(({ reference }) => reference)).toEqual(['missing.md', '/broken/pages/xyz']);
     expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['retry-limits', 'id-429']);

@@ -2,7 +2,7 @@ import { posix } from 'node:path';
 import { markdownLineKinds } from '@nibleaf/shared/markdown-code';
 import { scanAuthoredEmbeds } from '@nibleaf/shared/reader-embeds';
 import MarkdownIt from 'markdown-it';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   convertGitBookMarkdown,
   expandGitBookIncludes,
@@ -200,6 +200,33 @@ describe('containers around GitBook embeds (#597)', () => {
 });
 
 describe('parseGitBookFrontmatter', () => {
+  it.each([
+    ['a condition', 'if: visitor.claims.beta == true'],
+    ['a negated condition, which YAML reads as a tag', 'if: !visitor.claims.beta'],
+    ['an empty condition', 'if:'],
+    ['a condition in front matter that is not valid YAML', 'if: "beta" in visitor.claims.plans\ndescription: x'],
+    ['a condition beside a line that is not valid YAML', 'description: a: b: c\nif: visitor.claims.beta'],
+  ])('reads %s as limited to some visitors', (_name, lines) => {
+    expect(parseGitBookFrontmatter(`---\n${lines}\n---\nBody`)).toMatchObject({ meta: { limited: true }, body: 'Body' });
+  });
+
+  it('reads front matter after a byte order mark and with spaces after the dashes', () => {
+    expect(parseGitBookFrontmatter('\uFEFF---  \r\nif: visitor.claims.beta\r\n---\r\nBody')).toEqual({ meta: { limited: true }, body: 'Body' });
+  });
+
+  it('reads the settings that keep a page out of search, and does not repeat front matter in a warning', () => {
+    const emitted = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+    for (const key of ['noIndex', 'noRobotsIndex']) {
+      expect(parseGitBookFrontmatter(`---\n${key}: true\n---\n`).meta).toEqual({ noindex: true });
+      expect(parseGitBookFrontmatter(`---\n${key}: true\nicon: a: b: c\n---\n`).meta).toEqual({ noindex: true });
+      expect(parseGitBookFrontmatter(`---\n${key}: false\n---\n`).meta).toEqual({});
+    }
+    expect(parseGitBookFrontmatter('---\nhidden: true\nicon: a: b: c\n---\n').meta).toEqual({ hidden: true });
+    parseGitBookFrontmatter('---\nif: !visitor.claims.secret\n---\n');
+    expect(emitted).not.toHaveBeenCalled();
+    emitted.mockRestore();
+  });
+
   it('reads folded descriptions, icons, visibility, and layout', () => {
     const { meta, body } = parseGitBookFrontmatter(
       [
