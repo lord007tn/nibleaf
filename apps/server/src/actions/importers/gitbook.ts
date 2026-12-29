@@ -43,7 +43,7 @@ import { cleanUpImport } from './import-failure';
 import { databaseImportStore, type ImportStore } from './import-store';
 import { rewriteMintlifyInternalLinks } from './mintlify-links';
 import { defaultImportTarget, type ImportTarget } from './persistence';
-import { repositoryFileDetails } from './repository-file';
+import { repositoryFileDetails, repositoryFileName } from './repository-file';
 import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
 
 /**
@@ -97,7 +97,12 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
         );
       }
 
-      const redirects = planGitBookRedirects(space.config.redirects, routes, hasRedirects(base.config), built.hidden);
+      const redirects = planGitBookRedirects(
+        space.config.redirects,
+        routes,
+        hasRedirects(base.config),
+        new Map([...built.hidden].map(([route, file]) => [route, namedFile(file)])),
+      );
       summary.warnings.push(...redirects.warnings);
       const replacementConfig = redirects.apply ? ({ ...base.config, redirects: redirects.apply } as unknown as Prisma.InputJsonValue) : undefined;
 
@@ -359,13 +364,16 @@ interface ImportContext extends BuildOptions {
 /** Links are named up to here; the preview lists more. Pages and left-out text are always all named. */
 const MAX_NAMED_LINKS = 20;
 
+/** A file for a sentence. Its own name can hold a token, so it is shown only when it is a plain path. */
+export const namedFile = (path: string): string => repositoryFileName(path, 'the file');
+
 /** One line for each case, however many files it names. A file is named by its repository path. */
 const visibilityWarnings = ({ blocks, links }: BuiltGitBookPages): string[] => {
-  const pages = (kind: ImportRehearsalBlock['kind']) => blocks.filter((block) => block.kind === kind).map(({ page }) => page);
+  const pages = (kind: ImportRehearsalBlock['kind']) => blocks.filter((block) => block.kind === kind).map(({ page }) => namedFile(page));
   const [limited, unreadable] = [pages('page_condition'), pages('unreadable_settings')];
   const [underLimited, noindex] = [pages('parent_condition'), pages('no_index')];
-  const leftOut = blocks.flatMap(({ kind, name, page }) => (kind === 'limited_include' ? [`${name} in ${page}`] : []));
-  const linked = [...new Set(links.flatMap(({ hidden: target, page }) => (target ? [`${target} in ${page}`] : [])))];
+  const leftOut = blocks.flatMap(({ kind, name, page }) => (kind === 'limited_include' ? [`${namedFile(name ?? '')} in ${namedFile(page)}`] : []));
+  const linked = [...new Set(links.flatMap(({ hidden: target, page }) => (target ? [`${namedFile(target)} in ${namedFile(page)}`] : [])))];
   const more = linked.length - MAX_NAMED_LINKS;
   return [
     ...(limited.length > 0

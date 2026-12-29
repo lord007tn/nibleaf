@@ -372,6 +372,29 @@ describe('a GitBook space', () => {
     expect(JSON.stringify([report, result.summary])).not.toMatch(/SECRET|visitor\.claims|private-condition/);
   });
 
+  it('does not repeat a file name that could hold a secret in the summary or the rows about hidden pages', async () => {
+    files({
+      'README.md': '# Home\n\n{% include "key@SECRET.md" %}\n\n[There](key@SECRET.md)\n',
+      'key@SECRET.md': '---\nif: visitor.claims.beta\nnoIndex: true\n---\n# Key\n',
+      'open.md': '# Open\n',
+    });
+    const { summary, pages } = await importPages();
+    expect(pages.filter(({ hidden }) => hidden)).toHaveLength(1);
+    const warnings = summary.warnings.filter((warning) => /^(Imported as hidden|Left out|Turned on|Links lead)/.test(warning));
+    expect(warnings).toHaveLength(4);
+    for (const warning of warnings) {
+      expect(warning).toContain('the file');
+      expect(warning).not.toContain('SECRET');
+    }
+    const { blocks, links } = await preview();
+    expect(blocks).toEqual([
+      { page: 'the file', kind: 'page_condition' },
+      { page: 'README.md', kind: 'limited_include', name: 'the file' },
+      { page: 'the file', kind: 'no_index' },
+    ]);
+    expect(links.map(({ hidden }) => hidden)).toEqual(['the file']);
+  });
+
   it('never cuts a page with a condition from the preview, however much else changes', async () => {
     const operations = Array.from({ length: 2100 }, (_, index) => `{% openapi src="a.yaml" path="/${index}" method="get" %}\nx\n{% endopenapi %}`);
     files({

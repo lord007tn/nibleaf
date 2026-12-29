@@ -15,7 +15,7 @@ import type { GitbookRehearsalBody } from '@nibleaf/validators';
 import { HAS_ATTACHMENTS } from '../import-draft';
 import { takesHiddenAddress } from '../import-overwrite';
 import { RehearsalAssetMigrator, remoteImageSources } from './ghost-assets';
-import { buildGitBookPages, type GitBookSpace, hasRedirects, importOptions, loadGitBookSpace, readImportBase } from './gitbook';
+import { buildGitBookPages, type GitBookSpace, hasRedirects, importOptions, loadGitBookSpace, namedFile, readImportBase } from './gitbook';
 import { GitBookImportBudget } from './gitbook-budget';
 import { gitBookMarkdownFiles, planGitBookRedirects } from './gitbook-mapping';
 import { safeDecodeUri } from './gitbook-markdown';
@@ -240,7 +240,10 @@ export const rehearseGitBookImport = async ({
   };
   // Who can see a page matters more than the rest: these rows come first, and the limit never cuts one.
   const rank = (kind: ImportRehearsalBlock['kind']) => PRIVACY_BLOCKS.indexOf(kind);
-  const privacy = built.blocks.filter(({ kind }) => rank(kind) >= 0).sort((a, b) => rank(a.kind) - rank(b.kind));
+  const privacy = built.blocks
+    .filter(({ kind }) => rank(kind) >= 0)
+    .sort((a, b) => rank(a.kind) - rank(b.kind))
+    .map(({ page, kind, name }) => ({ page: namedFile(page), kind, ...(name === undefined ? {} : { name: namedFile(name) }) }));
   const ordinary = built.blocks.filter(({ kind }) => rank(kind) < 0);
   const blocks = [...privacy, ...ordinary.slice(0, Math.max(0, IMPORT_REHEARSAL_LIST_LIMIT - privacy.length))];
   if (blocks.length < built.blocks.length) truncated.blocks = built.blocks.length;
@@ -284,7 +287,10 @@ export const rehearseGitBookImport = async ({
           .map((reference) => ({ page: source, reference, status: 'external' as const })),
       ),
     ]),
-    links: capped('links', built.links),
+    links: capped(
+      'links',
+      built.links.map((link) => (link.hidden === undefined ? link : { ...link, hidden: namedFile(link.hidden) })),
+    ),
     anchors: capped('anchors', await brokenAnchors(readable, budget)),
     blocks,
     skipped: capped('skipped', [...space.skipped, ...unlistedFiles(space).map((path) => ({ path, reason: 'not_in_summary' as const }))]),
