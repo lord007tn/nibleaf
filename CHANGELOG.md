@@ -199,7 +199,7 @@ the canonical path without guessing from draft content.
   address is never stored. Searches and questions recorded earlier count as before, so
   nothing disappears from your lists. If you self-host, make sure your proxy forwards
   visitor addresses and `ANALYTICS_HASH_SALT` is your own secret, not the sample value,
-  or new terms stay hidden (#1026).
+  or new terms stay hidden and new questions aren't listed as repeated (#1026).
 - A page problem you dismissed no longer comes back because of a vote with a date in the
   future. An event dated more than five minutes ahead now gets the server's time (#1028).
 - A site's **Overview** reads the questions readers asked at most once every 30 seconds,

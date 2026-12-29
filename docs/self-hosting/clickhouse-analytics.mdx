@@ -124,14 +124,16 @@ address, the search term, the project and the UTC day, keyed with
 `ANALYTICS_HASH_SALT`. A question to Ask AI stores the same kind of key for that
 question. The address itself is never stored. Keys for two terms, two days or two
 projects can't be matched, but anyone holding both the salt and the database could
-test an address against a key, so protect the salt. The server
-marks the visitor as unknown instead when it can't determine an address, when a question is
-saved without consent, or when `ANALYTICS_HASH_SALT` is still the public sample value.
-Unknown visitors count as one, and only if no known visitor had the same term or question.
-Events stored before these keys existed still
-count by the identifier the browser sent, and the two counts are added together.
+test an address against a key, so protect the salt.
 
-If new search terms stay hidden on a busy site, check that your proxy forwards visitor
+The server marks the visitor as unknown instead when it can't determine an address, when
+your site's consent setting or the reader's choice doesn't allow using it, or when
+`ANALYTICS_HASH_SALT` is blank or still the public sample value. Events stored before these
+keys existed still count by the identifier the browser sent, and are added to the keys.
+Unknown visitors count as one, and only if nobody else had the same term or question.
+
+If new search terms stay hidden on a busy site, or repeated questions are listed as
+possibly from one reader, check that your proxy forwards visitor
 addresses, that `TRUSTED_PROXY_HOPS` is right, and that `ANALYTICS_HASH_SALT` isn't the
 sample value from `docker-compose.yml` or `.env.example`. When every request seems to come from
 one address, all visitors count as one.

@@ -544,23 +544,20 @@ describe('searchSite multilingual scope', () => {
     finish();
   });
 
-  const banner = (enabled: boolean) => ({ consentBanner: { enabled } });
+  // The served setting comes from the site's add-on rows; without a row the site asks for consent.
   it.each([
-    ['no consent needed', {}, 'not_required', true],
-    ['no consent needed, granted anyway', {}, 'granted', true],
-    ['consent needed and granted', { analytics: { cookieConsent: true } }, 'granted', true],
-    ['consent needed, but the browser says it is not', { analytics: { cookieConsent: true } }, 'not_required', false],
-    ['consent asked by a banner, but the browser says it is not', { addons: banner(true) }, 'not_required', false],
-    ['consent needed, banner off', { analytics: { cookieConsent: true }, addons: banner(false) }, 'not_required', false],
-    ['consent needed, banner off, granted anyway', { analytics: { cookieConsent: true }, addons: banner(false) }, 'granted', false],
-    ['consent not given', {}, 'unknown', false],
-  ] as const)('uses the network to count a search only with consent: %s', async (_label, config, consentState, used) => {
+    ['the site asks and the reader agreed', true, 'granted', true],
+    ['the site asks, but the browser says it need not', true, 'not_required', false],
+    ['the site asks and the reader has not answered', true, 'unknown', false],
+    ['the site asks and the reader refused', true, 'denied', false],
+    ['the site does not ask', false, 'not_required', true],
+    ['the site does not ask, and the browser says nothing', false, 'unknown', false],
+  ] as const)('uses the network to count a search only with consent: %s', async (_label, asks, consentState, used) => {
     const read = mocks.projectFindUnique.getMockImplementation() as (args: { select: Record<string, unknown> }) => Promise<object>;
     mocks.projectFindUnique.mockImplementation(async (args) => {
       const project = await read(args);
-      return 'config' in project ? { ...project, config } : project;
+      return 'addons' in project && !asks ? { ...project, addons: [{ key: 'consent-banner', enabled: false, config: {} }] } : project;
     });
-    mocks.deploymentFindUnique.mockResolvedValue({ snapshot: { ...snapshot, project: { ...snapshot.project, config } } });
     invalidatePublishedSiteConfig('project-1');
     await searchSite('project-1', 'invoice', undefined, undefined, undefined, { sessionId: 'session', consentState, network: '203.0.113.7' });
     const options = vi.mocked(trackProjectEvents).mock.lastCall?.[2];

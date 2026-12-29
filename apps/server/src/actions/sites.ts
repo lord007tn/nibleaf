@@ -46,6 +46,7 @@ import {
 import { getContext } from 'hono/context-storage';
 import { env } from '@/env';
 import { AppError, notFound } from '@/errors';
+import { trustedChatConsent } from '@/lib/ai-search/chat-consent';
 import { readerQuestionStorage } from '@/lib/ai-search/conversation-archive';
 import { consumeAnswerQuota, recordAnswerServed } from '@/lib/ai-search/quota';
 import { answerPublishedSearch, answerSearchAvailable, publishedSearchAnswerHint, runPublishedSearch } from '@/lib/ai-search/runtime';
@@ -862,11 +863,13 @@ export const searchSite = async (
   // One project lookup for the whole request, outside the search response path.
   // Settled-search SQL collapses typeahead rather than dropping short queries.
   const headers = getContext<HonoEnv>().req.raw.headers;
+  // The same rule as Ask AI: a browser can't declare consent unnecessary on a site that asks for it.
+  const consent = trustedChatConsent(snapshot.project.config, analytics.consentState ?? 'unknown');
   void trackProjectEvents(snapshot.project.id, payloads, {
     source: 'public_site',
     consentState: analytics.consentState ?? 'unknown',
     sessionId: analytics.sessionId,
-    network: analytics.network,
+    network: consent === 'granted' || consent === 'not_required' ? analytics.network : undefined,
     userAgent: headers.get('user-agent') ?? undefined,
   }).catch((error) => {
     logger.warn(

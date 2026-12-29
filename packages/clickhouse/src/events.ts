@@ -316,8 +316,16 @@ export const DISABLED_HASH_SALT = 'disabled-relational-mode';
  * docker-compose.yml and .env.example. */
 const PUBLIC_HASH_SALTS = new Set([DISABLED_HASH_SALT, 'local-analytics-salt-change-in-production']);
 /** Whether only this server knows the salt. A network hashed with a public one
- * could be found by trying every address. */
-export const isSecretHashSalt = (salt: string | undefined): salt is string => Boolean(salt) && !PUBLIC_HASH_SALTS.has(salt as string);
+ * could be found by trying every address. Spaces and quotes that an env file
+ * left around the value don't make it secret. Only this check ignores them:
+ * every hash uses the salt exactly as configured. */
+export const isSecretHashSalt = (salt: string | undefined): salt is string => {
+  const value = (salt ?? '')
+    .trim()
+    .replace(/^(["'])(.*)\1$/su, '$2')
+    .trim();
+  return value !== '' && !PUBLIC_HASH_SALTS.has(value);
+};
 
 /** Marks a `visitorKey` apart from the hashes stored before it: those are plain
  * lowercase hex, so none of them can start with a "v". */
@@ -343,14 +351,16 @@ export const visitorKey = (salt: string, visitor: { tenantId: string; projectId:
 };
 
 /** SQL that counts distinct visitors, over the rows matching `condition`. Rows
- * with a `visitorKey` count by that key. Unknown visitors may be the same people
- * as the known ones, so they count as one, and only when nobody is known. Rows
- * stored before those keys existed count by `browserId`, the id the browser sent. */
+ * with a `visitorKey` count by that key, and rows stored before those keys
+ * existed by `browserId`, the id the browser sent. Unknown visitors may be the
+ * same people as any of these, so they count as one, and only when there is
+ * nobody else. */
 export const distinctVisitors = (key: string, browserId: string, condition = '1'): string => {
   const value = `ifNull(${key}, '')`;
   const known = `uniqExactIf(${key}, ${condition} AND startsWith(${value}, '${VISITOR_KEY_PREFIX}'))`;
   const unknown = `(countIf(${condition} AND ${value} = '${UNKNOWN_VISITOR}') > 0)`;
-  return `(greatest(${known}, ${unknown}) + uniqExactIf(${browserId}, ${condition} AND NOT startsWith(${value}, 'v')))`;
+  const old = `uniqExactIf(${browserId}, ${condition} AND NOT startsWith(${value}, 'v'))`;
+  return `greatest(${known} + ${old}, ${unknown})`;
 };
 
 /** How far ahead of the server a browser's clock may date an event. */
