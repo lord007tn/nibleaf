@@ -74,11 +74,14 @@ describe('Arabic addresses', () => {
   // The redirect asks the sitemap, whose article registry is slow to import on a busy machine.
   beforeAll(() => import('@/lib/marketing-sitemap'), 60_000);
 
-  it.each(['/ar/terms', '/ar/privacy', '/ar/tools/rtl-documentation-readiness'])('%s, a page only in English, opens the English page', async (path) => {
-    const outcome = await loadMarketingPage(path).catch((error: unknown) => error);
-    expect(isRedirect(outcome)).toBe(true);
-    expect((outcome as { options: { href?: string; statusCode?: number } }).options).toMatchObject({ href: path.slice(3), statusCode: 307 });
-  });
+  it.each(['/ar/terms', '/ar/privacy', '/ar/tools/rtl-documentation-readiness'])(
+    '%s, a page only in English, opens the English page',
+    async (path) => {
+      const outcome = await loadMarketingPage(path).catch((error: unknown) => error);
+      expect(isRedirect(outcome)).toBe(true);
+      expect((outcome as { options: { href?: string; statusCode?: number } }).options).toMatchObject({ href: path.slice(3), statusCode: 307 });
+    },
+  );
 
   it.each(['/ar//terms', '/ar///terms/', '/ar/Terms'])('%s redirects to the page at its own address', async (path) => {
     const outcome = await loadMarketingPage(path).catch((error: unknown) => error);
@@ -107,7 +110,16 @@ describe('Arabic addresses', () => {
 
   // The first page loaded pays for importing the marketing pages and their SEO
   // helpers, which can pass the default 5 s on a busy machine (as routes.test.ts).
-  it.each(['/ar/pricing', '/ar/self-hosting', '/ar/about', '/ar/cloud', '/ar/contact', '/ar/compare/nibleaf-vs-mintlify', '/ar/alternatives/readme', '/ar/blog'])(
+  it.each([
+    '/ar/pricing',
+    '/ar/self-hosting',
+    '/ar/about',
+    '/ar/cloud',
+    '/ar/contact',
+    '/ar/compare/nibleaf-vs-mintlify',
+    '/ar/alternatives/readme',
+    '/ar/blog',
+  ])(
     '%s renders its own Arabic page instead of redirecting',
     async (path) => {
       const data = await loadMarketingPage(path);
