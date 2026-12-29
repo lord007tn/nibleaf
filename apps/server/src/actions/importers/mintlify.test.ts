@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { MintlifyImportBody } from '@nibleaf/validators';
 import { unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_IMPORT_FILES } from './content';
+import { MAX_IMPORT_FILES, parseFrontmatter } from './content';
 import { type ImportSummary, startImportProgress } from './types';
 
 /**
@@ -227,6 +227,40 @@ beforeEach(() => {
 describe('Mintlify reader access', () => {
   const page = (slug: string) => mem.rows.find((row) => row.kind === 'PAGE' && row.slug === slug);
   const file = (path: string, settings = '') => mem.repoFiles.set(`${path}.mdx`, settings ? `---\n${settings}\n---\nText` : 'Text');
+
+  it.each([true, false])('detects an unlisted restriction with replacement %s', async (replaceExisting) => {
+    setNavigation({ pages: ['intro', 'billing'] });
+    file('intro');
+    file('billing');
+    file('runbook', 'groups: ["admin"]');
+    await runImport({ replaceExisting });
+    expect(page('intro')?.hidden).toBe(true);
+    expect(page('billing')?.hidden).toBe(true);
+    expect(page('runbook')).toBeUndefined();
+  });
+
+  it('counts a restriction on a linked page skipped for its language', async () => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('intro.mdx', '[More](more)');
+    file('more', 'lang: ar\npublic: false');
+    await runImport();
+    expect(page('more')).toBeUndefined();
+    expect(page('intro')?.hidden).toBe(true);
+  });
+
+  it.each(['1.10', '2.0', '007', '0x10', '2026-01-01', 'true', 'null'])('keeps scalar spelling %s like the original reader', async (value) => {
+    setNavigation({ languages: [{ language: 'en', pages: ['intro'] }] });
+    file('intro', ['title', 'description', 'icon', 'tag', 'translation_key'].map((key) => `${key}: ${value}`).join('\n'));
+    const { meta } = parseFrontmatter(mem.repoFiles.get('intro.mdx') ?? '');
+    await runImport();
+    expect(page('intro')).toMatchObject({
+      title: meta.title,
+      description: meta.description,
+      icon: meta.icon,
+      config: { tag: value },
+      translationKey: value,
+    });
+  });
 
   it('separates hidden pages from search exclusions', async () => {
     setNavigation({ groups: [{ group: 'Docs', pages: ['intro', 'hidden', 'search', { group: 'Old', hidden: true, pages: ['older'] }] }] });
