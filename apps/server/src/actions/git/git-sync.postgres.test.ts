@@ -687,14 +687,14 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect((await pageAt(setup, 'intro')).hidden).toBe(true);
     });
 
-    it('changes visibility on the same page when Git adds and then removes the line', async () => {
+    it('keeps the restriction when Git removes the line', async () => {
       const setup = await connected({ [path]: INTRO });
       await importDocs(setup);
       const { id } = await pageAt(setup, 'intro');
       for (const hidden of [true, false]) {
         commitTo('main', { [path]: hidden ? hiddenIntro : INTRO });
         expect((await importDocs(setup)).status).toBe('SUCCEEDED');
-        expect(await pageAt(setup, 'intro')).toMatchObject({ id, hidden });
+        expect(await pageAt(setup, 'intro')).toMatchObject({ id, hidden: true });
       }
     });
 
@@ -721,7 +721,106 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(await pageAt(setup, 'intro')).toMatchObject({ hidden: false, config: { ...config, seo: { ...config.seo, noindex: true } } });
       commitTo('main', { [path]: INTRO });
       expect((await importDocs(setup)).status).toBe('SUCCEEDED');
-      expect((await pageAt(setup, 'intro')).config).toEqual(config);
+      expect((await pageAt(setup, 'intro')).config).toEqual({ ...config, seo: { ...config.seo, noindex: true } });
+    });
+
+    const restrict = async (setup: Fixture) => {
+      const page = await pageAt(setup, 'intro');
+      await db.prisma.page.update({ where: { id: page.id }, data: { hidden: true, config: { seo: { noindex: true } } } });
+      return page.id;
+    };
+    const protectedPage = { hidden: true, config: { seo: { noindex: true } } };
+
+    it.each(['docs/intro.md', path])('takes an upstream text edit without undoing dashboard restrictions in %s', async (file) => {
+      const setup = await connected({ [file]: INTRO });
+      await importDocs(setup);
+      await restrict(setup);
+      commitTo('main', { [file]: `${INTRO} edited` });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pageAt(setup, 'intro')).toMatchObject({ ...protectedPage, content: '\nHello edited' });
+    });
+
+    it.each([false, true])('keeps restrictions across an open PR when main changes (unread %s)', async (unread) => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      await restrict(setup);
+      await commit(setup);
+      if (unread) {
+        await db.prisma.gitAuditEvent.deleteMany({ where: { projectId: setup.project.id } });
+        await db.prisma.gitSyncOperation.deleteMany({ where: { connection: { projectId: setup.project.id } } });
+      }
+      commitTo('main', { [path]: `${INTRO} fixed` });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pageAt(setup, 'intro')).toMatchObject({ ...protectedPage, content: '\nHello fixed' });
+    });
+
+    it('keeps a restriction from main when the older PR branch changes', async () => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      await commit(setup);
+      commitTo('main', { [path]: hiddenIntro });
+      await importDocs(setup);
+      commitTo('nibleaf/docs', { [path]: `${INTRO} edited` });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(await pageAt(setup, 'intro')).toMatchObject({ hidden: true, content: '\nHello edited' });
+      expect(filesOn('nibleaf/docs').get(path)).toBe(`${hiddenIntro} edited`);
+    });
+
+    it.each(['OURS', 'THEIRS', 'CUSTOM'] as const)('keeps both restrictions after resolving text with %s', async (choice) => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      const id = await restrict(setup);
+      await db.prisma.page.update({ where: { id }, data: { content: 'Dashboard' } });
+      commitTo('main', { [path]: `${INTRO} Git` });
+      const asked = await importDocs(setup);
+      expect(asked.status).toBe('CONFLICT');
+      await workflow.resolveGitConflict(setup.project.id, asked.conflicts[0]?.id ?? '', 'synthetic', choice, 'Custom');
+      await workflow.processGitOperation(asked.id);
+      expect(await pageAt(setup, 'intro')).toMatchObject({
+        ...protectedPage,
+        content: choice === 'OURS' ? 'Dashboard' : choice === 'THEIRS' ? '\nHello Git' : 'Custom',
+      });
+    });
+
+    it.each([false, true])('relinks Markdown on text alone when Git restricts it (%s)', async (inGit) => {
+      const file = 'docs/intro.md';
+      const setup = await connected({ [file]: INTRO });
+      await importDocs(setup);
+      const id = (await pageAt(setup, 'intro')).id;
+      if (!inGit) await restrict(setup);
+      await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+      if (inGit) commitTo('main', { [file]: hiddenIntro });
+      await connect(setup);
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pagesOf(setup)).toEqual(['intro']);
+      expect(await pageAt(setup, 'intro')).toMatchObject({ id, hidden: true });
+    });
+
+    it('repairs a current-format agreement before renaming a restricted Markdown file', async () => {
+      const file = 'docs/intro.md';
+      const setup = await connected({ [file]: hiddenIntro.replace('hidden', 'draft') });
+      await importDocs(setup);
+      const page = await pageAt(setup, 'intro');
+      await db.prisma.page.update({ where: { id: page.id }, data: { hidden: false } });
+      await db.prisma.gitFileState.updateMany({ where: { pageId: page.id }, data: { remoteBlobSha: null } });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(filesOn('nibleaf/docs').get(path)).toBe(hiddenIntro);
+      expect((await pageAt(setup, 'intro')).hidden).toBe(true);
+    });
+
+    it('reports unreadable settings and a removed restriction by path', async () => {
+      const setup = await connected({
+        [path]: hiddenIntro,
+        'docs/bad.mdx': '---\ntitle: private-value\nx: [\n---\nBody',
+        'docs/mixed.mdx': INTRO.replace('title:', 'Hidden: yes\ntitle:'),
+      });
+      const result = await importDocs(setup);
+      expect(result.changedFiles).toContainEqual(expect.objectContaining({ path: 'docs/bad.mdx', hidden: true, unreadable: true }));
+      expect(JSON.stringify(result.changedFiles)).not.toContain('private-value');
+      expect(await pageAt(setup, 'bad')).toMatchObject({ hidden: true, title: 'Bad' });
+      expect((await pageAt(setup, 'mixed')).hidden).toBe(true);
+      commitTo('main', { [path]: INTRO });
+      expect(await importDocs(setup)).toMatchObject({ changedFiles: [{ path, hidden: true, restrictionRemoved: true }] });
     });
 
     it('imports them once, and the pull request deletes no page', async () => {
@@ -985,7 +1084,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       for (const hidden of [true, false]) {
         commitTo('main', { [file]: hidden ? hiddenIntro : INTRO });
         expect((await importDocs(setup)).status).toBe('SUCCEEDED');
-        expect((await pageAt(setup, 'intro')).hidden).toBe(hidden);
+        expect((await pageAt(setup, 'intro')).hidden).toBe(true);
       }
     });
 
