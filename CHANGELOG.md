@@ -17,6 +17,8 @@ operations and writes visibility settings back to Git. Only the dashboard can
 show a hidden page or restore indexing. The older one-way Git import also hides
 restricted pages and lists their files.
 
+- English and Arabic comparisons clarify GitBook’s team fees. Both platform guides link to instructions for importing documentation and writing in Arabic.
+
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
 
 The About, Contact and Nibleaf Cloud pages are now available in Arabic, at

@@ -71,7 +71,7 @@ Private customer documentation supports dedicated reader accounts, audience/page
   Markdown ZIP export retains authored Markdown/MDX bodies, and Git sync preserves
   component source while serializing supported page metadata and normalizing leading
   blank lines. Visual editing supports the components in the
-  [component reference](https://docs.nibleaf.com/use-nibleaf/markdown-mdx); custom components
+  [Markdown and MDX component reference](https://docs.nibleaf.com/use-nibleaf/markdown-mdx); custom components
   and expressions are retained as read-only source, with surrounding content editable.
   Static HTML and PDF use portable rendering with different component limits.
 - **Versioned publishing** — immutable snapshots; atomic roll-forward; readers never see a
@@ -98,7 +98,7 @@ Private customer documentation supports dedicated reader accounts, audience/page
   website by signing in or with an expiring personal key, read its docs and analytics, draft and
   translate pages, and publish only after a confirmed preview. Results link back to the dashboard
   for review. MCP is off by default (`MCP_ENABLED=false`) until an operator enables it; see the
-  [guide](https://docs.nibleaf.com/use-nibleaf/ai-assistants).
+  [AI assistant guide](https://docs.nibleaf.com/use-nibleaf/ai-assistants).
 - **Multilingual & RTL** — 12 interface locale options (some strings still in English), arbitrary BCP-47 content languages,
   per-language page trees, RTL layout, `hreflang`, and localized dashboard / editor / site chrome.
 - **Custom domains & subdomains** — guided DNS + verification, wildcard project subdomains,

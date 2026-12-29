@@ -129,11 +129,11 @@ export const PRICING_AR: Record<string, PricingText> = {
         includes: `${gitbookFreeUsers.subject}، ونطاق مخصّص، ومحرّر كتلي، ومزامنة GitHub وGitLab، وملاعب API، ومعاينات النشر، ومشاهدات الصفحات.`,
       },
       Premium: {
-        price: `${usd(gitbookPremium.annual)} شهريًا لكل موقع + ${usd(gitbookPerUser.annual)} شهريًا لكل مستخدم (عند الدفع سنويًا)`,
+        price: `${usd(gitbookPremium.annual)} شهريًا لكل موقع + ${usd(gitbookPerUser.annual)} شهريًا لكل عضو في الفريق (عند الدفع سنويًا)`,
         includes: `مساعد بالذكاء الاصطناعي برصيد قدره ${count(gitbookPremium.credits)}، ورؤى متقدمة، ورؤى البحث، وملاحظات المستخدمين، وإعادة التوجيه.`,
       },
       Ultimate: {
-        price: `${usd(gitbookUltimate.annual)} شهريًا لكل موقع + ${usd(gitbookPerUser.annual)} شهريًا لكل مستخدم (عند الدفع سنويًا)`,
+        price: `${usd(gitbookUltimate.annual)} شهريًا لكل موقع + ${usd(gitbookPerUser.annual)} شهريًا لكل عضو في الفريق (عند الدفع سنويًا)`,
         includes: `ميزات Premium، ووصول القرّاء بعد المصادقة، ومحتوى متكيّف، وتخصيص المساعد، ورصيد قدره ${count(gitbookUltimate.credits)}.`,
       },
       Enterprise: {
@@ -141,7 +141,7 @@ export const PRICING_AR: Record<string, PricingText> = {
         includes: 'SAML SSO، وترحيل يتولاه فريق GitBook، وتكاملات مخصّصة، ودعم مخصّص.',
       },
     },
-    note: `تعلن GitBook ${MONTHS[GITBOOK_FACTS.annualFreeMonths]} مجانًا عند الدفع سنويًا. وعند الدفع شهريًا، تبلغ التكلفة الشهرية لكل موقع ${usd(gitbookPremium.monthly)} لخطة Premium و${usd(gitbookUltimate.monthly)} لخطة Ultimate، ويُضاف ${usd(gitbookPerUser.monthly)} شهريًا لكل مستخدم.`,
+    note: `تعلن GitBook ${MONTHS[GITBOOK_FACTS.annualFreeMonths]} مجانًا عند الدفع سنويًا. وعند الدفع شهريًا، تبلغ التكلفة الشهرية لكل موقع ${usd(gitbookPremium.monthly)} لخطة Premium و${usd(gitbookUltimate.monthly)} لخطة Ultimate، ويُضاف ${usd(gitbookPerUser.monthly)} شهريًا لكل عضو في الفريق.`,
   },
   ReadMe: {
     rows: {
@@ -308,7 +308,7 @@ const gitbook: ComparisonText = {
   metaDescription: 'Nibleaf مقابل GitBook: الأسعار الحالية، والمحرّر، وسير عمل Git، والعربية وRTL، وقابلية نقل Markdown، وتوفّر الاستضافة الذاتية.',
   heading: 'Nibleaf مقابل GitBook',
   directAnswer: [
-    `توفّر GitBook موقعًا مجانيًا ل${gitbookFreeUsers.subject}. وتُحسب تكلفة Premium وUltimate لكل موقع ولكل مستخدم. أما Nibleaf فمنصة توثيق بسحابة مجانية خلال المرحلة التجريبية، وتصدير Markdown، ودعم للعربية وRTL. وتنشر GitBook أيضًا عارض مواقعها بترخيص GPLv3، لكن مساحة العمل والمحرّر يبقيان ضمن الخدمة المستضافة.`,
+    `توفّر GitBook موقعًا مجانيًا ل${gitbookFreeUsers.subject}. وتُحسب تكلفة Premium وUltimate لكل موقع ولكل عضو في الفريق. أما Nibleaf فمنصة توثيق بسحابة مجانية خلال المرحلة التجريبية، وتصدير Markdown، ودعم للعربية وRTL. وتنشر GitBook أيضًا عارض مواقعها بترخيص GPLv3، لكن مساحة العمل والمحرّر يبقيان ضمن الخدمة المستضافة.`,
     ENTITY_SENTENCE_AR,
   ],
   features: {
@@ -330,7 +330,7 @@ const gitbook: ComparisonText = {
     'No per-seat fees': {
       feature: 'بلا رسوم لكل مقعد',
       nibleaf: 'السحابة مجانية خلال المرحلة التجريبية',
-      competitor: `${usd(gitbookPerUser.annual)} شهريًا لكل مستخدم عند الدفع سنويًا، أو ${usd(gitbookPerUser.monthly)} عند الدفع شهريًا، في Premium وUltimate`,
+      competitor: `${usd(gitbookPerUser.annual)} شهريًا لكل عضو في الفريق عند الدفع سنويًا، أو ${usd(gitbookPerUser.monthly)} عند الدفع شهريًا، في Premium وUltimate`,
     },
     'Arabic & RTL with per-language page trees': {
       feature: PAGE_TREES,
@@ -399,7 +399,7 @@ const gitbook: ComparisonText = {
     },
     {
       q: 'كم تكلّف GitBook؟',
-      a: `في ${AS_OF}، تشمل خطة Free في GitBook ${gitbookFreeUsers.object} ونطاقًا مخصّصًا. وعند الدفع سنويًا، تبلغ التكلفة الشهرية لكل موقع ${usd(gitbookPremium.annual)} لخطة Premium و${usd(gitbookUltimate.annual)} لخطة Ultimate، ويُضاف ${usd(gitbookPerUser.annual)} شهريًا لكل مستخدم. ويُحدَّد سعر Enterprise حسب الطلب.`,
+      a: `في ${AS_OF}، تشمل خطة Free في GitBook ${gitbookFreeUsers.object} ونطاقًا مخصّصًا. وعند الدفع سنويًا، تبلغ التكلفة الشهرية لكل موقع ${usd(gitbookPremium.annual)} لخطة Premium و${usd(gitbookUltimate.annual)} لخطة Ultimate، ويُضاف ${usd(gitbookPerUser.annual)} شهريًا لكل عضو في الفريق. ويُحدَّد سعر Enterprise حسب الطلب.`,
     },
     {
       q: 'هل أستطيع استضافة GitBook ذاتيًا؟',
