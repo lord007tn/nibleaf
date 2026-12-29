@@ -1785,6 +1785,7 @@
   ],
   "settings_git_workflow_result_nochanges": "Страницы не изменились",
   "settings_git_workflow_result_address": "Сохранена по адресу {path}, потому что её адрес занят другой страницей",
+  "settings_git_workflow_result_publicfiles": "Скрытые файлы в этом открытом репозитории доступны всем ({count}).",
   "settings_git_workflow_result_nohistory": "Прежний текст этих страниц был больше 512 КБ, поэтому его нет в их истории: {pages}",
   "settings_import_title": "Импортировать контент",
   "settings_import_description": "Перенесите существующие документы в Nibleaf с другой платформы. Повторный импорт перезаписывает ваши правки на тех же страницах.",

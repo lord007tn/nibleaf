@@ -65,6 +65,7 @@ vi.mock('./github', () => ({
     updateBranch = async (_repository: string, branch: string, sha: string) => remote.repository?.heads.set(branch, sha);
     upsertDraftPullRequest = async (input: { title: string; baseBranch: string; headBranch: string }) => ({
       ...input,
+      publicRepository: true,
       number: 1,
       url: 'https://github.com/acme/docs/pull/1',
       state: 'open',
@@ -145,7 +146,18 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
   const observe = async ({ project, branch, language }: Fixture) => {
     const rows = await db.prisma.page.findMany({
       where: { projectId: project.id, branchId: branch.id, languageId: language.id },
-      select: { id: true, parentId: true, kind: true, updatedAt: true, title: true, content: true, description: true, icon: true },
+      select: {
+        id: true,
+        parentId: true,
+        kind: true,
+        updatedAt: true,
+        hidden: true,
+        config: true,
+        title: true,
+        content: true,
+        description: true,
+        icon: true,
+      },
     });
     return {
       projectId: project.id,
@@ -666,7 +678,9 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       const page = await pageAt(setup, 'intro');
       await db.prisma.page.update({ where: { id: page.id }, data: { hidden: true } });
       expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
-      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      const pushed = await commit(setup);
+      expect(pushed.status).toBe('SUCCEEDED');
+      expect(pushed.changedFiles).toContainEqual(expect.objectContaining({ path, hidden: true, publicRepository: true }));
       expect(pullRequest()).toEqual({ added: [], changed: [path], deleted: [] });
       expect(filesOn('nibleaf/docs').get(path)).toBe(hiddenIntro);
       expect((await commit(setup)).status).toBe('SUCCEEDED');
@@ -949,6 +963,31 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       });
       return connection;
     };
+
+    it('repairs an old visible import once, then respects an intentional dashboard unhide', async () => {
+      const source = hiddenIntro.replace('hidden: true', 'draft: true # pending');
+      const setup = await connected({ [path]: source });
+      const page = await setup.createPage({ title: 'Intro', slug: 'intro', content: 'Hello' });
+      await recordAsBefore(setup);
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [{ path, hidden: true }] });
+      expect(await pageAt(setup, 'intro')).toMatchObject({ id: page.id, hidden: true });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(filesOn('nibleaf/docs').get(path)).toBe(source);
+      await db.prisma.page.update({ where: { id: page.id }, data: { hidden: false } });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(filesOn('nibleaf/docs').get(path)).toBe(INTRO);
+    });
+
+    it('accepts visibility edits in Markdown before the first rename', async () => {
+      const file = 'docs/intro.md';
+      const setup = await connected({ [file]: INTRO });
+      await importDocs(setup);
+      for (const hidden of [true, false]) {
+        commitTo('main', { [file]: hidden ? hiddenIntro : INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'intro')).hidden).toBe(hidden);
+      }
+    });
 
     it('repairs a connection saved before the fix on its next sync', async () => {
       const setup = await connected();

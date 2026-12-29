@@ -73,6 +73,25 @@ it('names a page saved at another address, and the pages whose earlier text Hist
   expect(commit.lines()).toEqual(['تجاوز النص السابق لهذه الصفحات 512 ك.ب.، لذلك لا يتضمنه سجلها: \u2068/long\u2069']);
 });
 
+it('names hidden and search-excluded files, and counts only hidden files sent to a public repository', async () => {
+  const { host, lines } = await show(
+    [
+      { path: 'docs/team.mdx', status: 'added', page: true, hidden: true, publicRepository: true },
+      { path: 'docs/idea.mdx', status: 'pulled', page: true, hidden: true },
+      { path: 'docs/old.mdx', status: 'modified', page: true, noindex: true },
+    ],
+    { kind: 'PUSH' },
+  );
+  expect(lines()).toEqual(['Anyone can read the hidden files in this public repository (1).']);
+  expect(host.textContent).toContain('docs/team.mdx (Hidden)');
+  expect(host.textContent).toContain('docs/old.mdx (Hide from search engines)');
+  await act(async () => root?.unmount());
+  setLanguage('ar');
+  const result = await show([{ path: 'docs/team.mdx', status: 'modified', page: true, hidden: true }]);
+  expect(result.lines()).toEqual([]);
+  expect(result.host.textContent).toContain('docs/team.mdx (مخفية)');
+});
+
 it('lists ten files until asked for the rest', async () => {
   const { host } = await show(imported(12));
   expect(host.querySelectorAll('li')).toHaveLength(10);

@@ -1788,6 +1788,7 @@
   ],
   "settings_git_workflow_result_nochanges": "No page changes",
   "settings_git_workflow_result_address": "Saved at {path}, because another page has its address",
+  "settings_git_workflow_result_publicfiles": "Anyone can read the hidden files in this public repository ({count}).",
   "settings_git_workflow_result_nohistory": "The earlier text of these pages was over 512 KB, so their History does not have it: {pages}",
   "settings_import_title": "Import content",
   "settings_import_description": "Bring your existing docs into Nibleaf from another platform. Importing again overwrites your edits to the same pages.",

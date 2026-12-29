@@ -6,6 +6,7 @@ import { joinPath, slugifyUnicode } from '@nibleaf/shared/utils';
 import { createImportHistory, type ImportHistory, saveOverwrittenPage } from '../import-overwrite';
 import { deriveTitle, humanize, parseFrontmatter, serializeGitPage } from '../importers/content';
 import { deletePage, lockProjectTree } from '../page-trash';
+import { visibilityFields } from './visibility';
 
 /**
  * Applies a reconciled Git result to Nibleaf pages inside ONE caller-owned
@@ -42,6 +43,8 @@ export type ObservedPage = {
   content: string;
   description: string | null;
   icon: string | null;
+  hidden: boolean;
+  config: Prisma.JsonValue;
 };
 
 /** One page change computed by reconciliation. */
@@ -71,6 +74,7 @@ const fileAddress = (relative: string): { folders: string[]; name: string } => {
 const newPage = (raw: string, name: string, existingIcon?: string | null) => {
   const { meta, body } = parseFrontmatter(raw);
   return {
+    ...visibilityFields(raw),
     title: deriveTitle(meta, body, name),
     content: body,
     description: meta.description?.slice(0, 500) ?? null,
@@ -78,9 +82,17 @@ const newPage = (raw: string, name: string, existingIcon?: string | null) => {
   };
 };
 
+/** Older connections only agreed on the text. Visibility was never compared. */
+export const readsAsText = (raw: string, relative: string, page: Pick<ObservedPage, 'title' | 'content' | 'description' | 'icon'>): boolean =>
+  serializeGitPage({ ...newPage(raw, fileAddress(relative).name, page.icon), hidden: false, config: null }) ===
+  serializeGitPage({ ...page, hidden: false, config: null });
+
 /** Whether importing this file would give the page as it is, however the file is formatted. */
-export const readsAsPage = (raw: string, relative: string, page: Pick<ObservedPage, 'title' | 'content' | 'description' | 'icon'>): boolean =>
-  serializeGitPage(newPage(raw, fileAddress(relative).name, page.icon)) === serializeGitPage(page);
+export const readsAsPage = (
+  raw: string,
+  relative: string,
+  page: Pick<ObservedPage, 'title' | 'content' | 'description' | 'icon' | 'hidden' | 'config'>,
+): boolean => serializeGitPage(newPage(raw, fileAddress(relative).name, page.icon)) === serializeGitPage(page);
 
 /** A page address without the `-2` a taken one gets: what a page and the file it came from have in common. */
 export const addressKey = (path: string): string => path.replace(/-\d+(?=\/|$)/g, '');
@@ -138,16 +150,17 @@ const lockPages = async (tx: Prisma.TransactionClient, ids: string[]) => {
   await tx.$queryRaw`SELECT "id" FROM "page" WHERE "id" IN (${Prisma.join(sorted)}) ORDER BY "id" FOR NO KEY UPDATE`;
 };
 
-const revisionFields = { updatedAt: true, title: true, content: true, description: true, icon: true } as const;
+const revisionFields = { updatedAt: true, hidden: true, title: true, content: true, description: true, icon: true } as const;
 
 const configSidebarTitle = (config: unknown): string | null => {
   if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
   const value = (config as Record<string, unknown>).sidebarTitle;
   return typeof value === 'string' && value.trim() ? value : null;
 };
-type Revision = Pick<ObservedPage, 'updatedAt' | 'title' | 'content' | 'description' | 'icon'>;
+type Revision = Pick<ObservedPage, 'updatedAt' | 'hidden' | 'config' | 'title' | 'content' | 'description' | 'icon'>;
 const revisionWhere = (page: Revision) => ({
   updatedAt: page.updatedAt,
+  hidden: page.hidden,
   title: page.title,
   content: page.content,
   description: page.description,
@@ -155,6 +168,8 @@ const revisionWhere = (page: Revision) => ({
 });
 const sameRevision = (a: Revision, b: Revision) =>
   a.updatedAt.getTime() === b.updatedAt.getTime() &&
+  a.hidden === b.hidden &&
+  JSON.stringify(a.config) === JSON.stringify(b.config) &&
   a.title === b.title &&
   a.content === b.content &&
   a.description === b.description &&
@@ -348,6 +363,12 @@ export const applyGitContentChanges = async (
   // tree as it will be (a converted page is their folder, a deleted slug is free).
   const ordered = [...changes.filter((change) => change.type === 'delete'), ...changes.filter((change) => change.type === 'write')];
   for (const change of ordered) {
+    const before = change.pageId ? observed.get(change.pageId) : undefined;
+    const now = change.pageId ? current.get(change.pageId) : undefined;
+    if (before && now && !sameRevision(before, now)) {
+      conflicts.push(change.path);
+      continue;
+    }
     if (change.type === 'delete') {
       pageIds.set(change.path, null);
       const seen = observed.get(change.pageId);
@@ -401,7 +422,7 @@ export const applyGitContentChanges = async (
       continue;
     }
     if (change.pageId && seen) {
-      const data = pageData(change.content, seen.icon);
+      const data = { ...pageData(change.content, seen.icon), ...visibilityFields(change.content, seen.config) };
       const overwritten = await tx.page.findFirst({ where: { id: change.pageId, projectId } });
       if (overwritten) await saveOverwrittenPage(tx, history, overwritten, data);
       const updated = await tx.page.updateMany({ where: { id: change.pageId, projectId, ...revisionWhere(seen) }, data });

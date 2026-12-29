@@ -1694,6 +1694,7 @@
   "settings_git_workflow_result_skipped": "{count}টি ফাইল বাদ দেওয়া হয়েছে: একটি পৃষ্ঠার জন্য খুব বড় (2 MB-এর বেশি)",
   "settings_git_workflow_result_nochanges": "পৃষ্ঠায় কোনো পরিবর্তন নেই",
   "settings_git_workflow_result_address": "{path} ঠিকানায় সংরক্ষিত, কারণ এর ঠিকানাটি অন্য একটি পৃষ্ঠা ব্যবহার করছে",
+  "settings_git_workflow_result_publicfiles": "এই পাবলিক রিপোজিটরির লুকানো ফাইলগুলো যে কেউ পড়তে পারেন ({count})।",
   "settings_git_workflow_result_nohistory": "এই পৃষ্ঠাগুলোর আগের লেখা 512 KB-এর বেশি ছিল, তাই সেগুলোর ইতিহাসে তা নেই: {pages}",
   "settings_import_title": "সামগ্রী আমদানি করুন",
   "settings_import_description": "অন্য প্ল্যাটফর্ম থেকে আপনার বিদ্যমান নথিগুলিকে Nibleaf এ আনুন। আবার আমদানি করলে একই পৃষ্ঠাগুলিতে আপনার সম্পাদনা মুছে যায়।",

@@ -1767,6 +1767,7 @@
   ],
   "settings_git_workflow_result_nochanges": "Sin cambios en las páginas",
   "settings_git_workflow_result_address": "Guardada en {path}, porque otra página tiene su dirección",
+  "settings_git_workflow_result_publicfiles": "Cualquiera puede leer los archivos ocultos en este repositorio público ({count}).",
   "settings_git_workflow_result_nohistory": "El texto anterior de estas páginas superaba los 512 KB, así que no está en su historial: {pages}",
   "settings_import_title": "Importar contenido",
   "settings_import_description": "Traiga sus documentos existentes a Nibleaf desde otra plataforma. Volver a importar sobrescribe sus cambios en las mismas páginas.",

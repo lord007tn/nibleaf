@@ -1694,6 +1694,7 @@
   "settings_git_workflow_result_skipped": "已跳过 {count} 个文件：超过单页大小上限（2 MB）",
   "settings_git_workflow_result_nochanges": "页面没有变化",
   "settings_git_workflow_result_address": "已保存到 {path}，因为其地址已被另一个页面使用",
+  "settings_git_workflow_result_publicfiles": "任何人都可以读取此公开仓库中的隐藏文件（{count}）。",
   "settings_git_workflow_result_nohistory": "以下页面之前的文本超过 512 KB，因此历史记录中没有保留：{pages}",
   "settings_import_title": "导入内容",
   "settings_import_description": "将你现有的文档从另一个平台引入 Nibleaf。再次导入会覆盖你对相同页面所做的编辑。",

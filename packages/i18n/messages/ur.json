@@ -1758,6 +1758,7 @@
   ],
   "settings_git_workflow_result_nochanges": "صفحات میں کوئی تبدیلی نہیں",
   "settings_git_workflow_result_address": "{path} پر محفوظ ہوا، کیونکہ اس کا پتا کسی دوسرے صفحے کے پاس ہے",
+  "settings_git_workflow_result_publicfiles": "اس عوامی ریپوزٹری میں چھپی ہوئی فائلیں کوئی بھی پڑھ سکتا ہے ({count})۔",
   "settings_git_workflow_result_nohistory": "ان صفحات کا پچھلا متن 512 KB سے زیادہ تھا، اس لیے وہ ان کی تاریخ میں نہیں ہے: {pages}",
   "settings_import_title": "مواد درآمد کریں",
   "settings_import_description": "اپنے موجودہ دستاویزات کو کسی دوسرے پلیٹ فارم سے Nibleaf میں لائیں۔ دوبارہ درآمد کرنے سے انہی صفحات پر آپ کی ترامیم مٹ جاتی ہیں۔",

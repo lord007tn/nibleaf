@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createJob, QUEUE_CONFIGS, QueueNames } from '@nibleaf/bullmq';
-import { type GitConnection, type Prisma, prisma } from '@nibleaf/database';
+import { type GitConnection, type GitFileState, type Prisma, prisma } from '@nibleaf/database';
 import {
   buildThemeRepository,
   type ThemeContentLocation,
@@ -17,7 +17,7 @@ import { badRequest, conflict, notFound } from '@/errors';
 import { getDefaultBranch } from '../branches';
 import { getCurrentSnapshot } from '../deployments';
 import { createImportHistory } from '../import-overwrite';
-import { serializeGitPage } from '../importers/content';
+import { pageNoindex, serializeGitPage } from '../importers/content';
 import { getDefaultLanguage } from '../languages';
 import { isSiteMemberRequest } from '../reader-access';
 import {
@@ -29,12 +29,14 @@ import {
   isNumberedAddress,
   type ObservedPage,
   readsAsPage,
+  readsAsText,
 } from './apply';
 import { decryptGitSecret, encryptGitSecret, gitCredentialFingerprint } from './crypto';
 import { GitHubProvider } from './github';
-import { untrustedAgreements } from './older-agreements';
+import { gitBlobSha, untrustedAgreements } from './older-agreements';
 import { conflictSnapshotMatches, neverImported, reconcileOwnedFile, repositoryOurs } from './reconcile';
 import type { GitProviderClient, RemoteFile, RemotePullRequest } from './types';
+import { gitVisibility } from './visibility';
 
 const MAX_ERROR = 500;
 /** Room to name the files of several conflicts. */
@@ -173,7 +175,19 @@ const localFiles = async (
   const pages: AuthoringPage[] = await db.page.findMany({
     where: { projectId: connection.projectId, branchId: branch.id, languageId: language.id },
     orderBy: { path: 'asc' },
-    select: { id: true, parentId: true, kind: true, title: true, path: true, content: true, description: true, icon: true, updatedAt: true },
+    select: {
+      id: true,
+      parentId: true,
+      kind: true,
+      title: true,
+      path: true,
+      content: true,
+      description: true,
+      icon: true,
+      hidden: true,
+      config: true,
+      updatedAt: true,
+    },
   });
   const snapshot = await getCurrentSnapshot(connection.projectId, db);
   const pageById = new Map(pages.map((page) => [page.id, page]));
@@ -229,6 +243,7 @@ const initializeFileStates = async (
         branchId: branch.id,
         languageId: language.id,
         baseContent: file.content,
+        remoteBlobSha: page && (page.hidden || pageNoindex(page.config)) ? file.sha : null,
         baseExists: true,
       },
       update: {},
@@ -604,10 +619,46 @@ const lastReadBefore = async (connection: GitConnection, branch: string, isHead:
 
 type LocalRepository = Awaited<ReturnType<typeof localFiles>>;
 
+/** Compare a restricted file as imported, so aliases and formatting alone never look like edits. */
+const settleVisibility = (
+  entry: MergeEntry,
+  state: GitFileState | undefined,
+  page: AuthoringPage,
+  relative: string,
+  kind: string,
+): MergeEntry | null => {
+  const { base, theirs } = entry;
+  if (theirs === null) return null;
+  const incoming = gitVisibility(theirs);
+  const previous = gitVisibility(base ?? '');
+  const noindex = pageNoindex(page.config);
+  if (!(incoming.hidden || incoming.noindex || previous.hidden || previous.noindex || page.hidden || noindex)) return null;
+
+  // Before visibility was synced, an agreement could pair a restricted file with a visible page.
+  // Only new restricted agreements record the remote blob without the pre-#1105 base blob.
+  const legacy = !state?.remoteBlobSha || state.baseBlobSha;
+  const missing = (incoming.hidden && !page.hidden) || (incoming.noindex && !noindex);
+  const pendingRename = entry.ours === null && kind === 'PUSH';
+  if (legacy && missing && (base === null || base === theirs)) {
+    const ours = serializeGitPage(page);
+    // Do not replace a restricted .md with a visible .mdx, lose a dashboard restriction,
+    // or overwrite different text in the course of repairing an old connection.
+    if (pendingRename || (page.hidden && !incoming.hidden) || (noindex && !incoming.noindex) || !readsAsText(theirs, relative, page)) {
+      return { ...entry, base: null, ours };
+    }
+    return { ...entry, base: ours, ours };
+  }
+  if (pendingRename) return null;
+  if (readsAsPage(theirs, relative, page)) return { ...entry, ours: theirs };
+  if (base !== null && readsAsPage(base, relative, page)) return { ...entry, ours: base };
+  if (base === null && entry.ours !== null && readsAsText(theirs, relative, page)) return { ...entry, base: theirs };
+  return null;
+};
+
 /** Settles what the recorded agreement alone gets wrong, before anything is compared. */
 const settleEntries = (
   entries: MergeEntry[],
-  states: ReadonlyMap<string, { pageId: string | null; baseExists: boolean }>,
+  states: ReadonlyMap<string, GitFileState>,
   local: LocalRepository,
   theirs: ReadonlyMap<string, RemoteFile>,
   lastRead: LastRead,
@@ -660,6 +711,11 @@ const settleEntries = (
       const location = local.locate(entry.path);
       // Another version or language: an import refuses a new one (#1114); otherwise it is not this connection's file.
       if (!location) return known || kind === 'PUSH' ? [] : [entry];
+      const page = entry.pageId ? local.observed.get(entry.pageId) : undefined;
+      if (page && (!same || entry.base === entry.theirs)) {
+        const settled = settleVisibility(entry, states.get(entry.path), page, location.relative, kind);
+        if (settled) return [settled];
+      }
       if (entry.base === null && entry.theirs !== null) {
         const { theirs: content } = entry;
         const page = local.files.get(entry.path)?.page;
@@ -832,7 +888,7 @@ const upsertPullRequest = async (
     title: request.pullRequestTitle?.trim() || operation.commitMessage || 'Update documentation',
     body: pullRequestBody(operation, request, changes),
   });
-  return prisma.gitPullRequest.upsert({
+  const pull = await prisma.gitPullRequest.upsert({
     where: { connectionId_number: { connectionId: connection.id, number: remote.number } },
     create: {
       connectionId: connection.id,
@@ -855,6 +911,7 @@ const upsertPullRequest = async (
       lastSyncedAt: new Date(),
     },
   });
+  return { pull, publicRepository: remote.publicRepository };
 };
 
 /** How many times one operation re-runs itself because pages changed under it. */
@@ -1238,7 +1295,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           baseContent: content,
           baseExists: content !== null,
           baseBlobSha: null,
-          remoteBlobSha: null,
+          remoteBlobSha: entry.ownership === 'SHARED' && content && Object.keys(gitVisibility(content)).length ? gitBlobSha(content) : null,
         };
         if (!state) {
           created.push({
@@ -1253,6 +1310,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         const unchanged =
           state.ownership === next.ownership &&
           state.pageId === next.pageId &&
+          (!next.remoteBlobSha || (state.remoteBlobSha === next.remoteBlobSha && !state.baseBlobSha)) &&
           state.baseExists === next.baseExists &&
           (state.baseExists ? state.baseContent : null) === next.baseContent;
         if (!unchanged) {
@@ -1304,16 +1362,31 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     const listed = new Set(changes.map((change) => change.path));
     const skipped = new Set([...outcome.skipped, ...unreadable]);
     const pagePaths = new Set(entries.flatMap((entry) => (entry.ownership === 'SHARED' ? [entry.path] : [])));
+    const pushed = operation.kind === 'PUSH' ? await upsertPullRequest(operation, connection, provider, finalSha, changes) : null;
+    const visibility = (path: string) => (pagePaths.has(path) ? gitVisibility(target.get(path) ?? '') : {});
     const changedFiles = [
       ...changes
         .filter((change) => !skipped.has(change.path))
-        .map((change) => ({ ...change, page: pagePaths.has(change.path), ...notes.get(change.path) })),
+        .map((change) => {
+          const flags = visibility(change.path);
+          return {
+            ...change,
+            page: pagePaths.has(change.path),
+            ...notes.get(change.path),
+            ...flags,
+            ...(pushed?.publicRepository && flags.hidden && { publicRepository: true }),
+          };
+        }),
       // A commit lists what it sends; these pages it brought in.
-      ...[...notes].filter(([path]) => !listed.has(path)).map(([path, note]) => ({ path, status: 'pulled', page: true, ...note })),
+      ...contentChanges.flatMap(({ path }) => {
+        if (listed.has(path) || skipped.has(path)) return [];
+        const flags = visibility(path);
+        return notes.has(path) || flags.hidden || flags.noindex ? [{ path, status: 'pulled', page: true, ...notes.get(path), ...flags }] : [];
+      }),
       ...[...skipped].map((path) => ({ path, status: 'skipped', reason: 'too-large', page: true })),
     ];
 
-    let pull = operation.kind === 'PUSH' ? await upsertPullRequest(operation, connection, provider, finalSha, changes) : null;
+    let pull = pushed?.pull ?? null;
     if (operation.kind === 'PULL' && request.pullRequestNumber) {
       const remotePull: RemotePullRequest = await provider.getPullRequest(connection.repository, request.pullRequestNumber);
       pull = await prisma.gitPullRequest.upsert({

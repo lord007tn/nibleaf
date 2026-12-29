@@ -129,6 +129,8 @@ type PageRow = {
   content: string;
   description: string | null;
   icon: string | null;
+  hidden: boolean;
+  config: null;
   position: number;
   createdAt: Date;
   updatedAt: Date;
@@ -214,6 +216,8 @@ const seedPage = (fields: Pick<PageRow, 'id' | 'title' | 'slug' | 'content'> & P
     path: fields.slug,
     description: null,
     icon: null,
+    hidden: false,
+    config: null,
     position: pageStore.rows.length,
     createdAt: now,
     updatedAt: now,
