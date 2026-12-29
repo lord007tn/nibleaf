@@ -934,6 +934,70 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect(await opens(token)).toBe(true);
       }, 60_000);
 
+      describe('with two ready previews left by an earlier version', () => {
+        const head = () => remote.repository?.heads.get('nibleaf/docs') ?? '';
+        const withTwo = async () => {
+          const { setup, token: older } = await withPreview();
+          const olderSha = head();
+          await edit(setup, 'Second text');
+          await commit(setup);
+          const newer = postedToken();
+          const leave = (token: string, sourceSha: string, at: number | null, createdAt = Date.now() - DAY) =>
+            db.prisma.gitPreview.update({
+              where: { token },
+              data: {
+                sourceSha,
+                status: 'READY',
+                url: `/git-preview/${token}`,
+                createdAt: new Date(createdAt),
+                completedAt: at === null ? null : new Date(at),
+              },
+            });
+          await leave(older, olderSha, Date.now() - 60_000);
+          await leave(newer, head(), Date.now() - 30_000);
+          return { setup, older, olderSha, newer, newerSha: head(), leave };
+        };
+        const refusal = (token: string) =>
+          workflow.getReadyGitPreview(token, new Headers()).then(
+            () => null,
+            (error: import('@/errors').AppError) => ({ status: error.status, body: error.toJSON() }),
+          );
+
+        it('opens only the newest before any sync, and never brings the older one back', async () => {
+          const { setup, older, olderSha, newer } = await withTwo();
+          const unknown = await refusal('u'.repeat(32));
+          expect(unknown).not.toBeNull();
+          expect(await refusal(older)).toEqual(unknown);
+          expect(await opens(newer)).toBe(true);
+          expect(await tokenOf(setup, 1)).toBe(newer);
+
+          remote.repository?.heads.set('nibleaf/docs', olderSha);
+          await sync(setup, 1);
+          const made = await tokenOf(setup, 1);
+          expect([older, newer]).not.toContain(made);
+          expect(await opens(made)).toBe(true);
+          expect(await refusal(older)).toEqual(unknown);
+          expect(await opens(newer)).toBe(false);
+        }, 60_000);
+
+        it('opens one of two made at the same time, the one Settings lists', async () => {
+          const { setup, older, olderSha, newer, newerSha, leave } = await withTwo();
+          const at = Date.now() - 60_000;
+          await leave(older, olderSha, at, at);
+          await leave(newer, newerSha, at, at);
+          const results = await Promise.all([older, newer].map(opens));
+          const open = [older, newer].filter((_token, index) => results[index]);
+          expect(open).toEqual([await tokenOf(setup, 1)]);
+        }, 60_000);
+
+        it('counts from when a preview was created if it has no completion time', async () => {
+          const { older, olderSha, newer, leave } = await withTwo();
+          await leave(older, olderSha, null, Date.now() - 1000);
+          expect(await opens(older)).toBe(true);
+          expect(await opens(newer)).toBe(false);
+        }, 60_000);
+      });
+
       it('does not open while its pull request is closed, and stays ended when that reopens', async () => {
         const { setup, token } = await withPreview();
         // As an earlier version left it: closed, with the preview still marked ready.
