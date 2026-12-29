@@ -1,4 +1,5 @@
 import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, NIBLEAF_FACTS, README_FACTS, usd } from '@/lib/comparison-facts';
+import { draftSource } from './ai.ar';
 
 /**
  * The Arabic wording of the comparisons in `lib/comparison-data.ts`, written as
@@ -68,7 +69,7 @@ const ENTITY_SENTENCE =
 
 const AVAILABLE = `على Nibleaf Cloud وفي الإصدار ${release} للاستضافة الذاتية`;
 
-const ASK_AI = `تتوفر محادثة «اسأل المساعد» للقرّاء، مع الإحالة إلى الأقسام وأسئلة المتابعة، ومفاتيح OpenAI/OpenRouter لمساحة العمل، وMCP للدعم، ورؤى أصحاب الوثائق ${AVAILABLE}. يُفعّل كل موقع «اسأل المساعد» للقرّاء على حدة بمفتاح الموقع أو الخادم. عند الاستضافة الذاتية، يحتاج «اسأل المساعد» إلى Qdrant وتحتاج رؤى أصحاب الوثائق إلى ClickHouse. يمكن للمحرّر استخدام اتصال الموقع أو مفتاح الخادم لكتابة المسودات.`;
+const ASK_AI = `يتوفر «اسأل المساعد» مع المصادر وأسئلة المتابعة، وOpenAI وOpenRouter وMCP والرؤى ${AVAILABLE}. ${draftSource} فعّل «اسأل المساعد» للقرّاء على حدة بأحد المصدرين. عند الاستضافة الذاتية، يلزم Qdrant للإجابات واختيار المزوّد، والتشفير لحفظ المفاتيح، وClickHouse للرؤى.`;
 
 const SUPPORT_MCP =
   'يستطيع MCP للدعم كتابة المسودات وتعديلها ونقلها وترجمتها وضبط ظهورها، ولا ينشر إلا بعد معاينة مؤكَّدة. ويوفّر مستويات صلاحيات جاهزة (القراءة فقط، ومساعد كتابة الدعم، وصلاحيات مشرف كاملة)، ويُربط بتسجيل الدخول عبر OAuth أو بمفاتيح شخصية تنتهي مدتها، وهو معطّل افتراضيًا عند الاستضافة الذاتية.';

@@ -54,37 +54,23 @@ describe('competitor facts', () => {
   it('states current Nibleaf capabilities with rollout and infrastructure boundaries', () => {
     expect(serialized).not.toMatch(/v0\.2\.0|next self-hosted release|read-only MCP|no tracker|instant publishing/i);
     expect(serialized).toContain('are available on Nibleaf Cloud and in self-hosted v0.2.1.');
-    expect(serialized).toContain('Qdrant when self-hosting');
+    expect(serialized).toContain('Qdrant for answers and provider selection');
     expect(serialized).toContain('optional ClickHouse when self-hosting');
     expect(serialized).toContain('publish only after a confirmed preview');
   });
 
+  const englishDraft = 'AI assist can draft with the site’s AI connection or the server key.';
+  const arabicDraft = 'يكتب مساعد الذكاء الاصطناعي المسودات عبر اتصال الموقع أو مفتاح الخادم.';
   it.each([
-    ['English comparisons', serialized, 'AI assist can draft with the site’s AI connection or the server key.'],
-    [
-      'Arabic comparisons',
-      JSON.stringify([...comparisonsAr, ...roundupsAr]),
-      'يمكن لمساعد الذكاء الاصطناعي كتابة المسودات باستخدام اتصال الموقع بالذكاء الاصطناعي أو مفتاح الخادم.',
-    ],
-    ['English pricing', JSON.stringify(pricingEn.included), 'AI assist can draft with the site’s AI connection or the server key.'],
-    [
-      'Arabic pricing',
-      JSON.stringify(pricingAr.included),
-      'يمكن لمساعد الذكاء الاصطناعي كتابة المسودات باستخدام اتصال الموقع بالذكاء الاصطناعي أو مفتاح الخادم.',
-    ],
-    ['English FAQ', JSON.stringify(marketingFaqs), 'AI assist can draft with the site’s AI connection or the server key.'],
-    [
-      'Arabic FAQ',
-      JSON.stringify(pricingAr.faq),
-      'يمكن لمساعد الذكاء الاصطناعي كتابة المسودات باستخدام اتصال الموقع بالذكاء الاصطناعي أو مفتاح الخادم.',
-    ],
-    ['English landing', JSON.stringify(landingEn.faq), 'AI assist can draft with the site’s AI connection or the server key.'],
-    [
-      'Arabic landing',
-      JSON.stringify(landingAr.faq),
-      'يمكن لمساعد الذكاء الاصطناعي كتابة المسودات باستخدام اتصال الموقع بالذكاء الاصطناعي أو مفتاح الخادم.',
-    ],
-    ['AI discovery', marketingLlmsFull('https://nibleaf.com'), 'AI assist can draft with the site’s AI connection or the server key.'],
+    ['English comparisons', serialized, englishDraft],
+    ['Arabic comparisons', JSON.stringify([...comparisonsAr, ...roundupsAr]), arabicDraft],
+    ['English pricing', JSON.stringify(pricingEn.included), englishDraft],
+    ['Arabic pricing', JSON.stringify(pricingAr.included), arabicDraft],
+    ['English FAQ', JSON.stringify(marketingFaqs), englishDraft],
+    ['Arabic FAQ', JSON.stringify(pricingAr.faq), arabicDraft],
+    ['English landing', JSON.stringify(landingEn.faq), englishDraft],
+    ['Arabic landing', JSON.stringify(landingAr.faq), arabicDraft],
+    ['AI discovery', marketingLlmsFull('https://nibleaf.com'), englishDraft],
   ])('states both draft sources in %s', (_, text, wording) => {
     expect(text).toContain(wording);
   });

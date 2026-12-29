@@ -176,7 +176,13 @@ function GitbookMintlifyGuideLink({ copy, lang }: PageLanguage) {
 }
 
 function DocusaurusGuide({ lang }: { lang: MarketingLang }) {
-  return <Rich text={[' ', docusaurusGuide[lang], '.']} lang={lang} linkClassName="underline underline-offset-2" />;
+  return (
+    <Rich
+      text={[lang === 'ar' ? ' لمعرفة كيفية نقل الصفحات عبر Git، راجع ' : ' To bring pages in through Git, see ', docusaurusGuide[lang], '.']}
+      lang={lang}
+      linkClassName="underline underline-offset-2"
+    />
+  );
 }
 
 function PageHero({

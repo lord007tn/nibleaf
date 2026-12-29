@@ -1,3 +1,4 @@
+import { readerSetup } from './ai.en';
 import { availabilityNote, groupAvailabilityNote, heroAvailabilityNote } from './availability';
 import type { MarketingLang, MediaRef, UseCaseCopy, UseCaseSlug, UseCasesTeaserCopy } from './types';
 
@@ -8,7 +9,7 @@ const withRollout = (text: string, lang: MarketingLang) => [text, heroAvailabili
 // .github/assets/feat-landing-marketing-refresh/fact-check/copy-notes.md.
 // Cloud availability is worded only through availabilityNote().
 
-const askAiNote = `Needs an AI provider key: your workspace’s own OpenAI or OpenRouter key, or one your instance provides. You turn it on per site, and self-hosters also run the optional Qdrant search service. ${availabilityNote('askAi', 'en')}`;
+const askAiNote = `${readerSetup} ${availabilityNote('askAi', 'en')}`;
 const insightsNote = `Self-hosters need the optional ClickHouse analytics service for these reports. Search terms are kept only if you turn that on. ${availabilityNote('docsInsights', 'en')}`;
 const mcpNote = `Self-hosters turn it on first; it is off by default. ${availabilityNote('supportMcp', 'en')}`;
 const demoCaption = 'Real product screenshot. Demo content: a fictional notes app.';
@@ -170,7 +171,7 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
         },
         {
           q: 'Who pays for the AI?',
-          a: `With your workspace’s own OpenAI or OpenRouter key, your provider bills you directly. Daily limits on answers and tokens keep usage in check. An instance can also provide a key of its own. ${availabilityNote('askAi', 'en')}`,
+          a: `Your provider bills you directly for calls through the site’s AI connection. Daily answer and token limits apply. ${availabilityNote('askAi', 'en')}`,
         },
         {
           q: 'Can it answer in Arabic?',

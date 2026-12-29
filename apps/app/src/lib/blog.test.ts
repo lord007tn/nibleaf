@@ -32,15 +32,19 @@ it.each(['docs-should-live-in-plain-markdown', 'gitbook-vs-mintlify'])(
   },
 );
 
-it('links Docusaurus discussions and their translations to the published guide once', () => {
-  for (const { slug, language, translationOf } of sourceEntries) {
-    const source = sourceBySlug.get(slug) ?? '';
-    if (!source.includes('Docusaurus') && !(translationOf && sourceBySlug.get(translationOf)?.includes('Docusaurus'))) continue;
-    const guide = `https://docs.nibleaf.com/${language === 'ar' ? 'ar/' : ''}use-nibleaf/migrate-from-docusaurus`;
-    expect(publishedDocs.has(guide), slug).toBe(true);
-    expect(source.split(`](${guide})`), slug).toHaveLength(2);
-  }
-});
+it.each(['open-source-documentation-tools', 'docs-should-live-in-plain-markdown', 'documentation-migration-seo-cutover-lab'])(
+  'links both editions of %s to the matching Docusaurus guide once',
+  (slug) => {
+    for (const [suffix, prefix] of [
+      ['', ''],
+      ['-ar', 'ar/'],
+    ]) {
+      const guide = `https://docs.nibleaf.com/${prefix}use-nibleaf/migrate-from-docusaurus`;
+      expect(publishedDocs.has(guide)).toBe(true);
+      expect(sourceBySlug.get(slug + suffix)?.split(`](${guide})`)).toHaveLength(2);
+    }
+  },
+);
 
 describe('blog metadata manifest', () => {
   it('matches every MDX frontmatter object so cards, sitemap, JSON-LD, and article content cannot drift', () => {

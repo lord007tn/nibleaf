@@ -34,7 +34,7 @@ it.each(['en', 'ar'] as const)('includes both draft sources in %s pricing and Gi
     expect(JSON.stringify(faq.mainEntity)).toContain(
       lang === 'en'
         ? 'AI assist can draft with the site’s AI connection or the server key.'
-        : 'يمكن لمساعد الذكاء الاصطناعي كتابة المسودات باستخدام اتصال الموقع بالذكاء الاصطناعي أو مفتاح الخادم.',
+        : 'يكتب مساعد الذكاء الاصطناعي المسودات عبر اتصال الموقع أو مفتاح الخادم.',
     );
   }
 });

@@ -1,3 +1,4 @@
+import { readerSetup } from './ai.ar';
 import { availabilityNote, groupAvailabilityNote, heroAvailabilityNote } from './availability';
 import type { MarketingLang, MediaRef, UseCaseCopy, UseCaseSlug, UseCasesTeaserCopy } from './types';
 
@@ -8,7 +9,7 @@ const withRollout = (text: string, lang: MarketingLang) => [text, heroAvailabili
 // evidence is in .github/assets/feat-landing-marketing-refresh/fact-check/copy-notes.md.
 // Cloud availability is worded only through availabilityNote().
 
-const askAiNote = `يحتاج إلى مفتاح من مزوّد ذكاء اصطناعي: مفتاح OpenAI أو OpenRouter الخاص بمساحة عملك، أو مفتاح يوفّره مشغّل الخادم. تفعّله لكل موقع على حدة، ويشغّل أصحاب الاستضافة الذاتية أيضًا خدمة البحث الاختيارية Qdrant. ${availabilityNote('askAi', 'ar')}`;
+const askAiNote = `${readerSetup} ${availabilityNote('askAi', 'ar')}`;
 const insightsNote = `يحتاج أصحاب الاستضافة الذاتية إلى خدمة التحليلات الاختيارية ClickHouse لهذه التقارير. ولا تُحفظ كلمات البحث إلا إذا فعّلت ذلك. ${availabilityNote('docsInsights', 'ar')}`;
 const mcpNote = `معطّل افتراضيًا، فيفعّله أصحاب الاستضافة الذاتية أولًا. ${availabilityNote('supportMcp', 'ar')}`;
 const demoCaption = 'لقطة حقيقية من المنتج. المحتوى تجريبي لتطبيق ملاحظات خيالي.';
@@ -158,7 +159,7 @@ export const useCasesAr: Record<UseCaseSlug, UseCaseCopy> = {
         },
         {
           q: 'من يدفع كلفة الذكاء الاصطناعي؟',
-          a: `إن استخدمت مفتاح OpenAI أو OpenRouter الخاص بمساحة عملك، فمزوّدك يحاسبك مباشرة. وتضبط حدود يومية عدد الإجابات والرموز المستهلكة. ويمكن لمشغّل الخادم أن يوفّر مفتاحه أيضًا. ${availabilityNote('askAi', 'ar')}`,
+          a: `يحاسبك المزوّد مباشرةً عند استخدام اتصال الموقع. وتخضع الإجابات والرموز لحدود يومية. ${availabilityNote('askAi', 'ar')}`,
         },
         {
           q: 'هل يجيب بالعربية؟',

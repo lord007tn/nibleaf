@@ -56,6 +56,8 @@ Do not redirect every removed URL to the home page. That hides missing content a
 
 ## Phase 2: transform content deterministically
 
+Before copying pages, use the [Docusaurus migration guide](https://docs.nibleaf.com/use-nibleaf/migrate-from-docusaurus) to identify what needs manual conversion.
+
 Keep the raw export immutable. Transformation should be scripted or at least repeatable from a documented mapping. Record conversions for frontmatter, heading levels, links, code fences, tabs, callouts, images, and custom components. Unsupported constructs need an explicit fallback; silent deletion is not acceptable.
 
 Compare structure before visual polish. Count pages, headings, links, code blocks, and assets. Parse Markdown and MDX rather than diffing only bytes, because serializers can normalize whitespace while preserving meaning. Then inspect representative pages in the target editor and rendered site.
@@ -148,7 +150,7 @@ After rollback, preserve logs and artifacts. Do not immediately repeat the same 
 
 ## When GitBook, Mintlify, Docusaurus, or Starlight is a better destination
 
-GitBook may be the better destination when browser-first collaboration and vendor-operated hosting are the dominant requirements. Mintlify may fit a developer-facing, Git-centered workflow with integrated API documentation. Docusaurus or Starlight may be better when Git is already the content authority and static output reduces the infrastructure you want to own. [Move from Docusaurus](https://docs.nibleaf.com/use-nibleaf/migrate-from-docusaurus).
+GitBook may be the better destination when browser-first collaboration and vendor-operated hosting are the dominant requirements. Mintlify may fit a developer-facing, Git-centered workflow with integrated API documentation. Docusaurus or Starlight may be better when Git is already the content authority and static output reduces the infrastructure you want to own.
 
 The migration method stays the same: verify export fidelity, build explicit redirects, retain source identity, and prove rendered and machine-readable behavior. Product selection does not remove cutover risk.
 

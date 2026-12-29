@@ -1,3 +1,4 @@
+import { draftSource } from '@/components/marketing/copy/ai.en';
 import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, README_FACTS, usd } from '@/lib/comparison-facts';
 import { ENTITY_SENTENCE } from '@/lib/marketing-seo';
 
@@ -238,8 +239,7 @@ const docusaurusPricing: PricingTable = {
   ],
 };
 
-const ASK_AI =
-  'Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Sites enable Ask AI separately for readers. It needs a site or host key and Qdrant when self-hosting. Self-hosted insights need ClickHouse. Editor drafts can use the site connection or the host’s key.';
+const ASK_AI = `Ask AI with citations and follow-ups, OpenAI/OpenRouter, MCP and insights are available on Nibleaf Cloud and in self-hosted v0.2.1. ${draftSource} Enable Ask AI separately for readers with either source. Self-hosting needs Qdrant for answers and provider selection, encryption for saved keys and ClickHouse for insights.`;
 
 export const nibleafVsMintlify: Comparison = {
   slug: 'nibleaf-vs-mintlify',

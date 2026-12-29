@@ -46,7 +46,10 @@ const platforms = [
     arabic: 'Docusaurus documents locale direction and separate locale builds; the team still owns search, fonts, QA, and editorial parity.',
     model: 'Open-source static-site generator operated by your team.',
     caveat: 'The software license does not remove the staffing cost of authoring workflow, upgrades, hosting, search, and incident response.',
-    sources: [{ href: 'https://docusaurus.io/docs/i18n/introduction', label: 'Official i18n docs' }, docusaurusGuide.en],
+    sources: [
+      { href: 'https://docusaurus.io/docs/i18n/introduction', label: 'Official i18n docs' },
+      { ...docusaurusGuide.en, label: 'Nibleaf’s Docusaurus migration guide' },
+    ],
   },
   {
     name: 'Material for MkDocs',

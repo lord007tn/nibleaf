@@ -1,3 +1,4 @@
+import { draftSource, readerSetup } from './ai.ar';
 import { arabicReadingTime } from './arabic-reading-time';
 import { availabilityNote, groupAvailabilityNote, heroAvailabilityNote } from './availability';
 import { LANDING_META } from './landing-meta';
@@ -66,7 +67,7 @@ export const landingAr: LandingCopy = {
       ],
       cta: { label: 'الرؤى وربط المساعدات الذكية لفرق الدعم', href: '/ar/use-cases/support-teams' },
       noteLabel: 'المتطلبات والتوفر',
-      note: `يحتاج إلى مفتاح من مزوّد ذكاء اصطناعي: مفتاح OpenAI أو OpenRouter الخاص بمساحة عملك، أو مفتاح يوفّره مشغّل الخادم. تفعّله لكل موقع على حدة، ويشغّل أصحاب الاستضافة الذاتية أيضًا خدمة البحث الاختيارية Qdrant. ${availabilityNote('askAi', 'ar')}`,
+      note: `${readerSetup} ${availabilityNote('askAi', 'ar')}`,
       media: {
         key: 'chat',
         alt: 'لوحة «اسأل المساعد» بالعربية وقد سُئلت عن الصفحة المفتوحة «تثبيت أداة Acme Notes لسطر الأوامر»، فتجيب بخطوات مرقّمة ومصادر تسمّي الأقسام التي أُخذت منها.',
@@ -193,7 +194,7 @@ export const landingAr: LandingCopy = {
       {
         icon: 'key',
         title: 'مفتاحك الخاص',
-        body: 'اربط مفتاح OpenAI أو OpenRouter لمساحة عملك، ويُحفظ مشفّرًا.',
+        body: 'اربط موقعك بخدمة OpenAI أو OpenRouter. يشفّر Nibleaf المفتاح عند حفظه.',
         availability: 'bringYourOwnKey',
       },
     ],
@@ -277,7 +278,7 @@ export const landingAr: LandingCopy = {
       },
       {
         q: 'ماذا يحتاج «اسأل المساعد»، ومن يدفع كلفة الذكاء الاصطناعي؟',
-        a: `يحتاج إلى مفتاح من مزوّد ذكاء اصطناعي، ويُفعَّل لكل موقع على حدة. إن استخدمت مفتاح OpenAI أو OpenRouter الخاص بمساحة عملك، وهو يُحفظ مشفّرًا، فمزوّدك يحاسبك على تلك الطلبات مباشرة. ويمكن لمشغّل الخادم أن يوفّر مفتاحه أيضًا. وتضبط حدود يومية عدد الإجابات والرموز المستهلكة، ويشغّل أصحاب الاستضافة الذاتية أيضًا خدمة البحث الاختيارية Qdrant. أما مساعد الكتابة في المحرر فمنفصل ولا يستخدم مفتاح مساحة عملك. ${availabilityNote('askAi', 'ar')}`,
+        a: `${readerSetup} ${draftSource} يحاسبك المزوّد مباشرةً عند استخدام اتصال الموقع. وتخضع الإجابات والرموز لحدود يومية. ${availabilityNote('askAi', 'ar')}`,
       },
       {
         featured: true,
@@ -291,8 +292,8 @@ export const landingAr: LandingCopy = {
       {
         featured: true,
         q: 'هل أستطيع الاستيراد من Mintlify أو GitBook؟',
-        guides: [docusaurusGuide.ar],
-        a: `نعم، من مستودع عام على GitHub: مستودع وثائق Mintlify، أو مستودع GitBook مُعدّ بميزة Git Sync. تنتقل الصفحات والتنقل والصور، فراجع المكوّنات المخصّصة بعد الاستيراد. ويمكنك أيضًا استيراد ملفات التصدير من Ghost. ${groupAvailabilityNote('ميزة استيراد GitBook', ['gitbookImport'], 'ar') ?? ''}`,
+        guides: [{ ...docusaurusGuide.ar, label: 'اقرأ دليل الترحيل من Docusaurus' }],
+        a: `نعم، من مستودع عام على GitHub: مستودع وثائق Mintlify، أو مستودع GitBook مُعدّ بميزة Git Sync. تنتقل الصفحات والتنقل والصور، فراجع المكوّنات المخصّصة بعد الاستيراد. ويمكنك أيضًا استيراد ملفات التصدير من Ghost. تنتقل صفحات Docusaurus عبر Git. ${groupAvailabilityNote('ميزة استيراد GitBook', ['gitbookImport'], 'ar') ?? ''}`,
       },
       {
         q: 'ما مستوى دعم العربية؟',
