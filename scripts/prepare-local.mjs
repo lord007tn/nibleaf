@@ -34,8 +34,10 @@ export function hashMessageInputs(root) {
 
 function hashGenerated(file) {
   const contents = readFileSync(file);
-  // The app's dev server compiles the same modules with its own cookie name.
-  if (file.endsWith('runtime.js')) return sha256(contents.toString().replace(/^export const cookieName = .*$/m, ''));
+  // `setup` writes the first cookie name and the app's dev server the second.
+  // Both are expected; any other difference is not.
+  if (file.endsWith('runtime.js'))
+    return sha256(contents.toString().replace(/^export const cookieName = "(?:PARAGLIDE_LOCALE|NIBLEAF_LOCALE)";$/m, 'export const cookieName;'));
   return sha256(contents);
 }
 
@@ -61,6 +63,11 @@ export function listGenerated(root, previous = {}) {
 export function sameGenerated(recorded, found) {
   const names = Object.keys(recorded);
   return names.length > 0 && names.every((name) => found[name]?.hash === recorded[name].hash);
+}
+
+/** The API client's source and build, or nothing when it is not built. */
+function hashClient(root) {
+  return existsSync(join(root, clientBuild)) ? hashFiles(root, [clientSource, clientBuild]) : undefined;
 }
 
 function readRecord(root) {
@@ -159,8 +166,11 @@ function prepare(root, turbo) {
   }
   // `--only` skips the uncached message compile, which the step above covers.
   turbo('build', '--only', '--filter=@nibleaf/search');
-  const client = hashFiles(root, [clientSource]);
-  if (record.client !== client || !existsSync(join(root, clientBuild))) turbo('build', '--only', '--filter=@nibleaf/server...');
+  let client = hashClient(root);
+  if (!client || record.client !== client) {
+    turbo('build', '--only', '--filter=@nibleaf/server...');
+    client = hashClient(root);
+  }
   writeRecord(root, { inputs, generated, client });
 }
 

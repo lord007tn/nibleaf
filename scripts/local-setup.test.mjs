@@ -116,6 +116,8 @@ test('messages are compiled again when any generated file is missing or changed,
     await expectTasks([compile, search], 'changed dashboard locale module');
     await rm(path.join(root, 'packages/i18n/src/paraglide/runtime.js'));
     await expectTasks([compile, search], 'missing runtime');
+    await write('packages/i18n/src/paraglide/runtime.js', 'export const cookieName = "WRONG_COOKIE";\nruntime');
+    await expectTasks([compile, search], 'unknown cookie name');
     await write('packages/i18n/messages/en.json', '{"a":"B"}');
     await expectTasks([compile, search], 'edited catalog');
 
@@ -123,7 +125,13 @@ test('messages are compiled again when any generated file is missing or changed,
     await write(message, 'message');
     await expectTasks([search], 'the same files written again by the app');
     await write('apps/server/src/rpc.ts', 'new client');
-    await expectTasks([search, client], 'changed client');
+    await expectTasks([search, client], 'changed client source');
+    await write('apps/server/dist/rpc.mjs', 'export const broken=true;');
+    await expectTasks([search, client], 'changed client build');
+    assert.equal(await readFile(path.join(root, 'apps/server/dist/rpc.mjs'), 'utf8'), 'client');
+    await rm(path.join(root, 'apps/server/dist/rpc.mjs'));
+    await expectTasks([search, client], 'missing client build');
+    await expectTasks([search], 'current again');
   }));
 
 test('two preparations run one after the other, and the second finds the work done', () =>
