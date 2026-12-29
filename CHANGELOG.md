@@ -6,6 +6,8 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+The guided installer can read answers from a private file with `NIBLEAF_ANSWERS_FILE` for unattended installations.
+
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
 
 The developer page links directly to MCP client setup. English and Arabic

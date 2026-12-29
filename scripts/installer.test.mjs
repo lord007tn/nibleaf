@@ -16,6 +16,7 @@ for (const scenario of [
   'unlabelled',
   'inspection',
   'decline',
+  'incomplete',
   'fresh',
   'smtp',
 ]) {
@@ -50,7 +51,7 @@ for (const scenario of [
       writeFileSync(script, template);
       const input = `${target}\n\n\n\n${scenario === 'smtp' ? 'y\nNibleaf <nibleaf@example.test>\nsmtp\nsmtp://localhost:25\n' : `n\n${scenario === 'fresh' ? 'y' : 'n'}\n`}`;
       const answers = join(root, 'answers');
-      writeFileSync(answers, input, { mode: 0o600 });
+      writeFileSync(answers, scenario === 'incomplete' ? `${target}\n\n\n\n` : input, { mode: 0o600 });
       const result = spawnSync(process.env.TEST_SHELL || 'sh', [script], {
         encoding: 'utf8',
         env: {
@@ -82,9 +83,11 @@ for (const scenario of [
           ? 'Unsupported architecture'
           : scenario === 'inspection'
             ? 'Could not inspect'
-            : scenario === 'decline'
-              ? 'Cancelled'
-              : 'Existing';
+            : scenario === 'incomplete'
+              ? 'Missing installer answer'
+              : scenario === 'decline'
+                ? 'Cancelled'
+                : 'Existing';
         assert.ok((result.stdout + result.stderr).includes(reason), result.stdout + result.stderr);
         assert.equal(existsSync(join(target, 'docker-compose.yml')), false);
         if (scenario === 'env') assert.equal(readFileSync(join(target, '.env'), 'utf8'), 'preserved');

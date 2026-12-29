@@ -26,6 +26,11 @@ has() { command -v "$1" >/dev/null 2>&1; }
 prompt() {
   _label=$1
   _default=${2:-}
+  if [ -n "${NIBLEAF_ANSWERS_FILE:-}" ]; then
+    IFS= read -r _answer <&3 || fail "Missing installer answer for $_label."
+    printf '%s' "${_answer:-$_default}"
+    return
+  fi
   if [ -n "$_default" ]; then
     printf '%s [%s]: ' "$_label" "$_default" >"$TTY"
   else
@@ -37,6 +42,10 @@ prompt() {
 
 prompt_secret() {
   _label=$1
+  if [ -n "${NIBLEAF_ANSWERS_FILE:-}" ]; then
+    prompt "$_label"
+    return
+  fi
   printf '%s: ' "$_label" >"$TTY"
   _restore=''
   if has stty; then
@@ -53,7 +62,7 @@ prompt_secret() {
 }
 
 confirm() {
-  _answer=$(prompt "$1 (y/n)" "${2:-y}")
+  _answer=$(prompt "$1 (y/n)" "${2:-y}") || exit 1
   case $_answer in y|Y|yes|YES|Yes) return 0 ;; *) return 1 ;; esac
 }
 
@@ -85,7 +94,11 @@ case " $SUPPORTED_ARCHITECTURES " in
   *) fail "Unsupported architecture: $ARCHITECTURE. The published image supports linux/amd64 only." ;;
 esac
 
-[ -r "$TTY" ] || fail 'Run this command from an interactive SSH terminal.'
+if [ -n "${NIBLEAF_ANSWERS_FILE:-}" ]; then
+  exec 3<"$NIBLEAF_ANSWERS_FILE"
+else
+  [ -r "$TTY" ] || fail 'Run this command from an interactive SSH terminal.'
+fi
 has curl || fail 'curl is required.'
 has sed || fail 'sed is required.'
 has openssl || fail 'openssl is required to generate secure credentials.'
@@ -160,6 +173,7 @@ else
   EMAIL_DELIVERY_REQUIRED=false
 fi
 
+if [ -n "${NIBLEAF_ANSWERS_FILE:-}" ]; then exec 3<&-; fi
 umask 077
 mkdir -p "$INSTALL_DIR"
 ENV_TMP="$INSTALL_DIR/.env.tmp.$$"

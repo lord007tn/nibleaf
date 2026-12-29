@@ -68,6 +68,15 @@ cd nibleaf
 It contains `docker-compose.yml` and `.env`; subsequent `docker compose` commands
 find the file automatically. Go to verification below.
 
+### Unattended installation
+
+The next installer supports `NIBLEAF_ANSWERS_FILE` (unavailable in v0.2.1).
+Set it to the absolute path of a private file (`chmod 600`) before running the
+verified installer. With no URL overrides, supply one line per prompt, in order:
+install directory, dashboard URL, storage URL, base domain, CNAME target, image
+tag, `y`, sender address, `smtp`, SMTP URL. Leave a line blank to accept a default.
+End the last line with a newline and remove the file after installation.
+
 ## Install manually instead
 
 Use this alternative when you want to edit the environment yourself. Git is
