@@ -109,7 +109,7 @@ it.skipIf(process.env.ACTIVATION_INTEGRATION !== '1')('lists a stored file with 
     data: { name: 'Synthetic files QA', projects: { create: { id: run, name: 'Synthetic', slug: run } } },
   });
   try {
-    const stored = [key('imports/1-screenshot-10-30.45 pm'), key('plain.png')];
+    const stored = [key('imports/gitbook-0123456789abcdef01234567-screenshot-10-30.45 pm'), key('plain.png')];
     await prisma.asset.createMany({ data: stored.map((name) => ({ projectId: run, key: name, url: name, contentType: 'image/png', size: 1 })) });
     const references = await buildDeploymentAssetReferences({
       project: { id: run, name: '', slug: '', description: null, icon: null, config: null, languages: [], versions: [] },

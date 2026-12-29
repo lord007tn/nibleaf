@@ -70,22 +70,100 @@ const decodePercent = (text: string): string =>
     }
   });
 
-const NAMED_ENTITIES: Record<string, string> = { amp: '&', apos: "'", gt: '>', lowbar: '_', lt: '<', nbsp: ' ', period: '.', quot: '"', sol: '/' };
-const decodeEntities = (text: string): string =>
-  text.replace(/&(?:#(\d{1,3})|#x([0-9a-f]{1,2})|([a-z]{2,6}));/gi, (entity, decimal?: string, hex?: string, name?: string) => {
-    if (name) return NAMED_ENTITIES[name.toLowerCase()] ?? entity;
-    const code = decimal ? Number(decimal) : Number.parseInt(hex ?? '', 16);
-    return code < 128 ? String.fromCharCode(code) : entity;
-  });
-
-/** The text with addresses written plainly: percent-encoding, HTML entities and
- *  backslash escapes (Markdown, JSON) undone. The text before the last step is
- *  kept too, because a backslash can also end an address. */
-const readings = (text: string): string[] => {
-  const decoded = decodePercent(text.includes('&') ? decodeEntities(text) : text);
-  if (!decoded.includes('\\')) return [decoded];
-  return [decoded, decoded.replace(/\\([!-/:-@[-`{-~])/g, '$1')];
+/** The named character references for ASCII characters, which are the ones an address can hold. */
+const NAMED_REFERENCES: Record<string, string> = {
+  amp: '&',
+  AMP: '&',
+  apos: "'",
+  ast: '*',
+  bsol: '\\',
+  colon: ':',
+  comma: ',',
+  commat: '@',
+  dollar: '$',
+  equals: '=',
+  excl: '!',
+  grave: '`',
+  gt: '>',
+  GT: '>',
+  Hat: '^',
+  lbrace: '{',
+  lbrack: '[',
+  lcub: '{',
+  lowbar: '_',
+  lpar: '(',
+  lsqb: '[',
+  lt: '<',
+  LT: '<',
+  midast: '*',
+  nbsp: ' ',
+  NewLine: '\n',
+  num: '#',
+  percnt: '%',
+  period: '.',
+  plus: '+',
+  quest: '?',
+  quot: '"',
+  QUOT: '"',
+  rbrace: '}',
+  rbrack: ']',
+  rcub: '}',
+  rpar: ')',
+  rsqb: ']',
+  semi: ';',
+  sol: '/',
+  Tab: '\t',
+  UnderBar: '_',
+  verbar: '|',
+  vert: '|',
 };
+/** As a browser reads them: numbers of any length, with or without the semicolon. */
+const decodeReferences = (text: string): string =>
+  text.replace(
+    /&(?:#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?|([A-Za-z]+);|(amp|AMP|gt|GT|lt|LT|quot|QUOT)(?![A-Za-z0-9=]))/g,
+    (reference, hex?: string, decimal?: string, name?: string, legacy?: string) => {
+      const named = name ?? legacy;
+      if (named) return Object.hasOwn(NAMED_REFERENCES, named) ? (NAMED_REFERENCES[named] ?? reference) : reference;
+      const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
+      return code > 0 && code <= 0x10_ff_ff ? String.fromCodePoint(code) : reference;
+    },
+  );
+
+const unescapeBackslashes = (text: string): string => text.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+
+/** Only the path of a resolved address is read, so any host does. */
+const ANY_SITE = 'https://site.invalid/';
+/** What can't be inside an address: spaces, quotes and brackets. */
+const ADDRESS = /[^\s"'<>()[\]{}|`,]+/g;
+const MAX_ADDRESS = 4096;
+
+/** The path a browser requests for each address in the text, percent-decoded
+ *  once as the file route does. The URL parser resolves dot segments and
+ *  backslashes. An address inside another one (`?src=/api/…`) is read too. */
+function* requestedPaths(text: string): Generator<string> {
+  for (const [run] of text.matchAll(ADDRESS)) {
+    if (run.length > MAX_ADDRESS || !(run.includes('assets') || run.includes('%'))) continue;
+    const starts = new Set([0, run.indexOf('/'), run.search(/https?:/i)]);
+    for (let at = run.indexOf('='); at >= 0 && starts.size < 8; at = run.indexOf('=', at + 1)) starts.add(at + 1);
+    for (const start of starts) {
+      if (start < 0) continue;
+      const url = URL.parse(run.slice(start), ANY_SITE);
+      if (url?.pathname.includes('assets') || url?.pathname.includes('%')) yield decodePercent(url.pathname);
+    }
+  }
+}
+
+/** The texts to look for file names in: the text with character references,
+ *  percent-encoding and backslash escapes (Markdown, JSON) undone, with and
+ *  without the last step because a backslash can also end an address, and then
+ *  the paths a browser would request. */
+function* readings(text: string): Generator<string> {
+  const plain = text.includes('&') ? decodeReferences(text) : text;
+  const versions = plain.includes('\\') ? [plain, unescapeBackslashes(plain)] : [plain];
+  for (const version of versions) yield decodePercent(version);
+  if (!text.includes('assets') && !plain.includes('assets') && !plain.includes('%')) return;
+  for (const version of versions) yield* requestedPaths(version);
+}
 
 /** The names a match can stand for. Punctuation after an address can also be the
  *  end of a stored name (`photo.png@2x`), so the match is kept as it is and
@@ -110,60 +188,76 @@ const candidates = (match: string): Set<string> => {
   return found;
 };
 
-/** A stored name the pattern reads in full. */
-const PLAIN_KEY = /^projects\/[A-Za-z0-9._~%+-]+\/assets\/[A-Za-z0-9._~%+/@!=;:$&-]+$/;
+/** The part of a stored name that no other file shares: the random id of an
+ *  upload, or the hash of an imported file's source. Null for a name without one. */
+const uniqueId = (key: string): string | null => {
+  const name = key.slice(key.indexOf('/assets/') + '/assets/'.length);
+  return (/^imports\/[a-z0-9-]*?([0-9a-f]{24})(?![0-9a-f])/.exec(name) ?? /^([A-Za-z0-9_-]{20})(?=[-.])/.exec(name))?.[1] ?? null;
+};
 
-/** Stored names the pattern can't read, such as an imported `screenshot 10.30.45 pm`,
- *  found by comparing what follows a site's asset address with each of them. */
-class UnusualKeys {
-  private readonly keys: Set<string>;
-  private readonly lengths: number[];
-  private readonly prefix: string;
-  constructor(projectId: string, stored: readonly string[]) {
-    this.prefix = `projects/${projectId}/assets/`;
-    this.keys = new Set(stored.filter((key) => key.startsWith(this.prefix) && !PLAIN_KEY.test(key)));
-    this.lengths = [...new Set([...this.keys].map((key) => key.length))];
+/** The safety net for an address no reading above gets right: a file counts as
+ *  used where its unique id stands in the text. */
+class StoredFiles {
+  private readonly byId = new Map<string, string[]>();
+  constructor(stored: readonly string[]) {
+    for (const key of stored) {
+      const id = uniqueId(key);
+      if (!id) continue;
+      const same = this.byId.get(id);
+      if (same) same.push(key);
+      else this.byId.set(id, [key]);
+    }
   }
   *find(text: string, accept: (key: string) => void): Generator<number> {
-    if (this.keys.size === 0) return;
-    for (let at = text.indexOf(this.prefix); at >= 0; at = text.indexOf(this.prefix, at + this.prefix.length)) {
-      for (const length of this.lengths) {
-        yield length;
-        const key = text.slice(at, at + length);
-        if (this.keys.has(key)) accept(key);
-      }
+    if (this.byId.size === 0) return;
+    for (const { 0: run } of text.matchAll(/[A-Za-z0-9_-]{20,}/g)) {
+      yield run.length * 2;
+      for (let at = 0; at + 20 <= run.length; at++)
+        for (const length of [20, 24]) for (const key of this.byId.get(run.slice(at, at + length)) ?? []) accept(key);
     }
   }
 }
 
 /** Yield work before executing it. Drivers reserve global tokens outside the request callback. */
-function* references(value: unknown, accept: (key: string) => void, unusual?: UnusualKeys): Generator<number> {
+function* references(value: unknown, accept: (key: string) => void, stored?: StoredFiles): Generator<number> {
   yield 1;
   if (typeof value === 'string') {
     yield value.length;
     for (const text of readings(value)) {
+      yield 1;
       for (const match of text.matchAll(REFERENCE)) {
         yield match[0].length + 1;
         if (match[0].length > 2048) throw new AssetReferenceBudgetExceeded();
         for (const key of candidates(match[0])) accept(key);
         yield 1;
       }
-      if (unusual) yield* unusual.find(text, accept);
+      if (stored) yield* stored.find(text, accept);
     }
   } else if (value && typeof value === 'object') {
     for (const key of Object.keys(value)) {
-      yield* references(key, accept, unusual);
-      yield* references((value as Record<string, unknown>)[key], accept, unusual);
+      yield* references(key, accept, stored);
+      yield* references((value as Record<string, unknown>)[key], accept, stored);
     }
   }
 }
 
-/** Every reading of a value's text, for {@link mentionsAsset}. */
-export const assetReferenceText = (value: unknown): string => readings(JSON.stringify(value) ?? '').join('\n');
+/** Every reading of all text in a value, for {@link mentionsAsset}. */
+export const assetReferenceText = (value: unknown): string => {
+  const texts = new Set<string>();
+  const walk = (item: unknown): void => {
+    if (typeof item === 'string') for (const text of readings(item)) texts.add(text);
+    else if (item && typeof item === 'object') for (const [key, child] of Object.entries(item)) [key, child].forEach(walk);
+  };
+  walk(value);
+  return [...texts].join('\n');
+};
 
-/** Whether text from {@link assetReferenceText} holds a stored file's name. It
- *  also accepts a longer name that begins with it: that never refuses a used file. */
-export const mentionsAsset = (text: string, key: string): boolean => text.includes(key);
+/** Whether text from {@link assetReferenceText} holds a stored file's name or its
+ *  unique id. It also accepts a longer name that begins with it: that never refuses a used file. */
+export const mentionsAsset = (text: string, key: string): boolean => {
+  const id = uniqueId(key);
+  return text.includes(key) || (id !== null && text.includes(id));
+};
 
 /** Only the presentation fields the navigation tree reads. */
 const navigationConfig = (config: SnapshotPageConfig | null): SnapshotPageConfig | null => {
@@ -211,12 +305,12 @@ export const serializedAssetReferenceValue = (value: unknown, spend: (units: num
 };
 
 /** Files named by the API reference and the published redirects, or null past the limits. */
-function* sharedReaderKeys(snapshot: SiteSnapshot, unusual: UnusualKeys): Generator<number, Set<string> | null> {
+function* sharedReaderKeys(snapshot: SiteSnapshot, stored: StoredFiles): Generator<number, Set<string> | null> {
   const found = new Set<string>();
   const redirects = (snapshot.project.config as { redirects?: unknown } | null)?.redirects;
   let spent = 0;
   try {
-    for (const work of references([snapshot.openapi ?? null, redirects ?? null], (key) => found.add(Array.from(key).join('')), unusual)) {
+    for (const work of references([snapshot.openapi ?? null, redirects ?? null], (key) => found.add(Array.from(key).join('')), stored)) {
       spent += work;
       if (spent > MAX_OPENAPI_WORK) return null;
       yield work;
@@ -229,7 +323,7 @@ function* sharedReaderKeys(snapshot: SiteSnapshot, unusual: UnusualKeys): Genera
 }
 
 /** Produced once by the publish worker, separate from the public snapshot. Arrays are already sorted for lookup.
- *  `stored` holds the site's stored file names, or at least the unusual ones; null when they could not be read. */
+ *  `stored` holds the site's stored file names; null when they could not be read. */
 export function* assetReferenceIndexBuild(
   snapshot: SiteSnapshot,
   maxWork = 256 * 1024 * 1024,
@@ -251,8 +345,8 @@ export function* assetReferenceIndexBuild(
   yield* charge(Math.ceil(pageIds.length * Math.log2(pageIds.length + 1)) * 32);
   pageIds.sort();
   const positions = new Map(pageIds.map((id, position) => [id, position]));
-  const unusual = new UnusualKeys(snapshot.project.id, stored ?? []);
-  const readerKeys = stored ? yield* sharedReaderKeys(snapshot, unusual) : null;
+  const files = new StoredFiles(stored ?? []);
+  const readerKeys = stored ? yield* sharedReaderKeys(snapshot, files) : null;
   const parents: number[] = [];
   const entries = new Map<string, [string, number[], number[]]>();
   let bindings = 0;
@@ -277,7 +371,7 @@ export function* assetReferenceIndexBuild(
         }
         if (!page.hidden) readerKeys?.add(entry[0]);
       };
-      for (const work of references(value, accept, unusual)) yield* charge(work);
+      for (const work of references(value, accept, files)) yield* charge(work);
     }
   }
   const chrome = new Set<string>();
