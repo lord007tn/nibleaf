@@ -143,6 +143,8 @@ On a public site, anyone with the preview link can read the draft pages in it.
 On a private site, only signed-in team members can. The preview asks search engines
 not to index it. Find it under **Pull requests and previews**.
 Closing the pull request retires its preview.
+Hidden pages are left out of the preview, but their files are still in the repository,
+so anyone who can read the repository can read them.
 
 ## Resolve conflicts
 
