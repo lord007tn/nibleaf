@@ -19,6 +19,6 @@ it('states what Cloud and self-hosted share without promising every feature in b
   expect(html).not.toMatch(/no billing code|Everything stays on your infra|preferential treatment|Priority treatment|Generous notice/);
   expect(html).toContain('AI request/token budgets');
   expect(html).toContain('No paid cloud plan today');
-  expect(html).toContain('needs an AI provider key (workspace or instance), site opt-in and the Qdrant service');
+  expect(html).toContain('requires site opt-in, Qdrant, a ready index');
   expect(html.replace(/\s+/g, ' ')).toContain('publish only after a confirmed preview');
 });

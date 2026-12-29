@@ -44,9 +44,19 @@ function extractMarkdownTables(content: Element, document: Document): Map<string
 export function marketingHtmlToMarkdown(html: string, canonicalUrl: string): string {
   const { document } = parseHTML(html);
   const content = document.querySelector('main') ?? document.body;
-  content.querySelectorAll('script, style, noscript, svg, button, [aria-hidden="true"]').forEach((node) => {
+  content.querySelectorAll('script, style, noscript, button, [aria-hidden="true"]').forEach((node) => {
     node.remove();
   });
+  for (const icon of content.querySelectorAll('svg')) {
+    const cell = icon.closest('td, th');
+    if (!cell || cell.textContent?.trim()) {
+      icon.remove();
+      continue;
+    }
+    const label = icon.getAttribute('aria-label')?.trim();
+    if (label) icon.replaceWith(document.createTextNode(label));
+    else icon.remove();
+  }
 
   for (const anchor of content.querySelectorAll('a[href]')) {
     const href = anchor.getAttribute('href');

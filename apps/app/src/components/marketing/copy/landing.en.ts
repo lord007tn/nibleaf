@@ -1,5 +1,7 @@
+import { draftSource, readerSetup } from './ai.en';
 import { availabilityNote, groupAvailabilityNote, heroAvailabilityNote } from './availability';
 import { LANDING_META } from './landing-meta';
+import { docusaurusGuide, gitbookGuide } from './migration-guides';
 import type { LandingCopy } from './types';
 
 // Every factual sentence here is traced to evidence in
@@ -65,7 +67,7 @@ export const landingEn: LandingCopy = {
       ],
       cta: { label: 'Insights and AI-assistant fixes for support teams', href: '/use-cases/support-teams' },
       noteLabel: 'Requirements and availability',
-      note: `Needs an AI provider key: your workspace’s own OpenAI or OpenRouter key, or one your instance provides. You turn it on per site, and self-hosters also run the optional Qdrant search service. ${availabilityNote('askAi', 'en')}`,
+      note: `${readerSetup} ${availabilityNote('askAi', 'en')}`,
       media: {
         key: 'chat',
         alt: 'The Ask AI panel answering a question about exporting notes. Numbered sources name the exact sections of “Export your notes”, with thumbs up and down buttons and two related questions below.',
@@ -188,7 +190,7 @@ export const landingEn: LandingCopy = {
       {
         icon: 'key',
         title: 'Your own AI key',
-        body: 'Connect your workspace’s OpenAI or OpenRouter key. It is stored encrypted.',
+        body: 'Connect your site to OpenAI or OpenRouter. Nibleaf encrypts the saved key.',
         availability: 'bringYourOwnKey',
       },
     ],
@@ -272,7 +274,7 @@ export const landingEn: LandingCopy = {
       },
       {
         q: 'What do I need for Ask AI, and who pays for the AI?',
-        a: `Ask AI needs an AI provider key and is turned on per site. With your workspace’s own OpenAI or OpenRouter key, stored encrypted, your provider bills you for those calls. An instance can also provide a key of its own. Daily limits on answers and tokens keep usage in check, and self-hosters also run the optional Qdrant search service. The editor’s writing assistant is separate and doesn’t use your workspace key. ${availabilityNote('askAi', 'en')}`,
+        a: `${readerSetup} ${draftSource} Your provider bills you directly for calls through the site’s AI connection. Daily answer and token limits apply. ${availabilityNote('askAi', 'en')}`,
       },
       {
         featured: true,
@@ -286,6 +288,10 @@ export const landingEn: LandingCopy = {
       {
         featured: true,
         q: 'Can I import from Mintlify or GitBook?',
+        guides: [
+          { ...gitbookGuide.en, intro: 'For import steps, see' },
+          { ...docusaurusGuide.en, intro: 'Docusaurus pages come in through Git. See' },
+        ],
         a: `Yes, from a public GitHub repository: a Mintlify docs repo, or a GitBook repo set up with Git Sync. Pages, navigation and images come across. Check any custom components after the import. Ghost exports can be imported too. ${groupAvailabilityNote('GitBook import', ['gitbookImport'], 'en') ?? ''}`,
       },
       {
@@ -299,7 +305,7 @@ export const landingEn: LandingCopy = {
       {
         featured: true,
         q: 'What happens to my readers’ data?',
-        a: `Reader analytics store no IP addresses. If your site asks readers for consent, their visits are linked only after they agree. Search terms are kept only if you turn that on, and a term appears only after two different visits searched for it. Ask AI sends questions and matching passages to the AI provider you choose, under that provider’s terms. You can turn off saving Ask AI conversations. ${groupAvailabilityNote('The analytics pipeline described here', ['readerAnalytics'], 'en') ?? ''}`,
+        a: `Reader analytics store no IP addresses. If your site asks readers for consent, their visits are linked only after they agree. Search terms are kept only if you turn that on, and a term appears only after two different visits searched for it. Ask AI sends questions and matching passages to the configured AI provider, under that provider’s terms. You can turn off saving Ask AI conversations. ${groupAvailabilityNote('The analytics pipeline described here', ['readerAnalytics'], 'en') ?? ''}`,
       },
     ],
     moreLinks: [
