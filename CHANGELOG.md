@@ -229,6 +229,12 @@ the canonical path without guessing from draft content.
   removing that line no longer shows it, so show the page in its settings (#1018).
   Pages that an earlier import already showed are not hidden again: check them before
   you publish.
+- **A GitBook import no longer shows everyone a page that only some visitors could see.**
+  A page with an `if` condition at the top of its file, and every page under it, is
+  now imported as hidden, so readers can't open it. A page with `noIndex` or
+  `noRobotsIndex` gets **Hide from search engines**. The preview and the import summary
+  name these pages. Pages that an earlier import already showed stay visible until you
+  import again: check them now (#1140).
 - **Text an import replaces is in the page's History.** This covers GitBook, Mintlify
   and Ghost, and pages in other versions that a Mintlify import updates. Pages larger
   than 512 KB don't fit in History; the import's warnings name them. Import entries

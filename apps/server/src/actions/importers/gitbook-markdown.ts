@@ -30,29 +30,46 @@ export interface GitBookPageMeta {
   description?: string;
   icon?: string;
   hidden?: boolean;
+  /** The page has an `if` condition: GitBook shows it only to some visitors. */
+  limited?: boolean;
+  /** GitBook keeps the page out of search engines, and with `noIndex` also out of its own search. */
+  noindex?: boolean;
   mode?: 'wide';
   hideToc?: boolean;
 }
 
 const isDict = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** What still counts in front matter that is not valid YAML: losing one of these would show a page to more people. */
+const visibilityLines = (source: string): Record<string, unknown> => {
+  const data: Record<string, unknown> = {};
+  if (/^["']?if["']?[ \t]*:/m.test(source)) data.if = true;
+  for (const key of ['hidden', 'noIndex', 'noRobotsIndex'])
+    if (new RegExp(`^["']?${key}["']?[ \\t]*:[ \\t]*true\\b`, 'm').test(source)) data[key] = true;
+  return data;
+};
+
 /** GitBook frontmatter is real YAML (folded descriptions, nested `layout`), so
  * the shared line-based reader is not enough here. */
 export const parseGitBookFrontmatter = (raw: string): { meta: GitBookPageMeta; body: string } => {
-  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
+  const match = raw.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
   if (!match) return { meta: {}, body: raw };
   const body = raw.slice(match[0].length);
   let data: unknown;
   try {
-    data = parseYaml(match[1] ?? '');
+    // A condition can look like a YAML tag (`!visitor…`). The parser would print it in a warning.
+    data = parseYaml(match[1] ?? '', { logLevel: 'error' });
   } catch {
-    return { meta: {}, body };
+    data = visibilityLines(match[1] ?? '');
   }
   if (!isDict(data)) return { meta: {}, body };
   const meta: GitBookPageMeta = {};
   if (typeof data.description === 'string' && data.description.trim()) meta.description = data.description.trim().replace(/\s+/g, ' ');
   if (typeof data.icon === 'string' && data.icon.trim()) meta.icon = data.icon.trim();
   if (data.hidden === true) meta.hidden = true;
+  // Any condition counts, also an empty one: Nibleaf can't tell who may see the page.
+  if ('if' in data) meta.limited = true;
+  if (data.noIndex === true || data.noRobotsIndex === true) meta.noindex = true;
   const layout = isDict(data.layout) ? data.layout : {};
   if (layout.width === 'wide') meta.mode = 'wide';
   if (isDict(layout.tableOfContents) && layout.tableOfContents.visible === false) meta.hideToc = true;

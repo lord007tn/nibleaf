@@ -15,7 +15,12 @@ export type ImportRehearsalBlocker = {
 };
 export type ImportRehearsalPageChange = 'title' | 'text' | 'images' | 'details' | 'order';
 export type ImportRehearsalRedirectStatus = 'applied' | 'no_destination' | 'kept_existing' | 'over_limit' | 'invalid';
-export type ImportRehearsalBlock = { page: string; kind: 'openapi' | 'condition' | 'unsupported' | 'embed' | 'nested_include'; name?: string };
+export type ImportRehearsalBlock = {
+  page: string;
+  /** `page_condition` and `parent_condition`: imported as hidden, for a condition on the page or on one above it. */
+  kind: 'openapi' | 'condition' | 'unsupported' | 'embed' | 'nested_include' | 'page_condition' | 'parent_condition' | 'no_index';
+  name?: string;
+};
 export type ImportRehearsalSkipped = {
   path: string;
   reason: 'external' | 'not_markdown' | 'section_link' | 'duplicate' | 'not_in_summary' | 'invalid_settings';

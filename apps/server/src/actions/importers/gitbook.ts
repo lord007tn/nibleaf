@@ -317,8 +317,10 @@ export const buildGitBookPages = async (space: GitBookSpace, options: BuildOptio
     sourcesByRoute.set(route, sources);
   }
   const built: BuiltGitBookPages = { routes, pages: [], missingImages: [], links: [], blocks: [] };
-  const context: ImportContext = { ...options, space, built, sourcesByRoute, destinations, write: [], routes };
+  const visibility: ImportContext['visibility'] = { limited: [], underLimited: [], noindex: [] };
+  const context: ImportContext = { ...options, space, built, sourcesByRoute, destinations, write: [], routes, visibility };
   await importNodes(space.nodes, null, context);
+  summary.warnings.push(...visibilityWarnings(visibility));
   await finalPaths.resolve();
   for (const write of context.write) await write();
   return built;
@@ -331,7 +333,26 @@ interface ImportContext extends BuildOptions {
   sourcesByRoute: ReadonlyMap<string, readonly string[]>;
   write: Array<() => Promise<void>>;
   routes: ReadonlyMap<string, string>;
+  /** Pages, by source path, that fewer people may see or find than an ordinary page. */
+  visibility: Record<'limited' | 'underLimited' | 'noindex', string[]>;
 }
+
+/** One line for each case, however many pages it names. */
+const visibilityWarnings = ({ limited, underLimited, noindex }: ImportContext['visibility']): string[] => [
+  ...(limited.length > 0
+    ? [
+        `Imported as hidden, because GitBook shows these pages only to some visitors: ${limited.join(', ')}. Readers can't open them. Before you turn off "Hidden", set who can read them in Settings → Visibility & access, then publish. Until then, links and redirects to them count as broken.`,
+      ]
+    : []),
+  ...(underLimited.length > 0
+    ? [`Imported as hidden too, because they are under a page that GitBook shows only to some visitors: ${underLimited.join(', ')}.`]
+    : []),
+  ...(noindex.length > 0
+    ? [
+        `Turned on "Hide from search engines", because GitBook keeps these pages out of search: ${noindex.join(', ')}. This also keeps them out of your site's search and AI answers.`,
+      ]
+    : []),
+];
 
 interface LoadContext {
   repoPath(rootRelative: string): string;
@@ -406,8 +427,15 @@ const checkMissing = (nodes: readonly GitBookNavNode[], files: ReadonlySet<strin
     return { ...node, children };
   });
 
-/** Depth-first import of the loaded tree; the array index is the sibling position. */
-const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string | null, context: ImportContext): Promise<void> => {
+/** Depth-first import of the loaded tree; the array index is the sibling position.
+ *  `underLimited`: a page above has a condition. GitBook doesn't say whether that
+ *  covers the pages under it, and theirs would show its title, so they are hidden too. */
+const importNodes = async (
+  nodes: readonly LoadedGitBookNode[],
+  parentId: string | null,
+  context: ImportContext,
+  underLimited = false,
+): Promise<void> => {
   const { blocked, budget, built, space, store, summary } = context;
   const { blobs } = space;
   const root = space.config.root;
@@ -415,12 +443,21 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
     if (!page) {
       const groupId = await store.group({ parentId, title: node.title.slice(0, 200), slug: node.slug, position });
       context.destinations.groups.set(node.route.slice(1), groupId);
-      await importNodes(children, groupId, context);
+      await importNodes(children, groupId, context, underLimited);
       continue;
     }
 
     const { path, filePath, raw } = page;
     const { meta, body: rawBody } = parseGitBookFrontmatter(raw);
+    const limited = underLimited || meta.limited === true;
+    if (limited) {
+      context.visibility[meta.limited ? 'limited' : 'underLimited'].push(path);
+      built.blocks.push({ page: filePath, kind: meta.limited ? 'page_condition' : 'parent_condition' });
+    }
+    if (meta.noindex) {
+      context.visibility.noindex.push(path);
+      built.blocks.push({ page: filePath, kind: 'no_index' });
+    }
     const { title: heading, body } = extractGitBookTitle(rawBody);
     const resolve = (reference: string, sourceFile: string) => resolveGitBookRepoPath(reference, sourceFile, blobs, root);
     const includeWarnings: string[] = [];
@@ -472,7 +509,9 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
       ...(meta.icon ? { icon: meta.icon.slice(0, 64) } : {}),
       ...(Object.keys(config).length > 0 ? { config } : {}),
       // The source can hide a page. It has no way to say "show", so a page hidden in Nibleaf stays hidden.
-      ...(meta.hidden ? { hidden: true } : {}),
+      // The published site never serves a hidden page (`resolveSitePage`), also not at its own address.
+      ...(meta.hidden || limited ? { hidden: true } : {}),
+      ...(meta.noindex ? { noindex: true as const } : {}),
       position,
     });
     for (const source of context.sourcesByRoute.get(node.route) ?? []) context.destinations.documents.set(source, id);
@@ -504,6 +543,6 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
       await store.write(id, await context.assets.rewrite(images.content));
     });
     summary[outcome === 'imported' ? 'imported' : 'updated']++;
-    await importNodes(children, id, context);
+    await importNodes(children, id, context, limited);
   }
 };

@@ -72,6 +72,19 @@ const FULL = report({
 });
 
 describe('import preview sections', () => {
+  it('names pages with a visitor condition and pages kept out of search, with what happens to them', () => {
+    const blocks = [
+      { page: 'beta.md', kind: 'page_condition' as const },
+      { page: 'beta/keys.md', kind: 'parent_condition' as const },
+      { page: 'quiet.md', kind: 'no_index' as const },
+    ];
+    expect(rehearsalSections(report({ blocks }), wording())[0]?.rows).toEqual([
+      { notes: ['For some visitors only: imported as hidden. Set who can read it before you show it.'], file: 'beta.md' },
+      { notes: ['Under a page for some visitors only: imported as hidden. Set who can read it before you show it.'], file: 'beta/keys.md' },
+      { notes: ['Kept out of search engines, site search and AI answers'], file: 'quiet.md' },
+    ]);
+  });
+
   it('has every section in reading order, losses and blockers open, and no empty one', () => {
     expect(rehearsalSections(FULL, wording()).map(({ id, urgent }) => `${id}${urgent ? '!' : ''}`)).toEqual([
       'blockers!',

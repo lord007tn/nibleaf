@@ -1028,10 +1028,10 @@
       "open": false
     },
     "CHANGELOG.md": {
-      "source": "090b142d209eeddd",
-      "lines": "36159abf6d16ce14",
-      "headings": "0c68a3220cbd1203",
-      "sections": "fd64cb715df3e1b2",
+      "source": "e8728968734f0c33",
+      "lines": "4dfc5ca8cfc0e543",
+      "headings": "cac9d9879c0ffb47",
+      "sections": "01af00acd64efd41",
       "open": false
     },
     "CODE_OF_CONDUCT.md": {
@@ -1056,7 +1056,7 @@
       "open": false
     },
     "README.md": {
-      "source": "12b99e5f7f9b2233",
+      "source": "49b262e33d4106fd",
       "lines": "013866f42805d1a8",
       "headings": "ba60f0fef6be69bd",
       "sections": "9ba96dbcb5cd245d",
@@ -1084,10 +1084,10 @@
       "open": false
     },
     "apps/app/BUNDLE_BUDGET.md": {
-      "source": "9967a24cb3dad588",
-      "lines": "b25ead513d6137fe",
-      "headings": "80b982bff7503f41",
-      "sections": "80c9649633a6fd55",
+      "source": "240a0e583d8fe859",
+      "lines": "0e096eea836c5ff4",
+      "headings": "9c9e6d495955394a",
+      "sections": "a3741f55c2fcfca3",
       "open": false
     },
     "apps/app/DATA_LOADING.md": {
@@ -1154,7 +1154,7 @@
       "open": false
     },
     "apps/app/src/content/blog/arabic-technical-documentation-rtl-checklist.mdx": {
-      "source": "10368d553872cd8a",
+      "source": "cfef10c04577c508",
       "lines": "5c6b8e7393cc9dcf",
       "headings": "93f707042555ba96",
       "sections": "08aeeefd8cbd1b7c",
@@ -1315,7 +1315,7 @@
       "open": false
     },
     "apps/app/src/content/blog/nibleaf-integrations-ar.mdx": {
-      "source": "71f0b7a030590f2f",
+      "source": "5b0152b3f4b01e0a",
       "lines": "c8e60253ee02d0b1",
       "headings": "967f31379be883e3",
       "sections": "e08de0a9d0cc128c",
@@ -1405,6 +1405,202 @@
       "sections": "4f53cda18c2baa0c",
       "open": false
     },
+    "apps/server/src/actions/importers/fixtures/docusaurus-site/README.md": {
+      "source": "e127d823a8765d2b",
+      "lines": "91b4d142823f7d20",
+      "headings": "c5401ba2f5ccf13a",
+      "sections": "40f1c827754536af",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/docusaurus-site/blog/2026-01-10-release.md": {
+      "source": "ae1f545c3b1f237b",
+      "lines": "7e071fd9b023ed8f",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/docusaurus-site/docs/getting-started/01-installation.md": {
+      "source": "094ecf89b278323d",
+      "lines": "f08d28edd4251370",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/docusaurus-site/docs/getting-started/configuration.mdx": {
+      "source": "96304d793a5da31e",
+      "lines": "1c982d7279c2e859",
+      "headings": "69f6d0c61dfb7efa",
+      "sections": "8db65dd83a04de6f",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/docusaurus-site/docs/guides/_support.mdx": {
+      "source": "4c6b977ddda6b7af",
+      "lines": "f1534392279bddbf",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/docusaurus-site/docs/guides/webhooks.mdx": {
+      "source": "02bc2f539140378c",
+      "lines": "e4bfa392b5fa6b1c",
+      "headings": "4357a709b12108c4",
+      "sections": "f47752b7f0ffee73",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/docusaurus-site/docs/intro.md": {
+      "source": "4d1a33832f59c2be",
+      "lines": "3e891cde4b780e4b",
+      "headings": "81da936519a4939c",
+      "sections": "b583f259f8308c9a",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/docusaurus-site/docs/reference/errors.md": {
+      "source": "889c8784e86e7bdd",
+      "lines": "7e071fd9b023ed8f",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "34949daa291e73d4",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/docusaurus-site/docs/reference/index.md": {
+      "source": "544630d235954b79",
+      "lines": "91b4d142823f7d20",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "32f2f0e598d6dece",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/docusaurus-site/i18n/fr/docusaurus-plugin-content-docs/current/intro.md": {
+      "source": "a64eb51be0be627a",
+      "lines": "20fdf64da3cd2c78",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/docusaurus-site/versioned_docs/version-1.0/intro.md": {
+      "source": "2dadfb05f8d52bc9",
+      "lines": "20fdf64da3cd2c78",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space.imported/beta.mdx": {
+      "source": "84848a1151c17cf3",
+      "lines": "f1534392279bddbf",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space.imported/configure.mdx": {
+      "source": "655aee461bb32ea1",
+      "lines": "0029e96585ee5bfa",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space.imported/errors.mdx": {
+      "source": "0398c5c5fbfc01e3",
+      "lines": "7e071fd9b023ed8f",
+      "headings": "b61ab0ca3a279d19",
+      "sections": "60ba6e2d6eeb1a13",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space.imported/install.mdx": {
+      "source": "076392644e3538b6",
+      "lines": "958e0463e2e01e4f",
+      "headings": "efdc1eebfe5e23fe",
+      "sections": "057f44a26d349a5d",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space.imported/webhooks--retries.mdx": {
+      "source": "9226c5df106e501d",
+      "lines": "9af15b336e6a9619",
+      "headings": "a00872631986dd4a",
+      "sections": "8c74b0e5c8a27056",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space.imported/webhooks.mdx": {
+      "source": "32fe0ea15b565a8a",
+      "lines": "2e6e15a38c6fe8b6",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space.imported/welcome.mdx": {
+      "source": "57e82387ec1535b2",
+      "lines": "a7d351f3de399c74",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space/.gitbook/includes/support.md": {
+      "source": "64383de8fd4de64e",
+      "lines": "91b4d142823f7d20",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "51314b45f4fc1b45",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space/README.md": {
+      "source": "30668196a214190a",
+      "lines": "b1565b4d835edea7",
+      "headings": "066e61fb3168841b",
+      "sections": "430758cb5104f658",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space/SUMMARY.md": {
+      "source": "9b50a933bd9fe3f8",
+      "lines": "b1565b4d835edea7",
+      "headings": "48eb69799c8d86e9",
+      "sections": "da769b772fd70feb",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space/getting-started/configure.md": {
+      "source": "e70694bdec7474f6",
+      "lines": "0029e96585ee5bfa",
+      "headings": "fb7fdeb06b429297",
+      "sections": "5417f70d7c13be33",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space/getting-started/install.md": {
+      "source": "5a792b12027d7a63",
+      "lines": "d3378fd1614f2ecf",
+      "headings": "de69a6f362bacd3e",
+      "sections": "c0f3c6c5385ec828",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space/guides/beta.md": {
+      "source": "a50d79d9324c532a",
+      "lines": "f120bb5698d520c5",
+      "headings": "717918e30666025d",
+      "sections": "a86390c7cbd8c3b3",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space/guides/webhooks/README.md": {
+      "source": "bba98f3d31ba8efb",
+      "lines": "fcdb4b423f4e5283",
+      "headings": "b6eaea3d2b10a17f",
+      "sections": "04b68d21778708fe",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space/guides/webhooks/retries.md": {
+      "source": "cfeba9066c29106f",
+      "lines": "84d9c4b849506b6d",
+      "headings": "3c45c52ed8e5ca6a",
+      "sections": "34e69bacaa6ace02",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space/reference/errors.md": {
+      "source": "e880fbf209c48454",
+      "lines": "84d9c4b849506b6d",
+      "headings": "d4f8d338166492a5",
+      "sections": "59a802877597c15f",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/gitbook-space/reference/unlisted.md": {
+      "source": "31e1eb511d35a447",
+      "lines": "f1534392279bddbf",
+      "headings": "55a4bd3ca2050c7f",
+      "sections": "be926561ccaefb7d",
+      "open": false
+    },
     "apps/server/src/actions/importers/fixtures/multilingual-linked-pages/ar/intro.mdx": {
       "source": "995c8f62f3bd2656",
       "lines": "5c6b73a951152540",
@@ -1417,6 +1613,125 @@
       "lines": "5c6b73a951152540",
       "headings": "17aaf159d1a1b58c",
       "sections": "aed2924c763454ea",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-export/changelogs/faster-retries.md": {
+      "source": "c4955e493fdcb806",
+      "lines": "7e071fd9b023ed8f",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-export/custom_blocks/SupportNote.md": {
+      "source": "83d424e32d35b297",
+      "lines": "91b4d142823f7d20",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "8ed059dd04640698",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-export/custom_pages/pricing.md": {
+      "source": "7745157329fc6711",
+      "lines": "20fdf64da3cd2c78",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-export/docs/Getting Started/install.md": {
+      "source": "d50222f3ef0d6590",
+      "lines": "165704b0b6176587",
+      "headings": "efdc1eebfe5e23fe",
+      "sections": "410e676c35ae0f4c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-export/docs/Getting Started/webhooks/index.md": {
+      "source": "b851571b07413cdf",
+      "lines": "22aec58889504ab8",
+      "headings": "6315d19d49184d01",
+      "sections": "3b1fceeae7383d29",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-export/docs/Getting Started/webhooks/retries.md": {
+      "source": "d401a3377733e6dd",
+      "lines": "c734f9bd92fd5082",
+      "headings": "5dbcbe8780782526",
+      "sections": "3f7b082e2c07ecb5",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-export/docs/Guides/internal-notes.md": {
+      "source": "aefcde1893672326",
+      "lines": "20fdf64da3cd2c78",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-export/docs/Guides/limits.md": {
+      "source": "f290b92cec8a42b2",
+      "lines": "9b907493463358b9",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-export/docs/Guides/status-page.md": {
+      "source": "049ec85ebad882cc",
+      "lines": "20fdf64da3cd2c78",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-export/recipes/send-an-event.md": {
+      "source": "31a2b15119ceea36",
+      "lines": "91b4d142823f7d20",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "c223d4a9f7a21247",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-export/reference/Relay API/events/createevent.md": {
+      "source": "8ae1b0c26700176e",
+      "lines": "20fdf64da3cd2c78",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-export/reference/Relay API/events/index.md": {
+      "source": "51a6690f12f2b5d3",
+      "lines": "e7042ac7d09c7bc4",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-prepared/docs/Getting Started/install.md": {
+      "source": "28e5c2dee7572098",
+      "lines": "0bc7b277525d3e1b",
+      "headings": "efdc1eebfe5e23fe",
+      "sections": "6e172a1355afc90c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-prepared/docs/Getting Started/webhooks/README.md": {
+      "source": "7464e0e6b2d96e83",
+      "lines": "22aec58889504ab8",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-prepared/docs/Getting Started/webhooks/retries.md": {
+      "source": "4655519c8e0d0640",
+      "lines": "af53aaf87656940f",
+      "headings": "5dbcbe8780782526",
+      "sections": "3f7b082e2c07ecb5",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-prepared/docs/Guides/limits.md": {
+      "source": "8b0cb974fc23f343",
+      "lines": "d77bd86a0e004d9c",
+      "headings": "4f53cda18c2baa0c",
+      "sections": "4f53cda18c2baa0c",
+      "open": false
+    },
+    "apps/server/src/actions/importers/fixtures/readme-prepared/docs/SUMMARY.md": {
+      "source": "65b9878daefe4188",
+      "lines": "84d9c4b849506b6d",
+      "headings": "5b3d280f09d964e4",
+      "sections": "33620b1868a409fa",
       "open": false
     },
     "apps/server/src/assets/og/README.md": {
@@ -1553,10 +1868,10 @@
       "open": false
     },
     "docs/ar/getting-started/cloud.mdx": {
-      "source": "9ebfa6b63ce01086",
-      "lines": "73c190c794a5695d",
+      "source": "aa5858f8b58c367c",
+      "lines": "261af2fd345ea3b4",
       "headings": "18de47c8b2f9b910",
-      "sections": "41cd32daa1f496b3",
+      "sections": "a1d6f346624b5e23",
       "open": false
     },
     "docs/ar/getting-started/introduction.mdx": {
@@ -1567,14 +1882,14 @@
       "open": false
     },
     "docs/ar/getting-started/self-hosted.mdx": {
-      "source": "1055b96c09f431c3",
+      "source": "984373d9589fd104",
       "lines": "f57dcbe0e89acee2",
       "headings": "fe50325fdc729b23",
       "sections": "1cdf8f55911e8afb",
       "open": false
     },
     "docs/ar/git-authoring.md": {
-      "source": "1f027613cdf5bac9",
+      "source": "d1ace1c5f325180f",
       "lines": "f6ee22ede7bc6571",
       "headings": "ee28ba8dd163e950",
       "sections": "f7e68d54f63a9c46",
@@ -1657,11 +1972,32 @@
       "sections": "1a37288db0379c7a",
       "open": false
     },
+    "docs/ar/product/migrate-from-docusaurus.mdx": {
+      "source": "e0b26967301ffe8e",
+      "lines": "c124f20da6a9e9a3",
+      "headings": "1c3018b618c77095",
+      "sections": "6dd10c6f63c4eeb8",
+      "open": false
+    },
+    "docs/ar/product/migrate-from-gitbook.mdx": {
+      "source": "a54206f05907d386",
+      "lines": "ad925ecc7bbbb523",
+      "headings": "9aaacc297a08f63e",
+      "sections": "2bd543d57680dc47",
+      "open": false
+    },
+    "docs/ar/product/migrate-from-readme.mdx": {
+      "source": "311acd6307d73780",
+      "lines": "5d5ef6d3e852b131",
+      "headings": "178eec95ca447c9e",
+      "sections": "7da2bab070eccd99",
+      "open": false
+    },
     "docs/ar/product/migration.mdx": {
-      "source": "d56b8b171554a232",
-      "lines": "43b2c912625a510c",
+      "source": "88e40c9fa4f31fd8",
+      "lines": "f191a4e587d24b9b",
       "headings": "1d29131777a11d01",
-      "sections": "2a8006648e68adfe",
+      "sections": "0b22624fcd6fc0ca",
       "open": false
     },
     "docs/ar/product/publishing.mdx": {
@@ -1763,10 +2099,10 @@
       "open": false
     },
     "docs/ar/self-hosting/backups-upgrades.mdx": {
-      "source": "e675d9d18e7deb7e",
-      "lines": "03cfcb9680b3658b",
-      "headings": "fb22e23e74d3377b",
-      "sections": "797e9f308fe2e684",
+      "source": "2ccc8fb59112e97c",
+      "lines": "96cf0b7c29de49da",
+      "headings": "8c2f60bb54e7c677",
+      "sections": "b6c65b15b6421fe6",
       "open": false
     },
     "docs/ar/self-hosting/clickhouse-analytics.mdx": {
@@ -1819,10 +2155,10 @@
       "open": false
     },
     "docs/ar/self-hosting/troubleshooting.mdx": {
-      "source": "e4a2cf9c134f853f",
-      "lines": "33bcb609a59a657f",
-      "headings": "a30c1443a2a08a45",
-      "sections": "86dd6b284c592b36",
+      "source": "e1c0b0f4f2659413",
+      "lines": "877453d67261e9cc",
+      "headings": "ed8759524af0f408",
+      "sections": "57b0122c2f99a10d",
       "open": false
     },
     "docs/ar/self-hosting/upgrade-v0-2.mdx": {
@@ -1847,7 +2183,7 @@
       "open": false
     },
     "docs/getting-started/cloud.mdx": {
-      "source": "59e9f34c9999261c",
+      "source": "a1ef25942595bfd8",
       "lines": "22c715cdc7ba807b",
       "headings": "592aacba8a8e3487",
       "sections": "a45c3e1992dc1dfd",
@@ -1861,14 +2197,14 @@
       "open": false
     },
     "docs/getting-started/self-hosted.mdx": {
-      "source": "300786286fecd604",
+      "source": "b887d2854ae74ee2",
       "lines": "345b59b8b1e68a0d",
       "headings": "aac7a1aecad10be8",
       "sections": "ae14d86bec9e9785",
       "open": false
     },
     "docs/git-authoring.md": {
-      "source": "87d3ed90028f5a0c",
+      "source": "7d45a7371dd3bf42",
       "lines": "783c3569e9b5dc2e",
       "headings": "3c4854f1a67eab13",
       "sections": "c0e3d55f230064bc",
@@ -1951,11 +2287,32 @@
       "sections": "62a8b667d9674066",
       "open": false
     },
+    "docs/product/migrate-from-docusaurus.mdx": {
+      "source": "be0cf8870ae488ef",
+      "lines": "693e2aa12bd99467",
+      "headings": "f304145a42557ee3",
+      "sections": "56c27f073ae5a962",
+      "open": false
+    },
+    "docs/product/migrate-from-gitbook.mdx": {
+      "source": "2cc425bbf017c138",
+      "lines": "041b894ce1377e0f",
+      "headings": "a2bb56f12b462134",
+      "sections": "ca07add20ca61cf8",
+      "open": false
+    },
+    "docs/product/migrate-from-readme.mdx": {
+      "source": "be7e09a63d1fcb20",
+      "lines": "302ee5eaaa00fad0",
+      "headings": "2bb4b950f1a74b24",
+      "sections": "8df395eb41d7c80b",
+      "open": false
+    },
     "docs/product/migration.mdx": {
-      "source": "5b9bf6933ca8f476",
-      "lines": "de3accfb933d0bd2",
+      "source": "8d5f721da2863eca",
+      "lines": "abb74b83fa33b204",
       "headings": "f7d66010dfdb7d56",
-      "sections": "4bbf84317edfd9d4",
+      "sections": "7b75a8d423aa0b22",
       "open": false
     },
     "docs/product/publishing.mdx": {
@@ -2057,10 +2414,10 @@
       "open": false
     },
     "docs/self-hosting/backups-upgrades.mdx": {
-      "source": "723495324fcc89e2",
-      "lines": "6b92066c339e8f7f",
-      "headings": "33139b7276161dc6",
-      "sections": "308a8be4501c2b5d",
+      "source": "b7dd1f2b95e648d9",
+      "lines": "d202102a76d6125c",
+      "headings": "41f11536144270e7",
+      "sections": "f4c53685910dddd2",
       "open": false
     },
     "docs/self-hosting/clickhouse-analytics.mdx": {
@@ -2113,10 +2470,10 @@
       "open": false
     },
     "docs/self-hosting/troubleshooting.mdx": {
-      "source": "1753c727ea8d37d1",
-      "lines": "4476f510b8dd4829",
-      "headings": "1d33325c52c55371",
-      "sections": "9483bd6f8502e117",
+      "source": "9dffbc5bb9b6d69c",
+      "lines": "f03f95f158deaa40",
+      "headings": "80fff6d8da3182e8",
+      "sections": "2a9ca095d8ace887",
       "open": false
     },
     "docs/self-hosting/upgrade-v0-2.mdx": {

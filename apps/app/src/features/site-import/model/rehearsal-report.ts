@@ -48,6 +48,9 @@ const BLOCK_NOTES = {
   unsupported: 'settings.import.rehearsal.unsupported',
   embed: 'settings.import.rehearsal.embed',
   nested_include: 'settings.import.rehearsal.nestedInclude',
+  page_condition: 'settings.import.rehearsal.pageCondition',
+  parent_condition: 'settings.import.rehearsal.parentCondition',
+  no_index: 'settings.import.rehearsal.noIndex',
 } as const satisfies Record<ImportRehearsalBlock['kind'], MessageKey>;
 const SKIPPED_NOTES = {
   external: 'settings.import.rehearsal.skippedExternal',

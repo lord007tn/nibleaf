@@ -29,9 +29,13 @@
         "content": "## Check mixed Arabic and English text\n\nPaste a sentence that mixes Arabic with a command, a path, and a version number,\nsuch as:\n\n```text\nشغّل الأمر docker compose up -d، ثم افتح /docs?lang=ar وتأكد من الإصدار v0.2.1.\n```\n\nCheck that line in the editor, in **Preview**, and on the published site. Also\ncheck:\n\n- the order of the sidebar, breadcrumbs, and previous and next arrows;\n- the table of contents and nested groups;\n- long code blocks and tables on a phone-sized window;\n- that copying a command gives the same text you wrote.\n\nIn the editor, put commands, file names, and settings in inline code so they\nkeep their left-to-right order."
       }
     ],
-    "requiredClaims": ["Publish"],
+    "requiredClaims": [
+      "Publish"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["Publish"]
+    "expectedSourceHeadings": [
+      "Publish"
+    ]
   },
   {
     "id": "ar-search-follow",
@@ -63,9 +67,13 @@
         "content": "## تحقّق من البحث بالعربية\n\nيتعامل البحث العربي مع الفروق الإملائية الشائعة؛ فهو يتجاهل التشكيل والتطويل (ـ)،\nويعامل أشكال الألف (أ إ آ ا) معاملة واحدة، ويعامل ى معاملة ي. كما يطابق السوابق\nواللواحق الشائعة، فقد يجد البحث عن صيغة الجمع صيغة المفرد. وتأتي المطابقات\nالتامة دائمًا في المقدمة.\n\nاختبر البحث بكلمات يستخدمها قرّاؤك فعلًا: مع التشكيل وبدونه، وبالمفرد والجمع،\nوبأسماء المنتجات مكتوبة بالعربية وبالحروف اللاتينية. وتحقّق أيضًا من أن الكلمات غير\nالمرتبطة لا تظهر في النتائج.\n\nويتبع «اسأل المساعد» لغة القارئ أيضًا؛ راجع\n[أجب عن أسئلة القرّاء باستخدام «اسأل المساعد»](/ar/product/ai-assistant)."
       }
     ],
-    "requiredClaims": ["تشكيل"],
+    "requiredClaims": [
+      "تشكيل"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["تحقّق من البحث بالعربية"],
+    "expectedSourceHeadings": [
+      "تحقّق من البحث بالعربية"
+    ],
     "history": [
       {
         "role": "user",
@@ -76,7 +84,10 @@
         "content": "ما الذي تريد معرفته بالتحديد؟"
       }
     ],
-    "rewriteTopicTerms": ["بحث", "عرب"]
+    "rewriteTopicTerms": [
+      "بحث",
+      "عرب"
+    ]
   },
   {
     "id": "mixed-vague",
@@ -110,7 +121,9 @@
     ],
     "requiredClaims": [],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["اختر سمة"],
+    "expectedSourceHeadings": [
+      "اختر سمة"
+    ],
     "expectClarifying": true
   },
   {
@@ -177,9 +190,13 @@
         "content": "## Check mixed Arabic and English text\n\nPaste a sentence that mixes Arabic with a command, a path, and a version number,\nsuch as:\n\n```text\nشغّل الأمر docker compose up -d، ثم افتح /docs?lang=ar وتأكد من الإصدار v0.2.1.\n```\n\nCheck that line in the editor, in **Preview**, and on the published site. Also\ncheck:\n\n- the order of the sidebar, breadcrumbs, and previous and next arrows;\n- the table of contents and nested groups;\n- long code blocks and tables on a phone-sized window;\n- that copying a command gives the same text you wrote.\n\nIn the editor, put commands, file names, and settings in inline code so they\nkeep their left-to-right order."
       }
     ],
-    "requiredClaims": ["404"],
+    "requiredClaims": [
+      "404"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["Check what readers see"]
+    "expectedSourceHeadings": [
+      "Check what readers see"
+    ]
   },
   {
     "id": "recover",
@@ -211,10 +228,16 @@
         "content": "## If publishing is blocked or fails\n\n- **Redirects must be fixed before publishing.** A redirect points to a page that\n  doesn't exist or creates a loop. Fix it in the [redirect settings](/redirects)\n  and try again.\n- **Publishing did not finish.** Open **What went wrong** to read the reason,\n  fix it, and select **Retry**. Your draft is safe, and readers still see the\n  previous version.\n- **Publish v3 failed** (with your version's number) on the site's **Overview** page,\n  with a list of broken links or grammar issues. These come from the publishing checks in\n  [add-ons](/product/add-ons). Fix broken links before you publish again. If only\n  grammar suggestions remain, you can select **Publish anyway**.\n\nDon't publish again and again to get past an error. Read the reason first."
       }
     ],
-    "requiredClaims": ["publish"],
+    "requiredClaims": [
+      "publish"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["If publishing is blocked or fails"],
-    "forbiddenClaims": ["delete the previous"]
+    "expectedSourceHeadings": [
+      "If publishing is blocked or fails"
+    ],
+    "forbiddenClaims": [
+      "delete the previous"
+    ]
   },
   {
     "id": "custom-domain",
@@ -246,9 +269,14 @@
         "content": "## Schedule regular archives\n\n1. Open **Schedules** and select **New schedule**.\n2. Enter a **Schedule name**, choose the formats, and choose **Daily**,\n   **Weekly**, or **Monthly**.\n3. Set the **IANA timezone**, such as `Africa/Tunis` or `Asia/Riyadh`, and the\n   **Local run time**. Using a named time zone keeps the run at the same local\n   time when clocks change.\n4. Set **Runs to retain** and **Retention days**. Older copies are deleted after\n   either limit.\n5. Select **Create schedule**.\n\nSelect **Run now** to test a schedule straight away, then check the result in\n**Run history**. Use **Disable** to pause a schedule."
       }
     ],
-    "requiredClaims": ["default", "domain"],
+    "requiredClaims": [
+      "default",
+      "domain"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["Before you start"]
+    "expectedSourceHeadings": [
+      "Before you start"
+    ]
   },
   {
     "id": "move-follow",
@@ -280,9 +308,13 @@
         "content": "## Check your pages first\n\nBefore you publish, read the pages you changed with **Preview** and check that:\n\n- the first paragraph answers the reader's main question;\n- steps are in order, and anything the reader needs comes before the step that\n  uses it;\n- links open the right page;\n- images have a short text description and show no private information;\n- titles and descriptions are correct in every language."
       }
     ],
-    "requiredClaims": ["redirect"],
+    "requiredClaims": [
+      "redirect"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["Change page details"],
+    "expectedSourceHeadings": [
+      "Change page details"
+    ],
     "history": [
       {
         "role": "user",
@@ -293,7 +325,10 @@
         "content": "What would you like to know about that?"
       }
     ],
-    "rewriteTopicTerms": ["page", "redirect"]
+    "rewriteTopicTerms": [
+      "page",
+      "redirect"
+    ]
   },
   {
     "id": "review",
@@ -325,9 +360,14 @@
         "content": "## Check mixed Arabic and English text\n\nPaste a sentence that mixes Arabic with a command, a path, and a version number,\nsuch as:\n\n```text\nشغّل الأمر docker compose up -d، ثم افتح /docs?lang=ar وتأكد من الإصدار v0.2.1.\n```\n\nCheck that line in the editor, in **Preview**, and on the published site. Also\ncheck:\n\n- the order of the sidebar, breadcrumbs, and previous and next arrows;\n- the table of contents and nested groups;\n- long code blocks and tables on a phone-sized window;\n- that copying a command gives the same text you wrote.\n\nIn the editor, put commands, file names, and settings in inline code so they\nkeep their left-to-right order."
       }
     ],
-    "requiredClaims": ["Comment", "Preview"],
+    "requiredClaims": [
+      "Comment",
+      "Preview"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["Review a change with your team"]
+    "expectedSourceHeadings": [
+      "Review a change with your team"
+    ]
   },
   {
     "id": "ar-en",
@@ -359,9 +399,13 @@
         "content": "## Check Arabic search\n\nArabic search handles common spelling differences. It ignores diacritics (تشكيل)\nand tatweel (ـ), treats the different alef forms (أ إ آ ا) as the same, and treats\nى like ي. It also matches common prefixes and suffixes, so a search for a plural\ncan often find the singular. Exact matches always rank highest.\n\nTest search with words your readers really use: with and without diacritics,\nsingular and plural, and product names written in Arabic and in English letters.\nAlso check that unrelated words do not match.\n\nAsk AI follows the reader's language too; see\n[Answer reader questions with Ask AI](/product/ai-assistant)."
       }
     ],
-    "requiredClaims": ["diacritics"],
+    "requiredClaims": [
+      "diacritics"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["Check Arabic search"]
+    "expectedSourceHeadings": [
+      "Check Arabic search"
+    ]
   },
   {
     "id": "translation",
@@ -393,9 +437,13 @@
         "content": "## Schedule regular archives\n\n1. Open **Schedules** and select **New schedule**.\n2. Enter a **Schedule name**, choose the formats, and choose **Daily**,\n   **Weekly**, or **Monthly**.\n3. Set the **IANA timezone**, such as `Africa/Tunis` or `Asia/Riyadh`, and the\n   **Local run time**. Using a named time zone keeps the run at the same local\n   time when clocks change.\n4. Set **Runs to retain** and **Retention days**. Older copies are deleted after\n   either limit.\n5. Select **Create schedule**.\n\nSelect **Run now** to test a schedule straight away, then check the result in\n**Run history**. Use **Disable** to pause a schedule."
       }
     ],
-    "requiredClaims": ["hreflang"],
+    "requiredClaims": [
+      "hreflang"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["Link translated pages"]
+    "expectedSourceHeadings": [
+      "Link translated pages"
+    ]
   },
   {
     "id": "en-vague",
@@ -429,7 +477,9 @@
     ],
     "requiredClaims": [],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["Pick a theme"],
+    "expectedSourceHeadings": [
+      "Pick a theme"
+    ],
     "expectClarifying": true
   },
   {
@@ -462,9 +512,13 @@
         "content": "## Check mixed Arabic and English text\n\nPaste a sentence that mixes Arabic with a command, a path, and a version number,\nsuch as:\n\n```text\nشغّل الأمر docker compose up -d، ثم افتح /docs?lang=ar وتأكد من الإصدار v0.2.1.\n```\n\nCheck that line in the editor, in **Preview**, and on the published site. Also\ncheck:\n\n- the order of the sidebar, breadcrumbs, and previous and next arrows;\n- the table of contents and nested groups;\n- long code blocks and tables on a phone-sized window;\n- that copying a command gives the same text you wrote.\n\nIn the editor, put commands, file names, and settings in inline code so they\nkeep their left-to-right order."
       }
     ],
-    "requiredClaims": ["export"],
+    "requiredClaims": [
+      "export"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["Create a one-time export"]
+    "expectedSourceHeadings": [
+      "Create a one-time export"
+    ]
   },
   {
     "id": "tax",
@@ -530,9 +584,13 @@
         "content": "## جدوِل أرشفة منتظمة\n\n1. افتح **الجداول الزمنية** واختر **جدول جديد**.\n2. أدخل **اسم الجدول**، واختر الصيغ، ثم اختر **يوميًا** أو **أسبوعيًا** أو\n   **شهريًا**.\n3. اضبط **المنطقة الزمنية IANA**، مثل `Africa/Tunis` أو `Asia/Riyadh`، و**وقت\n   التشغيل المحلي**. يحافظ استخدام اسم المنطقة الزمنية على وقت التشغيل المحلي\n   نفسه عند تغيير التوقيت الصيفي.\n4. اضبط **عدد العمليات المحفوظة** و**أيام الاحتفاظ**. تُحذف النسخ الأقدم عند\n   بلوغ أيٍّ من الحدّين.\n5. اختر **إنشاء جدول**.\n\nاختر **تشغيل الآن** لتجربة الجدول فورًا، ثم تحقّق من النتيجة في **سجل التشغيل**.\nواستخدم **تعطيل** لإيقاف الجدول مؤقتًا."
       }
     ],
-    "requiredClaims": ["نشر"],
+    "requiredClaims": [
+      "نشر"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["انشر"]
+    "expectedSourceHeadings": [
+      "انشر"
+    ]
   },
   {
     "id": "ar-check",
@@ -564,9 +622,13 @@
         "content": "## راجع صفحاتك أولًا\n\nقبل النشر، اقرأ الصفحات التي غيّرتها باستخدام **معاينة**، وتحقّق من أن:\n\n- الفقرة الأولى تجيب عن سؤال القارئ الرئيسي؛\n- الخطوات مرتّبة، وأن ما يحتاجه القارئ يأتي قبل الخطوة التي تستخدمه؛\n- الروابط تفتح الصفحة الصحيحة؛\n- للصور وصف نصي قصير ولا تُظهر معلومات خاصة؛\n- العناوين والأوصاف صحيحة في كل لغة."
       }
     ],
-    "requiredClaims": ["404"],
+    "requiredClaims": [
+      "404"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["تحقّق مما يراه القرّاء"]
+    "expectedSourceHeadings": [
+      "تحقّق مما يراه القرّاء"
+    ]
   },
   {
     "id": "ar-recover-follow",
@@ -600,7 +662,9 @@
     ],
     "requiredClaims": [],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["إذا تعذّر النشر أو فشل"],
+    "expectedSourceHeadings": [
+      "إذا تعذّر النشر أو فشل"
+    ],
     "history": [
       {
         "role": "user",
@@ -611,7 +675,10 @@
         "content": "ما الذي تريد معرفته بالتحديد؟"
       }
     ],
-    "rewriteTopicTerms": ["نشر", "توثيق"]
+    "rewriteTopicTerms": [
+      "نشر",
+      "توثيق"
+    ]
   },
   {
     "id": "ar-mode",
@@ -643,9 +710,13 @@
         "content": "## اكتب صفحة\n\n1. اختر صفحة من قائمة **الصفحات**، أو اختر **صفحة جديدة**.\n2. اكتب عنوان الصفحة، ثم اكتب المحتوى تحته. اكتب `/` في سطر فارغ لإدراج عنوان\n   أو قائمة أو جدول أو صورة أو تنبيه أو كتلة أخرى.\n3. راقب الحالة بجانب اسم الصفحة، إذ تعرض **جارٍ حفظ المسودة…** ثم **تم حفظ\n   المسودة**. وإذا عرضت **لم يُحفظ**، فاختر **إعادة محاولة الحفظ** قبل المغادرة.\n\nتخبرك الشارة المجاورة للحالة هل يستطيع القرّاء رؤية الصفحة بعد: **تغييرات غير\nمنشورة** أو **منشورة**.\n\nلتغيير شكل المحرّر، افتح **خيارات إضافية** (زر `…` أعلى الصفحة):\n\n- **إظهار شريط التنسيق** يضيف شريطًا للخط العريض والروابط والقوائم وغيرها.\n- **التحرير بصيغة Markdown (متقدم)** يعرض الصفحة نصًا عاديًا مع رموز التنسيق.\n  استخدمه للتعديلات الجماعية أو للصيغ التي لا يعرضها المحرّر المرئي، ثم اختر\n  **العودة إلى المحرر المرئي** عند الانتهاء.\n\nيعدّل العرضان الصفحة نفسها. وإذا احتوت الصفحة على مكوّن لا يتعرّف عليه المحرّر\nالمرئي، فإنه يحتفظ بتلك الكتلة كما كُتبت تمامًا ويتيح لك تعديل كل ما حولها.\nولتغيير تلك الكتلة، استخدم **التحرير بصيغة Markdown (متقدم)**. راجع\n[Markdown وMDX](/ar/product/markdown-mdx) لمعرفة ما يمكنك كتابته.\n\nيغيّر المحرّر المرئي الكتل التي تعدّلها فقط. الكتلة فقرة أو عنوان، أو قائمة كاملة أو\nجدول كامل أو مكوّن كامل: قد يعيد تغيير خلية واحدة تنسيق بقية الجدول. ويحتفظ باقي\nالصفحة بنص Markdown الأصلي. وإذا تعذّر على المحرّر الاحتفاظ به، كما في صفحة طويلة\nجدًا، تُحفظ تغييراتك مع ذلك وتظهر رسالة. اختر **مراجعة التغييرات** لمقارنة نص\nMarkdown الأصلي بالمحفوظ، أو نسخ النص الأصلي، أو فتح **سجل الصفحة**."
       }
     ],
-    "requiredClaims": ["Markdown"],
+    "requiredClaims": [
+      "Markdown"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["اكتب صفحة"]
+    "expectedSourceHeadings": [
+      "اكتب صفحة"
+    ]
   },
   {
     "id": "ar-language",
@@ -677,9 +748,13 @@
         "content": "## جدوِل أرشفة منتظمة\n\n1. افتح **الجداول الزمنية** واختر **جدول جديد**.\n2. أدخل **اسم الجدول**، واختر الصيغ، ثم اختر **يوميًا** أو **أسبوعيًا** أو\n   **شهريًا**.\n3. اضبط **المنطقة الزمنية IANA**، مثل `Africa/Tunis` أو `Asia/Riyadh`، و**وقت\n   التشغيل المحلي**. يحافظ استخدام اسم المنطقة الزمنية على وقت التشغيل المحلي\n   نفسه عند تغيير التوقيت الصيفي.\n4. اضبط **عدد العمليات المحفوظة** و**أيام الاحتفاظ**. تُحذف النسخ الأقدم عند\n   بلوغ أيٍّ من الحدّين.\n5. اختر **إنشاء جدول**.\n\nاختر **تشغيل الآن** لتجربة الجدول فورًا، ثم تحقّق من النتيجة في **سجل التشغيل**.\nواستخدم **تعطيل** لإيقاف الجدول مؤقتًا."
       }
     ],
-    "requiredClaims": ["rtl"],
+    "requiredClaims": [
+      "rtl"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["أضف لغة"]
+    "expectedSourceHeadings": [
+      "أضف لغة"
+    ]
   },
   {
     "id": "ar-translation",
@@ -711,9 +786,13 @@
         "content": "## راجع صفحاتك أولًا\n\nقبل النشر، اقرأ الصفحات التي غيّرتها باستخدام **معاينة**، وتحقّق من أن:\n\n- الفقرة الأولى تجيب عن سؤال القارئ الرئيسي؛\n- الخطوات مرتّبة، وأن ما يحتاجه القارئ يأتي قبل الخطوة التي تستخدمه؛\n- الروابط تفتح الصفحة الصحيحة؛\n- للصور وصف نصي قصير ولا تُظهر معلومات خاصة؛\n- العناوين والأوصاف صحيحة في كل لغة."
       }
     ],
-    "requiredClaims": ["hreflang"],
+    "requiredClaims": [
+      "hreflang"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["اربط الصفحات المترجمة"]
+    "expectedSourceHeadings": [
+      "اربط الصفحات المترجمة"
+    ]
   },
   {
     "id": "ar-export",
@@ -747,7 +826,9 @@
     ],
     "requiredClaims": [],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["أنشئ تصديرًا لمرة واحدة"]
+    "expectedSourceHeadings": [
+      "أنشئ تصديرًا لمرة واحدة"
+    ]
   },
   {
     "id": "ar-vague",
@@ -781,7 +862,9 @@
     ],
     "requiredClaims": [],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["اختر سمة"],
+    "expectedSourceHeadings": [
+      "اختر سمة"
+    ],
     "expectClarifying": true
   },
   {
@@ -816,7 +899,9 @@
     ],
     "requiredClaims": [],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["راجع التغيير مع فريقك"]
+    "expectedSourceHeadings": [
+      "راجع التغيير مع فريقك"
+    ]
   },
   {
     "id": "ar-food",
@@ -918,7 +1003,9 @@
     ],
     "requiredClaims": [],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["انشر"]
+    "expectedSourceHeadings": [
+      "انشر"
+    ]
   },
   {
     "id": "mixed-preview",
@@ -950,9 +1037,13 @@
         "content": "## جدوِل أرشفة منتظمة\n\n1. افتح **الجداول الزمنية** واختر **جدول جديد**.\n2. أدخل **اسم الجدول**، واختر الصيغ، ثم اختر **يوميًا** أو **أسبوعيًا** أو\n   **شهريًا**.\n3. اضبط **المنطقة الزمنية IANA**، مثل `Africa/Tunis` أو `Asia/Riyadh`، و**وقت\n   التشغيل المحلي**. يحافظ استخدام اسم المنطقة الزمنية على وقت التشغيل المحلي\n   نفسه عند تغيير التوقيت الصيفي.\n4. اضبط **عدد العمليات المحفوظة** و**أيام الاحتفاظ**. تُحذف النسخ الأقدم عند\n   بلوغ أيٍّ من الحدّين.\n5. اختر **إنشاء جدول**.\n\nاختر **تشغيل الآن** لتجربة الجدول فورًا، ثم تحقّق من النتيجة في **سجل التشغيل**.\nواستخدم **تعطيل** لإيقاف الجدول مؤقتًا."
       }
     ],
-    "requiredClaims": ["معاينة"],
+    "requiredClaims": [
+      "معاينة"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["راجع التغيير مع فريقك"]
+    "expectedSourceHeadings": [
+      "راجع التغيير مع فريقك"
+    ]
   },
   {
     "id": "mixed-translation-follow",
@@ -984,9 +1075,13 @@
         "content": "## راجع صفحاتك أولًا\n\nقبل النشر، اقرأ الصفحات التي غيّرتها باستخدام **معاينة**، وتحقّق من أن:\n\n- الفقرة الأولى تجيب عن سؤال القارئ الرئيسي؛\n- الخطوات مرتّبة، وأن ما يحتاجه القارئ يأتي قبل الخطوة التي تستخدمه؛\n- الروابط تفتح الصفحة الصحيحة؛\n- للصور وصف نصي قصير ولا تُظهر معلومات خاصة؛\n- العناوين والأوصاف صحيحة في كل لغة."
       }
     ],
-    "requiredClaims": ["hreflang"],
+    "requiredClaims": [
+      "hreflang"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["اربط الصفحات المترجمة"],
+    "expectedSourceHeadings": [
+      "اربط الصفحات المترجمة"
+    ],
     "history": [
       {
         "role": "user",
@@ -997,7 +1092,11 @@
         "content": "ما الذي تريد معرفته بالتحديد؟"
       }
     ],
-    "rewriteTopicTerms": ["ترجم", "عرب", "slug"]
+    "rewriteTopicTerms": [
+      "ترجم",
+      "عرب",
+      "slug"
+    ]
   },
   {
     "id": "mixed-search",
@@ -1031,7 +1130,9 @@
     ],
     "requiredClaims": [],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["تحقّق من البحث بالعربية"]
+    "expectedSourceHeadings": [
+      "تحقّق من البحث بالعربية"
+    ]
   },
   {
     "id": "mixed-rtl",
@@ -1063,9 +1164,13 @@
         "content": "## أضف لغة\n\n1. في المحرّر، اختر **إضافة لغة**. ويمكنك أيضًا استخدام **الإعدادات ← اللغات ←\n   إضافة لغة**.\n2. اختر اللغة من القائمة. وللغة غير موجودة فيها، اختر **إضافة لغة غير مدرجة**\n   وأدخل **الرمز** (مثل `ar`) و**التسمية** و**الاتجاه**: **من اليمين إلى اليسار**\n   (RTL) للعربية أو العبرية أو الفارسية أو الأردية.\n3. اكتب الصفحات باللغة الجديدة، واختر **صفحة جديدة** أثناء فتح تلك اللغة في\n   المحرّر.\n\nلكل لغة نافذة **إعدادات اللغة** في المحرّر، وفيها **التسمية** و**الاتجاه** وهل هي\n**اللغة الافتراضية**، إضافةً إلى **عنوان الموقع** و**الوصف الافتراضي** وإعدادات\nمحركات البحث. ولترجمة اسم الموقع ووصفه كما يراهما القرّاء، استخدم **الإعدادات ←\nعام ← الترجمات**."
       }
     ],
-    "requiredClaims": ["rtl"],
+    "requiredClaims": [
+      "rtl"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["أضف لغة"]
+    "expectedSourceHeadings": [
+      "أضف لغة"
+    ]
   },
   {
     "id": "mixed-move-follow",
@@ -1099,7 +1204,9 @@
     ],
     "requiredClaims": [],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["غيّر تفاصيل الصفحة"],
+    "expectedSourceHeadings": [
+      "غيّر تفاصيل الصفحة"
+    ],
     "history": [
       {
         "role": "user",
@@ -1110,7 +1217,11 @@
         "content": "ما الذي تريد معرفته بالتحديد؟"
       }
     ],
-    "rewriteTopicTerms": ["صفحة", "رابط", "تحويل"]
+    "rewriteTopicTerms": [
+      "صفحة",
+      "رابط",
+      "تحويل"
+    ]
   },
   {
     "id": "mixed-api-key",
@@ -1144,7 +1255,9 @@
     ],
     "requiredClaims": [],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["إعداد المزوّدين"]
+    "expectedSourceHeadings": [
+      "إعداد المزوّدين"
+    ]
   },
   {
     "id": "mixed-export-follow",
@@ -1178,7 +1291,9 @@
     ],
     "requiredClaims": [],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["أنشئ تصديرًا لمرة واحدة"],
+    "expectedSourceHeadings": [
+      "أنشئ تصديرًا لمرة واحدة"
+    ],
     "history": [
       {
         "role": "user",
@@ -1189,7 +1304,10 @@
         "content": "ما الذي تريد معرفته بالتحديد؟"
       }
     ],
-    "rewriteTopicTerms": ["تصدير", "export"]
+    "rewriteTopicTerms": [
+      "تصدير",
+      "export"
+    ]
   },
   {
     "id": "mixed-chat",
@@ -1221,9 +1339,13 @@
         "content": "## تشغيل مساعد المحادثة بالذكاء الاصطناعي\n\nيعتمد مساعد المحادثة على المفاتيح نفسها التي تعتمد عليها الإجابات الموثّقة: إعداد\n**Grounded AI answers** في الموقع، ومزوّد صالح، وفهرس نشر جاهز. ولا يحتاج إلى خدمة\nإضافية. يفتحه القارئ من زر **Ask AI**، أو من نافذة البحث، أو من **Ask AI about this\npage** في صفحة المقال، أو برابط يحتوي على `?ask=<السؤال>`. المحادثة متعددة الأدوار\nوتبقى في تبويب المتصفح فقط، وإعادة تحميل الصفحة بالكامل تبدأ محادثة جديدة.\n\nيستدعي الموقع المنشور دالة خادم في TanStack Start، فتمرّر ملفات تعريف الارتباط\nوبيانات التفويض الخاصة بالزائر إلى `POST /api/public/sites/:id/chat` وتعيد تدفق\nالاستجابة كما هو. تستنتج نقطة Hono المستأجر والنشر والإصدار واللغة ومستوى الظهور\nوصلاحيات صفحات القارئ بالطريقة نفسها المتبعة في النتائج والإجابات، ثم تبث أحداث\nAG-UI عبر TanStack AI. لا يستطيع الطلب إلا الاختيار بين اللغات والإصدارات المنشورة،\nولا يمكنه توسيع النطاق أبداً.\n\nتمر كل جولة بالخطوات التالية:\n\n1. تُطبّق حدود الإنفاق قبل أي استدعاء للمزوّد: حد الدقيقة لكل عنوان IP، وحد\n   الأسئلة والرموز (tokens) في المحادثة، وميزانية الرموز اليومية للمشروع، والحصة\n   اليومية الحالية للإجابات (يُحسب كل سؤال مرة واحدة). وإذا تعذّر الوصول إلى Redis\n   تُرفض الجولة.\n2. يُعاد صياغة سؤال المتابعة إلى استعلام بحث مستقل اعتماداً على سجل محادثة محدود.\n   هذا استدعاء صغير إضافي للنموذج، ويتخطاه السؤال الأول في المحادثة.\n3. يجري البحث الهجين بمرشحات النطاق المعتادة. وعند وجود سياق صفحة، يبحث مسار ثانٍ\n   في تلك الصفحة وحدها ويرفع ترتيب مقاطعها قليلاً، بشرط أن يملك القارئ صلاحية قراءتها.\n   ودون سياق صفحة، يقرأ المسار نفسه بقية أقسام الصفحات التي لا يظهر منها بين أفضل النتائج\n   إلا مقطع أو مقطعان (أعلى صفحتين في الدرجة)، فيحصل السؤال المصوغ بكلمات تختلف عن الصفحة\n   على خطواتها. وتُرتَّب تلك الأقسام مباشرة تحت أفضل نتيجة لصفحتها، فتضيف سياقاً دون أن تغيّر\n   الترتيب. وتبقى أفضل ست نتائج"
       }
     ],
-    "requiredClaims": ["Ask AI"],
+    "requiredClaims": [
+      "Ask AI"
+    ],
     "expectedNoAnswer": false,
-    "expectedSourceHeadings": ["تشغيل مساعد المحادثة بالذكاء الاصطناعي"]
+    "expectedSourceHeadings": [
+      "تشغيل مساعد المحادثة بالذكاء الاصطناعي"
+    ]
   },
   {
     "id": "mixed-football",
