@@ -232,6 +232,29 @@ describe('htmlToPlainText (conversion fallback)', () => {
 });
 
 describe('ghostItemToMarkdown', () => {
+  const paid = '<!--kg-gated-block:begin nonMember:false memberSegment:"status:-free" -->';
+  const open = '<!--kg-gated-block:begin nonMember:true memberSegment:"" -->';
+  const end = '<!--kg-gated-block:end-->';
+  it.each([
+    ['paid card', `${paid}<p>PAIDCARD</p>${end}`, 'Open'],
+    ['unknown field', `<!--kg-gated-block:begin unknown:true -->private${end}`, 'Open'],
+    ['unknown opener', `<!--kg-gated-block:start nonMember:false -->private${end}`, 'Open'],
+    ['extra space', `<!--kg-gated-block :begin nonMember:true -->private${end}`, 'Open'],
+    ['reordered fields', `<!--kg-gated-block:begin memberSegment:"" nonMember:true -->private${end}`, 'Open'],
+    ['uppercase marker', `<!--KG-GATED-BLOCK:BEGIN nonMember:true -->private${end}`, 'Open'],
+    ['invalid flag', `<!--kg-gated-block:begin nonMember:trueish -->private${end}`, 'Open'],
+    ['missing end', `${open}<p>private</p>`, 'Open'],
+    ['public card', `${open}<p>Visible</p>${end}`, 'Open\n\nVisible'],
+    ['nested restriction', `${open}<p>A</p>${paid}private${end}<p>B</p>${end}`, 'Open\n\nA\n\nB'],
+    ['restricted parent', `${paid}${open}private${end}hidden${end}`, 'Open'],
+    ['two cards', `${paid}one${end}<p>Middle</p>${paid}two${end}`, 'Open\n\nMiddle'],
+  ])('respects Ghost visibility for %s', async (_name, body, expected) => {
+    const { posts } = parseGhostExport({ posts: [{ title: 'Post', html: `<p>Open</p>${body}`, plaintext: 'private' }] });
+    const post = posts[0];
+    if (!post) throw new Error('Expected a public post');
+    expect(await ghostItemToMarkdown(post)).toMatchObject({ markdown: expected });
+  });
+
   it('reports plain-text fallback when converting stored HTML fails', async () => {
     const convert = vi.spyOn(TurndownService.prototype, 'turndown').mockImplementationOnce(() => {
       throw new Error('Synthetic conversion failure');
@@ -329,6 +352,74 @@ describe('ghostItemToMarkdown', () => {
   it('uses Ghost official renderers for Lexical and legacy Mobiledoc exports', async () => {
     await expect(ghostItemToMarkdown({ ...base, html: null, lexical })).resolves.toMatchObject({ markdown: 'Lexical body', usedFallback: false });
     await expect(ghostItemToMarkdown({ ...base, html: null, mobiledoc })).resolves.toMatchObject({ markdown: 'Mobiledoc body', usedFallback: false });
+  });
+
+  const everyone = { web: { nonMember: true, memberSegment: 'status:free,status:-free' }, email: { memberSegment: 'status:free,status:-free' } };
+  const intro = { type: 'html', version: 1, html: '<p>Intro</p>' };
+  const unknown = { type: 'image', version: 1, src: 'https://example.org/photo.jpg' };
+  const lexicalPost = (children: unknown[]) => ({
+    ...base,
+    html: null,
+    plaintext: 'Intro and the rest',
+    lexical: JSON.stringify({ root: { ...JSON.parse(lexical).root, children } }),
+  });
+
+  it.each([
+    [{ emailOnly: false, segment: '' }, true],
+    [{ emailOnly: true, segment: '' }, false],
+    [{ showOnWeb: true, showOnEmail: false, segment: '' }, true],
+    [{ showOnWeb: false, showOnEmail: true, segment: '' }, false],
+    [{ unknown: true }, false],
+  ] as const)('checks older and unknown visibility shapes (%#)', async (visibility, visible) => {
+    const result = await ghostItemToMarkdown(lexicalPost([{ ...intro, visibility }]));
+    expect(result).toMatchObject({ markdown: visible ? 'Intro' : '', omitted: !visible });
+  });
+
+  it.each([
+    [intro, { type: 'paragraph', version: 1, children: [{ type: 'extended-text', version: 1, text: 'Rest' }] }],
+    [unknown, { ...intro, visibility: everyone }],
+    [intro, unknown],
+  ])('falls back to the full public post when Lexical cannot parse every node (%#)', async (first, second) => {
+    const result = await ghostItemToMarkdown(lexicalPost([first, second]));
+    expect(result).toMatchObject({ markdown: 'Intro and the rest', usedFallback: true, omitted: false });
+  });
+
+  it('refuses plaintext if a nested restriction or a marker survives outside the rendered nodes', async () => {
+    const nested = { type: 'paragraph', children: [{ ...intro, visibility: { web: { nonMember: false } } }] };
+    for (const post of [
+      lexicalPost([unknown, nested]),
+      { ...lexicalPost([unknown]), description: paid },
+      { ...lexicalPost([unknown]), lexical: '{broken' },
+    ]) {
+      expect(await ghostItemToMarkdown(post)).toMatchObject({ markdown: '', omitted: true });
+    }
+  });
+
+  it('checks card visibility before rendering either JSON format', async () => {
+    const cards = [true, false].map((nonMember) => ({
+      html: nonMember ? '<p>Visible</p>' : '<p>Private</p>',
+      visibility: { web: { nonMember, memberSegment: 'status:-free' }, email: { memberSegment: 'status:-free' } },
+    }));
+    const root = { ...JSON.parse(lexical).root, children: cards.map((card) => ({ ...card, type: 'html', version: 1 })) };
+    const legacy = {
+      ...JSON.parse(mobiledoc),
+      cards: cards.map((card) => ['html', card]),
+      sections: [
+        [10, 0],
+        [10, 1],
+      ],
+    };
+    for (const source of [{ lexical: JSON.stringify({ root }) }, { mobiledoc: JSON.stringify(legacy) }]) {
+      const result = await ghostItemToMarkdown({ ...base, ...source, html: null, plaintext: 'Private' });
+      expect(result).toMatchObject({ markdown: 'Visible', omitted: true });
+    }
+  });
+
+  it('never falls back to an unrestricted copy when protected JSON fails to render', async () => {
+    for (const source of [{ lexical: '{"visibility":' }, { mobiledoc: '{"visibility":' }]) {
+      const result = await ghostItemToMarkdown({ ...base, ...source, html: null, plaintext: 'Private' });
+      expect(result).toMatchObject({ markdown: '', omitted: true });
+    }
   });
 
   it('preserves Arabic headings, formatting and links through the Lexical renderer', async () => {
