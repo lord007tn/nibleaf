@@ -452,7 +452,13 @@ function ReaderRow({
 
   return (
     <DataListItem
-      badges={<StatusBadge tone={badge.tone}>{t(badge.label)}</StatusBadge>}
+      badges={
+        reader.invitationDeliveryFailed ? (
+          <StatusBadge tone="warning">{t('settings.visibility.list.notDelivered')}</StatusBadge>
+        ) : (
+          <StatusBadge tone={badge.tone}>{t(badge.label)}</StatusBadge>
+        )
+      }
       meta={
         <>
           {reader.name && reader.email ? <span dir="ltr">{reader.email}</span> : null}
@@ -466,6 +472,11 @@ function ReaderRow({
                 : t('settings.visibility.list.neverSeen')}
             </span>
           )}
+          {reader.invitationDeliveryFailed && reader.email && hasAccess(reader) ? (
+            <Button type="button" variant="link" className="h-auto p-0" disabled={manage.disabled || resendState.disabled} onClick={onResend}>
+              {t('settings.visibility.list.resend')}
+            </Button>
+          ) : null}
           {groups.length ? <span dir="auto">{groups.join(', ')}</span> : null}
         </>
       }
@@ -473,7 +484,7 @@ function ReaderRow({
       trailing={
         hasAccess(reader) ? (
           <RowActions label={t('settings.visibility.actionsFor', { name: isolate(name) })}>
-            {reader.email ? (
+            {reader.email && !reader.invitationDeliveryFailed ? (
               <RowActionsItem
                 disabled={manage.disabled || resendState.disabled}
                 disabledReason={resendState.reason ? t(resendState.reason) : undefined}

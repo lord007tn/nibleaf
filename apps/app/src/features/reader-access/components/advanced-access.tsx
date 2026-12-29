@@ -20,6 +20,7 @@ import { DirtyStateReporter } from '@/components/project-settings/shared';
 import { SecretInput } from '@/components/secret-input';
 import { FormField } from '@/components/ui/form-field';
 import type { ReaderAccessData } from '@/hooks/api';
+import { ApiResponseError } from '@/hooks/api/client-helpers';
 import { friendlyErrorMessage } from '@/hooks/api/errors';
 import { isolate } from '@/lib/bidi';
 import { useFormatters } from '@/lib/format';
@@ -35,6 +36,7 @@ import {
   useEmergencyRevoke,
   useSaveJwtConfig,
   useTestJwt,
+  useUnlinkPortalSubject,
 } from '../api/hooks';
 import { decisionProps, manageDecision } from '../model/access';
 import {
@@ -281,6 +283,106 @@ function AudiencesSection({ projectId, data, status }: Props) {
 
 // ─── JWT portal handoff ─────────────────────────────────────────────────────
 
+function ClaimMapping({
+  audiences,
+  disabled,
+  value,
+  onChange,
+  children,
+}: {
+  audiences: ReaderAccessData['audiences'];
+  disabled: boolean;
+  value: string;
+  onChange: (value: string) => void;
+  children: React.ReactNode;
+}) {
+  const t = useT();
+  const [group, setGroup] = useState('');
+  const problem = jwtFieldProblem('claimMapping', value);
+  const mapping = new Map(Object.entries<string>(problem || !value.trim() ? {} : JSON.parse(value)));
+  const save = () => onChange(JSON.stringify(Object.fromEntries(mapping), null, 2));
+  const options = audiences.map(({ id, name }) => (
+    <option key={id} value={id}>
+      {audiences.some((other) => other.id !== id && other.name === name) ? `${name} (${id})` : name}
+    </option>
+  ));
+  const selectClass = 'h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm';
+  return (
+    <div className="@container flex min-w-0 flex-col gap-2">
+      {[...mapping].map(([key, id]) => (
+        <div className="flex flex-wrap items-center gap-2" key={key}>
+          <span className="w-full break-all text-sm @md:w-1/3" dir="auto">
+            {key}
+          </span>
+          <select
+            aria-label={key}
+            className={selectClass}
+            data-claim={key}
+            disabled={disabled}
+            value={id}
+            onChange={(event) => {
+              mapping.set(key, event.target.value);
+              save();
+            }}
+          >
+            {!audiences.some((a) => a.id === id) && (
+              <option value={id}>
+                {t('settings.visibility.jwt.unknownAudience')} ({id})
+              </option>
+            )}
+            {options}
+          </select>
+          <Button
+            disabled={disabled}
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              mapping.delete(key);
+              save();
+            }}
+          >
+            {t('common.delete')}
+          </Button>
+        </div>
+      ))}
+      {!problem && audiences.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          <Input
+            aria-label={t('settings.visibility.jwt.group')}
+            className="w-full @md:w-1/3"
+            disabled={disabled}
+            dir="auto"
+            maxLength={200}
+            placeholder={t('settings.visibility.jwt.group')}
+            value={group}
+            onChange={(event) => setGroup(event.target.value)}
+          />
+          <select
+            aria-label={t('settings.visibility.audiences.name')}
+            className={selectClass}
+            disabled={disabled || !group.trim() || mapping.has(group.trim())}
+            value=""
+            onChange={(event) => {
+              mapping.set(group.trim(), event.target.value);
+              save();
+              setGroup('');
+            }}
+          >
+            <option disabled value="">
+              {t('settings.visibility.audiences.name')}
+            </option>
+            {options}
+          </select>
+        </div>
+      )}
+      <details open={problem ? true : undefined}>
+        <summary className="cursor-pointer text-muted-foreground text-sm">JSON</summary>
+        {children}
+      </details>
+    </div>
+  );
+}
+
 /** Each JWT text field: its label, an example in the field, and whether it is a multi-line JSON box. */
 const JWT_FIELDS: ReadonlyArray<{
   name: JwtField;
@@ -300,7 +402,7 @@ const JWT_FIELDS: ReadonlyArray<{
     multiline: true,
   },
   { name: 'groupsClaim', label: 'settings.visibility.jwt.groupsClaim', placeholder: 'groups' },
-  { name: 'claimMapping', label: 'settings.visibility.jwt.claimMapping', placeholder: '{"customer": "audience_id"}', multiline: true },
+  { name: 'claimMapping', label: 'settings.visibility.jwt.claimMapping', placeholder: '', multiline: true },
 ];
 
 /**
@@ -425,7 +527,19 @@ function JwtSection({ projectId, data, status, onInvalid }: Props & { onInvalid:
                 layout={item.multiline ? 'stacked' : 'inline'}
               >
                 {({ controlProps, value, onValueChange }) =>
-                  item.multiline ? (
+                  item.name === 'claimMapping' ? (
+                    <ClaimMapping audiences={data.audiences} disabled={manage.disabled} value={value} onChange={onValueChange}>
+                      <Textarea
+                        {...controlProps}
+                        className="min-h-24 font-mono text-xs"
+                        dir="ltr"
+                        disabled={manage.disabled}
+                        onChange={(event) => onValueChange(event.target.value)}
+                        spellCheck={false}
+                        value={value}
+                      />
+                    </ClaimMapping>
+                  ) : item.multiline ? (
                     <Textarea
                       {...controlProps}
                       className="min-h-24 font-mono text-xs"
@@ -496,6 +610,9 @@ function JwtSection({ projectId, data, status, onInvalid }: Props & { onInvalid:
 function JwtTester({ projectId, disabled }: { projectId: string; disabled: boolean }) {
   const t = useT();
   const test = useTestJwt(projectId);
+  const unlink = useUnlinkPortalSubject(projectId);
+  const [conflict, setConflict] = useState<{ readerId: string; name: string }>();
+  const [confirm, setConfirm] = useState(false);
   const [token, setToken] = useState('');
   return (
     <SettingsRow label={t('settings.authentication.reader.jwtTest')} layout="stacked">
@@ -505,16 +622,20 @@ function JwtTester({ projectId, disabled }: { projectId: string; disabled: boole
           <SecretInput
             {...ids.controlProps}
             className="text-xs"
-            disabled={disabled}
+            disabled={disabled || test.isPending}
             name="reader-jwt-test-token"
-            onChange={(event) => setToken(event.target.value)}
+            onChange={(event) => {
+              setConflict(undefined);
+              setToken(event.target.value);
+            }}
             placeholder={t('settings.authentication.reader.jwtTestPlaceholder')}
             value={token}
           />
           <Button
             disabled={disabled || !token.trim()}
             loading={test.isPending}
-            onClick={() =>
+            onClick={() => {
+              setConflict(undefined);
               void test.mutateAsync(token).then(
                 ({ enabled, audiences }) => {
                   const names = { audiences: audiences.map((audience) => isolate(audience.name)).join(', ') };
@@ -522,14 +643,57 @@ function JwtTester({ projectId, disabled }: { projectId: string; disabled: boole
                   if (enabled) toast.success(t('settings.authentication.reader.jwtValid', names));
                   else toast.warning(t('settings.authentication.reader.jwtValidOff', names));
                 },
-                (error: unknown) => toast.error(friendlyErrorMessage(t, error, 'settings.authentication.reader.jwtInvalid')),
-              )
-            }
+                (error: unknown) => {
+                  const details = error instanceof ApiResponseError ? error.details : undefined;
+                  if (details?.reason === 'jwt_two_readers' && typeof details.readerId === 'string') {
+                    setConflict({
+                      readerId: details.readerId,
+                      name: typeof details.readerEmail === 'string' ? details.readerEmail : details.readerId,
+                    });
+                    return;
+                  }
+                  toast.error(friendlyErrorMessage(t, error, 'settings.authentication.reader.jwtInvalid'));
+                },
+              );
+            }}
             type="button"
             variant="outline"
           >
             {t('settings.authentication.reader.jwtTest')}
           </Button>
+          {conflict && (
+            <>
+              <p className="text-sm" role="alert">
+                {t('settings.authentication.reader.jwtTwoReaders')}
+              </p>
+              <Button
+                className="h-auto max-w-full whitespace-normal break-all"
+                disabled={disabled}
+                type="button"
+                variant="outline"
+                onClick={() => setConfirm(true)}
+              >
+                {t('settings.visibility.jwt.unlink', { name: isolate(conflict.name) })}
+              </Button>
+              <ActionDialog
+                title={t('settings.visibility.jwt.unlink', { name: isolate(conflict.name) })}
+                description={t('settings.visibility.jwt.unlinkWarning')}
+                destructive
+                cancelLabel={t('common.cancel')}
+                confirmLabel={t('settings.visibility.jwt.unlinkAction')}
+                fallbackErrorMessage={t('settings.saveError')}
+                open={confirm}
+                onOpenChange={setConfirm}
+                onConfirm={async () => {
+                  await unlink.mutateAsync({ readerId: conflict.readerId, token });
+                  setConfirm(false);
+                  setConflict(undefined);
+                  setToken('');
+                  toast.success(t('settings.visibility.jwt.unlinked'));
+                }}
+              />
+            </>
+          )}
         </div>
       )}
     </SettingsRow>

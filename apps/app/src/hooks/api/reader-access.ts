@@ -27,6 +27,7 @@ export interface ReaderAccessData {
     id: string;
     email: string | null;
     name: string | null;
+    invitationDeliveryFailed?: boolean;
     /** INVITED, ACTIVE or REVOKED. */
     status: string;
     createdAt: string;
@@ -170,6 +171,17 @@ export const useUpdateReaderJwt = (projectId: string) =>
     mutateData(
       await api.app.projects[':projectId']['reader-access'].jwt.$put({ param: { projectId }, json }),
       'Could not update the reader JWT configuration.',
+    ),
+  );
+
+export const useUnlinkPortalSubject = (projectId: string) =>
+  useReaderAccessMutation(projectId, async ({ readerId, token }: { readerId: string; token: string }) =>
+    mutateData(
+      await api.app.projects[':projectId']['reader-access'].readers[':readerId']['unlink-subject'].$post({
+        param: { projectId, readerId },
+        json: { token },
+      }),
+      'Could not unlink portal subject.',
     ),
   );
 

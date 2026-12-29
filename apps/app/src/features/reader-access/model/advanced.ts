@@ -253,6 +253,7 @@ const AUDIT_ACTION_KEYS: Record<string, MessageKey> = {
   AUDIENCE_DELETED: 'settings.authentication.reader.audit.action.audienceDeleted',
   READER_INVITED: 'settings.authentication.reader.audit.action.readerInvited',
   READER_UPDATED: 'settings.authentication.reader.audit.action.readerUpdated',
+  PORTAL_SUBJECT_UNLINKED: 'settings.visibility.jwt.unlinked',
   READER_REVOKED: 'settings.authentication.reader.audit.action.readerRevoked',
   READER_RESTORED: 'settings.authentication.reader.audit.action.readerRestored',
   READERS_RESTORED: 'settings.authentication.reader.audit.action.readersRestored',

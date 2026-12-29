@@ -4,6 +4,7 @@ export type EmailJobName = 'send-email';
 export const AUTH_OTP_EXPIRY_SECONDS = 10 * 60;
 
 export interface SendEmailJobData {
+  readerInvitationId?: string;
   to: string;
   subject: string;
   html: string;

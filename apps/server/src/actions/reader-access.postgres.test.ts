@@ -122,8 +122,8 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
         claimMapping: { staff: audience.id },
       },
     });
-    const sign = () =>
-      new SignJWT({ groups, email: identity.email })
+    const sign = (includeEmail = true) =>
+      new SignJWT({ groups, ...(includeEmail ? { email: identity.email } : {}) })
         .setProtectedHeader({ alg: 'ES256', kid: 'synthetic' })
         .setIssuer(issuer)
         .setAudience('docs')
@@ -195,6 +195,15 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     expect((await activate(spare)).status).toBe(change === 'unchanged' ? 200 : 404);
   });
 
+  it('keeps the email and sessions when the portal omits email', async () => {
+    const { project, identity, exchange, sign } = await jwtFixture();
+    expect((await exchange()).status).toBe(200);
+    expect((await exchange(await sign(false))).status).toBe(200);
+    const where = { projectId: project.id };
+    expect(await db.prisma.reader.findFirst({ where })).toMatchObject({ email: identity.email });
+    expect(await db.prisma.readerSession.count({ where: { ...where, revokedAt: null } })).toBe(2);
+  });
+
   it('lets an Admin unlink the conflicting portal subject and records the change', async () => {
     const { project, provider, identity, exchange, sign } = await jwtFixture();
     const projectId = project.id;
@@ -206,7 +215,9 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     await expect(readerAccess.testJwtAccess(projectId, sample)).rejects.toMatchObject({
       details: { reason: 'jwt_two_readers', readerId: original.id },
     });
+    await expect(readerAccess.unlinkPortalSubject(projectId, target.id, 'admin', sample)).rejects.toMatchObject({ status: 409 });
     await readerAccess.unlinkPortalSubject(projectId, original.id, 'admin', sample);
+    await expect(readerAccess.unlinkPortalSubject(projectId, original.id, 'admin', sample)).rejects.toMatchObject({ status: 409 });
     expect(await db.prisma.reader.findUnique({ where: { id: original.id } })).toMatchObject({ externalSubject: null });
     expect(await db.prisma.readerAuditLog.findFirst({ where: { projectId, readerId: original.id } })).toMatchObject({
       actorUserId: 'admin',
@@ -387,7 +398,12 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     await db.prisma.readerInvitation.update({ where: { id: link.id }, data: { deliveryFailedAt: new Date() } });
     const listed = async () => (await readerAccess.listReaderAccess(projectId)).readers[0];
     expect(await listed()).toMatchObject({ invitationDeliveryFailed: true });
-    await readerAccess.resendReaderInvitation(projectId, readerId, 'admin');
+    const resent = await readerAccess.resendReaderInvitation(projectId, readerId, 'admin');
+    const { createJob } = await import('@nibleaf/bullmq');
+    expect(createJob).toHaveBeenLastCalledWith(
+      'email',
+      expect.objectContaining({ data: expect.objectContaining({ readerInvitationId: resent.invitation.id }) }),
+    );
     expect(await listed()).toMatchObject({ invitationDeliveryFailed: false });
   });
 

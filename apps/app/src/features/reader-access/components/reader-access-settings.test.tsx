@@ -20,6 +20,7 @@ const MUTATIONS = [
   'deleteAudience',
   'saveJwt',
   'testJwt',
+  'unlink',
   'emergency',
   'emergencyRestore',
   'restore',
@@ -74,6 +75,7 @@ vi.mock('../api/hooks', () => ({
   useCreateAudience: () => mocks.m.createAudience,
   useDeleteAudience: () => mocks.m.deleteAudience,
   useSaveJwtConfig: () => mocks.m.saveJwt,
+  useUnlinkPortalSubject: () => mocks.m.unlink,
   useTestJwt: () => mocks.m.testJwt,
   useEmergencyRevoke: () => mocks.m.emergency,
   useEmergencyRestore: () => mocks.m.emergencyRestore,
@@ -453,6 +455,18 @@ describe('an invitation email that could not be sent', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(notSent('a@example.com, b@example.com'));
     expect(container.querySelectorAll('[role="alert"]')[1]?.textContent).toBe('settings.visibility.invite.notInvited {"emails":"d@example.com"}');
     expect(mocks.toast.success).toHaveBeenCalledWith('settings.visibility.invite.sentMany {"count":1}');
+  });
+
+  it('shows a failed invitation beside its resend action until the list refreshes', async () => {
+    const data = readerData();
+    mocks.data = { ...data, readers: data.readers.map((r) => ({ ...r, invitationDeliveryFailed: r.status === 'INVITED' })) };
+    mocks.m.resend.mutateAsync.mockResolvedValue({ delivery: 'queued' });
+    await render();
+    expect(container.textContent).toContain('settings.visibility.list.notDelivered');
+    await act(async () => button(container, 'settings.visibility.list.resend')?.click());
+    expect(mocks.m.resend.mutateAsync).toHaveBeenCalledWith('r-invited');
+    await refetch(readerData());
+    expect(container.textContent).not.toContain('settings.visibility.list.notDelivered');
   });
 
   it('is said when it is sent again and when a request is approved', async () => {
