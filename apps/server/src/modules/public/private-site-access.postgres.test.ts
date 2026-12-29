@@ -500,17 +500,40 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
       expect(data.snapshot.pages.map((page) => page.title)).toEqual(['Guide ar']);
     });
 
-    it.each(['a visitor', 'a member'])('answers %s like the published site once the site is taken down', async (who) => {
-      const { projectId, token, memberId } = await previewOfDraft();
+    it('refuses every preview that can not be opened in the same way', async () => {
+      const { project, memberId } = await createSite('preview-refusals');
+      const projectId = project.id;
+      await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
+      await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
+      const { token } = await storePreview(projectId, memberId);
+      const answer = async (address = token, headers: Record<string, string> = {}) => {
+        const response = await openPreview(address, headers);
+        return { status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() };
+      };
+      const change = (data: Prisma.GitPreviewUpdateInput) => db.prisma.gitPreview.update({ where: { token }, data });
+      expect((await answer()).status).toBe(200);
+
+      const unknown = await answer(randomBytes(24).toString('base64url'));
+      expect(unknown).toMatchObject({ status: 404, headers: { 'cache-control': 'private, no-store' } });
+      expect(await answer('not-a-token')).toEqual(unknown);
+      for (const status of ['SUPERSEDED', 'FAILED', 'BUILDING']) {
+        await change({ status });
+        expect(await answer(), status).toEqual(unknown);
+      }
+      await change({ status: 'READY', completedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000) });
+      expect(await answer(), 'expired').toEqual(unknown);
+      await db.prisma.project.update({ where: { id: projectId }, data: { accessMode: 'WORKSPACE' } });
+      expect(await answer(), 'expired, private').toEqual(unknown);
+
+      // A live preview of a private site differs only in the reason, which the page needs to offer signing in.
+      await change({ completedAt: new Date() });
+      const signedOut = await answer();
+      expect({ ...signedOut, body: unknown.body }).toEqual(unknown);
+      expect(JSON.parse(signedOut.body)).toEqual({ error: { ...JSON.parse(unknown.body).error, details: { reason: 'private' } } });
+
       await db.prisma.project.update({ where: { id: projectId }, data: { takedownAt: new Date() } });
-      sites.invalidatePublishedSiteConfig(projectId);
-      const headers: Record<string, string> = who === 'a member' ? { 'x-test-user': memberId } : {};
-      const published = await app.request(`/api/public/sites/${projectId}/page?path=guide`, { headers });
-      const preview = await openPreview(token, headers);
-      expect(published.status).toBe(404);
-      expect(preview.status).toBe(404);
-      expect(preview.headers.get('cache-control')).toBe('private, no-store');
-      expect(await preview.json()).toEqual(await published.json());
+      expect(await answer(), 'taken down').toEqual(unknown);
+      expect(await answer(token, { 'x-test-user': memberId }), 'taken down, member').toEqual(unknown);
     });
   });
 

@@ -202,6 +202,9 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- A pull request preview link now ends after 30 days, when the preview of a newer commit is
+  ready, or when the pull request closes. Reopening makes a new link at the next sync.
+  **Settings → Git** shows an ended preview as expired.
 - Pull request previews no longer include hidden pages or languages that are turned off, or pages
   deleted after the preview was made. They stop when a site is taken down, and their links are
   no longer written to the request log.
@@ -234,6 +237,19 @@ the canonical path without guessing from draft content.
   write for help. It adds **Email support** to the account menu and a line on the
   sign-in code screens. When upgrading, replace the Compose file so the setting
   reaches the app, then set it in `.env` if you want it; without it nothing changes.
+- A portal token whose subject belongs to one reader and whose email belongs to another
+  is now refused before any reader or session is changed. It used to fail with a server
+  error, while **Test JWT** called it accepted. **Test JWT** now gives the reason, and
+  the log records the refusal (#1162).
+- A portal group named like a built-in JavaScript property, such as `constructor`, is
+  now ignored unless your claim mapping lists it. It used to cause a server error (#1160).
+- Invitation links now hold up when several things happen at once. Two invitations sent
+  together leave one working link. Revoking a reader while their invitation is being sent
+  leaves none. If a new link can't be created, the reader keeps the access they had, and
+  an access request stays open to approve again. **Restore readers** also ends unused
+  links and old sessions. If the invitation email can't be queued, the dashboard now says
+  so instead of reporting it as sent. If inviting several people stops part way, it says
+  who was not invited (#1163).
 - **Self-hosting:** the install command no longer changes the shell you paste it into.
   A failed check used to close the SSH session, and strict error handling stayed on
   afterwards (#1070).

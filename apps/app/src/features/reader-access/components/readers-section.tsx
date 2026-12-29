@@ -86,6 +86,10 @@ function InviteForm({ projectId, data, status }: Props) {
   const inviteOne = useInviteOneReader(projectId);
   const inviteMany = useInviteManyReaders(projectId);
   const [lastLink, setLastLink] = useState<{ email: string; link: string }>();
+  /** Invited just now, but the email could not be sent. */
+  const [notSent, setNotSent] = useState<string[]>([]);
+  /** Not invited, because inviting several people stopped part way. */
+  const [notInvited, setNotInvited] = useState<string[]>([]);
   const groups = useMemo(() => pageGroups(data.audiences), [data.audiences]);
   const scopeItems = useMemo(
     () => [
@@ -105,12 +109,22 @@ function InviteForm({ projectId, data, status }: Props) {
       try {
         if (request.kind === 'one') {
           const result = await inviteOne.mutateAsync({ email: request.email, audienceIds: request.audienceIds });
-          toast.success(t('settings.visibility.invite.sentOne', { email: isolate(request.email) }));
-          if (outcome.isCurrent()) setLastLink({ email: request.email, link: result.activationUrl });
+          const failed = result.delivery === 'failed';
+          if (!failed) toast.success(t('settings.visibility.invite.sentOne', { email: isolate(request.email) }));
+          if (outcome.isCurrent()) {
+            setLastLink({ email: request.email, link: result.activationUrl });
+            setNotSent(failed ? [request.email] : []);
+            setNotInvited([]);
+          }
         } else {
           const result = await inviteMany.mutateAsync({ emails: request.emails, audienceIds: request.audienceIds });
-          toast.success(t('settings.visibility.invite.sentMany', { count: result.invited }));
-          if (outcome.isCurrent()) setLastLink(undefined);
+          const sent = result.invited - result.notQueued.length;
+          if (sent > 0) toast.success(t('settings.visibility.invite.sentMany', { count: sent }));
+          if (outcome.isCurrent()) {
+            setLastLink(undefined);
+            setNotSent(result.notQueued);
+            setNotInvited(result.notInvited);
+          }
         }
         // Back to empty, except what was typed or chosen while it was sent.
         outcome.succeeded(empty);
@@ -185,6 +199,16 @@ function InviteForm({ projectId, data, status }: Props) {
             <Mail aria-hidden /> {t('settings.visibility.invite.submit')}
           </Button>
         </div>
+        {notSent.length > 0 ? (
+          <p className="text-destructive text-sm" role="alert">
+            {t('settings.visibility.invite.notSent', { emails: notSent.map(isolate).join(', ') })}
+          </p>
+        ) : null}
+        {notInvited.length > 0 ? (
+          <p className="text-destructive text-sm" role="alert">
+            {t('settings.visibility.invite.notInvited', { emails: notInvited.map(isolate).join(', ') })}
+          </p>
+        ) : null}
         {lastLink ? (
           <div className="flex flex-col gap-2" role="status">
             <p className="text-muted-foreground text-sm">{t('settings.visibility.invite.shareLink', { email: isolate(lastLink.email) })}</p>
@@ -302,7 +326,11 @@ export function ReaderListSection({ projectId, data, status }: Props) {
 
   const resendTo = (reader: Reader) =>
     resend.mutateAsync(reader.id).then(
-      () => toast.success(t('settings.visibility.list.resent', { email: isolate(reader.email ?? '') })),
+      ({ delivery }) => {
+        const email = isolate(reader.email ?? '');
+        if (delivery === 'failed') toast.error(t('settings.visibility.invite.notSent', { emails: email }));
+        else toast.success(t('settings.visibility.list.resent', { email }));
+      },
       (error: unknown) => toast.error(friendlyErrorMessage(t, error, 'settings.visibility.invite.error')),
     );
 

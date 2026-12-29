@@ -52,8 +52,10 @@ export function AccessRequestsSection({ projectId, data, status }: { projectId: 
   const respond = async (request: AccessRequest, approved: boolean) => {
     try {
       if (approved) {
-        await approve.mutateAsync(request.id);
-        toast.success(t('settings.visibility.requests.approved', { email: isolate(request.email) }));
+        const { delivery } = await approve.mutateAsync(request.id);
+        const email = isolate(request.email);
+        if (delivery === 'failed') toast.error(t('settings.visibility.invite.notSent', { emails: email }));
+        else toast.success(t('settings.visibility.requests.approved', { email }));
       } else {
         await decline.mutateAsync(request.id);
         toast.success(t('settings.visibility.requests.declined'));
