@@ -4,7 +4,7 @@ import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { prisma } from '@nibleaf/database';
+import { type Prisma, prisma } from '@nibleaf/database';
 import { isSupportedPageIcon } from '@nibleaf/shared/page-icons';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '@nibleaf/shared/page-limits';
 import { slugify, slugifyUnicode } from '@nibleaf/shared/utils';
@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { AppError, badRequest } from '@/errors';
 import { isPrivateIp } from '@/lib/client-ip';
 import { assertBranchInProject, getDefaultBranch } from './branches';
-import { readGitFile } from './git/visibility';
+import { readGitFile, visibilityFields } from './git/visibility';
 import { CLEANUP_TRANSACTION, isCleanupLockTimeout, limitCleanupLockWait } from './importers/cleanup-locks';
 import { deriveTitle, humanize, MAX_IMPORT_FILES } from './importers/content';
 import { getGitHubTextFile, listGitHubFiles } from './importers/github';
@@ -486,6 +486,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     file: (typeof loaded)[number];
     name: string;
     body: string;
+    noindex?: boolean;
     fields: { hidden?: true; title: string; content: string; description?: string; icon?: string };
     parentId: string | null;
     pageId: string | null;
@@ -498,6 +499,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
       file,
       name,
       body,
+      noindex: flags.noindex,
       fields: {
         ...(flags.hidden && { hidden: true }),
         title: deriveTitle(meta, body, name),
@@ -536,7 +538,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     }
   }
 
-  const recordImport = (plan: Plan, result: 'updated' | 'imported') => {
+  const recordImport = (plan: Plan, result: 'updated' | 'imported' | 'skipped') => {
     summary[result]++;
     if (plan.fields.hidden) {
       summary.hidden ??= [];
@@ -558,20 +560,26 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
         }
       }
       const pageId = plan.pageId;
-      if (exceedsUtf8Bytes(plan.fields.content, MAX_PAGE_CONTENT_BYTES)) {
-        // Over the cap: the shared page rule against the locked stored body,
-        // compared and written in one transaction. A file that would grow the
-        // page is skipped and reported; one that keeps or shrinks it applies.
+      if (plan.noindex || exceedsUtf8Bytes(plan.fields.content, MAX_PAGE_CONTENT_BYTES)) {
+        // Lock both the stored body and SEO settings. A rejected body can still restrict the page.
         const outcome = await prisma.$transaction(async (tx) => {
-          const [stored] = await tx.$queryRaw<Array<{ content: string }>>`SELECT content FROM "page" WHERE id = ${pageId} FOR NO KEY UPDATE`;
+          const [stored] = await tx.$queryRaw<
+            Array<{ content: string; config: Prisma.JsonValue }>
+          >`SELECT content, config FROM "page" WHERE id = ${pageId} FOR NO KEY UPDATE`;
           if (!stored) return 'missing' as const;
-          if (oversizedPageContent(plan.fields.content, stored.content) !== null) return 'too-large' as const;
-          await tx.page.update({ where: { id: pageId }, data: plan.fields });
+          const { config } = visibilityFields({ noindex: plan.noindex }, stored.config);
+          if (oversizedPageContent(plan.fields.content, stored.content) !== null) {
+            if (plan.fields.hidden || config) await tx.page.update({ where: { id: pageId }, data: { hidden: plan.fields.hidden, config } });
+            return 'too-large' as const;
+          }
+          await tx.page.update({ where: { id: pageId }, data: { ...plan.fields, ...(config && { config }) } });
           return 'updated' as const;
         });
         if (outcome !== 'updated') {
-          summary.skipped++;
-          if (outcome === 'too-large') summary.tooLarge.push(plan.file.source);
+          if (outcome === 'too-large') {
+            summary.tooLarge.push(plan.file.source);
+            recordImport(plan, 'skipped');
+          } else summary.skipped++;
           continue;
         }
         recordImport(plan, 'updated');
@@ -600,6 +608,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
       projectId,
       {
         ...plan.fields,
+        ...(plan.noindex && { config: { seo: { noindex: true } } }),
         slug: slugifyUnicode(plan.name) || 'page',
         parentId: plan.parentId,
         branchId: target.branchId,
