@@ -680,17 +680,21 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('site email-code s
       // Pressed again: nothing left to turn off, and the first record still counts.
       await readerAccess.emergencyRevoke(project.id, user.id);
       const after = await readerAccess.listReaderAccess(project.id);
-      expect(after.emergencyRevokedReaders).toBe(2);
-      expect(after.audit.filter((entry) => entry.action === 'EMERGENCY_REVOKE').at(-1)?.metadata).toMatchObject(turnedOff);
+      const emergency = after.audit.filter((entry) => entry.action === 'EMERGENCY_REVOKE').at(-1);
+      expect(emergency?.metadata).toMatchObject(turnedOff);
+      expect(after.restorableEmergency).toEqual({ id: emergency?.id, createdAt: emergency?.createdAt, readers: 2 });
+      // How the emergency is recorded on a reader stays on the server.
+      expect(after.readers.map((item) => item.status)).toEqual(['REVOKED', 'REVOKED', 'REVOKED']);
 
       await readerAccess.restoreReader(project.id, reader.id, user.id);
       expect((await readPage(project.id, cookie)).status).toBe(404);
       const again = await signIn(project.id, readerEmail);
       expect((await readPage(project.id, again.cookie)).status).toBe(200);
 
-      expect(await readerAccess.restoreEmergencyRevokedReaders(project.id, user.id)).toEqual({ readers: 1 });
+      const reviewed = { emergencyId: emergency?.id as string, readers: 1 };
+      expect(await readerAccess.restoreEmergencyRevokedReaders(project.id, user.id, reviewed)).toEqual({ readers: 1 });
       const restored = await readerAccess.listReaderAccess(project.id);
-      expect(restored.emergencyRevokedReaders).toBe(0);
+      expect(restored.restorableEmergency).toBeNull();
       expect(restored.readers.filter((item) => item.revokedAt).map((item) => item.id)).toEqual([before.reader.id]);
       expect(restored).toMatchObject({ readerEmailDomains: [], jwt: { enabled: false } });
       expect((await readPage(project.id, again.cookie)).status).toBe(200);

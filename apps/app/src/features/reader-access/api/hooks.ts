@@ -77,7 +77,7 @@ export const useSaveJwtConfig = (projectId: string) => useUpdateReaderJwt(projec
 /** Checks a test JWT against the saved configuration; nothing is stored. */
 export const useTestJwt = (projectId: string) => useTestReaderJwt(projectId);
 
-/** Lets back in every reader an emergency revocation revoked. Server-confirmed, from an `ActionDialog`. */
+/** Restores the readers of the emergency revocation the person reviewed. Server-confirmed, from an `ActionDialog`. */
 export const useEmergencyRestore = (projectId: string) => useRestoreEmergencyRevokedReaders(projectId);
 
 /** Revokes every reader and turns off the ways in that need no invitation. Server-confirmed, from an `ActionDialog`. */

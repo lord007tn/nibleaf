@@ -324,6 +324,7 @@ describe('emergencyRevoke', () => {
       '$transaction',
       'project.lock',
       'project.update',
+      'jwtAccessProvider.updateMany',
       'reader.lock',
       'reader.updateMany',
       'readerInvitation.lock',

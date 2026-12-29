@@ -53,7 +53,7 @@ const siteData = () => ({
     clockToleranceSecs: 30,
   },
   audit: [{ id: 'a1', action: 'READER_REVOKED', createdAt: at }],
-  emergencyRevokedReaders: 0,
+  restorableEmergency: null,
 });
 
 let harness;
@@ -145,7 +145,7 @@ createRoot(document.getElementById('root')!).render(
           jwt: { ...data.jwt, enabled: false },
           readers: data.readers.map((reader) => (reader.revokedAt ? reader : { ...reader, status: 'REVOKED', revokedAt: now })),
           audit: [{ id: 'a2', action: 'EMERGENCY_REVOKE', createdAt: now, metadata }, ...data.audit],
-          emergencyRevokedReaders: 2,
+          restorableEmergency: { id: 'a2', createdAt: now, readers: 2 },
         };
         return json({ data: metadata });
       }

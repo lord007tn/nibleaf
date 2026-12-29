@@ -545,6 +545,9 @@ function AuditSection({ projectId, data, status }: Props) {
   const restore = useEmergencyRestore(projectId);
   const [confirming, setConfirming] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  // What the confirmation shows and sends: kept from when it opened, so a
+  // refresh behind it can't change what is being confirmed.
+  const [reviewed, setReviewed] = useState(data.restorableEmergency);
   const manage = decisionProps(manageDecision(status));
   return (
     <SettingsSection
@@ -556,8 +559,16 @@ function AuditSection({ projectId, data, status }: Props) {
         <Button disabled={manage.disabled} onClick={() => setConfirming(true)} type="button" variant="destructive">
           {t('settings.authentication.reader.emergencyAction')}
         </Button>
-        {data.emergencyRevokedReaders > 0 ? (
-          <Button disabled={manage.disabled} onClick={() => setRestoring(true)} type="button" variant="outline">
+        {data.restorableEmergency ? (
+          <Button
+            disabled={manage.disabled}
+            onClick={() => {
+              setReviewed(data.restorableEmergency);
+              setRestoring(true);
+            }}
+            type="button"
+            variant="outline"
+          >
             {t('settings.authentication.reader.restoreEmergencyAction')}
           </Button>
         ) : null}
@@ -607,11 +618,16 @@ function AuditSection({ projectId, data, status }: Props) {
       <ActionDialog
         cancelLabel={t('common.cancel')}
         confirmLabel={t('settings.authentication.reader.restoreEmergencyAction')}
-        description={t('settings.authentication.reader.restoreEmergencyConfirm', { count: data.emergencyRevokedReaders })}
+        description={
+          reviewed
+            ? t('settings.authentication.reader.restoreEmergencyConfirm', { date: format.dateTime(reviewed.createdAt), count: reviewed.readers })
+            : undefined
+        }
         errorMessage={(error) => friendlyErrorMessage(t, error, 'settings.saveError')}
         fallbackErrorMessage={t('settings.saveError')}
         onConfirm={async () => {
-          const { readers } = await restore.mutateAsync(undefined);
+          if (!reviewed) return;
+          const { readers } = await restore.mutateAsync({ emergencyId: reviewed.id, readers: reviewed.readers });
           toast.success(t('settings.authentication.reader.restoreEmergencySuccess', { count: readers }));
         }}
         onOpenChange={setRestoring}

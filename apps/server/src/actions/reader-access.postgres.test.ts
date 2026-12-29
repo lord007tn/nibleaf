@@ -169,11 +169,6 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     });
     return { emergencyId: entry.id, readers: (entry.metadata as { readers: number }).readers };
   };
-  const restoreAll = (projectId: string, actorUserId: string, reviewed: { emergencyId: string; readers: number }) => {
-    const restore: (projectId: string, actorUserId: string, reviewed: { emergencyId: string; readers: number }) => Promise<{ readers: number }> =
-      readerAccess.restoreEmergencyRevokedReaders;
-    return restore(projectId, actorUserId, reviewed);
-  };
   const addReader = (projectId: string) => db.prisma.reader.create({ data: { projectId, email: `r-${randomUUID()}@example.invalid` } });
   const revokedIds = async (projectId: string) =>
     (await db.prisma.reader.findMany({ where: { projectId, revokedAt: { not: null } }, select: { id: true } })).map(({ id }) => id).sort();
@@ -191,7 +186,7 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
       vi.useRealTimers();
     }
     const { emergencyId } = await latestEmergency(project.id);
-    expect(await restoreAll(project.id, 'admin', { emergencyId, readers: 1 })).toEqual({ readers: 1 });
+    expect(await readerAccess.restoreEmergencyRevokedReaders(project.id, 'admin', { emergencyId, readers: 1 })).toEqual({ readers: 1 });
     expect(await revokedIds(project.id)).toEqual([before.id, after.id].sort());
     expect(await revokedIds(project.id)).not.toContain(reader.id);
   });
@@ -206,20 +201,30 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     const all = [reader.id, second.id, third.id].sort();
 
     // Confirmed from a dialog opened before the second emergency.
-    await expect(restoreAll(project.id, 'admin', first)).rejects.toMatchObject({ status: 409 });
+    await expect(readerAccess.restoreEmergencyRevokedReaders(project.id, 'admin', first)).rejects.toMatchObject({ status: 409 });
     expect(await revokedIds(project.id)).toEqual(all);
     // Reviewed, but one of its readers was restored since.
     const latest = await latestEmergency(project.id);
     expect(latest.readers).toBe(2);
     await readerAccess.restoreReader(project.id, second.id, 'admin');
-    await expect(restoreAll(project.id, 'admin', latest)).rejects.toMatchObject({ status: 409 });
+    await expect(readerAccess.restoreEmergencyRevokedReaders(project.id, 'admin', latest)).rejects.toMatchObject({ status: 409 });
     expect(await revokedIds(project.id)).toEqual([reader.id, third.id].sort());
 
-    expect(await restoreAll(project.id, 'admin', { ...latest, readers: 1 })).toEqual({ readers: 1 });
+    expect(await readerAccess.restoreEmergencyRevokedReaders(project.id, 'admin', { ...latest, readers: 1 })).toEqual({ readers: 1 });
     expect(await revokedIds(project.id)).toEqual([reader.id]);
     // The earlier emergency is next.
-    expect(await restoreAll(project.id, 'admin', first)).toEqual({ readers: 1 });
+    expect(await readerAccess.restoreEmergencyRevokedReaders(project.id, 'admin', first)).toEqual({ readers: 1 });
     expect(await revokedIds(project.id)).toEqual([]);
+    // Pressed twice: nothing is left to restore, and only what happened is in the log.
+    await expect(readerAccess.restoreEmergencyRevokedReaders(project.id, 'admin', first)).rejects.toMatchObject({ status: 409 });
+    const log = await db.prisma.readerAuditLog.findMany({
+      where: { projectId: project.id, action: 'READERS_RESTORED' },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(log.map((entry) => entry.metadata)).toEqual([
+      { readers: 1, emergencyId: latest.emergencyId },
+      { readers: 1, emergencyId: first.emergencyId },
+    ]);
   });
 
   it('leaves the JWT handoff off when a save turned it on between the disable and the sweep', async () => {
@@ -267,7 +272,7 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
           issuer: provider.issuer,
           audience: provider.audience,
           jwksUrl: null,
-          publicJwks: provider.publicJwks as { keys: Record<string, unknown>[] },
+          publicJwks: provider.publicJwks as { keys: { kty: string }[] },
           subjectClaim: 'sub',
           emailClaim: 'email',
           nameClaim: 'name',

@@ -1,5 +1,6 @@
 import {
   createAudienceBody,
+  emergencyRestoreBody,
   inviteReaderBody,
   inviteReadersBody,
   jwtAccessConfigBody,
@@ -145,8 +146,11 @@ const app = new Hono<HonoEnv>()
     invalidatePublishedSiteConfig(projectId);
     return ctx.json({ data }, 200);
   })
-  .post('/emergency-restore', ...routes.emergencyRestore, async (ctx) =>
-    ctx.json({ data: await restoreEmergencyRevokedReaders(ctx.req.param('projectId') as string, getContextUserOrThrow().id) }, 200),
+  .post('/emergency-restore', ...routes.emergencyRestore, validator('json', emergencyRestoreBody), async (ctx) =>
+    ctx.json(
+      { data: await restoreEmergencyRevokedReaders(ctx.req.param('projectId') as string, getContextUserOrThrow().id, ctx.req.valid('json')) },
+      200,
+    ),
   );
 
 export default app;

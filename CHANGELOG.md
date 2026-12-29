@@ -172,8 +172,8 @@ the canonical path without guessing from draft content.
   and turn off JWT handoff, but they could sign in again with an email code. It now
   revokes every reader, removes the allowed email domains, and turns off access
   requests too. Your team keeps access. The log entry lists what was turned off, and
-  you can restore readers one at a time or together, with the pages they had. If you
-  used the old action during an incident, check **People with access**: readers it
+  you can restore readers one at a time, or together all those one emergency revoked.
+  If you used the old action during an incident, check **People with access**: readers it
   signed out were never revoked (#1152).
 - Inviting a reader again now ends their earlier sessions, so an old device no longer
   works again once they accept (#1155).

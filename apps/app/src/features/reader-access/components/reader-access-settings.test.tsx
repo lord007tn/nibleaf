@@ -128,7 +128,7 @@ const readerData = (overrides: Partial<ReaderAccessData> = {}): ReaderAccessData
   audiences: [],
   jwt: { ...JWT },
   audit: [],
-  emergencyRevokedReaders: 0,
+  restorableEmergency: null,
   ...overrides,
 });
 
@@ -777,7 +777,7 @@ describe('advanced access', () => {
     mocks.m.emergencyRestore.mutateAsync.mockResolvedValue({ readers: 3 });
     const metadata = { readers: 3, emailDomains: ['a.example', 'b.example'], accessRequestsDisabled: false, jwtDisabled: true };
     mocks.data = readerData({
-      emergencyRevokedReaders: 3,
+      restorableEmergency: { id: 'e1', createdAt: '2026-11-09T10:00:00.000Z', readers: 3 },
       audit: [{ id: 'e1', action: 'EMERGENCY_REVOKE', createdAt: '2026-11-09T10:00:00.000Z', metadata }],
     });
     await render();
@@ -787,9 +787,15 @@ describe('advanced access', () => {
     expect(container.textContent).toContain('settings.authentication.reader.emergencyJwt');
     expect(container.textContent).not.toContain('settings.authentication.reader.emergencyRequests');
     await act(async () => button(container, 'settings.authentication.reader.restoreEmergencyAction')?.click());
-    expect(dialog()?.textContent).toContain('settings.authentication.reader.restoreEmergencyConfirm {"count":3}');
+    const confirmation = 'settings.authentication.reader.restoreEmergencyConfirm {"date":"Nov 9, 10:00","count":3}';
+    expect(dialog()?.textContent).toContain(confirmation);
     expect(mocks.m.emergencyRestore.mutateAsync).not.toHaveBeenCalled();
+    // A second emergency shows up behind the open confirmation: it still says, and sends, what was reviewed.
+    mocks.data = readerData({ restorableEmergency: { id: 'e2', createdAt: '2026-11-09T11:00:00.000Z', readers: 5 } });
+    await render();
+    expect(dialog()?.textContent).toContain(confirmation);
     await confirmDialog();
+    expect(mocks.m.emergencyRestore.mutateAsync).toHaveBeenCalledWith({ emergencyId: 'e1', readers: 3 });
     expect(mocks.toast.success).toHaveBeenCalledWith('settings.authentication.reader.restoreEmergencySuccess {"count":3}');
   });
 

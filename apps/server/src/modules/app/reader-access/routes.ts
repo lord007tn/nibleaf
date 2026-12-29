@@ -99,7 +99,7 @@ const routes = {
   emergencyRestore: createRouteConfig({
     guard: [...guard],
     tags: ['reader-access'],
-    description: 'Let the readers revoked by an emergency revocation sign in again.',
+    description: 'Restore the readers of the latest emergency revocation, if they are still the ones that were reviewed.',
     responses: ok,
   }),
 };

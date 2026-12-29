@@ -1562,6 +1562,7 @@ export const MESSAGE_IDS = {
   'settings.authentication.reader.restored': 'settings_authentication_reader_restored',
   'settings.authentication.reader.restoreEmergencyAction': 'settings_authentication_reader_restoreemergencyaction',
   'settings.authentication.reader.restoreEmergencyConfirm': 'settings_authentication_reader_restoreemergencyconfirm',
+  'settings.authentication.reader.restoreEmergencyChanged': 'settings_authentication_reader_restoreemergencychanged',
   'settings.authentication.reader.restoreEmergencySuccess': 'settings_authentication_reader_restoreemergencysuccess',
   'settings.authentication.reader.emergencyReaders': 'settings_authentication_reader_emergencyreaders',
   'settings.authentication.reader.emergencyDomains': 'settings_authentication_reader_emergencydomains',
