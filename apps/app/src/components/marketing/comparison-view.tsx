@@ -114,6 +114,7 @@ export function AlternativesView({ data, nibleafPricing, copy, lang }: Alternati
         guide={!data.migration}
       />
       <ProductCapture copy={copy} lang={lang} image={data.image} />
+      {data.migration ? <MigrationSection copy={copy} lang={lang} competitor={data.competitorName} migration={data.migration} /> : null}
       {data.slug === 'gitbook' || data.slug === 'mintlify' ? <GitbookMintlifyGuideLink copy={copy} lang={lang} /> : null}
       <section className="mx-auto max-w-4xl px-6 py-20">
         <h2 className={`font-semibold text-3xl tracking-tight ${arabicHeading}`}>{copy.alternatives.title}</h2>
@@ -157,7 +158,6 @@ export function AlternativesView({ data, nibleafPricing, copy, lang }: Alternati
         </ol>
       </section>
       <MixedDirectionExample lang={lang} />
-      {data.migration ? <MigrationSection copy={copy} lang={lang} competitor={data.competitorName} migration={data.migration} /> : null}
       <PricingSection
         copy={copy}
         lang={lang}
@@ -198,7 +198,7 @@ const OUTCOMES = ['moves', 'changes', 'lost'] as const;
 function MigrationSection({ copy, lang, competitor, migration }: PageLanguage & { competitor: string; migration: Migration }) {
   const guide = (competitor === 'GitBook' ? gitbookGuide : mintlifyGuide)[lang];
   return (
-    <section className="mx-auto max-w-4xl px-6 pb-20" id="migration">
+    <section className="mx-auto max-w-4xl px-6 pt-20 pb-8" id="migration">
       <h2 className={`font-semibold text-3xl tracking-tight ${arabicHeading}`}>{isolateLatin(copy.migration.title(competitor), lang)}</h2>
       <p className="mt-3 text-muted-foreground leading-relaxed">{codeText(migration.source, lang)}</p>
       <div className="mt-8 grid gap-8 md:grid-cols-3">

@@ -393,7 +393,7 @@ export const nibleafVsMintlify: Comparison = {
     },
     {
       q: 'Can I migrate docs from Mintlify to Nibleaf?',
-      a: 'Yes. Nibleaf imports public GitHub repositories that contain docs.json or mint.json and maps navigation, pages, and site branding. The 500-node limit counts both groups and pages, and any remaining entries are skipped. Unsupported components stay in the imported MDX for manual review because Nibleaf cannot guarantee that Mintlify-specific rendering will carry over.',
+      a: 'Yes. Nibleaf imports public GitHub repositories that contain docs.json or mint.json and maps navigation, pages, and site branding. The 500-node limit counts both groups and pages. A larger import stops, and your draft stays as it was. Unsupported components stay in the imported MDX for manual review because Nibleaf cannot guarantee that Mintlify-specific rendering will carry over.',
     },
     {
       q: 'What does Nibleaf not have yet compared to Mintlify?',
@@ -700,27 +700,36 @@ const mintlifyEntry: AlternativeEntry = {
 const OPEN_SOURCE = `Nibleaf is open source under ${NIBLEAF_FACTS.license}. You can run the whole product on your own server with Docker Compose.`;
 
 const mintlifyMigration: Migration = {
-  source: `Nibleaf reads \`docs.json\` or \`mint.json\` from a public GitHub repository, up to ${NIBLEAF_FACTS.importNodeLimit} groups and pages in an import. There is no preview, so import into a new site first.`,
+  source: `Nibleaf reads \`docs.json\` or \`mint.json\` from a public GitHub repository, up to ${NIBLEAF_FACTS.importNodeLimit} groups and pages in an import. It stops if the navigation lists a page that has no file in the repository. There is no preview, so import into a new site first.`,
   rows: [
     { item: 'pages', outcome: 'moves', text: 'Pages and navigation groups' },
     { item: 'languages', outcome: 'moves', text: 'Languages and versions' },
     { item: 'images', outcome: 'moves', text: 'Images in the repository' },
     { item: 'branding', outcome: 'moves', text: 'Primary color, logo, favicon and navigation links, where your Nibleaf site has none yet' },
     { item: 'addresses', outcome: 'changes', text: 'Page addresses are built from the names of the navigation groups and the file' },
-    { item: 'components', outcome: 'changes', text: 'Tabs, steps and accordions become headings with their text below' },
-    { item: 'restricted', outcome: 'changes', text: 'Restricted pages are hidden from all readers' },
+    { item: 'components', outcome: 'changes', text: 'Tabs, steps and accordions become plain text, under a heading if they have a title' },
+    { item: 'restricted', outcome: 'changes', text: 'Pages that the repository marks as restricted are hidden from all readers' },
+    {
+      item: 'dashboardAccess',
+      outcome: 'lost',
+      text: 'Restrictions set only in Mintlify’s dashboard. Check who can read those pages before you publish',
+    },
     { item: 'redirects', outcome: 'lost', text: 'Redirects, with no warning' },
     {
       item: 'api',
       outcome: 'lost',
-      text: 'API pages generated from an OpenAPI file. If the navigation lists their operations, the import stops',
+      text: 'API pages generated from an OpenAPI file',
     },
-    { item: 'snippets', outcome: 'lost', text: 'Text from reusable snippets, and custom React components' },
+    {
+      item: 'snippets',
+      outcome: 'lost',
+      text: 'Reusable snippets are not expanded, and custom React components are not rendered. Text inside a component still shows',
+    },
   ],
 };
 
 const gitbookMigration: Migration = {
-  source: `Nibleaf reads a GitBook space from its public Git Sync repository on GitHub, up to ${NIBLEAF_FACTS.importNodeLimit} pages in an import. A preview shows most changes before you import.`,
+  source: `Nibleaf reads a GitBook space from its public Git Sync repository on GitHub, up to ${NIBLEAF_FACTS.importNodeLimit} pages and groups in one import. Before you import, a preview lists broken links, redirects and content that changes. It does not mention page groups in addresses, variables, attached files, covers or tags.`,
   rows: [
     { item: 'pages', outcome: 'moves', text: 'Pages, subpages and their order' },
     { item: 'blocks', outcome: 'moves', text: 'Hints, tabs, steps, code blocks and formulas' },
@@ -733,7 +742,7 @@ const gitbookMigration: Migration = {
       outcome: 'changes',
       text: 'Pages with an `if` condition are hidden, but every reader sees the text in `{% if %}` blocks',
     },
-    { item: 'reusable', outcome: 'changes', text: 'Reusable content is copied into each page that uses it' },
+    { item: 'reusable', outcome: 'changes', text: 'Reusable content is copied into each page that uses it, unless its file has an `if` condition' },
     { item: 'variables', outcome: 'changes', text: 'Variables show their name instead of their value' },
     { item: 'api', outcome: 'changes', text: 'API operations become cards' },
     { item: 'schemas', outcome: 'lost', text: 'API schemas' },

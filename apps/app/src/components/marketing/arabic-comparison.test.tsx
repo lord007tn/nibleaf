@@ -160,7 +160,7 @@ describe('Arabic comparison pages', () => {
 const ARABIC = /[\u0600-\u06ff]/u;
 
 describe('product pictures', () => {
-  it.each(pages)('shows one capture on %s and on %s, described in the language of the page', (_path, _englishPath, arabic, english) => {
+  it.each(pages)('shows one capture on %s and on %s, described in the language of the page', (arabicPath, englishPath, arabic, english) => {
     for (const [lang, root] of [
       ['ar', arabic()],
       ['en', english()],
@@ -179,6 +179,10 @@ describe('product pictures', () => {
         expect(Number(image.getAttribute('height'))).toBeGreaterThan(0);
         expect(image.getAttribute('loading')).toBe('lazy');
       }
+      const path = lang === 'ar' ? arabicPath : englishPath;
+      const pictures = marketingHtmlToMarkdown(root.outerHTML, `https://nibleaf.com${path}`).match(/!\[[^\]]*\]\([^)]*\)/gu);
+      expect(pictures).toHaveLength(1);
+      expect(pictures?.[0]).not.toContain('-dark-');
       const caption = figures[0]?.querySelector('figcaption')?.textContent ?? '';
       expect(caption).not.toBe('');
       expect(ARABIC.test(caption), caption).toBe(lang === 'ar');
@@ -244,6 +248,13 @@ describe('moving from GitBook or Mintlify', () => {
       expect(items).not.toContain(null);
     }
     expect(rows(arabic())).toEqual(expected);
+  });
+
+  it.each(migrating)('puts the import section of %s and %s before the list of alternatives', (_path, _englishPath, arabic, english) => {
+    for (const root of [arabic(), english()]) {
+      const sections = [...root.querySelectorAll('main figure, main #migration, main ol')].map((node) => node.id || node.tagName);
+      expect(sections).toEqual(['FIGURE', 'migration', 'OL']);
+    }
   });
 
   it.each(migrating)('links the migration guide from the block on %s and %s', (path, _englishPath, arabic, english) => {
