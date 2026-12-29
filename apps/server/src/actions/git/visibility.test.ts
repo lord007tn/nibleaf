@@ -35,3 +35,5 @@ it('does not treat body text, a nested example or a negative flag as a restricti
     {},
   );
 });
+
+it.each(['---\n---\nBody', file('# comment')])('ignores empty settings in %s', (raw) => expect(gitVisibility(raw)).toEqual({}));

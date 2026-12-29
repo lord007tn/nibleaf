@@ -429,6 +429,24 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     expect((await db.prisma.page.findUniqueOrThrow({ where: { id: page.id } })).content).toContain('Our product.');
   }, 60_000);
 
+  it('names and hides restricted and unreadable files in the one-way import', async () => {
+    const setup = await fixture();
+    await db.prisma.organization.update({
+      where: { id: setup.project.organizationId },
+      data: { metadata: JSON.stringify({ git: { provider: 'github', repo: 'acme/docs', branch: 'main', path: 'docs' } }) },
+    });
+    publicRepo.files = new Map([
+      ['docs/a.md', '---\nhidden: true\n---\nBody'],
+      ['docs/b.md', '---\nif: staff\n---\nBody'],
+      ['docs/c.md', '---\ntitle: Guide: Setup\n---\nBody'],
+    ]);
+    expect(await gitImport.importFromGitProvider(setup.project.organizationId, setup.project.id)).toMatchObject({
+      imported: 3,
+      hidden: ['docs/a.md', 'docs/b.md', 'docs/c.md'],
+    });
+    expect(await db.prisma.page.count({ where: { projectId: setup.project.id, hidden: true } })).toBe(3);
+  });
+
   it('keeps a renamed imported page linked after a preserving import replaces the draft', async () => {
     const setup = await fixture();
     await db.prisma.organization.update({
@@ -663,6 +681,62 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     const path = 'docs/intro.mdx';
     const hiddenIntro = INTRO.replace('\n---\n', '\nhidden: true\n---\n');
 
+    it.each(['main', 'nibleaf/docs'])('does not mark a restriction on %s as applied by reading the other branch', async (branch) => {
+      const setup = await fixture();
+      await setup.createPage({ title: 'Intro', slug: 'intro', content: 'Hello' });
+      repository({});
+      const draft = hiddenIntro.replace('hidden', 'draft');
+      if (branch !== 'main') remote.repository?.heads.set('nibleaf/docs', 'main-0');
+      commitTo(branch, { [path]: draft });
+      await connect(setup);
+      if (branch === 'main') remote.repository?.heads.set('nibleaf/docs', 'main-0');
+      expect(await db.prisma.gitFileState.findFirst({ where: { pageId: (await pageAt(setup, 'intro')).id } })).toMatchObject({
+        baseContent: draft,
+        remoteBlobSha: null,
+      });
+      expect((await run(setup, { sourceRef: branch === 'main' ? 'nibleaf/docs' : 'main' })).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, 'intro')).hidden).toBe(false);
+      if (branch === 'main') expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      else {
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(filesOn(branch).get(path)).toBe(draft);
+      }
+      expect((await pageAt(setup, 'intro')).hidden).toBe(true);
+    });
+
+    it('hides the numbered copy when a hidden page has changed since disconnecting', async () => {
+      const file = 'docs/intro.md';
+      const setup = await connected({ [file]: INTRO });
+      await importDocs(setup);
+      await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+      await db.prisma.page.update({ where: { id: (await pageAt(setup, 'intro')).id }, data: { hidden: true, content: 'Changed' } });
+      await connect(setup);
+      expect((await importDocs(setup)).changedFiles).toContainEqual(expect.objectContaining({ path: file, hidden: true }));
+      expect((await pageAt(setup, 'intro-2')).hidden).toBe(true);
+    });
+
+    it.each([false, true])('keeps unreadable settings through an unrelated commit (noindex %s)', async (noindex) => {
+      const file = 'docs/getting-started.mdx';
+      const source = '---\ntitle: Getting started\ndescription: Start here\nicon: book\n---\n\nBody';
+      const setup = await connected({ [file]: source, [path]: INTRO });
+      await importDocs(setup);
+      const original = await pageAt(setup, 'getting-started');
+      expect(original.icon).toBe('book');
+      if (noindex) await db.prisma.page.update({ where: { id: original.id }, data: { config: { seo: { noindex } } } });
+      const invalid = source.replace('Start here', 'Use: this');
+      commitTo('main', { [file]: invalid });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      await db.prisma.page.update({ where: { id: (await pageAt(setup, 'intro')).id }, data: { content: 'Changed' } });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(filesOn('nibleaf/docs').get(file)).toBe(invalid);
+      expect(await pageAt(setup, 'getting-started')).toMatchObject({
+        hidden: true,
+        title: original.title,
+        description: original.description,
+        icon: original.icon,
+      });
+    });
+
     it('keeps a hidden page hidden and leaves its file alone on a round trip', async () => {
       const setup = await connected({ [path]: hiddenIntro });
       expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [{ path, hidden: true }] });
@@ -683,6 +757,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(pushed.changedFiles).toContainEqual(expect.objectContaining({ path, hidden: true, publicRepository: true }));
       expect(pullRequest()).toEqual({ added: [], changed: [path], deleted: [] });
       expect(filesOn('nibleaf/docs').get(path)).toBe(hiddenIntro);
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
       expect((await commit(setup)).status).toBe('SUCCEEDED');
       expect((await pageAt(setup, 'intro')).hidden).toBe(true);
     });
@@ -997,6 +1072,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         const french = await db.prisma.language.create({ data: { projectId: setup.project.id, code: 'fr', label: 'French' } });
         await importDocs(setup);
         const page = await pageAt(setup, 'guide');
+        await db.prisma.page.update({ where: { id: page.id }, data: { hidden: true } });
         await pages.reorderPages(setup.project.id, { items: [{ id: page.id, parentId: null, position: 0, languageId: french.id }] });
 
         const asked = await commit(setup);
@@ -1008,12 +1084,13 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect((await resolve(setup, asked, 'docs/guide.md', 'THEIRS')).status).toBe('SUCCEEDED');
         expect(pullRequest()).toEqual({ added: [], changed: [], deleted: [] });
         expect(await db.prisma.page.findUniqueOrThrow({ where: { id: page.id } })).toMatchObject({ languageId: french.id, content: page.content });
-        expect(await db.prisma.page.count({ where: { projectId: setup.project.id, languageId: setup.language.id } })).toBe(1);
+        expect(await db.prisma.page.count({ where: { projectId: setup.project.id, languageId: setup.language.id, hidden: true } })).toBe(1);
       }, 60_000);
 
       it("keeps guide.md when the person keeps Git's unrelated guide.mdx", async () => {
         const setup = await connected({ 'docs/guide.md': GUIDE });
         await importDocs(setup);
+        await db.prisma.page.update({ where: { id: (await pageAt(setup, 'guide')).id }, data: { hidden: true } });
         const other = '---\ntitle: "Other"\n---\n\nSomething else';
         commitTo('main', { 'docs/guide.mdx': other });
 
@@ -1023,10 +1100,12 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect(pullRequest()).toEqual({ added: [], changed: [], deleted: [] });
         expect(asked.error).toMatch(/conflict.*docs\/guide\.md.*docs\/guide\.mdx/is);
 
+        expect((await pageAt(setup, 'guide-2')).hidden).toBe(true);
+        expect((await pageAt(setup, 'guide')).hidden).toBe(true);
         // Both files have their own page now, so the next commit can rename guide.md.
         expect(await pagesOf(setup)).toEqual(['guide', 'guide-2']);
         await commit(setup);
-        expect(pullRequest()).toEqual({ added: ['docs/guide-2.mdx'], changed: [], deleted: ['docs/guide.md'] });
+        expect(pullRequest()).toEqual({ added: ['docs/guide-2.mdx'], changed: ['docs/guide.mdx'], deleted: ['docs/guide.md'] });
         expect(filesOn('nibleaf/docs').get('docs/guide-2.mdx')).toContain('Read me.');
       }, 60_000);
     });
