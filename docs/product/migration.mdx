@@ -22,8 +22,15 @@ you have checked the new one and know how to switch back.
   particular page.
 - Keep a copy of the source, and decide who is responsible for the switch and for
   switching back if needed.
-- Consider importing into a new, separate site first, so you can practice
-  without touching your live docs.
+- Import into a new site. If a site already has pages, the import can change them.
+- Mintlify and GitBook imports read public GitHub repositories. Private
+  repositories can't be imported yet. Nibleaf's [Git connection](/git-authoring)
+  can read a private repository, but it doesn't convert Mintlify or GitBook
+  navigation and blocks.
+- Check the size of your docs. The limit for one import is:
+  - **Mintlify:** 500 pages and groups, across all languages and versions
+  - **GitBook:** 500 pages
+  - **Ghost:** 500 published posts and pages
 
 ## Test search before you move
 
@@ -94,8 +101,8 @@ Some platforms have a guide of their own, with what is kept, changed, and lost:
 - [Move from GitBook](/product/migrate-from-gitbook)
 - [Move from ReadMe](/product/migrate-from-readme)
 
-One import can bring in up to 500 navigation entries, counting groups and pages.
-Split larger sources into smaller parts.
+If your docs are over the [limit for one import](#before-you-start), split them into
+smaller parts.
 
 ### Import from Mintlify
 
@@ -106,9 +113,9 @@ Split larger sources into smaller parts.
    aren't in the repository are deleted from your draft.
 3. Select **Import**.
 
-Nibleaf can't read a private Mintlify workspace. If your docs aren't in a public
-GitHub repository, copy them to a temporary public repository first, without any
-secrets or private content.
+Private repositories can't be imported yet, and Nibleaf can't read docs that are only
+in a Mintlify workspace. Don't make a private repository public for the import:
+anyone could then read it, also its earlier versions.
 
 Nibleaf hides restricted and hidden Mintlify pages and keeps hidden pages and
 pages marked `noindex` out of search. If Mintlify requires sign-in but no file

@@ -13,10 +13,10 @@ describe('the import limits in the guides', () => {
       .replace(/\s+/g, ' ');
 
   it.each([
-    ['product/migration.mdx', 'Private repositories can’t be imported yet.', 'new site'],
-    ['product/migrate-from-gitbook.mdx', 'Private repositories can’t be imported yet.', 'new Nibleaf site'],
+    ['product/migration.mdx', "Private repositories can't be imported yet.", 'new site'],
+    ['product/migrate-from-gitbook.mdx', "Private repositories can't be imported yet.", 'new Nibleaf site'],
     ['ar/product/migration.mdx', 'لا يمكن استيراد المستودعات الخاصة بعد.', 'موقع جديد'],
-    ['ar/product/migrate-from-gitbook.mdx', 'لا يمكن استيراد المستودعات الخاصة بعد.', 'موقعًا جديدًا'],
+    ['ar/product/migrate-from-gitbook.mdx', 'لا يمكن استيراد المستودعات الخاصة بعد.', 'موقع جديد'],
   ])('%s gives them near the top, with the number the importers enforce', (path, publicOnly, newSite) => {
     const top = topOf(path);
     expect([publicOnly, newSite, `${MAX_IMPORT_FILES} `].filter((fact) => !top.includes(fact))).toEqual([]);
