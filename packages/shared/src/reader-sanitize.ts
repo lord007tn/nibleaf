@@ -68,7 +68,6 @@ export const readerSanitizeSchema: SanitizeOptions = {
     ...defaultSchema.attributes,
     '*': [...(defaultSchema.attributes?.['*'] ?? []), 'className', 'id'],
     ...COMPONENT_ATTRIBUTES,
-    tab: [...(COMPONENT_ATTRIBUTES.tab ?? []), 'dataSelected'],
     // An authored iframe, as `normalizeMdxBlocks` rewrites it (./reader-embeds):
     // the renderer validates these again and builds the player address itself.
     [READER_EMBED_TAG]: ['provider', 'videoid', 'start', 'title', 'href', 'text'],

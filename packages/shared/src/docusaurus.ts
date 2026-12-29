@@ -127,7 +127,7 @@ export function scanDocusaurus(source: string) {
         const label = literal(props.get('label')) ?? value;
         if (props.get('label') === false) warn('mdx-label');
         const selected = group.value === undefined ? props.get('default') === true : group.value === value;
-        return `<Tab${label === undefined ? '' : ` title="${label.replaceAll('"', '&quot;')}"`}${selected ? ' data-selected="true"' : ''}>`;
+        return `<Tab${label === undefined ? '' : ` title="${label.replaceAll('"', '&quot;')}"`}${selected ? ' selected' : ''}>`;
       }
       if (!closing && !known.has(name) && name !== 'TabItem') warn(partials.has(name) ? 'mdx-partial' : 'mdx-component');
       return tag;
