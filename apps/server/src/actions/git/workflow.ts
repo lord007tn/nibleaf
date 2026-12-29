@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createJob, QUEUE_CONFIGS, QueueNames } from '@nibleaf/bullmq';
 import { type GitConnection, type Prisma, prisma } from '@nibleaf/database';
+import type { SiteSnapshot } from '@nibleaf/shared/site';
 import {
   buildThemeRepository,
   type ThemeContentLocation,
@@ -33,6 +34,7 @@ import {
 import { decryptGitSecret, encryptGitSecret, gitCredentialFingerprint } from './crypto';
 import { GitHubProvider } from './github';
 import { untrustedAgreements } from './older-agreements';
+import { gitPreviewSnapshot } from './preview-snapshot';
 import { conflictSnapshotMatches, neverImported, reconcileOwnedFile, repositoryOurs } from './reconcile';
 import type { GitProviderClient, RemoteFile, RemotePullRequest } from './types';
 
@@ -785,7 +787,7 @@ const pullRequestBody = (
     `_Idempotent Nibleaf operation: ${operation.id}_`,
   ].join('\n');
 
-const previewSnapshot = (connection: { projectId: string }) => getCurrentSnapshot(connection.projectId);
+const previewSnapshot = async (connection: { projectId: string }) => gitPreviewSnapshot(await getCurrentSnapshot(connection.projectId));
 
 const upsertPreview = async (
   connection: { id: string; projectId: string; importBranchId: string | null },
@@ -1459,7 +1461,9 @@ export const getGitWorkspaceStatus = async (projectId: string) => {
 /** A ready pull-request preview. The link is posted on the pull request, which
  *  may sit in a public repository, so a preview of a site that is not public
  *  (Team only or Invited readers) opens only for a signed-in member of the site.
- *  Readers never see unpublished drafts. */
+ *  Readers never see unpublished drafts. Hidden pages are left out here as well
+ *  as when the preview is stored: older previews hold them, and a page can be
+ *  hidden later. */
 export const getReadyGitPreview = async (token: string, headers: Headers) => {
   if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) throw notFound('git preview');
   const preview = await prisma.gitPreview.findUnique({
@@ -1470,7 +1474,9 @@ export const getReadyGitPreview = async (token: string, headers: Headers) => {
   if (preview.project.accessMode !== 'PUBLIC' && !(await isSiteMemberRequest(preview.projectId, headers))) {
     throw notFound('git preview', { reason: 'private' });
   }
-  return { status: preview.status, snapshot: preview.snapshot, completedAt: preview.completedAt };
+  const hidden = await prisma.page.findMany({ where: { projectId: preview.projectId, hidden: true }, select: { id: true } });
+  const snapshot = gitPreviewSnapshot(preview.snapshot as unknown as SiteSnapshot, new Set(hidden.map((page) => page.id)));
+  return { status: preview.status, snapshot, completedAt: preview.completedAt };
 };
 
 export const recordWebhookDelivery = async (input: {
