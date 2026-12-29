@@ -79,6 +79,7 @@ does not reach a container unless Compose passes it in `environment` or
 | --- | --- | --- | --- |
 | `DISABLE_SIGNUP` | No | `false` | Close new registration while preserving existing sign-in. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | For Google sign-in | Empty | OAuth client credentials. |
+| `SUPPORT_EMAIL` | No | Empty | Address people on your server write to for help. The app container reads it when it starts and adds **Email support** to the account menu and a line on the sign-in code screens. Use a plain address such as `support@example.com`; anything else is ignored. Requires an image newer than v0.2.1. |
 | `EMAIL_FROM` | For delivery | `nibleaf@localhost` | Provider-verified sender. |
 | `POSTMARK_API_KEY` | For Postmark | Empty | Server token; preferred when set. |
 | `POSTMARK_MESSAGE_STREAM` | No | Empty | Postmark stream. |
@@ -280,6 +281,7 @@ repeat the workflow checks in [production readiness](/self-hosting/production).
 | `VITE_ADMIN_URL` | `https://admin.nibleaf.com` | App build-time admin URL; localhost:4315 in development. |
 | `VITE_GITHUB_URL` | `https://github.com/lord007tn/nibleaf` | App build-time repository link. |
 | `VITE_SITE_BASE_DOMAIN` | `unset` | Optional app build-time project-domain value. |
+| `VITE_SUPPORT_EMAIL` | `unset` | Optional app build-time support address. The container image uses `SUPPORT_EMAIL` instead. |
 
 ## Check release wiring before applying settings
 

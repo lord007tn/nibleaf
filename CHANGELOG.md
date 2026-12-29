@@ -200,6 +200,13 @@ the canonical path without guessing from draft content.
 - **Test JWT** now shows success only for a token that would be accepted, and names
   its audiences. A token whose groups match no audience is refused, as it is when a
   reader signs in (#1157).
+- **The new-site dialog no longer invents an address.** On a server with no
+  `SITE_BASE_DOMAIN` it showed an address under `nibleaf.com` that the site would
+  never have. It now shows only the site's own part of the address.
+- **Self-hosting:** a new optional setting, `SUPPORT_EMAIL`, tells people where to
+  write for help. It adds **Email support** to the account menu and a line on the
+  sign-in code screens. When upgrading, replace the Compose file so the setting
+  reaches the app, then set it in `.env` if you want it; without it nothing changes.
 - **Self-hosting:** the install command no longer changes the shell you paste it into.
   A failed check used to close the SSH session, and strict error handling stayed on
   afterwards (#1070).

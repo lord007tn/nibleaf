@@ -42,6 +42,7 @@ import { auth_otp_checkemail } from '@nibleaf/i18n/messages/auth_otp_checkemail'
 import { auth_otp_checkspam } from '@nibleaf/i18n/messages/auth_otp_checkspam';
 import { auth_otp_codelocked } from '@nibleaf/i18n/messages/auth_otp_codelocked';
 import { auth_otp_differentemail } from '@nibleaf/i18n/messages/auth_otp_differentemail';
+import { auth_otp_emailsupport } from '@nibleaf/i18n/messages/auth_otp_emailsupport';
 import { auth_otp_hint } from '@nibleaf/i18n/messages/auth_otp_hint';
 import { auth_otp_invalid } from '@nibleaf/i18n/messages/auth_otp_invalid';
 import { auth_otp_label } from '@nibleaf/i18n/messages/auth_otp_label';
@@ -146,6 +147,7 @@ const AUTH_MESSAGES = {
   'auth.otp.checkSpam': auth_otp_checkspam,
   'auth.otp.codeLocked': auth_otp_codelocked,
   'auth.otp.differentEmail': auth_otp_differentemail,
+  'auth.otp.emailSupport': auth_otp_emailsupport,
   'auth.otp.hint': auth_otp_hint,
   'auth.otp.invalid': auth_otp_invalid,
   'auth.otp.label': auth_otp_label,

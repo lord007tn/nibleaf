@@ -25,11 +25,20 @@ const output = process.argv[2];
 if (!output) throw new Error('Usage: node scripts/configure-web-runtime.mjs <output-directory>');
 const siteDomain = (process.env.SITE_BASE_DOMAIN ?? '').trim().replace(/^\*\./, '').replace(/\.$/, '');
 if (siteDomain && !/^[a-z0-9.-]+(?::[0-9]+)?$/i.test(siteDomain)) throw new Error('SITE_BASE_DOMAIN must be a hostname.');
+// Optional and only shown to people, so a bad value is left out instead of
+// stopping the service. The characters allowed are also safe in generated JS;
+// the app applies the same rule (apps/app/src/lib/support-email.ts).
+let supportEmail = (process.env.SUPPORT_EMAIL ?? '').trim();
+if (supportEmail && !/^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(supportEmail)) {
+  console.warn('[nibleaf] SUPPORT_EMAIL is not a plain email address (such as support@example.com); ignoring it.');
+  supportEmail = '';
+}
 const replacements = [
   ['https://nibleaf-runtime-app.invalid', origin(process.env.APP_URL, 'APP_URL')],
   ['https://nibleaf-runtime-admin.invalid', origin(process.env.ADMIN_URL?.trim() || 'http://localhost:4315', 'ADMIN_URL')],
   ['http://nibleaf-runtime-api.invalid', origin(process.env.API_URL?.trim() || 'http://server:4311', 'API_URL')],
   ['nibleaf-runtime-site.invalid', siteDomain],
+  ['nibleaf-runtime-support.invalid', supportEmail],
 ];
 const changedAssets = new Map();
 const configuredFile = join(output, '.nibleaf-runtime-configured');
@@ -60,7 +69,7 @@ async function configure(directory) {
       if (!existsSync(template)) await atomicWrite(template, source, 0o600);
       let configured = source;
       for (const [marker, value] of replacements) configured = configured.replaceAll(marker, value);
-      if (/nibleaf-runtime-(?:app|admin|api|site)\.invalid/.test(configured))
+      if (/nibleaf-runtime-(?:app|admin|api|site|support)\.invalid/.test(configured))
         throw new Error('Runtime configuration still contains reserved build markers.');
       await atomicWrite(path, configured);
       if (path.startsWith(join(output, 'public'))) {
