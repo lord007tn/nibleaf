@@ -27,8 +27,8 @@ import {
   type GitContentChange,
   importAddress,
   isNumberedAddress,
+  newPage,
   type ObservedPage,
-  readsAsPage,
   readsAsText,
 } from './apply';
 import { decryptGitSecret, encryptGitSecret, gitCredentialFingerprint } from './crypto';
@@ -36,7 +36,7 @@ import { GitHubProvider } from './github';
 import { gitBlobSha, untrustedAgreements } from './older-agreements';
 import { conflictSnapshotMatches, neverImported, reconcileOwnedFile, repositoryOurs } from './reconcile';
 import type { GitProviderClient, RemoteFile, RemotePullRequest } from './types';
-import { gitVisibility } from './visibility';
+import { gitVisibility, settleVisibility, type Visibility } from './visibility';
 
 const MAX_ERROR = 500;
 /** Room to name the files of several conflicts. */
@@ -232,7 +232,7 @@ const initializeFileStates = async (
     const ownership = themeRepositoryOwnershipForPath(file.path, connection.contentPath) ?? 'SHARED';
     const page = ours.get(file.path)?.page;
     const location = ownership === 'SHARED' ? locate(file.path) : null;
-    if (ownership === 'SHARED' && !(page && location && readsAsPage(file.content, location.relative, page))) continue;
+    if (ownership === 'SHARED' && !(page && location && readsAsText(file.content, location.relative, page))) continue;
     await db.gitFileState.upsert({
       where: { connectionId_path: { connectionId: connection.id, path: file.path } },
       create: {
@@ -243,7 +243,7 @@ const initializeFileStates = async (
         branchId: branch.id,
         languageId: language.id,
         baseContent: file.content,
-        remoteBlobSha: page && (page.hidden || pageNoindex(page.config)) ? file.sha : null,
+        remoteBlobSha: null,
         baseExists: true,
       },
       update: {},
@@ -510,6 +510,8 @@ type MergeEntry = {
   ownership: ThemeRepositoryOwnership;
   /** Nobody touched the file on this branch since Nibleaf last read it: the recorded agreement stays as it is. */
   untouched?: boolean;
+  flags?: Visibility;
+  relative?: string;
 };
 
 const valueEqual = (a: string | null, b: string | null): boolean => a === b;
@@ -619,46 +621,10 @@ const lastReadBefore = async (connection: GitConnection, branch: string, isHead:
 
 type LocalRepository = Awaited<ReturnType<typeof localFiles>>;
 
-/** Compare a restricted file as imported, so aliases and formatting alone never look like edits. */
-const settleVisibility = (
-  entry: MergeEntry,
-  state: GitFileState | undefined,
-  page: AuthoringPage,
-  relative: string,
-  kind: string,
-): MergeEntry | null => {
-  const { base, theirs } = entry;
-  if (theirs === null) return null;
-  const incoming = gitVisibility(theirs);
-  const previous = gitVisibility(base ?? '');
-  const noindex = pageNoindex(page.config);
-  if (!(incoming.hidden || incoming.noindex || previous.hidden || previous.noindex || page.hidden || noindex)) return null;
-
-  // Before visibility was synced, an agreement could pair a restricted file with a visible page.
-  // Only new restricted agreements record the remote blob without the pre-#1105 base blob.
-  const legacy = !state?.remoteBlobSha || state.baseBlobSha;
-  const missing = (incoming.hidden && !page.hidden) || (incoming.noindex && !noindex);
-  const pendingRename = entry.ours === null && kind === 'PUSH';
-  if (legacy && missing && (base === null || base === theirs)) {
-    const ours = serializeGitPage(page);
-    // Do not replace a restricted .md with a visible .mdx, lose a dashboard restriction,
-    // or overwrite different text in the course of repairing an old connection.
-    if (pendingRename || (page.hidden && !incoming.hidden) || (noindex && !incoming.noindex) || !readsAsText(theirs, relative, page)) {
-      return { ...entry, base: null, ours };
-    }
-    return { ...entry, base: ours, ours };
-  }
-  if (pendingRename) return null;
-  if (readsAsPage(theirs, relative, page)) return { ...entry, ours: theirs };
-  if (base !== null && readsAsPage(base, relative, page)) return { ...entry, ours: base };
-  if (base === null && entry.ours !== null && readsAsText(theirs, relative, page)) return { ...entry, base: theirs };
-  return null;
-};
-
 /** Settles what the recorded agreement alone gets wrong, before anything is compared. */
 const settleEntries = (
   entries: MergeEntry[],
-  states: ReadonlyMap<string, GitFileState>,
+  states: ReadonlyMap<string, { pageId: string | null; baseExists: boolean }>,
   local: LocalRepository,
   theirs: ReadonlyMap<string, RemoteFile>,
   lastRead: LastRead,
@@ -682,7 +648,7 @@ const settleEntries = (
       const address = importAddress(location.relative);
       const candidates = unlinked.get(addressKey(address)) ?? [];
       const index = candidates.findIndex(
-        (page) => (exact ? page.path === address : isNumberedAddress(page.path, address)) && readsAsPage(content, location.relative, page),
+        (page) => (exact ? page.path === address : isNumberedAddress(page.path, address)) && readsAsText(content, location.relative, page),
       );
       const [match] = index === -1 ? [] : candidates.splice(index, 1);
       if (match) matched.set(path, match);
@@ -711,15 +677,10 @@ const settleEntries = (
       const location = local.locate(entry.path);
       // Another version or language: an import refuses a new one (#1114); otherwise it is not this connection's file.
       if (!location) return known || kind === 'PUSH' ? [] : [entry];
-      const page = entry.pageId ? local.observed.get(entry.pageId) : undefined;
-      if (page && (!same || entry.base === entry.theirs)) {
-        const settled = settleVisibility(entry, states.get(entry.path), page, location.relative, kind);
-        if (settled) return [settled];
-      }
       if (entry.base === null && entry.theirs !== null) {
         const { theirs: content } = entry;
         const page = local.files.get(entry.path)?.page;
-        if (page && readsAsPage(content, location.relative, page)) return [{ ...entry, base: content }];
+        if (page && readsAsText(content, location.relative, page)) return [{ ...entry, base: content }];
         if (page && !known) return [entry];
         if (!page) {
           const match = matched.get(entry.path);
@@ -736,9 +697,71 @@ const settleEntries = (
   });
 };
 
-const hasConflict = (entry: MergeEntry): boolean => reconcileOwnedFile(entry.ownership, entry.base, entry.ours, entry.theirs).conflict;
+/** A rename has two entries for one page. Carry restrictions from its old file to the replacement. */
+const prepareVisibility = (entries: MergeEntry[], states: ReadonlyMap<string, GitFileState>, local: LocalRepository, kind: string) => {
+  const byPage = new Map<string, Visibility>();
+  for (const entry of entries) {
+    if (entry.ownership !== 'SHARED') continue;
+    const state = states.get(entry.path);
+    const page = entry.pageId ? local.observed.get(entry.pageId) : undefined;
+    if (entry.theirs === null) {
+      // Deleting a file also compares text alone. A dashboard visibility change is not a competing text edit.
+      if (page && entry.base !== null && (page.hidden || pageNoindex(page.config) || Object.keys(gitVisibility(entry.base)).length)) {
+        entry.relative = local.locate(entry.path)?.relative;
+      }
+      continue;
+    }
+    const incoming = gitVisibility(entry.theirs);
+    // Only a restricted agreement written by a visibility-aware sync has the remote blob alone.
+    const previous = state?.remoteBlobSha && !state.baseBlobSha && state.pageId === page?.id ? gitVisibility(state.baseContent ?? '') : {};
+    const flags = page ? settleVisibility(page, previous, incoming) : incoming;
+    if (!(Object.keys(flags).length || previous.hidden || previous.noindex || incoming.hidden || incoming.noindex)) continue;
+    entry.flags = flags;
+    if (page) byPage.set(page.id, { ...byPage.get(page.id), ...flags });
+  }
+  for (const entry of entries) {
+    if (entry.ownership !== 'SHARED' || !entry.pageId) continue;
+    const page = local.observed.get(entry.pageId);
+    const flags = kind === 'PULL' ? entry.flags : byPage.get(entry.pageId);
+    if (!page || !flags) continue;
+    entry.flags = flags;
+    entry.relative = local.locate(entry.path)?.relative;
+    if (kind === 'PULL' && entry.ours === null && entry.theirs !== null) entry.ours = serializeGitPage(page);
+  }
+};
 
-const chosenContent = (entry: MergeEntry): string | null => reconcileOwnedFile(entry.ownership, entry.base, entry.ours, entry.theirs).content;
+/** Compare page text alone, then use the original bytes of the winning side. */
+const reconcileEntry = (entry: MergeEntry) => {
+  const { base, ours, theirs, relative } = entry;
+  if (!relative) return reconcileOwnedFile(entry.ownership, base, ours, theirs);
+  const text = (raw: string | null) => (raw === null ? null : serializeGitPage({ ...newPage(raw, relative), hidden: false, config: null }));
+  const result = reconcileOwnedFile(entry.ownership, text(base), text(ours), text(theirs));
+  return { ...result, content: result.conflict ? null : result.source === 'ours' ? ours : theirs };
+};
+const hasConflict = (entry: MergeEntry): boolean => reconcileEntry(entry).conflict;
+const chosenContent = (entry: MergeEntry): string | null => reconcileEntry(entry).content;
+
+/** Apply the dashboard settings after text reconciliation, including explicit conflict answers. */
+const applyVisibility = (entries: MergeEntry[], target: Map<string, string | null>, local: LocalRepository, kind: string) => {
+  for (const entry of entries) {
+    const raw = target.get(entry.path);
+    if (raw == null || !entry.relative || !entry.pageId || !entry.flags) continue;
+    const page = local.observed.get(entry.pageId);
+    if (!page) continue;
+    const { hidden = false, noindex = false } = entry.flags;
+    const sameText = readsAsText(raw, entry.relative, page);
+    if (kind === 'PULL' && sameText && hidden === page.hidden && noindex === pageNoindex(page.config)) {
+      target.set(entry.path, entry.ours);
+      continue;
+    }
+    if (kind === 'PULL') continue;
+    const written = gitVisibility(raw);
+    if (Boolean(written.hidden) !== hidden || Boolean(written.noindex) !== noindex) {
+      const source = sameText ? page : newPage(raw, entry.relative, page.icon);
+      target.set(entry.path, serializeGitPage({ ...source, hidden, config: { seo: { noindex } } }));
+    }
+  }
+};
 
 /** Pages by id, with the file each is written to. */
 const pageFiles = (local: LocalRepository): ReadonlyMap<string, string> => new Map([...local.pageIdByPath].map(([path, pageId]) => [pageId, path]));
@@ -1116,6 +1139,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       lastRead,
       operation.kind,
     ).filter((entry) => !unreadable.has(entry.path));
+    prepareVisibility(settled, stateByPath, local, operation.kind);
     const { entries: compared, blocked } =
       operation.kind === 'PUSH'
         ? askAboutUnwrittenReplacements(settled, local, unreadable)
@@ -1188,6 +1212,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     );
     const resolutions = new Map(conflicts.flatMap(({ path, status, resolution }) => (status === 'RESOLVED' ? [[path, resolution] as const] : [])));
     const entries = keepUnreplacedFiles(compared, target, resolutions, local);
+    applyVisibility(entries, target, local, operation.kind);
     const changes = changedFileSummary(entries, target, operation.kind === 'PUSH' ? 'theirs' : 'ours');
     let finalSha = remoteSha;
 
@@ -1217,11 +1242,15 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     // merge read makes the whole apply roll back instead of being overwritten.
     const contentChanges = entries.flatMap((entry): GitContentChange[] => {
       const desired = target.get(entry.path) ?? null;
-      if (entry.ownership !== 'SHARED' || valueEqual(desired, entry.ours)) return [];
+      if (entry.ownership !== 'SHARED') return [];
+      const page = entry.pageId ? local.observed.get(entry.pageId) : undefined;
+      const restrict = page && desired !== null && ((entry.flags?.hidden && !page.hidden) || (entry.flags?.noindex && !pageNoindex(page.config)));
+      if (!restrict && valueEqual(desired, entry.ours)) return [];
       if (desired === null) {
         return entry.pageId ? [{ type: 'delete', path: entry.path, pageId: entry.pageId }] : [];
       }
-      return [{ type: 'write', path: entry.path, pageId: entry.pageId, content: desired }];
+      const settingsOnly = Boolean(restrict && page && entry.relative && readsAsText(desired, entry.relative, page));
+      return [{ type: 'write', path: entry.path, pageId: entry.pageId, content: desired, flags: entry.flags, settingsOnly }];
     });
     const { branch: authoringBranch, language: authoringLanguage } =
       contentChanges.length > 0 ? await authoringContext(connection) : { branch: null, language: null };
@@ -1363,7 +1392,10 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     const skipped = new Set([...outcome.skipped, ...unreadable]);
     const pagePaths = new Set(entries.flatMap((entry) => (entry.ownership === 'SHARED' ? [entry.path] : [])));
     const pushed = operation.kind === 'PUSH' ? await upsertPullRequest(operation, connection, provider, finalSha, changes) : null;
-    const visibility = (path: string) => (pagePaths.has(path) ? gitVisibility(target.get(path) ?? '') : {});
+    const notices = new Map(entries.flatMap((entry) => (entry.flags && target.get(entry.path) != null ? [[entry.path, entry.flags] as const] : [])));
+    const visibility = (path: string) => notices.get(path) ?? (pagePaths.has(path) ? gitVisibility(target.get(path) ?? '') : {});
+    const pulled = new Set(contentChanges.map(({ path }) => path));
+    for (const [path, flags] of notices) if (flags.restrictionRemoved) pulled.add(path);
     const changedFiles = [
       ...changes
         .filter((change) => !skipped.has(change.path))
@@ -1378,7 +1410,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           };
         }),
       // A commit lists what it sends; these pages it brought in.
-      ...contentChanges.flatMap(({ path }) => {
+      ...[...pulled].flatMap((path) => {
         if (listed.has(path) || skipped.has(path)) return [];
         const flags = visibility(path);
         return notes.has(path) || flags.hidden || flags.noindex ? [{ path, status: 'pulled', page: true, ...notes.get(path), ...flags }] : [];

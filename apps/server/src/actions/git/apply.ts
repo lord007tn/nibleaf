@@ -4,9 +4,9 @@ import { MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '@nibleaf/shared/pa
 import { themeContentLocation } from '@nibleaf/shared/theme-repository';
 import { joinPath, slugifyUnicode } from '@nibleaf/shared/utils';
 import { createImportHistory, type ImportHistory, saveOverwrittenPage } from '../import-overwrite';
-import { deriveTitle, humanize, parseFrontmatter, serializeGitPage } from '../importers/content';
+import { deriveTitle, humanize, serializeGitPage } from '../importers/content';
 import { deletePage, lockProjectTree } from '../page-trash';
-import { visibilityFields } from './visibility';
+import { readGitFile, type Visibility, visibilityFields } from './visibility';
 
 /**
  * Applies a reconciled Git result to Nibleaf pages inside ONE caller-owned
@@ -49,7 +49,8 @@ export type ObservedPage = {
 
 /** One page change computed by reconciliation. */
 export type GitContentChange =
-  { type: 'delete'; path: string; pageId: string } | { type: 'write'; path: string; pageId: string | null; content: string };
+  | { type: 'delete'; path: string; pageId: string }
+  | { type: 'write'; path: string; pageId: string | null; content: string; flags?: Visibility; settingsOnly?: boolean };
 
 export interface GitApplyContext {
   projectId: string;
@@ -71,11 +72,11 @@ const fileAddress = (relative: string): { folders: string[]; name: string } => {
 };
 
 /** The page a new repository file becomes. */
-const newPage = (raw: string, name: string, existingIcon?: string | null) => {
-  const { meta, body } = parseFrontmatter(raw);
+export const newPage = (raw: string, relative: string, existingIcon?: string | null) => {
+  const { meta, body, flags } = readGitFile(raw);
   return {
-    ...visibilityFields(raw),
-    title: deriveTitle(meta, body, name),
+    ...visibilityFields(flags),
+    title: deriveTitle(meta, body, fileAddress(relative).name),
     content: body,
     description: meta.description?.slice(0, 500) ?? null,
     icon: importedPageIcon(meta.icon?.slice(0, 64), existingIcon) ?? null,
@@ -84,15 +85,8 @@ const newPage = (raw: string, name: string, existingIcon?: string | null) => {
 
 /** Older connections only agreed on the text. Visibility was never compared. */
 export const readsAsText = (raw: string, relative: string, page: Pick<ObservedPage, 'title' | 'content' | 'description' | 'icon'>): boolean =>
-  serializeGitPage({ ...newPage(raw, fileAddress(relative).name, page.icon), hidden: false, config: null }) ===
+  serializeGitPage({ ...newPage(raw, relative, page.icon), hidden: false, config: null }) ===
   serializeGitPage({ ...page, hidden: false, config: null });
-
-/** Whether importing this file would give the page as it is, however the file is formatted. */
-export const readsAsPage = (
-  raw: string,
-  relative: string,
-  page: Pick<ObservedPage, 'title' | 'content' | 'description' | 'icon' | 'hidden' | 'config'>,
-): boolean => serializeGitPage(newPage(raw, fileAddress(relative).name, page.icon)) === serializeGitPage(page);
 
 /** A page address without the `-2` a taken one gets: what a page and the file it came from have in common. */
 export const addressKey = (path: string): string => path.replace(/-\d+(?=\/|$)/g, '');
@@ -178,7 +172,7 @@ const sameRevision = (a: Revision, b: Revision) =>
 /** A pulled file's page fields. Only icons the reader draws are written, or the
  *  icon the page already had (an older value round-trips unchanged). */
 const pageData = (raw: string, existingIcon?: string | null) => {
-  const parsed = parseFrontmatter(raw);
+  const parsed = readGitFile(raw);
   return {
     content: parsed.body,
     ...(parsed.meta.title ? { title: parsed.meta.title.slice(0, 200) } : {}),
@@ -284,7 +278,7 @@ class PageCreator {
     const { folders, name } = fileAddress(location.relative);
     let parent: { id: string | null; path: string | null } = { id: null, path: null };
     for (const segment of folders) parent = await this.group(parent, segment);
-    const { title, ...fields } = newPage(raw, name);
+    const { title, ...fields } = newPage(raw, location.relative);
     const created = await this.insert(parent, 'PAGE', title, this.uniqueSlug(parent.id, name, UNNAMED.page), fields);
     return created.id;
   }
@@ -415,14 +409,17 @@ export const applyGitContentChanges = async (
     // The decoded page body is held to the shared page rule: a blob within the
     // source-size limit can still decode larger (invalid UTF-8 becomes U+FFFD).
     // Updates compare with the stored body read under the page lock.
-    const body = parseFrontmatter(change.content).body;
+    const body = change.settingsOnly && seen ? seen.content : readGitFile(change.content).body;
     const stored = change.pageId && seen ? current.get(change.pageId) : undefined;
     if (oversizedPageContent(body, stored?.content) !== null) {
       tooLarge.push({ path: change.path, isNew: !seen });
       continue;
     }
     if (change.pageId && seen) {
-      const data = { ...pageData(change.content, seen.icon), ...visibilityFields(change.content, seen.config) };
+      const data = {
+        ...(!change.settingsOnly && pageData(change.content, seen.icon)),
+        ...visibilityFields({ ...(change.flags ?? readGitFile(change.content).flags), ...(seen.hidden && { hidden: true }) }, seen.config),
+      };
       const overwritten = await tx.page.findFirst({ where: { id: change.pageId, projectId } });
       if (overwritten) await saveOverwrittenPage(tx, history, overwritten, data);
       const updated = await tx.page.updateMany({ where: { id: change.pageId, projectId, ...revisionWhere(seen) }, data });

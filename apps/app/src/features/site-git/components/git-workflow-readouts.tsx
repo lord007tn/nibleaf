@@ -124,7 +124,12 @@ function GitOperationFiles({ operation }: { operation: GitWorkflowStatus['operat
           {(all ? files : files.slice(0, LISTED_FILES)).map((file) => (
             <li key={file.path}>
               {file.status}: <code>{file.path}</code>
-              {file.hidden ? <> ({t('editor.pageSettings.hidden')})</> : null}
+              {file.unreadable ? (
+                <> ({t('settings.git.workflow.result.unreadable')})</>
+              ) : file.hidden ? (
+                <> ({t('editor.pageSettings.hidden')})</>
+              ) : null}
+              {file.restrictionRemoved ? <> {t('settings.git.workflow.result.removed')}</> : null}
               {file.noindex ? <> ({t('editor.pageSettings.noindex')})</> : null}
               {file.address && !file.withoutHistory ? <> ({t('settings.git.workflow.result.address', { path: isolate(file.address) })})</> : null}
             </li>

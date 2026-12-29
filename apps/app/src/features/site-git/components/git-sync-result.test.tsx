@@ -92,6 +92,15 @@ it('names hidden and search-excluded files, and counts only hidden files sent to
   expect(result.host.textContent).toContain('docs/team.mdx (مخفية)');
 });
 
+it('explains unreadable settings and removals beside their paths', async () => {
+  const { host } = await show([
+    { path: 'docs/unreadable.mdx', status: 'added', page: true, hidden: true, unreadable: true },
+    { path: 'docs/intro.mdx', status: 'pulled', page: true, hidden: true, restrictionRemoved: true },
+  ]);
+  expect(host.textContent).toContain('docs/unreadable.mdx (Unreadable front matter. Page hidden.)');
+  expect(host.textContent).toContain('docs/intro.mdx (Hidden) Git removed a restriction. Change it in the dashboard to lift it.');
+});
+
 it('lists ten files until asked for the rest', async () => {
   const { host } = await show(imported(12));
   expect(host.querySelectorAll('li')).toHaveLength(10);

@@ -1695,6 +1695,8 @@
   "settings_git_workflow_result_skipped": "{count} फ़ाइलें छोड़ी गईं: एक पेज के लिए बहुत बड़ी (2 MB से ज़्यादा)",
   "settings_git_workflow_result_nochanges": "पेजों में कोई बदलाव नहीं",
   "settings_git_workflow_result_address": "{path} पर सहेजा गया, क्योंकि इसका पता किसी दूसरे पेज के पास है",
+  "settings_git_workflow_result_removed": "Git में प्रतिबंध हटा दिया गया है। इसे डैशबोर्ड में हटाएँ।",
+  "settings_git_workflow_result_unreadable": "मेटाडेटा पढ़ा नहीं जा सका। पेज छिपा दिया गया है।",
   "settings_git_workflow_result_publicfiles": "इस सार्वजनिक रिपॉज़िटरी की छिपी फ़ाइलें कोई भी पढ़ सकता है ({count})।",
   "settings_git_workflow_result_nohistory": "इन पेजों का पिछला टेक्स्ट 512 KB से ज़्यादा था, इसलिए वह उनके इतिहास में नहीं है: {pages}",
   "settings_import_title": "सामग्री आयात करें",

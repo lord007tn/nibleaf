@@ -70,7 +70,8 @@ Nibleaf hides a page with `hidden: true`, `draft: true`, `published: false`,
 `unlisted: true` or a page-level `if:` condition. It does not evaluate the condition.
 After publication the page is missing from navigation, search, Ask AI, the sitemap
 and both `llms` files. Its address, Markdown and reader API return 404.
-Removing the restriction in Git shows the page after you sync and publish again.
+Git can hide a page or exclude it from search. Only the dashboard can show it or restore indexing.
+If you remove a restriction in Git, **Recent operations** names the file and tells you which setting remains on.
 
 `noindex: true`, `noIndex: true`, `noRobotsIndex: true` and `robots: noindex`
 (including ReadMe's `metadata.robots`) turn on **Hide from search engines**.

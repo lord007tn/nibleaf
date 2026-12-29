@@ -808,6 +808,41 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect((await pageAt(setup, 'intro')).hidden).toBe(true);
     });
 
+    it('takes a new restriction even when the dashboard text wins a real conflict', async () => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      const { id } = await pageAt(setup, 'intro');
+      await db.prisma.page.update({ where: { id }, data: { content: 'Dashboard' } });
+      commitTo('main', { [path]: `${hiddenIntro} changed` });
+      const asked = await importDocs(setup);
+      expect(asked.status).toBe('CONFLICT');
+      await workflow.resolveGitConflict(setup.project.id, asked.conflicts[0]?.id ?? '', 'synthetic', 'OURS');
+      await workflow.processGitOperation(asked.id);
+      expect(await pageAt(setup, 'intro')).toMatchObject({ hidden: true, content: 'Dashboard' });
+    });
+
+    it('keeps an intentional dashboard change while Git still has both lines', async () => {
+      const source = hiddenIntro.replace('hidden: true', 'hidden: true\nnoindex: true');
+      const setup = await connected({ [path]: source });
+      await importDocs(setup);
+      const { id } = await pageAt(setup, 'intro');
+      await db.prisma.page.update({ where: { id }, data: { hidden: false, config: { seo: { noindex: false } } } });
+      commitTo('main', { [path]: `${source} changed` });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pageAt(setup, 'intro')).toMatchObject({ hidden: false, config: { seo: { noindex: false } }, content: '\nHello changed' });
+      await commit(setup);
+      expect(filesOn('nibleaf/docs').get(path)).toBe(`${INTRO} changed`);
+    });
+
+    it('does not turn a visibility-only change into a text conflict when Git deletes a file', async () => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      await restrict(setup);
+      commitTo('main', { [path]: null });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pagesOf(setup)).toEqual([]);
+    });
+
     it('reports unreadable settings and a removed restriction by path', async () => {
       const setup = await connected({
         [path]: hiddenIntro,

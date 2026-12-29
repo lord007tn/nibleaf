@@ -90,6 +90,8 @@ names as removed. A page whose address changed gets a new file name too, such as
 the title, description and icon, writes `hidden: true` or `noindex: true` when set,
 and adds the files of a Nibleaf site that can run on its own.
 
+When Nibleaf rewrites a file, it replaces `draft: true` or `unlisted: true` with `hidden: true`, which Docusaurus ignores, so keep these files outside the shared content path or stop building Docusaurus from this repository to avoid publishing them.
+
 Edit in Nibleaf until you merge. Changes made in Git during this period can cause
 conflicts, especially when Nibleaf has renamed or reformatted a file.
 

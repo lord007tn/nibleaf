@@ -29,6 +29,8 @@ export interface GitOperation {
     withoutHistory?: boolean;
     hidden?: boolean;
     noindex?: boolean;
+    unreadable?: boolean;
+    restrictionRemoved?: boolean;
     publicRepository?: boolean;
   }> | null;
   pullRequestNo: number | null;
