@@ -1794,6 +1794,37 @@
   "settings_git_legacy_switched": "تم الانتقال إلى الاتصال الجديد، وتوقّف الاستيراد القديم.",
   "settings_git_workflow_saveconnection": "حفظ الاتصال",
   "settings_git_workflow_recentoperations": "العمليات الأخيرة",
+  "settings_git_workflow_result_imported": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لم تُستورد أي صفحات",
+        "form=one": "استُوردت صفحة واحدة",
+        "form=two": "استُوردت صفحتان",
+        "form=few": "استُوردت {count} صفحات",
+        "form=many": "استُوردت {count} صفحة",
+        "form=*": "استُوردت {count} صفحة"
+      }
+    }
+  ],
+  "settings_git_workflow_result_skipped": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=zero": "لم يتم تخطي أي ملف",
+        "form=one": "تم تخطي ملف واحد: أكبر من الحد المسموح للصفحة (2 م.ب.)",
+        "form=two": "تم تخطي ملفين: أكبر من الحد المسموح للصفحة (2 م.ب.)",
+        "form=few": "تم تخطي {count} ملفات: أكبر من الحد المسموح للصفحة (2 م.ب.)",
+        "form=many": "تم تخطي {count} ملفًا: أكبر من الحد المسموح للصفحة (2 م.ب.)",
+        "form=*": "تم تخطي {count} ملف: أكبر من الحد المسموح للصفحة (2 م.ب.)"
+      }
+    }
+  ],
+  "settings_git_workflow_result_nochanges": "لا تغييرات في الصفحات",
+  "settings_git_workflow_result_address": "حُفظت في {path} لأن صفحة أخرى تستخدم عنوانها",
+  "settings_git_workflow_result_nohistory": "تجاوز النص السابق لهذه الصفحات 512 ك.ب.، لذلك لا يتضمنه سجلها: {pages}",
   "settings_import_title": "استيراد المحتوى",
   "settings_import_description": "انقل مستنداتك الحالية إلى Nibleaf من منصة أخرى. إعادة الاستيراد تستبدل تعديلاتك على الصفحات نفسها.",
   "settings_import_workspace_emptytitle": "اختر مكان محتواك الحالي",
