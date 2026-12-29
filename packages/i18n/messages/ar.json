@@ -1,5 +1,8 @@
 {
   "settings_import_sourceurl": "رابط الموقع المصدر (اختياري)",
+  "settings_import_ghostomitted": "استُبعد النص المخصّص للأعضاء فقط من المنشورات التالية ({count}): {titles}.",
+  "settings_import_ghostmore": "{titles} (عدد المنشورات الأخرى: {count})",
+  "settings_import_ghostomittedone": "استُبعد النص المخصّص للأعضاء فقط من منشور واحد: {titles}.",
   "settings_import_unmappedembed": "الصفحة {page}: تعذر تحويل المحتوى المضمن إلى فيديو. تم الاحتفاظ بالمصدر: {reference}",
   "settings_import_unresolvedlink": "الصفحة {page}: تعذر العثور على وجهة رابط الصفحة وتم الاحتفاظ به: {reference}",
   "editor_pagesettings_onelanguage": "أضف لغة أخرى للموقع لنقل هذه الصفحة إليها.",
@@ -1842,6 +1845,9 @@
   ],
   "settings_git_workflow_result_nochanges": "لا تغييرات في الصفحات",
   "settings_git_workflow_result_address": "حُفظت في {path} لأن صفحة أخرى تستخدم عنوانها",
+  "settings_git_workflow_result_removed": "أُزيل القيد في Git. ارفعه من لوحة التحكم.",
+  "settings_git_workflow_result_unreadable": "تعذّرت قراءة بيانات الصفحة، فأُخفيت.",
+  "settings_git_workflow_result_publicfiles": "يمكن لأي شخص قراءة الملفات المخفية في هذا المستودع العام ({count}).",
   "settings_git_workflow_result_nohistory": "تجاوز النص السابق لهذه الصفحات 512 ك.ب.، لذلك لا يتضمنه سجلها: {pages}",
   "settings_import_title": "استيراد المحتوى",
   "settings_import_description": "انقل مستنداتك الحالية إلى Nibleaf من منصة أخرى. إعادة الاستيراد تستبدل تعديلاتك على الصفحات نفسها.",

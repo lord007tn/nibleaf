@@ -1,5 +1,8 @@
 {
   "settings_import_sourceurl": "ماخذ سائٹ کا URL (اختیاری)",
+  "settings_import_ghostomitted": "ان {count} پوسٹس سے صرف اراکین کے لیے مخصوص متن نکال دیا گیا ہے: {titles}۔",
+  "settings_import_ghostmore": "{titles} اور مزید {count}",
+  "settings_import_ghostomittedone": "اس ایک پوسٹ سے صرف اراکین کے لیے مخصوص متن نکال دیا گیا ہے: {titles}۔",
   "settings_import_unmappedembed": "صفحہ {page}: شامل مواد کو ویڈیو میں تبدیل نہیں کیا جا سکا۔ ماخذ محفوظ رکھا گیا: {reference}",
   "settings_import_unresolvedlink": "صفحہ {page}: اس صفحے کے لنک کی منزل نہیں ملی اور اسے محفوظ رکھا گیا: {reference}",
   "editor_pagesettings_onelanguage": "اس صفحے کو منتقل کرنے کے لیے سائٹ میں ایک اور زبان شامل کریں۔",
@@ -1776,6 +1779,9 @@
   ],
   "settings_git_workflow_result_nochanges": "صفحات میں کوئی تبدیلی نہیں",
   "settings_git_workflow_result_address": "{path} پر محفوظ ہوا، کیونکہ اس کا پتا کسی دوسرے صفحے کے پاس ہے",
+  "settings_git_workflow_result_removed": "Git سے پابندی ہٹا دی گئی ہے۔ اسے ڈیش بورڈ سے ختم کریں۔",
+  "settings_git_workflow_result_unreadable": "میٹا ڈیٹا پڑھا نہیں جا سکا۔ صفحہ چھپا دیا گیا ہے۔",
+  "settings_git_workflow_result_publicfiles": "اس عوامی ریپوزٹری میں چھپی ہوئی فائلیں کوئی بھی پڑھ سکتا ہے ({count})۔",
   "settings_git_workflow_result_nohistory": "ان صفحات کا پچھلا متن 512 KB سے زیادہ تھا، اس لیے وہ ان کی تاریخ میں نہیں ہے: {pages}",
   "settings_import_title": "مواد درآمد کریں",
   "settings_import_description": "اپنے موجودہ دستاویزات کو کسی دوسرے پلیٹ فارم سے Nibleaf میں لائیں۔ دوبارہ درآمد کرنے سے انہی صفحات پر آپ کی ترامیم مٹ جاتی ہیں۔",

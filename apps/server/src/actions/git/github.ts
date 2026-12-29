@@ -15,7 +15,7 @@ interface GitHubPull {
   title: string;
   state: string;
   draft?: boolean | null;
-  base: { ref: string };
+  base: { ref: string; repo?: { private: boolean } };
   head: { ref: string; sha: string };
 }
 
@@ -63,6 +63,7 @@ const repoParts = (repository: string): [string, string] => {
 };
 
 const asPullRequest = (value: GitHubPull): RemotePullRequest => ({
+  ...(value.base.repo?.private === false && { publicRepository: true }),
   number: value.number,
   url: value.html_url,
   title: value.title,
