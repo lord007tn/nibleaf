@@ -45,6 +45,9 @@ now says so and shows the original.
 The form for suggesting a change to a page now shows this message too, and asks
 before it sends a suggestion the author has not been told about.
 
+The editor now also says so when Enter or a joined paragraph shows readers the text
+of a footnote that nothing on the page refers to, or hides other text in it.
+
 ### Publishing
 
 Restoring an earlier version now stops unfinished publishes for that site.
