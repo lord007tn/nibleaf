@@ -93,14 +93,19 @@ describe.runIf(growthTestsEnabled)('source splice growth', () => {
     }
   }, 120_000);
 
-  it.each<[string, (tr: Transaction, start: number, text: string) => void]>([
-    ['joined to the paragraph above without their label', (tr, start, text) => tr.delete(start - 1, start + 1 + text.indexOf('Secret'))],
-    ['split by Enter', (tr, start, text) => tr.split(start + 1 + text.indexOf('note'))],
+  const joinAbove = (tr: Transaction, start: number, text: string) => tr.delete(start - 1, start + 1 + text.indexOf('Secret'));
+  const splitNote = (tr: Transaction, start: number, text: string) => tr.split(start + 1 + text.indexOf('note'));
+  it.each<[string, (tr: Transaction, start: number, text: string) => void, (index: number) => string]>([
+    ['joined to the paragraph above without their label', joinAbove, (index) => `Rule${index}\n\n[^${index}]: Secret${index} note${index}`],
+    ['split by Enter', splitNote, (index) => `Rule${index}\n\n[^${index}]: Secret${index} note${index}`],
+    ['joined, all of the same word,', joinAbove, (index) => `Rule${index}\n\n[^${index}]: Secret`],
+    ['joined, all of the same words between the same paragraphs,', joinAbove, (index) => `Rule\n\n[^${index}]: Secret note`],
+    ['joined after a full stop, all of the same words,', joinAbove, (index) => `Rule${index}.\n\n[^${index}]: Secret note`],
+    ['split by Enter, all of the same words,', splitNote, (index) => `Rule\n\n[^${index}]: Secret note`],
   ])(
     'reports 800 footnotes nothing calls that were %s in one pass, against 200',
-    (_name, change) => {
-      const uncalled = (n: number) =>
-        `Start _here_.\n\n${Array.from({ length: n }, (_, index) => `Rule${index}\n\n[^${index}]: Secret${index} note${index}\n`).join('\n')}`;
+    (_name, change, section) => {
+      const uncalled = (n: number) => `Start _here_.\n\n${Array.from({ length: n }, (_, index) => `${section(index)}\n`).join('\n')}`;
       const changeNotes: Edit = (editor) => {
         const { tr } = editor.state;
         editor.state.doc.forEach((node, offset) => {
@@ -111,7 +116,10 @@ describe.runIf(growthTestsEnabled)('source splice growth', () => {
       const small = edited(200, uncalled, changeNotes);
       const large = edited(800, uncalled, changeNotes);
       try {
-        expect(large.emit().rewritten).toHaveLength(800);
+        const { rewritten } = large.emit();
+        expect(rewritten).toHaveLength(800);
+        // Each says its own text and where that went, and no other's.
+        expect(Math.max(...rewritten.map(({ before, after }) => before.length + after.length))).toBeLessThan(80);
         const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
         expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
       } finally {
