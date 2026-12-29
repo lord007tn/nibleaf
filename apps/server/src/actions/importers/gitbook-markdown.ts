@@ -1,7 +1,6 @@
 import { posix } from 'node:path';
 import { closesMarkdownFence, type MarkdownFence, openingMarkdownFence, protectMarkdownCode } from '@nibleaf/shared/markdown-code';
 import { forwardIndexOf } from '@nibleaf/shared/markup-scan';
-import { parse as parseYaml } from 'yaml';
 import { ImportError } from '../../errors';
 import { GitBookImportBudget } from './gitbook-budget';
 import { liquidPairs, liquidTokens, stripHeadingEnd } from './gitbook-tokens';
@@ -13,6 +12,7 @@ import {
   isImportMediaUrl,
   normalizeImportFidelity,
 } from './import-fidelity';
+import { readImportFrontmatter } from './import-frontmatter';
 import { importCodeLines, importParagraphEnds, protectImportCode } from './import-markdown-code';
 import { markdownReferences, replaceImportReferences } from './import-references';
 import { repositoryFileDetails } from './repository-file';
@@ -43,38 +43,13 @@ export interface GitBookPageMeta {
 
 const isDict = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const lineFeeds = (text: string): string => text.replace(/\r\n?/g, '\n');
-
-/** The settings in front matter; undefined when it isn't a valid YAML mapping. */
-const readSettings = (source: string): Record<string, unknown> | undefined => {
-  try {
-    // A condition can look like a YAML tag (`!visitor…`). The parser would print it in a warning.
-    const data: unknown = parseYaml(lineFeeds(source), { logLevel: 'error', merge: true }) ?? {};
-    return Object.getPrototypeOf(data) === Object.prototype ? (data as Record<string, unknown>) : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-/** Whether `---` at the top is a line across the page: an empty line follows it, and no line of the next paragraph is a setting (`key:`, `? key` or `{`). */
-const isRule = (after: string): boolean => {
-  const text = lineFeeds(after);
-  const [paragraph = ''] = text.replace(/^(?:[ \t]*\n)+/, '').split(/\n[ \t]*\n/, 1);
-  return /^[ \t]*(?:\n|$)/.test(text) && !/^[ \t]*(?:\?(?:[ \t]|$)|\{(?!%)|["']?[\w.-]+["']?[ \t]*:(?:[ \t]|$))/m.test(paragraph);
-};
-
 /** GitBook frontmatter is real YAML (folded descriptions, nested `layout`), so
  * the shared line-based reader is not enough here. A file whose front matter can't
  * be read (never closed, not valid YAML, or not a mapping) may have a condition in
  * it: it counts as limited, and `body` is all its text after the opening line. */
 export const parseGitBookFrontmatter = (raw: string): { meta: GitBookPageMeta; body: string } => {
-  const opening = /^\uFEFF?---[ \t]*(?:\r\n?|\n)/.exec(raw);
-  if (!opening) return { meta: {}, body: raw };
-  const text = raw.slice(opening[0].length);
-  const closing = /(?:^|\r\n?|\n)---[ \t]*(?:\r\n?|\n|$)/.exec(text);
-  const data = closing ? readSettings(text.slice(0, closing.index)) : undefined;
-  if (!closing || !data) return isRule(text) ? { meta: {}, body: raw } : { meta: { limited: true, unreadable: true }, body: text };
-  const body = text.slice(closing.index + closing[0].length);
+  const { data, body } = readImportFrontmatter(raw);
+  if (!data) return { meta: { limited: true, unreadable: true }, body };
   const meta: GitBookPageMeta = {};
   if (typeof data.description === 'string' && data.description.trim()) meta.description = data.description.trim().replace(/\s+/g, ' ');
   if (typeof data.icon === 'string' && data.icon.trim()) meta.icon = data.icon.trim();
