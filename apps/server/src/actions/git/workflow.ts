@@ -1479,11 +1479,12 @@ export const getReadyGitPreview = async (token: string, headers: Headers) => {
   const { projectId } = preview;
   const [pages, languages] = await Promise.all([
     prisma.page.findMany({ where: { projectId, hidden: false }, select: { id: true } }),
-    prisma.language.findMany({ where: { projectId, enabled: true }, select: { code: true } }),
+    prisma.language.findMany({ where: { projectId, enabled: true }, select: { code: true, isDefault: true } }),
   ]);
   const snapshot = gitPreviewSnapshot(preview.snapshot as unknown as SiteSnapshot, {
     pageIds: new Set(pages.map((page) => page.id)),
     languageCodes: new Set(languages.map((language) => language.code)),
+    defaultLanguage: languages.find((language) => language.isDefault)?.code,
   });
   return { status: preview.status, snapshot, completedAt: preview.completedAt };
 };

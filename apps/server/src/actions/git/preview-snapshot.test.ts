@@ -44,7 +44,7 @@ describe('gitPreviewSnapshot', () => {
   it('drops hidden pages, links and redirects to them, and keeps the pages under them', () => {
     const result = gitPreviewSnapshot(
       snapshot([page('intro'), page('secret', { hidden: true }), page('child', { parentId: 'secret' }), page('later')]),
-      { pageIds: new Set(['intro', 'secret', 'child']), languageCodes: new Set(['en', 'ar']) },
+      { pageIds: new Set(['intro', 'secret', 'child']), languageCodes: new Set(['en', 'ar']), defaultLanguage: 'en' },
     );
     expect(result.pages.map(({ id, parentId }) => ({ id, parentId }))).toEqual([
       { id: 'intro', parentId: null },
@@ -53,13 +53,16 @@ describe('gitPreviewSnapshot', () => {
     expect(JSON.stringify(result)).not.toMatch(/secret|later/);
   });
 
-  it('drops a language that is off now, but never the default one', () => {
-    const result = gitPreviewSnapshot(snapshot([page('intro'), page('arabic', { languageCode: 'ar' })]), {
-      pageIds: new Set(['intro', 'arabic']),
-      languageCodes: new Set(),
-    });
-    expect(result.pages.map(({ id }) => id)).toEqual(['intro']);
-    expect(result.project.languages.map(({ code }) => code)).toEqual(['en']);
+  it.each([
+    ['the current default', 'fr', 'fr'],
+    ['the first language left when the current default is not in the preview', 'de', 'ar'],
+  ])('replaces a default language that is off now with %s', (_case, defaultLanguage, expected) => {
+    const draft = snapshot(['en', 'ar', 'fr'].map((code) => page(code, { languageCode: code })));
+    draft.project.languages.push({ code: 'fr', label: 'French', direction: 'LTR', isDefault: false, config: null });
+    const live = { pageIds: new Set(['en', 'ar', 'fr']), languageCodes: new Set(['ar', 'fr', 'de']), defaultLanguage };
+    const result = gitPreviewSnapshot(draft, live);
+    expect(result.pages.map(({ id }) => id)).toEqual(['ar', 'fr']);
+    expect(result.project.languages.filter(({ isDefault }) => isDefault).map(({ code }) => code)).toEqual([expected]);
   });
 
   it('names no hidden or deleted page in a translation key, and keeps translations paired', () => {
