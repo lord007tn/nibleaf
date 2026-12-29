@@ -703,6 +703,55 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('site email-code s
       await expect(readerAccess.restoreReader(other.project.id, before.reader.id, other.user.id)).rejects.toMatchObject({ status: 404 });
     });
 
+    it.each(['an invitation', 'an approval', 'a restore'])(
+      'never lets %s through while it runs: it waits, and counts as given afterwards',
+      async (grant) => {
+        const { project, user, reader, readerEmail } = await site('READERS');
+        const email = `late-${randomUUID()}@example.invalid`;
+        const request = await db.prisma.readerAccessRequest.create({ data: { projectId: project.id, email } });
+        let give: () => Promise<unknown> = () => readerAccess.inviteReader(project.id, user.id, { email });
+        if (grant === 'an approval') {
+          const { approveReaderAccessRequest } = await import('./reader-access-requests');
+          give = () => approveReaderAccessRequest(project.id, request.id, user.id);
+        } else if (grant === 'a restore') {
+          const revoked = await db.prisma.reader.create({ data: { projectId: project.id, email, status: 'REVOKED', revokedAt: new Date() } });
+          give = () => readerAccess.restoreReader(project.id, revoked.id, user.id);
+        }
+        const { invitation } = await readerAccess.inviteReader(project.id, user.id, { email: readerEmail });
+        const blocked = async () => {
+          const [row] = await db.prisma.$queryRaw<Array<{ count: number }>>`
+          SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
+          return row?.count ?? 0;
+        };
+
+        // Holding an unused invitation stops the revocation after it has updated
+        // the readers, just before it ends their invitations.
+        let revocation: Promise<unknown> = Promise.resolve();
+        let giving: Promise<unknown> = Promise.resolve();
+        let given = false;
+        let givenDuringRevocation = false;
+        await db.prisma.$transaction(
+          async (tx) => {
+            await tx.$queryRaw`SELECT "id" FROM "reader_invitation" WHERE "id" = ${invitation.id} FOR UPDATE`;
+            revocation = readerAccess.emergencyRevoke(project.id, user.id);
+            await vi.waitFor(async () => expect(await blocked()).toBe(1), { timeout: 5000 });
+            giving = give().then(() => {
+              given = true;
+            });
+            await vi.waitFor(async () => expect(given || (await blocked()) === 2).toBe(true), { timeout: 5000 });
+            givenDuringRevocation = given;
+          },
+          { timeout: 15_000 },
+        );
+        await revocation;
+        await giving;
+
+        expect((await db.prisma.reader.findUniqueOrThrow({ where: { id: reader.id } })).revokedAt).not.toBeNull();
+        const { response } = await signIn(project.id, email);
+        expect({ givenDuringRevocation, signsIn: response.status === 200 }).toEqual({ givenDuringRevocation: false, signsIn: true });
+      },
+    );
+
     it('wins over a first sign-in through an allowed domain that was already under way', async () => {
       const { project, user } = await site('READERS');
       await readerAccess.setReaderEmailDomains(project.id, user.id, { domains: ['partner.example'] });
