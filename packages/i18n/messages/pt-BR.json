@@ -1783,6 +1783,7 @@
   "settings_import_mintlify_more": "{files} e mais {count}",
   "settings_import_mintlify_omitted": "Omitimos o texto restrito a alguns leitores nestas páginas. Arquivos ({count}): {files}.",
   "settings_import_mintlify_unchecked": "Arquivos com configurações de login não verificadas: {count}. Confira quem pode ler as páginas antes de publicar.",
+  "settings_import_mintlify_inseparable": "Ocultamos estas páginas porque não foi possível separar o texto restrito a alguns leitores. Revise as páginas antes de exibi-las. Arquivos ({count}): {files}.",
   "settings_import_mintlify_hidden": "No Mintlify, os leitores podiam abrir estas páginas ocultas pelo link, mas aqui só poderão abri-las depois que você as exibir no painel. Arquivos ({count}): {files}.",
   "settings_import_mintlify_signin": "Ocultamos {count} páginas sem indicação de acesso público porque o site exige login. Configure primeiro o acesso dos leitores ou exiba as páginas no painel.",
   "settings_import_mintlify_signinone": "Ocultamos uma página sem indicação de acesso público porque o site exige login. Configure primeiro o acesso dos leitores ou exiba a página no painel.",

@@ -2279,6 +2279,7 @@ export const MESSAGE_IDS = {
   'settings.import.mintlify.more': 'settings_import_mintlify_more',
   'settings.import.mintlify.omitted': 'settings_import_mintlify_omitted',
   'settings.import.mintlify.unchecked': 'settings_import_mintlify_unchecked',
+  'settings.import.mintlify.inseparable': 'settings_import_mintlify_inseparable',
   'settings.import.mintlify.hidden': 'settings_import_mintlify_hidden',
   'settings.import.mintlify.signin': 'settings_import_mintlify_signin',
   'settings.import.mintlify.signinone': 'settings_import_mintlify_signinone',

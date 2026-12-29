@@ -67,7 +67,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     const { revision: branch, files: tree } = await getGitHubSnapshot(owner, name, ref);
     const blobs = new Set(tree.filter((item) => item.type === 'blob').map((item) => item.path));
     const textCache = new Map<string, Promise<string | null>>();
-    const fetchText = (filePath: string) => getGitHubTextFile(owner, name, branch, filePath);
+    const fetchText = (filePath: string, signal?: AbortSignal) => getGitHubTextFile(owner, name, branch, filePath, undefined, signal);
     const loadText = (filePath: string) => {
       const cached = textCache.get(filePath);
       if (cached) return cached;

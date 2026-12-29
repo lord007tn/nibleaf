@@ -16,10 +16,31 @@ const visible = (attributes: string) => {
   }
 };
 
+const visibilityTag = /<\s*(\/?)\s*visibility\b/gi;
+
+// Recheck restored text, including code. A missed opener or premature close must never expose the rest.
+const unsafeRemainder = (body: string) => {
+  let depth = 0;
+  for (const tag of body.matchAll(visibilityTag)) {
+    const { end, complete, selfClosing } = readImportComponentTag(body, tag.index);
+    if (!complete) return true;
+    const attributes = body.slice(tag.index + tag[0].length, end - 1).trim();
+    if (tag[1]) {
+      if (attributes || depth === 0) return true;
+      depth--;
+    } else {
+      if (!visible(attributes)) return true;
+      if (!selfClosing) depth++;
+    }
+  }
+  return depth !== 0;
+};
+
 export const filterVisibility = (body: string) => {
-  if (!body.includes('<Visibility')) return { body, omitted: false };
-  const code = protectMarkdownCode(body, { maxFenceIndent: Number.POSITIVE_INFINITY });
-  const tags = /<\/?Visibility\b/g;
+  const tags = new RegExp(visibilityTag);
+  if (!tags.test(body)) return { body, omitted: false, unsafe: false };
+  tags.lastIndex = 0;
+  const code = protectMarkdownCode(body, { maxFenceIndent: Number.POSITIVE_INFINITY, inlineByParagraph: true });
   const stack: number[] = [];
   let blocked = 0;
   let omitted = false;
@@ -36,11 +57,11 @@ export const filterVisibility = (body: string) => {
     const attributes = code.content.slice(tags.lastIndex, end - 1).trim();
     cursor = end;
     tags.lastIndex = cursor;
-    if (tag[0].startsWith('</')) {
+    if (tag[1]) {
       if (!attributes && stack.length) {
         stack.pop();
         if (blocked) blocked--;
-      }
+      } else if (!blocked) result += code.content.slice(tag.index, end);
     } else if (!selfClosing) {
       stack.push(result.length);
       if (blocked || !visible(attributes)) {
@@ -51,5 +72,6 @@ export const filterVisibility = (body: string) => {
   }
   if (stack.length) result = result.slice(0, stack[0]);
   else result += code.content.slice(cursor);
-  return { body: code.restore(result), omitted: omitted || stack.length > 0 };
+  const restored = code.restore(result);
+  return { body: restored, unsafe: unsafeRemainder(restored), omitted: omitted || stack.length > 0 };
 };

@@ -1710,6 +1710,7 @@
   "settings_import_mintlify_more": "{files}，另有 {count} 个文件",
   "settings_import_mintlify_omitted": "已略过这些页面中仅限部分读者阅读的文字。文件（{count}）：{files}。",
   "settings_import_mintlify_unchecked": "有 {count} 个文件未能检查登录设置。请在发布前确认谁可以阅读这些页面。",
+  "settings_import_mintlify_inseparable": "无法分离仅限部分读者阅读的文字，因此已隐藏这些页面。请在显示前检查这些页面。文件（{count}）：{files}。",
   "settings_import_mintlify_hidden": "读者原本可通过链接打开 Mintlify 中的这些隐藏页面，在这里则要等你在控制面板中显示这些页面后才能打开。 文件 ({count}): {files}.",
   "settings_import_mintlify_signin": "此站点要求登录，因此已隐藏 {count} 个未标记为公开的页面。请先设置读者访问权限，或在控制面板中显示这些页面。",
   "settings_import_mintlify_signinone": "此站点要求登录，因此已隐藏一个未标记为公开的页面。请先设置读者访问权限，或在控制面板中显示此页面。",

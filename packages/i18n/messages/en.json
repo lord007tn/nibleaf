@@ -1804,6 +1804,7 @@
   "settings_import_mintlify_more": "{files} and {count} more",
   "settings_import_mintlify_omitted": "Left out text limited to some readers from these pages. Files ({count}): {files}.",
   "settings_import_mintlify_unchecked": "Files we could not check for sign-in settings: {count}. Check who can read the pages before publishing.",
+  "settings_import_mintlify_inseparable": "We hid these pages because we could not separate text limited to some readers. Check them before showing them. Files ({count}): {files}.",
   "settings_import_mintlify_hidden": "Readers could open these hidden pages by link in Mintlify, but cannot open them here until you show them from the dashboard. Files ({count}): {files}.",
   "settings_import_mintlify_signin": "We hid {count} pages without a public setting because the site uses sign-in, so set up reader access first or show them from the dashboard.",
   "settings_import_mintlify_signinone": "We hid one page without a public setting because the site uses sign-in, so set up reader access first or show it from the dashboard.",

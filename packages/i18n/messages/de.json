@@ -1783,6 +1783,7 @@
   "settings_import_mintlify_more": "{files} und {count} weitere",
   "settings_import_mintlify_omitted": "Text für bestimmte Leser wurde auf diesen Seiten ausgelassen. Dateien ({count}): {files}.",
   "settings_import_mintlify_unchecked": "Dateien mit ungeprüften Anmeldeeinstellungen: {count}. Prüfen Sie vor der Veröffentlichung, wer die Seiten lesen kann.",
+  "settings_import_mintlify_inseparable": "Wir haben diese Seiten ausgeblendet, weil sich Text für bestimmte Leser nicht abtrennen ließ. Prüfen Sie die Seiten vor dem Einblenden. Dateien ({count}): {files}.",
   "settings_import_mintlify_hidden": "In Mintlify konnten Leser diese ausgeblendeten Seiten per Link öffnen, hier erst nach dem Einblenden im Dashboard. Dateien ({count}): {files}.",
   "settings_import_mintlify_signin": "Wir haben {count} Seiten ohne öffentliche Freigabe ausgeblendet, weil die Website eine Anmeldung erfordert. Richten Sie zuerst den Lesezugriff ein oder blenden Sie die Seiten im Dashboard ein.",
   "settings_import_mintlify_signinone": "Wir haben eine Seite ohne öffentliche Freigabe ausgeblendet, weil die Website eine Anmeldung erfordert. Richten Sie zuerst den Lesezugriff ein oder blenden Sie die Seite im Dashboard ein.",

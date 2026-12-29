@@ -23,13 +23,19 @@ const isRule = (after: string): boolean => {
   return /^[ \t]*(?:\n|$)/.test(text) && !/^[ \t]*(?:\?(?:[ \t]|$)|\{(?!%)|["']?[\w.-]+["']?[ \t]*:(?:[ \t]|$))/m.test(paragraph);
 };
 
-export const readImportFrontmatter = (raw: string): { data?: Record<string, unknown>; body: string } => {
+export const readImportFrontmatter = (raw: string): { data?: Record<string, unknown>; body: string; source?: string } => {
   const opening = /^\uFEFF?---[ \t]*(?:\r\n?|\n)/.exec(raw);
   if (!opening) return { data: {}, body: raw };
   const text = raw.slice(opening[0].length);
   const closing = /(?:^|\r\n?|\n)---[ \t]*(?:\r\n?|\n|$)/.exec(text);
-  const data = closing ? readSettings(text.slice(0, closing.index)) : undefined;
-  if (!closing || !data) return isRule(text) ? { data: {}, body: raw } : { body: text };
+  const source = closing
+    ? text.slice(0, closing.index)
+    : lineFeeds(text)
+        .split('\n', 50)
+        .join('\n')
+        .split(/(?:^|\n)[ \t]*\n/, 1)[0];
+  const data = closing ? readSettings(source ?? '') : undefined;
+  if (!closing || !data) return isRule(text) ? { data: {}, body: raw } : { body: text, source };
   const body = text.slice(closing.index + closing[0].length);
-  return { data, body };
+  return { data, body, source };
 };
