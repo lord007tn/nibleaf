@@ -62,6 +62,12 @@ the canonical path without guessing from draft content.
 
 ### Added
 
+- **Guides for moving from GitBook and ReadMe.** The new pages
+  `docs/product/migrate-from-gitbook.mdx` and
+  `docs/product/migrate-from-readme.mdx`, in English and Arabic, list what each
+  platform's docs keep, what changes and what is lost on import, and what to do
+  about each. The general migration guide no longer says that GitBook sections keep
+  their addresses: the name of a page group is left out.
 - **A guide for moving from Docusaurus.** The new page
   `docs/product/migrate-from-docusaurus.mdx`, in English and Arabic, lists what a
   Docusaurus site keeps, what changes and what is lost when its docs come in

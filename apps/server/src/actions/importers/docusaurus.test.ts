@@ -488,3 +488,31 @@ it('keeps /docs/ in the addresses when the docs are in a docs folder inside the 
   expect(groups()[0]).toMatchObject({ title: 'Docs', path: 'docs' });
   expect(brokenLinks()).not.toContain('docs/intro -> /docs/reference/errors');
 });
+
+it('shows hidden ReadMe pages, splits a page from its subpages, and leaves images on ReadMe', async () => {
+  // The route docs/product/migrate-from-readme.mdx gives for docs that can't be in a public repository.
+  // Defects #1148 (hidden), #1111 (index.md) and #1109 (images): update the guide when these are fixed.
+  const root = resolve(import.meta.dirname, 'fixtures/readme-export');
+  await importFiles(
+    readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => {
+        const file = resolve(entry.parentPath, entry.name);
+        return [relative(root, file).replaceAll('\\', '/'), readFileSync(file, 'utf8').replaceAll('\r\n', '\n')];
+      }),
+  );
+  expect(outline()).toEqual([
+    'GROUP getting-started',
+    'PAGE getting-started/install',
+    'PAGE getting-started/webhooks',
+    'GROUP getting-started/webhooks-2',
+    'PAGE getting-started/webhooks-2/retries',
+    'GROUP guides',
+    'PAGE guides/internal-notes',
+    'PAGE guides/limits',
+    'PAGE guides/status-page',
+  ]);
+  expect(at('getting-started/install')).toMatchObject({ title: 'Install the agent', description: null });
+  expect(at('guides/internal-notes').hidden ?? false).toBe(false);
+  expect(at('getting-started/install').content).toContain('https://files.readme.io/1a2b3c-dashboard.png');
+});
