@@ -110,6 +110,11 @@ Nibleaf can't read a private Mintlify workspace. If your docs aren't in a public
 GitHub repository, copy them to a temporary public repository first, without any
 secrets or private content.
 
+Nibleaf hides restricted and hidden Mintlify pages and keeps hidden pages and
+pages marked `noindex` out of search. If Mintlify requires sign-in but no file
+mentions `public` or an access group, Nibleaf cannot detect it, so check who can
+read each page before you publish.
+
 ### Import from GitBook
 
 For what is lost without a warning, and how to keep old links working, read
