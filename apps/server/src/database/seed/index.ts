@@ -32,7 +32,7 @@ async function seed() {
     orderBy: { createdAt: 'asc' },
     include: {
       languages: { orderBy: { position: 'asc' }, include: { projectTranslations: { take: 1 } } },
-      branches: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], omit: { forkBaseline: true } },
+      branches: { where: { importStagingAt: null }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], omit: { forkBaseline: true } },
     },
   });
   if (!project) {
@@ -43,7 +43,7 @@ async function seed() {
   const already = await prisma.deployment.findFirst({ where: { projectId: project.id, status: 'READY' } });
   if (!already) {
     const pages = await prisma.page.findMany({
-      where: { projectId: project.id },
+      where: { projectId: project.id, branch: { importStagingAt: null } },
       orderBy: { position: 'asc' },
       include: { language: { select: { code: true } } },
     });

@@ -1,0 +1,475 @@
+// @vitest-environment jsdom
+import { readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
+import { Editor } from '@tiptap/core';
+import type { FootnoteDefinition, Nodes } from 'mdast';
+import { afterAll, describe, expect, it } from 'vitest';
+import { emitPreservingSource, type LoadedPage } from './source-splice';
+import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-editor';
+
+/*
+ * A footnote whose own text is edited stays a footnote (#1058): its calls still point at it
+ * and readers are shown it as one. Where that cannot be, the save reports it.
+ */
+
+const editor = new Editor({ element: document.createElement('div'), extensions: buildEditorExtensions() });
+afterAll(() => editor.destroy());
+
+const load = (source: string): LoadedPage => {
+  seedMarkdown(editor, source);
+  return { source, serialized: getMarkdown(editor), doc: editor.state.doc };
+};
+const save = (loaded: LoadedPage) => emitPreservingSource(editor, loaded);
+/** Where `text` is in the document, in one text node. */
+const find = (text: string): { from: number; to: number } => {
+  let from = -1;
+  editor.state.doc.descendants((node, position) => {
+    if (from < 0 && node.isText && node.text?.includes(text)) from = position + node.text.indexOf(text);
+  });
+  if (from < 0) throw new Error(`No text ${text}`);
+  return { from, to: from + text.length };
+};
+const typeAfter = (text: string, typed: string) => editor.view.dispatch(editor.state.tr.insertText(typed, find(text).to));
+const replace = (text: string, by: string) => {
+  const { from, to } = find(text);
+  editor.view.dispatch(by === '' ? editor.state.tr.delete(from, to) : editor.state.tr.insertText(by, from, to));
+};
+/** Delete the whole block that holds `text`. */
+const removeBlock = (text: string) => {
+  const at = editor.state.doc.resolve(find(text).from);
+  editor.view.dispatch(editor.state.tr.delete(at.before(1), at.after(1)));
+};
+
+const textOf = (node: Nodes): string => [...readerNodes(node)].map((child) => ('value' in child ? child.value : '')).join('');
+
+/** The footnotes readers are shown, by label: how often each is called, and its text. */
+const footnotes = (markdown: string) => {
+  const nodes = [...readerNodes(readerTree(markdown))];
+  const definitions = nodes.filter((node): node is FootnoteDefinition => node.type === 'footnoteDefinition');
+  return Object.fromEntries(
+    definitions.map((definition) => [
+      definition.identifier,
+      {
+        calls: nodes.filter((node) => node.type === 'footnoteReference' && node.identifier === definition.identifier).length,
+        text: definition.children.map((child) => textOf(child)),
+      },
+    ]),
+  );
+};
+
+const TOP = 'Use _short_ names.\n\n';
+const ONE = `${TOP}Keys expire.[^1]\n\n[^1]: After ninety days.\n`;
+
+describe('a footnote whose text is edited stays a footnote', () => {
+  it('the case reported in #1058', () => {
+    const loaded = load('One.[^a]\n\n[^a]: Note.\n');
+    replace('Note.', 'Notes.');
+    const saved = save(loaded);
+    expect(footnotes(saved.markdown)).toEqual({ a: { calls: 1, text: ['Notes.'] } });
+    expect(saved).toEqual({ markdown: 'One.[^a]\n\n[^a]: Notes.\n', rewritten: [] });
+  });
+
+  it.each<[string, string, () => void, string]>([
+    ['a word typed in it', ONE, () => typeAfter('ninety', ' more'), ONE.replace('ninety', 'ninety more')],
+    ['nothing kept but one word', ONE, () => replace('After ninety days.', 'Soon'), ONE.replace('After ninety days.', 'Soon')],
+    ['an address in place of its text', ONE, () => replace('After ninety days.', '/spec'), ONE.replace('After ninety days.', '/spec')],
+    [
+      'one word to more',
+      ONE.replace('After ninety days.', 'Soon'),
+      () => typeAfter('Soon', ' enough'),
+      ONE.replace('After ninety days.', 'Soon enough'),
+    ],
+    [
+      'formatting, a link and code in it',
+      ONE.replace('ninety days.', '**ninety** [days](/days), see `keys`.'),
+      () => typeAfter('After', ' about'),
+      ONE.replace('After ninety days.', 'After about **ninety** [days](/days), see `keys`.'),
+    ],
+    [
+      'a word made bold',
+      ONE,
+      () => {
+        const { from, to } = find('ninety');
+        const bold = editor.schema.marks.bold;
+        if (bold) editor.view.dispatch(editor.state.tr.addMark(from, to, bold.create()));
+      },
+      ONE.replace('ninety', '**ninety**'),
+    ],
+    [
+      'two calls to it',
+      ONE.replace('expire.[^1]', 'expire.[^1]\n\nLocks too.[^1]'),
+      () => typeAfter('ninety', ' more'),
+      ONE.replace('expire.[^1]', 'expire.[^1]\n\nLocks too.[^1]').replace('ninety', 'ninety more'),
+    ],
+    [
+      'the paragraph that calls it edited too',
+      ONE,
+      () => {
+        typeAfter('Keys', ' always');
+        typeAfter('ninety', ' more');
+      },
+      ONE.replace('Keys', 'Keys always').replace('ninety', 'ninety more'),
+    ],
+    [
+      'another footnote called from it',
+      `${ONE.replace('days.', 'days.[^2]')}\n[^2]: Sooner on request.\n`,
+      () => typeAfter('ninety', ' more'),
+      `${ONE.replace('ninety days.', 'ninety more days.[^2]')}\n[^2]: Sooner on request.\n`,
+    ],
+    [
+      'an Arabic footnote',
+      'استخدم أسماء _قصيرة_.\n\nتنتهي المفاتيح.[^ملاحظة]\n\n[^ملاحظة]: بعد تسعين يومًا.\n',
+      () => typeAfter('تسعين', ' أو مئة'),
+      'استخدم أسماء _قصيرة_.\n\nتنتهي المفاتيح.[^ملاحظة]\n\n[^ملاحظة]: بعد تسعين أو مئة يومًا.\n',
+    ],
+    [
+      'an Arabic footnote with formatting and several paragraphs',
+      'تنتهي المفاتيح.[^١]\n\n[^١]: بعد **تسعين** يومًا.\n\n    أو قبل ذلك _عند_ الطلب.\n',
+      () => typeAfter('بعد', ' نحو'),
+      'تنتهي المفاتيح.[^١]\n\n[^١]: بعد نحو **تسعين** يومًا.\n\n    أو قبل ذلك _عند_ الطلب.\n',
+    ],
+  ])('%s', (_name, source, edit, expected) => {
+    const loaded = load(source);
+    edit();
+    expect(save(loaded)).toEqual({ markdown: expected, rewritten: [] });
+    // Each is one footnote to readers, called as often as before.
+    const calls = (markdown: string) => Object.entries(footnotes(markdown)).map(([label, { calls: count }]) => [label, count]);
+    expect(calls(expected)).toEqual(calls(source));
+  });
+
+  it('its text deleted, and typed again', () => {
+    const loaded = load(ONE);
+    replace('After ninety days.', '');
+    const emptied = save(loaded);
+    expect(emptied.rewritten).toEqual([]);
+    expect(footnotes(emptied.markdown)).toEqual({ 1: { calls: 1, text: [] } });
+    typeAfter('[^1]: ', 'S');
+    expect(save(loaded)).toEqual({ markdown: ONE.replace('After ninety days.', 'S'), rewritten: [] });
+  });
+
+  it('undone, the page is as it was loaded', () => {
+    const loaded = load(ONE);
+    typeAfter('ninety', ' more');
+    expect(save(loaded).markdown).not.toBe(ONE);
+    editor.commands.undo();
+    expect(save(loaded)).toEqual({ markdown: ONE, rewritten: [] });
+    editor.commands.redo();
+    expect(footnotes(save(loaded).markdown)).toEqual({ 1: { calls: 1, text: ['After ninety more days.'] } });
+  });
+
+  it('split by Enter, the text before the caret stays its footnote', () => {
+    const loaded = load(ONE);
+    editor.view.dispatch(editor.state.tr.split(find('days').from));
+    const { markdown, rewritten } = save(loaded);
+    expect(footnotes(markdown)).toEqual({ 1: { calls: 1, text: ['After ninety'] } });
+    expect(readerTree(markdown).children.at(-1)?.type).toBe('paragraph');
+    expect(rewritten).toEqual([]);
+  });
+});
+
+describe('text pasted into a footnote', () => {
+  const paste = (html: string) => {
+    editor.commands.setTextSelection(find('ninety').to);
+    editor.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
+  };
+
+  it.each([
+    ['text', '<span>-nine</span>', ['After ninety-nine days.']],
+    ['formatted text', '<p><strong>bold</strong> and <a href="/x">linked</a></p>', ['After ninetybold and linked days.']],
+  ])('%s is part of it', (_name, html, text) => {
+    const loaded = load(ONE);
+    paste(html);
+    const { markdown, rewritten } = save(loaded);
+    expect(footnotes(markdown)).toEqual({ 1: { calls: 1, text } });
+    expect(rewritten).toEqual([]);
+  });
+
+  it('two paragraphs: the first is part of it, and nothing is lost', () => {
+    const loaded = load(ONE);
+    paste('<p>First pasted.</p><p>Second pasted.</p>');
+    const { markdown } = save(loaded);
+    expect(footnotes(markdown)[1]).toEqual({ calls: 1, text: ['After ninetyFirst pasted.'] });
+    expect(markdown).toContain('Second pasted.');
+  });
+});
+
+describe('text that would open a block in a footnote stays text', () => {
+  it.each(['# Heading', '- item', '+ item', '1. item', '2) item', '> quote', '---', '~~~', '```', '<div>', '[a]: /b', '    code', '| a |'])(
+    '%s',
+    (typed) => {
+      const loaded = load(ONE);
+      replace('After ninety days.', typed);
+      const { markdown, rewritten } = save(loaded);
+      expect(rewritten).toEqual([]);
+      expect(footnotes(markdown)).toEqual({ 1: { calls: 1, text: [typed.trim()] } });
+      const definition = [...readerNodes(readerTree(markdown))].find(({ type }) => type === 'footnoteDefinition') as FootnoteDefinition;
+      expect(definition.children.map(({ type }) => type)).toEqual(['paragraph']);
+    },
+  );
+
+  it('but one the author wrote is kept', () => {
+    const source = ONE.replace('After ninety', '- After ninety');
+    const loaded = load(source);
+    typeAfter('ninety', ' more');
+    expect(save(loaded)).toEqual({ markdown: source.replace('ninety', 'ninety more'), rewritten: [] });
+  });
+});
+
+describe('footnotes on neighbouring lines', () => {
+  const LINES = '[^a]: First note.\n[^b]: See the _second_ [docs][d]\nwrapped here.\n[^c]: Third';
+  const source = `${TOP}Keys.[^a] Locks.[^b] Doors.[^c]\n\n${LINES}\n\n[d]: /docs\n`;
+
+  it.each<[string, () => void, [string, string]]>([
+    ['the first', () => typeAfter('First', ' short'), ['First', 'First short']],
+    ['the last', () => typeAfter('Third', ' note'), ['Third', 'Third note']],
+  ])('%s edited: the others are written as they were', (_name, edit, [from, to]) => {
+    const loaded = load(source);
+    edit();
+    expect(save(loaded)).toEqual({ markdown: source.replace(from, to), rewritten: [] });
+  });
+
+  it('the middle one edited', () => {
+    const loaded = load(source);
+    typeAfter('See', ' also');
+    const { markdown, rewritten } = save(loaded);
+    expect(rewritten).toEqual([]);
+    expect(markdown).toContain('[^a]: First note.\n[^b]: See also the *second* [docs](/docs) wrapped here.\n[^c]: Third\n');
+    expect(Object.values(footnotes(markdown)).map(({ calls }) => calls)).toEqual([1, 1, 1]);
+  });
+
+  it('the first edited and its call removed: it is text, which is said, and the others stay', () => {
+    const loaded = load(source);
+    typeAfter('First', ' short');
+    replace('[^a]', '');
+    const { markdown, rewritten } = save(loaded);
+    expect(markdown).toContain('\\[^a\\]: First short note.\n[^b]: See the _second_');
+    expect(Object.keys(footnotes(markdown))).toEqual(['b', 'c']);
+    expect(rewritten).toHaveLength(1);
+  });
+
+  it('two of them joined: the one that is no longer a footnote is reported', () => {
+    const loaded = load(source);
+    replace(' [^b]: ', '[^b]: ');
+    const { markdown, rewritten } = save(loaded);
+    expect(Object.keys(footnotes(markdown))).not.toContain('b');
+    expect(rewritten).toHaveLength(1);
+    expect(rewritten[0]?.before).toBe(LINES);
+  });
+});
+
+describe('a footnote with several paragraphs', () => {
+  const source = `${ONE}\n    Or sooner, on _request_. See [the plan][p].\n\n    - One\n    - Two\n\nThe end.\n\n[p]: /plan\n`;
+
+  it.each<[string, string, string]>([
+    ['the first', 'ninety', ' more'],
+    ['the second', 'sooner', ' still'],
+    ['a list in it', 'One', ' more'],
+  ])('%s edited', (_name, at, typed) => {
+    const loaded = load(source);
+    typeAfter(at, typed);
+    expect(save(loaded)).toEqual({ markdown: source.replace(at, `${at}${typed}`), rewritten: [] });
+    expect(footnotes(source)[1]?.text).toHaveLength(3);
+  });
+
+  it('both edited', () => {
+    const loaded = load(source);
+    typeAfter('ninety', ' more');
+    typeAfter('sooner', ' still');
+    expect(save(loaded)).toEqual({ markdown: source.replace('ninety', 'ninety more').replace('sooner', 'sooner still'), rewritten: [] });
+  });
+
+  it('the second edited and a paragraph added under it', () => {
+    const loaded = load(source);
+    typeAfter('sooner', ' still');
+    const at = editor.state.doc.resolve(find('sooner').from).after(1);
+    editor.view.dispatch(editor.state.tr.insert(at, editor.schema.node('paragraph', null, editor.schema.text('New.'))));
+    const { markdown, rewritten } = save(loaded);
+    expect(footnotes(markdown)[1]?.text).toHaveLength(3);
+    expect(markdown).toContain('    - Two\n\nNew.\n\nThe end.');
+    expect(rewritten).toEqual([]);
+  });
+
+  it('the second given a language: it is code now, which is reported', () => {
+    const loaded = load(`${ONE}\n    Or sooner, on request.\n`);
+    const at = editor.state.doc.resolve(find('sooner').from).before(1);
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(at, 'language', 'md'));
+    const { markdown, rewritten } = save(loaded);
+    expect(footnotes(markdown)[1]?.text).toHaveLength(1);
+    expect(rewritten.map(({ before }) => before)).toEqual(['    Or sooner, on request.']);
+  });
+
+  // What is after the caret leaves the footnote, so what is under that is only code to readers.
+  describe.each([
+    ['called', 'See.[^a]'],
+    ['called by nothing', 'See.'],
+  ])('that nobody edited, when it is %s', (_called, call) => {
+    const split = `${call}\n\n[^a]: First note.\n\n    Private continuation.\n`;
+
+    it('Enter before it is reported', () => {
+      const loaded = load(split);
+      editor.view.dispatch(editor.state.tr.split(find('note.').from));
+      expect(save(loaded)).toEqual({
+        markdown: `${call}\n\n[^a]: First \n\nnote.\n\n    Private continuation.\n`,
+        rewritten: [
+          {
+            before: '[^a]: First note.\n\n    Private continuation.',
+            after: '[^a]: First \n\nnote.\n\n    Private continuation.',
+          },
+        ],
+      });
+    });
+
+    it.each<[string, () => void]>([
+      [
+        'two paragraphs pasted',
+        () => {
+          editor.commands.setTextSelection(find('note.').from);
+          editor.view.pasteHTML('<p>One.</p><p>Two.</p>', new Event('paste') as ClipboardEvent);
+        },
+      ],
+      [
+        'a paragraph put above it',
+        () => {
+          const at = editor.state.doc.resolve(find('First').from).after(1);
+          editor.view.dispatch(editor.state.tr.insert(at, editor.schema.node('paragraph', null, editor.schema.text('New.'))));
+        },
+      ],
+      ['the first paragraph removed', () => removeBlock('First')],
+      [
+        'made a paragraph',
+        () => {
+          const at = find('Private').from;
+          editor.chain().setTextSelection(at).setNode('paragraph').run();
+        },
+      ],
+    ])('%s is reported', (_name, edit) => {
+      const loaded = load(split);
+      edit();
+      const { markdown, rewritten } = save(loaded);
+      expect(footnotes(markdown).a?.text.join() ?? '').not.toContain('Private');
+      expect(rewritten.some(({ before }) => before.includes('    Private continuation.'))).toBe(true);
+    });
+
+    it('removed on purpose, nothing is reported', () => {
+      const loaded = load(split);
+      removeBlock('Private');
+      expect(save(loaded).rewritten).toEqual([]);
+    });
+  });
+
+  it('does not take in code that follows it once the text between them is removed', () => {
+    const loaded = load(`${ONE}\nThen run:\n\n    pnpm install\n`);
+    typeAfter('ninety', ' more');
+    removeBlock('Then run');
+    expect(readerTree(save(loaded).markdown).children.at(-1)?.type).toBe('code');
+  });
+});
+
+describe('a footnote nothing calls is not shown to readers, and an edit does not show it (#1098)', () => {
+  it.each<[string, string, () => void, string]>([
+    ['a letter typed in it', 'Intro.\n\n[^a]: Secret\n', () => typeAfter('Secret', 's'), 'Intro.\n\n[^a]: Secrets\n'],
+    [
+      'the first of two edited',
+      `${TOP}Keys.[^b]\n\n[^a]: Old note.\n[^b]: After ninety days.\n`,
+      () => typeAfter('Old', ' private'),
+      `${TOP}Keys.[^b]\n\n[^a]: Old private note.\n[^b]: After ninety days.\n`,
+    ],
+    [
+      'its later paragraph edited',
+      `${TOP}[^a]: Old note.\n\n    More of it.\n`,
+      () => typeAfter('More', ' still'),
+      `${TOP}[^a]: Old note.\n\n    More still of it.\n`,
+    ],
+  ])('%s', (_name, source, edit, expected) => {
+    const loaded = load(source);
+    edit();
+    expect(save(loaded)).toEqual({ markdown: expected, rewritten: [] });
+  });
+
+  it.each<[string, string, () => void, string]>([
+    [
+      'the footnote under it loses its label',
+      `${TOP}Keys.[^b]\n\n[^a]: Old note.\n[^b]: After ninety days.\n`,
+      () => replace('[^b]: ', ''),
+      'After ninety days.',
+    ],
+    [
+      'a paragraph is joined to it',
+      `${TOP}[^a]: Old note.\n\nThe end.\n`,
+      () => editor.view.dispatch(editor.state.tr.join(find('The end').from - 1)),
+      'The end.',
+    ],
+  ])('text readers were shown that it takes in is reported: %s', (_name, source, edit, text) => {
+    const loaded = load(source);
+    edit();
+    const { markdown, rewritten } = save(loaded);
+    expect(markdown).toContain('\n[^a]: Old note.');
+    expect(rewritten.some(({ after }) => after.includes(text))).toBe(true);
+  });
+
+  it('one called only from a table stays when it is edited', () => {
+    const source = `${TOP}| Plan | Days |\n| --- | --- |\n| Free | Ninety[^1] |\n\n[^1]: After ninety days.\n`;
+    const loaded = load(source);
+    typeAfter('After ninety', ' more');
+    expect(save(loaded)).toEqual({ markdown: source.replace('After ninety', 'After ninety more'), rewritten: [] });
+  });
+});
+
+describe('a footnote that cannot be kept is reported', () => {
+  it.each<[string, () => void, string]>([
+    ['its label renamed', () => replace('[^1]: ', '[^2]: '), ''],
+    ['text typed before its label', () => replace('[^1]: ', 'Note [^x] [^1]: '), 'Note'],
+    ['its colon deleted', () => replace('[^1]: ', '[^1] '), '\\[^1\\] After ninety days.'],
+    ['its paragraph removed and its call left', () => removeBlock('ninety'), ''],
+  ])('%s', (_name, edit, after) => {
+    const loaded = load(ONE);
+    edit();
+    const { markdown, rewritten } = save(loaded);
+    if (footnotes(markdown)[1]?.calls === 1) return;
+    expect(rewritten).toContainEqual({ before: '[^1]: After ninety days.', after: expect.stringContaining(after) });
+  });
+
+  it.each<[string, () => void]>([
+    ['the ] of its label deleted', () => replace('[^a]', '[^a')],
+    ['its label deleted', () => replace('[^a]: ', '')],
+    [
+      'joined to the paragraph above without its label',
+      () => {
+        replace('[^a]: ', '');
+        editor.view.dispatch(editor.state.tr.join(find('Secret').from - 1));
+      },
+    ],
+  ])('although nothing on the page says its label: %s', (_name, edit) => {
+    const loaded = load('Intro.\n\n[^a]: Secret\n');
+    edit();
+    const { markdown, rewritten } = save(loaded);
+    expect(footnotes(markdown)).toEqual({});
+    expect(rewritten).toEqual([{ before: '[^a]: Secret', after: expect.stringContaining('Secret') }]);
+  });
+
+  it('removed while a paragraph next to it is edited, nothing is reported', () => {
+    const loaded = load('Intro.\n\n[^a]: Secret\n');
+    typeAfter('Intro', ' here');
+    removeBlock('Secret');
+    expect(save(loaded)).toEqual({ markdown: 'Intro here.\n', rewritten: [] });
+  });
+
+  it('removed with its call, nothing is reported', () => {
+    const loaded = load(ONE);
+    removeBlock('ninety');
+    removeBlock('Keys');
+    expect(save(loaded)).toEqual({ markdown: 'Use _short_ names.\n', rewritten: [] });
+  });
+
+  it('on a page whose source cannot be kept', () => {
+    const loaded = load(ONE.replace('names.\n', 'names.\r\n'));
+    typeAfter('ninety', ' more');
+    const { rewritten } = save(loaded);
+    expect(rewritten).toContainEqual({ before: '[^1]: After ninety days.', after: '\\[^1\\]: After ninety more days.' });
+  });
+
+  it('one in a quote', () => {
+    const loaded = load(`${TOP}Keys expire.[^1]\n\n> [^1]: After ninety days.\n`);
+    typeAfter('ninety', ' more');
+    expect(save(loaded).rewritten.map(({ before }) => before)).toContain('> [^1]: After ninety days.');
+  });
+});

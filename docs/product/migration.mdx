@@ -3,7 +3,7 @@ title: 'Move your docs to Nibleaf'
 description: 'Import documentation from Mintlify, GitBook, Ghost, or a public Git repository, check that nothing was lost, and switch over without breaking links.'
 audience: 'documentation owners planning a platform migration'
 content_type: 'how-to'
-last_reviewed: '2026-12-28'
+last_reviewed: '2026-12-29'
 verified_against: 'apps/app/src/components/settings/import-tab.tsx and git-tab.tsx, apps/server/src/actions/importers, apps/server/src/actions/importers/content.ts, packages/cli/src, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -88,8 +88,11 @@ To bring in Markdown files from any other GitHub repository, choose
 settings**. Then follow [Connect a GitHub repository](/git-authoring). This is not
 a one-time import: it keeps Git and Nibleaf connected, so you can edit in both.
 
-If your docs are a Docusaurus site, follow
-[Move from Docusaurus](/product/migrate-from-docusaurus).
+Some platforms have a guide of their own, with what is kept, changed, and lost:
+
+- [Move from Docusaurus](/product/migrate-from-docusaurus)
+- [Move from GitBook](/product/migrate-from-gitbook)
+- [Move from ReadMe](/product/migrate-from-readme)
 
 One import can bring in up to 500 navigation entries, counting groups and pages.
 Split larger sources into smaller parts.
@@ -108,6 +111,9 @@ GitHub repository, copy them to a temporary public repository first, without any
 secrets or private content.
 
 ### Import from GitBook
+
+For what is lost without a warning, and how to keep old links working, read
+[Move from GitBook](/product/migrate-from-gitbook) first.
 
 1. Enter the Git Sync **Public GitHub repository**, and a **Branch (optional)**.
    If the repository holds several GitBook spaces, also enter the
@@ -148,7 +154,10 @@ The preview can't check everything:
   edits made in a version that another version was created from, if you promote that
   other version.
 
-GitBook sections become sidebar headings and keep their GitBook addresses.
+GitBook page groups become sidebar headings. Their names are left out of the page
+addresses, so addresses under page groups change. A site can have up to 100 redirects.
+For what to do with more pages, see
+[Page addresses and old links](/product/migrate-from-gitbook#page-addresses-and-old-links).
 
 ### Import from Ghost
 

@@ -357,7 +357,7 @@ jobs:
           POSTGRES_URL: postgresql://nibleaf:nibleaf@127.0.0.1:5432/nibleaf
           IMPORT_REHEARSAL: "1"
           GITBOOK_REHEARSAL: "1"
-        run: pnpm --filter @nibleaf/server exec vitest run src/actions/importers/import-safety.postgres.test.ts src/actions/importers/gitbook.postgres.test.ts --maxWorkers=1
+        run: pnpm --filter @nibleaf/server exec vitest run src/actions/importers/import-safety.postgres.test.ts src/actions/importers/gitbook.postgres.test.ts src/actions/importers/import-staging.postgres.test.ts --maxWorkers=1
 
       - name: Verify the People page only shows sites you administer
         env:
