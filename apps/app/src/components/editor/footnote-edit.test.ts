@@ -984,7 +984,7 @@ describe('text joined to a footnote nothing calls is reported whatever else was 
 });
 
 describe('a footnote whose label has a backslash stays a footnote (#1181)', () => {
-  it.each(['a\\]b', 'a\\[b', 'a\\*b', 'a\\_b', '\\*', 'a\\\\b', 'ملاحظة\\]١', 'a\\]b\\]c', 'a\\<b'])('[^%s]', (label) => {
+  it.each(['a\\]b', 'a\\[b', 'a\\*b', 'a\\_b', '\\*', 'a\\\\b', 'ملاحظة\\]١', 'a\\]b\\]c', 'a\\<b', 'a\\]&amp;b'])('[^%s]', (label) => {
     const source = `Intro[^${label}] _here_.\n\n[^${label}]: Private _Secret_\n\nThe _end_[^${label}]\n`;
     const called = footnotes(source);
     expect(Object.values(called).map(({ calls }) => calls)).toEqual([2]);
@@ -1017,8 +1017,9 @@ describe('a footnote whose label has a backslash stays a footnote (#1181)', () =
   it('with a later paragraph that calls it', () => {
     const source = 'Intro[^c]\n\n[^c]: First\n\n    More[^a\\]b]\n\n[^a\\]b]: Private\n';
     const loaded = load(source);
-    typeAfter('More', ' of it');
-    expect(save(loaded)).toEqual({ markdown: source.replace('More', 'More of it'), rewritten: [] });
+    typeAfter('First', ' of all');
+    typeAfter('Private', 's');
+    expect(save(loaded)).toEqual({ markdown: source.replace('First', 'First of all').replace('Private', 'Privates'), rewritten: [] });
   });
 
   it('its label deleted, it is reported as it was written', () => {
