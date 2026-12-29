@@ -112,16 +112,16 @@ steps 4 and 6.
 | A `#` heading at the top of a page | Kept in the text, so readers see it under the page title. | Delete it if the page also has a `title`. Otherwise, move it to `title`. |
 | `sidebar_label` | Lost. | Set **Sidebar title** in **Page settings → More options**. |
 | `id`, `slug`, and `tags` | Lost, with the pages that list each tag. | Nothing for `id`. For `slug`, see [addresses](#page-addresses-and-old-links). For `tags`, link related pages to each other. |
-| Notes such as `:::note` and `:::tip` | Shown as callouts with bold titles. | Keep the original blocks. |
-| `<Tabs>` and `<TabItem>` | Tabs show their labels and use the default tab. | Use plain text for labels. |
+| Notes such as `:::note` and `:::tip` | Standalone notes with matching opening and closing fences appear as callouts. | Preview notes inside lists or quotes and titles with links. |
+| `<Tabs>` and `<TabItem>` | Tabs use plain text labels from `label` or `values`, then `value`, then a numbered label. | Use plain text for labels and a static default. |
 | Code blocks and `title="…"` | Kept. | Nothing. |
 | Highlighted lines and `showLineNumbers` | Lost. `highlight-next-line` comments show in the code. Without a `title`, `showLineNumbers` shows as the title. | Delete the highlight comments, `showLineNumbers`, and line ranges such as `{2}`. Keep the code itself. |
-| `import` and `export` declarations | Hidden from readers. | Keep them in the source. |
+| `import` and `export` declarations | At the start of a block, the reader hides complete imports (including `import type`), simple variable exports and exported functions, including `export default function`. | Separate declarations from prose with a blank line. Preview complex statements, which may remain visible. |
 | Custom React components | Unsupported components are omitted. | Review the warnings and replace missing content with text or a [Nibleaf component](/product/markdown-mdx). |
 | Shared parts, such as `_support.mdx` | Each file becomes a page. Its content does not appear where you used it. | Check who can read the separate page before publishing. |
 | Links to a file, such as `./setup.md` | Kept, also with a heading such as `./setup.md#install`, if neither page moves. Links to or from a page that moves break, such as an `index.md` that becomes `/reference-2`. | Fix links to files you renamed, and the links inside every page that moved. |
 | Links without `.md`, or starting with `/docs/` | Break if the page's address changed. | Link to the file or the new address. |
-| Heading IDs such as `{#install}` | Links to these headings work. | Give each heading a unique ID. |
+| Heading IDs such as `{#install}` | The first heading with this ID gets the link. Later duplicates get a number suffix. | Use unique IDs. The Svelte markers `{#each}`, `{#if}`, `{#await}`, `{#key}` and `{#snippet}` stay visible. |
 | Images in `static` or next to pages | Lost. Pages still point to the old place. | Upload each image in the editor. |
 | Blog | Not imported. | Copy posts you want to keep into `docs`. |
 | Redirects in `docusaurus.config.js` | Not imported. | Add them in **Settings → Redirects**. |
@@ -168,7 +168,7 @@ like any other.
 
 ## Check before you publish
 
-1. Review the warnings in **Recent operations** and the publish checks for missing components and shared content.
+1. Review warnings for omitted components and shared content, replaced labels and duplicate IDs in **Recent operations** and the publish checks. All site members can see the sync results.
 2. Select **Preview** and look at pages that had tabs, images, or your own
    components.
 3. Select **Publish** and fix the pages under **Broken links**. This check

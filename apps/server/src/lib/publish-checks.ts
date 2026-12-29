@@ -205,7 +205,13 @@ export function collectPublishChecks(snapshot: SiteSnapshot): PublishCheck[] {
     // No shortcut for an empty page: every finding is still reported, so the
     // dialog can never hide a link the worker would block on.
     if (!hasBody(page.content)) add(page, 'empty-page');
-    for (const { code, line } of scanDocusaurus(page.content).warnings) add(page, code, String(line));
+    const byCode = new Map<PublishCheckCode, string[]>();
+    for (const { code, line } of scanDocusaurus(page.content).warnings) {
+      const details = byCode.get(code) ?? [];
+      if (details.length < MAX_PER_PAGE_AND_CODE) details.push(String(line));
+      byCode.set(code, details);
+    }
+    for (const [code, details] of byCode) addEach(page, code, details);
     const facts = factsOf(page.content);
     if (facts.parseLimit) add(page, 'markdown-parse-limit', formatMarkdownParseOverflow(facts.parseLimit), 'warning');
     addEach(page, 'broken-internal-link', brokenLinks.get(page.id) ?? [], linkSeverity);

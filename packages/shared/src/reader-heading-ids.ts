@@ -1,5 +1,11 @@
 import GithubSlugger from 'github-slugger';
-import { headingId } from './docusaurus';
+
+// Svelte block openers are prose in framework documentation, not anchors.
+const svelteBlocks = new Set(['each', 'if', 'await', 'key', 'snippet']);
+export function headingId(text: string) {
+  const id = /[ \t]\{#([\p{L}\p{N}_][\p{L}\p{M}\p{N}_.:-]*)\}[ \t]*$/u.exec(text)?.[1];
+  return id && !svelteBlocks.has(id) ? id : undefined;
+}
 
 /*
  * The reader's heading ids: the one id generator the reader's renderer, the
@@ -49,6 +55,7 @@ export function rehypeReaderHeadingIds() {
   return (tree: ReaderHastNode, file?: { value: unknown }) => {
     const source = String(file?.value ?? '');
     const slugger = new GithubSlugger();
+    const generated: ReaderHastNode[] = [];
     const visit = (node: ReaderHastNode) => {
       if (readerHeadingRank(node)) {
         node.properties ??= {};
@@ -60,11 +67,12 @@ export function rehypeReaderHeadingIds() {
           if (id && last?.value?.endsWith(`{#${id}}`)) {
             last.value = last.value.slice(0, -id.length - 3).trimEnd();
             node.properties.id = explicitSlug(slugger, id);
-          } else node.properties.id = slugger.slug(readerHastText(node));
+          } else generated.push(node);
         }
       }
       for (const child of node.children ?? []) visit(child);
     };
     visit(tree);
+    for (const node of generated) if (node.properties) node.properties.id = slugger.slug(readerHastText(node));
   };
 }

@@ -113,8 +113,8 @@ it('shows an omission beside the file and line in both languages', async () => {
   const files = [{ path: 'docs/help.mdx', status: 'added', page: true, warnings: [{ code: 'mdx-partial' as const, line: 8 }] }];
   const { host } = await show(files);
   expect(host.querySelector('li')?.textContent).toContain('docs/help.mdx');
-  expect(host.textContent).toContain('Line 8 Shared content omitted');
+  expect(host.textContent).toContain('docs/help.mdx, Line 8: Shared content omitted');
   await act(async () => root?.unmount());
   setLanguage('ar');
-  expect((await show(files)).host.textContent).toContain('السطر 8 لا يظهر المحتوى المشترك');
+  expect((await show(files)).host.textContent).toContain('docs/help.mdx, السطر 8: لا يظهر المحتوى المشترك');
 });

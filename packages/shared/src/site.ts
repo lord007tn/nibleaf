@@ -1,9 +1,8 @@
 import GithubSlugger from 'github-slugger';
 import { isAddonId, parseAddonConfigRecord, projectConfigWithAddons } from './addons';
-import { headingId } from './docusaurus';
 import { markdownLineKinds } from './markdown-code';
 import { displayTitle } from './page-title';
-import { explicitSlug } from './reader-heading-ids';
+import { explicitSlug, headingId } from './reader-heading-ids';
 import { languageEndonym, languageNameIn } from './site-language';
 import { navGroupHasPage, startsUngroupedBlock } from './site-nav';
 import { stripMarkdownLinks } from './utils';
@@ -502,10 +501,11 @@ export const extractHeadings = (markdown: string): Heading[] => {
       headings.push({
         depth: heading.depth,
         text,
-        id: id ? explicitSlug(slugger, id) : slugger.slug(text),
+        id: id ? explicitSlug(slugger, id) : '',
       });
     }
   }
+  for (const heading of headings) if (!heading.id) heading.id = slugger.slug(heading.text);
   return headings;
 };
 

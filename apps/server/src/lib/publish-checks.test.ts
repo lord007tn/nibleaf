@@ -611,3 +611,7 @@ it('reports omitted MDX and duplicate ids by line without blocking publication',
   );
   expect(checks.filter((c) => c.code.startsWith('mdx-'))).toHaveLength(4);
 });
+
+it('limits component warnings per page', () => {
+  expect(codes(snapshot([page({ path: 'a', content: '<Thing />\n'.repeat(600) })]), 'mdx-component')).toHaveLength(10);
+});

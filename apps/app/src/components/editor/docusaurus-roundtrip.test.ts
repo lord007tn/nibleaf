@@ -26,3 +26,30 @@ it.each([
     editor.destroy();
   }
 });
+
+it.each([
+  'Before\n:::note\nHello\n:::\nAfter',
+  'Before\r\n\r\n:::note\r\nText\r\n:::\r\n\r\nAfter',
+  'Before\n\n:::note\n\n- One\n- Two\n\n:::\n\nAfter',
+  'Before\n\n<Tabs>\n<TabItem value="a">\n\n~~~js\nlet x\n~~~\n\n</TabItem>\n</Tabs>\n\nAfter',
+  'Before\n\nexport const a = {\n b: 1\n};\n\nAfter',
+])('preserves the source before a direct edit in %s', (source) => {
+  const editor = new Editor({ element: document.createElement('div'), extensions: buildEditorExtensions() });
+  try {
+    editor.commands.setContent(source, { emitUpdate: false });
+    const loaded = { source, serialized: getMarkdown(editor), doc: editor.state.doc };
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(source);
+    let after = -1;
+    const protectedSource: string[] = [];
+    loaded.doc.descendants((node, pos) => {
+      if (node.type.name.startsWith('mdxOpaque')) protectedSource.push(node.attrs.source);
+      if (node.isText && node.text?.endsWith('After')) after = pos + node.nodeSize - 5;
+    });
+    expect(protectedSource).toHaveLength(1);
+    expect(after).toBeGreaterThan(0);
+    editor.view.dispatch(editor.state.tr.insertText('Changed', after, after + 5));
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('After', 'Changed'));
+  } finally {
+    editor.destroy();
+  }
+});

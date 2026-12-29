@@ -132,7 +132,7 @@ function GitOperationFiles({ operation }: { operation: GitWorkflowStatus['operat
               ) : null}
               {file.warnings?.map(({ code, line }) => (
                 <p key={code + line}>
-                  {t('publish.checks.mdxLine', { line: String(line) })} {t(mdxWarningLabels[code])}
+                  <bdi dir="ltr">{file.path}</bdi>, {t('publish.checks.mdxLine', { line: String(line) })}: {t(mdxWarningLabels[code])}
                 </p>
               ))}
               {file.restrictionRemoved ? <> {t('settings.git.workflow.result.removed')}</> : null}

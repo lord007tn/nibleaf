@@ -150,3 +150,26 @@ it('keeps module-like prose after long runs of whitespace', () => {
   const prose = ["import A from 'pkg'", 'export {A}'].map((line) => `${line + gap}is an example.`).join('\n\n');
   expect(normalizeMdxBlocks(prose)).toBe(prose);
 });
+
+it('reserves explicit anchors before generating any and keeps Svelte headings', () => {
+  const source = '## Install\n\n## Windows {#install}\n\n## Arabic {#تَثبيت}\n\n## Using {#each}';
+  const root = render(source);
+  expect(texts(root, 'h2')).toEqual(['Install', 'Windows', 'Arabic', 'Using {#each}']);
+  const ids = ['install-1', 'install', 'تَثبيت', 'using-each'];
+  expect([...root.querySelectorAll('h2')].map((h) => h.id)).toEqual(ids);
+  expect(extractHeadings(source).map((h) => h.id)).toEqual(ids);
+  expect(readerSections(source).map((h) => h.id)).toEqual(ids);
+});
+it('reads static values without executing expressions', () => {
+  const root = render(
+    '<Tabs defaultValue="b" values={[{label: "A", value: "a"}, {value:"b",label:"B"}]}>\n<TabItem value="a">One</TabItem>\n<TabItem value="b">Two</TabItem>\n</Tabs>',
+  );
+  expect(texts(root, '[role=tab]')).toEqual(['A', 'B']);
+  expect(texts(root, '[aria-selected=true]')).toEqual(['B']);
+});
+it('bounds dotted names on malformed lines', () => {
+  const source = `<${'A.'.repeat(99_999)}<`;
+  const start = performance.now();
+  expect(normalizeMdxBlocks(source)).toBe(source);
+  expect(performance.now() - start).toBeLessThan(3000);
+}, 30_000);
