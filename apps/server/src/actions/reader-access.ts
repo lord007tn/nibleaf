@@ -28,11 +28,14 @@ import { assertPublicJwksUrl, claimAt, claimStrings, isJwtVerificationError, jwt
  *
  *   project → JWT provider → reader → invitations → sessions
  *
- * - JWT exchange: provider (shared, enabled = true) → reader → new session.
+ * - JWT exchange: project (shared) → provider (shared, enabled = true) → reader →
+ *   new session.
  * - Invitation activation: reader → invitation → new session.
  * - First sign-in through an allowed domain: project (shared, domain still
  *   allowed) → new reader; the session follows in its own transaction.
- * - Reader revocation and a new invitation: reader → invitations → sessions.
+ * - Reader revocation: reader → invitations → sessions.
+ * - A new invitation (approving an access request sends one) and restoring one
+ *   reader: project → reader → invitations → sessions.
  * - Emergency revocation: provider (committed on its own), then project →
  *   provider → readers → invitations → sessions.
  * - Saving the JWT handoff: project → provider. Saving the allowed domains or
@@ -40,6 +43,9 @@ import { assertPublicJwksUrl, claimAt, claimStrings, isJwtVerificationError, jwt
  *   lock. Each save lands before the emergency, which then turns it off, or
  *   after the emergency has committed.
  * - Restoring the readers of an emergency: project → readers.
+ *
+ * Everything that adds a reader or lifts a revocation locks the project first, so
+ * an emergency either sees that reader and revokes it, or has already committed.
  *
  * Within one table, a revocation that updates several rows first locks them
  * with `ORDER BY "id" FOR UPDATE`, so two revocations over overlapping rows
@@ -415,6 +421,7 @@ export const inviteReader = async (projectId: string, actorUserId: string, body:
   // had end here, so accepting never brings an earlier device back.
   const reader = await withConflictRetry(() =>
     prisma.$transaction(async (tx) => {
+      await lockProject(tx, projectId);
       const invited = await tx.reader.upsert({
         where: { projectId_email: { projectId, email: body.email } },
         create: {
@@ -508,6 +515,11 @@ const withConflictRetry = async <T>(run: () => Promise<T>): Promise<T> => {
   }
 };
 
+/** Take the lock an emergency revocation holds. Call it first in a transaction
+ *  that changes who can read the site (see the top of this file). */
+const lockProject = (tx: Prisma.TransactionClient, projectId: string) =>
+  tx.$queryRaw`SELECT "id" FROM "project" WHERE "id" = ${projectId} FOR NO KEY UPDATE`;
+
 /** End one reader's unused invitations and sessions. Call it after writing the
  *  reader row, in the same transaction. Lock order: invitations → sessions, rows
  *  by id (see the top of this file). The row locks return only a count. */
@@ -552,12 +564,12 @@ export const revokeReader = async (projectId: string, readerId: string, actorUse
  */
 export const emergencyRevoke = async (projectId: string, actorUserId: string) => {
   // Lock order: project → provider → readers → invitations → sessions, rows by
-  // id (see the top of this file). The JWT provider is also disabled before
-  // that, in its own statement, so it stays off even if the sweep below fails.
-  // A JWT exchange holding the provider row commits before the disable
-  // proceeds, and an activation holding an invitation row commits before the
-  // invitation fence proceeds, so every session they issued is visible to, and
-  // revoked by, the sweep.
+  // id (see the top of this file). The sweep turns the JWT handoff off under
+  // the project lock, and that is what counts. Turning it off here first only
+  // stops new portal sign-ins at once, while the sweep waits or runs; if the
+  // sweep fails, a later save can turn it on again. An activation holding an
+  // invitation row commits before the invitation fence proceeds, so the session
+  // it issued is visible to, and revoked by, the sweep.
   const providers = await withConflictRetry(() =>
     prisma.jwtAccessProvider.updateMany({ where: { projectId, enabled: true }, data: { enabled: false } }),
   );
@@ -621,6 +633,7 @@ export const emergencyRevoke = async (projectId: string, actorUserId: string) =>
 export const restoreReader = async (projectId: string, readerId: string, actorUserId: string) => {
   await withConflictRetry(() =>
     prisma.$transaction(async (tx) => {
+      await lockProject(tx, projectId);
       const { count } = await tx.reader.updateMany({
         where: { id: readerId, projectId, revokedAt: { not: null } },
         data: { status: 'INVITED', revokedAt: null },
@@ -641,7 +654,7 @@ export const restoreEmergencyRevokedReaders = (projectId: string, actorUserId: s
   withConflictRetry(() =>
     prisma.$transaction(async (tx) => {
       // Lock order: project → readers. The project lock keeps out a new emergency.
-      await tx.$queryRaw`SELECT "id" FROM "project" WHERE "id" = ${projectId} FOR NO KEY UPDATE`;
+      await lockProject(tx, projectId);
       const locked = await tx.$queryRaw<Array<{ status: string; readers: number }>>`
         SELECT "status", count(*)::int AS "readers" FROM (
           SELECT "status" FROM "reader"
@@ -677,7 +690,7 @@ export const configureJwtAccess = async (projectId: string, actorUserId: string,
   // Lock order: project → provider. An emergency revocation holds the project,
   // so this save can't turn the handoff back on in the middle of one.
   const jwt = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT "id" FROM "project" WHERE "id" = ${projectId} FOR NO KEY UPDATE`;
+    await lockProject(tx, projectId);
     return tx.jwtAccessProvider.upsert({ where: { projectId }, create: { projectId, ...settings }, update: settings });
   }, SWEEP_TRANSACTION);
   await logAudit({ projectId, actorUserId, action: 'JWT_CONFIGURATION_UPDATED', metadata: { enabled: body.enabled, issuer: body.issuer } });
@@ -818,14 +831,16 @@ export const jwtReaderHandoff = async (ctx: Context<HonoEnv>, projectId: string,
   const sessionToken = newSecret();
   const expiresAt = new Date(Date.now() + configuration.sessionTtlMinutes * 60_000);
   const fingerprint = requestFingerprint(ctx);
-  // The exchange is one transaction. Lock order: provider → reader → session
-  // (see the top of this file). It starts with a shared lock on the provider
-  // row while it is still enabled, so an emergency revocation either commits
+  // The exchange is one transaction. Lock order: project → provider → reader →
+  // session (see the top of this file). After the project it takes a shared
+  // lock on the provider row while it is still enabled, so an emergency revocation either commits
   // first (no enabled row: the exchange fails) or waits for this commit and
   // then revokes the session created here. The locked row must also be the
   // configuration the assertion was verified against: any change to it (keys,
   // claim mapping, issuer) fails the exchange.
   const readerId = await prisma.$transaction(async (tx) => {
+    // Shared, so exchanges don't wait for each other.
+    await tx.$queryRaw`SELECT "id" FROM "project" WHERE "id" = ${projectId} FOR SHARE`;
     const [enabled] = await tx.$queryRaw<Array<{ id: string; updatedAt: Date }>>`
       SELECT "id", "updatedAt" FROM "jwt_access_provider" WHERE "projectId" = ${projectId} AND "enabled" = true FOR SHARE`;
     if (!enabled) throw notFound('JWT reader access');

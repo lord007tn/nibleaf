@@ -141,7 +141,7 @@ const db = vi.hoisted(() => {
           .filter((row) => row.projectId === values[0] && row.enabled === true)
           .map((row) => ({ id: row.id, updatedAt: row.updatedAt }));
       }
-      if (sql.includes('FROM "project"') && sql.includes('FOR NO KEY UPDATE')) {
+      if (sql.includes('FROM "project"') && /FOR (NO KEY UPDATE|SHARE)$/.test(sql.trim())) {
         calls.push('project.lock');
         return [{ readerEmailDomains: ['partner.example'], readerAccessRequests: true }];
       }
@@ -386,11 +386,11 @@ describe('revokeReader', () => {
 });
 
 describe('jwtReaderHandoff', () => {
-  it('creates a reader and one session inside a transaction that first locks the enabled provider', async () => {
+  it('creates a reader and one session inside a transaction that first locks the project, then the enabled provider', async () => {
     const response = await exchange();
     expect(response.status).toBe(200);
     expect(response.headers.get('set-cookie')).toContain('nibleaf_reader_project-1=');
-    expect(db.calls).toEqual(['$transaction', 'jwtAccessProvider.lock', 'reader.create', 'readerSession.create']);
+    expect(db.calls).toEqual(['$transaction', 'project.lock', 'jwtAccessProvider.lock', 'reader.create', 'readerSession.create']);
     expect(liveSessions()).toEqual([expect.objectContaining({ source: 'JWT', readerId: 'reader-2' })]);
   });
 
