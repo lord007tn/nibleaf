@@ -35,6 +35,37 @@ export type GitBookNavNode =
   | { kind: 'page'; path: string; title: string; label?: string; children: GitBookNavNode[] }
   | { kind: 'group'; title: string; children: GitBookNavNode[] };
 
+/** Page file → the page files that are under it somewhere in the source, also in entries that are not imported. */
+export type GitBookSubpages = ReadonlyMap<string, ReadonlySet<string>>;
+
+/** Every page file under one of these, at any depth. */
+export const gitBookPagesUnder = (parents: Iterable<string>, subpages: GitBookSubpages): Set<string> => {
+  const under = new Set<string>();
+  const open = [...parents];
+  for (let parent = open.pop(); parent !== undefined; parent = open.pop()) {
+    for (const child of subpages.get(parent) ?? []) {
+      if (under.has(child)) continue;
+      under.add(child);
+      open.push(child);
+    }
+  }
+  return under;
+};
+
+/** Which page is under which in the navigation that is imported. */
+export const gitBookSubpages = (sections: readonly GitBookSection[]): GitBookSubpages => {
+  const subpages = new Map<string, Set<string>>();
+  const visit = (nodes: readonly GitBookNavNode[], parent?: string) => {
+    for (const node of nodes) {
+      const path = node.kind === 'page' ? node.path : undefined;
+      if (path !== undefined && parent !== undefined) subpages.set(parent, (subpages.get(parent) ?? new Set()).add(path));
+      visit(node.children, path ?? parent);
+    }
+  };
+  for (const section of sections) visit(section.nodes);
+  return subpages;
+};
+
 export interface GitBookSection {
   /** Section heading from SUMMARY.md; undefined for pages listed before any heading. */
   title?: string;
@@ -141,13 +172,16 @@ const linkDestination = (destination: string): { target: string; label?: string 
 export const parseGitBookSummary = (
   markdown: string,
   summaryPath = 'SUMMARY.md',
-): { sections: GitBookSection[]; warnings: string[]; skipped: ImportRehearsalSkipped[] } => {
+): { sections: GitBookSection[]; warnings: string[]; skipped: ImportRehearsalSkipped[]; subpages: GitBookSubpages } => {
   const warnings: string[] = [];
   const skipped: ImportRehearsalSkipped[] = [];
   const sections: GitBookSection[] = [{ nodes: [] }];
   const seen = new Set<string>();
   const summaryDirectory = directoryOf(summaryPath);
   let stack: Array<{ indent: number; children: GitBookNavNode[] }> = [];
+  // Every entry counts here, also one that is skipped below: a page listed twice is under both parents.
+  const subpages = new Map<string, Set<string>>();
+  let ancestors: Array<{ indent: number; page?: string }> = [];
   let sawContent = false;
   let fence: MarkdownFence | undefined;
 
@@ -169,6 +203,7 @@ export const parseGitBookSummary = (
       const title = plainText(stripHeadingEnd(line.slice(heading[0].length)));
       if (title) sections.push({ title, nodes: [] });
       stack = [];
+      ancestors = [];
       continue;
     }
     const item = line.match(LIST_ITEM);
@@ -179,13 +214,19 @@ export const parseGitBookSummary = (
     const { target, label } = linkDestination(item[3] ?? '');
     while (stack.length > 0 && (stack.at(-1)?.indent ?? -1) >= indent) stack.pop();
     const siblings = stack.at(-1)?.children ?? sections.at(-1)?.nodes ?? [];
+    while ((ancestors.at(-1)?.indent ?? -1) >= indent) ancestors.pop();
+    const parent = ancestors.at(-1)?.page;
 
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) {
+      ancestors.push({ indent, page: parent });
       warnings.push(`SUMMARY.md links to the external URL "${target}" — external navigation links are not imported.`);
       skipped.push({ path: target, reason: 'external' });
       continue;
     }
     const path = joinInside(summaryDirectory, safeDecodeUri(target.split('#', 1)[0] ?? target));
+    const page = path && isMarkdown(path) ? path : undefined;
+    ancestors.push({ indent, page: page ?? parent });
+    if (page !== undefined && parent !== undefined) subpages.set(parent, (subpages.get(parent) ?? new Set()).add(page));
     if (!path || !isMarkdown(path)) {
       warnings.push(`SUMMARY.md entry "${title}" does not point to a Markdown page and was skipped.`);
       skipped.push({ path: target, reason: 'not_markdown' });
@@ -206,7 +247,7 @@ export const parseGitBookSummary = (
     siblings.push(node);
     stack.push({ indent, children: node.children });
   }
-  return { sections: sections.filter((section) => section.nodes.length > 0), warnings, skipped };
+  return { sections: sections.filter((section) => section.nodes.length > 0), warnings, skipped, subpages };
 };
 
 const IGNORED_SEGMENT = /^(?:\.|_|node_modules$)/;
@@ -356,6 +397,8 @@ export const planGitBookRedirects = (
   redirects: GitBookSpaceConfig['redirects'],
   routes: ReadonlyMap<string, string>,
   siteHasRedirects: boolean,
+  /** Addresses of pages imported as hidden. */
+  hidden: ReadonlyMap<string, string> = new Map(),
 ): { apply?: RedirectPair[]; rules: ImportRehearsal['redirects']; warnings: string[] } => {
   const mapped: RedirectPair[] = [];
   const rules: ImportRehearsal['redirects'] = [];
@@ -384,6 +427,19 @@ export const planGitBookRedirects = (
       warnings.push(`Redirects from .gitbook.yaml were not applied: ${issue.message}`);
     } else warnings.push(`Applied ${kept.length} redirect${kept.length === 1 ? '' : 's'} from .gitbook.yaml.`);
   }
-  rules.push(...mapped.map((rule, index) => ({ ...rule, status: status === 'applied' && index >= kept.length ? ('over_limit' as const) : status })));
+  rules.push(
+    ...mapped.map((rule, index) => {
+      if (status !== 'applied') return { ...rule, status };
+      return index >= kept.length
+        ? { ...rule, status: 'over_limit' as const }
+        : { ...rule, status, ...(hidden.has(rule.to) ? { hidden: true as const } : {}) };
+    }),
+  );
+  const blocking = status === 'applied' ? [...new Set(kept.flatMap(({ to }) => hidden.get(to) ?? []))] : [];
+  if (blocking.length > 0) {
+    warnings.push(
+      `Redirects from .gitbook.yaml lead to pages imported as hidden: ${blocking.join(', ')}. Remove these redirects, or show the pages, before you publish.`,
+    );
+  }
   return { ...(status === 'applied' && kept.length > 0 ? { apply: kept } : {}), rules, warnings };
 };

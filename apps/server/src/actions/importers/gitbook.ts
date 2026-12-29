@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { type Prisma, prisma } from '@nibleaf/database';
-import type { ImportRehearsalBlock, ImportRehearsalBlocker, ImportRehearsalSkipped } from '@nibleaf/shared/import-rehearsal';
+import type { ImportRehearsal, ImportRehearsalBlock, ImportRehearsalBlocker, ImportRehearsalSkipped } from '@nibleaf/shared/import-rehearsal';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
 import type { GitbookImportBody, GitbookRehearsalBody, PageConfig, ProjectConfig } from '@nibleaf/validators';
 import { AppError, badRequest, ImportError } from '@/errors';
@@ -20,6 +20,9 @@ import {
   type GitBookNavNode,
   type GitBookSection,
   type GitBookSpaceConfig,
+  type GitBookSubpages,
+  gitBookPagesUnder,
+  gitBookSubpages,
   inferGitBookNavigation,
   type PlannedGitBookNode,
   parseGitBookConfig,
@@ -32,6 +35,7 @@ import {
   expandGitBookIncludes,
   extractGitBookTitle,
   findGitBookSpaceLinks,
+  type GitBookPageMeta,
   parseGitBookFrontmatter,
 } from './gitbook-markdown';
 import { getGitHubDefaultBranch, getGitHubSnapshot, getGitHubTextFile, githubRawUrl } from './github';
@@ -39,7 +43,7 @@ import { cleanUpImport } from './import-failure';
 import { databaseImportStore, type ImportStore } from './import-store';
 import { rewriteMintlifyInternalLinks } from './mintlify-links';
 import { defaultImportTarget, type ImportTarget } from './persistence';
-import { repositoryFileDetails } from './repository-file';
+import { repositoryFileDetails, repositoryFileName } from './repository-file';
 import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
 
 /**
@@ -81,8 +85,9 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
     try {
       const target = { ...base.target, branchId: replacementBranch.id };
       const assets = new RemoteAssetMigrator(projectId, 'gitbook', undefined, () => budget.check());
-      const { routes, pages } = await buildGitBookPages(space, { target, store: databaseImportStore(target), assets, base, input, budget, summary });
+      const built = await buildGitBookPages(space, { target, store: databaseImportStore(target), assets, base, input, budget, summary });
 
+      const { routes, pages } = built;
       summary.assetsImported = assets.migrated;
       summary.assetsSkipped = assets.skipped;
       if (assets.skipped > 0) {
@@ -92,7 +97,12 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
         );
       }
 
-      const redirects = planGitBookRedirects(space.config.redirects, routes, hasRedirects(base.config));
+      const redirects = planGitBookRedirects(
+        space.config.redirects,
+        routes,
+        hasRedirects(base.config),
+        new Map([...built.hidden].map(([route, file]) => [route, namedFile(file)])),
+      );
       summary.warnings.push(...redirects.warnings);
       const replacementConfig = redirects.apply ? ({ ...base.config, redirects: redirects.apply } as unknown as Prisma.InputJsonValue) : undefined;
 
@@ -176,6 +186,8 @@ export interface GitBookSpace {
   nodes: LoadedGitBookNode[];
   /** Source document → the address planned for it. */
   routes: ReadonlyMap<string, string>;
+  /** Page files that GitBook shows, or may show, only to some visitors, and why. */
+  limited: ReadonlyMap<string, 'page_condition' | 'parent_condition' | 'unreadable_settings'>;
   /** Navigation entries that are not imported, and a settings file that is not followed. */
   skipped: ImportRehearsalSkipped[];
 }
@@ -243,12 +255,14 @@ export const loadGitBookSpace = async (
   );
 
   let sections: GitBookSection[];
+  let listedSubpages: GitBookSubpages = new Map();
   const summaryFile = repoPath(config.summary);
   const rawSummary = blobs.has(summaryFile) ? await loadText(summaryFile) : null;
   if (rawSummary !== null) {
     const parsed = parseGitBookSummary(rawSummary, config.summary);
     summary.warnings.push(...parsed.warnings);
     skipped.push(...parsed.skipped);
+    listedSubpages = parsed.subpages;
     const onMissing = blocked && ((path: string) => blocked({ kind: 'page', path: repoPath(path), from: summaryFile }));
     sections = parsed.sections.map((section) => ({ ...section, nodes: checkMissing(section.nodes, rootRelative, onMissing) }));
   } else {
@@ -277,6 +291,7 @@ export const loadGitBookSpace = async (
     labelsFromSummary: rawSummary !== null,
     nodes,
     routes: importedRoutes(plannedRoutes, nodes),
+    limited: limitedPages(nodes, [listedSubpages, gitBookSubpages(sections)], repoPath),
     skipped,
   };
 };
@@ -285,10 +300,14 @@ export const loadGitBookSpace = async (
 export interface BuiltGitBookPages {
   /** Source document → its final address. */
   routes: ReadonlyMap<string, string>;
-  pages: Array<{ id: string; source: string; plannedPath: string }>;
+  /** `unreadable`: its text is stored as it is in the file, and nothing may be read from it. */
+  pages: Array<{ id: string; source: string; plannedPath: string; unreadable: boolean }>;
   missingImages: Array<{ page: string; reference: string }>;
-  links: Array<{ page: string; reference: string }>;
+  /** Links that no page answers, and with `hidden` those to a page imported as hidden. */
+  links: ImportRehearsal['links'];
   blocks: ImportRehearsalBlock[];
+  /** Final address → source document, for the pages imported as hidden. */
+  hidden: ReadonlyMap<string, string>;
 }
 
 interface BuildOptions {
@@ -321,11 +340,13 @@ export const buildGitBookPages = async (space: GitBookSpace, options: BuildOptio
     sources.push(source);
     sourcesByRoute.set(route, sources);
   }
-  const built: BuiltGitBookPages = { routes, pages: [], missingImages: [], links: [], blocks: [] };
-  const context: ImportContext = { ...options, space, built, sourcesByRoute, destinations, write: [], routes };
+  const built: BuiltGitBookPages = { routes, pages: [], missingImages: [], links: [], blocks: [], hidden: new Map() };
+  const context: ImportContext = { ...options, space, built, sourcesByRoute, destinations, write: [], routes, hiddenSources: new Map() };
   await importNodes(space.nodes, null, context);
   await finalPaths.resolve();
+  built.hidden = new Map([...context.hiddenSources].flatMap(([key, file]) => (routes.has(key) ? [[routes.get(key) ?? '', file] as const] : [])));
   for (const write of context.write) await write();
+  summary.warnings.push(...visibilityWarnings(built));
   return built;
 };
 
@@ -336,7 +357,55 @@ interface ImportContext extends BuildOptions {
   sourcesByRoute: ReadonlyMap<string, readonly string[]>;
   write: Array<() => Promise<void>>;
   routes: ReadonlyMap<string, string>;
+  /** A key of `routes` → the source document, for the pages imported as hidden. */
+  hiddenSources: Map<string, string>;
 }
+
+/** Links are named up to here; the preview lists more. Pages and left-out text are always all named. */
+const MAX_NAMED_LINKS = 20;
+
+/** A file for a sentence. Its own name can hold a token, so it is shown only when it is a plain path. */
+export const namedFile = (path: string): string => repositoryFileName(path, 'the file');
+
+/** One line for each case, however many files it names. A file is named by its repository path. */
+const visibilityWarnings = ({ blocks, links }: BuiltGitBookPages): string[] => {
+  const pages = (kind: ImportRehearsalBlock['kind']) => blocks.filter((block) => block.kind === kind).map(({ page }) => namedFile(page));
+  const [limited, unreadable] = [pages('page_condition'), pages('unreadable_settings')];
+  const [underLimited, noindex] = [pages('parent_condition'), pages('no_index')];
+  const leftOut = blocks.flatMap(({ kind, name, page }) => (kind === 'limited_include' ? [`${namedFile(name ?? '')} in ${namedFile(page)}`] : []));
+  const linked = [...new Set(links.flatMap(({ hidden: target, page }) => (target ? [`${namedFile(target)} in ${namedFile(page)}`] : [])))];
+  const more = linked.length - MAX_NAMED_LINKS;
+  return [
+    ...(limited.length > 0
+      ? [
+          `Imported as hidden, because GitBook shows these pages only to some visitors: ${limited.join(', ')}. Readers can't open them. Before you turn off "Hidden", set who can read them in Settings → Visibility & access, then publish.`,
+        ]
+      : []),
+    ...(unreadable.length > 0
+      ? [
+          `Imported as hidden, because the settings at the top of these files could not be read: ${unreadable.join(', ')}. Fix each file and import again, or check the page before you show it.`,
+        ]
+      : []),
+    ...(underLimited.length > 0
+      ? [`Imported as hidden too, because they are under a page that was hidden for one of these reasons: ${underLimited.join(', ')}.`]
+      : []),
+    ...(leftOut.length > 0
+      ? [
+          `Left out of the pages that include it, because GitBook shows it only to some visitors or its settings could not be read: ${leftOut.join(', ')}.`,
+        ]
+      : []),
+    ...(noindex.length > 0
+      ? [
+          `Turned on "Hide from search engines", because GitBook keeps these pages out of search: ${noindex.join(', ')}. This also keeps them out of your site's search and AI answers.`,
+        ]
+      : []),
+    ...(linked.length > 0
+      ? [
+          `Links lead to pages imported as hidden: ${linked.slice(0, MAX_NAMED_LINKS).join(', ')}${more > 0 ? ` and ${more} more` : ''}. Remove these links, or show the pages, before you publish.`,
+        ]
+      : []),
+  ];
+};
 
 interface LoadContext {
   repoPath(rootRelative: string): string;
@@ -347,7 +416,7 @@ interface LoadContext {
 /** A planned node that will be created; pages carry their downloaded source. */
 interface LoadedGitBookNode {
   node: PlannedGitBookNode;
-  page?: { path: string; filePath: string; raw: string };
+  page?: { path: string; filePath: string; meta: GitBookPageMeta; body: string };
   children: LoadedGitBookNode[];
 }
 
@@ -376,9 +445,35 @@ const loadNodes = async (nodes: readonly PlannedGitBookNode[], context: LoadCont
     const filePath = context.repoPath(node.path);
     const raw = await context.loadText(filePath);
     state.pages++;
-    loaded.push({ node, page: { path: node.path, filePath, raw }, children: await loadNodes(node.children, context) });
+    loaded.push({ node, page: { path: node.path, filePath, ...parseGitBookFrontmatter(raw) }, children: await loadNodes(node.children, context) });
   }
   return loaded;
+};
+
+/** GitBook doesn't say whether a condition covers the pages under it. They would
+ *  show its title in their breadcrumbs, so they count as limited too, wherever the
+ *  source lists them. */
+const limitedPages = (
+  nodes: readonly LoadedGitBookNode[],
+  listings: readonly GitBookSubpages[],
+  repoPath: (rootRelative: string) => string,
+): GitBookSpace['limited'] => {
+  const own = new Map<string, 'page_condition' | 'unreadable_settings'>();
+  const visit = (items: readonly LoadedGitBookNode[]) => {
+    for (const { page, children } of items) {
+      if (page?.meta.limited) own.set(page.path, page.meta.unreadable ? 'unreadable_settings' : 'page_condition');
+      visit(children);
+    }
+  };
+  visit(nodes);
+  const subpages = new Map<string, Set<string>>();
+  for (const listing of listings) {
+    for (const [parent, pages] of listing) subpages.set(parent, new Set([...(subpages.get(parent) ?? []), ...pages]));
+  }
+  return new Map([
+    ...[...gitBookPagesUnder(own.keys(), subpages)].map((path) => [repoPath(path), 'parent_condition'] as const),
+    ...[...own].map(([path, reason]) => [repoPath(path), reason] as const),
+  ]);
 };
 
 /** Planned routes narrowed to the pages that will be imported. */
@@ -424,12 +519,23 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
       continue;
     }
 
-    const { path, filePath, raw } = page;
-    const { meta, body: rawBody } = parseGitBookFrontmatter(raw);
-    const { title: heading, body } = extractGitBookTitle(rawBody);
+    const { path, filePath, meta, body: rawBody } = page;
+    const limited = space.limited.get(filePath);
+    if (limited) built.blocks.push({ page: filePath, kind: limited });
+    if (meta.noindex) built.blocks.push({ page: filePath, kind: 'no_index' });
+    const hidden = limited !== undefined || meta.hidden === true;
+    const unreadable = meta.unreadable === true;
+    const { title: heading, body } = unreadable ? { body: '' } : extractGitBookTitle(rawBody);
     const resolve = (reference: string, sourceFile: string) => resolveGitBookRepoPath(reference, sourceFile, blobs, root);
     const includeWarnings: string[] = [];
+    const leftOut = new Set<string>();
     const includeNotes = {
+      isLimited: (include: string) => space.limited.has(include),
+      limited: (include: string) => {
+        if (leftOut.has(include)) return;
+        leftOut.add(include);
+        built.blocks.push({ page: filePath, kind: 'limited_include', name: include });
+      },
       missing: blocked && ((reference: string, from: string) => blocked({ kind: 'include', path: reference, from })),
       nested: (name: string) => built.blocks.push({ page: filePath, kind: 'nested_include', name }),
     };
@@ -477,16 +583,27 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
       ...(meta.icon ? { icon: meta.icon.slice(0, 64) } : {}),
       ...(Object.keys(config).length > 0 ? { config } : {}),
       // The source can hide a page. It has no way to say "show", so a page hidden in Nibleaf stays hidden.
-      ...(meta.hidden ? { hidden: true } : {}),
+      // The published site never serves a hidden page (`resolveSitePage`), also not at its own address.
+      ...(hidden ? { hidden: true } : {}),
+      ...(meta.noindex ? { noindex: true as const } : {}),
       position,
     });
-    for (const source of context.sourcesByRoute.get(node.route) ?? []) context.destinations.documents.set(source, id);
-    built.pages.push({ id, source: filePath, plannedPath: node.wantedRoute });
+    for (const source of context.sourcesByRoute.get(node.route) ?? []) {
+      context.destinations.documents.set(source, id);
+      if (hidden) context.hiddenSources.set(source, filePath);
+    }
+    built.pages.push({ id, source: filePath, plannedPath: node.wantedRoute, unreadable });
     context.write.push(async () => {
+      if (unreadable) return store.write(id, rawBody);
       const linked = rewriteMintlifyInternalLinks(converted.content, path, context.routes, {
         languageCode: context.base.languageCode,
         sourceUrl: context.input.sourceUrl,
         appOrigins: ['https://nibleaf.com', new URL(process.env.APP_URL ?? 'http://localhost:4310').origin],
+        onResolved: (reference, target) => {
+          const destination = built.hidden.get(target);
+          // Publishing doesn't check the links of a hidden page.
+          if (destination !== undefined && !hidden) built.links.push({ page: filePath, reference, hidden: destination });
+        },
         onUnresolved: (reference) => {
           summary.fidelityIssues ??= [];
           summary.fidelityIssues.push({ kind: 'link', page: path, reference });

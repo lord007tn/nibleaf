@@ -86,9 +86,10 @@ It is quickest to change text in the files with search and replace. Then decide 
 to do about [page addresses](#page-addresses-and-old-links), and push.
 
 > [!WARNING]
-> The import drops the `if` condition at the top of a page and doesn't warn you. A page
-> that only some visitors can see in GitBook becomes visible to everyone. Search the
-> files for `if:` and `{% if` before you import.
+> The import removes conditions inside a page, so every reader sees the text in
+> `{% if %}` blocks. Search the files for `{% if` before you import. A page with an
+> `if` condition at the top of its file is imported as hidden, and readers can't open it.
+> If another page includes that file, its text is left out there.
 
 ## Preview the import
 
@@ -112,14 +113,17 @@ Read the preview from top to bottom:
 | **Edits that will be replaced** | Someone changed these pages in Nibleaf, and the import writes over them. | Copy the edits you want to keep. |
 | **Pages that will be removed** | These pages are deleted from your draft. | Turn off **Replace the current draft with this repository** if you need them. |
 | **Addresses that change** | Another page already uses the address. The list leaves out addresses that change because of a page group. | Rename one of the files. |
-| **Redirects** | What happens to each redirect in `.gitbook.yaml`. | Fix the ones that aren't added. |
+| **Redirects** | What happens to each redirect in `.gitbook.yaml`. | Fix the ones that aren't added, and the ones to a page imported as hidden. |
 | **Images to check** | The image is missing, or is on another site and wasn't checked. | Add missing images to the repository. |
-| **Broken links** | No file matches the link, or the heading isn't on that page. | Fix the link. |
-| **Content that changes** | A block becomes a link or plain text, or a condition is removed. | See the table below. |
+| **Broken links** | No file matches the link, the heading isn't on that page, or the link leads to a page imported as hidden. | Fix the link. |
+| **Content that changes** | A block becomes a link or plain text, or a condition is removed. Pages imported as hidden, text left out for the same reason, and pages kept out of search come first. | See the table below. |
 | **Not imported** | Links to other sites, repeated entries, and files that aren't in `SUMMARY.md`. | Add the pages you need to `SUMMARY.md`. |
 
-The preview doesn't tell you about page groups in addresses, page conditions,
-variables, attached files, covers, or tags. The table below does.
+Each list shows up to 2,000 rows, and says how many there are if some are left out. Pages
+imported as hidden, text left out of a page, and pages kept out of search are always all shown.
+
+The preview doesn't tell you about page groups in addresses, variables, attached
+files, covers, or tags. The table below does.
 
 If you see **Could not preview this repository** and the repository, branch, and
 folder are right, search your files for broken character codes, from `&#xD800;` to
@@ -161,6 +165,9 @@ If the import fails, your draft stays as it was. The message can be as short as
 Leave it off on a new site. Before you turn it on, download your drafts as described
 in [Before you import again](/product/migration#before-you-import-again).
 
+The text of a hidden page is still in your site's draft. It is therefore included in Git
+sync and in Markdown exports, so check who can read the connected repository.
+
 To bring in a second space, import it with the switch off. A page at the same address
 as one you already imported replaces it. This often happens to the first page of a
 space, so give each `README.md` its own title in `SUMMARY.md`.
@@ -177,9 +184,9 @@ space, so give each `README.md` its own title in `SUMMARY.md`.
 | Page title and sidebar title | Kept. The `#` heading of the file is the title. The name in `SUMMARY.md` is the sidebar title if it differs. A link title in quotes after the file name replaces that name. Titles are cut at 200 characters, and sidebar titles at 120. | Nothing. |
 | Description | Kept, up to 500 characters. | Nothing. |
 | Page icon | Kept if Nibleaf has an icon with the same name. Otherwise lost. | Choose another in **Page settings**. |
-| Hidden pages | Kept hidden. | Nothing. |
-| Pages shown only to some visitors (`if` at the top of the file) | Changed. Every reader sees the page, and you get no warning. | Delete the page and its line in `SUMMARY.md`, and fix links to it. |
-| Pages kept out of search (`noIndex`, `noRobotsIndex`) | Changed. They can be found again, and you get no warning. | To keep a page out of search engines, turn on **Hide from search engines** in **Page settings**. |
+| Hidden pages | Kept hidden. In Nibleaf, readers also can't open a hidden page at its address. | To show one, turn off **Hidden** in **Page settings**. |
+| Pages shown only to some visitors (`if` at the top of the file), and every page listed under them in `SUMMARY.md` | Changed. They are imported as hidden, whatever the condition says. The same happens to any file whose settings at the top can't be read, because they may hold a condition. Where another page includes such a file as reusable content, its text is left out. The preview and the summary name all of these. | Set who can read the page in **Settings → Visibility & access** before you turn off **Hidden** in **Page settings**. On a public site, everyone can read a page that isn't hidden. |
+| Pages kept out of search (`noIndex`, `noRobotsIndex`) | Kept out. **Hide from search engines** is turned on, which also keeps the page out of your site's search and AI answers. GitBook's `noRobotsIndex` covers search engines only. The preview and the summary name the pages. | Nothing. To let people find a page again, turn the setting off in **Page settings**. |
 | Page layout | Wide pages stay wide. A page that hides GitBook's page list hides **On this page** instead. | Check **Page settings**. |
 | Covers, tags, and search keywords | Lost, with no warning. | Put a cover image in the page if you need it. |
 | Hints | Kept. | Nothing. |
@@ -223,7 +230,8 @@ redirects:
   guides/webhooks/retries: guides/webhooks/retries.md
 ```
 
-Leave out hidden pages: a redirect to a hidden page stops you from publishing. A site
+Leave out hidden pages, also those imported as hidden because of a condition: a
+redirect to a hidden page stops you from publishing. A site
 can have up to 100 redirects.
 
 **For more pages,** keep the old addresses instead. In `SUMMARY.md`, turn the group into
@@ -257,7 +265,8 @@ imports into the default version and default language only.
    in **Settings → Visibility & access**, and select **Save visibility**.
 3. Search the pages for `space.vars`, `page.vars`, and `raw.githubusercontent.com`.
 4. Select **Preview** and look at pages that had API blocks, files, or embeds.
-5. Make sure that no page is visible that only some visitors could see before.
+5. Make sure that no page is visible that only some visitors could see before. Links to
+   a hidden page count as broken: remove them, or show the page.
 6. Select **Publish** and fix the pages under **Broken links**. This check doesn't
    look for missing images.
 7. After you publish, open some old addresses from your list.
