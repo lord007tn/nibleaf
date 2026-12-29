@@ -35,7 +35,7 @@ describe('GitHub provider adapter', () => {
       title: 'Old',
       state: 'open',
       draft: true,
-      base: { ref: 'main' },
+      base: { ref: 'main', repo: { private: false } },
       head: { ref: 'nibleaf/docs', sha: 'abc' },
     };
     const request = vi.fn(async (_url: string | URL | Request, init?: RequestInit) =>
@@ -49,7 +49,7 @@ describe('GitHub provider adapter', () => {
       title: 'New',
       body: 'Summary',
     });
-    expect(result).toMatchObject({ number: 12, title: 'New', draft: true });
+    expect(result).toMatchObject({ number: 12, title: 'New', draft: true, publicRepository: true });
     expect(request).toHaveBeenCalledTimes(2);
     expect(request.mock.calls[1]?.[1]?.method).toBe('PATCH');
   });

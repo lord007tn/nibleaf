@@ -261,8 +261,9 @@ protects only the files. The Nibleaf site itself is public until you change it.
 > Do these steps before you connect the repository:
 >
 > 1. Create a **private** repository on GitHub.
-> 2. In your copy of the `docs` folder, delete the pages with `hidden: true` that readers
->    must not see. The Git connection ignores this setting and makes them visible.
+> 2. Check the files in `docs`. The Git connection keeps `hidden: true` pages hidden
+>    and applies `metadata.robots: noindex` to search. Anyone with repository access can
+>    still read the files.
 > 3. In Nibleaf, open **Settings → Visibility & access**. Choose **Team only** or
 >    **Invited readers**, and select **Save visibility**.
 >
@@ -270,9 +271,7 @@ protects only the files. The Nibleaf site itself is public until you change it.
 
 Then follow the steps in
 [Move from Docusaurus](/product/migrate-from-docusaurus#import-your-docs), with your
-private repository and your ReadMe `docs` folder instead of the Docusaurus one. Keep
-their order: the files must arrive after you connect. If they are in the repository
-before that, they aren't imported, and the first pull request would delete them.
+private repository and your ReadMe `docs` folder instead of the Docusaurus one. You can connect before or after you add the files.
 
 Make the changes in the table above, but not `SUMMARY.md`, `.gitbook.yaml`, or the new
 name for `index.md`. This route differs from the GitBook import:

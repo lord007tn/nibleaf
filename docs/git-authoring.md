@@ -65,8 +65,24 @@ content path. After the first sync the button is **Sync latest changes**: it com
 the base branch with the last version both sides agreed on, and updates your
 pages. Imported changes are drafts until you publish.
 
-**Recent operations** says how many pages were imported and how many files were
-skipped, with the reason. Some files need your attention:
+**Recent operations** names the files imported as hidden or kept out of search.
+Nibleaf hides a page with `hidden: true`, `draft: true`, `published: false`,
+`unlisted: true` or a page-level `if:` condition. It does not evaluate the condition.
+After publication the page is missing from navigation, search, Ask AI, the sitemap
+and both `llms` files. Its address, Markdown and reader API return 404.
+Git can hide a page or exclude it from search. Only the dashboard can show it or restore indexing.
+If Git removes a restriction since the last sync of that branch, **Recent operations** names the file and tells you which setting remains on.
+If you show a page in the dashboard, syncing from the main branch can hide it again until you merge the pull request.
+
+If Nibleaf cannot read the settings at the top of a file, it hides the page and names the file in **Recent operations**.
+A common cause is a colon in an unquoted value, such as `title: Guide: Setup`.
+
+`noindex: true`, `noIndex: true`, `noRobotsIndex: true` and `robots: noindex`
+(including ReadMe's `metadata.robots`) turn on **Hide from search engines**.
+Readers can still open the page, but site search and Ask AI leave it out.
+
+**Recent operations** also counts imported pages and explains skipped files.
+Some files need your attention:
 
 - **A page already has the file's address and different text**, such as a sample
   page. Nibleaf reports a conflict and changes nothing until you choose. If you
@@ -106,12 +122,15 @@ request. It never force-pushes. If the branch changed on GitHub in the meantime,
 Nibleaf stops so you can sync first.
 
 **Check the first pull request before you merge it.** Nibleaf rewrites the top of
-each file it saves (the front matter) and keeps only the title, description, and
-icon. Other fields, such as `sidebar_position` and `slug`, are removed, even if
+each file it saves (the front matter). It writes the title, description and icon,
+plus `hidden: true` for a hidden page and `noindex: true` for one kept out of search.
+Anyone can read a hidden page's file in a public repository.
+Other fields, such as `sidebar_position` and `slug`, are removed, even if
 nobody edited the page. If another tool needs those fields, don't merge.
 
-Nibleaf saves pages as `.mdx`. For a page imported from a `.md` file, the first
-pull request deletes the `.md` file and adds the `.mdx` one. Otherwise, a pull
+Nibleaf saves pages as `.mdx`. For a page imported from `.md`, the pull request
+removes the original only when it writes the replacement. If it cannot write the
+replacement, Nibleaf reports a conflict and keeps the original. Otherwise, a pull
 request deletes a file only when someone deleted, renamed, or moved its page in
 Nibleaf. A file that
 was never imported is never deleted.
@@ -120,9 +139,12 @@ If a pull request opened by an earlier Nibleaf version deletes docs that were
 never imported, don't merge it. Select **Sync latest changes**, then commit again:
 Nibleaf puts the docs back in the same pull request.
 
-Each pull request gets its own preview, a private, unlisted copy of the docs that
-search engines don't index. You can follow it in **Pull requests and previews**.
+On a public site, anyone with the preview link can read the draft pages in it.
+On a private site, only signed-in team members can. The preview asks search engines
+not to index it. Find it under **Pull requests and previews**.
 Closing the pull request retires its preview.
+Hidden pages are left out of the preview, but their files are still in the repository,
+so anyone who can read the repository can read them.
 
 ## Resolve conflicts
 

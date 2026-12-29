@@ -35,11 +35,9 @@ instead of your docs.
 > Search results can show them for longer, and people keep the copies they saved. Make
 > the site private before you publish anything sensitive for the first time.
 
-Also do this before you publish docs that you import. Two settings from other tools don't
-carry over:
+Check who can read imported pages before you publish.
 
-- The Git connection ignores `hidden: true` in your files, so a hidden page becomes a
-  visible one.
+- Both Git sync and the older one-way Git import hide pages marked `hidden: true`. Only the dashboard can show them again.
 - A GitBook import drops the conditions that limit who can see a page, so everyone who
   can read your site can read that page, unless you
   [set up audiences](#limit-readers-to-some-pages) for those pages in Nibleaf.
