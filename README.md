@@ -21,7 +21,7 @@ first-class Arabic/RTL support, custom domains, and a free cloud beta at
 
 <br />
 
-<img src=".github/assets/landing.png" alt="Nibleaf — the open-source documentation platform" width="840" />
+<img src=".github/assets/landing.png" alt="The Nibleaf home page, with the headline “Docs that answer your customers” beside a docs site and an AI answer that lists its sources." width="840" />
 
 </div>
 
@@ -52,13 +52,13 @@ your content stays in your database.
 **The published docs site** — three-column layout, instant `⌘K` search, and a scroll-spy
 table of contents:
 
-<img src=".github/assets/docs-en.png" alt="A published Nibleaf documentation site" width="840" />
+<img src=".github/assets/docs-en.png" alt="A published docs site with the page list on the left, a guide with a code block and a tip in the middle, and the page outline on the right." width="840" />
 
 **The editor** — Visual, Rich text, and full-canvas Markdown editing, plus a preview action
 that opens the saved draft in a separate tab, a drag-and-drop page tree, branches,
 anchored comments, and one-click publish:
 
-<img src=".github/assets/editor.png" alt="The Nibleaf editor" width="840" />
+<img src=".github/assets/editor.png" alt="The Nibleaf editor with the page tree on the left and an open page showing a code block, a tip with a commented sentence, and a table." width="840" />
 
 ## ✨ Features
 
