@@ -946,6 +946,39 @@ describe('text joined to a footnote nothing calls is reported whatever else was 
       '[^a]: Private.Public plans',
     ],
     [
+      // Both words are edited or found elsewhere: what is gone around the footnote tells.
+      'its last word edited after it was joined, and its first one typed in another paragraph',
+      '[^a]: Private.\n\nLaunch Friday\n\nOther\n',
+      () => {
+        joinAbove('Launch');
+        typeAfter('Launch Friday', 's');
+        replace('Other', 'Launch schedule');
+      },
+      'Launch Friday',
+      '[^a]: Private.Launch Fridays',
+    ],
+    [
+      'the same, with nothing but its first word in the other paragraph',
+      '[^a]: Private.\n\nPublic plan\n\nOther\n',
+      () => {
+        joinAbove('Public');
+        typeAfter('Public plan', 's');
+        replace('Other', 'Public');
+      },
+      'Public plan',
+      '[^a]: Private.Public plans',
+    ],
+    [
+      'a symbol joined to it, and typed at the end of another paragraph',
+      'Intro\n\n[^a]: Private\n\n→\n',
+      () => {
+        joinAbove('→');
+        typeAfter('Intro', ' →');
+      },
+      '→',
+      '[^a]: Private→',
+    ],
+    [
       'only its first word, split off it',
       '[^a]: Private.\n\nPublic plan\n',
       () => {
@@ -964,18 +997,6 @@ describe('text joined to a footnote nothing calls is reported whatever else was 
       },
       'end note',
       '[^a]: Privateend note',
-    ],
-    [
-      // Readers are not shown the word any more, whoever typed it.
-      'a word taken out of a paragraph and typed in the footnote, with another paragraph removed',
-      'Intro\n\n[^a]: Private\n\nThe public plan of today\n',
-      () => {
-        replace(' plan', '');
-        typeAfter('Private', ' plan');
-        removeBlock('Intro');
-      },
-      'The public plan of today',
-      '[^a]: Private plan',
     ],
   ])('%s', (_name, source, edit, before, after) => {
     const loaded = load(source);
@@ -1011,6 +1032,15 @@ describe('text joined to a footnote nothing calls is reported whatever else was 
       () => {
         replace(' plan', '');
         typeAfter('Private', ' plan');
+      },
+    ],
+    [
+      'the same, with another paragraph removed',
+      'Intro\n\n[^a]: Private\n\nThe public plan of today\n',
+      () => {
+        replace(' plan', '');
+        typeAfter('Private', ' plan');
+        removeBlock('Intro');
       },
     ],
     [

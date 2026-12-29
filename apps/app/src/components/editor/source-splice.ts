@@ -138,8 +138,8 @@ const MARKUP = /\{|<[a-z/!?]/i;
 const RAW_HTML = /^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*<|<(?:pre|script|style|textarea)/im;
 /** What else can name a footnote and not show its call: an image's description, a table row with a cell too many, and math. */
 const MAY_HIDE_CALL = /!\[|[$|]/;
-/** A footnote call as the serializer writes it, as text: `\[^1\]`. No bracket is in one, so none is read twice. */
-const WRITTEN_CALL = /\\\[(\^(?:\\[^[\]\s]|[^\\[\]\s])+)\\\]|\\./gs;
+/** A footnote call as the serializer writes it, as text: `\[^1\]`. No other call opens in one, so none is read twice. */
+const WRITTEN_CALL = /\\\[(\^(?:\\(?!\[\^)[^\]\s]|[^\\[\]\s])+)\\\]|\\./gs;
 /** A footnote's opening written that way, at the start of a line or where two source lines were joined. */
 const WRITTEN_FOOTNOTE = /(^| )\\\[(\^(?:\\[^\]\s]|[^\\[\]\s])+)\\\]:/gm;
 /** That opening, where the text of a footnote starts, and the spaces after it. */
@@ -613,6 +613,8 @@ interface FootnotePart {
   /** The serializer's text for it. */
   written: string;
   uses: LabelUses;
+  /** Whether it may have taken in text readers were shown elsewhere, by what is gone around it: a paragraph, or a footnote's label. */
+  mayHide: boolean;
 }
 
 /** An edited code block that is a footnote's later paragraph: its group, and the footnote. */
@@ -747,7 +749,7 @@ function restoreFootnotes(
   runs: readonly EditedRun[],
   current: readonly WrittenBlock[],
 ): RestoredFootnotes {
-  const { groups, definitions } = source;
+  const { groups, definitions, definitionsIn } = source;
   if (!definitions.some(({ label }) => isFootnote(label))) return NOTHING_RESTORED;
   const repeated = repeatedLabels(source.lines);
   const edited = editedFootnotes(source, runs, repeated);
@@ -802,6 +804,8 @@ function restoreFootnotes(
     if (had.size > 0)
       for (const block of run.blocks) for (const [label, count] of writtenCalls(textOf(block))) has.set(label, (has.get(label) ?? 0) + count);
     const same = new Set([...has].filter(([label, count]) => footnotes.has(label) && count <= (had.get(label) ?? 0)).map(([label]) => label));
+    const isJoined = run.blocks.length < run.groups.reduce((sum, index) => sum + (groups[index]?.count ?? 0), 0);
+    const mayHide = isJoined || run.groups.some((index) => definitionsIn.get(index)?.some(({ label }) => isFootnote(label) && !restored.has(label)));
     for (const block of run.blocks) {
       const written = textOf(block);
       const certain = same.size === 0 ? same : new Set([...certainCalls(withCalls(written, same), written)].filter((label) => same.has(label)));
@@ -811,6 +815,7 @@ function restoreFootnotes(
           ...part,
           text,
           uses: labelUses(text, part.written, [], false),
+          mayHide: mayHide && part.text !== edited.get(part.label ?? '')?.source,
         };
       });
       if (cut) parts.set(block, cut);
@@ -991,12 +996,15 @@ interface MovedText {
   /** The blocks that hold what a group said, in order: its own, and not one that says the same. */
   blocksOf(group: number): readonly number[];
   /**
-   * By group readers were shown (all but `own`), the `hiding` blocks with a footnote that
-   * says some of it now, when readers are not shown that where it was. In a run where a
-   * paragraph or a label is gone (`isLikely`) any word tells. Elsewhere only its first or
-   * its last one does, and not one that was edited where it is.
+   * Of the groups readers were shown (all but `own`). `hiddenIn`: the `hiding` blocks with a
+   * footnote that says the first or the last word now, when readers are not shown it where it
+   * was, and it was not just edited there. `stillShown`: those of symbols alone (`→`) that
+   * still open a paragraph, whatever a footnote says.
    */
-  hiddenIn(hiding: ReadonlySet<number>, own: ReadonlySet<number>, isLikely: (run: number) => boolean): ReadonlyMap<number, readonly number[]>;
+  followShown(
+    hiding: ReadonlySet<number>,
+    own: ReadonlySet<number>,
+  ): { hiddenIn: ReadonlyMap<number, readonly number[]>; stillShown: ReadonlySet<number> };
   /** The block where the last word of a footnote is now joined to another text. */
   joinedTo(label: string): number | undefined;
 }
@@ -1108,23 +1116,19 @@ function followText(source: GroupedSource, runs: readonly EditedRun[], edited: r
     found.set(group, inOrder);
     return inOrder;
   };
-  const hiddenIn = (
-    hiding: ReadonlySet<number>,
-    own: ReadonlySet<number>,
-    isLikely: (run: number) => boolean,
-  ): ReadonlyMap<number, readonly number[]> => {
+  const followShown: MovedText['followShown'] = (hiding, own) => {
     const blockOf = new Map(current.flatMap((texts) => texts.flatMap(({ block, labels }) => labels.map((label) => [label, block] as const))));
     const isHidden = (at: SaidToken | undefined) => at?.isInFootnote === true && hiding.has(at.block);
-    const hidden = new Map<number, readonly number[]>();
+    const hiddenIn = new Map<number, readonly number[]>();
+    const stillShown = new Set<number>();
     for (const [run, texts] of loaded.entries()) {
-      const isLoose = isLikely(run);
       const { from, to } = saidBy[run] ?? { from: 0, to: 0 };
       const seen: number[] = [];
       const unseen: number[] = [];
       for (let place = from; place < to; place++) (isHidden(said[place]) ? unseen : seen).push(place);
       if (unseen.length === 0) continue;
       const wasUnseen: string[] = [];
-      const shown: Array<LoadedToken & { group: number; isGone: boolean }> = [];
+      const shown: Array<LoadedToken & { group: number; isGone: boolean; opens?: boolean }> = [];
       for (const { label, group, tokens, places } of texts) {
         const isUnseen = label !== undefined && hiding.has(blockOf.get(label) ?? -1);
         for (const [offset, token] of tokens.entries())
@@ -1146,7 +1150,9 @@ function followText(source: GroupedSource, runs: readonly EditedRun[], edited: r
       ).entries()) {
         const one = shown[at];
         if (one) {
-          if (!claimed.has(seen[index] ?? -1)) one.isGone = false;
+          const place = seen[index] ?? -1;
+          if (!claimed.has(place)) one.isGone = false;
+          one.opens = said[place - 1]?.block !== said[place]?.block;
           slot += 1;
           slotOf[at] = slot;
         } else for (const end of wordEnds(tokenAt(seen[index] ?? -1), true)) slots.add(`${slot} ${end}`);
@@ -1169,7 +1175,7 @@ function followText(source: GroupedSource, runs: readonly EditedRun[], edited: r
       for (const [index, one] of shown.entries()) {
         slot = Math.max(slot, slotOf[index] ?? -1);
         // A word that was only edited is still where it was.
-        if (one.isGone && !isLoose && wordEnds(one.token, false).some((end) => slots.has(`${slot} ${end}`))) one.isGone = false;
+        if (one.isGone && wordEnds(one.token, false).some((end) => slots.has(`${slot} ${end}`))) one.isGone = false;
         const same = byGroup.get(one.group);
         if (same) same.push(one);
         else byGroup.set(one.group, [one]);
@@ -1179,7 +1185,8 @@ function followText(source: GroupedSource, runs: readonly EditedRun[], edited: r
         const telling = new Set(tellingOf(tokens.map(({ token }) => token)));
         const all = tokens.filter(({ token }) => telling.has(token));
         // Text that is joined, or split off to be, takes its first or its last word along.
-        const ends = isLoose ? all : [...new Set([all[0], all.at(-1)])];
+        const ends = [...new Set([all[0], all.at(-1)])];
+        if (all[0]?.opens && !all.some(({ token, isGone }) => isGone || isWord(token))) stillShown.add(group);
         return [{ group, gone: ends.flatMap((one) => (one?.isGone ? [one] : [])), places: new Set<number>() }];
       });
       // The word at the same place first, then the next one that says the same.
@@ -1199,15 +1206,15 @@ function followText(source: GroupedSource, runs: readonly EditedRun[], edited: r
           if (next !== undefined) places.add(next);
         }
         if (places.size > 0)
-          hidden.set(
+          hiddenIn.set(
             group,
             [...new Set([...places].map((place) => said[place]?.block ?? -1))].sort((one, other) => one - other),
           );
       }
     }
-    return hidden;
+    return { hiddenIn, stillShown };
   };
-  return { isMore, blocksOf, hiddenIn, joinedTo: (label) => lastJoined.get(label) };
+  return { isMore, blocksOf, followShown, joinedTo: (label) => lastJoined.get(label) };
 }
 
 /** The footnotes nothing on the loaded page names, but for others like them: readers were surely not shown them. */
@@ -1264,7 +1271,7 @@ function brokenFootnotes(
   source: GroupedSource,
   { kept }: Comparison,
   runs: readonly EditedRun[],
-  { footnotes, ends, hiding }: Pick<SettledDefinitions, 'footnotes' | 'ends' | 'hiding'>,
+  { footnotes, ends, hiding, joined }: Pick<SettledDefinitions, 'footnotes' | 'ends' | 'hiding' | 'joined'>,
   textOf: (block: number) => string,
   current: readonly WrittenBlock[],
 ): Map<number, string> {
@@ -1289,11 +1296,7 @@ function brokenFootnotes(
   for (const index of kept.keys()) for (const label of source.uses[index]?.named ?? []) if (!saying.has(label)) saying.set(label, new Set());
   const hidden = hiddenFootnotes(source);
   const withFootnote = new Set([...source.definitionsIn].flatMap(([index, own]) => (own.some(({ label }) => footnotes.has(label)) ? [index] : [])));
-  const isLikely = (at: number) => {
-    const { groups = [], blocks = [] } = runs[at] ?? {};
-    return blocks.length < groups.reduce((sum, index) => sum + (source.groups[index]?.count ?? 0), 0) || (lost[at]?.length ?? 0) > 0;
-  };
-  const hiddenIn = hiding.size > 0 ? moved.hiddenIn(hiding, withFootnote, isLikely) : undefined;
+  const { hiddenIn, stillShown } = moved.followShown(hiding, withFootnote);
   for (const [at, run] of runs.entries()) {
     const isPaired = run.groups.reduce((sum, index) => sum + (source.groups[index]?.count ?? 0), 0) === run.blocks.length;
     const isLostHere = new Set(lost[at]);
@@ -1321,9 +1324,21 @@ function brokenFootnotes(
       if (texts.size > 0 || isCalled) broken.set(index, [...texts].join('\n\n'));
     }
     // Text readers were shown, in a footnote that may not be.
+    const isTaken = run.blocks.some((block) => joined.has(block));
     for (const index of run.groups) {
-      const text = hiddenIn?.get(index);
-      if (text && !broken.has(index)) broken.set(index, text.map(textOf).join('\n\n'));
+      if (broken.has(index)) continue;
+      const text = new Set(hiddenIn.get(index));
+      // Whatever became of its words: where something is gone, one of them in the footnote is enough (#1180).
+      if (isTaken && !withFootnote.has(index) && !stillShown.has(index))
+        for (const block of moved.blocksOf(index)) if (joined.has(block)) text.add(block);
+      if (text.size > 0)
+        broken.set(
+          index,
+          [...text]
+            .sort((one, other) => one - other)
+            .map(textOf)
+            .join('\n\n'),
+        );
     }
     // Text readers were not shown, cut off the footnote it was in.
     const cuts = run.groups.filter((index) => source.definitionsIn.get(index)?.some(({ label }) => hidden.has(label) && footnotes.has(label)));
@@ -1369,6 +1384,8 @@ interface SettledDefinitions {
   footnotes: ReadonlySet<string>;
   /** The edited blocks with a footnote that is not surely shown to readers: text joined to it is hidden with it. */
   hiding: ReadonlySet<number>;
+  /** Those of them that may have taken text in, by what is gone around them (`mayHide`). */
+  joined: ReadonlySet<number>;
   /** The footnotes nothing calls any more, now text. */
   asText: ReadonlySet<string>;
   kept: ReadonlyMap<number, number>;
@@ -1430,10 +1447,24 @@ function settleDefinitions(
       else ends.set(block, group);
     }
     const footnotes = new Set([...restored.labels].filter((label) => !asText.has(label)));
+    const isUnsure = ({ label }: FootnotePart) => label !== undefined && footnotes.has(label) && !stillUsed.has(label);
     const hiding = new Set<number>();
-    for (const [block, parts] of restored.parts)
-      if (parts.some(({ label }) => label !== undefined && footnotes.has(label) && !stillUsed.has(label))) hiding.add(block);
-    return { texts, ends, footnotes, hiding, asText: new Set([...asText, ...unused]), kept, parted, sourceOnly: sourceOnlyText(source, unused) };
+    const joined = new Set<number>();
+    for (const [block, parts] of restored.parts) {
+      if (parts.some(isUnsure)) hiding.add(block);
+      if (parts.some((part) => part.mayHide && isUnsure(part))) joined.add(block);
+    }
+    return {
+      texts,
+      ends,
+      footnotes,
+      hiding,
+      joined,
+      asText: new Set([...asText, ...unused]),
+      kept,
+      parted,
+      sourceOnly: sourceOnlyText(source, unused),
+    };
   };
   for (let pass = 0; definitions.length > 0; pass++) {
     if (pass === MAX_SETTLING) return null;
@@ -1805,7 +1836,7 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
       return writtenBlocks(again, storage.serializeBlocks(again), labels);
     };
     const restored = mayKeep ? restoreFootnotes(groups, comparison, runs, current) : NOTHING_RESTORED;
-    const brokenIn = ({ texts, ...footnotes }: Pick<SettledDefinitions, 'texts' | 'footnotes' | 'ends' | 'hiding'>) => {
+    const brokenIn = ({ texts, ...footnotes }: Pick<SettledDefinitions, 'texts' | 'footnotes' | 'ends' | 'hiding' | 'joined'>) => {
       const textOf = (block: number) => texts.get(block) ?? current[block]?.text ?? '';
       const broken = brokenCalls(groups, runs, textOf);
       try {
@@ -1836,7 +1867,12 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
     return {
       markdown,
       rewritten: shown(
-        rewrittenParts(groups, comparison, settled, brokenIn({ texts: new Map(), footnotes: new Set(), ends: new Map(), hiding: new Set() })),
+        rewrittenParts(
+          groups,
+          comparison,
+          settled,
+          brokenIn({ texts: new Map(), footnotes: new Set(), ends: new Map(), hiding: new Set(), joined: new Set() }),
+        ),
       ),
     };
   } catch {
