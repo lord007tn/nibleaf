@@ -23,7 +23,7 @@ import { useRepositoryRehearsalCommand } from '@/features/site-import/components
 import { isRepositoryImportProvider, type RepositoryImportProvider } from '@/features/site-import/model/repository-import';
 import type { ContentImportSummary } from '@/hooks/api';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
-import { importMayStillRun, importReasonMessage } from './import-errors';
+import { importMayStillRun, importReasonMessage, importStoppedMessage } from './import-errors';
 
 type ImportSource = RepositoryImportProvider | 'ghost' | 'git';
 const isRepoSource = (source: ImportSource | null): source is RepositoryImportProvider => isRepositoryImportProvider(source);
@@ -228,9 +228,18 @@ export function ImportTab({ projectId }: { projectId?: string }) {
     return importReasonMessage(t, error);
   };
   const handlePreviewError = (error: unknown) => {
+    if (importStoppedMessage(error)) {
+      toast.error(t('settings.import.rehearsal.failed'), { duration: 20_000 });
+      return;
+    }
     toast.error(sharedRefusal(error) ?? t(importMayStillRun(error) ? 'settings.import.rehearsal.unfinished' : 'settings.import.rehearsal.error'));
   };
   const handleError = (error: unknown) => {
+    const stopped = importStoppedMessage(error);
+    if (stopped) {
+      toast.error(t(stopped), { duration: 20_000 });
+      return;
+    }
     const known = sharedRefusal(error);
     if (known) {
       toast.error(known);

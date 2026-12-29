@@ -2,8 +2,8 @@ import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { primaryButton } from '@/components/cloud-marketing';
 import { arabicSeoText } from '@/components/marketing/arabic-seo-messages';
 import { sendMarketingCtaEvent } from '@/lib/marketing-analytics';
-
 import { ArabicShell } from './arabic-shell';
+import { docusaurusGuide } from './copy/migration-guides';
 
 interface Platform {
   name: string;
@@ -68,7 +68,10 @@ function getPlatforms(): Platform[] {
     },
     {
       name: 'Docusaurus',
-      sources: [{ href: 'https://docusaurus.io/docs/i18n/introduction', label: t('marketing.arabicSeo.source.officialDocs') }],
+      sources: [
+        { href: 'https://docusaurus.io/docs/i18n/introduction', label: t('marketing.arabicSeo.source.officialDocs') },
+        { ...docusaurusGuide.ar, label: 'دليل Nibleaf للانتقال من Docusaurus' },
+      ],
       summary: t('marketing.arabicSeo.platform.docusaurus.summary'),
       bestFor: t('marketing.arabicSeo.platform.docusaurus.bestFor'),
       arabic: t('marketing.arabicSeo.platform.docusaurus.arabic'),

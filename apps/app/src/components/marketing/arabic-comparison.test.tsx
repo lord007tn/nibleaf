@@ -113,6 +113,17 @@ describe('Arabic comparison pages', () => {
       ]) {
         expect(links, route).toContain(`https://docs.nibleaf.com/${prefix}${slug}`);
       }
+      const guides: string[] = [];
+      if (route.includes('/alternatives/') || route.endsWith('-docusaurus')) guides.push('docusaurus');
+      if (route.endsWith('gitbook')) guides.push('gitbook');
+      if (route.endsWith('readme')) guides.push('readme');
+      for (const product of guides) {
+        const guide = `https://docs.nibleaf.com/${prefix}use-nibleaf/migrate-from-${product}`;
+        expect(
+          links.filter((url) => url === guide),
+          route,
+        ).toHaveLength(1);
+      }
       for (const url of links) {
         expect(publishedDocs.has(url), url).toBe(true);
         expect(markdown).toContain(`](${url})`);
