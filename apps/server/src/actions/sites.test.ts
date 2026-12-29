@@ -798,6 +798,73 @@ describe('another page never names a hidden page', () => {
     ]);
   });
 
+  it('gives a category no other address when the page being read is its only visible one', async () => {
+    const pages = tree.pages.filter((item) => item.id !== 'invoices');
+    mocks.deploymentFindUnique.mockResolvedValue({ snapshot: { ...tree, pages } });
+    expect((await getSitePage('project-1', 'refunds')).breadcrumbs).toEqual([
+      { title: 'Billing', path: 'refunds', section: true },
+      { title: 'Refunds', path: 'refunds' },
+    ]);
+  });
+
+  it.each([
+    [23, 1],
+    [24, 2],
+  ])('counts only visible pages towards automatic categories: %i of them and a hidden one', async (visible, steps) => {
+    const pages = Array.from({ length: visible + 1 }, (_, position) =>
+      page({ id: `flat-${position}`, path: `flat-${position}`, position, title: `Topic ${position}`, hidden: position === 0 }),
+    );
+    mocks.deploymentFindUnique.mockResolvedValue({ snapshot: { ...tree, pages } });
+    expect((await getSitePage('project-1', 'flat-1')).breadcrumbs).toHaveLength(steps);
+    // The navigation groups the pages at the same number.
+    expect((await getSite('project-1')).nav).toHaveLength(steps === 1 ? visible : 1);
+  });
+
+  it.each([
+    ['language', 'ar', undefined, { languageCode: 'ar' }],
+    ['version', undefined, 'v2', { versionId: 'version-2' }],
+  ])('leaves a hidden parent out in a second %s', async (_scope, lang, version, scope) => {
+    const second = tree.pages.map((item) => ({ ...item, ...scope, id: `second-${item.id}`, parentId: item.parentId && `second-${item.parentId}` }));
+    mocks.projectFindUnique.mockResolvedValue({
+      id: 'project-1',
+      name: 'Docs',
+      description: null,
+      icon: null,
+      config: {},
+      accessMode: 'PUBLIC',
+      takedownAt: null,
+      domains: [],
+      languages: ['en', 'ar'].map((code) => ({ code, enabled: true, config: null, projectTranslations: [] })),
+      addons: [],
+      organization: { usagePlan: null },
+    });
+    mocks.deploymentFindUnique.mockResolvedValue({
+      snapshot: {
+        ...tree,
+        project: {
+          ...tree.project,
+          languages: [...tree.project.languages, { code: 'ar', label: 'العربية', direction: 'RTL', isDefault: false, config: null }],
+          versions: [...tree.project.versions, { id: 'version-2', name: 'v2', slug: 'v2', isDefault: false }],
+        },
+        pages: [...tree.pages, ...second],
+      },
+    });
+    const result = await getSitePage('project-1', version ? `${version}/install` : 'install', lang, version);
+    expect(result.page.id).toBe('second-install');
+    expect(result.breadcrumbs.map((crumb) => crumb.path)).toEqual(['guides', 'setup', 'install']);
+  });
+
+  it.each(['', 'team'])('sends the visible page when a hidden one has the same address: "%s"', async (path) => {
+    const pages = [
+      page({ id: 'secret-twin', path: 'team/start', position: 0, title: 'Secret twin', content: 'Secret text', hidden: true }),
+      page({ id: 'start', path: 'team/start', position: 1, title: 'Start' }),
+    ];
+    mocks.deploymentFindUnique.mockResolvedValue({ snapshot: { ...tree, pages } });
+    const result = await getSitePage('project-1', path);
+    expect(result.page.id).toBe('start');
+    expect(JSON.stringify(result)).not.toMatch(/secret/i);
+  });
+
   it.each(['setup', 'install', 'orphan', 'invoices', 'refunds'])('names no hidden page in the data, Markdown or navigation: %s', async (path) => {
     expect(JSON.stringify(await getSitePage('project-1', path))).not.toMatch(/secret/i);
     expect((await getSitePageMarkdown('project-1', path)).body).not.toMatch(/secret/i);
