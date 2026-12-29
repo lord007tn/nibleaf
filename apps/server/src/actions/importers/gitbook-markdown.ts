@@ -40,35 +40,43 @@ export interface GitBookPageMeta {
 
 const isDict = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** What still counts in front matter that is not valid YAML: losing one of these would show a page to more people. */
-const visibilityLines = (source: string): Record<string, unknown> => {
-  const data: Record<string, unknown> = {};
-  if (/^["']?if["']?[ \t]*:/m.test(source)) data.if = true;
-  for (const key of ['hidden', 'noIndex', 'noRobotsIndex'])
-    if (new RegExp(`^["']?${key}["']?[ \\t]*:[ \\t]*true\\b`, 'm').test(source)) data[key] = true;
-  return data;
+const visibilityKey = (name: string) => `(?:^|[{,])[ \\t?-]*["']?${name}["']?[ \\t]*:`;
+const CONDITION_LINE = new RegExp(visibilityKey('if'), 'im');
+const visibilityFlag = (name: string) => new RegExp(`${visibilityKey(name)}[ \\t]*["']?true\\b`, 'im');
+const FLAG_LINES = { hidden: visibilityFlag('hidden'), noIndex: visibilityFlag('noIndex'), noRobotsIndex: visibilityFlag('noRobotsIndex') };
+
+/** What still counts in front matter that can't be read as YAML, at any indentation
+ *  and in any letter case: losing one of these would show a page to more people. */
+const visibilityLines = (source: string): Record<string, unknown> => ({
+  ...(CONDITION_LINE.test(source) ? { if: true } : {}),
+  ...Object.fromEntries(Object.entries(FLAG_LINES).flatMap(([key, line]) => (line.test(source) ? [[key, true]] : []))),
+});
+
+const readFrontmatter = (source: string): Record<string, unknown> => {
+  try {
+    // A condition can look like a YAML tag (`!visitor…`). The parser would print it in a warning.
+    const data: unknown = parseYaml(source, { logLevel: 'error' });
+    return isDict(data) ? data : visibilityLines(source);
+  } catch {
+    return visibilityLines(source);
+  }
 };
 
 /** GitBook frontmatter is real YAML (folded descriptions, nested `layout`), so
  * the shared line-based reader is not enough here. */
 export const parseGitBookFrontmatter = (raw: string): { meta: GitBookPageMeta; body: string } => {
   const match = raw.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
-  if (!match) return { meta: {}, body: raw };
-  const body = raw.slice(match[0].length);
-  let data: unknown;
-  try {
-    // A condition can look like a YAML tag (`!visitor…`). The parser would print it in a warning.
-    data = parseYaml(match[1] ?? '', { logLevel: 'error' });
-  } catch {
-    data = visibilityLines(match[1] ?? '');
-  }
-  if (!isDict(data)) return { meta: {}, body };
+  // Never closed: the text stays as it is, but a condition before the first empty line still counts.
+  const unclosed = match ? undefined : raw.match(/^\uFEFF?---[ \t]*\r?\n((?:[^\r\n]+(?:\r?\n|$))+)/);
+  if (!match && !unclosed) return { meta: {}, body: raw };
+  const body = match ? raw.slice(match[0].length) : raw;
+  const data = match ? readFrontmatter(match[1] ?? '') : visibilityLines(unclosed?.[1] ?? '');
   const meta: GitBookPageMeta = {};
   if (typeof data.description === 'string' && data.description.trim()) meta.description = data.description.trim().replace(/\s+/g, ' ');
   if (typeof data.icon === 'string' && data.icon.trim()) meta.icon = data.icon.trim();
   if (data.hidden === true) meta.hidden = true;
   // Any condition counts, also an empty one: Nibleaf can't tell who may see the page.
-  if ('if' in data) meta.limited = true;
+  if (Object.keys(data).some((key) => key.toLowerCase() === 'if')) meta.limited = true;
   if (data.noIndex === true || data.noRobotsIndex === true) meta.noindex = true;
   const layout = isDict(data.layout) ? data.layout : {};
   if (layout.width === 'wide') meta.mode = 'wide';
@@ -693,7 +701,9 @@ const rebaseGitBookReferences = (content: string, fromDirectory: string, toDirec
  * Relative links and images inside included content are rebased onto the
  * including file. `resolve` maps a reference to a repo path. A missing file
  * stops the import, unless `notes.missing` takes note of it (a preview lists them
- * all); `notes.nested` hears of each include that was cut.
+ * all); `notes.nested` hears of each include that was cut. A file that GitBook
+ * shows only to some visitors, by its own condition or by `notes.isLimited`, is
+ * left out, and `notes.limited` hears of it.
  */
 export const expandGitBookIncludes = async (
   content: string,
@@ -703,7 +713,12 @@ export const expandGitBookIncludes = async (
   warnings: string[],
   stack: readonly string[] = [sourceFile],
   budget = new GitBookImportBudget(),
-  notes: { missing?: (reference: string, sourceFile: string) => void; nested?: (path: string) => void } = {},
+  notes: {
+    missing?: (reference: string, sourceFile: string) => void;
+    nested?: (path: string) => void;
+    isLimited?: (path: string) => boolean;
+    limited?: (path: string) => void;
+  } = {},
 ): Promise<string> => {
   const protectedCode = protectMarkdownCode(content, { maxFenceIndent: Number.POSITIVE_INFINITY });
   const matches = liquidTokens(protectedCode.content).filter((token) => token.name === 'include');
@@ -743,7 +758,12 @@ export const expandGitBookIncludes = async (
         message: 'GitBook source content is missing; the draft was preserved.',
         details: { path: reference.slice(0, 200), sourceFile },
       });
-    const { body } = parseGitBookFrontmatter(raw);
+    const { meta, body } = parseGitBookFrontmatter(raw);
+    if (meta.limited || notes.isLimited?.(path)) {
+      notes.limited?.(path);
+      replacements.push('');
+      continue;
+    }
     const expanded = await expandGitBookIncludes(body.trim(), path, resolve, load, warnings, [...stack, path], budget, notes);
     const rebased = rebaseGitBookReferences(expanded, posix.dirname(path), posix.dirname(sourceFile));
     budget.expansion(rebased);

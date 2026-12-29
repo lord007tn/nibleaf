@@ -1787,6 +1787,8 @@
   "settings_import_rehearsal_pagecondition": "Hanya untuk sebagian pengunjung: diimpor tersembunyi. Atur siapa yang dapat membacanya sebelum menampilkannya.",
   "settings_import_rehearsal_parentcondition": "Di bawah halaman untuk sebagian pengunjung: diimpor tersembunyi. Atur siapa yang dapat membacanya sebelum menampilkannya.",
   "settings_import_rehearsal_noindex": "Tidak muncul di mesin telusur, pencarian situs, dan jawaban AI",
+  "settings_import_rehearsal_limitedinclude": "Tidak disertakan di halaman ini: hanya untuk sebagian pengunjung",
+  "settings_import_rehearsal_tohidden": "Halamannya diimpor tersembunyi. Perbaiki sebelum menerbitkan.",
   "settings_import_rehearsal_skipped": "Tidak diimpor",
   "settings_import_rehearsal_skippedexternal": "Tautan ke situs lain",
   "settings_import_rehearsal_notmarkdown": "Bukan file Markdown",

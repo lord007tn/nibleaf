@@ -50,6 +50,7 @@ const BLOCK_NOTES = {
   nested_include: 'settings.import.rehearsal.nestedInclude',
   page_condition: 'settings.import.rehearsal.pageCondition',
   parent_condition: 'settings.import.rehearsal.parentCondition',
+  limited_include: 'settings.import.rehearsal.limitedInclude',
   no_index: 'settings.import.rehearsal.noIndex',
 } as const satisfies Record<ImportRehearsalBlock['kind'], MessageKey>;
 const SKIPPED_NOTES = {
@@ -82,7 +83,9 @@ export const recreatesPages = ({ target, pages, removed }: ImportRehearsal): boo
 export const rehearsalSections = (report: ImportRehearsal, { t, number, dateTime, language }: RehearsalWording): RehearsalSection[] => {
   const edited = (date: string | undefined) => (date ? [t('settings.import.rehearsal.editedOn', { date: dateTime(date) })] : []);
   const total = (...lists: ImportRehearsalList[]) => lists.reduce((sum, list) => sum + (report.truncated?.[list] ?? report[list].length), 0);
-  const redirects = [...report.redirects].sort((a, b) => Number(b.status === 'applied') - Number(a.status === 'applied'));
+  const redirects = [...report.redirects].sort(
+    (a, b) => Number(b.hidden ?? false) - Number(a.hidden ?? false) || Number(b.status === 'applied') - Number(a.status === 'applied'),
+  );
   const lost = report.pages.filter((page) => page.editedAt);
   // A page the site has already keeps its address.
   const moved = report.pages.filter((page) => page.status === 'new' && page.path !== page.plannedPath);
@@ -139,10 +142,14 @@ export const rehearsalSections = (report: ImportRehearsal, { t, number, dateTime
       id: 'redirects',
       title: t('settings.import.rehearsal.redirects'),
       urgent: false,
-      rows: redirects.map(({ from, to, status }) => ({
+      rows: redirects.map(({ from, to, status, hidden }) => ({
         code: from,
         to,
-        notes: status === 'applied' ? [] : [t(REDIRECT_NOTES[status], { limit: number(MAX_REDIRECT_RULES) })],
+        notes: hidden
+          ? [t('settings.import.rehearsal.toHidden')]
+          : status === 'applied'
+            ? []
+            : [t(REDIRECT_NOTES[status], { limit: number(MAX_REDIRECT_RULES) })],
       })),
       total: total('redirects'),
     },
@@ -162,7 +169,11 @@ export const rehearsalSections = (report: ImportRehearsal, { t, number, dateTime
       title: t('settings.import.rehearsal.links'),
       urgent: false,
       rows: [
-        ...report.links.map(({ page, reference }) => ({ code: reference, notes: [], file: page })),
+        ...report.links.map(({ page, reference, hidden }) => ({
+          code: reference,
+          notes: hidden ? [t('settings.import.rehearsal.toHidden')] : [],
+          file: page,
+        })),
         ...report.anchors.map(({ page, target, fragment }) => ({
           code: `/${target}#${fragment}`,
           notes: [t('settings.import.rehearsal.noHeading')],

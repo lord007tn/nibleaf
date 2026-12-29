@@ -17,8 +17,9 @@ export type ImportRehearsalPageChange = 'title' | 'text' | 'images' | 'details' 
 export type ImportRehearsalRedirectStatus = 'applied' | 'no_destination' | 'kept_existing' | 'over_limit' | 'invalid';
 export type ImportRehearsalBlock = {
   page: string;
-  /** `page_condition` and `parent_condition`: imported as hidden, for a condition on the page or on one above it. */
-  kind: 'openapi' | 'condition' | 'unsupported' | 'embed' | 'nested_include' | 'page_condition' | 'parent_condition' | 'no_index';
+  /** `page_condition` and `parent_condition`: imported as hidden, for a condition on the page or on one above it.
+   *  `limited_include`: the text of file `name` is left out of the page for the same reason. The list's limit never cuts these or `no_index`. */
+  kind: 'openapi' | 'condition' | 'unsupported' | 'embed' | 'nested_include' | 'page_condition' | 'parent_condition' | 'limited_include' | 'no_index';
   name?: string;
 };
 export type ImportRehearsalSkipped = {
@@ -54,9 +55,10 @@ export interface ImportRehearsal {
   pages: ImportRehearsalPage[];
   /** Current pages with no counterpart after the import. `language` is set for pages outside the target language. */
   removed: Array<{ title: string; path: string; language?: string; comments: number; audienceGrants: number; editedAt?: string }>;
-  redirects: Array<{ from: string; to: string; status: ImportRehearsalRedirectStatus }>;
+  redirects: Array<{ from: string; to: string; status: ImportRehearsalRedirectStatus /** It leads to a page imported as hidden. */; hidden?: true }>;
   images: Array<{ page: string; reference: string; status: 'missing' | 'external' }>;
-  links: Array<{ page: string; reference: string }>;
+  /** `hidden`: the file of the page the link leads to, which is imported as hidden. Without it, no page answers the link. */
+  links: Array<{ page: string; reference: string; hidden?: string }>;
   /** Links to a heading that the target page does not have. */
   anchors: Array<{ page: string; target: string; fragment: string }>;
   blocks: ImportRehearsalBlock[];

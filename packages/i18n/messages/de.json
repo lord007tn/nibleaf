@@ -1842,6 +1842,8 @@
   "settings_import_rehearsal_pagecondition": "Nur für einige Besucher: wird versteckt importiert. Legen Sie fest, wer sie lesen darf, bevor Sie sie anzeigen.",
   "settings_import_rehearsal_parentcondition": "Unter einer Seite nur für einige Besucher: wird versteckt importiert. Legen Sie fest, wer sie lesen darf, bevor Sie sie anzeigen.",
   "settings_import_rehearsal_noindex": "Von Suchmaschinen, Website-Suche und KI-Antworten ausgeschlossen",
+  "settings_import_rehearsal_limitedinclude": "Auf dieser Seite weggelassen: nur für einige Besucher",
+  "settings_import_rehearsal_tohidden": "Die Zielseite wird versteckt importiert. Vor dem Veröffentlichen korrigieren.",
   "settings_import_rehearsal_skipped": "Nicht importiert",
   "settings_import_rehearsal_skippedexternal": "Link zu einer anderen Website",
   "settings_import_rehearsal_notmarkdown": "Keine Markdown-Datei",

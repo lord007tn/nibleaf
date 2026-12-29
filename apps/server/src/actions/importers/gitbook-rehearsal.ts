@@ -3,6 +3,7 @@ import { prisma } from '@nibleaf/database';
 import {
   IMPORT_REHEARSAL_LIST_LIMIT,
   type ImportRehearsal,
+  type ImportRehearsalBlock,
   type ImportRehearsalBlocker,
   type ImportRehearsalList,
   type ImportRehearsalPageChange,
@@ -23,6 +24,8 @@ import { protectImportCode } from './import-markdown-code';
 import { htmlImageReferences, markdownLinkDefinitions, markdownReferences, replaceImportReferences } from './import-references';
 import { createRehearsalStore, type RehearsalRow } from './import-store';
 import { emptySummary } from './types';
+
+const PRIVACY_BLOCKS: ReadonlyArray<ImportRehearsalBlock['kind']> = ['page_condition', 'parent_condition', 'limited_include', 'no_index'];
 
 /** Text with every image address blanked: a new commit gives a repository image a new address even when the file is the same. */
 const withoutImageAddresses = (content: string): string => {
@@ -228,6 +231,12 @@ export const rehearseGitBookImport = async ({
     if (list.length > IMPORT_REHEARSAL_LIST_LIMIT) truncated[name] = list.length;
     return list.slice(0, IMPORT_REHEARSAL_LIST_LIMIT);
   };
+  // Who can see a page matters more than the rest: these rows come first, and the limit never cuts one.
+  const rank = (kind: ImportRehearsalBlock['kind']) => PRIVACY_BLOCKS.indexOf(kind);
+  const privacy = built.blocks.filter(({ kind }) => rank(kind) >= 0).sort((a, b) => rank(a.kind) - rank(b.kind));
+  const ordinary = built.blocks.filter(({ kind }) => rank(kind) < 0);
+  const blocks = [...privacy, ...ordinary.slice(0, Math.max(0, IMPORT_REHEARSAL_LIST_LIMIT - privacy.length))];
+  if (blocks.length < built.blocks.length) truncated.blocks = built.blocks.length;
   const report: ImportRehearsal = {
     version: 1,
     provider: 'gitbook',
@@ -259,7 +268,7 @@ export const rehearseGitBookImport = async ({
         };
       }),
     ),
-    redirects: capped('redirects', planGitBookRedirects(space.config.redirects, built.routes, hasRedirects(base.config)).rules),
+    redirects: capped('redirects', planGitBookRedirects(space.config.redirects, built.routes, hasRedirects(base.config), built.hidden).rules),
     images: capped('images', [
       ...built.missingImages.map((image) => ({ ...image, status: 'missing' as const })),
       ...imported.flatMap(({ source, row }) =>
@@ -270,7 +279,7 @@ export const rehearseGitBookImport = async ({
     ]),
     links: capped('links', built.links),
     anchors: capped('anchors', await brokenAnchors(imported, budget)),
-    blocks: capped('blocks', built.blocks),
+    blocks,
     skipped: capped('skipped', [...space.skipped, ...unlistedFiles(space).map((path) => ({ path, reason: 'not_in_summary' as const }))]),
     untranslated: capped(
       'untranslated',

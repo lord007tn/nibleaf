@@ -2363,6 +2363,8 @@ export const MESSAGE_IDS = {
   'settings.import.rehearsal.pageCondition': 'settings_import_rehearsal_pagecondition',
   'settings.import.rehearsal.parentCondition': 'settings_import_rehearsal_parentcondition',
   'settings.import.rehearsal.noIndex': 'settings_import_rehearsal_noindex',
+  'settings.import.rehearsal.limitedInclude': 'settings_import_rehearsal_limitedinclude',
+  'settings.import.rehearsal.toHidden': 'settings_import_rehearsal_tohidden',
   'settings.import.rehearsal.skipped': 'settings_import_rehearsal_skipped',
   'settings.import.rehearsal.skippedExternal': 'settings_import_rehearsal_skippedexternal',
   'settings.import.rehearsal.notMarkdown': 'settings_import_rehearsal_notmarkdown',

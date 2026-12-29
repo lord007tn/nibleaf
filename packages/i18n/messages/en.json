@@ -1863,6 +1863,8 @@
   "settings_import_rehearsal_pagecondition": "For some visitors only: imported as hidden. Set who can read it before you show it.",
   "settings_import_rehearsal_parentcondition": "Under a page for some visitors only: imported as hidden. Set who can read it before you show it.",
   "settings_import_rehearsal_noindex": "Kept out of search engines, site search and AI answers",
+  "settings_import_rehearsal_limitedinclude": "Left out of this page: for some visitors only",
+  "settings_import_rehearsal_tohidden": "Its page is imported as hidden. Fix before you publish.",
   "settings_import_rehearsal_skipped": "Not imported",
   "settings_import_rehearsal_skippedexternal": "Link to another site",
   "settings_import_rehearsal_notmarkdown": "Not a Markdown file",

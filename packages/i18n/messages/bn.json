@@ -1787,6 +1787,8 @@
   "settings_import_rehearsal_pagecondition": "শুধু কিছু ভিজিটরের জন্য: লুকানো অবস্থায় ইমপোর্ট হয়। দেখানোর আগে ঠিক করুন কে পড়তে পারবেন।",
   "settings_import_rehearsal_parentcondition": "শুধু কিছু ভিজিটরের জন্য রাখা পৃষ্ঠার অধীনে: লুকানো অবস্থায় ইমপোর্ট হয়। দেখানোর আগে ঠিক করুন কে পড়তে পারবেন।",
   "settings_import_rehearsal_noindex": "সার্চ ইঞ্জিন, সাইটের সার্চ ও AI উত্তর থেকে বাদ থাকে",
+  "settings_import_rehearsal_limitedinclude": "এই পৃষ্ঠা থেকে বাদ যায়: শুধু কিছু ভিজিটরের জন্য",
+  "settings_import_rehearsal_tohidden": "এর পৃষ্ঠাটি লুকানো অবস্থায় ইমপোর্ট হয়। প্রকাশ করার আগে ঠিক করুন।",
   "settings_import_rehearsal_skipped": "ইমপোর্ট হবে না",
   "settings_import_rehearsal_skippedexternal": "অন্য সাইটের লিংক",
   "settings_import_rehearsal_notmarkdown": "Markdown ফাইল নয়",

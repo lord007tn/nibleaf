@@ -1856,6 +1856,8 @@
   "settings_import_rehearsal_pagecondition": "Только для части посетителей: импортируется скрытой. Прежде чем показать её, задайте, кто может её читать.",
   "settings_import_rehearsal_parentcondition": "Вложена в страницу для части посетителей: импортируется скрытой. Прежде чем показать её, задайте, кто может её читать.",
   "settings_import_rehearsal_noindex": "Исключена из поисковых систем, поиска по сайту и ответов ИИ",
+  "settings_import_rehearsal_limitedinclude": "Не включено в эту страницу: только для части посетителей",
+  "settings_import_rehearsal_tohidden": "Её страница импортируется скрытой. Исправьте до публикации.",
   "settings_import_rehearsal_skipped": "Не импортируется",
   "settings_import_rehearsal_skippedexternal": "Ссылка на другой сайт",
   "settings_import_rehearsal_notmarkdown": "Не файл Markdown",

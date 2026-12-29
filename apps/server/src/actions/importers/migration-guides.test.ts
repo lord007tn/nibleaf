@@ -340,6 +340,44 @@ describe('a GitBook space', () => {
     expect((await preview()).blocks).toContainEqual({ page: 'child.md', kind: 'parent_condition' });
   });
 
+  it('never cuts a page with a condition from the preview, however much else changes', async () => {
+    const operations = Array.from({ length: 2100 }, (_, index) => `{% openapi src="a.yaml" path="/${index}" method="get" %}\nx\n{% endopenapi %}`);
+    files({
+      'README.md': `# Home\n\n${operations.join('\n\n')}\n`,
+      'z.md': '---\nif: visitor.claims.beta\nnoIndex: true\n---\n# Last\n',
+    });
+    const { blocks, truncated } = await preview();
+    expect(blocks.slice(0, 2)).toEqual([
+      { page: 'z.md', kind: 'page_condition' },
+      { page: 'z.md', kind: 'no_index' },
+    ]);
+    expect([blocks.length, truncated?.blocks]).toEqual([2000, 2102]);
+  });
+
+  it('names the links and redirects that lead to a page it hides, by their files in the repository', async () => {
+    files({
+      'docs/.gitbook.yaml': 'root: ./\nredirects:\n  old/beta: beta.md\n  old/open: open.md\n',
+      'docs/README.md': '# Home\n\n[Beta](beta.md#start?token=abc) and [Open](open.md) and <a href="beta.md">again</a>\n',
+      'docs/beta.md': '---\nif: visitor.claims.beta\n---\n# Beta\n\n[Itself](beta.md)\n',
+      'docs/open.md': '# Open\n',
+    });
+    const report = await preview({ path: 'docs' });
+    expect(report.links).toEqual([
+      { page: 'docs/README.md', reference: 'beta.md#start?token=abc', hidden: 'docs/beta.md' },
+      { page: 'docs/README.md', reference: 'beta.md', hidden: 'docs/beta.md' },
+    ]);
+    expect(report.redirects).toEqual([
+      { from: '/old/beta', to: '/beta', status: 'applied', hidden: true },
+      { from: '/old/open', to: '/open', status: 'applied' },
+    ]);
+    const { summary } = await importPages({ path: 'docs' });
+    expect(summary.warnings.filter((warning) => warning.startsWith('Links lead'))).toEqual([
+      expect.stringContaining(': docs/beta.md in docs/README.md. '),
+    ]);
+    expect(summary.warnings.filter((warning) => warning.startsWith('Imported as hidden'))).toEqual([expect.stringContaining(': docs/beta.md. ')]);
+    expect(JSON.stringify(summary.warnings)).not.toContain('token');
+  });
+
   it('hides a page that is already on the site when GitBook now limits it, and keeps its other search settings', async () => {
     files({ 'README.md': '# Home\n', 'beta.md': '# Beta\n' });
     const first = await importPages();
@@ -375,12 +413,12 @@ describe('a GitBook space', () => {
       { path: 'reference/unlisted.md', reason: 'not_in_summary' },
     ]);
     expect(report.blocks).toEqual([
+      { page: 'guides/beta.md', kind: 'page_condition' },
+      { page: 'guides/beta.md', kind: 'no_index' },
       { page: 'getting-started/configure.md', kind: 'embed', name: 'https://www.figma.com/file/abc/relay' },
       { page: 'guides/webhooks/README.md', kind: 'condition' },
       { page: 'guides/webhooks/README.md', kind: 'openapi', name: 'POST /events' },
       { page: 'guides/webhooks/README.md', kind: 'openapi', name: 'GET /hooks' },
-      { page: 'guides/beta.md', kind: 'page_condition' },
-      { page: 'guides/beta.md', kind: 'no_index' },
     ]);
     expect(report.links.map(({ reference }) => reference)).toEqual(['missing.md', '/broken/pages/xyz']);
     expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['retry-limits', 'id-429']);

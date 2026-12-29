@@ -1842,6 +1842,8 @@
   "settings_import_rehearsal_pagecondition": "Só para alguns visitantes: importada como oculta. Defina quem pode ler antes de exibi-la.",
   "settings_import_rehearsal_parentcondition": "Abaixo de uma página só para alguns visitantes: importada como oculta. Defina quem pode ler antes de exibi-la.",
   "settings_import_rehearsal_noindex": "Fica fora dos buscadores, da busca do site e das respostas de IA",
+  "settings_import_rehearsal_limitedinclude": "Omitido desta página: só para alguns visitantes",
+  "settings_import_rehearsal_tohidden": "A página de destino é importada como oculta. Corrija antes de publicar.",
   "settings_import_rehearsal_skipped": "Não importados",
   "settings_import_rehearsal_skippedexternal": "Link para outro site",
   "settings_import_rehearsal_notmarkdown": "Não é um arquivo Markdown",

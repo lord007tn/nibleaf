@@ -1788,6 +1788,8 @@
   "settings_import_rehearsal_pagecondition": "सिर्फ़ कुछ विज़िटर के लिए: छिपा हुआ इम्पोर्ट होता है। दिखाने से पहले तय करें कि इसे कौन पढ़ सकता है।",
   "settings_import_rehearsal_parentcondition": "सिर्फ़ कुछ विज़िटर वाले पेज के नीचे: छिपा हुआ इम्पोर्ट होता है। दिखाने से पहले तय करें कि इसे कौन पढ़ सकता है।",
   "settings_import_rehearsal_noindex": "सर्च इंजन, साइट की खोज और AI के जवाबों से बाहर रहता है",
+  "settings_import_rehearsal_limitedinclude": "इस पेज में शामिल नहीं: सिर्फ़ कुछ विज़िटर के लिए",
+  "settings_import_rehearsal_tohidden": "इसका पेज छिपा हुआ इम्पोर्ट होता है। प्रकाशित करने से पहले ठीक करें।",
   "settings_import_rehearsal_skipped": "आयात नहीं होंगे",
   "settings_import_rehearsal_skippedexternal": "दूसरी साइट का लिंक",
   "settings_import_rehearsal_notmarkdown": "Markdown फ़ाइल नहीं है",
