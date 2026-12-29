@@ -7,10 +7,23 @@ manifest remains the authority for the latest published artifact.
 ## Unreleased
 
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
+- Mintlify imports now hide restricted pages, keep pages out of search when requested, and list the affected files. Check earlier imports before publishing. Nibleaf cannot detect sign-in if no file mentions it.
 
 The guided installer can read answers from a private file with `NIBLEAF_ANSWERS_FILE` for unattended installations.
 
+Git sync keeps hidden, draft, unpublished, unlisted and conditional pages out of
+the published site. It imports search exclusions, names affected files in Recent
+operations and writes visibility settings back to Git. Only the dashboard can
+show a hidden page or restore indexing. The older one-way Git import also hides
+restricted pages and lists their files.
+
+- English and Arabic comparisons clarify GitBook’s team fees. Both platform guides link to instructions for importing documentation and writing in Arabic.
+
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
+
+The Contact and Nibleaf Cloud pages are now available in Arabic, at `/ar/contact`
+and `/ar/cloud`. The language switch on each page opens the same page in the
+other language.
 
 The developer page links directly to MCP client setup. English and Arabic
 comparisons now link to import, GitHub sync and Arabic writing guides.
@@ -38,6 +51,9 @@ now says so and shows the original.
 
 The form for suggesting a change to a page now shows this message too, and asks
 before it sends a suggestion the author has not been told about.
+
+The editor now also says so when Enter or a joined paragraph shows readers the text
+of a footnote that nothing on the page refers to, or hides other text in it.
 
 ### Publishing
 
@@ -209,6 +225,13 @@ the canonical path without guessing from draft content.
 - **Test JWT** now shows success only for a token that would be accepted, and names
   its audiences. A token whose groups match no audience is refused, as it is when a
   reader signs in (#1157).
+- **The new-site dialog no longer invents an address.** On a server with no
+  `SITE_BASE_DOMAIN` it showed an address under `nibleaf.com` that the site would
+  never have. It now shows only the site's own part of the address.
+- **Self-hosting:** a new optional setting, `SUPPORT_EMAIL`, tells people where to
+  write for help. It adds **Email support** to the account menu and a line on the
+  sign-in code screens. When upgrading, replace the Compose file so the setting
+  reaches the app, then set it in `.env` if you want it; without it nothing changes.
 - **Self-hosting:** the install command no longer changes the shell you paste it into.
   A failed check used to close the SSH session, and strict error handling stayed on
   afterwards (#1070).

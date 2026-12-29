@@ -43,14 +43,16 @@ describe('competitor facts', () => {
     const { rows } = nibleafVsGitbook.competitorPricing;
     expect(rows.map(({ plan, price }) => [plan, price])).toEqual([
       ['Free', '$0 per site/month'],
-      ['Premium', '$125 per site/month + $12 per user/month (billed annually)'],
-      ['Ultimate', '$250 per site/month + $12 per user/month (billed annually)'],
+      ['Premium', '$125 per site/month + $12 per team member/month (billed annually)'],
+      ['Ultimate', '$250 per site/month + $12 per team member/month (billed annually)'],
       ['Enterprise', 'Custom'],
     ]);
     expect(rows[0]?.includes).toContain('custom domain');
     expect(rows[1]?.includes).toContain('AI Assistant');
     expect(rows[2]?.includes).toContain('authenticated access');
-    expect(serialized).not.toMatch(/Essential|free Starter|\$65 per site|\$249 per site/i);
+    for (const copy of [serialized, JSON.stringify([...comparisonsAr, ...roundupsAr])]) {
+      expect(copy).not.toMatch(/Essential|free Starter|Mintlify Starter is free|Starter في Mintlify مجانية|\$65\b|\$249 per site/i);
+    }
   });
 
   it('states current Nibleaf capabilities with rollout and infrastructure boundaries', () => {
@@ -194,8 +196,8 @@ describe('Arabic comparisons', () => {
   it('carries the English check date', () => {
     for (const [index, english] of [...comparisons, ...roundups].entries()) {
       const arabic = [...comparisonsAr, ...roundupsAr][index]?.competitorPricing.asOf ?? '';
-      expect(english.competitorPricing.asOf).toBe('December 27, 2026');
-      expect(arabic).toBe('27 ديسمبر 2026');
+      expect(english.competitorPricing.asOf).toBe('December 29, 2026');
+      expect(arabic).toBe('29 ديسمبر 2026');
       expect(numbers(arabic)).toEqual(numbers(english.competitorPricing.asOf));
       expect(arabic.match(monthNames)).toHaveLength(1);
     }

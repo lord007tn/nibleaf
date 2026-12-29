@@ -86,9 +86,11 @@ If you already connected your Docusaurus repository:
 
 The pull request renames your `.md` files to `.mdx`, so GitHub can show the old
 names as removed. A page whose address changed gets a new file name too, such as
-`reference-2.mdx` for `reference/index.md`. The pull request also keeps only the
-title, description, and icon at the top of each file, and adds the files of a
-Nibleaf site that can run on its own.
+`reference-2.mdx` for `reference/index.md`. When it rewrites a file, Nibleaf keeps
+the title, description and icon, writes `hidden: true` or `noindex: true` when set,
+and adds the files of a Nibleaf site that can run on its own.
+
+When Nibleaf rewrites a file, it replaces `draft: true` or `unlisted: true` with `hidden: true`, which Docusaurus ignores, so keep these files outside the shared content path or stop building Docusaurus from this repository to avoid publishing them.
 
 Edit in Nibleaf until you merge. Changes made in Git during this period can cause
 conflicts, especially when Nibleaf has renamed or reformatted a file.
@@ -101,6 +103,8 @@ steps 4 and 6.
 | In Docusaurus | In Nibleaf | What to do |
 | --- | --- | --- |
 | Pages and nested folders | Kept. Folders become groups. | Nothing. |
+| `draft: true`, `unlisted: true` | Hidden, even from readers with the address. | Check the file names under **Recent operations**. Show a page only when everyone with site access may read it. |
+| `noindex: true`, `robots: noindex` | Kept out of search. | Readers can still open the page. |
 | Order (`sidebars.js`, `sidebar_position`) | Lost. Pages and groups are sorted by file name. Links in `sidebars.js` are dropped. | Drag pages and groups into order in the editor. Add links to other sites again under **Settings → Appearance → Navbar**, in **Anchors**. |
 | `_category_.json` | Lost. A group is named after its folder, and generated index pages are gone. | Use **Rename** on each group. If readers need an index page, write one with links to the group's pages. |
 | `index.md` in a folder | Changed. It becomes a page beside the group. Both want the folder's address, so one of them gets a number suffix, such as `/reference-2`. A folder with only an `index.md` becomes a page, not a group. | If the folder has other pages, rename the file, for example to `overview.md`. |
