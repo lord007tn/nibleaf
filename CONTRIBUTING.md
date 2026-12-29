@@ -47,7 +47,9 @@ starting the worker. No external email provider is needed.
 The seed creates the workspace and published starter idempotently.
 
 `pnpm db:seed` and `node scripts/dev.mjs` first generate the interface messages and
-build the workspace files they need, so the first run of each takes longer.
+build the workspace files they need, so the first run takes longer. The API and
+worker restart when you edit a source file, except in `packages/search`, which they
+load as a build: run `node scripts/prepare-local.mjs` after editing it.
 
 For a production-style installation, use the pinned-image path in the
 [self-hosted quickstart](https://docs.nibleaf.com/getting-started/self-hosted)
