@@ -251,6 +251,15 @@ describe('the files readers can reach', () => {
     );
   });
 
+  it('reads a long run of punctuation after a name promptly', () => {
+    const run = `${older}${'!'.repeat(200_000)}`;
+    const started = performance.now();
+    expect(mentionsAsset(`${run}x`, older)).toBe(false);
+    expect(mentionsAsset(run, older)).toBe(true);
+    expect(mentionsAsset(`${run}x ${older}`, older)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+
   it('lists a visible group’s icon, and not what only its unused settings name', () => {
     const at = (name: string) => `/api/public/assets/${key(name)}`;
     const config = { seo: { ogImage: at('group-social.png') } };

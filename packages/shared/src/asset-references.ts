@@ -176,14 +176,19 @@ const uniqueId = (key: string): string | null => {
   return (IMPORTED.exec(name) ?? /^([A-Za-z0-9_-]{20})(?=[-.])/.exec(name))?.[1] ?? null;
 };
 
-/** What stands after a name that ends there: the end of the text, or a character
- *  that can't continue a name or address, also after closing punctuation. */
-const NAME_END = /[.,:;!*_~/]*(?:$|[\s"'`<>()[\]{}?#&|\\])/y;
-/** Whether the text at `at` is this name, whole, and not the start of a longer one. */
+/** Punctuation that can close a sentence or emphasis right after a name. */
+const CLOSING = new Set('.,:;!*_~/');
+/** What can't continue a name or address. */
+const DELIMITER = /[\s"'`<>()[\]{}?#&|\\]/;
+/** Whether the text at `at` is this name, whole, and not the start of a longer
+ *  one: after closing punctuation comes a delimiter or the end of the text. The
+ *  work over a whole text is linear: a name is never only punctuation, so the
+ *  punctuation after one occurrence is not read again after another. */
 const isNameAt = (text: string, name: string, at: number): boolean => {
   if (!text.startsWith(name, at)) return false;
-  NAME_END.lastIndex = at + name.length;
-  return NAME_END.test(text);
+  let end = at + name.length;
+  while (CLOSING.has(text.charAt(end))) end++;
+  return end === text.length || DELIMITER.test(text.charAt(end));
 };
 
 /** The safety net for an address no reading above gets right: a file counts as
