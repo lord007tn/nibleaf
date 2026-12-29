@@ -231,7 +231,8 @@ v0.2.1. يشغّل `pnpm self-host:smoke` القوالب ببيانات اعتم
 pnpm release:acceptance -- --image ghcr.io/lord007tn/nibleaf:vX.Y.Z --from v0.2.1
 ```
 
-يشغّل سير العمل **Release acceptance** السكربت نفسه أسبوعيًا على `main` وعند الطلب.
+شغّل **Release acceptance** يدويًا لاختبار جميع الخطوات.
+تختبر طلبات السحب والتشغيلات الأسبوعية على `main` السكربتات دون بناء صورة.
 التزم بهذا الترتيب عند الإصدار، لأن الوسم المنشور لا يمكن استبداله:
 
 1. اضبط `upgradeFrom` في `release/self-host.json` على أقدم إصدار يمكن ترقيته مباشرة

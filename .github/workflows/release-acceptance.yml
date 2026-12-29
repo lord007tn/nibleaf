@@ -1,19 +1,20 @@
 name: Release acceptance
 
 # Installs, upgrades, backs up and restores Nibleaf from one built image, the way
-# an operator does. It never publishes an image or a release. It runs weekly on
-# main, by hand before a release, or from another workflow.
+# an operator does. Only a manual dispatch can build an image. Automated runs
+# check the scripts without building or publishing anything.
 
 on:
-  # About ten minutes, so only for the files nothing else in CI runs. Not a required check.
   pull_request:
     paths:
       - .github/workflows/release-acceptance.yml
       - docker-compose.prod.yml
       - docs/self-hosting/backups-upgrades.mdx
       - release/self-host.json
-      - scripts/backup.sh
+      - scripts/install.sh
+      - scripts/installer.test.mjs
       - scripts/release-acceptance.mjs
+      - scripts/release-acceptance.test.mjs
       - scripts/self-host-release.mjs
       - scripts/self-host-safety.mjs
   schedule:
@@ -42,8 +43,8 @@ on:
         required: true
         type: string
       image:
-        required: false
-        default: ""
+        description: Prebuilt image matching ref
+        required: true
         type: string
       from:
         required: false
@@ -58,11 +59,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    name: Build the candidate image
-    if: ${{ !inputs.image && github.repository == 'lord007tn/nibleaf' }}
+  scripts:
+    name: Test the installer and operator guide
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
     outputs:
       sha: ${{ steps.source.outputs.sha }}
     steps:
@@ -73,6 +73,22 @@ jobs:
       - name: Resolve the source revision
         id: source
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+      - run: node --test scripts/installer.test.mjs scripts/release-acceptance.test.mjs
+
+  build:
+    name: Build the candidate image
+    needs: scripts
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.image && github.repository == 'lord007tn/nibleaf' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.scripts.outputs.sha }}
+          persist-credentials: false
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
       - name: Build the image archive
@@ -87,7 +103,7 @@ jobs:
           tags: nibleaf:acceptance
           build-args: |
             VERSION=acceptance
-            REVISION=${{ steps.source.outputs.sha }}
+            REVISION=${{ needs.scripts.outputs.sha }}
           # Read only: the release workflow owns this cache.
           cache-from: type=gha,scope=nibleaf-image
       - name: Hand the image to the acceptance jobs
@@ -101,9 +117,9 @@ jobs:
 
   acceptance:
     name: Acceptance (${{ matrix.scenario }})
-    needs: build
+    needs: [scripts, build]
     # The build is skipped when a published image is given.
-    if: ${{ !cancelled() && github.repository == 'lord007tn/nibleaf' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.image)) }}
+    if: ${{ !cancelled() && needs.scripts.result == 'success' && github.repository == 'lord007tn/nibleaf' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.image)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -114,7 +130,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The commit that was built: a branch can move while the image builds.
-          ref: ${{ needs.build.outputs.sha || inputs.ref || github.sha }}
+          ref: ${{ needs.scripts.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -165,7 +181,7 @@ jobs:
 
   report:
     name: Track scheduled failures
-    needs: [build, acceptance]
+    needs: [scripts, build, acceptance]
     if: ${{ failure() && github.event_name == 'schedule' && github.repository == 'lord007tn/nibleaf' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

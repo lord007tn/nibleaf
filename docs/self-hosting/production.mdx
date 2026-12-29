@@ -246,8 +246,9 @@ needs Docker Compose, Bash and Python 3, and never builds or publishes an image:
 pnpm release:acceptance -- --image ghcr.io/lord007tn/nibleaf:vX.Y.Z --from v0.2.1
 ```
 
-The **Release acceptance** workflow runs the same script weekly on `main` and on
-request. Keep this order for a release, because a published tag cannot be replaced:
+Run **Release acceptance** manually for the full journey. Pull requests and weekly
+runs on `main` test the scripts without building an image.
+Keep this order for a release, because a published tag cannot be replaced:
 
 1. Set `upgradeFrom` in `release/self-host.json` to the oldest release that can
    upgrade straight to the new one.
