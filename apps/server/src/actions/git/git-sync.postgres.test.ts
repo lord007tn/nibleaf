@@ -9,12 +9,20 @@ const remote = vi.hoisted(() => ({
   repository: null as Repository | null,
   /** GitHub answers no question about an earlier commit. */
   versionsUnavailable: false,
-  /** The one pull request: its state on GitHub and the description Nibleaf last wrote. */
+  /** Pull request 1: its state on GitHub and the description Nibleaf last wrote. Number 2 is open, from `feature`. */
   pullState: 'open',
   pullBody: '',
   /** Runs while a preview is built; what it throws fails the build. */
   whilePreviewBuilds: null as (() => void) | null,
+  /** Runs once, when GitHub has answered about a pull request and before Nibleaf reads the answer. */
+  onceAnswered: null as (() => Promise<void>) | null,
 }));
+const answered = async <T>(answer: T): Promise<T> => {
+  const run = remote.onceAnswered;
+  remote.onceAnswered = null;
+  await run?.();
+  return answer;
+};
 /** A repository with real branches and commits, for the tests that follow a whole connection. */
 const blobSha = (content: string) =>
   createHash('sha1')
@@ -68,26 +76,29 @@ vi.mock('./github', () => ({
     };
     createBranch = async (_repository: string, branch: string, sha: string) => remote.repository?.heads.set(branch, sha);
     updateBranch = async (_repository: string, branch: string, sha: string) => remote.repository?.heads.set(branch, sha);
-    getPullRequest = async (_repository: string, number: number) => ({
-      number,
-      url: 'https://github.com/acme/docs/pull/1',
-      title: 'Update docs',
-      state: remote.pullState,
-      draft: true,
-      baseBranch: 'main',
-      headBranch: 'nibleaf/docs',
-      headSha: remote.repository?.heads.get('nibleaf/docs') ?? '',
-    });
+    getPullRequest = async (_repository: string, number: number) => {
+      const headBranch = number === 1 ? 'nibleaf/docs' : 'feature';
+      return answered({
+        number,
+        url: `https://github.com/acme/docs/pull/${number}`,
+        title: 'Update docs',
+        state: number === 1 ? remote.pullState : 'open',
+        draft: true,
+        baseBranch: 'main',
+        headBranch,
+        headSha: remote.repository?.heads.get(headBranch) ?? '',
+      });
+    };
     upsertDraftPullRequest = async ({ body, ...input }: { title: string; baseBranch: string; headBranch: string; body: string }) => {
       remote.pullBody = body;
-      return {
+      return answered({
         ...input,
         number: 1,
         url: 'https://github.com/acme/docs/pull/1',
         state: 'open',
         draft: true,
         headSha: remote.repository?.heads.get(input.headBranch) ?? '',
-      };
+      });
     };
   },
 }));
@@ -713,6 +724,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       afterEach(() => {
         remote.pullState = 'open';
         remote.whilePreviewBuilds = null;
+        remote.onceAnswered = null;
       });
 
       /** The preview link in the pull request's description. */
@@ -735,8 +747,16 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       };
       const edit = async (setup: Fixture, text: string) => pages.updatePage(setup.project.id, (await pageAt(setup, 'intro')).id, { content: text });
       const listed = async (setup: Fixture) => (await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests[0]?.previews[0];
+      const sync = (setup: Fixture, number: 1 | 2) => run(setup, { sourceRef: number === 1 ? 'nibleaf/docs' : 'feature', pullRequestNumber: number });
+      const ready = (setup: Fixture) => db.prisma.gitPreview.count({ where: { projectId: setup.project.id, status: 'READY' } });
+      /** The link Settings lists for a pull request. */
+      const tokenOf = async (setup: Fixture, number: number) =>
+        (await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests
+          .find((pull) => pull.number === number)
+          ?.previews[0]?.url?.split('/')
+          .pop() ?? '';
       /** GitHub reports a change of the pull request; a sync it queues is run. */
-      const github = async (setup: Fixture, action: 'closed' | 'reopened') => {
+      const github = async (setup: Fixture, action: 'closed' | 'reopened', deliveryId: string = randomUUID()) => {
         remote.pullState = action === 'closed' ? 'closed' : 'open';
         const { default: app } = await import('@/modules/public/git/handlers');
         const body = JSON.stringify({
@@ -752,7 +772,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
           body,
           headers: {
             'x-github-event': 'pull_request',
-            'x-github-delivery': randomUUID(),
+            'x-github-delivery': deliveryId,
             'x-hub-signature-256': `sha256=${createHmac('sha256', 'token').update(body).digest('hex')}`,
           },
         });
@@ -831,7 +851,119 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       it('ends when a sync finds the pull request closed, without a webhook', async () => {
         const { setup, token } = await withPreview();
         remote.pullState = 'closed';
-        await run(setup, { sourceRef: 'nibleaf/docs', pullRequestNumber: 1 });
+        await sync(setup, 1);
+        expect(await opens(token)).toBe(false);
+      }, 60_000);
+
+      it.each([
+        ['a sync', (setup: Fixture) => sync(setup, 1)],
+        ['a commit', (setup: Fixture) => commit(setup)],
+      ])(
+        'makes none when the pull request closes before %s reads that it is open',
+        async (_name, start) => {
+          const { setup, token } = await withPreview();
+          await edit(setup, 'Second text');
+          remote.onceAnswered = () => github(setup, 'closed');
+          await start(setup);
+          expect(await ready(setup)).toBe(0);
+          expect(await opens(token)).toBe(false);
+          expect(await opens(postedToken())).toBe(false);
+          expect(await db.prisma.gitPullRequest.findMany({ where: { connection: { projectId: setup.project.id } } })).toMatchObject([
+            { state: 'closed' },
+          ]);
+
+          // Reopening is still possible.
+          await github(setup, 'reopened');
+          expect(await opens(await tokenOf(setup, 1))).toBe(true);
+          expect(await opens(token)).toBe(false);
+        },
+        60_000,
+      );
+
+      it('makes none when the first pull request closes before Nibleaf has recorded it', async () => {
+        const setup = await connected();
+        await importDocs(setup);
+        remote.onceAnswered = () => github(setup, 'closed');
+        await commit(setup);
+        expect(await ready(setup)).toBe(0);
+        expect(await db.prisma.gitPullRequest.findMany({ where: { connection: { projectId: setup.project.id } } })).toMatchObject([
+          { state: 'closed' },
+        ]);
+      }, 60_000);
+
+      describe('with a second pull request at the same commit', () => {
+        const withSecond = async () => {
+          const first = await withPreview();
+          remote.repository?.heads.set('feature', remote.repository.heads.get('nibleaf/docs') ?? '');
+          return first;
+        };
+
+        it('gives each its own link, and closing one does not end the other', async () => {
+          const { setup, token } = await withSecond();
+          await sync(setup, 2);
+          const second = await tokenOf(setup, 2);
+          expect(second).not.toBe(token);
+          expect(await opens(second)).toBe(true);
+          expect(await opens(token)).toBe(true);
+
+          await github(setup, 'closed');
+          expect(await opens(token)).toBe(false);
+          expect(await opens(second)).toBe(true);
+        }, 60_000);
+
+        it('keeps the first link when the build of the second fails', async () => {
+          const { setup, token } = await withSecond();
+          remote.whilePreviewBuilds = () => {
+            throw new Error('Synthetic build failure');
+          };
+          await expect(sync(setup, 2)).rejects.toThrow('Synthetic build failure');
+          expect(await opens(token)).toBe(true);
+
+          remote.whilePreviewBuilds = null;
+          await sync(setup, 2);
+          expect(await opens(await tokenOf(setup, 2))).toBe(true);
+          expect(await opens(token)).toBe(true);
+        }, 60_000);
+      });
+
+      it('keeps the link of a preview stored under its bare commit', async () => {
+        const { setup, token } = await withPreview();
+        await db.prisma.gitPreview.update({ where: { token }, data: { sourceSha: remote.repository?.heads.get('nibleaf/docs') ?? '' } });
+        await sync(setup, 1);
+        expect(await tokenOf(setup, 1)).toBe(token);
+        expect(await opens(token)).toBe(true);
+      }, 60_000);
+
+      it('does not open while its pull request is closed, and stays ended when that reopens', async () => {
+        const { setup, token } = await withPreview();
+        // As an earlier version left it: closed, with the preview still marked ready.
+        await db.prisma.gitPullRequest.updateMany({ where: { connection: { projectId: setup.project.id } }, data: { state: 'closed' } });
+        expect(await opens(token)).toBe(false);
+        expect(await listed(setup)).toMatchObject({ status: 'EXPIRED', url: null });
+        await github(setup, 'reopened');
+        expect(await opens(token)).toBe(false);
+        expect(await opens(await tokenOf(setup, 1))).toBe(true);
+      }, 60_000);
+
+      it('is listed in Settings without its token field or stored content', async () => {
+        const { setup, token } = await withPreview();
+        expect(Object.keys((await listed(setup)) ?? {}).sort()).toEqual(['completedAt', 'createdAt', 'error', 'id', 'status', 'url']);
+        await github(setup, 'closed');
+        expect(JSON.stringify(await workflow.getGitWorkspaceStatus(setup.project.id))).not.toContain(token);
+      }, 60_000);
+
+      it('is not ended by a close GitHub delivers again after the pull request reopened', async () => {
+        const { setup } = await withPreview();
+        const deliveryId = randomUUID();
+        await github(setup, 'closed', deliveryId);
+        await github(setup, 'reopened');
+        const token = await tokenOf(setup, 1);
+        await github(setup, 'closed', deliveryId);
+        expect(await opens(token)).toBe(true);
+
+        // A delivery that was recorded but never carried out is carried out when it comes again.
+        await db.prisma.gitWebhookDelivery.updateMany({ where: { providerDeliveryId: deliveryId }, data: { status: 'ACCEPTED', processedAt: null } });
+        await github(setup, 'closed', deliveryId);
         expect(await opens(token)).toBe(false);
       }, 60_000);
     });
