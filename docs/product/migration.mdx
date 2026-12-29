@@ -110,6 +110,11 @@ Nibleaf can't read a private Mintlify workspace. If your docs aren't in a public
 GitHub repository, copy them to a temporary public repository first, without any
 secrets or private content.
 
+Nibleaf hides restricted and hidden Mintlify pages and keeps hidden pages and
+pages marked `noindex` out of search. If Mintlify requires sign-in but no file
+mentions `public` or an access group, Nibleaf cannot detect it, so check who can
+read each page before you publish.
+
 ### Import from GitBook
 
 For what is lost without a warning, and how to keep old links working, read
@@ -173,7 +178,9 @@ For what to do with more pages, see
 
 Nibleaf imports published public posts and pages only. It skips drafts, scheduled
 posts, and members-only or paid content, so private articles never become public
-docs. Recreate your Ghost redirects yourself in
+docs. The import leaves out cards that signed-out visitors cannot see, skips
+the affected posts’ descriptions and lists up to 20 titles in the import summary.
+Recreate your Ghost redirects yourself in
 **Settings → Redirects**.
 
 ## Read the import summary
@@ -208,8 +215,9 @@ also true if the repository turns that group into a page, or that page into a gr
 page imported to another address is a new page and is visible, even if your earlier page
 is hidden. Check the navigation before you publish.
 
-A GitBook file with `hidden: true` also hides its page. Removing that line doesn't show
-the page again: turn off **Hidden** in the page's settings.
+A GitBook file with `hidden: true`, or with an `if` condition at the top, also hides its
+page. The pages listed under a page with a condition are hidden too. This happens at every
+import, also when you showed the page in between. Removing the line doesn't show the page again: turn off **Hidden** in the page's settings.
 
 To bring back what an import replaced, open the page, select **History**, and restore
 the entry saved when the import ran. This restores the page's title, text, description,

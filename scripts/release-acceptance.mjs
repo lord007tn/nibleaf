@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { crc32, deflateSync } from 'node:zlib';
-import { releaseAssetBaseUrl } from './self-host-release.mjs';
+import { releaseAssetBaseUrl, renderInstaller } from './self-host-release.mjs';
 import { assertUnusedProject } from './self-host-safety.mjs';
 
 // Release acceptance: what an operator does with a release, on a built image.
@@ -29,7 +29,7 @@ const API = `http://127.0.0.1:${PORTS.api}`;
 const STORAGE = `http://127.0.0.1:${PORTS.storage}`;
 const MAIL = `http://127.0.0.1:${PORTS.mail}`;
 const SCENARIOS = ['fresh', 'upgrade', 'all'];
-const OVERRIDE_FILE = 'compose.acceptance.json';
+const OVERRIDE_FILE = 'docker-compose.override.yml';
 const RELEASE_VERSION = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 export function parseAcceptanceArgs(argv, defaultFrom) {
@@ -58,11 +58,18 @@ export function candidateComposePath(image, version) {
   return tag === version ? 'release/published/docker-compose.yml' : 'docker-compose.prod.yml';
 }
 
+export async function candidateInstaller(composePath, version, digest, load = (path) => readFile(join(root, path), 'utf8')) {
+  const path = composePath === 'release/published/docker-compose.yml' ? 'release/published/install.sh' : 'scripts/install.sh';
+  const template = await load(path);
+  assert.ok(template.includes('NIBLEAF_ANSWERS_FILE'), `${path} does not support NIBLEAF_ANSWERS_FILE. Check the installer copied for this release.`);
+  return { path, installer: renderInstaller(template, version, digest) };
+}
+
 /** What the shipped Compose file leaves to the operator: loopback ports, a mail
  *  server, and (for an image that is not a release yet) which image to run.
  *  JSON is valid YAML, so no value can break out of its string. */
 export function composeOverride({ image } = {}) {
-  const run = image ? { image } : {};
+  const run = image ? { image, pull_policy: 'never' } : {};
   const services = {
     server: { ...run, ports: [`127.0.0.1:${PORTS.api}:4311`] },
     maxio: { ports: [`127.0.0.1:${PORTS.storage}:9000`] },
@@ -170,17 +177,20 @@ export function createRecorder({ redact, now = Date.now, log = () => undefined }
   };
 }
 
-/** The preparation, restore and start commands exactly as the operator guide prints them, so a mistake
+/** The backup, preparation, restore and start commands exactly as the operator guide prints them, so a mistake
  *  there fails here. Only the values the guide tells the operator to set are filled in.
  *  Each block must work in a shell of its own, so they are returned separately. */
 export function documentedRestoreCommands(markdown, values) {
-  const section = markdown.split(/^## /m).find((part) => part.startsWith('Test a restore'));
-  const blocks = [...(section ?? '').matchAll(/^```bash\n([\s\S]*?)^```/gm)].map((match) => match[1]);
-  const only = (what, text) => {
-    const found = blocks.filter((block) => block.includes(text));
-    if (found.length !== 1) throw new Error(`Expected one ${what} block under "Test a restore" in the backup guide, found ${found.length}`);
+  const sections = markdown.replaceAll('\r\n', '\n').split(/^## /m);
+  const only = (what, text, heading = 'Test a restore') => {
+    const blocks = sections
+      .filter((part) => part.startsWith(`${heading}\n`))
+      .flatMap((part) => [...part.matchAll(/^```bash\n([\s\S]*?)^```$/gm)].map((match) => match[1]));
+    const found = blocks.filter((block) => block.replace(/^[ \t]*#.*$/gm, '').includes(text));
+    if (found.length !== 1) throw new Error(`Expected one ${what} block under "${heading}" in the backup guide, found ${found.length}`);
     return found[0];
   };
+  const backup = only('backup', 'pg_dump', 'Create a backup');
   const restore = only('restore', 'pg_restore');
   let preparation = only('preparation', 'RESTORE_DIR=');
   for (const [name, value] of Object.entries(values)) {
@@ -188,7 +198,7 @@ export function documentedRestoreCommands(markdown, values) {
     if (lines.length !== 1) throw new Error(`The preparation block must set ${name} once, found ${lines.length}`);
     preparation = preparation.replace(lines[0][0], () => `${lines[0][1]}'${value.replaceAll("'", "'\\''")}'`);
   }
-  return { preparation, restore, start: only('start', ' up -d\n') };
+  return { backup, preparation, restore, start: only('start', ' up -d\n') };
 }
 
 export function assertListedChecksum(checksums, filename, contents) {
@@ -467,11 +477,11 @@ async function main() {
   const owned = [];
   const details = { image: { ref: options.image }, from: null };
 
-  const install = async (project, { compose, image, version }) => {
+  const installPrevious = async (project, compose, version) => {
     const directory = join(workspace, project);
     await mkdir(directory, { mode: 0o700 });
     await writeFile(join(directory, 'docker-compose.yml'), compose);
-    await writeFile(join(directory, OVERRIDE_FILE), composeOverride({ image }));
+    await writeFile(join(directory, OVERRIDE_FILE), composeOverride());
     await writeFile(join(directory, '.env'), environmentFile(version, secrets), { mode: 0o600 });
     const stack = installation(directory, project);
     owned.push(stack);
@@ -509,14 +519,73 @@ async function main() {
       await attempt(
         () => stack,
         async () => {
-          stack = await install(projects.fresh, { compose: candidateCompose, image: options.image, version: manifest.version });
-          await scenario.step('start the candidate', () => stack.start());
+          stack = installation(join(workspace, projects.fresh), projects.fresh);
+          await scenario.step('run the candidate installer (local Compose, preloaded image, loopback HTTP, Mailpit)', async () => {
+            const { path, installer } = await candidateInstaller(composePath, manifest.version, details.compose.sha256);
+            details.installer = { path, sha256: sha256(installer) };
+            const script = join(workspace, 'install.sh');
+            const answers = join(workspace, 'answers');
+            await writeFile(script, installer);
+            await writeFile(
+              answers,
+              [
+                'SITE_BASE_DOMAIN=',
+                'CUSTOM_DOMAIN_CNAME_TARGET=',
+                'NIBLEAF_VERSION=',
+                'ENABLE_EMAIL=yes',
+                'EMAIL_FROM=nibleaf@example.test',
+                'EMAIL_PROVIDER=smtp',
+                'SMTP_URL=smtp://mailpit:1025',
+                '',
+              ].join('\n'),
+              { mode: 0o600 },
+            );
+            await mkdir(stack.directory, { mode: 0o700 });
+            await writeFile(join(stack.directory, OVERRIDE_FILE), composeOverride({ image: options.image }));
+            const environment = join(stack.directory, '.env');
+            try {
+              execute('install.sh', 'sh', [script], {
+                cwd: workspace,
+                env: {
+                  ...stack.env,
+                  APP_PORT: String(PORTS.app),
+                  NIBLEAF_INSTALL_DIR: stack.directory,
+                  NIBLEAF_ANSWERS_FILE: answers,
+                  NIBLEAF_APP_URL: APP,
+                  NIBLEAF_STORAGE_PUBLIC_ENDPOINT: STORAGE,
+                  NIBLEAF_COMPOSE_URL: pathToFileURL(join(root, composePath)).href,
+                },
+              });
+            } finally {
+              // A refusal before the installer writes .env owns no Docker resources.
+              const generated = await readFile(environment, 'utf8').catch((error) => {
+                if (error.code !== 'ENOENT') throw error;
+              });
+              if (generated !== undefined) {
+                owned.push(stack);
+                for (const [, secret] of generated.matchAll(/^\w*(?:SECRET|PASSWORD|KEY|KEY_ID|SALT|PASS)='([^']+)'$/gm)) redact.add(secret);
+              }
+            }
+            assert.equal((await stat(environment)).mode & 0o777, 0o600, 'Installer .env permissions');
+            assert.equal(sha256(await readFile(join(stack.directory, 'docker-compose.yml'))), details.compose.sha256);
+          });
+          // Another "up" could hide an installer that never started the stack.
+          await scenario.step('wait for the installed services', () =>
+            until(
+              'Healthy installed services',
+              () => {
+                const running = stack.compose('docker compose ps', 'ps', '--status', 'running', '--format', '{{.Service}} {{.Health}}').split('\n');
+                return ['postgres', 'dragonfly', 'maxio', 'server', 'worker', 'app'].every((name) => running.includes(`${name} healthy`));
+              },
+              300_000,
+            ),
+          );
           await scenario.check('candidate reports its revision', () => http.health(revision));
           await publishJourney(scenario, http, await signUp(scenario, http, 'candidate'), 'candidate');
         },
       );
       // Both scenarios use the same loopback ports.
-      if (options.scenario === 'all') stack?.compose('docker compose stop', 'stop');
+      if (options.scenario === 'all' && owned.includes(stack)) stack.compose('docker compose stop', 'stop');
     }
 
     if (options.scenario !== 'fresh') {
@@ -535,7 +604,7 @@ async function main() {
             assertListedChecksum(checksums.toString('utf8'), 'docker-compose.yml', file);
             return file;
           });
-          stack = await install(projects.upgrade, { compose, version: from });
+          stack = await installPrevious(projects.upgrade, compose, from);
           await scenario.step(`start ${from}`, () => {
             stack.compose('docker compose pull', 'pull', '--quiet');
             stack.start();
@@ -573,28 +642,43 @@ async function main() {
         await attempt(
           () => restored,
           async () => {
-            const stamp = await restore.step('back up with scripts/backup.sh', async () => {
+            const guide = await restore.step('read the backup guide', () =>
+              readFile(join(root, 'docs', 'self-hosting', 'backups-upgrades.mdx'), 'utf8'),
+            );
+            await restore.step('check scripts/backup.sh separately', async () => {
               stack.compose('docker compose stop', '--profile', 'admin', 'stop', 'app', 'admin', 'server', 'worker');
               stack.compose('docker compose stop', 'stop', 'maxio');
-              // backup.sh reads one Compose file; the override changes nothing it uses.
-              await mkdir(join(stack.directory, 'scripts'));
-              await copyFile(join(root, 'scripts', 'backup.sh'), join(stack.directory, 'scripts', 'backup.sh'));
-              execute('scripts/backup.sh', 'bash', ['scripts/backup.sh'], {
+              const directory = join(workspace, 'script-backup');
+              execute('scripts/backup.sh', 'bash', [join(root, 'scripts', 'backup.sh')], {
                 cwd: stack.directory,
-                env: { ...stack.env, COMPOSE_FILE: 'docker-compose.yml' },
+                env: { ...stack.env, COMPOSE_FILE: 'docker-compose.yml', BACKUP_DIR: directory },
+              });
+              const files = await readdir(directory);
+              const manifestFile = files.find((file) => file.endsWith('.json'));
+              assert.ok(manifestFile, 'scripts/backup.sh left no manifest');
+              const backup = JSON.parse(await readFile(join(directory, manifestFile), 'utf8'));
+              assert.equal(backup.project, projects.upgrade);
+              for (const file of [backup.databaseFile, backup.storageFile]) {
+                assert.ok(file && files.includes(file) && (await stat(join(directory, file))).size > 0, 'Missing or empty script backup');
+              }
+              stack.start();
+            });
+            const stamp = await restore.step('back up with the documented commands', async () => {
+              // Compose discovers docker-compose.override.yml automatically. Leaving COMPOSE_FILE
+              // unset lets the guide save just docker-compose.yml, as in a guided installation.
+              const { backup } = documentedRestoreCommands(guide, {});
+              execute('The documented backup', 'bash', ['-c', backup], {
+                cwd: stack.directory,
+                env: { COMPOSE_PROJECT_NAME: stack.env.COMPOSE_PROJECT_NAME },
               });
               stack.compose('docker compose stop', 'stop');
-              const files = execute('ls', 'ls', ['backups'], { cwd: stack.directory });
-              const match = /^nibleaf-db-(.+)\.dump$/m.exec(files);
-              assert.ok(match, 'The backup left no database dump');
-              // backup.sh leaves these two to the operator; the guide names the copies.
-              await copyFile(join(stack.directory, '.env'), join(stack.directory, 'backups', `env-${match[1]}`));
-              await copyFile(join(stack.directory, 'docker-compose.yml'), join(stack.directory, 'backups', `compose-${match[1]}.yml`));
-              return match[1];
+              const files = await readdir(join(stack.directory, 'backups'));
+              const dumps = files.filter((name) => /^nibleaf-db-.+\.dump$/.test(name));
+              assert.equal(dumps.length, 1, 'Expected one database dump from the documented backup');
+              return dumps[0].slice('nibleaf-db-'.length, -'.dump'.length);
             });
             restored = await restore.step('restore with the documented commands', async () => {
               const target = installation(join(workspace, projects.restore), projects.restore, 'docker-compose.yml');
-              const guide = await readFile(join(root, 'docs', 'self-hosting', 'backups-upgrades.mdx'), 'utf8');
               commands = documentedRestoreCommands(guide, {
                 STAMP: stamp,
                 COMPOSE_PROJECT_NAME: target.env.COMPOSE_PROJECT_NAME,
