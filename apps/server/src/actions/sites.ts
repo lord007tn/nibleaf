@@ -377,21 +377,27 @@ const findLiveDeploymentAfterMiss = (projectId: string, deploymentId: string) =>
   return lookup;
 };
 
-/** The text of the site's current settings (logo, icon, social images, language
- *  settings, add-ons), once for each cached row. */
-const liveSettingsTexts = new WeakMap<LiveChromeRow, string>();
-const liveSettingsText = (live: LiveChromeRow): string => {
-  let text = liveSettingsTexts.get(live);
-  if (text === undefined) {
-    text = assetReferenceText([live.config, live.languages, live.addons, live.icon, live.description]);
-    liveSettingsTexts.set(live, text);
+/** The text of the settings readers see, once for each cached row and publish. */
+const settingsTexts = new WeakMap<LiveChromeRow, { deploymentId: string; text: string }>();
+
+/** Whether readers can reach a stored file in one publish: a page they can open,
+ *  the API reference, a redirect or the site settings use it. The settings are
+ *  the ones the reader renders (`overlayLiveChrome`), so a saved draft theme or
+ *  redirect counts only once it is published. Null when the publish has no list
+ *  of its files. */
+const publishReachesFile = async (projectId: string, deploymentId: string, live: LiveChromeRow, key: string): Promise<boolean | null> => {
+  const files = await publishedFileList(projectId, deploymentId);
+  if (!files) return null;
+  if (files.keys.has(key)) return true;
+  let settings = settingsTexts.get(live);
+  if (settings?.deploymentId !== deploymentId) {
+    settings = { deploymentId, text: assetReferenceText(overlayLiveChrome(files.settings, live)) };
+    settingsTexts.set(live, settings);
   }
-  return text;
+  return mentionsAsset(settings.text, key);
 };
 
-/** Whether readers can reach a stored file: a page they can open, the API
- *  reference, a redirect or the current site settings use it. Null when that
- *  can't be told, because the live publish has no list of its files. */
+/** Whether readers can reach a stored file now, or null when that can't be told. */
 const readersCanReachFile = async (projectId: string, live: LiveChromeRow, key: string): Promise<boolean | null> => {
   let deployment = assetDeploymentHeads.get(projectId);
   if (!deployment) {
@@ -400,17 +406,15 @@ const readersCanReachFile = async (projectId: string, live: LiveChromeRow, key: 
     deployment = current;
     assetDeploymentHeads.set(projectId, deployment);
   }
-  const files = await publishedFileList(projectId, deployment.id);
-  if (!files) return null;
-  if (files.has(key) || mentionsAsset(liveSettingsText(live), key)) return true;
+  const reached = await publishReachesFile(projectId, deployment.id, live, key);
+  if (reached !== false) return reached;
   // The known publish can be 15 seconds old: a file that a newer one uses is not refused.
   const newest = await findLiveDeploymentAfterMiss(projectId, deployment.id);
   if (newest?.id === deployment.id) return false;
   const fresh = newest && (await findAssetDeployment(projectId));
   if (!fresh) return null;
   assetDeploymentHeads.set(projectId, fresh);
-  const freshFiles = await publishedFileList(projectId, fresh.id);
-  return freshFiles ? freshFiles.has(key) : null;
+  return publishReachesFile(projectId, fresh.id, live, key);
 };
 
 /**
@@ -445,7 +449,10 @@ const wholeSiteFileAccess = async (
 export const isPrivateSiteBrandingAsset = async (projectId: string, key: string): Promise<boolean> => {
   const live = await getLiveChrome(projectId).catch(() => null);
   if (!live || live.takedownAt || live.accessMode === 'PUBLIC') return false;
-  const branding = ((live.config ?? {}) as { branding?: Record<string, unknown> }).branding ?? {};
+  // The sign-in screen shows the branding readers see: with a versioned theme, the published one.
+  const deployment = await loadLiveDeployment(projectId).catch(() => null);
+  const config = deployment ? overlayLiveChrome(deployment.frozen.project, live).config : live.config;
+  const branding = ((config ?? {}) as { branding?: Record<string, unknown> }).branding ?? {};
   return [branding.logoLight, branding.logoDark, branding.favicon].some((value) => {
     if (typeof value !== 'string' || !value) return false;
     try {

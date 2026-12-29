@@ -1,5 +1,6 @@
 import { prisma } from '@nibleaf/database';
 import { logger } from '@nibleaf/logger';
+import type { SnapshotProject } from '@nibleaf/shared/site';
 import { LruCache } from './lru';
 
 /** Characters of stored file names kept in memory, across all sites. */
@@ -7,18 +8,27 @@ const CACHE_CHARACTERS = 24 * 1024 * 1024;
 /** Per name: what a Set entry takes besides the characters. */
 const ENTRY_WEIGHT = 32;
 
-type FileList = ReadonlySet<string> | null;
+interface PublishedFiles {
+  /** The stored files that pages readers can open, the API reference and redirects use. */
+  keys: ReadonlySet<string>;
+  /** The site's settings as published. Readers see them with the live ones laid over. */
+  settings: SnapshotProject;
+}
+type FileList = PublishedFiles | null;
 
 /** By deployment id. A publish never changes, so neither does its list, nor that it has none. */
 const lists = new LruCache<string, { files: FileList; weight: number }>(CACHE_CHARACTERS, (entry) => entry.weight);
 const loading = new Map<string, Promise<FileList>>();
 
-const parse = (value: unknown): FileList =>
-  Array.isArray(value) && value.every((item): item is string => typeof item === 'string') ? new Set(value) : null;
+const parse = (keys: unknown, settings: unknown): FileList => {
+  if (!Array.isArray(keys) || !keys.every((item): item is string => typeof item === 'string')) return null;
+  if (!settings || typeof settings !== 'object' || !Array.isArray((settings as SnapshotProject).languages)) return null;
+  return { keys: new Set(keys), settings: settings as SnapshotProject };
+};
 
 /**
- * The stored files that readers can reach in one publish (`readerKeys` of its
- * asset reference index), or null when the publish has no usable list: one from
+ * The stored files that readers can reach in one publish, and its settings
+ * (`readerKeys` and `chromeBase` of its asset reference index), or null when the publish has no usable list: one from
  * before the list existed, or too large to list. Throws when it can't be read.
  */
 export const publishedFileList = (projectId: string, deploymentId: string): Promise<FileList> => {
@@ -27,12 +37,12 @@ export const publishedFileList = (projectId: string, deploymentId: string): Prom
   const pending = loading.get(deploymentId);
   if (pending) return pending;
   const load = (async () => {
-    // Only the list: the whole index can be many megabytes.
-    const rows = await prisma.$queryRaw<{ readerKeys: unknown }[]>`
-      SELECT "assetReferenceIndex"->'readerKeys' AS "readerKeys" FROM "deployment" WHERE "id" = ${deploymentId} AND "projectId" = ${projectId}`;
-    const files = parse(rows[0]?.readerKeys);
-    let weight = 1;
-    for (const key of files ?? []) weight += key.length + ENTRY_WEIGHT;
+    // Only these parts: the whole index can be many megabytes.
+    const rows = await prisma.$queryRaw<{ readerKeys: unknown; chromeBase: unknown }[]>`
+      SELECT "assetReferenceIndex"->'readerKeys' AS "readerKeys", "assetReferenceIndex"->'chromeBase' AS "chromeBase" FROM "deployment" WHERE "id" = ${deploymentId} AND "projectId" = ${projectId}`;
+    const files = parse(rows[0]?.readerKeys, rows[0]?.chromeBase);
+    let weight = files ? JSON.stringify(files.settings).length : 1;
+    for (const key of files?.keys ?? []) weight += key.length + ENTRY_WEIGHT;
     lists.set(deploymentId, { files, weight });
     return files;
   })().finally(() => loading.delete(deploymentId));

@@ -152,6 +152,8 @@ describe('stored files of a published site', () => {
       branding: { logoLight: `https://docs.example.test${address('logo.svg')}`, favicon: address('favicon.ico') },
       seo: { socialImage: encodeURIComponent(address('social.png')) },
     };
+    const arabic = { code: 'ar', label: 'العربية', direction: 'RTL' as const, isDefault: false, config: null };
+    publish({ ...published, project: { ...published.project, languages: [arabic] } });
     live.languages = [{ code: 'ar', enabled: true, config: { banner: { message: `![](${address('banner.png')})` } }, projectTranslations: [] }];
     for (const name of ['logo.svg', 'favicon.ico', 'social.png', 'banner.png']) expect((await open(name)).status, name).toBe(200);
   });
