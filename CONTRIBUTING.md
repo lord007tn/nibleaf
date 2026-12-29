@@ -15,21 +15,21 @@ Developer Certificate of Origin sign-off.
 
 ## Development setup
 
-Requirements: **Node ≥ 22.13**, **pnpm ≥ 10**, and **Docker** (for Postgres, the
+Requirements: **Node ≥ 26.13.0**, **pnpm 12.26.0**, and **Docker** (for Postgres, the
 cache, and S3-compatible storage).
 
 ```bash
 git clone https://github.com/lord007tn/nibleaf.git
 cd nibleaf
-cp .env.example .env
 
 pnpm install
-pnpm db:generate
+cp .env.example .env
 
 # Bring up development datastores and Mailpit (local email capture):
 docker compose -f docker-compose.dev.yml up -d
 
-# Apply migrations and seed a local demo account (demo@nibleaf.test):
+# Generate the database client, apply migrations and seed a local demo account (demo@nibleaf.test):
+pnpm db:generate
 pnpm db:deploy
 pnpm db:seed
 
@@ -45,6 +45,9 @@ The demo account uses the same email-code sign-in as the product. Keep the examp
 mail in Mailpit at http://localhost:8025. Read the sign-in code there after
 starting the worker. No external email provider is needed.
 The seed creates the workspace and published starter idempotently.
+
+`pnpm db:seed` and `node scripts/dev.mjs` first generate the interface messages and
+build the workspace files they need, so the first run of each takes longer.
 
 For a production-style installation, use the pinned-image path in the
 [self-hosted quickstart](https://docs.nibleaf.com/getting-started/self-hosted)
