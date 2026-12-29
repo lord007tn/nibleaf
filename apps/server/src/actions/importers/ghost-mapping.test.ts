@@ -232,6 +232,23 @@ describe('htmlToPlainText (conversion fallback)', () => {
 });
 
 describe('ghostItemToMarkdown', () => {
+  const paid = '<!--kg-gated-block:begin nonMember:false memberSegment:"status:-free" -->';
+  const open = '<!--kg-gated-block:begin nonMember:true memberSegment:"" -->';
+  const end = '<!--kg-gated-block:end-->';
+  it.each([
+    ['paid card', `${paid}<p>PAIDCARD</p>${end}`, 'Open'],
+    ['unknown field', `<!--kg-gated-block:begin unknown:true -->private${end}`, 'Open'],
+    ['invalid flag', `<!--kg-gated-block:begin nonMember:trueish -->private${end}`, 'Open'],
+    ['missing end', `${open}<p>private</p>`, 'Open'],
+    ['public card', `${open}<p>Visible</p>${end}`, 'Open\n\nVisible'],
+    ['nested restriction', `${open}<p>A</p>${paid}private${end}<p>B</p>${end}`, 'Open\n\nA\n\nB'],
+    ['restricted parent', `${paid}${open}private${end}hidden${end}`, 'Open'],
+    ['two cards', `${paid}one${end}<p>Middle</p>${paid}two${end}`, 'Open\n\nMiddle'],
+  ])('respects Ghost visibility for %s', async (_name, body, expected) => {
+    const { posts } = parseGhostExport({ posts: [{ title: 'Post', html: `<p>Open</p>${body}`, plaintext: 'private' }] });
+    expect(await ghostItemToMarkdown(posts[0]!)).toMatchObject({ markdown: expected });
+  });
+
   it('reports plain-text fallback when converting stored HTML fails', async () => {
     const convert = vi.spyOn(TurndownService.prototype, 'turndown').mockImplementationOnce(() => {
       throw new Error('Synthetic conversion failure');
@@ -329,6 +346,26 @@ describe('ghostItemToMarkdown', () => {
   it('uses Ghost official renderers for Lexical and legacy Mobiledoc exports', async () => {
     await expect(ghostItemToMarkdown({ ...base, html: null, lexical })).resolves.toMatchObject({ markdown: 'Lexical body', usedFallback: false });
     await expect(ghostItemToMarkdown({ ...base, html: null, mobiledoc })).resolves.toMatchObject({ markdown: 'Mobiledoc body', usedFallback: false });
+  });
+
+  it('checks card visibility before rendering either JSON format', async () => {
+    const cards = [true, false].map((nonMember) => ({
+      html: nonMember ? '<p>Visible</p>' : '<p>Private</p>',
+      visibility: { web: { nonMember, memberSegment: 'status:-free' }, email: { memberSegment: 'status:-free' } },
+    }));
+    const root = { ...JSON.parse(lexical).root, children: cards.map((card) => ({ ...card, type: 'html', version: 1 })) };
+    const legacy = {
+      ...JSON.parse(mobiledoc),
+      cards: cards.map((card) => ['html', card]),
+      sections: [
+        [10, 0],
+        [10, 1],
+      ],
+    };
+    for (const source of [{ lexical: JSON.stringify({ root }) }, { mobiledoc: JSON.stringify(legacy) }]) {
+      const result = await ghostItemToMarkdown({ ...base, ...source, html: null, plaintext: 'Private' });
+      expect(result.markdown).toBe('Visible');
+    }
   });
 
   it('preserves Arabic headings, formatting and links through the Lexical renderer', async () => {

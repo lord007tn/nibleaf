@@ -22,6 +22,24 @@ import { upsertLeafPage } from './persistence';
 
 beforeEach(() => vi.clearAllMocks());
 
+it('names affected titles once, counts skipped statuses and keeps card text out of the summary and page', async () => {
+  const html = '<!--kg-gated-block:begin nonMember:false -->private<!--kg-gated-block:end-->';
+  const result = await ghostImporter.run({
+    organizationId: 'org',
+    projectId: 'project',
+    input: {
+      posts: [
+        { title: 'One', html: html.repeat(2), excerpt: 'private' },
+        { title: 'Two', type: 'page', html },
+        ...['draft', 'scheduled', 'sent'].map((status) => ({ title: status, status })),
+      ],
+    },
+  });
+  expect(result.skipped).toBe(3);
+  expect(result.warnings).toContain('Left out member-only text from 2 posts: One, Two.');
+  expect(JSON.stringify([result, vi.mocked(upsertLeafPage).mock.calls])).not.toMatch(/private|kg-gated-block/);
+});
+
 it('imports a public Ghost post through conversion, image reuse, and persistence', async () => {
   const result = await ghostImporter.run({
     organizationId: 'org',
