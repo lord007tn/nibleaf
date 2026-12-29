@@ -402,6 +402,45 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
     expect((await request(`/api/public/assets/${logoKey}`, 'anonymous')).status).toBe(404);
   });
 
+  it('serves readers only the files a publish uses where they can reach them, and members every file', async () => {
+    const { buildAssetReferencesSync } = await import('@nibleaf/shared/asset-references');
+    const { project, assetKey, memberId } = await createSite('files');
+    const hiddenKey = `projects/${project.id}/assets/${randomUUID()}.png`;
+    await db.prisma.asset.create({
+      data: { projectId: project.id, key: hiddenKey, url: `/api/public/assets/${hiddenKey}`, contentType: 'image/png', size: 11 },
+    });
+    await db.prisma.project.update({ where: { id: project.id }, data: { accessMode: 'PUBLIC' } });
+    const open = (key: string, headers: Record<string, string> = {}) => app.request(`/api/public/assets/${key}`, { headers });
+    // The first publish has no list of its files, as every publish from before it.
+    expect((await open(hiddenKey)).status).toBe(200);
+
+    const source = snapshot(project.id, 'files', assetKey);
+    const hidden = source.pages[1];
+    if (!hidden) throw new Error('The fixture has two pages.');
+    Object.assign(hidden, { hidden: true, content: `![](/api/public/assets/${hiddenKey})` });
+    const references = buildAssetReferencesSync(source, () => undefined);
+    await db.prisma.deployment.create({
+      data: {
+        projectId: project.id,
+        version: 2,
+        status: 'READY',
+        completedAt: new Date(),
+        pagesCount: 2,
+        snapshot: source as unknown as Prisma.InputJsonValue,
+        assetReferenceIndex: references as unknown as Prisma.InputJsonValue,
+        assetReferenceBytes: references.weight,
+      },
+    });
+    sites.invalidatePublishedSiteConfig(project.id);
+    const refused = await open(hiddenKey);
+    expect(refused.status).toBe(404);
+    expect(refused.headers.get('cache-control')).toBe('private, no-store');
+    expect((await open(assetKey)).headers.get('cache-control')).toBe('public, max-age=86400');
+    const member = await open(hiddenKey, { 'x-test-user': memberId });
+    expect(member.status).toBe(200);
+    expect(member.headers.get('cache-control')).toBe('private, no-store');
+  });
+
   it('gives a page-scoped reader the Markdown and llms documents of exactly their pages', async () => {
     await setMode('READERS');
     // Real page rows under the snapshot's page ids, so a grant can name one.
