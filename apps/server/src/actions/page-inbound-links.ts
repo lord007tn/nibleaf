@@ -4,6 +4,7 @@ import { buildInboundPageLinkMapAsync, type InboundPageLinks } from '@nibleaf/sh
 import { buildSnapshot } from '@nibleaf/shared/site';
 import { notFound } from '@/errors';
 import { trustedSiteOrigins } from '@/lib/site-host';
+import { versionImporting } from './import-draft';
 
 const MAX_BRANCHES = 8;
 const MAX_CACHED_PAGES = 10_000;
@@ -25,15 +26,20 @@ const branches = new Map<
  * lookup after the cheap metadata fingerprint, never another content scan. */
 export const getPageInboundLinks = async (projectId: string, id: string, signal?: AbortSignal) => {
   signal?.throwIfAborted();
-  const target = await prisma.page.findFirst({ where: { projectId, id }, select: { branchId: true } });
+  const target = await prisma.page.findFirst({ where: { projectId, id }, select: { branchId: true, branch: { select: { importStagingAt: true } } } });
   if (!target) throw notFound('page', { id });
+  if (target.branch?.importStagingAt) throw versionImporting();
   const branchId = target.branchId;
   const [project, revisions] = await Promise.all([
     prisma.project.findUnique({
       where: { id: projectId },
       include: {
         languages: { orderBy: { position: 'asc' } },
-        branches: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], select: { id: true, name: true, isDefault: true, updatedAt: true } },
+        branches: {
+          where: { importStagingAt: null },
+          orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+          select: { id: true, name: true, isDefault: true, updatedAt: true },
+        },
         domains: { where: { verified: true }, select: { domain: true, verified: true }, orderBy: { domain: 'asc' } },
         openApiDocument: { select: { title: true, path: true, contentHash: true, updatedAt: true } },
       },

@@ -17,16 +17,24 @@ export function SourceRewriteNotice({
   parts,
   onOpenHistory,
   onEditSource,
+  onDismiss,
 }: {
   parts: readonly RewrittenPart[];
-  onOpenHistory: () => void;
+  /** Without it, the review does not offer the page's history. */
+  onOpenHistory?: () => void;
   onEditSource: () => void;
+  /** The writer closed the notice, or kept the changes. */
+  onDismiss?: () => void;
 }) {
   const t = useT();
   const [dismissed, setDismissed] = useState(false);
   // What was changed when the review was opened: a save while it is open must not swap it.
   const [reviewed, setReviewed] = useState<readonly RewrittenPart[] | null>(null);
   const close = () => setReviewed(null);
+  const dismiss = () => {
+    setDismissed(true);
+    onDismiss?.();
+  };
   return (
     <>
       {/* In the page from the start, so screen readers announce the notice when it fills. */}
@@ -39,13 +47,7 @@ export function SourceRewriteNotice({
                 <Button onClick={() => setReviewed(parts)} size="sm" variant="outline">
                   {t('editor.conflict.review')}
                 </Button>
-                <Button
-                  aria-label={t('editor.fix.dismiss')}
-                  onClick={() => setDismissed(true)}
-                  size="icon-sm"
-                  title={t('editor.fix.dismiss')}
-                  variant="ghost"
-                >
+                <Button aria-label={t('editor.fix.dismiss')} onClick={dismiss} size="icon-sm" title={t('editor.fix.dismiss')} variant="ghost">
                   <X aria-hidden className="size-4" />
                 </Button>
               </div>
@@ -63,12 +65,15 @@ export function SourceRewriteNotice({
             }}
             onKeep={() => {
               close();
-              setDismissed(true);
+              dismiss();
             }}
-            onOpenHistory={() => {
-              close();
-              onOpenHistory();
-            }}
+            onOpenHistory={
+              onOpenHistory &&
+              (() => {
+                close();
+                onOpenHistory();
+              })
+            }
             parts={reviewed}
           />
         </Suspense>

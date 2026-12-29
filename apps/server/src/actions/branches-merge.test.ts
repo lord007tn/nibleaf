@@ -52,6 +52,8 @@ vi.mock('@nibleaf/database', () => {
   return { prisma: db, Prisma: { sql, join, empty: { text: '' }, DbNull: 'DbNull' } };
 });
 vi.mock('./pages', () => ({ recomputeProjectPaths: recompute }));
+// Checked against PostgreSQL in importers/import-staging.postgres.test.ts.
+vi.mock('./import-staging', () => ({ settleImportStaging: async () => undefined, assertImportStaging: async () => undefined }));
 
 import { createBranch, getMergePreview, mergeBranch, promoteImportReplacementBranch } from './branches';
 import { createImportHistory, importHistoryWarnings } from './import-overwrite';

@@ -66,11 +66,14 @@ const loadAddressContext = async (projectId: string, db: Prisma.TransactionClien
     where: { id: projectId },
     include: {
       languages: { orderBy: { position: 'asc' } },
-      branches: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] },
+      branches: { where: { importStagingAt: null }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] },
     },
   });
   if (!project) throw notFound('project', { id: projectId });
-  const pages = await db.page.findMany({ where: { projectId }, include: { language: { select: { code: true } } } });
+  const pages = await db.page.findMany({
+    where: { projectId, branch: { importStagingAt: null } },
+    include: { language: { select: { code: true } } },
+  });
   const snapshot = buildSnapshot(
     project,
     pages.map(({ language, createdAt, updatedAt, ...page }) => ({

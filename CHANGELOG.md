@@ -6,6 +6,10 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+The developer page links directly to MCP client setup. English and Arabic
+comparisons now link to import, GitHub sync and Arabic writing guides.
+The AI reading list includes support and API documentation use cases in both languages.
+
 Search question checks now time out so a stalled check cannot block other sites.
 Server status explains how to fix a missing AI search index, a model mismatch,
 or a search service using the wrong collection.
@@ -16,6 +20,18 @@ New accounts get sample pages in their signup language. The sample site stays
 public but asks search engines to skip it until you change the pages, verify
 a custom domain or publish a new version. Imports now recognize the untouched
 first sample page in every signup language.
+
+### Editor
+
+Editing the text of a footnote in the visual editor keeps it a footnote.
+It used to become plain text on the published page, along with the footnotes
+on the lines next to it and every reference to them. A footnote that nothing on
+the page refers to stays hidden from readers when its text is edited. When a
+footnote cannot be kept, for example because its label was changed, the editor
+now says so and shows the original.
+
+The form for suggesting a change to a page now shows this message too, and asks
+before it sends a suggestion the author has not been told about.
 
 ### Publishing
 
@@ -172,6 +188,15 @@ the canonical path without guessing from draft content.
   (#1035, #1036, #1037). The restored site starts only after a finished restore, and not
   with the live bucket. The upgrade steps now stop the old worker before the new version
   starts, and stop at the first command that fails (#1084).
+- **An import's temporary versions are never published.** While a GitBook, Mintlify
+  or Ghost import runs, the versions it adds are left out of every publish, export
+  and version list, and nobody can edit, comment on or give access to them. If the
+  server stops during an import, Nibleaf removes them after about a day. Mintlify
+  still writes directly to a version the site already has, including a source
+  version named `main`: those pages can be published during the import, and stay
+  changed if it fails (#1081, #1130). A version left by an import that stopped before
+  this release stays: the self-hosting troubleshooting guide says how to find and
+  remove it.
 - Comparison pages separate feature answers from notes in Markdown and wrap
   long prices so the last column stays visible. Arabic pricing now asks readers
   to check component and file compatibility at the export destination.

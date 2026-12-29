@@ -173,7 +173,7 @@ export const ensureGroupPage = async (
     }
     return existing.id;
   }
-  const created = await createPage(projectId, {
+  const created = await createImportPage(projectId, {
     title: group.title,
     slug: group.slug,
     kind: 'GROUP',
@@ -186,6 +186,9 @@ export const ensureGroupPage = async (
   });
   return created.id;
 };
+
+/** Only an import may add pages to the version it is filling. */
+const createImportPage = (projectId: string, body: Parameters<typeof createPage>[1]) => createPage(projectId, body, undefined, { importing: true });
 
 export type UpsertOutcome = 'imported' | 'updated';
 
@@ -220,7 +223,7 @@ const persistPage = async (
     await updateImportPage(target, found.id, data, page.content);
     return { outcome: 'updated', id: found.id };
   }
-  const created = await createPage(projectId, {
+  const created = await createImportPage(projectId, {
     ...createdPageFields(page),
     slug: page.slug,
     content: page.content,
