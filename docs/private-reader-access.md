@@ -132,7 +132,7 @@ Portal sign-in works only while the site is set to **Invited readers**. Create t
   If an audience is unknown, choose a replacement or delete the mapping.
 
 If **Test JWT** reports two readers, check the reader shown before choosing **Unlink portal ID**.
-A portal sign-in that changes a reader's subject or email ends that reader's earlier invitation links and sessions.
+A portal sign-in that changes a reader's portal ID or email ends that reader's earlier invitation links and sessions.
 
 Then test the settings before you turn them on:
 

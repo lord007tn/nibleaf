@@ -149,6 +149,7 @@ const db = vi.hoisted(() => {
         calls.push('project.lock');
         return [{ readerEmailDomains: ['partner.example'], readerAccessRequests: true }];
       }
+      if (sql.includes('FROM "reader"') && sql.includes('"externalSubject"') && sql.includes('FOR UPDATE')) return [];
       const table = sql.includes('FROM "reader" ')
         ? 'reader'
         : sql.includes('"reader_invitation"')

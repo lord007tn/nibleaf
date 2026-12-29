@@ -301,37 +301,62 @@ function ClaimMapping({
   const problem = jwtFieldProblem('claimMapping', value);
   const mapping = new Map(Object.entries<string>(problem || !value.trim() ? {} : JSON.parse(value)));
   const save = () => onChange(JSON.stringify(Object.fromEntries(mapping), null, 2));
-  const options = audiences.map(({ id, name }) => (
-    <option key={id} value={id}>
-      {audiences.some((other) => other.id !== id && other.name === name) ? `${name} (${id})` : name}
-    </option>
-  ));
-  const selectClass = 'h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm';
+  const options = audiences.map(({ id, name }) => ({
+    value: id,
+    label: audiences.some((other) => other.id !== id && other.name === name) ? `${name} (${id})` : name,
+  }));
+  const picker = (key: string, id: string | null) => {
+    const unknown = id !== null && !options.some((item) => item.value === id);
+    const items = unknown
+      ? [
+          {
+            value: id,
+            label: (
+              <span>
+                {t('settings.visibility.jwt.unknownAudience')} <bdi className="inline-block max-w-full break-all">({id})</bdi>
+              </span>
+            ),
+          },
+          ...options,
+        ]
+      : options;
+    return (
+      <Select
+        items={items}
+        value={id}
+        onValueChange={(next) => {
+          if (!next) return;
+          mapping.set(key, next);
+          save();
+          if (id === null) setGroup('');
+        }}
+      >
+        <SelectTrigger
+          aria-label={id === null ? t('settings.visibility.audiences.name') : key}
+          aria-invalid={unknown || undefined}
+          className="min-w-0 flex-1"
+          disabled={disabled || (id === null && (!key || mapping.has(key)))}
+        >
+          <SelectValue className="wrap-anywhere" placeholder={t('settings.visibility.audiences.name')} />
+        </SelectTrigger>
+        <SelectContent>
+          {items.map((item) => (
+            <SelectItem disabled={unknown && item.value === id} key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    );
+  };
   return (
     <div className="@container flex min-w-0 flex-col gap-2">
       {[...mapping].map(([key, id]) => (
         <div className="flex flex-wrap items-center gap-2" key={key}>
-          <span className="w-full break-all text-sm @md:w-1/3" dir="auto">
-            {key}
+          <span className="w-full break-all text-start text-sm @md:w-1/3">
+            <bdi>{key}</bdi>
           </span>
-          <select
-            aria-label={key}
-            className={selectClass}
-            data-claim={key}
-            disabled={disabled}
-            value={id}
-            onChange={(event) => {
-              mapping.set(key, event.target.value);
-              save();
-            }}
-          >
-            {!audiences.some((a) => a.id === id) && (
-              <option value={id}>
-                {t('settings.visibility.jwt.unknownAudience')} ({id})
-              </option>
-            )}
-            {options}
-          </select>
+          {picker(key, id)}
           <Button
             disabled={disabled}
             type="button"
@@ -357,22 +382,7 @@ function ClaimMapping({
             value={group}
             onChange={(event) => setGroup(event.target.value)}
           />
-          <select
-            aria-label={t('settings.visibility.audiences.name')}
-            className={selectClass}
-            disabled={disabled || !group.trim() || mapping.has(group.trim())}
-            value=""
-            onChange={(event) => {
-              mapping.set(group.trim(), event.target.value);
-              save();
-              setGroup('');
-            }}
-          >
-            <option disabled value="">
-              {t('settings.visibility.audiences.name')}
-            </option>
-            {options}
-          </select>
+          {picker(group.trim(), null)}
         </div>
       )}
       <details open={problem ? true : undefined}>
@@ -442,6 +452,10 @@ function JwtSection({ projectId, data, status, onInvalid }: Props & { onInvalid:
           const message = problemText(field, problem);
           if (message) form.setFieldMeta(field, (meta) => withServerError(meta, message));
         }
+        return 'invalid';
+      }
+      if (Object.values(request.body.claimMapping).some((id) => !data.audiences.some((audience) => audience.id === id))) {
+        form.setFieldMeta('claimMapping', (meta) => withServerError(meta, t('settings.visibility.jwt.replaceUnknown')));
         return 'invalid';
       }
       try {
@@ -611,7 +625,7 @@ function JwtTester({ projectId, disabled }: { projectId: string; disabled: boole
   const t = useT();
   const test = useTestJwt(projectId);
   const unlink = useUnlinkPortalSubject(projectId);
-  const [conflict, setConflict] = useState<{ readerId: string; name: string }>();
+  const [conflict, setConflict] = useState<{ readerId: string; name: string; target: string; revoked?: string; noEmail: boolean }>();
   const [confirm, setConfirm] = useState(false);
   const [token, setToken] = useState('');
   return (
@@ -645,9 +659,12 @@ function JwtTester({ projectId, disabled }: { projectId: string; disabled: boole
                 },
                 (error: unknown) => {
                   const details = error instanceof ApiResponseError ? error.details : undefined;
-                  if (details?.reason === 'jwt_two_readers' && typeof details.readerId === 'string') {
+                  if (details?.reason === 'jwt_two_readers' && typeof details.readerId === 'string' && typeof details.targetEmail === 'string') {
                     setConflict({
                       readerId: details.readerId,
+                      target: details.targetEmail,
+                      revoked: typeof details.revokedReader === 'string' ? details.revokedReader : undefined,
+                      noEmail: !details.readerEmail,
                       name: typeof details.readerEmail === 'string' ? details.readerEmail : details.readerId,
                     });
                     return;
@@ -661,38 +678,46 @@ function JwtTester({ projectId, disabled }: { projectId: string; disabled: boole
           >
             {t('settings.authentication.reader.jwtTest')}
           </Button>
-          {conflict && (
-            <>
-              <p className="text-sm" role="alert">
-                {t('settings.authentication.reader.jwtTwoReaders')}
-              </p>
-              <Button
-                className="h-auto max-w-full whitespace-normal break-all"
-                disabled={disabled}
-                type="button"
-                variant="outline"
-                onClick={() => setConfirm(true)}
-              >
-                {t('settings.visibility.jwt.unlink', { name: isolate(conflict.name) })}
-              </Button>
-              <ActionDialog
-                title={t('settings.visibility.jwt.unlink', { name: isolate(conflict.name) })}
-                description={t('settings.visibility.jwt.unlinkWarning')}
-                destructive
-                cancelLabel={t('common.cancel')}
-                confirmLabel={t('settings.visibility.jwt.unlinkAction')}
-                fallbackErrorMessage={t('settings.saveError')}
-                open={confirm}
-                onOpenChange={setConfirm}
-                onConfirm={async () => {
-                  await unlink.mutateAsync({ readerId: conflict.readerId, token });
-                  setConfirm(false);
-                  setConflict(undefined);
-                  setToken('');
-                  toast.success(t('settings.visibility.jwt.unlinked'));
-                }}
-              />
-            </>
+          {conflict?.revoked ? (
+            <p role="alert" className="text-sm">
+              {t('settings.visibility.jwt.revokedConflict', { name: isolate(conflict.revoked) })}
+            </p>
+          ) : (
+            conflict && (
+              <>
+                <p className="text-sm" role="alert">
+                  {t('settings.authentication.reader.jwtTwoReaders')}
+                </p>
+                <Button
+                  className="h-auto max-w-full whitespace-normal break-all"
+                  disabled={disabled}
+                  type="button"
+                  variant="outline"
+                  onClick={() => setConfirm(true)}
+                >
+                  {t('settings.visibility.jwt.unlink', { name: isolate(conflict.name) })}
+                </Button>
+                <ActionDialog
+                  title={t('settings.visibility.jwt.unlink', { name: isolate(conflict.name) })}
+                  description={t(conflict.noEmail ? 'settings.visibility.jwt.noIdentifier' : 'settings.visibility.jwt.unlinkWarning', {
+                    name: isolate(conflict.target),
+                  })}
+                  destructive
+                  cancelLabel={t('common.cancel')}
+                  confirmLabel={t('settings.visibility.jwt.unlinkAction')}
+                  fallbackErrorMessage={t('settings.saveError')}
+                  open={confirm}
+                  onOpenChange={setConfirm}
+                  onConfirm={async () => {
+                    await unlink.mutateAsync({ readerId: conflict.readerId, token });
+                    setConfirm(false);
+                    setConflict(undefined);
+                    setToken('');
+                    toast.success(t('settings.visibility.jwt.unlinked'));
+                  }}
+                />
+              </>
+            )
           )}
         </div>
       )}

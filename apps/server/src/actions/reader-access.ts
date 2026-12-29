@@ -841,6 +841,9 @@ const matchReader = async (client: Prisma.TransactionClient, where: Awaited<Retu
   return { existing: readers[0], ambiguous: readers.length > 1, readers };
 };
 
+const lockMatchingReaders = (tx: Prisma.TransactionClient, projectId: string, externalSubject: string, email: string | null) =>
+  tx.$queryRaw`SELECT "id" FROM "reader" WHERE "projectId"=${projectId} AND ("externalSubject"=${externalSubject} OR "email"=${email}) ORDER BY "id" FOR UPDATE`;
+
 /** Validate the sample against the saved settings without consuming it. */
 const checkedAssertion = async (projectId: string, token: string) => {
   const configuration = await prisma.jwtAccessProvider.findUnique({ where: { projectId } });
@@ -861,32 +864,38 @@ const checkedAssertion = async (projectId: string, token: string) => {
 
 export const unlinkPortalSubject = async (projectId: string, readerId: string, actorUserId: string, token: string) => {
   const { configuration, identity, externalSubject, email } = await checkedAssertion(projectId, token);
-  return prisma.$transaction(async (tx) => {
-    await lockProject(tx, projectId);
-    const current = await tx.jwtAccessProvider.findUnique({ where: { projectId } });
-    if (current?.id !== configuration.id || current.updatedAt.getTime() !== configuration.updatedAt.getTime())
-      throw conflict('Test the token again.');
-    await tx.$queryRaw`SELECT "id" FROM "reader" WHERE "projectId"=${projectId} AND ("externalSubject"=${externalSubject} OR "email"=${email}) ORDER BY "id" FOR UPDATE`;
-    const { ambiguous, readers } = await matchReader(tx, identity);
-    if (!ambiguous || !readers.some((r) => r.id === readerId && r.externalSubject === externalSubject)) throw conflict('Test the token again.');
-    await tx.reader.update({ where: { id: readerId }, data: { externalSubject: null } });
-    await endReaderAccess(tx, projectId, readerId, new Date());
-    await tx.readerAuditLog.create({
-      data: auditEntry({ projectId, readerId, actorUserId, action: 'PORTAL_SUBJECT_UNLINKED', metadata: { field: 'subject' } }),
-    });
-    return { readerId };
-  });
+  return withConflictRetry(() =>
+    prisma.$transaction(async (tx) => {
+      await lockProject(tx, projectId);
+      const current = await tx.jwtAccessProvider.findUnique({ where: { projectId } });
+      if (current?.id !== configuration.id || current.updatedAt.getTime() !== configuration.updatedAt.getTime())
+        throw conflict('Test the token again.');
+      await lockMatchingReaders(tx, projectId, externalSubject, email);
+      const { ambiguous, readers } = await matchReader(tx, identity);
+      if (!ambiguous || readers.some((r) => r.revokedAt) || !readers.some((r) => r.id === readerId && r.externalSubject === externalSubject))
+        throw conflict('Test the token again.');
+      await tx.reader.update({ where: { id: readerId }, data: { externalSubject: null } });
+      await endReaderAccess(tx, projectId, readerId, new Date());
+      await tx.readerAuditLog.create({
+        data: auditEntry({ projectId, readerId, actorUserId, action: 'PORTAL_SUBJECT_UNLINKED', metadata: { field: 'subject' } }),
+      });
+      return { readerId };
+    }, SWEEP_TRANSACTION),
+  );
 };
 
 export const testJwtAccess = async (projectId: string, token: string) => {
-  const { configuration, audienceIds, identity, externalSubject } = await checkedAssertion(projectId, token);
+  const { configuration, audienceIds, identity, externalSubject, email } = await checkedAssertion(projectId, token);
   const { existing, ambiguous, readers } = await matchReader(prisma, identity);
   const subjectReader = readers.find((r) => r.externalSubject === externalSubject);
+  const revoked = readers.find((r) => r.revokedAt);
   if (ambiguous)
     throw badRequest('The JWT subject and email belong to two different readers.', {
       reason: 'jwt_two_readers',
       readerId: subjectReader?.id,
       readerEmail: subjectReader?.email,
+      targetEmail: email,
+      revokedReader: revoked?.email ?? revoked?.id,
     });
   if (existing?.revokedAt) throw badRequest('This reader identity has been revoked.', { reason: 'jwt_reader_revoked' });
   const audiences = await prisma.audience.findMany({
@@ -1002,13 +1011,14 @@ export const jwtReaderHandoff = async (ctx: Context<HonoEnv>, projectId: string,
         throw conflict('The JWT reader access configuration changed during sign-in. Sign in again.');
       }
       const now = new Date();
+      await lockMatchingReaders(tx, projectId, externalSubject, email);
       const { existing, ambiguous } = await matchReader(tx, identity);
       if (ambiguous) return null;
       if (existing?.revokedAt) throw badRequest('This reader identity has been revoked.');
       let id: string;
       if (existing) {
         const activated = await tx.reader.updateMany({
-          where: { id: existing.id, projectId, revokedAt: null, externalSubject: existing.externalSubject, email: existing.email },
+          where: { id: existing.id, projectId, revokedAt: null },
           data: { externalSubject, email: email ?? existing.email, name, status: 'ACTIVE', activatedAt: now },
         });
         if (activated.count !== 1) throw badRequest('This reader identity has been revoked.');

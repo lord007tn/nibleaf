@@ -795,6 +795,8 @@ describe('advanced access', () => {
     await saveBar();
     expect(mocks.m.saveJwt.mutateAsync).not.toHaveBeenCalled();
     expect(container.textContent).toContain('settings.visibility.jwt.replaceUnknown');
+    await act(async () => button(container, 'common.delete')?.click());
+    expect(JSON.parse(field('settings.visibility.jwt.claimMapping').value)).toEqual({ staff: 'b' });
   });
 
   it.each([true, false])('offers the portal confirmation only for eligible readers (revoked=%s)', async (revoked) => {

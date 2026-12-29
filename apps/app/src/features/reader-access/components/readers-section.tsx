@@ -453,11 +453,25 @@ function ReaderRow({
   return (
     <DataListItem
       badges={
-        reader.invitationDeliveryFailed ? (
-          <StatusBadge tone="warning">{t('settings.visibility.list.notDelivered')}</StatusBadge>
-        ) : (
-          <StatusBadge tone={badge.tone}>{t(badge.label)}</StatusBadge>
-        )
+        <>
+          {(!reader.invitationDeliveryFailed || reader.status === 'ACTIVE') && <StatusBadge tone={badge.tone}>{t(badge.label)}</StatusBadge>}
+          {reader.invitationDeliveryFailed && (
+            <span className="inline-flex items-center gap-2">
+              <StatusBadge tone="warning">{t('settings.visibility.list.notDelivered')}</StatusBadge>
+              {reader.email && hasAccess(reader) ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto min-h-0 p-0 text-xs"
+                  disabled={manage.disabled || resendState.disabled}
+                  onClick={onResend}
+                >
+                  {t('settings.visibility.list.resend')}
+                </Button>
+              ) : null}
+            </span>
+          )}
+        </>
       }
       meta={
         <>
@@ -472,11 +486,6 @@ function ReaderRow({
                 : t('settings.visibility.list.neverSeen')}
             </span>
           )}
-          {reader.invitationDeliveryFailed && reader.email && hasAccess(reader) ? (
-            <Button type="button" variant="link" className="h-auto p-0" disabled={manage.disabled || resendState.disabled} onClick={onResend}>
-              {t('settings.visibility.list.resend')}
-            </Button>
-          ) : null}
           {groups.length ? <span dir="auto">{groups.join(', ')}</span> : null}
         </>
       }
