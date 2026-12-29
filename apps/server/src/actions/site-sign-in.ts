@@ -87,9 +87,15 @@ export const signInIdentity = async (projectId: string, email: string): Promise<
 const readerForAllowedDomain = async (projectId: string, email: string): Promise<string> => {
   const audienceId = await ensureSiteAudience(projectId);
   try {
-    const created = await prisma.reader.create({
-      data: { projectId, email, audiences: { create: [{ audienceId }] } },
-      select: { id: true },
+    // The domain must still be allowed when the reader is added. The shared lock
+    // makes an emergency revocation wait for this reader and revoke it, or
+    // commit first, in which case the domain is gone.
+    const created = await prisma.$transaction(async (tx) => {
+      const domain = email.slice(email.lastIndexOf('@') + 1);
+      const [allowed] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "project" WHERE "id" = ${projectId} AND ${domain} = ANY("readerEmailDomains") FOR SHARE`;
+      if (!allowed) throw invalidCode();
+      return tx.reader.create({ data: { projectId, email, audiences: { create: [{ audienceId }] } }, select: { id: true } });
     });
     await logAudit({ projectId, readerId: created.id, action: 'READER_ADDED_BY_DOMAIN' });
     return created.id;

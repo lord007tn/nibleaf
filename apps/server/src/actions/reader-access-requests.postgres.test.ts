@@ -204,6 +204,17 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('reader access req
     await expect(requests.declineReaderAccessRequest(project.id, 'no-such-request', team.admin?.id as string)).rejects.toMatchObject({ status: 404 });
   });
 
+  it('ends the earlier sessions of someone who became a reader before their request was approved', async () => {
+    const { project, team, reader } = await site();
+    const request = await db.prisma.readerAccessRequest.create({ data: { projectId: project.id, email: reader.email as string } });
+    await db.prisma.reader.update({ where: { id: reader.id }, data: { status: 'ACTIVE' } });
+    await db.prisma.readerSession.create({
+      data: { projectId: project.id, readerId: reader.id, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 60_000) },
+    });
+    await requests.approveReaderAccessRequest(project.id, request.id, team.admin?.id as string);
+    expect(await db.prisma.readerSession.count({ where: { readerId: reader.id, revokedAt: null } })).toBe(0);
+  });
+
   it('does not let one site act on another site’s request', async () => {
     const first = await site();
     const second = await site();
