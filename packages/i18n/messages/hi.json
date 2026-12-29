@@ -1,5 +1,8 @@
 {
   "settings_import_sourceurl": "स्रोत साइट का URL (वैकल्पिक)",
+  "settings_import_ghostomitted": "इन {count} पोस्ट से सिर्फ़ सदस्यों के लिए लिखा गया पाठ हटा दिया गया है: {titles}।",
+  "settings_import_ghostmore": "{titles} और {count} अन्य",
+  "settings_import_ghostomittedone": "इस 1 पोस्ट से सिर्फ़ सदस्यों के लिए लिखा गया पाठ हटा दिया गया है: {titles}।",
   "settings_import_unmappedembed": "पेज {page}: एम्बेड की गई सामग्री को वीडियो में नहीं बदला जा सका। स्रोत रखा गया है: {reference}",
   "settings_import_unresolvedlink": "पेज {page}: इस पेज लिंक का गंतव्य नहीं मिला और इसे रखा गया है: {reference}",
   "editor_pagesettings_onelanguage": "इस पेज को स्थानांतरित करने के लिए साइट में एक और भाषा जोड़ें।",

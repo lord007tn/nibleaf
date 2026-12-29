@@ -41,6 +41,8 @@ Check who can read imported pages before you publish.
 - A GitBook import drops the conditions that limit who can see a page, so everyone who
   can read your site can read that page, unless you
   [set up audiences](#limit-readers-to-some-pages) for those pages in Nibleaf.
+- A Ghost import leaves out cards that signed-out visitors cannot see, skips
+  the affected posts’ descriptions and lists up to 20 titles in the import summary.
 
 Previews of unpublished changes work in two ways:
 
