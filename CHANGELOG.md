@@ -7,6 +7,7 @@ manifest remains the authority for the latest published artifact.
 ## Unreleased
 
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
+- Mintlify imports now hide restricted pages, keep pages out of search when requested, and list the affected files. Check earlier imports before publishing. Nibleaf cannot detect sign-in if no file mentions it.
 
 The guided installer can read answers from a private file with `NIBLEAF_ANSWERS_FILE` for unattended installations.
 
@@ -17,6 +18,10 @@ show a hidden page or restore indexing. The older one-way Git import also hides
 restricted pages and lists their files.
 
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
+
+The Contact and Nibleaf Cloud pages are now available in Arabic, at `/ar/contact`
+and `/ar/cloud`. The language switch on each page opens the same page in the
+other language.
 
 The developer page links directly to MCP client setup. English and Arabic
 comparisons now link to import, GitHub sync and Arabic writing guides.
