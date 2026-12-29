@@ -4,6 +4,7 @@ import { arabicSeoText } from '@/components/marketing/arabic-seo-messages';
 import { sendMarketingCtaEvent } from '@/lib/marketing-analytics';
 import { ArabicShell } from './arabic-shell';
 import { docusaurusGuide } from './copy/migration-guides';
+import { PlatformExamples } from './platform-examples';
 
 interface Platform {
   name: string;
@@ -223,6 +224,8 @@ export function ArabicDocumentationPlatformsPage() {
             ))}
           </div>
         </section>
+
+        <PlatformExamples lang="ar" />
 
         <section className="border-border border-y bg-card/40">
           <div className="mx-auto max-w-4xl px-6 py-16">

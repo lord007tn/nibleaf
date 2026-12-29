@@ -14,8 +14,8 @@ export const MARKETING_SITEMAP: MarketingSitemapEntry[] = [
   { path: '/ar', lastmod: '2026-12-29' },
   { path: '/documentation-platforms', lastmod: '2026-12-29' },
   { path: '/ar/documentation-platforms', lastmod: '2026-12-29' },
-  { path: '/guides', lastmod: '2026-12-27' },
-  { path: '/ar/guides', lastmod: '2026-12-27' },
+  { path: '/guides', lastmod: '2026-12-29' },
+  { path: '/ar/guides', lastmod: '2026-12-29' },
   { path: '/cloud', lastmod: '2026-11-07' },
   { path: '/ar/cloud', lastmod: '2026-12-29' },
   { path: '/pricing', lastmod: '2026-12-29' },
@@ -46,7 +46,7 @@ export const MARKETING_SITEMAP: MarketingSitemapEntry[] = [
   { path: '/ar/alternatives/gitbook', lastmod: '2026-12-29' },
   { path: '/ar/alternatives/readme', lastmod: '2026-12-29' },
   { path: '/terms', lastmod: '2026-08-15' },
-  { path: '/privacy', lastmod: '2026-08-15' },
+  { path: '/privacy', lastmod: '2026-09-09' },
 ];
 
 /** A blog index changes when one of the articles it lists does, or on `since`, when the index itself last did. */

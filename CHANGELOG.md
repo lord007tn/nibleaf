@@ -17,6 +17,8 @@ operations and writes visibility settings back to Git. Only the dashboard can
 show a hidden page or restore indexing. The older one-way Git import also hides
 restricted pages and lists their files.
 
+- The guides hub lists the guides for moving from Docusaurus, GitBook and ReadMe, in English and Arabic. Both platform guides show how to set text direction and what readers see when a translation is missing. Long page titles and descriptions are shorter, and article and privacy page dates match their last change.
+
 - English and Arabic comparisons clarify GitBook’s team fees. Both platform guides link to instructions for importing documentation and writing in Arabic.
 
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.

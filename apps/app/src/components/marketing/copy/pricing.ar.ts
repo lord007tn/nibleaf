@@ -12,7 +12,7 @@ const { license, selfHostedRelease: release, interfaceLocales, supportEmail } = 
 // «مزوّد ذكاء اصطناعي», «مشغّل الخادم» (instance operator).
 export const pricingAr: PricingCopy = {
   meta: {
-    title: 'أسعار Nibleaf: سحابة مجانية خلال المرحلة التجريبية، وحالة الاستضافة الذاتية',
+    title: 'أسعار Nibleaf: مجاني خلال المرحلة التجريبية، واستضافة ذاتية',
     description: `Nibleaf Cloud مجاني خلال المرحلة التجريبية، بلا بطاقة دفع عند التسجيل. ويمكنك استضافة إصدار ${license} على خوادمك بـ Docker Compose.`,
     breadcrumb: ['الرئيسية', 'الأسعار'],
   },
