@@ -4974,7 +4974,7 @@
   "publish_checks_mdxpartial": "Geteilte Inhalte ausgelassen",
   "publish_checks_mdxlabel": "Tab-Beschriftung ersetzt",
   "publish_checks_mdxheading": "Doppelte Überschriften-ID umbenannt",
-  "publish_checks_mdxhint": "Prüfe vor der Veröffentlichung den Quelltext im Markdown-Editor.",
+  "publish_checks_mdxhint": "Prüfen Sie vor der Veröffentlichung den Quelltext im Markdown-Editor.",
   "publish_checks_mdxline": "Zeile {line}",
   "publish_checks_markdownlimit": "Grenze für die Markdown-Verarbeitung",
   "publish_checks_markdownlimithint": "Die Seite kann trotzdem veröffentlicht werden. Leser sehen den Teil über dem Limit als Klartext und den Rest der Seite wie gewohnt. Vereinfachen Sie diesen Teil oder teilen Sie die Seite, um seine Formatierung wiederherzustellen.",

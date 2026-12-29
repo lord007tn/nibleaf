@@ -10,9 +10,9 @@ type Note = { index: number; width: number; tag: string; title: string; start: n
 
 export const headingId = (text: string) => /[ \t]\{#([\p{L}\p{N}_][\p{L}\p{N}_.:-]*)\}[ \t]*$/u.exec(text)?.[1];
 // Deliberately match complete module lines. In particular "import a file" is prose.
-const importLine = /^import[ \t]+(?:(?:([\w$]+)\s+|(?:([\w$]+)\s*,\s*)?(?:\{[^}]*\}|\*\s+as\s+[\w$]+)\s*)from\s*)?(['"])([^'"]+)\3\s*;?\s*$/;
-const exportLine = /^export[ \t]+(?:(?:const|let|var)[ \t]+[a-zA-Z_$][\w$]*\s*=\s*\S|\{[^}]*\}\s*;?\s*$)/;
-const opener = /^ {0,3}(:{3,})(note|tip|info|warning|danger|caution)(?:\[([^\]]*)\]|[ \t]+(.*))?$/;
+const importLine = /^import[ \t]+(?:(?:([\w$]+)\s+|(?:([\w$]+)\s*,\s*)?(?:\{[^}]*\}|\*\s+as\s+[\w$]+)\s*)from\s*)?(['"])([^'"]+)\3(?:\s*;)?$/;
+const exportLine = /^export[ \t]+(?:(?:const|let|var)[ \t]+[a-zA-Z_$][\w$]*\s*=\s*\S|\{[^}]*\}(?:\s*;)?$)/;
+const opener = /^ {0,3}(:{3,})(note|tip|info|warning|danger|caution)(?:\[([^\]]*)\]|[ \t](.*))?$/;
 const closer = /^ {0,3}(:{3,})[ \t]*$/;
 // A quoted '>' or an arrow in a label expression does not end a tag.
 const componentTag = /<(\/?)([A-Z][\w.]*)(?=[\s/>])((?:[^<>"'{]|"[^"]*"|'[^']*'|\{[^{}]*\})*)>/g;
@@ -87,15 +87,16 @@ export function scanDocusaurus(source: string) {
       blocks.push({ start: note.start, end, name: note.tag });
       continue;
     }
-    const imported = importLine.exec(line);
-    if ((imported || exportLine.test(line)) && !components.length && !notes.length) {
+    const trimmed = line.trimEnd();
+    const imported = importLine.exec(trimmed);
+    if ((imported || exportLine.test(trimmed)) && !components.length && !notes.length) {
       const binding = imported?.[1] ?? imported?.[2];
       if (binding && /\.mdx?$/.test(imported?.[4] ?? '')) partials.add(binding);
       lines[index] = '';
       blocks.push({ start, end, name: 'MDX module' });
       continue;
     }
-    const id = /^ {0,3}#{1,6}[ \t]/.test(line) ? headingId(line.trimEnd().replace(/(?:^|[ \t])#+$/, '')) : undefined;
+    const id = /^ {0,3}#{1,6}[ \t]/.test(line) ? headingId(trimmed.replace(/(?:^|[ \t])#+$/, '')) : undefined;
     if (id) {
       if (ids.has(id)) warn('mdx-heading');
       ids.add(id);

@@ -144,3 +144,9 @@ it('scans a long page of unmatched colon markers in bounded time', () => {
   expect(normalizeMdxBlocks(source)).toBe(source);
   expect(performance.now() - start).toBeLessThan(3000);
 });
+
+it('keeps module-like prose after long runs of whitespace', () => {
+  const gap = '\t'.repeat(50_000);
+  const prose = ["import A from 'pkg'", 'export {A}'].map((line) => `${line + gap}is an example.`).join('\n\n');
+  expect(normalizeMdxBlocks(prose)).toBe(prose);
+});
