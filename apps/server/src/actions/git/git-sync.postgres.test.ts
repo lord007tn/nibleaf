@@ -669,6 +669,17 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(filesOn('nibleaf/docs').get('docs/guides/setup.mdx')).toBe('---\ntitle: "Set up"\n---\n\nInstall it.');
     }, 60_000);
 
+    it('stores a pull request preview without hidden pages', async () => {
+      const setup = await connected();
+      await importDocs(setup);
+      await pages.updatePage(setup.project.id, (await pageAt(setup, 'guides/setup')).id, { hidden: true });
+      await commit(setup);
+
+      const preview = await db.prisma.gitPreview.findFirstOrThrow({ where: { projectId: setup.project.id, status: 'READY' } });
+      expect(JSON.stringify(preview.snapshot)).toContain('"path":"intro"');
+      expect(JSON.stringify(preview.snapshot)).not.toMatch(/Set up|Install it|guides\/setup/);
+    }, 60_000);
+
     it('proposes no deletion when the first commit comes before the import', async () => {
       const setup = await connected();
       await commit(setup);
