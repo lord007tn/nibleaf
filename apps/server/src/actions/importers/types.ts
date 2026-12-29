@@ -1,3 +1,4 @@
+import type { Locale } from '@nibleaf/i18n/locales';
 import type { ImportFidelityIssue } from './import-fidelity';
 /**
  * Content-importer framework: one-way imports from other documentation
@@ -42,6 +43,7 @@ interface ImporterContext<TInput = unknown> {
   projectId: string;
   /** Who runs it: the author of the history entries it leaves. */
   userId?: string;
+  locale?: Locale;
   input: TInput;
   /** Kept up to date while it runs. */
   progress?: ImportProgress;

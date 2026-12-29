@@ -6,6 +6,16 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
+
+The guided installer can read answers from a private file with `NIBLEAF_ANSWERS_FILE` for unattended installations.
+
+Git sync keeps hidden, draft, unpublished, unlisted and conditional pages out of
+the published site. It imports search exclusions, names affected files in Recent
+operations and writes visibility settings back to Git. Only the dashboard can
+show a hidden page or restore indexing. The older one-way Git import also hides
+restricted pages and lists their files.
+
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
 
 The developer page links directly to MCP client setup. English and Arabic
@@ -34,6 +44,9 @@ now says so and shows the original.
 
 The form for suggesting a change to a page now shows this message too, and asks
 before it sends a suggestion the author has not been told about.
+
+The editor now also says so when Enter or a joined paragraph shows readers the text
+of a footnote that nothing on the page refers to, or hides other text in it.
 
 ### Publishing
 
@@ -186,6 +199,11 @@ the canonical path without guessing from draft content.
 - Pull request previews no longer include hidden pages or languages that are turned off, or pages
   deleted after the preview was made. They stop when a site is taken down, and their links are
   no longer written to the request log.
+- **Other pages no longer name a hidden page.** The breadcrumbs of a page could show
+  the title and address of a hidden page above it, and a category could carry the
+  address of a hidden page in it. Both now skip hidden pages. If a hidden page and a
+  visible one had the same address, the site's home or a section address could open
+  the hidden one; it now opens the visible one. Live sites need no new publish (#1167).
 - **The page about private docs matches the dashboard.** "Make your docs private", in
   English and Arabic, now uses **Settings → Visibility & access** and its three
   choices. It also says what stays reachable after a public site is made private, who can

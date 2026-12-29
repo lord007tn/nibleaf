@@ -1,5 +1,8 @@
 {
   "settings_import_sourceurl": "来源网站 URL（可选）",
+  "settings_import_ghostomitted": "已省略以下 {count} 篇文章中仅限会员阅读的内容：{titles}。",
+  "settings_import_ghostmore": "{titles}，另有 {count} 篇",
+  "settings_import_ghostomittedone": "已省略以下 1 篇文章中仅限会员阅读的内容：{titles}。",
   "settings_import_unmappedembed": "页面 {page}：无法将嵌入内容映射为视频。已保留来源：{reference}",
   "settings_import_unresolvedlink": "页面 {page}：无法解析此页面链接，已保留：{reference}",
   "editor_pagesettings_onelanguage": "添加另一种网站语言后即可移动此页面。",
@@ -1711,6 +1714,9 @@
   "settings_git_workflow_result_skipped": "已跳过 {count} 个文件：超过单页大小上限（2 MB）",
   "settings_git_workflow_result_nochanges": "页面没有变化",
   "settings_git_workflow_result_address": "已保存到 {path}，因为其地址已被另一个页面使用",
+  "settings_git_workflow_result_removed": "Git 已移除限制。请在控制面板中解除限制。",
+  "settings_git_workflow_result_unreadable": "无法读取元数据，页面已隐藏。",
+  "settings_git_workflow_result_publicfiles": "任何人都可以读取此公开仓库中的隐藏文件（{count}）。",
   "settings_git_workflow_result_nohistory": "以下页面之前的文本超过 512 KB，因此历史记录中没有保留：{pages}",
   "settings_import_title": "导入内容",
   "settings_import_description": "将你现有的文档从另一个平台引入 Nibleaf。再次导入会覆盖你对相同页面所做的编辑。",

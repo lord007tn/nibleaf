@@ -29,6 +29,47 @@ import { startImportProgress } from './types';
 
 beforeEach(() => vi.clearAllMocks());
 
+it('names affected titles once, counts skipped statuses and keeps card text out of the summary and page', async () => {
+  const html = '<!--kg-gated-block:begin nonMember:false -->private<!--kg-gated-block:end-->';
+  const result = await ghostImporter.run({
+    organizationId: 'org',
+    projectId: 'project',
+    input: {
+      posts: [
+        { title: 'One', html: html.repeat(2), excerpt: 'private' },
+        { title: 'Two', type: 'page', html },
+        { title: 'Private draft', status: 'draft', visibility: 'members' },
+        ...['scheduled', 'sent'].map((status) => ({ title: status, status })),
+      ],
+    },
+  });
+  expect(result.skipped).toBe(3);
+  expect(result.warnings).toContain('Left out member-only text from 2 posts: One, Two.');
+  expect(JSON.stringify([result, vi.mocked(upsertLeafPage).mock.calls])).not.toMatch(/private|kg-gated-block/);
+});
+
+it('counts every affected post but only names the first 20 with bounded titles', async () => {
+  const posts = Array.from({ length: 23 }, (_, index) => ({
+    title: index ? `Post ${index + 1}` : 'A'.repeat(500),
+    html: '<!--kg-gated-block:begin nonMember:false -->private<!--kg-gated-block:end-->',
+  }));
+  const result = await ghostImporter.run({ organizationId: 'org', projectId: 'project', input: { posts } });
+  const warning = result.warnings.find((text) => text.includes('23 posts'));
+  expect(warning).toContain('Post 20 and 3 more.');
+  expect(warning).not.toContain('Post 21');
+  expect(warning).not.toContain('A'.repeat(101));
+});
+
+it('uses the interface language for a single affected post', async () => {
+  const result = await ghostImporter.run({
+    organizationId: 'org',
+    projectId: 'project',
+    locale: 'ar',
+    input: { posts: [{ title: 'One', html: '<!--kg-gated-block:begin nonMember:true -->private' }] },
+  });
+  expect(result.warnings).toContain('استُبعد النص المخصّص للأعضاء فقط من منشور واحد: One.');
+});
+
 it('imports a public Ghost post through conversion, image reuse, and persistence', async () => {
   const result = await ghostImporter.run({
     organizationId: 'org',

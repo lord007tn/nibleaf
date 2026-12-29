@@ -1,5 +1,8 @@
 {
   "settings_import_sourceurl": "स्रोत साइट का URL (वैकल्पिक)",
+  "settings_import_ghostomitted": "इन {count} पोस्ट से सिर्फ़ सदस्यों के लिए लिखा गया पाठ हटा दिया गया है: {titles}।",
+  "settings_import_ghostmore": "{titles} और {count} अन्य",
+  "settings_import_ghostomittedone": "इस 1 पोस्ट से सिर्फ़ सदस्यों के लिए लिखा गया पाठ हटा दिया गया है: {titles}।",
   "settings_import_unmappedembed": "पेज {page}: एम्बेड की गई सामग्री को वीडियो में नहीं बदला जा सका। स्रोत रखा गया है: {reference}",
   "settings_import_unresolvedlink": "पेज {page}: इस पेज लिंक का गंतव्य नहीं मिला और इसे रखा गया है: {reference}",
   "editor_pagesettings_onelanguage": "इस पेज को स्थानांतरित करने के लिए साइट में एक और भाषा जोड़ें।",
@@ -1712,6 +1715,9 @@
   "settings_git_workflow_result_skipped": "{count} फ़ाइलें छोड़ी गईं: एक पेज के लिए बहुत बड़ी (2 MB से ज़्यादा)",
   "settings_git_workflow_result_nochanges": "पेजों में कोई बदलाव नहीं",
   "settings_git_workflow_result_address": "{path} पर सहेजा गया, क्योंकि इसका पता किसी दूसरे पेज के पास है",
+  "settings_git_workflow_result_removed": "Git में प्रतिबंध हटा दिया गया है। इसे डैशबोर्ड में हटाएँ।",
+  "settings_git_workflow_result_unreadable": "मेटाडेटा पढ़ा नहीं जा सका। पेज छिपा दिया गया है।",
+  "settings_git_workflow_result_publicfiles": "इस सार्वजनिक रिपॉज़िटरी की छिपी फ़ाइलें कोई भी पढ़ सकता है ({count})।",
   "settings_git_workflow_result_nohistory": "इन पेजों का पिछला टेक्स्ट 512 KB से ज़्यादा था, इसलिए वह उनके इतिहास में नहीं है: {pages}",
   "settings_import_title": "सामग्री आयात करें",
   "settings_import_description": "अपने मौजूदा दस्तावेज़ों को किसी अन्य प्लेटफ़ॉर्म से Nibleaf में लाएँ। दोबारा आयात करने पर उन्हीं पेजों में किए गए आपके बदलाव मिट जाते हैं।",

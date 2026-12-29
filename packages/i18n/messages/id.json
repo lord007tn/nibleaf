@@ -1,5 +1,8 @@
 {
   "settings_import_sourceurl": "URL situs sumber (opsional)",
+  "settings_import_ghostomitted": "Teks khusus anggota dihilangkan dari {count} postingan: {titles}.",
+  "settings_import_ghostmore": "{titles} dan {count} lainnya",
+  "settings_import_ghostomittedone": "Teks khusus anggota dihilangkan dari 1 postingan: {titles}.",
   "settings_import_unmappedembed": "Halaman {page}: konten sematan tidak dapat dipetakan ke video. Sumbernya dipertahankan: {reference}",
   "settings_import_unresolvedlink": "Halaman {page}: tautan halaman ini tidak dapat ditemukan dan dipertahankan: {reference}",
   "editor_pagesettings_onelanguage": "Tambahkan bahasa situs lain untuk memindahkan halaman ini.",
@@ -1711,6 +1714,9 @@
   "settings_git_workflow_result_skipped": "{count} file dilewati: terlalu besar untuk satu halaman (lebih dari 2 MB)",
   "settings_git_workflow_result_nochanges": "Tidak ada perubahan halaman",
   "settings_git_workflow_result_address": "Disimpan di {path}, karena alamatnya dipakai halaman lain",
+  "settings_git_workflow_result_removed": "Pembatasan dihapus di Git. Nonaktifkan di dasbor.",
+  "settings_git_workflow_result_unreadable": "Metadata tidak terbaca. Halaman disembunyikan.",
+  "settings_git_workflow_result_publicfiles": "Siapa saja dapat membaca berkas tersembunyi di repositori publik ini ({count}).",
   "settings_git_workflow_result_nohistory": "Teks sebelumnya dari halaman ini melebihi 512 KB, jadi tidak ada di Riwayatnya: {pages}",
   "settings_import_title": "Impor konten",
   "settings_import_description": "Bawa dokumen Anda yang ada ke Nibleaf dari platform lain. Mengimpor lagi akan menimpa perubahan Anda di halaman yang sama.",

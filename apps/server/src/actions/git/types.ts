@@ -12,6 +12,7 @@ interface CommitFile {
 }
 
 export interface RemotePullRequest {
+  publicRepository?: boolean;
   number: number;
   url: string;
   title: string;

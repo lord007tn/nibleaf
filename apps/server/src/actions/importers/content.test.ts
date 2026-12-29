@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { deriveTitle, parseFrontmatter, serializeGitPage } from './content';
 
 describe('frontmatter round trip', () => {
+  it('adds only active visibility flags in a stable order', () => {
+    const page = { title: 'Intro', description: null, icon: null, content: 'Hello' };
+    expect(serializeGitPage({ ...page, hidden: false, config: { seo: { noindex: false } } })).toBe('---\ntitle: "Intro"\n---\n\nHello');
+    expect(serializeGitPage({ ...page, hidden: true, config: { seo: { noindex: true } } })).toBe(
+      '---\ntitle: "Intro"\nhidden: true\nnoindex: true\n---\n\nHello',
+    );
+  });
+
   it('reads back exactly the title, description and icon it wrote', () => {
     const page = {
       title: 'Use "quotes", a \\ backslash: and colons',
