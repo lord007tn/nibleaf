@@ -1,9 +1,14 @@
 import { 'marketing.release.searchPublishing' as searchPublishing } from '@nibleaf/i18n/messages';
 import { describe, expect, it } from 'vitest';
 import { ALTERNATIVES_AR, COMPARISONS_AR, PRICING_AR, ROUNDUPS_AR } from '@/components/marketing/copy/comparisons.ar';
+import { landingAr } from '@/components/marketing/copy/landing.ar';
+import { landingEn } from '@/components/marketing/copy/landing.en';
+import { pricingAr } from '@/components/marketing/copy/pricing.ar';
+import { pricingEn } from '@/components/marketing/copy/pricing.en';
 import { comparisons, nibleafPricing, nibleafVsGitbook, nibleafVsMintlify, type PricingTable, roundups } from './comparison-data';
 import { comparisonsAr, nibleafPricingAr, roundupsAr } from './comparison-data.ar';
 import { marketingFaqs } from './marketing-faqs';
+import { marketingLlmsFull } from './marketing-llms';
 
 const serialized = JSON.stringify([...comparisons, ...roundups]);
 
@@ -54,18 +59,46 @@ describe('competitor facts', () => {
     expect(serialized).toContain('publish only after a confirmed preview');
   });
 
-  it('distinguishes editor draft sources from reader opt-in in both languages', () => {
-    const arabic = JSON.stringify([...comparisonsAr, ...roundupsAr]);
-    expect(serialized).toContain('Sites enable Ask AI separately for readers.');
-    expect(arabic).toContain('يُفعّل كل موقع «اسأل المساعد» للقرّاء على حدة');
-    expect(serialized).not.toContain('The editor writing assistant uses the instance key.');
-    expect(arabic).not.toContain('مساعد الكتابة في المحرّر مفتاح الخادم');
-    expect(serialized.match(/Editor drafts can use the site connection or the host’s key/g)).toHaveLength(
-      serialized.split('Ask AI reader chat').length - 1,
+  it.each([
+    ['English comparisons', serialized, 'AI assist can draft with the site’s AI connection or the server key.'],
+    [
+      'Arabic comparisons',
+      JSON.stringify([...comparisonsAr, ...roundupsAr]),
+      'يمكن لمساعد الذكاء الاصطناعي كتابة المسودات باستخدام اتصال الموقع بالذكاء الاصطناعي أو مفتاح الخادم.',
+    ],
+    ['English pricing', JSON.stringify(pricingEn.included), 'AI assist can draft with the site’s AI connection or the server key.'],
+    [
+      'Arabic pricing',
+      JSON.stringify(pricingAr.included),
+      'يمكن لمساعد الذكاء الاصطناعي كتابة المسودات باستخدام اتصال الموقع بالذكاء الاصطناعي أو مفتاح الخادم.',
+    ],
+    ['English FAQ', JSON.stringify(marketingFaqs), 'AI assist can draft with the site’s AI connection or the server key.'],
+    [
+      'Arabic FAQ',
+      JSON.stringify(pricingAr.faq),
+      'يمكن لمساعد الذكاء الاصطناعي كتابة المسودات باستخدام اتصال الموقع بالذكاء الاصطناعي أو مفتاح الخادم.',
+    ],
+    ['English landing', JSON.stringify(landingEn.faq), 'AI assist can draft with the site’s AI connection or the server key.'],
+    [
+      'Arabic landing',
+      JSON.stringify(landingAr.faq),
+      'يمكن لمساعد الذكاء الاصطناعي كتابة المسودات باستخدام اتصال الموقع بالذكاء الاصطناعي أو مفتاح الخادم.',
+    ],
+    ['AI discovery', marketingLlmsFull('https://nibleaf.com'), 'AI assist can draft with the site’s AI connection or the server key.'],
+  ])('states both draft sources in %s', (_, text, wording) => {
+    expect(text).toContain(wording);
+  });
+
+  it('keeps obsolete key claims out of marketing copy and articles', () => {
+    const sources = import.meta.glob<string>(
+      ['../components/marketing/copy/*.ts', '../content/blog/*.mdx', './marketing-faqs.ts', './marketing-llms.ts', './comparison-data.ts'],
+      { eager: true, query: '?raw', import: 'default' },
     );
-    expect(arabic.match(/يمكن للمحرّر استخدام اتصال الموقع أو مفتاح الخادم لكتابة المسودات/g)).toHaveLength(
-      arabic.split('محادثة «اسأل المساعد»').length - 1,
-    );
+    for (const [file, text] of Object.entries(sources)) {
+      expect(text, file).not.toMatch(
+        /instance key|workspace(?:’s own)? (?:OpenAI|key)|مساعد الكتابة في المحرر المفتاح|مفتاح مساحة عملك|OpenRouter لمساحة العمل/i,
+      );
+    }
   });
 
   it('keeps features newer than the latest self-hosted release out of shared copy as shipped', () => {

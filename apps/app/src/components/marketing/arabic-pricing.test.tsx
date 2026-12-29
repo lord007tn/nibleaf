@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { loadAlternativesPage } from '@/lib/comparison-page';
 import { marketingFaqs } from '@/lib/marketing-faqs';
 import { marketingHtmlToMarkdown } from '@/lib/marketing-markdown';
 import { ArabicPricingPage } from './arabic-pricing-page';
@@ -25,6 +26,18 @@ type Head = {
 };
 const pathOf = (href: string) => new URL(href, ORIGIN).pathname;
 const arabicLetters = /[؀-ۿ]/;
+
+it.each(['en', 'ar'] as const)('includes both draft sources in %s pricing and GitBook FAQ structured data', async (lang) => {
+  const pricing = lang === 'ar' ? await import('./pages/ar-pricing') : await import('./pages/pricing');
+  for (const { head } of [await pricing.load(), await loadAlternativesPage('gitbook', lang)]) {
+    const faq = head.scripts?.map((script) => JSON.parse(String(script.children))).find((item) => item['@type'] === 'FAQPage');
+    expect(JSON.stringify(faq.mainEntity)).toContain(
+      lang === 'en'
+        ? 'AI assist can draft with the site’s AI connection or the server key.'
+        : 'يمكن لمساعد الذكاء الاصطناعي كتابة المسودات باستخدام اتصال الموقع بالذكاء الاصطناعي أو مفتاح الخادم.',
+    );
+  }
+});
 
 describe('/ar/pricing', () => {
   const html = renderToStaticMarkup(<ArabicPricingPage />);
