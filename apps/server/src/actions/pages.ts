@@ -283,7 +283,7 @@ export const createPage = async (
   body: CreatePageBody,
   userId?: string,
   /** Set by an import adding pages to the version it is filling. */
-  { importing = false }: { importing?: boolean } = {},
+  { importing = false, hidden }: { importing?: boolean; hidden?: boolean } = {},
 ) => {
   assertPageContentFits(body.content);
   assertGroupTitled(body.kind ?? 'PAGE', body.title);
@@ -311,6 +311,7 @@ export const createPage = async (
           languageId,
           parentId,
           kind: body.kind ?? 'PAGE',
+          hidden,
           title: body.title,
           slug,
           path: joinPath(parent.path, slug),

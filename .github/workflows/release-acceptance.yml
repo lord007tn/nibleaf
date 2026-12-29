@@ -58,6 +58,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scripts:
+    name: Test the installer and operator guide
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26
+      - run: node --test scripts/installer.test.mjs scripts/release-acceptance.test.mjs
+
   build:
     name: Build the candidate image
     if: ${{ !inputs.image && github.repository == 'lord007tn/nibleaf' }}

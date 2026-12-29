@@ -8,6 +8,7 @@ import { ApiResponseError } from '@/hooks/api/client-helpers';
 
 const mocks = vi.hoisted(() => ({
   locale: 'en',
+  baseDomain: '*.nibleaf.com' as string | undefined,
   navigate: vi.fn(),
   create: vi.fn(),
   availability: vi.fn(),
@@ -25,7 +26,13 @@ vi.mock('@nibleaf/i18n/react', () => ({
   }),
 }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => mocks.navigate }));
-vi.mock('@/env', () => ({ env: { VITE_SITE_BASE_DOMAIN: '*.nibleaf.com' } }));
+vi.mock('@/env', () => ({
+  env: {
+    get VITE_SITE_BASE_DOMAIN() {
+      return mocks.baseDomain;
+    },
+  },
+}));
 vi.mock('@/hooks/api', () => ({
   useCreateProject: () => ({ mutateAsync: mocks.create, isPending: false }),
   useOrganizationProjects: () => ({ data: mocks.sites }),
@@ -45,6 +52,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.onTranslate = undefined;
   mocks.locale = 'en';
+  mocks.baseDomain = '*.nibleaf.com';
   mocks.sites = [];
   mocks.create.mockResolvedValue({ id: 'site', firstPageId: 'welcome-page' });
   mocks.availability.mockImplementation(async () => Response.json({ data: { available: true } }));
@@ -182,6 +190,18 @@ async function nameSite() {
 }
 
 describe('create site dialog', () => {
+  it.each([undefined, ''])('invents no domain when the server has no base domain (%j)', async (baseDomain) => {
+    mocks.baseDomain = baseDomain;
+    await render();
+    await nameSite();
+    expect(document.querySelector('output')?.textContent).toBe('acme-docs');
+    expect(document.body.textContent).not.toContain('nibleaf.com');
+    // Once the address is a field, the field alone shows it.
+    await act(async () => button('newSite.editAddress').click());
+    expect(document.querySelector<HTMLInputElement>('input[dir="ltr"]')?.value).toBe('acme-docs');
+    expect(document.querySelector('output')).toBeNull();
+    expect(document.body.textContent).not.toContain('nibleaf.com');
+  });
   it('shows the final address including an automatically suggested suffix and disables stale checks', async () => {
     mocks.availability.mockResolvedValue(Response.json({ data: { available: false, suggestion: 'acme-docs-2' } }));
     await render();

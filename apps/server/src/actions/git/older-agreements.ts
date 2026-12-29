@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Prisma, prisma } from '@nibleaf/database';
-import { type ObservedPage, readsAsPage } from './apply';
+import { type ObservedPage, readsAsText } from './apply';
 import { neverImported } from './reconcile';
 
 type Agreement = {
@@ -16,7 +16,7 @@ type PageText = Pick<ObservedPage, 'title' | 'content' | 'description' | 'icon'>
 /** What Trash holds of a page: its text when it was deleted (`before` null), and its history. */
 type TrashedText = PageText & { pageId: string; before: string | null };
 
-const gitBlobSha = (content: string) =>
+export const gitBlobSha = (content: string) =>
   createHash('sha1')
     .update(`blob ${Buffer.byteLength(content)}\0`)
     .update(content)
@@ -49,7 +49,7 @@ export const untrustedAgreements = async (
     if (gitBlobSha(baseContent) !== baseBlobSha && !baseContent.includes('\uFFFD')) return [];
     const location = locate(state.path);
     if (!location) return [];
-    const matches = (text: PageText) => readsAsPage(baseContent, location.relative, text);
+    const matches = (text: PageText) => readsAsText(baseContent, location.relative, text);
     const page = pages.get(pageId);
     return page && matches(page) ? [] : [{ path: state.path, pageId, since: state.createdAt, matches }];
   });

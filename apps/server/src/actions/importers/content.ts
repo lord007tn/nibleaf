@@ -56,13 +56,28 @@ export function readDisplaySettings(source: string) {
 
 const frontmatterValue = (value: string): string => JSON.stringify(value);
 
+export const pageNoindex = (config: unknown): boolean => {
+  if (!config || typeof config !== 'object' || !('seo' in config)) return false;
+  const seo = config.seo;
+  return !!seo && typeof seo === 'object' && 'noindex' in seo && seo.noindex === true;
+};
+
 /** A page as one Markdown file: a YAML frontmatter block (title, then the
- *  optional description and icon) followed by the body. This is the exact file
+ *  optional description, icon and visibility flags) followed by the body. This is the exact file
  *  Git sync pushes, and `parseFrontmatter` reads it back. */
-export const serializeGitPage = (page: { title: string; description: string | null; icon: string | null; content: string }): string => {
+export const serializeGitPage = (page: {
+  title: string;
+  description: string | null;
+  icon: string | null;
+  content: string;
+  hidden?: boolean;
+  config?: unknown;
+}): string => {
   const fields = [`title: ${frontmatterValue(page.title)}`];
   if (page.description) fields.push(`description: ${frontmatterValue(page.description)}`);
   if (page.icon) fields.push(`icon: ${frontmatterValue(page.icon)}`);
+  if (page.hidden) fields.push('hidden: true');
+  if (pageNoindex(page.config)) fields.push('noindex: true');
   // Drop leading blank lines only: leading spaces can matter (an indented code block).
   return `---\n${fields.join('\n')}\n---\n\n${page.content.replace(/^(?:[ \t]*\r?\n)+/, '')}`;
 };
