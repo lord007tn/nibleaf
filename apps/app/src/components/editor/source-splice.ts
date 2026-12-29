@@ -886,69 +886,174 @@ function brokenCalls(source: GroupedSource, runs: readonly EditedRun[], textOf: 
   return broken;
 }
 
-/** A word, or a symbol that can be all a text says: an emoji. */
-const WORD = /[\p{L}\p{N}]+|\p{So}/gu;
-const wordsOf = (text: string): string[] => text.match(WORD) ?? [];
+/**
+ * What a serialized text says: words with their marks, and any other character on its own.
+ * The backslash before a character is not said, nor is `*`, `_`, `~` or a backtick without one.
+ */
+const TOKEN = /\\([^\s\p{L}\p{N}]\p{M}*)|([\p{L}\p{N}][\p{L}\p{N}\p{M}]*)|[*_~`]|(\S\p{M}*)/gu;
+const ENTITIES: Readonly<Record<string, string>> = { '&lt;': '<', '&gt;': '>', '&amp;': '&' };
+const tokensOf = (text: string): string[] =>
+  [...text.replace(/&(?:lt|gt|amp);/g, (entity) => ENTITIES[entity] ?? entity).matchAll(TOKEN)].flatMap(
+    ([, escaped, word, other]) => escaped ?? word ?? other ?? [],
+  );
+const isWord = (token: string): boolean => /^[\p{L}\p{N}]/u.test(token);
+/** What a text can be told by: its words, or all it says when it has none (`→`). A full stop tells nothing of a sentence. */
+const tellingOf = (tokens: readonly string[]): readonly string[] => (tokens.some(isWord) ? tokens.filter(isWord) : tokens);
 /** A joined word that was edited too is told by its ends, which must be more than chance. */
 const MIN_JOINED = 3;
 
-/** How often each word is in these texts, and the texts it is in. */
-function wordsIn(texts: Iterable<string>): Map<string, { count: number; texts: Set<string> }> {
-  const words = new Map<string, { count: number; texts: Set<string> }>();
-  for (const text of texts)
-    for (const [word] of text.matchAll(WORD)) {
-      const found = words.get(word) ?? { count: 0, texts: new Set<string>() };
-      found.count += 1;
-      found.texts.add(text);
-      words.set(word, found);
-    }
-  return words;
-}
+const countOf = (tokens: Iterable<string>): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const token of tokens) counts.set(token, (counts.get(token) ?? 0) + 1);
+  return counts;
+};
 
 /** Whether a footnote whose label has a backslash opens a serialized text: the serializer escapes labels its own way, so they are compared without. In code it is as it was. */
 const opensEscaped = (written: string, label: string): boolean =>
   label.includes('\\') && !labelKey(written).includes(`[${label}]:`) && labelKey(unescaped(written)).includes(`[${unescaped(label)}]:`);
 
-/** The texts in a serialized block: each of its footnotes without its label, and what is before the first one. */
-const bodiesOf = (written: string): string[] =>
-  cutFootnotes(written, () => true).map((part) => (part.label === undefined ? part.written : part.written.replace(WRITTEN_OPENING, '')));
+/** The footnotes in a serialized block, and what is before the first one: what each says, and what its label does. */
+const saidIn = (written: string): Array<{ label?: string; opening: string[]; tokens: string[] }> =>
+  cutFootnotes(written, () => true).map(({ label, written: part }) => {
+    const opening = label === undefined ? '' : (WRITTEN_OPENING.exec(part)?.[0] ?? '');
+    return { label, opening: tokensOf(opening), tokens: tokensOf(part.slice(opening.length)) };
+  });
 
 /**
- * The texts of a run where two of its loaded blocks were joined with no space between them:
- * `Intro` and `Secret` are no words of `IntroSecret`. By the last word of the one and the
- * first word of the other.
+ * Cuts a word where two texts were joined with no space between them: `IntroSecret` is no
+ * word of either. `lasts` and `firsts` are the last and first words of the texts there were.
  */
-function joinedIn(loaded: readonly string[], texts: readonly string[], isNew: (word: string) => boolean) {
-  const lasts = new Map<string, Set<string>>();
-  const firsts = new Map<string, Set<string>>();
-  for (const words of loaded.map(wordsOf)) {
-    const [first] = words;
-    const last = words.at(-1);
-    if (first === undefined || last === undefined) continue;
-    firsts.set(first, new Set());
-    lasts.set(last, new Set());
-  }
-  const lengthsOf = (words: ReadonlyMap<string, unknown>) => [...new Set([...words.keys()].map(({ length }) => length))];
+function wordCutter(lasts: ReadonlySet<string>, firsts: ReadonlySet<string>): (word: string) => string[] {
+  const lengthsOf = (words: ReadonlySet<string>) => [...new Set([...words].map(({ length }) => length))].sort((left, right) => right - left);
   const lastLengths = lengthsOf(lasts);
   const firstLengths = lengthsOf(firsts);
-  for (const [word, { texts: holding }] of wordsIn(texts)) {
-    if (!isNew(word)) continue;
+  const cut = (word: string, isJoined: boolean): string[] => {
+    let edited: string[] | undefined;
     for (const lastLength of lastLengths) {
-      const last = lasts.get(word.slice(0, lastLength));
+      const last = word.slice(0, lastLength);
       const rest = word.slice(lastLength);
-      if (!last || rest === '') continue;
+      if (rest === '' || !lasts.has(last)) continue;
+      if (firsts.has(rest)) return [last, rest];
+      if (edited || lastLength < MIN_JOINED) continue;
       for (const length of firstLengths) {
-        if (length > rest.length || (length < rest.length && Math.min(length, lastLength) < MIN_JOINED)) continue;
-        const first = firsts.get(rest.slice(-length)) ?? firsts.get(rest.slice(0, length));
-        if (!first) continue;
-        for (const text of holding) {
-          last.add(text);
-          first.add(text);
-        }
+        if (length >= rest.length || length < MIN_JOINED) continue;
+        if (firsts.has(rest.slice(-length))) edited = [word.slice(0, -length), rest.slice(-length)];
+        // What is after it may be a third text.
+        else if (firsts.has(rest.slice(0, length))) edited = [last, ...cut(rest, true)];
+        else continue;
+        break;
       }
     }
+    if (edited) return edited;
+    const first = isJoined ? firstLengths.find((length) => length < word.length && firsts.has(word.slice(0, length))) : undefined;
+    return first === undefined ? [word] : [word.slice(0, first), word.slice(first)];
+  };
+  return (word) => cut(word, false);
+}
+
+/** What the edited groups said, and the blocks where that is now. */
+interface MovedText {
+  /** Whether the edited blocks say `token` more often than they would without a text that said it `own` times. */
+  isMore(token: string, own: number): boolean;
+  /** The blocks that hold what a group said, in order: its own, and not one that says the same. */
+  blocksOf(group: number): readonly number[];
+  /** The block where the last word of a footnote is now joined to another text. */
+  joinedTo(label: string): number | undefined;
+}
+
+/**
+ * Follows the text of the edited groups to the edited blocks. Both are read as words, in
+ * order, and matched as lines are, so a word that many of them say is each time the one at
+ * its place. A text that was moved elsewhere is found by its rarest word, each at the next
+ * place that says it.
+ */
+function followText(source: GroupedSource, runs: readonly EditedRun[], textOf: (block: number) => string): MovedText {
+  const loaded = runs.map(({ groups }) =>
+    groups.flatMap((group) => {
+      const { block = 0, count = 0 } = source.groups[group] ?? {};
+      return source.blocks.slice(block, block + count).flatMap(({ text }) => saidIn(text).map((said) => ({ ...said, group })));
+    }),
+  );
+  const then = countOf(loaded.flatMap((texts) => texts.flatMap(({ opening, tokens }) => opening.concat(tokens))));
+  const current = runs.map(({ blocks }) => blocks.map((block) => ({ block, tokens: tokensOf(textOf(block)) })));
+  const before = countOf(current.flatMap((texts) => texts.flatMap(({ tokens }) => tokens)));
+
+  const now = new Map<string, number>();
+  /** By token, the blocks that say it and were not matched, and how many of them are taken. */
+  const free = new Map<string, { blocks: number[]; taken: number }>();
+  const tokensIn = new Map<number, Array<{ token: string; block?: number; isJoined: boolean }>>();
+  const lastJoined = new Map<string, number>();
+  for (const [run, texts] of loaded.entries()) {
+    const words = texts.map(({ tokens }) => tokens.filter(isWord));
+    const cut = wordCutter(new Set(words.flatMap((own) => own.at(-1) ?? [])), new Set(words.flatMap((own) => own[0] ?? [])));
+    const saved: string[] = [];
+    const blockAt: number[] = [];
+    const isJoined: boolean[] = [];
+    for (const { block, tokens } of current[run] ?? [])
+      for (const token of tokens) {
+        const parts = isWord(token) && (before.get(token) ?? 0) > (then.get(token) ?? 0) ? cut(token) : [token];
+        for (const part of parts) {
+          saved.push(part);
+          blockAt.push(block);
+          isJoined.push(parts.length > 1);
+          now.set(part, (now.get(part) ?? 0) + 1);
+        }
+      }
+    const all: string[] = [];
+    for (const { opening, tokens } of texts) for (const token of opening.concat(tokens)) all.push(token);
+    const placeOf = new Map<number, number>();
+    for (const [place, at] of matchLines(all, saved).entries()) {
+      const token = saved[place] ?? '';
+      const block = blockAt[place] ?? -1;
+      if (at >= 0) placeOf.set(at, place);
+      else {
+        const same = free.get(token);
+        if (same) same.blocks.push(block);
+        else free.set(token, { blocks: [block], taken: 0 });
+      }
+    }
+    let at = 0;
+    for (const { label, group, opening, tokens } of texts) {
+      at += opening.length;
+      const own = tokensIn.get(group) ?? [];
+      for (const [offset, token] of tokens.entries()) {
+        const place = placeOf.get(at + offset);
+        own.push({ token, block: place === undefined ? undefined : blockAt[place], isJoined: place !== undefined && isJoined[place] === true });
+      }
+      tokensIn.set(group, own);
+      const last = tokens.some(isWord) ? placeOf.get(at + tokens.findLastIndex(isWord)) : undefined;
+      if (label !== undefined && last !== undefined && isJoined[last]) lastJoined.set(label, blockAt[last] ?? -1);
+      at += tokens.length;
+    }
   }
-  return { lasts, firsts };
+
+  const isMore = (token: string, own: number) => (now.get(token) ?? 0) > (then.get(token) ?? 0) - own;
+  const found = new Map<number, readonly number[]>();
+  const blocksOf = (group: number): readonly number[] => {
+    const known = found.get(group);
+    if (known) return known;
+    const own = tokensIn.get(group) ?? [];
+    const telling = new Set(tellingOf(own.map(({ token }) => token)));
+    const counts = countOf(own.map(({ token }) => token));
+    const blocks = new Set<number>();
+    let rarest: { token: string; block?: number } | undefined;
+    for (const one of own) {
+      // Joined to another text, it is no other one that says the same.
+      if (!telling.has(one.token) || !(one.isJoined || isMore(one.token, counts.get(one.token) ?? 0))) continue;
+      if (one.block !== undefined) blocks.add(one.block);
+      if (!rarest || (now.get(one.token) ?? 0) < (now.get(rarest.token) ?? 0)) rarest = one;
+    }
+    const moved = rarest && rarest.block === undefined ? free.get(rarest.token) : undefined;
+    const next = moved?.blocks[moved.taken];
+    if (moved && next !== undefined) {
+      moved.taken += 1;
+      blocks.add(next);
+    }
+    const inOrder = [...blocks].sort((left, right) => left - right);
+    found.set(group, inOrder);
+    return inOrder;
+  };
+  return { isMore, blocksOf, joinedTo: (label) => lastJoined.get(label) };
 }
 
 /** The footnotes nothing on the loaded page names, but for others like them: readers were surely not shown them. */
@@ -961,24 +1066,33 @@ function hiddenFootnotes({ definitions, uses }: GroupedSource): ReadonlySet<stri
   return new Set(definitions.map(({ label }) => label).filter((label) => isFootnote(label) && !named.has(label)));
 }
 
-/** The words at the end of a footnote's text that it does not end with any more. */
-function wordsCutOff(before: readonly string[], after: readonly string[]): string[] {
+const tokensOfJoined = (tokens: string): string[] => tokens.split(' ').filter((token) => token !== '');
+
+/** What tells the end of a footnote's text, when it does not end with that any more. */
+function cutOff(before: readonly string[], after: readonly string[]): readonly string[] {
   const was = before.join(' ');
   const is = after.join(' ');
   let same = 0;
   while (same < is.length && was[same] === is[same]) same++;
   // Cut inside a word, what is left of it went. A word that was changed is one that went.
   if (same < is.length && was[same] !== ' ') same = was.lastIndexOf(' ', same - 1) + 1;
-  const cut = wordsOf(was.slice(same));
-  return cut.at(-1) === wordsOf(is.slice(same)).at(-1) ? [] : cut;
+  const cut = tellingOf(tokensOfJoined(was.slice(same)));
+  const left = tokensOfJoined(is.slice(same));
+  return cut.at(-1) === (cut.some(isWord) ? left.filter(isWord) : left).at(-1) ? [] : cut;
 }
 
-/** Whether a text starts or ends with what was `cut` off a footnote, as after Enter or a paste. One word in common is chance, unless it is all there is. */
+/**
+ * Whether a text starts or ends with what was `cut` off a footnote, as after Enter or a
+ * paste. One word in common is chance, unless it is all there is. So is the full stop a
+ * text ends with: what has no word must start it.
+ */
 function takesUp(text: readonly string[], cut: readonly string[]): boolean {
   const enough = Math.min(2, cut.length);
-  const starts = cut.slice(0, enough).every((word, index) => text[index] === word);
-  const end = Math.min(enough, text.length);
-  return starts || (end > 0 && cut.slice(-end).every((word, index) => text[text.length - end + index] === word));
+  const starts = (own: readonly string[]) => cut.slice(0, enough).every((token, index) => own[index] === token);
+  if (!cut.some(isWord)) return starts(text);
+  const words = text.filter(isWord);
+  const end = Math.min(enough, words.length);
+  return starts(words) || (end > 0 && cut.slice(-end).every((word, index) => words[words.length - end + index] === word));
 }
 
 /**
@@ -1012,45 +1126,15 @@ function brokenFootnotes(
   const lost = runs.map(({ groups }) => groups.filter((index) => hasLeft(index) || source.definitionsIn.get(index)?.some(isLost)));
   if (hiding.size === 0 && footnotes.size === 0 && lost.every((groups) => groups.length === 0)) return broken;
 
-  /** What a group said when the page was loaded, by block and footnote. */
-  const loadedBodies = (index: number): string[] => {
-    const group = source.groups[index];
-    return group ? source.blocks.slice(group.block, group.block + group.count).flatMap(({ text }) => bodiesOf(text)) : [];
-  };
-  const now = wordsIn(runs.flatMap((run) => run.blocks).map(textOf));
-  const then = wordsIn(runs.flatMap((run) => run.groups).map((index) => loadedText(source, index)));
+  const moved = followText(source, runs, textOf);
   const saying = new Map<string, Set<string>>();
   for (const block of runs.flatMap((run) => run.blocks)) {
     const text = textOf(block);
     for (const label of writtenCalls(text).keys()) saying.set(label, (saying.get(label) ?? new Set()).add(text));
   }
   for (const index of kept.keys()) for (const label of source.uses[index]?.named ?? []) if (!saying.has(label)) saying.set(label, new Set());
-  /** The texts that have words of `text` the other edited blocks did not have. */
-  const holding = (text: string): Set<string> => {
-    const found = new Set<string>();
-    for (const [word, { count }] of wordsIn([text])) {
-      const left = now.get(word);
-      if (left && left.count > (then.get(word)?.count ?? 0) - count) for (const one of left.texts) found.add(one);
-    }
-    return found;
-  };
   const hidden = hiddenFootnotes(source);
   for (const [at, run] of runs.entries()) {
-    let joined: ReturnType<typeof joinedIn> | undefined;
-    /** The texts where one with these words was joined to another. */
-    const joinsOf = (words: readonly string[]): Set<string> => {
-      joined ??= joinedIn(
-        run.groups.flatMap(loadedBodies),
-        run.blocks.map(textOf),
-        (word) => (now.get(word)?.count ?? 0) > (then.get(word)?.count ?? 0),
-      );
-      return new Set([...(joined.firsts.get(words[0] ?? '') ?? []), ...(joined.lasts.get(words.at(-1) ?? '') ?? [])]);
-    };
-    /** The texts that hold what a group said, also when it was joined to another. */
-    const holdingGroup = (index: number): Set<string> => {
-      const bodies = loadedBodies(index);
-      return new Set([...holding(bodies.join(' ')), ...bodies.flatMap((body) => [...joinsOf(wordsOf(body))])]);
-    };
     const isPaired = run.groups.reduce((sum, index) => sum + (source.groups[index]?.count ?? 0), 0) === run.blocks.length;
     const isLostHere = new Set(lost[at]);
     let place = 0;
@@ -1073,16 +1157,15 @@ function brokenFootnotes(
         const opened = [...(said ?? [])].filter((text) => cutFootnotes(text, (one) => one === label).some((part) => part.label === label));
         for (const text of opened.length > 0 ? opened : (said ?? [])) texts.add(text);
       }
-      if (texts.size === 0) for (const text of own.length > 0 ? own.map(textOf) : holdingGroup(index)) texts.add(text);
+      if (texts.size === 0) for (const block of own.length > 0 ? own : moved.blocksOf(index)) texts.add(textOf(block));
       if (texts.size > 0 || isCalled) broken.set(index, [...texts].join('\n\n'));
     }
     // Text readers were shown, in a footnote that may not be.
-    const taken = run.blocks.filter((block) => hiding.has(block)).map(textOf);
-    for (const index of taken.length > 0 ? run.groups : []) {
-      if (broken.has(index)) continue;
-      const held = holdingGroup(index);
-      const text = taken.filter((one) => held.has(one) && !source.definitionsIn.get(index)?.some((own) => footnotes.has(own.label)));
-      if (text.length > 0) broken.set(index, text.join('\n\n'));
+    const isTaken = run.blocks.some((block) => hiding.has(block));
+    for (const index of isTaken ? run.groups : []) {
+      if (broken.has(index) || source.definitionsIn.get(index)?.some((own) => footnotes.has(own.label))) continue;
+      const text = moved.blocksOf(index).filter((block) => hiding.has(block));
+      if (text.length > 0) broken.set(index, text.map(textOf).join('\n\n'));
     }
     // Text readers were not shown, cut off the footnote it was in.
     const cuts = run.groups.filter((index) => source.definitionsIn.get(index)?.some(({ label }) => hidden.has(label) && footnotes.has(label)));
@@ -1090,29 +1173,29 @@ function brokenFootnotes(
     const parts = run.blocks.map((block) => cutFootnotes(current[block]?.text ?? '', (label) => footnotes.has(label)));
     const placeOf = new Map(parts.flatMap((own, place) => own.map(({ label }) => [label, place] as const)));
     const bodyOf = (own: ReturnType<typeof cutFootnotes>, label: string) =>
-      wordsOf((own.find((part) => part.label === label)?.written ?? '').replace(WRITTEN_OPENING, ''));
+      tokensOf((own.find((part) => part.label === label)?.written ?? '').replace(WRITTEN_OPENING, ''));
     for (const index of cuts) {
       if (broken.has(index)) continue;
       const loaded = cutFootnotes(loadedText(source, index), () => true);
       for (const { label } of source.definitionsIn.get(index) ?? []) {
         const from = placeOf.get(label);
         if (from === undefined || !hidden.has(label)) continue;
-        const cut = wordsCutOff(bodyOf(loaded, label), bodyOf(parts[from] ?? [], label));
-        if (cut.length === 0) continue;
-        const held = holding(cut.join(' '));
-        const joinedTo = joinsOf(cut);
+        const cut = cutOff(bodyOf(loaded, label), bodyOf(parts[from] ?? [], label));
+        const counts = countOf(cut);
+        const joinedTo = moved.joinedTo(label);
+        if (cut.length === 0 || (joinedTo === undefined && !cut.some((token) => moved.isMore(token, counts.get(token) ?? 0)))) continue;
+        let last = from;
         // Up to the next footnote: what is after that one was never in this one.
-        for (let place = from + 1; place < parts.length && parts[place]?.[0]?.label === undefined; place++) {
-          const text = textOf(run.blocks[place] ?? -1);
-          if (!joinedTo.has(text) && !(held.has(text) && takesUp(wordsOf(parts[place]?.[0]?.written ?? ''), cut))) continue;
+        for (let place = from + 1; place < parts.length && parts[place]?.[0]?.label === undefined; place++)
+          if (joinedTo === run.blocks[place] || takesUp(tokensOf(parts[place]?.[0]?.written ?? ''), cut)) last = place;
+        if (last > from)
           broken.set(
             index,
             run.blocks
-              .slice(from, place + 1)
+              .slice(from, last + 1)
               .map(textOf)
               .join('\n\n'),
           );
-        }
       }
     }
   }

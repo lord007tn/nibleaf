@@ -104,15 +104,15 @@ const textOutside = (markdown: string) => {
 };
 
 /** The first paragraph of each footnote of `source` that is on the page of `saved` as text and was not before, also of one letter or joined to other text. */
-const footnotesShown = (source: string, saved: string): string[] => {
+const footnotesShown = (source: string, saved: string): Array<{ label: string; text: string }> => {
   const after = definitionsOf(saved);
   const gone = [...definitionsOf(source)].filter(([label]) => !after.has(label));
   if (gone.length === 0) return [];
   const before = textOutside(source);
   const now = textOutside(saved);
-  return gone.flatMap(([, { children }]) => {
+  return gone.flatMap(([label, { children }]) => {
     const text = squashed(children.slice(0, 1).map(textOf).join(' '));
-    return timesIn(now, text) > timesIn(before, text) ? [text] : [];
+    return timesIn(now, text) > timesIn(before, text) ? [{ label, text }] : [];
   });
 };
 
@@ -163,10 +163,11 @@ it('every page reads as the one saved before, and few fall back to it', () => {
     parse.mockRestore();
     // A footnote that is only text now is never so in silence (#1058), called or not, whatever its label is now.
     if (rewritten.length === 0) expect(footnotesAsText(source, markdown), `page ${index}`).toEqual([]);
-    // And what is shown now is in the notice.
-    const said = rewritten.map(({ after }) => textOutside(after)).join('\n');
+    // And what is shown now is in the notice for that footnote.
     expect(
-      footnotesShown(source, markdown).filter((text) => !said.includes(text)),
+      footnotesShown(source, markdown).filter(
+        ({ label, text }) => !rewritten.some((part) => part.before.toLowerCase().includes(`[^${label}]:`) && textOutside(part.after).includes(text)),
+      ),
       `page ${index}`,
     ).toEqual([]);
     if (markdown === before) {
