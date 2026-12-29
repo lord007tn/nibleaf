@@ -10,6 +10,7 @@ type Meta = { signupDisabled: boolean; providers: { google: boolean } };
 
 const mocks = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'ar',
+  legal: { VITE_TERMS_URL: '', VITE_PRIVACY_URL: '' },
   supportEmail: undefined as string | undefined,
   loaderData: null as Meta | null,
   send: vi.fn(),
@@ -33,6 +34,8 @@ vi.mock('@/env', () => ({
   env: {
     VITE_APP_URL: 'https://docs.example.test',
     VITE_GITHUB_URL: 'https://github.com/example/nibleaf',
+    get VITE_TERMS_URL() { return mocks.legal.VITE_TERMS_URL; },
+    get VITE_PRIVACY_URL() { return mocks.legal.VITE_PRIVACY_URL; },
     get VITE_SUPPORT_EMAIL() {
       return mocks.supportEmail;
     },
@@ -100,6 +103,7 @@ describe('auth pages', () => {
 
   beforeEach(() => {
     mocks.locale = 'en';
+    mocks.legal = { VITE_TERMS_URL: '', VITE_PRIVACY_URL: '' };
     mocks.supportEmail = undefined;
     mocks.loaderData = { signupDisabled: false, providers: { google: true } };
     mocks.send.mockResolvedValue({ error: null });
@@ -438,6 +442,13 @@ describe('auth pages', () => {
       expect(status()?.textContent).not.toBe(appeared);
       expect(status()?.textContent?.replace('\u200b', '')).toBe('Enter a valid email address');
       expect(mocks.send).not.toHaveBeenCalled();
+    });
+
+    it.each(pages)('%s uses operator legal links independently', async (_name, Page) => {
+      mocks.legal = { VITE_TERMS_URL: 'https://legal.test/t', VITE_PRIVACY_URL: 'javascript:alert(1)' };
+      await render(Page);
+      expect(container.querySelector('a[href="https://legal.test/t"]')?.getAttribute('target')).toBe('_blank');
+      expect(container.querySelector('a[href="/privacy"]')).not.toBeNull();
     });
 
     it.each(pages)('%s shows the terms once, right under the heading and before both ways in', async (_name, Page) => {

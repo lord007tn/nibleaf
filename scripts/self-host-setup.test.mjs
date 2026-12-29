@@ -170,6 +170,22 @@ test('a missing or malformed SUPPORT_EMAIL is left out and never stops the web s
 });
 
 // Read from the script's own table, so a marker added later is tested too.
+test('optional addresses and legal links can change or be rejected without stopping startup', () => {
+  const fixture = runtimeFixture('operator');
+  try {
+    writeFileSync(fixture.client, '["nibleaf-runtime-abuse.invalid","nibleaf-runtime-terms.invalid","nibleaf-runtime-privacy.invalid"]');
+    const valid = { ABUSE_EMAIL: 'report@test.example', TERMS_URL: 'https://test.example/t?a=1&b=2', PRIVACY_URL: 'https://test.example/p' };
+    for (const bad of [null, 'javascript:alert(1)', 'data:text/html,x', 'http://test.example', 'https://test.example/\n', 'https://test.example/"', 'https://test.example/<x>', 'https://nibleaf-runtime-app.invalid']) {
+      const result = configureRuntime(fixture.output, bad ? { ABUSE_EMAIL: 'a@test.example?subject=x', TERMS_URL: bad, PRIVACY_URL: bad } : valid);
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(JSON.parse(readFileSync(fixture.client, 'utf8')), bad ? ['', '', ''] : Object.values(valid));
+      if (bad) for (const key of Object.keys(valid)) assert.equal(result.stderr.split(key).length, 2);
+    }
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
 const markerHosts = [...readFileSync(runtimeScript, 'utf8').matchAll(/\['(?:https?:\/\/)?(nibleaf-runtime-[a-z]+\.invalid)'/g)].map(
   (match) => match[1],
 );
@@ -177,7 +193,7 @@ const markerHosts = [...readFileSync(runtimeScript, 'utf8').matchAll(/\['(?:http
 test('no SUPPORT_EMAIL value stops the web service: reserved markers, bad lengths, bad labels, line breaks', () => {
   assert.deepEqual(
     [...markerHosts].sort(),
-    ['admin', 'api', 'app', 'site', 'support'].map((name) => `nibleaf-runtime-${name}.invalid`),
+    ['abuse', 'admin', 'api', 'app', 'privacy', 'site', 'support', 'terms'].map((name) => `nibleaf-runtime-${name}.invalid`),
   );
   const fixture = runtimeFixture('support-reserved');
   try {

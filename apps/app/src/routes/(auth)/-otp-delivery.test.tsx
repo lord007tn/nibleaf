@@ -135,15 +135,15 @@ describe('required auth email delivery feedback', () => {
     expect(container.textContent).not.toContain('Please wait before requesting another code.');
   });
 
-  it('tells a suspended account to contact support instead of calling a valid code invalid', async () => {
+  it('explains the suspension without repeating an address from the server', async () => {
     mocks.send.mockResolvedValue({ error: null });
     mocks.verify.mockResolvedValue({
-      error: { status: 403, message: 'This account has been suspended. Contact support@nibleaf.com if you believe this is a mistake.' },
+      error: { status: 403, message: 'This account has been suspended. Contact help@example.test if you believe this is a mistake.' },
     });
     await render(signIn);
     await submit();
     await enter('[data-input-otp]', '123456');
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('تم إيقاف هذا الحساب. تواصل مع support@nibleaf.com إن كنت تعتقد أن ذلك خطأ.');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('تم إيقاف هذا الحساب.');
   });
 
   it('does not call the code invalid when the request never reached the server', async () => {
