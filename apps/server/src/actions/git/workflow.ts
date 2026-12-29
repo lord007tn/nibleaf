@@ -34,7 +34,7 @@ import {
 import { decryptGitSecret, encryptGitSecret, gitCredentialFingerprint } from './crypto';
 import { GitHubProvider } from './github';
 import { untrustedAgreements } from './older-agreements';
-import { isLivePreview, LISTED_PREVIEW, listedPreview } from './preview-lifetime';
+import { isLivePreview, LISTED_PREVIEW, listedPreview, newestPreviews } from './preview-lifetime';
 import { gitPreviewSnapshot } from './preview-snapshot';
 import { conflictSnapshotMatches, neverImported, reconcileOwnedFile, repositoryOurs } from './reconcile';
 import type { GitProviderClient, RemoteFile, RemotePullRequest } from './types';
@@ -807,12 +807,13 @@ const upsertPreview = async (connection: { id: string; projectId: string }, sour
   // A connection has one row for each `sourceSha`, but a commit can have several previews: of two pull requests, or
   // after one has ended. So the commit is stored with the pull request and a part of its own; older rows hold it bare.
   const scope = `${sourceSha}:${pullRequest.id}:`;
+  const newest = await newestPreviews([pullRequest.id]);
+  // Only the newest can be used again: an older ready one, left by an earlier version, has ended.
   const existing = await prisma.gitPreview.findFirst({
-    where: { pullRequestId: pullRequest.id, status: 'READY', OR: [{ sourceSha }, { sourceSha: { startsWith: scope } }] },
-    orderBy: { createdAt: 'desc' },
+    where: { id: { in: [...newest] }, OR: [{ sourceSha }, { sourceSha: { startsWith: scope } }] },
     select: { id: true, status: true, url: true, completedAt: true, createdAt: true },
   });
-  if (existing && isLivePreview(existing, pullRequest)) {
+  if (existing && isLivePreview(existing, pullRequest, newest)) {
     // Earlier ones can be left from a version that did not end them.
     await retirePreviews(prisma, pullRequest.id, existing.id);
     return existing;
@@ -1498,14 +1499,18 @@ export const getGitWorkspaceStatus = async (projectId: string) => {
       pullRequests: {
         orderBy: { updatedAt: 'desc' },
         take: 10,
-        include: { previews: { orderBy: { createdAt: 'desc' }, take: 1, select: LISTED_PREVIEW } },
+        include: { previews: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: LISTED_PREVIEW } },
       },
       files: { orderBy: { path: 'asc' }, select: { path: true, pageId: true, updatedAt: true } },
       auditEvents: { orderBy: { createdAt: 'desc' }, take: 30 },
     },
   });
   if (!connection) return null;
-  const pullRequests = connection.pullRequests.map((pull) => ({ ...pull, previews: pull.previews.map((preview) => listedPreview(preview, pull)) }));
+  const newest = await newestPreviews(connection.pullRequests.map((pull) => pull.id));
+  const pullRequests = connection.pullRequests.map((pull) => ({
+    ...pull,
+    previews: pull.previews.map((preview) => listedPreview(preview, pull, newest)),
+  }));
   return redactConnection({ ...connection, pullRequests });
 };
 
@@ -1524,16 +1529,19 @@ export const getReadyGitPreview = async (token: string, headers: Headers) => {
   const preview = await prisma.gitPreview.findUnique({
     where: { token },
     select: {
+      id: true,
       status: true,
       snapshot: true,
       completedAt: true,
       createdAt: true,
-      pullRequest: { select: { state: true } },
+      pullRequest: { select: { id: true, state: true } },
       projectId: true,
       project: { select: { accessMode: true, takedownAt: true } },
     },
   });
-  if (!preview?.snapshot || !isLivePreview(preview, preview.pullRequest)) throw notFound('git preview');
+  if (!preview?.snapshot) throw notFound('git preview');
+  const newest = await newestPreviews(preview.pullRequest ? [preview.pullRequest.id] : []);
+  if (!isLivePreview(preview, preview.pullRequest, newest)) throw notFound('git preview');
   // A site taken down by moderation serves none, to members too.
   if (preview.project.takedownAt) throw notFound('git preview');
   if (preview.project.accessMode !== 'PUBLIC' && !(await isSiteMemberRequest(preview.projectId, headers))) {
@@ -1557,17 +1565,17 @@ export const recordWebhookDelivery = async (input: {
   deliveryId: string;
   event: string;
   rawBody: string;
-}): Promise<{ duplicate: boolean; processed: boolean; id: string }> => {
+}): Promise<{ duplicate: boolean; id: string }> => {
   const hash = payloadHash(input.rawBody);
   const existing = await prisma.gitWebhookDelivery.findUnique({
     where: { connectionId_providerDeliveryId: { connectionId: input.connectionId, providerDeliveryId: input.deliveryId } },
   });
   if (existing) {
     if (existing.payloadHash !== hash) throw badRequest('Webhook delivery id was reused with a different payload.');
-    return { duplicate: true, processed: existing.status === 'PROCESSED', id: existing.id };
+    return { duplicate: true, id: existing.id };
   }
   const delivery = await prisma.gitWebhookDelivery.create({
     data: { connectionId: input.connectionId, providerDeliveryId: input.deliveryId, event: input.event, payloadHash: hash },
   });
-  return { duplicate: false, processed: false, id: delivery.id };
+  return { duplicate: false, id: delivery.id };
 };
