@@ -10,7 +10,7 @@ import {
   projectAddonRowsForDelivery,
   projectConfigWithAddons,
 } from '@nibleaf/shared/addons';
-import type { PublishedAssetReferences } from '@nibleaf/shared/asset-references';
+import { assetReferenceText, mentionsAsset, type PublishedAssetReferences } from '@nibleaf/shared/asset-references';
 import { pageDescription, pageExcerpt } from '@nibleaf/shared/markdown-text';
 import { displayTitle } from '@nibleaf/shared/page-title';
 import { isPublicMarkdownPage } from '@nibleaf/shared/public-markdown';
@@ -57,6 +57,7 @@ import { buildLlmsFullTxt, buildLlmsTxt } from '@/lib/llms-txt';
 import { LruCache, TtlCache } from '@/lib/lru';
 import { sanitizePublishedSiteActionUrls } from '@/lib/published-action-urls';
 import { overlayLiveConfigPreservingPublishedRedirects } from '@/lib/published-config';
+import { logUnusedFile, publishedFileList } from '@/lib/published-files';
 import { buildPublishedPageMarkdown } from '@/lib/published-markdown';
 import { filterPagesForReader } from '@/lib/reader-scope';
 import { getCachedIndex } from '@/lib/search-cache';
@@ -70,7 +71,7 @@ import { matchedSearchSection } from '@/lib/search-sections';
 import { trackProjectEvent, trackProjectEvents } from './analytics';
 import { stableHash } from './importers/content';
 import { createNotificationsForOrgMembers } from './notifications';
-import { resolveViewerAccess, type ViewerAccess } from './reader-access';
+import { isSiteMemberRequest, resolveViewerAccess, type ViewerAccess } from './reader-access';
 import { type StarterDeployment, starterDeploymentSelect, untouchedStarter } from './starter-indexing';
 
 /** Resolve a published site by its canonical project id. */
@@ -376,10 +377,73 @@ const findLiveDeploymentAfterMiss = (projectId: string, deploymentId: string) =>
   return lookup;
 };
 
-/** Authorize one stored project asset. Site-wide viewers may load any asset of
- *  the project. A page-scoped reader may load only an asset referenced by the
- *  site chrome or by a page they are allowed to read in the live deployment; a
- *  reader without any effective grant may load none. */
+/** The text of the site's current settings (logo, icon, social images, language
+ *  settings, add-ons), once for each cached row. */
+const liveSettingsTexts = new WeakMap<LiveChromeRow, string>();
+const liveSettingsText = (live: LiveChromeRow): string => {
+  let text = liveSettingsTexts.get(live);
+  if (text === undefined) {
+    text = assetReferenceText([live.config, live.languages, live.addons, live.icon, live.description]);
+    liveSettingsTexts.set(live, text);
+  }
+  return text;
+};
+
+/** Whether readers can reach a stored file: a page they can open, the API
+ *  reference, a redirect or the current site settings use it. Null when that
+ *  can't be told, because the live publish has no list of its files. */
+const readersCanReachFile = async (projectId: string, live: LiveChromeRow, key: string): Promise<boolean | null> => {
+  let deployment = assetDeploymentHeads.get(projectId);
+  if (!deployment) {
+    const current = await findAssetDeployment(projectId);
+    if (!current) return null;
+    deployment = current;
+    assetDeploymentHeads.set(projectId, deployment);
+  }
+  const files = await publishedFileList(projectId, deployment.id);
+  if (!files) return null;
+  if (files.has(key) || mentionsAsset(liveSettingsText(live), key)) return true;
+  // The known publish can be 15 seconds old: a file that a newer one uses is not refused.
+  const newest = await findLiveDeploymentAfterMiss(projectId, deployment.id);
+  if (newest?.id === deployment.id) return false;
+  const fresh = newest && (await findAssetDeployment(projectId));
+  if (!fresh) return null;
+  assetDeploymentHeads.set(projectId, fresh);
+  const freshFiles = await publishedFileList(projectId, fresh.id);
+  return freshFiles ? freshFiles.has(key) : null;
+};
+
+/**
+ * A visitor who may read the whole site gets a file only when readers can reach
+ * it. Members of the site get every file, as `workspace` viewers, so a shared
+ * cache never keeps what only they may see. Any doubt or error serves the file:
+ * a broken image on a live site is worse than a late refusal.
+ */
+const wholeSiteFileAccess = async (
+  projectId: string,
+  live: LiveChromeRow,
+  asset: { id: string; key: string },
+  viewer: ViewerAccess,
+  headers: Headers,
+): Promise<ViewerAccess | null> => {
+  if (viewer.kind === 'workspace') return viewer;
+  try {
+    if ((await readersCanReachFile(projectId, live, asset.key)) !== false) return viewer;
+    if (await isSiteMemberRequest(projectId, headers)) return { kind: 'workspace', allowedPageIds: null };
+  } catch (err) {
+    logger.warn({ err, projectId }, 'Could not check whether readers can reach a file; it was served');
+    return viewer;
+  }
+  const served = env.PUBLISHED_FILES_CHECK === 'report';
+  logUnusedFile(projectId, asset.id, served);
+  return served ? viewer : null;
+};
+
+/** Authorize one stored project asset. A member of the site may load any asset
+ *  of the project, and a visitor who may read the whole site any that readers
+ *  can reach (`wholeSiteFileAccess`). A page-scoped reader may load only an
+ *  asset referenced by the site chrome or by a page they are allowed to read in
+ *  the live deployment; a reader without any effective grant may load none. */
 /** Whether `key` is the logo or favicon a private site's sign-in screen shows
  *  to visitors who can't read the site yet. Only those exact configured
  *  branding files qualify; every other asset of the site stays private. */
@@ -397,11 +461,17 @@ export const isPrivateSiteBrandingAsset = async (projectId: string, key: string)
   });
 };
 
-export const getProjectAssetAccess = async (projectId: string, key: string, headers: Headers): Promise<ViewerAccess | null> => {
+export const getProjectAssetAccess = async (
+  projectId: string,
+  asset: { id: string; key: string },
+  headers: Headers,
+): Promise<ViewerAccess | null> => {
+  const { key } = asset;
   const live = await getLiveChrome(projectId).catch(() => null);
   if (!live || live.takedownAt) return null;
   const viewer = await resolveViewerAccess(projectId, live.accessMode, headers);
-  if (!viewer || hasSiteWideAccess(viewer)) return viewer;
+  if (!viewer) return null;
+  if (hasSiteWideAccess(viewer)) return wholeSiteFileAccess(projectId, live, asset, viewer, headers);
   const allowedPageIds = viewer.allowedPageIds;
   if (!allowedPageIds || allowedPageIds.size === 0) return null;
   let deployment = assetDeploymentHeads.get(projectId);

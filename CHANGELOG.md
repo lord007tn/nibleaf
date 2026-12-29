@@ -180,6 +180,14 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- **Readers can't open files that only hidden or deleted pages use.** Anyone with the
+  address of such an image or file could still open it. Now it gets a "not found"
+  response, while your team can still open every file. This starts for each site at its
+  next publish, and copies in browsers and caches can last up to a day. Links from outside
+  your docs, such as in a README or an email, stop working when no visible page uses the
+  file. Self-hosted: if images go missing after a publish, set
+  `PUBLISHED_FILES_CHECK=report` on the API service to serve every file again and log what
+  the check would refuse (#1172).
 - **The page about private docs matches the dashboard.** "Make your docs private", in
   English and Arabic, now uses **Settings → Visibility & access** and its three
   choices. It also says what stays reachable after a public site is made private, who can

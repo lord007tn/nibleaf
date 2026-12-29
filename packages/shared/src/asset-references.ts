@@ -47,10 +47,18 @@ export type PublishedAssetReferences = {
   entries: [string, number[], number[]][];
   chromeKeys: string[];
   chromeBase: SnapshotProject;
+  /** The files readers can reach: used by a visible page (in any language or
+   *  version, also one that is switched off), the API reference or a published
+   *  redirect. Sorted. Absent when it could not be made, and in publishes from
+   *  before it existed: then nobody can tell, and every file stays readable. */
+  readerKeys?: string[];
   weight: number;
 };
 export const MAX_PUBLISHED_ASSET_INDEX_BYTES = 16 * 1024 * 1024;
 const MAX_BINDINGS = 1_000_000;
+/** Limits for the readers' file list alone. Past them a publish goes through without the list. */
+const MAX_READER_KEY_CHARACTERS = 4 * 1024 * 1024;
+const MAX_OPENAPI_WORK = 64 * 1024 * 1024;
 const REFERENCE = /projects\/[A-Za-z0-9._~%+-]+\/assets\/[A-Za-z0-9._~%+/@!=;:$&-]+/g;
 
 const decodePercent = (text: string): string =>
@@ -202,8 +210,31 @@ export const serializedAssetReferenceValue = (value: unknown, spend: (units: num
   return JSON.stringify(value);
 };
 
-/** Produced once by the publish worker, separate from the public snapshot. Arrays are already sorted for lookup. */
-export function* assetReferenceIndexBuild(snapshot: SiteSnapshot, maxWork = 256 * 1024 * 1024): Generator<number, PublishedAssetReferences> {
+/** Files named by the API reference and the published redirects, or null past the limits. */
+function* sharedReaderKeys(snapshot: SiteSnapshot, unusual: UnusualKeys): Generator<number, Set<string> | null> {
+  const found = new Set<string>();
+  const redirects = (snapshot.project.config as { redirects?: unknown } | null)?.redirects;
+  let spent = 0;
+  try {
+    for (const work of references([snapshot.openapi ?? null, redirects ?? null], (key) => found.add(Array.from(key).join('')), unusual)) {
+      spent += work;
+      if (spent > MAX_OPENAPI_WORK) return null;
+      yield work;
+    }
+  } catch (error) {
+    if (error instanceof AssetReferenceBudgetExceeded) return null;
+    throw error;
+  }
+  return found;
+}
+
+/** Produced once by the publish worker, separate from the public snapshot. Arrays are already sorted for lookup.
+ *  `stored` holds the site's stored file names, or at least the unusual ones; null when they could not be read. */
+export function* assetReferenceIndexBuild(
+  snapshot: SiteSnapshot,
+  maxWork = 256 * 1024 * 1024,
+  stored: readonly string[] | null = [],
+): Generator<number, PublishedAssetReferences> {
   let remaining = maxWork;
   function* charge(units: number): Generator<number> {
     remaining -= units;
@@ -220,6 +251,8 @@ export function* assetReferenceIndexBuild(snapshot: SiteSnapshot, maxWork = 256 
   yield* charge(Math.ceil(pageIds.length * Math.log2(pageIds.length + 1)) * 32);
   pageIds.sort();
   const positions = new Map(pageIds.map((id, position) => [id, position]));
+  const unusual = new UnusualKeys(snapshot.project.id, stored ?? []);
+  const readerKeys = stored ? yield* sharedReaderKeys(snapshot, unusual) : null;
   const parents: number[] = [];
   const entries = new Map<string, [string, number[], number[]]>();
   let bindings = 0;
@@ -242,8 +275,9 @@ export function* assetReferenceIndexBuild(snapshot: SiteSnapshot, maxWork = 256 
           if (++bindings > MAX_BINDINGS) throw new AssetReferenceBudgetExceeded();
           entry[kind].push(position);
         }
+        if (!page.hidden) readerKeys?.add(entry[0]);
       };
-      for (const work of references(value, accept)) yield* charge(work);
+      for (const work of references(value, accept, unusual)) yield* charge(work);
     }
   }
   const chrome = new Set<string>();
@@ -274,7 +308,13 @@ export function* assetReferenceIndexBuild(snapshot: SiteSnapshot, maxWork = 256 
   // Two bytes per UTF-16 code unit approximate hydrated strings; the extra terms cover array/object slots.
   index.weight = JSON.stringify(index).length * 2 + sorted.length * 96 + pageIds.length * 24;
   if (index.weight > MAX_PUBLISHED_ASSET_INDEX_BYTES) throw new AssetReferenceBudgetExceeded();
-  return index;
+  if (!readerKeys) return index;
+  const list = [...readerKeys];
+  const characters = list.reduce((sum, key) => sum + key.length, 0);
+  const weight = index.weight + characters * 2 + list.length * 24;
+  if (characters > MAX_READER_KEY_CHARACTERS || weight > MAX_PUBLISHED_ASSET_INDEX_BYTES) return index;
+  yield characters;
+  return { ...index, readerKeys: list.sort(), weight };
 }
 
 export const buildAssetReferencesSync = (snapshot: SiteSnapshot, spend: (units: number) => void, maxWork?: number): PublishedAssetReferences => {
