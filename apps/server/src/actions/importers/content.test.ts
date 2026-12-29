@@ -23,6 +23,18 @@ describe('the import limits in the guides', () => {
   });
 });
 
+describe('what counts toward the limits in the guides', () => {
+  it.each([
+    ['product/migration.mdx', ['**GitBook:** 500 pages and groups', '**Ghost:** 500 published public posts and pages']],
+    ['product/migrate-from-gitbook.mdx', ['500 pages and groups in one import', 'no `README.md` counts as a group']],
+    ['ar/product/migration.mdx', ['**GitBook:** 500 من الصفحات والمجموعات', '**Ghost:** 500 من المنشورات والصفحات العامة المنشورة']],
+    ['ar/product/migrate-from-gitbook.mdx', ['500 من الصفحات والمجموعات في الاستيراد الواحد', 'ليس فيه `README.md` مجموعةً']],
+  ])('%s names what the importer counts', (path, facts) => {
+    const guide = readFileSync(resolve(import.meta.dirname, '../../../../../docs', path), 'utf8').replace(/\s+/g, ' ');
+    expect(facts.filter((fact) => !guide.includes(fact))).toEqual([]);
+  });
+});
+
 describe('frontmatter round trip', () => {
   it('adds only active visibility flags in a stable order', () => {
     const page = { title: 'Intro', description: null, icon: null, content: 'Hello' };

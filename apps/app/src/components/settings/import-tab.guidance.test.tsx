@@ -47,6 +47,7 @@ const EXISTING = 'This site already has pages that the import can change, so we 
 
 let container: HTMLDivElement;
 let root: Root;
+let client: ReturnType<typeof createQueryClient>;
 
 const settle = async () => {
   for (let tick = 0; tick < 4; tick += 1) await act(async () => new Promise((done) => setTimeout(done, 0)));
@@ -59,7 +60,7 @@ const button = (label: string) => [...container.querySelectorAll('button')].find
 const open = async (source: 'mintlify' | 'gitbook' | 'ghost' | 'git') => {
   await act(async () =>
     root.render(
-      <QueryClientProvider client={createQueryClient()}>
+      <QueryClientProvider client={client}>
         <ImportTab projectId="site-a" />
       </QueryClientProvider>,
     ),
@@ -78,6 +79,7 @@ beforeEach(() => {
   mocks.changes.mockReset();
   mocks.mintlify.mockReset().mockImplementation(async () => json({ data: { imported: 3, updated: 0, skipped: 0, warnings: [] } }));
   site(false);
+  client = createQueryClient();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -90,7 +92,7 @@ afterEach(async () => {
 describe('what the import page says before anything is typed', () => {
   it.each([
     ['mintlify', 'Private repositories can’t be imported yet. The limit is 37 pages and groups, across all languages and versions.'],
-    ['gitbook', 'Private repositories can’t be imported yet. The limit is 37 pages.'],
+    ['gitbook', 'Private repositories can’t be imported yet. The limit is 37 pages and groups.'],
   ] as const)('says at the %s repository field what is accepted and how much', async (source, line) => {
     await open(source);
     const input = container.querySelector<HTMLInputElement>('#import-repo');
@@ -100,9 +102,16 @@ describe('what the import page says before anything is typed', () => {
     expect(hint?.textContent).toBe(line);
   });
 
-  it('says at the Ghost file how many posts and pages it can hold', async () => {
+  it('says at the Ghost file how many posts and pages it can hold, and which ones count', async () => {
     await open('ghost');
-    expect(container.querySelector('#import-ghost-file-button')?.textContent).toContain('up to 37 published posts and pages');
+    expect(container.querySelector('#import-ghost-file-button')?.textContent).toContain(
+      'up to 37 published public posts and pages. Members-only and paid content isn’t imported.',
+    );
+  });
+
+  it('says which repositories the Git repository choice works with', async () => {
+    await open('git');
+    expect(container.textContent).toContain('Works with public and private GitHub repositories. Set it up in the Git settings.');
   });
 
   it('says it in Arabic', async () => {
@@ -121,11 +130,30 @@ describe('a site that already has pages', () => {
     expect(container.textContent).not.toContain(EXISTING);
     await act(async () => root.unmount());
     root = createRoot(container);
+    client = createQueryClient();
 
     site(true);
     await open(source);
     expect(container.textContent).toContain(EXISTING);
     expect(container.querySelectorAll('button, input, [role="switch"]')).toHaveLength(controls);
+  });
+
+  it('stops saying it when a later check fails, and still lets people import', async () => {
+    site(true);
+    await open('mintlify');
+    expect(container.textContent).toContain(EXISTING);
+
+    mocks.changes.mockImplementation(async () => new Response('{}', { status: 403, headers: { 'content-type': 'application/json' } }));
+    await act(async () => client.refetchQueries());
+    await settle();
+    expect(
+      client
+        .getQueryCache()
+        .getAll()
+        .map((query) => query.state.status),
+    ).toContain('error');
+    expect(container.textContent).not.toContain(EXISTING);
+    expect([...container.querySelectorAll('button')].at(-1)?.disabled).toBe(false);
   });
 
   it('says nothing for the Git repository choice, which imports nothing here', async () => {

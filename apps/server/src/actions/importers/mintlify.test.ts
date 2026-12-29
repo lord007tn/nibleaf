@@ -199,7 +199,7 @@ vi.mock('./persistence', () => ({
 import { prisma } from '@nibleaf/database';
 import { AppError } from '@/errors';
 import { findImportedAsset, storeAsset } from '../assets';
-import { promoteImportReplacementBranch } from '../branches';
+import { getDefaultBranch, promoteImportReplacementBranch } from '../branches';
 import * as github from './github';
 import { importFailure } from './import-failure';
 import { mintlifyImporter } from './mintlify';
@@ -1074,6 +1074,22 @@ describe('a source version the site already has', () => {
       expect(JSON.stringify(summary)).not.toContain('import-mintlify-');
     },
   );
+
+  it('names a default version that was renamed by its current name', async () => {
+    siteHas('v2');
+    vi.mocked(getDefaultBranch).mockResolvedValueOnce({ id: 'main-version', name: 'stable' } as never);
+    setNavigation({ versions });
+    const summary = await runImport();
+    expect(summary.warnings).toContain('Imported "v2" into the version with that name. "stable" is still the default version.');
+  });
+
+  it('shows no temporary name when the source’s version is named like the site’s default', async () => {
+    siteHas('main');
+    setNavigation({ versions: [{ version: 'main', default: true, pages: ['intro'] }, versions[1]] });
+    const summary = await runImport();
+    expect(summary.warnings.filter((warning) => warning.includes('"main" is still the default version'))).toHaveLength(1);
+    expect(JSON.stringify(summary)).not.toContain('import-mintlify-');
+  });
 
   it('does so for every language', async () => {
     siteHas('v2');
