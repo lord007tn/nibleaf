@@ -78,6 +78,7 @@ vi.mock('@nibleaf/database', () => ({
 }));
 vi.mock('../branches', () => ({
   captureImportDraft: vi.fn(async () => 'draft-before-source-read'),
+  createImportVersionBranch: vi.fn(async () => ({ id: 'other-version' })),
   createImportReplacementBranch: vi.fn(async () => ({ id: 'import-branch' })),
   promoteImportReplacementBranch: vi.fn(async () => ({})),
 }));
@@ -260,6 +261,137 @@ describe('Mintlify reader access', () => {
       config: { tag: value },
       translationKey: value,
     });
+  });
+
+  it('scans only Markdown under the config folder and warns about a failed optional read', async () => {
+    mem.repoFiles.set('docs/docs.json', JSON.stringify({ navigation: { pages: ['intro'] } }));
+    file('docs/intro');
+    file('outside', 'groups: []');
+    file('docs/unread');
+    const read = vi.spyOn(github, 'getGitHubTextFile').mockImplementation(async (_owner, _repo, _branch, path) => {
+      if (path === 'docs/unread.mdx') throw new Error('SECRET');
+      return mem.repoFiles.get(path) ?? null;
+    });
+    try {
+      const { warnings } = await runImport();
+      expect(page('intro')?.hidden).toBeUndefined();
+      expect(warnings[0]).toContain('settings: 1.');
+      expect(warnings.join(' ')).not.toContain('SECRET');
+      expect(read.mock.calls.map((call) => call[3])).not.toContain('outside.mdx');
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it('warns without hiding when extra files exceed the scan budget', async () => {
+    setNavigation({ pages: ['intro'] });
+    file('intro');
+    for (let i = 0; i < MAX_IMPORT_FILES + 2; i++) file(`extra${i}`);
+    const { warnings } = await runImport({ replaceExisting: true });
+    expect(page('intro')?.hidden).toBeUndefined();
+    expect(warnings[0]).toContain('settings: 3.');
+  });
+
+  it('keeps only anonymous content and code examples before finding links', async () => {
+    setNavigation({ pages: ['intro'] });
+    const fence = '~~~mdx\n<Visibility for="signed-in">Example</Visibility>\n~~~';
+    mem.repoFiles.set(
+      'intro.mdx',
+      [
+        fence,
+        '<Visibility for="humans">Read<Visibility for="signed-in">SECRET [staff](staff)</Visibility></Visibility>',
+        '<Visibility for="signed-out">Welcome</Visibility>',
+        '<Visibility for={{ groups: { excludes: ["partner"] } }}>Other</Visibility>',
+        '<Visibility for={{ groups: ["staff"] }}>SECRET</Visibility>',
+        '<Visibility for={unknown}>SECRET</Visibility>',
+        '<Visibility for="agents">SECRET</Visibility>',
+        '<Visibility for="humans">SECRET',
+      ].join('\n\n'),
+    );
+    file('staff');
+    const { warnings } = await runImport();
+    expect(page('intro')?.hidden).toBeUndefined();
+    expect(page('staff')).toBeUndefined();
+    for (const text of [fence, 'Read', 'Welcome', 'Other']) expect(page('intro')?.content).toContain(text);
+    expect(page('intro')?.content).not.toContain('SECRET');
+    expect(warnings[0]).toMatch(/Left out.*intro.mdx/);
+  });
+
+  it('inherits flags through languages, versions, tabs, wrappers, page objects and nested groups', async () => {
+    setNavigation({
+      languages: [
+        {
+          language: 'en',
+          default: true,
+          versions: [
+            {
+              version: 'v1',
+              default: true,
+              tabs: [
+                { tab: 'Closed', hidden: 'true', pages: ['tab'] },
+                {
+                  tab: 'Open',
+                  Public: 'TRUE',
+                  groups: [
+                    {
+                      group: 'Outer',
+                      pages: [
+                        { group: 'Inner', pages: ['open', { page: 'limited', public: 'false' }] },
+                        { hidden: 'yes', pages: ['wrapper'] },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+            { version: 'v2', hidden: true, pages: ['version'] },
+          ],
+        },
+        { language: 'ar', Hidden: 'true', pages: ['ar/language'] },
+      ],
+    });
+    for (const path of ['open', 'limited', 'wrapper', 'tab', 'version', 'ar/language']) file(path, 'public: true');
+    file('open');
+    await runImport();
+    expect(page('open')?.hidden).toBeUndefined();
+    expect(page('limited')?.hidden).toBe(true);
+    for (const slug of ['wrapper', 'tab', 'version', 'language']) expect(page(slug)).toMatchObject({ hidden: true, noindex: true });
+  });
+
+  it('reads BOM, CRLF and quoted settings and notices an unreadable access key', async () => {
+    setNavigation({ pages: ['intro', 'broken', 'hidden', 'private', 'group'] });
+    file('intro');
+    file('broken', '"Groups": [SECRET');
+    file('hidden', 'Hidden: "true"');
+    mem.repoFiles.set('private.mdx', '\uFEFF---\r\nPublic: "false"\r\nnoindex: "true"\r\n---\r\nText');
+    file('group', 'Groups: []');
+    const { warnings } = await runImport();
+    for (const slug of ['intro', 'broken', 'hidden', 'private', 'group']) expect(page(slug)?.hidden).toBe(true);
+    expect(page('private')?.noindex).toBe(true);
+    expect(page('hidden')?.noindex).toBe(true);
+    expect(warnings.join(' ')).not.toContain('SECRET');
+  });
+
+  it('counts a broken access key alone without processing its contents', async () => {
+    setNavigation({ pages: ['intro'] });
+    file('intro');
+    file('other', "'Public': [SECRET");
+    await runImport();
+    expect(page('intro')?.hidden).toBe(true);
+  });
+
+  it('names each file once and stops at twenty names', async () => {
+    const paths = Array.from({ length: 22 }, (_, i) => `file${i}`);
+    setNavigation({
+      groups: [
+        { group: 'One', pages: paths },
+        { group: 'Two', pages: ['file0'] },
+      ],
+    });
+    for (const path of paths) file(path, 'groups: []');
+    const { warnings } = await runImport();
+    expect(warnings[0]).toMatch(/Files \(22\).*and 2 more/);
+    expect(warnings[0]).not.toContain('file20.mdx');
   });
 
   it('separates hidden pages from search exclusions', async () => {
@@ -529,7 +661,8 @@ it('re-imports the current repository docs with identical language, routes, meta
 describe('mintlify importNodes slug collisions', () => {
   it('discovers app destinations before source files without loading a stray page', async () => {
     setNavigation({ languages: [{ language: 'en', pages: ['intro', 'api/next'] }] });
-    mem.repoFiles.set('intro.mdx', '[Next](https://nibleaf.com/pages/next)');
+    // Establish sign-in so the separate access scan need not read the unrelated file.
+    mem.repoFiles.set('intro.mdx', '---\npublic: true\n---\n[Next](https://nibleaf.com/pages/next)');
     mem.repoFiles.set('api/next.mdx', '# Intended next page');
     mem.repoFiles.set('next.mdx', '# Unrelated stray page');
     const reads = vi.spyOn(mem.repoFiles, 'get');

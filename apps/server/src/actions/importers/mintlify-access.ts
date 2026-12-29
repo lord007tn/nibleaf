@@ -1,14 +1,18 @@
 import { settings_import_mintlify_hidden as hiddenMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_hidden';
+import { settings_import_mintlify_more as moreMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_more';
+import { settings_import_mintlify_omitted as omittedMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_omitted';
 import { settings_import_mintlify_private as privateMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_private';
 import { settings_import_mintlify_restricted as restrictedMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_restricted';
 import { settings_import_mintlify_search as searchMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_search';
 import { settings_import_mintlify_signin as signinMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_signin';
 import { settings_import_mintlify_signinone as signinoneMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_signinone';
+import { settings_import_mintlify_unchecked as uncheckedMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_unchecked';
 import { settings_import_mintlify_under as underMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_under';
 import { settings_import_mintlify_unreadable as unreadableMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_unreadable';
-import { MAX_IMPORT_FILES } from './content';
+import { MAX_IMPORT_FILES, parseFrontmatter } from './content';
 import { readImportFrontmatter } from './import-frontmatter';
-import type { NavNode } from './mintlify-mapping';
+import { mintlifyFlags, type NavNode } from './mintlify-mapping';
+import { filterVisibility } from './mintlify-visibility';
 import { repositoryFileName } from './repository-file';
 
 interface GroupAccess {
@@ -16,13 +20,18 @@ interface GroupAccess {
   hidden?: boolean;
 }
 
-const mintlifyPage = (raw: string) => {
+const settings = (raw: string) => {
   const { data, body } = readImportFrontmatter(raw);
-  const meta: Record<string, string> = {};
-  for (const [key, value] of Object.entries(data ?? {})) {
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') meta[key.toLowerCase()] = String(value);
-  }
-  return { data, meta, body: data ? body : '', unreadable: data ? undefined : body };
+  const flags = mintlifyFlags(data ?? {});
+  const signIn = flags.public !== undefined || flags.restricted || (!data && /^\s*["']?(groups|public)["']?\s*:/im.test(body));
+  return { body, flags, signIn, unreadable: data ? undefined : body };
+};
+
+const mintlifyPage = (raw: string) => {
+  const { body, flags, signIn, unreadable } = settings(raw);
+  // Match the original importer for titles, icons, tags and translation keys.
+  const meta: Record<string, string> = unreadable === undefined ? parseFrontmatter(raw.replace(/^\uFEFF/, '')).meta : {};
+  return { data: flags, meta, signIn, unreadable, ...filterVisibility(unreadable === undefined ? body : '') };
 };
 
 const messages = {
@@ -31,14 +40,16 @@ const messages = {
   under: underMessage,
   unreadable: unreadableMessage,
   hidden: hiddenMessage,
+  omitted: omittedMessage,
   search: searchMessage,
 };
 
 export class MintlifyAccess {
   private readonly groups = new Map<string, GroupAccess>();
-  private readonly files = new Map<keyof typeof messages, string[]>();
+  private readonly files = new Map<keyof typeof messages, Set<string>>();
   private readonly pages = new Map<string, ReturnType<typeof mintlifyPage>>();
-  private unmarked = 0;
+  private readonly unmarked = new Set<string>();
+  private unchecked = 0;
 
   constructor(
     private readonly load: (file: string) => Promise<string | null>,
@@ -51,8 +62,8 @@ export class MintlifyAccess {
     for (const node of nodes) {
       const other = node.kind === 'group' ? node : this.groups.get(node.path);
       const access = {
-        hidden: parent.hidden || other?.hidden,
-        public: parent.public === false ? false : (other?.public ?? parent.public),
+        hidden: parent.hidden || node.hidden || other?.hidden,
+        public: parent.public === false || node.public === false ? false : (other?.public ?? node.public ?? parent.public),
       };
       if (node.kind === 'group') this.navigation(node.children, access);
       else this.groups.set(node.path, access);
@@ -66,49 +77,74 @@ export class MintlifyAccess {
     if (raw === null) return;
     const page = mintlifyPage(raw);
     this.pages.set(file, page);
+    if (page.signIn) this.signIn = true;
     return page;
   }
 
-  async detectSignIn(resolve: (path: string) => string | undefined) {
-    let checked = 0;
+  async detectSignIn(
+    resolve: (path: string) => string | undefined,
+    blobs: ReadonlySet<string>,
+    baseDir: string,
+    fetchText: (file: string) => Promise<string | null>,
+  ) {
+    // Check files needed for the import first, including linked pages skipped for language.
     for (const path of this.groups.keys()) {
-      if (this.signIn || checked++ >= MAX_IMPORT_FILES) break;
+      if (this.signIn || this.pages.size >= MAX_IMPORT_FILES) break;
       const file = resolve(path);
-      if (!file) continue;
-      const data = (await this.page(file))?.data;
-      if (data && (Object.hasOwn(data, 'public') || Object.hasOwn(data, 'groups'))) this.signIn = true;
+      if (file) await this.page(file);
+    }
+    let remaining = MAX_IMPORT_FILES - this.pages.size;
+    for (const file of blobs) {
+      if (this.signIn) return;
+      if (!file.startsWith(baseDir) || !/\.mdx?$/i.test(file) || this.pages.has(file)) continue;
+      if (remaining-- <= 0) {
+        this.unchecked++;
+        continue;
+      }
+      // The regular GitHub reader enforces the per-file byte limit.
+      const raw = await fetchText(file).catch(() => null);
+      if (raw === null) this.unchecked++;
+      else if (settings(raw).signIn) this.signIn = true;
     }
   }
 
-  fields(path: string, file: string, data: Record<string, unknown> | undefined) {
+  fields(path: string, file: string, data: ReturnType<typeof mintlifyFlags>) {
+    const page = this.pages.get(file);
+    if (page?.omitted) this.note('omitted', file);
     const group = this.groups.get(path);
     const hidden = group?.hidden || data?.hidden === true;
     const noindex = hidden || data?.noindex === true;
     let reason: Exclude<keyof typeof messages, 'search'> | undefined;
-    if (!data) reason = 'unreadable';
-    else if (Object.hasOwn(data, 'groups')) reason = 'restricted';
-    else if (Object.hasOwn(data, 'public') && data.public !== true) reason = 'private';
+    if (page?.unreadable !== undefined) reason = 'unreadable';
+    else if (data.restricted) reason = 'restricted';
+    else if (data.public === false) reason = 'private';
     else if (group?.public === false) reason = 'under';
     else if (hidden) reason = 'hidden';
     const unmarked = !reason && this.signIn && !group?.public && data?.public !== true;
-    if (unmarked) this.unmarked++;
+    if (unmarked) this.unmarked.add(file);
     if (reason) this.note(reason, file);
     if (noindex) this.note('search', file);
     return { ...(reason || unmarked ? { hidden: true } : {}), ...(noindex ? { noindex: true as const } : {}) };
   }
 
   private note(reason: keyof typeof messages, file: string) {
-    const names = this.files.get(reason) ?? [];
-    names.push(repositoryFileName(file, 'the file'));
+    const names = this.files.get(reason) ?? new Set<string>();
+    names.add(file);
     this.files.set(reason, names);
   }
 
   warnings() {
     const lines: string[] = [];
-    if (this.unmarked) lines.push(this.unmarked === 1 ? signinoneMessage() : signinMessage({ count: this.unmarked }));
+    if (!this.signIn && this.unchecked) lines.push(uncheckedMessage({ count: this.unchecked }));
+    if (this.unmarked.size) lines.push(this.unmarked.size === 1 ? signinoneMessage() : signinMessage({ count: this.unmarked.size }));
     for (const reason of Object.keys(messages) as Array<keyof typeof messages>) {
       const names = this.files.get(reason);
-      if (names) lines.push(messages[reason]({ count: names.length, files: names.join(', ') }));
+      if (!names) continue;
+      const files = [...names]
+        .slice(0, 20)
+        .map((file) => repositoryFileName(file, 'the file'))
+        .join(', ');
+      lines.push(messages[reason]({ count: names.size, files: names.size > 20 ? moreMessage({ files, count: names.size - 20 }) : files }));
     }
     return lines;
   }

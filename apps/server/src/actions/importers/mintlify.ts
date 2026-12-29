@@ -67,10 +67,11 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     const { revision: branch, files: tree } = await getGitHubSnapshot(owner, name, ref);
     const blobs = new Set(tree.filter((item) => item.type === 'blob').map((item) => item.path));
     const textCache = new Map<string, Promise<string | null>>();
+    const fetchText = (filePath: string) => getGitHubTextFile(owner, name, branch, filePath);
     const loadText = (filePath: string) => {
       const cached = textCache.get(filePath);
       if (cached) return cached;
-      const pending = getGitHubTextFile(owner, name, branch, filePath);
+      const pending = fetchText(filePath);
       textCache.set(filePath, pending);
       return pending;
     };
@@ -185,7 +186,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         await importNavigation(nodes, defaultTarget, undefined, input.replaceExisting !== true, repository, baseDir, blobs, assets, summary, state);
       }
       // A setting on the last page can change the default for the whole site.
-      await access.detectSignIn((path) => pageFile(baseDir, path, blobs));
+      await access.detectSignIn((path) => pageFile(baseDir, path, blobs), blobs, baseDir, fetchText);
       for (const reserve of state.reserve) await reserve();
       summary.warnings.unshift(...access.warnings());
       await state.paths.resolve();

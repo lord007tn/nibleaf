@@ -26,6 +26,8 @@ export interface NavGroupNode {
 }
 
 interface NavPageNode {
+  public?: boolean;
+  hidden?: boolean;
   kind: 'page';
   /** Repo-relative page path without extension, e.g. `guides/quickstart`. */
   path: string;
@@ -92,11 +94,49 @@ const CONTAINERS = [
   { list: 'menus', label: 'menu', origin: 'menu' },
 ] as const;
 
+export const mintlifyFlags = (data: Dict) => {
+  const result: { public?: boolean; hidden?: boolean; noindex?: boolean; restricted?: boolean } = {};
+  for (const [key, value] of Object.entries(data)) {
+    const on = value === true || value === 1 || (typeof value === 'string' && /^(true|1|yes|on)$/i.test(value.trim()));
+    switch (key.toLowerCase()) {
+      case 'public':
+        result.public = result.public !== false && on;
+        break;
+      case 'hidden':
+        if (on) result.hidden = true;
+        break;
+      case 'noindex':
+        if (on) result.noindex = true;
+        break;
+      case 'groups':
+        result.restricted = true;
+        break;
+      default:
+        break;
+    }
+  }
+  return result;
+};
+
+const navigationFlags = (entry: Dict) => {
+  const flags = mintlifyFlags(entry);
+  return { ...(flags.public !== undefined ? { public: flags.public } : {}), ...(flags.hidden ? { hidden: true } : {}) };
+};
+
+const inheritFlags = (nodes: NavNode[], entry: Dict) => {
+  const flags = navigationFlags(entry);
+  for (const node of nodes) {
+    if (flags.hidden) node.hidden = true;
+    if (flags.public !== undefined && node.public !== false) node.public = flags.public;
+  }
+  return nodes;
+};
+
 // A group can signal sign-in even if the navigation parser drops it (for example, an empty group).
 export const hasMintlifyPublicGroup = (entry: unknown): boolean => {
   if (Array.isArray(entry)) return entry.some(hasMintlifyPublicGroup);
   if (!isDict(entry)) return false;
-  if (asString(entry.group) && Object.hasOwn(entry, 'public')) return true;
+  if (mintlifyFlags(entry).public !== undefined) return true;
   return (
     hasMintlifyPublicGroup(entry.groups) || hasMintlifyPublicGroup(entry.pages) || CONTAINERS.some(({ list }) => hasMintlifyPublicGroup(entry[list]))
   );
@@ -138,6 +178,7 @@ const parsePagesArray = (entries: unknown, warnings: string[]): NavNode[] => {
         if (path) {
           nodes.push({
             kind: 'page',
+            ...navigationFlags(entry),
             path,
             ...(asString(entry.label) || asString(entry.title) ? { title: asString(entry.label) ?? asString(entry.title) } : {}),
             ...(asString(entry.icon) ? { icon: asString(entry.icon) } : {}),
@@ -185,7 +226,7 @@ const resolveDivisions = (container: Dict, warnings: string[]): NavNode[] => {
         kind: 'group',
         title: title ?? 'Untitled',
         origin,
-        ...(item.hidden === true ? { hidden: true } : {}),
+        ...navigationFlags(item),
         children,
         ...(origin === 'version' && item.default === true ? { isDefault: true } : {}),
       });
@@ -226,15 +267,14 @@ const parseContainerObject = (entry: Dict, warnings: string[]): NavNode[] => {
         kind: 'group',
         title: groupTitle,
         origin: 'group',
-        ...(Object.hasOwn(entry, 'public') ? { public: entry.public === true } : {}),
-        ...(entry.hidden === true ? { hidden: true } : {}),
+        ...navigationFlags(entry),
         icon: asString(entry.icon),
         ...(stableSlug ? { slug: stableSlug } : {}),
         children,
       },
     ];
   }
-  return children;
+  return inheritFlags(children, entry);
 };
 
 /**
@@ -282,7 +322,7 @@ export const parseMintlifyNavigation = (config: Dict): MintlifyNavResult => {
     return { nodes, warnings };
   }
   if (isDict(navigation)) {
-    return { nodes: resolveDivisions(navigation, warnings), warnings };
+    return { nodes: inheritFlags(resolveDivisions(navigation, warnings), navigation), warnings };
   }
   warnings.push('The Mintlify config has no navigation section — no pages were imported from it.');
   return { nodes: [], warnings };
@@ -360,7 +400,7 @@ export const parseMintlifyLanguages = (config: Dict): MintlifyLanguageResult => 
       continue;
     }
     seen.add(normalizedCode);
-    const nodes = resolveDivisions(entry, warnings);
+    const nodes = inheritFlags(inheritFlags(resolveDivisions(entry, warnings), entry), navigation);
     if (nodes.length === 0) {
       warnings.push(`Navigation language "${code}" has no pages and was skipped.`);
       continue;
@@ -379,7 +419,7 @@ export const parseMintlifyLanguages = (config: Dict): MintlifyLanguageResult => 
       code,
       label: (extension ? asString(extension.label) : undefined) ?? LANGUAGE_LABELS[normalizedCode] ?? code,
       direction: languageDirection(code),
-      enabled: entry.hidden !== true,
+      enabled: !mintlifyFlags(entry).hidden,
       nodes,
       requestedDefault: entry.default === true,
       ...(checkedConfig?.success ? { config: checkedConfig.data } : {}),
