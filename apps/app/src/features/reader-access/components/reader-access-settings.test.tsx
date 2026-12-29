@@ -753,6 +753,28 @@ describe('advanced access', () => {
     expect(region()).toBeNull();
   });
 
+  it('picks audiences by name, distinguishes duplicates and retains unknown mappings', async () => {
+    mocks.data = readerData({
+      jwt: { ...JWT, claimMapping: { customer: 'gone', staff: 'a' } },
+      audiences: ['a', 'b'].map((id) => ({ id, name: 'Staff', grants: [], _count: { readers: 0 } })),
+    });
+    await render();
+    await openAdvanced();
+    const picks = document.querySelectorAll<HTMLSelectElement>('select[data-claim]');
+    expect(picks).toHaveLength(2);
+    expect(picks[0]?.selectedOptions[0]?.textContent).toContain('settings.visibility.jwt.unknownAudience');
+    expect(picks[0]?.selectedOptions[0]?.textContent).toContain('gone');
+    const staff = picks[1] as HTMLSelectElement;
+    expect([...staff.options].map((option) => option.textContent)).toEqual(['Staff (a)', 'Staff (b)']);
+    await act(async () => {
+      staff.value = 'b';
+      staff.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await saveBar();
+    if (dialog()) await confirmDialog();
+    expect(mocks.m.saveJwt.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ claimMapping: { customer: 'gone', staff: 'b' } }));
+  });
+
   it('labels every JWT input and shows a problem after the field is left', async () => {
     await render();
     await openAdvanced();
