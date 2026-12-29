@@ -139,6 +139,8 @@ const MAY_HIDE_CALL = /!\[|[$|]/;
 const WRITTEN_CALL = /\\\[(\^(?:\\[^\]\s]|[^\\[\]\s])+)\\\]|\\./gs;
 /** A footnote's opening written that way, at the start of a line or where two source lines were joined. */
 const WRITTEN_FOOTNOTE = /(^| )\\\[(\^(?:\\[^\]\s]|[^\\[\]\s])+)\\\]:/gm;
+/** That opening, where the text of a footnote starts, and the spaces after it. */
+const WRITTEN_OPENING = /^\\\[.*?\\\]:\s*/s;
 /** Text that opens a block right after a footnote's label, up to where a backslash makes it text. */
 const OPENS_BLOCK = /^(?:\d{1,9}(?=[.)](?:\s|$))|(?=#{1,6}(?:\s|$)|[-+](?:\s|$)|>|~~~|```|(?:-[ \t]*){3,}(?:\n|$)))/;
 const FOOTNOTE_LABEL = /\[\^((?:\\.|[^\\[\]\s])+)\]:/g;
@@ -650,7 +652,7 @@ function cutFootnotes(written: string, isOne: (label: string) => boolean): Array
 
 /** A footnote's serialized text with its opening as one. A block the text would open stays text, unless `source` opens it too. */
 function asFootnote(written: string, source: string): string {
-  const [opening = ''] = /^\\\[.*?\\\]:\s*/s.exec(written) ?? [];
+  const [opening = ''] = WRITTEN_OPENING.exec(written) ?? [];
   const body = written.slice(opening.length);
   const opens = OPENS_BLOCK.exec(body)?.[0];
   const isAuthored = opens === undefined || OPENS_BLOCK.exec(source.replace(FOOTNOTE_LINE, '').trimStart())?.[0] === opens;
@@ -884,7 +886,11 @@ function brokenCalls(source: GroupedSource, runs: readonly EditedRun[], textOf: 
   return broken;
 }
 
-const WORD = /[\p{L}\p{N}]+/gu;
+/** A word, or a symbol that can be all a text says: an emoji. */
+const WORD = /[\p{L}\p{N}]+|\p{So}/gu;
+const wordsOf = (text: string): string[] => text.match(WORD) ?? [];
+/** A joined word that was edited too is told by its ends, which must be more than chance. */
+const MIN_JOINED = 3;
 
 /** How often each word is in these texts, and the texts it is in. */
 function wordsIn(texts: Iterable<string>): Map<string, { count: number; texts: Set<string> }> {
@@ -899,6 +905,82 @@ function wordsIn(texts: Iterable<string>): Map<string, { count: number; texts: S
   return words;
 }
 
+/** Whether a footnote whose label has a backslash opens a serialized text: the serializer escapes labels its own way, so they are compared without. In code it is as it was. */
+const opensEscaped = (written: string, label: string): boolean =>
+  label.includes('\\') && !labelKey(written).includes(`[${label}]:`) && labelKey(unescaped(written)).includes(`[${unescaped(label)}]:`);
+
+/** The texts in a serialized block: each of its footnotes without its label, and what is before the first one. */
+const bodiesOf = (written: string): string[] =>
+  cutFootnotes(written, () => true).map((part) => (part.label === undefined ? part.written : part.written.replace(WRITTEN_OPENING, '')));
+
+/**
+ * The texts of a run where two of its loaded blocks were joined with no space between them:
+ * `Intro` and `Secret` are no words of `IntroSecret`. By the last word of the one and the
+ * first word of the other.
+ */
+function joinedIn(loaded: readonly string[], texts: readonly string[], isNew: (word: string) => boolean) {
+  const lasts = new Map<string, Set<string>>();
+  const firsts = new Map<string, Set<string>>();
+  for (const words of loaded.map(wordsOf)) {
+    const [first] = words;
+    const last = words.at(-1);
+    if (first === undefined || last === undefined) continue;
+    firsts.set(first, new Set());
+    lasts.set(last, new Set());
+  }
+  const lengthsOf = (words: ReadonlyMap<string, unknown>) => [...new Set([...words.keys()].map(({ length }) => length))];
+  const lastLengths = lengthsOf(lasts);
+  const firstLengths = lengthsOf(firsts);
+  for (const [word, { texts: holding }] of wordsIn(texts)) {
+    if (!isNew(word)) continue;
+    for (const lastLength of lastLengths) {
+      const last = lasts.get(word.slice(0, lastLength));
+      const rest = word.slice(lastLength);
+      if (!last || rest === '') continue;
+      for (const length of firstLengths) {
+        if (length > rest.length || (length < rest.length && Math.min(length, lastLength) < MIN_JOINED)) continue;
+        const first = firsts.get(rest.slice(-length)) ?? firsts.get(rest.slice(0, length));
+        if (!first) continue;
+        for (const text of holding) {
+          last.add(text);
+          first.add(text);
+        }
+      }
+    }
+  }
+  return { lasts, firsts };
+}
+
+/** The footnotes nothing on the loaded page names, but for others like them: readers were surely not shown them. */
+function hiddenFootnotes({ definitions, uses }: GroupedSource): ReadonlySet<string> {
+  const namedBy = new Map(uses.flatMap(({ named, footnote }) => (footnote === undefined ? [] : [[footnote, named] as const])));
+  const named = reach(
+    uses.flatMap(({ named: labels, footnote }) => (footnote === undefined ? [...labels] : [])),
+    namedBy,
+  );
+  return new Set(definitions.map(({ label }) => label).filter((label) => isFootnote(label) && !named.has(label)));
+}
+
+/** The words at the end of a footnote's text that it does not end with any more. */
+function wordsCutOff(before: readonly string[], after: readonly string[]): string[] {
+  const was = before.join(' ');
+  const is = after.join(' ');
+  let same = 0;
+  while (same < is.length && was[same] === is[same]) same++;
+  // Cut inside a word, what is left of it went. A word that was changed is one that went.
+  if (same < is.length && was[same] !== ' ') same = was.lastIndexOf(' ', same - 1) + 1;
+  const cut = wordsOf(was.slice(same));
+  return cut.at(-1) === wordsOf(is.slice(same)).at(-1) ? [] : cut;
+}
+
+/** Whether a text starts or ends with what was `cut` off a footnote, as after Enter or a paste. One word in common is chance, unless it is all there is. */
+function takesUp(text: readonly string[], cut: readonly string[]): boolean {
+  const enough = Math.min(2, cut.length);
+  const starts = cut.slice(0, enough).every((word, index) => text[index] === word);
+  const end = Math.min(enough, text.length);
+  return starts || (end > 0 && cut.slice(-end).every((word, index) => text[text.length - end + index] === word));
+}
+
 /**
  * By edited group, what became of a footnote in it that is none any more, or of a later
  * paragraph of one that has left it: the text it is now, or nothing when it is gone and
@@ -906,6 +988,9 @@ function wordsIn(texts: Iterable<string>): Map<string, { count: number; texts: S
  *
  * Its label may be nowhere on the page. Then it is still there when the page has as many
  * blocks at that place as before, or more of its words than the other edited blocks had.
+ *
+ * Text can also move and leave the footnote one: a paragraph joined to a footnote nothing
+ * calls is hidden with it, and Enter in such a footnote shows readers what is after it.
  */
 function brokenFootnotes(
   source: GroupedSource,
@@ -913,6 +998,7 @@ function brokenFootnotes(
   runs: readonly EditedRun[],
   { footnotes, ends, hiding }: Pick<SettledDefinitions, 'footnotes' | 'ends' | 'hiding'>,
   textOf: (block: number) => string,
+  current: readonly WrittenBlock[],
 ): Map<number, string> {
   const broken = new Map<number, string>();
   const isLost = ({ label }: Definition) => isFootnote(label) && !footnotes.has(label);
@@ -924,8 +1010,13 @@ function brokenFootnotes(
     INDENTED.test(source.lines[source.groups[index]?.from ?? 0] ?? '') &&
     footnoteOf(source, index) !== undefined;
   const lost = runs.map(({ groups }) => groups.filter((index) => hasLeft(index) || source.definitionsIn.get(index)?.some(isLost)));
-  if (hiding.size === 0 && lost.every((groups) => groups.length === 0)) return broken;
+  if (hiding.size === 0 && footnotes.size === 0 && lost.every((groups) => groups.length === 0)) return broken;
 
+  /** What a group said when the page was loaded, by block and footnote. */
+  const loadedBodies = (index: number): string[] => {
+    const group = source.groups[index];
+    return group ? source.blocks.slice(group.block, group.block + group.count).flatMap(({ text }) => bodiesOf(text)) : [];
+  };
   const now = wordsIn(runs.flatMap((run) => run.blocks).map(textOf));
   const then = wordsIn(runs.flatMap((run) => run.groups).map((index) => loadedText(source, index)));
   const saying = new Map<string, Set<string>>();
@@ -943,7 +1034,23 @@ function brokenFootnotes(
     }
     return found;
   };
+  const hidden = hiddenFootnotes(source);
   for (const [at, run] of runs.entries()) {
+    let joined: ReturnType<typeof joinedIn> | undefined;
+    /** The texts where one with these words was joined to another. */
+    const joinsOf = (words: readonly string[]): Set<string> => {
+      joined ??= joinedIn(
+        run.groups.flatMap(loadedBodies),
+        run.blocks.map(textOf),
+        (word) => (now.get(word)?.count ?? 0) > (then.get(word)?.count ?? 0),
+      );
+      return new Set([...(joined.firsts.get(words[0] ?? '') ?? []), ...(joined.lasts.get(words.at(-1) ?? '') ?? [])]);
+    };
+    /** The texts that hold what a group said, also when it was joined to another. */
+    const holdingGroup = (index: number): Set<string> => {
+      const bodies = loadedBodies(index);
+      return new Set([...holding(bodies.join(' ')), ...bodies.flatMap((body) => [...joinsOf(wordsOf(body))])]);
+    };
     const isPaired = run.groups.reduce((sum, index) => sum + (source.groups[index]?.count ?? 0), 0) === run.blocks.length;
     const isLostHere = new Set(lost[at]);
     let place = 0;
@@ -954,7 +1061,9 @@ function brokenFootnotes(
       if (!isLostHere.has(index)) continue;
       const written = loadedText(source, index);
       const calls = writtenCalls(written);
-      const labels = (source.definitionsIn.get(index) ?? []).filter((definition) => isLost(definition) && calls.has(definition.label));
+      const labels = (source.definitionsIn.get(index) ?? []).filter(
+        (definition) => isLost(definition) && (calls.has(definition.label) || opensEscaped(written, definition.label)),
+      );
       if (labels.length === 0 && !hasLeft(index)) continue;
       const texts = new Set<string>();
       let isCalled = false;
@@ -964,17 +1073,47 @@ function brokenFootnotes(
         const opened = [...(said ?? [])].filter((text) => cutFootnotes(text, (one) => one === label).some((part) => part.label === label));
         for (const text of opened.length > 0 ? opened : (said ?? [])) texts.add(text);
       }
-      if (texts.size === 0) for (const text of own.length > 0 ? own.map(textOf) : holding(written)) texts.add(text);
+      if (texts.size === 0) for (const text of own.length > 0 ? own.map(textOf) : holdingGroup(index)) texts.add(text);
       if (texts.size > 0 || isCalled) broken.set(index, [...texts].join('\n\n'));
     }
     // Text readers were shown, in a footnote that may not be.
     const taken = run.blocks.filter((block) => hiding.has(block)).map(textOf);
-    if (taken.length === 0) continue;
-    for (const index of run.groups) {
+    for (const index of taken.length > 0 ? run.groups : []) {
       if (broken.has(index)) continue;
-      const held = holding(loadedText(source, index));
+      const held = holdingGroup(index);
       const text = taken.filter((one) => held.has(one) && !source.definitionsIn.get(index)?.some((own) => footnotes.has(own.label)));
       if (text.length > 0) broken.set(index, text.join('\n\n'));
+    }
+    // Text readers were not shown, cut off the footnote it was in.
+    const cuts = run.groups.filter((index) => source.definitionsIn.get(index)?.some(({ label }) => hidden.has(label) && footnotes.has(label)));
+    if (cuts.length === 0) continue;
+    const parts = run.blocks.map((block) => cutFootnotes(current[block]?.text ?? '', (label) => footnotes.has(label)));
+    const placeOf = new Map(parts.flatMap((own, place) => own.map(({ label }) => [label, place] as const)));
+    const bodyOf = (own: ReturnType<typeof cutFootnotes>, label: string) =>
+      wordsOf((own.find((part) => part.label === label)?.written ?? '').replace(WRITTEN_OPENING, ''));
+    for (const index of cuts) {
+      if (broken.has(index)) continue;
+      const loaded = cutFootnotes(loadedText(source, index), () => true);
+      for (const { label } of source.definitionsIn.get(index) ?? []) {
+        const from = placeOf.get(label);
+        if (from === undefined || !hidden.has(label)) continue;
+        const cut = wordsCutOff(bodyOf(loaded, label), bodyOf(parts[from] ?? [], label));
+        if (cut.length === 0) continue;
+        const held = holding(cut.join(' '));
+        const joinedTo = joinsOf(cut);
+        // Up to the next footnote: what is after that one was never in this one.
+        for (let place = from + 1; place < parts.length && parts[place]?.[0]?.label === undefined; place++) {
+          const text = textOf(run.blocks[place] ?? -1);
+          if (!joinedTo.has(text) && !(held.has(text) && takesUp(wordsOf(parts[place]?.[0]?.written ?? ''), cut))) continue;
+          broken.set(
+            index,
+            run.blocks
+              .slice(from, place + 1)
+              .map(textOf)
+              .join('\n\n'),
+          );
+        }
+      }
     }
   }
   return broken;
@@ -1356,7 +1495,9 @@ function rewrittenParts(
     // lines they edited part of: a paragraph the editor splits around its image.
     if (after === undefined || (!after.all && chunksOf(source.lines, group.from, group.to).length === 1)) {
       const text = broke.get(index);
-      if (text !== undefined) parts.push({ before, after: text });
+      // One that lost its later paragraphs too is said with them.
+      const isSaid = text !== undefined && [...(spliced?.left.values() ?? [])].some((part) => part.before.startsWith(`${before}\n`));
+      if (text !== undefined && !isSaid) parts.push({ before, after: text });
       continue;
     }
     const now = after.all ? after.text : loadedText(source, index);
@@ -1415,7 +1556,7 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
     const restored = mayKeep ? restoreFootnotes(groups, comparison, runs, current) : NOTHING_RESTORED;
     const brokenIn = ({ texts, ...footnotes }: Pick<SettledDefinitions, 'texts' | 'footnotes' | 'ends' | 'hiding'>) => {
       const textOf = (block: number) => texts.get(block) ?? current[block]?.text ?? '';
-      return new Map([...brokenCalls(groups, runs, textOf), ...brokenFootnotes(groups, comparison, runs, footnotes, textOf)]);
+      return new Map([...brokenCalls(groups, runs, textOf), ...brokenFootnotes(groups, comparison, runs, footnotes, textOf, current)]);
     };
     // With the footnotes and calls of the edited blocks, and without when the editor then reads another page.
     for (const footnotes of restored.texts.size > 0 ? [restored, NOTHING_RESTORED] : [NOTHING_RESTORED]) {

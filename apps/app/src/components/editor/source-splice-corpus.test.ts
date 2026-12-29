@@ -69,7 +69,7 @@ const readerCalls = (markdown: string) => {
   return calls;
 };
 
-const words = (text: string) => text.match(/[\p{L}\p{N}]{2,}/gu) ?? [];
+const words = (text: string): string[] => text.match(/[\p{L}\p{N}]{2,}/gu) ?? [];
 const textOf = (node: Nodes): string => [...readerNodes(node)].map((child) => ('value' in child ? child.value : '')).join(' ');
 
 /** By footnote, its text: also of one nothing calls. */
@@ -90,6 +90,30 @@ const wordsOutside = (markdown: string) => {
   };
   visit(readerTree(markdown));
   return counts;
+};
+
+const squashed = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '');
+const timesIn = (text: string, part: string) => (part === '' ? 0 : text.split(part).length - 1);
+/** The page's text outside every footnote, with nothing between its words: one joined to another is still in it. */
+const textOutside = (markdown: string) => {
+  const visit = (node: Nodes): string => {
+    if (node.type === 'footnoteDefinition') return '';
+    return 'value' in node ? node.value : 'children' in node ? node.children.map(visit).join('') : '';
+  };
+  return squashed(visit(readerTree(markdown)));
+};
+
+/** The first paragraph of each footnote of `source` that is on the page of `saved` as text and was not before, also of one letter or joined to other text. */
+const footnotesShown = (source: string, saved: string): string[] => {
+  const after = definitionsOf(saved);
+  const gone = [...definitionsOf(source)].filter(([label]) => !after.has(label));
+  if (gone.length === 0) return [];
+  const before = textOutside(source);
+  const now = textOutside(saved);
+  return gone.flatMap(([, { children }]) => {
+    const text = squashed(children.slice(0, 1).map(textOf).join(' '));
+    return timesIn(now, text) > timesIn(before, text) ? [text] : [];
+  });
 };
 
 /** The footnotes of `source`, and later paragraphs of them, whose words are ordinary text in `saved`, whatever became of their labels. */
@@ -139,6 +163,12 @@ it('every page reads as the one saved before, and few fall back to it', () => {
     parse.mockRestore();
     // A footnote that is only text now is never so in silence (#1058), called or not, whatever its label is now.
     if (rewritten.length === 0) expect(footnotesAsText(source, markdown), `page ${index}`).toEqual([]);
+    // And what is shown now is in the notice.
+    const said = rewritten.map(({ after }) => textOutside(after)).join('\n');
+    expect(
+      footnotesShown(source, markdown).filter((text) => !said.includes(text)),
+      `page ${index}`,
+    ).toEqual([]);
     if (markdown === before) {
       const isRejected = tried !== undefined && tried !== before;
       const isSkipped = tried === undefined && before !== source && source.trimEnd() !== loaded.serialized.trimEnd();
@@ -154,7 +184,11 @@ it('every page reads as the one saved before, and few fall back to it', () => {
     const hidden = lostReaderWords([before, source], markdown);
     if (hidden.length > 0) {
       hiddenWords += 1;
-      expect(rewritten.length, `page ${index}: ${hidden}`).toBeGreaterThan(0);
+      const reported = rewritten.map((part) => `${part.before}\n${part.after}`).join('\n');
+      expect(
+        hidden.filter((word) => !words(reported).includes(word)),
+        `page ${index}`,
+      ).toEqual([]);
     }
     // A call is kept, and never made.
     const loadedCalls = readerCalls(source);

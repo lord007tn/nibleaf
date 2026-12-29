@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { growthMs, growthTestsEnabled, linearGrowthLimit } from '@nibleaf/shared/testing/growth';
 import { Editor } from '@tiptap/core';
+import type { Transaction } from '@tiptap/pm/state';
 import { describe, expect, it } from 'vitest';
 import { emitPreservingSource } from './source-splice';
 import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-editor';
@@ -91,6 +92,35 @@ describe.runIf(growthTestsEnabled)('source splice growth', () => {
       large.destroy();
     }
   }, 120_000);
+
+  it.each<[string, (tr: Transaction, start: number, text: string) => void]>([
+    ['joined to the paragraph above without their label', (tr, start, text) => tr.delete(start - 1, start + 1 + text.indexOf('Secret'))],
+    ['split by Enter', (tr, start, text) => tr.split(start + 1 + text.indexOf('note'))],
+  ])(
+    'reports 800 footnotes nothing calls that were %s in one pass, against 200',
+    (_name, change) => {
+      const uncalled = (n: number) =>
+        `Start _here_.\n\n${Array.from({ length: n }, (_, index) => `Rule${index}\n\n[^${index}]: Secret${index} note${index}\n`).join('\n')}`;
+      const changeNotes: Edit = (editor) => {
+        const { tr } = editor.state;
+        editor.state.doc.forEach((node, offset) => {
+          if (node.textContent.startsWith('[^')) change(tr, tr.mapping.map(offset), node.textContent);
+        });
+        editor.view.dispatch(tr);
+      };
+      const small = edited(200, uncalled, changeNotes);
+      const large = edited(800, uncalled, changeNotes);
+      try {
+        expect(large.emit().rewritten).toHaveLength(800);
+        const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
+        expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+      } finally {
+        small.destroy();
+        large.destroy();
+      }
+    },
+    120_000,
+  );
 
   it.each([
     ['keeps', 'x', 800, 0],
