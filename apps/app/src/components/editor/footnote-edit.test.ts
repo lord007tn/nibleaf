@@ -473,3 +473,39 @@ describe('a footnote that cannot be kept is reported', () => {
     expect(save(loaded).rewritten.map(({ before }) => before)).toContain('> [^1]: After ninety days.');
   });
 });
+
+const joinAbove = (text: string) => editor.view.dispatch(editor.state.tr.join(find(text).from - 1));
+const enterBefore = (text: string) => editor.view.dispatch(editor.state.tr.split(find(text).from));
+
+describe('text that moves between a footnote nothing calls and the page is reported (#1125)', () => {
+  it.each<[string, string, () => void, ReturnType<typeof save>]>([
+    [
+      'Enter inside it',
+      'Intro.\n\n[^a]: Private Secret\n',
+      () => enterBefore('Secret'),
+      {
+        markdown: 'Intro.\n\n[^a]: Private \n\nSecret\n',
+        rewritten: [{ before: '[^a]: Private Secret', after: '[^a]: Private \n\nSecret' }],
+      },
+    ],
+    [
+      'its label deleted, and joined to the paragraph above with no space',
+      'Intro\n\n[^a]: Secret\n',
+      () => {
+        replace('[^a]: ', '');
+        joinAbove('Secret');
+      },
+      { markdown: 'IntroSecret\n', rewritten: [{ before: '[^a]: Secret', after: 'IntroSecret' }] },
+    ],
+    [
+      'a paragraph joined to it with no space',
+      '[^a]: Private\n\nPublic\n',
+      () => joinAbove('Public'),
+      { markdown: '[^a]: PrivatePublic\n', rewritten: [{ before: 'Public', after: '[^a]: PrivatePublic' }] },
+    ],
+  ])('%s', (_name, source, edit, expected) => {
+    const loaded = load(source);
+    edit();
+    expect(save(loaded)).toEqual(expected);
+  });
+});
