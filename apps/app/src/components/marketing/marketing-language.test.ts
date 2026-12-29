@@ -22,6 +22,8 @@ describe('marketingCounterpart', () => {
   });
 
   it.each([
+    '/cloud',
+    '/contact',
     '/compare/nibleaf-vs-mintlify',
     '/compare/nibleaf-vs-gitbook',
     '/compare/nibleaf-vs-docusaurus',
@@ -40,8 +42,8 @@ describe('marketingCounterpart', () => {
   });
 
   it('has none for a page that exists in one language only', () => {
-    expect(marketingCounterpart('/cloud')).toBeNull();
     expect(marketingCounterpart('/about')).toBeNull();
+    expect(marketingCounterpart('/terms')).toBeNull();
   });
 });
 
@@ -49,16 +51,16 @@ describe('Arabic addresses', () => {
   // The redirect asks the sitemap, whose article registry is slow to import on a busy machine.
   beforeAll(() => import('@/lib/marketing-sitemap'), 60_000);
 
-  it.each(['/ar/cloud', '/ar/about', '/ar/tools/rtl-documentation-readiness'])('%s, a page only in English, opens the English page', async (path) => {
+  it.each(['/ar/about', '/ar/terms', '/ar/tools/rtl-documentation-readiness'])('%s, a page only in English, opens the English page', async (path) => {
     const outcome = await loadMarketingPage(path).catch((error: unknown) => error);
     expect(isRedirect(outcome)).toBe(true);
     expect((outcome as { options: { href?: string; statusCode?: number } }).options).toMatchObject({ href: path.slice(3), statusCode: 307 });
   });
 
-  it.each(['/ar//cloud', '/ar///cloud/', '/ar/Cloud'])('%s redirects to the page at its own address', async (path) => {
+  it.each(['/ar//about', '/ar///about/', '/ar/About'])('%s redirects to the page at its own address', async (path) => {
     const outcome = await loadMarketingPage(path).catch((error: unknown) => error);
     expect(isRedirect(outcome)).toBe(true);
-    expect((outcome as { options: { href?: string } }).options.href).toBe('/cloud');
+    expect((outcome as { options: { href?: string } }).options.href).toBe('/about');
   });
 
   it.each([
@@ -82,7 +84,7 @@ describe('Arabic addresses', () => {
 
   // The first page loaded pays for importing the marketing pages and their SEO
   // helpers, which can pass the default 5 s on a busy machine (as routes.test.ts).
-  it.each(['/ar/pricing', '/ar/self-hosting', '/ar/compare/nibleaf-vs-mintlify', '/ar/alternatives/readme', '/ar/blog'])(
+  it.each(['/ar/pricing', '/ar/self-hosting', '/ar/cloud', '/ar/contact', '/ar/compare/nibleaf-vs-mintlify', '/ar/alternatives/readme', '/ar/blog'])(
     '%s renders its own Arabic page instead of redirecting',
     async (path) => {
       const data = await loadMarketingPage(path);
