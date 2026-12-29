@@ -1,9 +1,8 @@
 /** Language links map page to page where a translation exists (MKT-002). */
 import { isNotFound, isRedirect } from '@tanstack/react-router';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { landingAr } from './copy/landing.ar';
-import { shellAr } from './copy/shell.ar';
-import { useCasesAr } from './copy/use-cases.ar';
+import { BLOG_ENTRIES } from '@/lib/blog';
+import { publishedDocs } from '@/lib/marketing-docs.test-utils';
 import { loadMarketingPage, marketingCounterpart } from './routes';
 
 vi.mock('@/functions/marketing', () => ({ getGithubStarsFn: vi.fn(async () => 7) }));
@@ -51,22 +50,26 @@ describe('marketingCounterpart', () => {
   });
 });
 
-/** Every `{ label, href }` in a copy module, however deep. */
-function linksIn(value: unknown): { label: string; href: string }[] {
-  if (typeof value !== 'object' || value === null) return [];
-  const own = 'href' in value && 'label' in value ? [value as { label: string; href: string }] : [];
-  return [...own, ...Object.values(value).flatMap(linksIn)];
-}
+const arabicCopy = import.meta.glob<string>('./copy/*.ar.ts', { eager: true, query: '?raw', import: 'default' });
+const posts = import.meta.glob<string>('../../content/blog/*.mdx', { eager: true, query: '?raw', import: 'default' });
+const arabicPosts = Object.entries(posts).filter(([, source]) => /^language: ['"]?ar\b/m.test(source));
+/** A path on this site, as a quoted string, a Markdown link target or a full address. */
+const SITE_PATH = /(?:['"`(]|https:\/\/nibleaf\.com)(\/[a-z][\w/-]*)(?=[?#'"`)\s])/g;
+const DOCS_LINK = /https:\/\/docs\.nibleaf\.com[^\s'"`)#]*/g;
 
-describe('links in the Arabic copy', () => {
-  it.each([
-    ['the home page', landingAr],
-    ['the header and footer', shellAr],
-    ['the use cases', useCasesAr],
-  ])('open the Arabic page when the site has it (%s)', (_name, copy) => {
-    const links = linksIn(copy).filter((link) => link.href.startsWith('/') && !/^\/ar(?:[/#?]|$)/.test(link.href));
-    const stale = links.filter((link) => marketingCounterpart(link.href.split(/[?#]/)[0] ?? ''));
-    expect(stale).toEqual([]);
+describe('links in Arabic', () => {
+  it('reads the Arabic copy and posts', () => {
+    expect(Object.keys(arabicCopy)).toContain('./copy/shell.ar.ts');
+    expect(arabicPosts).toHaveLength(BLOG_ENTRIES.filter((entry) => entry.language === 'ar').length);
+  });
+
+  it.each([...Object.entries(arabicCopy), ...arabicPosts])('open the Arabic page when the site has one (%s)', (_file, source) => {
+    const paths = [...source.matchAll(SITE_PATH)].map((match) => match[1] ?? '');
+    expect(paths.filter((path) => !/^\/ar(?:\/|$)/.test(path) && marketingCounterpart(path))).toEqual([]);
+  });
+
+  it.each(Object.entries(arabicCopy))('open a published documentation page without a redirect (%s)', (_file, source) => {
+    expect((source.match(DOCS_LINK) ?? []).filter((link) => !publishedDocs.has(link))).toEqual([]);
   });
 });
 
