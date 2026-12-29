@@ -6,6 +6,12 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- **Self-hosting upgrade:** Update your Compose file. Until you set `SUPPORT_EMAIL`,
+  suspended accounts, new sign-in emails and publishing errors for sites taken
+  down by moderators no longer name an address. **Report abuse** needs
+  `ABUSE_EMAIL` or `SUPPORT_EMAIL`. Set `TERMS_URL` and `PRIVACY_URL` to link
+  to your own HTTPS pages at sign-in and sign-up.
+
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
 - Mintlify imports now hide restricted pages, keep pages out of search when requested, and list the affected files. Check earlier imports before publishing. Nibleaf cannot detect sign-in if no file mentions it.
 

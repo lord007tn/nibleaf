@@ -96,6 +96,9 @@ x-service-env: &service-env
   ADMIN_URL: ${ADMIN_URL:-https://admin.nibleaf.com}
   SITE_BASE_DOMAIN: ${SITE_BASE_DOMAIN:-nibleaf.com}
   SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+  ABUSE_EMAIL: ${ABUSE_EMAIL:-}
+  TERMS_URL: ${TERMS_URL:-}
+  PRIVACY_URL: ${PRIVACY_URL:-}
   # Dedicated DNS-only ingress target. Do not use the Cloudflare-proxied apex:
   # third-party hostnames can otherwise be claimed by a former SaaS provider at
   # the shared edge even after their DNS CNAME is changed.

@@ -169,13 +169,25 @@ test('a missing or malformed SUPPORT_EMAIL is left out and never stops the web s
   }
 });
 
-// Read from the script's own table, so a marker added later is tested too.
 test('optional addresses and legal links can change or be rejected without stopping startup', () => {
   const fixture = runtimeFixture('operator');
   try {
     writeFileSync(fixture.client, '["nibleaf-runtime-abuse.invalid","nibleaf-runtime-terms.invalid","nibleaf-runtime-privacy.invalid"]');
-    const valid = { ABUSE_EMAIL: 'report@test.example', TERMS_URL: 'https://test.example/t?a=1&b=2', PRIVACY_URL: 'https://test.example/p' };
-    for (const bad of [null, 'javascript:alert(1)', 'data:text/html,x', 'http://test.example', 'https://test.example/\n', 'https://test.example/"', 'https://test.example/<x>', 'https://nibleaf-runtime-app.invalid']) {
+    const valid = { ABUSE_EMAIL: 'report@test.example', TERMS_URL: 'https://test.example/t?a=$&b=2', PRIVACY_URL: 'https://test.example/p' };
+    for (const bad of [
+      null,
+      'javascript:alert(1)',
+      'data:text/html,x',
+      'http://test.example',
+      'https://test.example/\n',
+      'https://test.example/"',
+      'https://test.example/<x>',
+      'https://test.example/$' + '{alert(1)}',
+      'https://test.example/`',
+      'https://test.example/\\',
+      'https://user:pass@test.example/',
+      'https://nibleaf-runtime-app.invalid',
+    ]) {
       const result = configureRuntime(fixture.output, bad ? { ABUSE_EMAIL: 'a@test.example?subject=x', TERMS_URL: bad, PRIVACY_URL: bad } : valid);
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(JSON.parse(readFileSync(fixture.client, 'utf8')), bad ? ['', '', ''] : Object.values(valid));
@@ -186,6 +198,7 @@ test('optional addresses and legal links can change or be rejected without stopp
   }
 });
 
+// Read from the script's own table, so a marker added later is tested too.
 const markerHosts = [...readFileSync(runtimeScript, 'utf8').matchAll(/\['(?:https?:\/\/)?(nibleaf-runtime-[a-z]+\.invalid)'/g)].map(
   (match) => match[1],
 );
@@ -203,6 +216,12 @@ test('no SUPPORT_EMAIL value stops the web service: reserved markers, bad length
       'help@-.example',
       'help@docs-.example',
       'help@acme.test\nother@acme.test',
+      'help@acme.test\n',
+      'javascript:help@acme.test',
+      'data:help@acme.test',
+      'help@acme.test?subject=hello',
+      '"help"@acme.test',
+      '<help@acme.test>',
       '$&@acme.test',
       `${'a'.repeat(65)}@acme.test`,
       `help@${'a'.repeat(64)}.test`,

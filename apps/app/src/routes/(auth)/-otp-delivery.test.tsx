@@ -87,6 +87,7 @@ describe('required auth email delivery feedback', () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await act(async () => root.unmount());
     container.remove();
     vi.clearAllMocks();
@@ -135,7 +136,11 @@ describe('required auth email delivery feedback', () => {
     expect(container.textContent).not.toContain('Please wait before requesting another code.');
   });
 
-  it('explains the suspension without repeating an address from the server', async () => {
+  it.each([
+    ['', 'تم إيقاف هذا الحساب.'],
+    ['local@example.test', 'تم إيقاف هذا الحساب. للمساعدة، راسل local@example.test.'],
+  ])('explains a suspension with the local contact %s', async (address, expected) => {
+    vi.stubEnv('VITE_SUPPORT_EMAIL', address);
     mocks.send.mockResolvedValue({ error: null });
     mocks.verify.mockResolvedValue({
       error: { status: 403, message: 'This account has been suspended. Contact help@example.test if you believe this is a mistake.' },
@@ -143,7 +148,8 @@ describe('required auth email delivery feedback', () => {
     await render(signIn);
     await submit();
     await enter('[data-input-otp]', '123456');
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('تم إيقاف هذا الحساب.');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(expected);
+    if (address) expect(container.textContent?.split(address)).toHaveLength(2);
   });
 
   it('does not call the code invalid when the request never reached the server', async () => {
