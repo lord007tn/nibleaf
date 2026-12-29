@@ -8,7 +8,7 @@ it.each([
   ['ar/', ArabicDocumentationPlatformsPage],
 ] as const)('links the %splatform guide to localized product docs', (prefix, Page) => {
   const html = renderToStaticMarkup(<Page />);
-  for (const slug of ['arabic-rtl', 'migrate-from-gitbook']) {
+  for (const slug of ['arabic-rtl', 'migration']) {
     expect(html).toContain(`href="https://docs.nibleaf.com/${prefix}use-nibleaf/${slug}"`);
   }
   expect(html).not.toMatch(/Essential|\$65\b|free Starter|Mintlify Starter is free/i);
