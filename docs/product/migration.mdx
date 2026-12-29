@@ -210,8 +210,9 @@ also true if the repository turns that group into a page, or that page into a gr
 page imported to another address is a new page and is visible, even if your earlier page
 is hidden. Check the navigation before you publish.
 
-A GitBook file with `hidden: true` also hides its page. Removing that line doesn't show
-the page again: turn off **Hidden** in the page's settings.
+A GitBook file with `hidden: true`, or with an `if` condition at the top, also hides its
+page. The pages listed under a page with a condition are hidden too. This happens at every
+import, also when you showed the page in between. Removing the line doesn't show the page again: turn off **Hidden** in the page's settings.
 
 To bring back what an import replaced, open the page, select **History**, and restore
 the entry saved when the import ran. This restores the page's title, text, description,

@@ -179,6 +179,8 @@ export const rewriteMintlifyInternalLinks = (
     sourceUrl?: string;
     appOrigins?: readonly string[];
     onUnresolved?: (reference: string) => void;
+    /** Hears of each link to an imported page, with the address of that page. */
+    onResolved?: (reference: string, target: string) => void;
     languageCode?: string;
     languageRoutes?: ReadonlyMap<string, ReadonlyMap<string, string>>;
   } = {},
@@ -231,6 +233,7 @@ export const rewriteMintlifyInternalLinks = (
       if (!/\.[a-z0-9]{2,8}$/i.test(path) || /\.(?:mdx?|html)$/i.test(path)) options.onUnresolved?.(original);
       return original;
     }
+    options.onResolved?.(original, target);
     if (!target.includes('?')) return `${target}${suffix}`;
     const destination = new URL(target, 'https://import.invalid');
     const suffixUrl = new URL(suffix || '/', 'https://import.invalid');
