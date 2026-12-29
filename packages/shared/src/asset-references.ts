@@ -156,12 +156,16 @@ function* requestedPaths(text: string): Generator<string> {
 /** The texts to look for file names in: the text with character references,
  *  percent-encoding and backslash escapes (Markdown, JSON) undone, with and
  *  without the last step because a backslash can also end an address, and then
- *  the paths a browser would request. */
+ *  the paths a browser would request. A browser drops tabs and line breaks
+ *  inside an address, so the text is read without them too; between addresses
+ *  they still separate, in the text as it is. */
 function* readings(text: string): Generator<string> {
   const plain = text.includes('&') ? decodeReferences(text) : text;
   const versions = plain.includes('\\') ? [plain, unescapeBackslashes(plain)] : [plain];
+  const joined = plain.replace(/[\t\n\r]+/g, '');
+  if (joined !== plain && joined.includes('assets')) versions.push(joined);
   for (const version of versions) yield decodePercent(version);
-  if (!text.includes('assets') && !plain.includes('assets') && !plain.includes('%')) return;
+  if (!text.includes('assets') && !joined.includes('assets') && !plain.includes('%')) return;
   for (const version of versions) yield* requestedPaths(version);
 }
 
@@ -188,32 +192,42 @@ const candidates = (match: string): Set<string> => {
   return found;
 };
 
+/** How an imported file's name goes on from the hash of its source. Files from
+ *  one source can share the hash, so only hash and file name together name one. */
+const IMPORTED = /^imports\/[a-z0-9-]*?([0-9a-f]{24}-.+)$/s;
+
 /** The part of a stored name that no other file shares: the random id of an
- *  upload, or the hash of an imported file's source. Null for a name without one. */
+ *  upload, or an imported file's source hash with its file name. Null for a name without one. */
 const uniqueId = (key: string): string | null => {
   const name = key.slice(key.indexOf('/assets/') + '/assets/'.length);
-  return (/^imports\/[a-z0-9-]*?([0-9a-f]{24})(?![0-9a-f])/.exec(name) ?? /^([A-Za-z0-9_-]{20})(?=[-.])/.exec(name))?.[1] ?? null;
+  return (IMPORTED.exec(name) ?? /^([A-Za-z0-9_-]{20})(?=[-.])/.exec(name))?.[1] ?? null;
 };
 
 /** The safety net for an address no reading above gets right: a file counts as
- *  used where its unique id stands in the text. */
+ *  used where its unique id stands in the text. Where the text could name two
+ *  imported files, it names neither: only their address tells them apart. */
 class StoredFiles {
-  private readonly byId = new Map<string, string[]>();
+  /** By the 20 characters of an upload's id or the 24 of an import's hash. */
+  private readonly byStart = new Map<string, { id: string; key: string }[]>();
   constructor(stored: readonly string[]) {
     for (const key of stored) {
       const id = uniqueId(key);
       if (!id) continue;
-      const same = this.byId.get(id);
-      if (same) same.push(key);
-      else this.byId.set(id, [key]);
+      const start = id.slice(0, 24);
+      const same = this.byStart.get(start);
+      if (same) same.push({ id, key });
+      else this.byStart.set(start, [{ id, key }]);
     }
   }
   *find(text: string, accept: (key: string) => void): Generator<number> {
-    if (this.byId.size === 0) return;
-    for (const { 0: run } of text.matchAll(/[A-Za-z0-9_-]{20,}/g)) {
+    if (this.byStart.size === 0) return;
+    for (const { 0: run, index } of text.matchAll(/[A-Za-z0-9_-]{20,}/g)) {
       yield run.length * 2;
-      for (let at = 0; at + 20 <= run.length; at++)
-        for (const length of [20, 24]) for (const key of this.byId.get(run.slice(at, at + length)) ?? []) accept(key);
+      for (let at = 0; at + 20 <= run.length; at++) {
+        for (const file of this.byStart.get(run.slice(at, at + 20)) ?? []) accept(file.key);
+        const imported = this.byStart.get(run.slice(at, at + 24))?.filter(({ id }) => text.startsWith(id, index + at));
+        if (imported?.length === 1 && imported[0]) accept(imported[0].key);
+      }
     }
   }
 }

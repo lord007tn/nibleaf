@@ -71,7 +71,7 @@ import { matchedSearchSection } from '@/lib/search-sections';
 import { trackProjectEvent, trackProjectEvents } from './analytics';
 import { stableHash } from './importers/content';
 import { createNotificationsForOrgMembers } from './notifications';
-import { isSiteMemberRequest, resolveViewerAccess, type ViewerAccess } from './reader-access';
+import { isSiteMemberOrThrow, resolveViewerAccess, type ViewerAccess } from './reader-access';
 import { type StarterDeployment, starterDeploymentSelect, untouchedStarter } from './starter-indexing';
 
 /** Resolve a published site by its canonical project id. */
@@ -438,7 +438,7 @@ const wholeSiteFileAccess = async (
     return viewer;
   }
   try {
-    if (await isSiteMemberRequest(projectId, headers)) return { kind: 'workspace', allowedPageIds: null };
+    if (await isSiteMemberOrThrow(projectId, headers)) return { kind: 'workspace', allowedPageIds: null };
   } catch (err) {
     // Served, but as to a member: readers can't reach the file, so no shared cache may keep it.
     logger.warn({ err, projectId }, 'Could not check whether a visitor is a member of the site; the file was served');

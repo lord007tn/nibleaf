@@ -146,12 +146,26 @@ const siteMemberViewer = async (projectId: string, tokenHash: string): Promise<V
   return { kind: 'workspace', allowedPageIds: null, siteSession: true };
 };
 
+const isSiteMemberSession = async (projectId: string, session: Awaited<ReturnType<typeof auth.api.getSession>>): Promise<boolean> =>
+  session?.user?.id ? Boolean(await optionalSiteAccess(session.user.id, projectId)) : false;
+
 /** Whether the request carries a dashboard session of a member of this site. */
-export const isSiteMemberRequest = async (projectId: string, headers: Headers): Promise<boolean> => {
-  const result = await auth.api.getSession({ headers }).catch(() => null);
-  if (!result?.user?.id) return false;
-  return Boolean(await optionalSiteAccess(result.user.id, projectId));
-};
+export const isSiteMemberRequest = async (projectId: string, headers: Headers): Promise<boolean> =>
+  isSiteMemberSession(projectId, await auth.api.getSession({ headers }).catch(() => null));
+
+/** `isSiteMemberRequest`, but it throws when the session can't be looked up, for
+ *  a caller that must not take that for "not a member". A visitor can't cause it:
+ *  a malformed or unsigned cookie is no session (null), a session that is refused
+ *  is a 4xx error, and only a cookie this server signed makes it read the
+ *  database, whose failure is a 5xx (packages/auth/src/session-lookup.test.ts). */
+export const isSiteMemberOrThrow = async (projectId: string, headers: Headers): Promise<boolean> =>
+  isSiteMemberSession(
+    projectId,
+    await auth.api.getSession({ headers }).catch((error: { statusCode?: unknown }) => {
+      if (typeof error?.statusCode === 'number' && error.statusCode < 500) return null;
+      throw error;
+    }),
+  );
 
 /** Central authorization boundary shared by pages, search, machine-readable
  * documents, changelog, assets, and metadata. A workspace member always retains

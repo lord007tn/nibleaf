@@ -69,7 +69,7 @@ vi.mock('@/lib/ai-search/runtime', () => ({
 vi.mock('@/lib/search-cache', () => ({ getCachedIndex: mocks.getCachedIndex }));
 vi.mock('./analytics', () => ({ trackProjectEvent: vi.fn(), trackProjectEvents: vi.fn(async () => undefined) }));
 vi.mock('./notifications', () => ({ createNotificationsForOrgMembers: vi.fn() }));
-vi.mock('./reader-access', () => ({ resolveViewerAccess: mocks.resolveViewerAccess, isSiteMemberRequest: vi.fn(async () => false) }));
+vi.mock('./reader-access', () => ({ resolveViewerAccess: mocks.resolveViewerAccess, isSiteMemberOrThrow: vi.fn(async () => false) }));
 
 vi.mock('@nibleaf/bullmq', () => ({ createJob: vi.fn(async () => undefined), QueueNames: { PUBLISH: 'publish' } }));
 vi.mock('./projects', () => ({ assertProjectInOrg: vi.fn(async () => ({ takedownAt: null })) }));

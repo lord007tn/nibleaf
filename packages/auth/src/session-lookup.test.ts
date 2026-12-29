@@ -4,7 +4,7 @@ import { memoryAdapter } from 'better-auth/adapters/memory';
 import { describe, expect, it, vi } from 'vitest';
 
 /**
- * What the server's file check relies on (`isSiteMember` in the server's
+ * What the server's file check relies on (`isSiteMemberOrThrow` in the server's
  * reader-access.ts): a session lookup fails with a 5xx error only when the
  * session can't be read, and never because of what a visitor sends. A cookie
  * without this server's signature ends the lookup before the database is asked.
