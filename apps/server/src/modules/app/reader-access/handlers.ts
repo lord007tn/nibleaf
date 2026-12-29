@@ -1,5 +1,6 @@
 import {
   createAudienceBody,
+  emergencyRestoreBody,
   inviteReaderBody,
   inviteReadersBody,
   jwtAccessConfigBody,
@@ -20,6 +21,8 @@ import {
   inviteReaders,
   listReaderAccess,
   resendReaderInvitation,
+  restoreEmergencyRevokedReaders,
+  restoreReader,
   revokeReader,
   setProjectAccessMode,
   setReaderEmailDomains,
@@ -127,14 +130,27 @@ const app = new Hono<HonoEnv>()
   .post('/readers/:readerId/revoke', ...routes.revokeReader, async (ctx) =>
     ctx.json({ data: await revokeReader(ctx.req.param('projectId') as string, ctx.req.param('readerId'), getContextUserOrThrow().id) }, 200),
   )
+  .post('/readers/:readerId/restore', ...routes.restoreReader, async (ctx) =>
+    ctx.json({ data: await restoreReader(ctx.req.param('projectId') as string, ctx.req.param('readerId'), getContextUserOrThrow().id) }, 200),
+  )
   .put('/jwt', ...routes.jwt, validator('json', jwtAccessConfigBody), async (ctx) =>
     ctx.json({ data: await configureJwtAccess(ctx.req.param('projectId') as string, getContextUserOrThrow().id, ctx.req.valid('json')) }, 200),
   )
   .post('/jwt/test', ...routes.testJwt, validator('json', readerJwtHandoffBody), async (ctx) =>
     ctx.json({ data: await testJwtAccess(ctx.req.param('projectId') as string, ctx.req.valid('json').token) }, 200),
   )
-  .post('/emergency-revoke', ...routes.emergency, async (ctx) =>
-    ctx.json({ data: await emergencyRevoke(ctx.req.param('projectId') as string, getContextUserOrThrow().id) }, 200),
+  .post('/emergency-revoke', ...routes.emergency, async (ctx) => {
+    const projectId = ctx.req.param('projectId') as string;
+    const data = await emergencyRevoke(projectId, getContextUserOrThrow().id);
+    // The sign-in screen shows "Ask for access" from the live settings.
+    invalidatePublishedSiteConfig(projectId);
+    return ctx.json({ data }, 200);
+  })
+  .post('/emergency-restore', ...routes.emergencyRestore, validator('json', emergencyRestoreBody), async (ctx) =>
+    ctx.json(
+      { data: await restoreEmergencyRevokedReaders(ctx.req.param('projectId') as string, getContextUserOrThrow().id, ctx.req.valid('json')) },
+      200,
+    ),
   );
 
 export default app;

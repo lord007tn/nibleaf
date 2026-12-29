@@ -19,12 +19,12 @@ describe('machine-readable marketing copy', () => {
     expect(text).toContain('OAuth sign-in or expiring personal keys');
     expect(text).toContain('off by default for self-hosters');
     expect(text).toContain('are available on Nibleaf Cloud and in self-hosted v0.2.1.');
-    expect(text).toContain('key from the workspace or instance, per-site opt-in');
-    expect(text).toContain('optional Qdrant service');
+    expect(text).toContain('Enable Ask AI separately for readers');
+    expect(text).toContain('Qdrant for answers and for selecting a connection');
     expect(text).toContain('optional ClickHouse');
-    expect(text).toContain('editor writing assistant can use the site’s AI connection or the instance provider');
+    expect(text).toContain('AI assist can draft with the site’s AI connection or the server key');
     expect(text).toContain('Rollback restores an earlier published snapshot through a new deployment');
-    expect(text).toContain('SEARCH_ANSWER_ENABLED=true');
+    expect(text).toContain('server operator must enable answers from the server key');
     expect(text).toContain('A guided dashboard home with a start-here checklist is available on Nibleaf Cloud and in self-hosted v0.2.1');
     expect(text).toContain('No paid cloud plan is offered today');
     expect(text).toContain('no card at sign-up');
