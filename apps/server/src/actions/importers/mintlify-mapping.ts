@@ -13,6 +13,8 @@ import { importDocumentSchema, nonEmptyImportStringSchema } from '../../validato
 
 export interface NavGroupNode {
   kind: 'group';
+  public?: boolean;
+  hidden?: boolean;
   title: string;
   icon?: string;
   /** Stable Nibleaf route segment for localized group labels. */
@@ -89,6 +91,16 @@ const CONTAINERS = [
   { list: 'menu', label: 'item', origin: 'menu' },
   { list: 'menus', label: 'menu', origin: 'menu' },
 ] as const;
+
+// A group can signal sign-in even if the navigation parser drops it (for example, an empty group).
+export const hasMintlifyPublicGroup = (entry: unknown): boolean => {
+  if (Array.isArray(entry)) return entry.some(hasMintlifyPublicGroup);
+  if (!isDict(entry)) return false;
+  if (asString(entry.group) && Object.hasOwn(entry, 'public')) return true;
+  return (
+    hasMintlifyPublicGroup(entry.groups) || hasMintlifyPublicGroup(entry.pages) || CONTAINERS.some(({ list }) => hasMintlifyPublicGroup(entry[list]))
+  );
+};
 
 const normalizePagePath = (value: string): string =>
   value
@@ -173,6 +185,7 @@ const resolveDivisions = (container: Dict, warnings: string[]): NavNode[] => {
         kind: 'group',
         title: title ?? 'Untitled',
         origin,
+        ...(item.hidden === true ? { hidden: true } : {}),
         children,
         ...(origin === 'version' && item.default === true ? { isDefault: true } : {}),
       });
@@ -213,6 +226,8 @@ const parseContainerObject = (entry: Dict, warnings: string[]): NavNode[] => {
         kind: 'group',
         title: groupTitle,
         origin: 'group',
+        ...(Object.hasOwn(entry, 'public') ? { public: entry.public === true } : {}),
+        ...(entry.hidden === true ? { hidden: true } : {}),
         icon: asString(entry.icon),
         ...(stableSlug ? { slug: stableSlug } : {}),
         children,

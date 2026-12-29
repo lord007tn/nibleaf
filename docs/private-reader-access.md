@@ -35,14 +35,17 @@ instead of your docs.
 > Search results can show them for longer, and people keep the copies they saved. Make
 > the site private before you publish anything sensitive for the first time.
 
-Also do this before you publish docs that you import. Two settings from other tools don't
-carry over:
+Check who can read imported pages before you publish.
 
 - The Git connection ignores `hidden: true` in your files, so a hidden page becomes a
   visible one.
 - A GitBook import drops the conditions that limit who can see a page, so everyone who
   can read your site can read that page, unless you
   [set up audiences](#limit-readers-to-some-pages) for those pages in Nibleaf.
+- If your Mintlify files mention `public` or reader groups, Nibleaf hides pages
+  unless the page or its group is explicitly public and no restriction applies.
+  If no file mentions either setting, Nibleaf cannot detect sign-in, so check
+  reader access before you publish.
 
 Previews of unpublished changes work in two ways:
 

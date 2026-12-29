@@ -66,7 +66,7 @@ vi.mock('@nibleaf/database', () => ({
         return mem.rows.filter((row) => !where.id || where.id.in.includes(row.id)).map((row) => ({ id: row.id, path: path(row.id), kind: row.kind }));
       },
     },
-    branch: { deleteMany: vi.fn(async () => ({ count: 1 })) },
+    branch: { findFirst: vi.fn(async () => null), deleteMany: vi.fn(async () => ({ count: 1 })) },
     project: { update: vi.fn(async () => ({})) },
     language: {
       findUniqueOrThrow: vi.fn(async () => ({ code: 'en' })),
@@ -162,6 +162,8 @@ vi.mock('./persistence', () => ({
       (row) => row.languageId === target.languageId && row.kind === 'PAGE' && row.parentId === page.parentId && row.slug === page.slug,
     );
     if (found) {
+      if (page.hidden !== undefined) found.hidden = page.hidden;
+      if (page.noindex !== undefined) found.noindex = page.noindex;
       found.title = page.title;
       found.content = page.content;
       found.translationKey = page.translationKey;
@@ -250,6 +252,18 @@ describe('Mintlify reader access', () => {
     expect(mem.rows.filter((row) => row.kind === 'PAGE').map((row) => row.hidden)).toEqual([undefined, undefined]);
   });
 
+  it('recognizes a sign-in setting even on a group with no imported pages', async () => {
+    setNavigation({
+      groups: [
+        { group: 'Empty', public: true, pages: [] },
+        { group: 'Docs', pages: ['other'] },
+      ],
+    });
+    file('other');
+    await runImport();
+    expect(page('other')?.hidden).toBe(true);
+  });
+
   it('keeps restrictions in either direction across nested public and private groups', async () => {
     setNavigation({
       groups: [
@@ -291,17 +305,57 @@ describe('Mintlify reader access', () => {
     expect(warnings[0]).toMatch(/2 pages.*sign-in/);
   });
 
-  it.each(['title: SECRET\n[bad\n---', 'title: SECRET', '- SECRET\n---'])('does not interpret unreadable settings (%s)', async (settings) => {
-    setNavigation({ pages: ['broken'] });
-    mem.repoFiles.set('broken.mdx', `---\n${settings}\n[SECRET](other)\n![SECRET](missing.png)`);
-    file('other');
-    const result = await runImport();
-    expect(page('broken')?.hidden).toBe(true);
-    expect(page('broken')?.title).not.toContain('SECRET');
-    expect(page('other')).toBeUndefined();
-    expect(JSON.stringify(result)).not.toContain('SECRET');
-    expect(result.warnings[0]).toContain('broken.mdx');
+  it('keeps existing restrictions even when a later import explicitly makes the page public', async () => {
+    setNavigation({ pages: ['intro'] });
+    file('intro', 'hidden: true');
+    await runImport();
+    file('intro', 'public: true\nhidden: false\nnoindex: false');
+    expect((await runImport()).updated).toBe(1);
+    expect(page('intro')).toMatchObject({ hidden: true, noindex: true });
   });
+
+  it('finds sign-in on a linked page and names only safe files before other warnings', async () => {
+    setNavigation({ pages: ['intro', 'private@SECRET'] });
+    mem.repoFiles.set('intro.mdx', '[See more](more)');
+    file('private@SECRET', 'hidden: true');
+    file('more', 'groups: []');
+    const { warnings } = await runImport();
+    expect(page('intro')?.hidden).toBe(true);
+    expect(page('more')?.hidden).toBe(true);
+    expect(warnings[0]).toContain('sign-in');
+    expect(warnings[1]).toContain('more.mdx');
+    expect(warnings.join(' ')).not.toContain('SECRET');
+  });
+
+  it('uses a group alone as sign-in evidence and keeps a restricted root hidden everywhere', async () => {
+    setNavigation({
+      groups: [
+        { group: 'Public', public: true, pages: ['open', 'repeat'] },
+        { group: 'Limited', public: false, root: 'repeat', pages: ['child'] },
+        { group: 'Other', pages: ['other'] },
+      ],
+    });
+    for (const path of ['open', 'repeat', 'child', 'other']) file(path);
+    await runImport({ replaceExisting: true });
+    expect(page('open')?.hidden).toBeUndefined();
+    expect(page('other')?.hidden).toBe(true);
+    expect(mem.rows.filter((row) => row.slug === 'repeat').map((row) => row.hidden)).toEqual([true, true]);
+  });
+
+  it.each(['title: SECRET\n[bad\n---', 'title: SECRET', '- SECRET\n---', 'null\n---'])(
+    'does not interpret unreadable settings (%s)',
+    async (settings) => {
+      setNavigation({ pages: ['broken'] });
+      mem.repoFiles.set('broken.mdx', `---\n${settings}\n[SECRET](other)\n![SECRET](missing.png)`);
+      file('other');
+      const result = await runImport();
+      expect(page('broken')?.hidden).toBe(true);
+      expect(page('broken')?.title).not.toContain('SECRET');
+      expect(page('other')).toBeUndefined();
+      expect(JSON.stringify(result)).not.toContain('SECRET');
+      expect(result.warnings[0]).toContain('broken.mdx');
+    },
+  );
 });
 
 describe('Mintlify replacement safety', () => {
