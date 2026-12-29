@@ -8,13 +8,13 @@ import type { FailedSearchTerms, PageFeedbackVotes } from './types';
 const BUDGET = 'SETTINGS max_execution_time = 5';
 
 /** Terms that failed at least twice: searches that found nothing, or searches
- * with results nobody opened, once three or more visits searched the term. The
+ * with results nobody opened, once three or more visitors searched the term. The
  * filter runs over every visible term, so a failing term outside the
- * most-searched ones counts. `visible` is the same rule as every other report (opt-in, distinct visits). */
+ * most-searched ones counts. `visible` is the same rule as every other report (opt-in, distinct visitors). */
 export const readFailedSearchTerms = async (reader: InsightsReader, limit: number): Promise<FailedSearchTerms> => {
-  const noClicks = 'if(visits >= 3 AND clickThroughRate = 0, unopenedSearches, 0)';
+  const noClicks = 'if(visitors >= 3 AND clickThroughRate = 0, unopenedSearches, 0)';
   const terms = await reader.rows<FailedSearchTerms['terms'][number]>(
-    `${termStatistics(`, countIf(result_count > 0 AND NOT clicked AND ${CLICK_BASE}) AS unopenedSearches`)}
+    `${termStatistics(`, countIf(result_count > 0 AND NOT clicked AND ${CLICK_BASE}) AS unopenedSearches, uniqExact(s.visitor) AS visitors`)}
       SELECT termId, term, visits, zeroResultSearches AS zeroResults, ${noClicks} AS noClicks
       FROM term_statistics WHERE visible AND zeroResultSearches + ${noClicks} >= 2
       ORDER BY zeroResultSearches DESC, visits DESC, termId LIMIT {limit:UInt32} ${BUDGET}`,
@@ -45,7 +45,9 @@ const splitPaths = (paths: string[]): string[][] => {
 /** Votes on `paths` that most readers did not find helpful (see
  * `LOW_HELPFULNESS_RATE`). Anyone can send a vote for any path, so the query is
  * restricted to the website's own before the limit: made-up or deleted paths
- * would otherwise crowd real pages out. `voters` counts distinct visits that
+ * would otherwise crowd real pages out. A vote must also have arrived within the
+ * window: one dated ahead by its browser could otherwise outlast a dismissal
+ * made after it. `voters` counts distinct visits that
  * voted not helpful; votes without a visit (no analytics consent) can't be told
  * apart, so together they count as one. */
 export const readPageFeedbackVotes = async (reader: InsightsReader, paths: string[], limit: number): Promise<PageFeedbackVotes> => {
@@ -55,6 +57,7 @@ export const readPageFeedbackVotes = async (reader: InsightsReader, paths: strin
     `SELECT path, countIf(feedback = 'helpful') AS helpful, countIf(feedback = 'not_helpful') AS notHelpful,
       uniqExactIf(session_hash, feedback = 'not_helpful') + (countIf(feedback = 'not_helpful' AND session_hash IS NULL) > 0) AS voters
       FROM (${reader.human}) WHERE current AND event_name = 'feedback_submitted' AND feedback_target = 'page'
+      AND received_at >= parseDateTime64BestEffort({from:String})
       AND (${chunks.map((_, index) => `path IN {paths_${index}:Array(String)}`).join(' OR ')})
       GROUP BY path HAVING helpful / (helpful + notHelpful) < {low_rate:Float64}
       ORDER BY voters DESC, notHelpful DESC, path LIMIT {limit:UInt32} ${BUDGET}`,

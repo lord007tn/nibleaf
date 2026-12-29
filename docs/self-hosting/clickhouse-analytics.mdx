@@ -104,10 +104,10 @@ Without `ANALYTICS_HASH_SALT` while ClickHouse analytics is enabled, events are
 Restore the existing secret before enabling ingestion. A new salt is for a new
 installation, not a replacement for a lost production value.
 
-Session and anonymous identifiers are created and accepted only with consent
-`granted` or `not_required`. Visits therefore count only identifiable visits.
+Session identifiers and visitor keys are stored only with consent `granted` or
+`not_required`. Visits therefore count only identifiable visits.
 For `denied` or `unknown`, content-free page views and search counts still count,
-without session or anonymous-user hashes; the server discards identifiers even
+without session hashes or visitor keys; the server discards identifiers even
 if a client sends them. Consented sessions use salted hashes and a per-tab session
 identifier. Sensitive search text also requires `granted` or `not_required`.
 
@@ -115,8 +115,22 @@ Public search terms require a public site and the project setting
 `analytics.storePublicSearchTerms=true`. Private sites never store raw terms.
 Terms are normalized (NFKC, lowercase, trimmed, collapsed whitespace), and emails,
 URLs and digit runs of six or more characters are redacted before hashing and
-storage. Text appears only after at least **2 distinct visits** searched the term;
+storage. Text appears only after at least **2 distinct visitors** searched the term;
 others contribute to hidden-term totals. Sensitive text has its own short TTL.
+
+A browser chooses its session identifier, so visitors are counted by a key the server
+derives. With consent, a submitted search stores an HMAC of the visitor's network
+address, the search term, the project and the UTC day, keyed with
+`ANALYTICS_HASH_SALT`. A question to Ask AI stores the same kind of key for that
+question. The address itself is never stored. Keys for two terms, two days or two
+projects can't be matched, but anyone holding both the salt and the database could
+test an address against a key, so protect the salt. Events stored before these keys
+existed don't count toward the 2 visitors.
+
+If search terms stay hidden on a busy site, check that your proxy forwards visitor
+addresses and that `TRUSTED_PROXY_HOPS` is right. When every request seems to come from
+one address, all visitors count as one.
+
 No document bodies, prompts or answers belong in product analytics events.
 
 Compose bootstraps a writer identity; it does not provision a separate reader.

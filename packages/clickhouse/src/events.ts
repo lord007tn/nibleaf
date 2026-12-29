@@ -235,6 +235,7 @@ const analyticsEventBase = {
   occurredAt: z.iso.datetime({ offset: true }).optional(),
   consentState: consentStateSchema.default('unknown'),
   sessionId: z.string().trim().min(1).max(128).optional(),
+  /** Accepted from older clients and ignored. */
   anonymousUserId: z.string().trim().min(1).max(128).optional(),
 };
 
@@ -273,6 +274,8 @@ export interface ServerEventContext {
   receivedAt?: Date;
   userAgent?: string;
   siteHost?: string;
+  /** Where the request came from, as the server saw it. Never stored: see `visitorKey`. */
+  network?: string;
   country?: string;
   device?: string;
   privacy: AnalyticsPrivacyPolicy;
@@ -291,6 +294,7 @@ export interface AnalyticsEventEnvelope extends ActorClassification {
   siteId: string;
   deploymentId: string | null;
   sessionHash: string | null;
+  /** Set on submitted searches only: a `visitorKey`, never an id the browser sent. */
   anonymousUserHash: string | null;
   source: ServerEventContext['source'];
   consentState: ConsentState;
@@ -305,6 +309,27 @@ export interface AnalyticsEventEnvelope extends ActorClassification {
 }
 
 const sha256 = (salt: string, scope: string, value: string): string => createHmac('sha256', salt).update(`${scope}:${value}`).digest('hex');
+
+/** Marks a `visitorKey` apart from the plain hex hashes stored before it. */
+export const VISITOR_KEY_PREFIX = 'v1';
+
+/** Tells apart the visitors who searched one term or asked one question on one
+ * day, without trusting an id their browser sends. The server's salt, the UTC
+ * day and `subject` (the term's or question's hash) all go in, so the keys of
+ * two days, two subjects or two websites can't be matched to each other. */
+export const visitorKey = (salt: string, visitor: { tenantId: string; projectId: string; network: string; subject: string; at: Date }): string => {
+  const daySalt = createHmac('sha256', salt)
+    .update(`visitor-day:${visitor.at.toISOString().slice(0, 10)}`)
+    .digest();
+  const hash = createHmac('sha256', daySalt)
+    .update(JSON.stringify([visitor.tenantId, visitor.projectId, visitor.subject, visitor.network]))
+    .digest('hex');
+  return `${VISITOR_KEY_PREFIX}${hash.slice(VISITOR_KEY_PREFIX.length)}`;
+};
+
+/** How far ahead of the server a browser's clock may date an event. */
+export const MAX_EVENT_LEAD_MS = 5 * 60 * 1000;
+const MAX_EVENT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Stable UUID-shaped id for retryable server/worker lifecycle events. */
 export const deterministicAnalyticsEventId = (scope: string): string => {
@@ -344,8 +369,8 @@ export const buildAnalyticsEvent = (input: AnalyticsEventInput, context: ServerE
   const parsed = analyticsEventInputSchema.parse(input);
   const receivedAt = context.receivedAt ?? new Date();
   const occurred = parsed.occurredAt ? new Date(parsed.occurredAt) : receivedAt;
-  const maxSkewMs = 7 * 24 * 60 * 60 * 1000;
-  const occurredAt = Math.abs(occurred.getTime() - receivedAt.getTime()) <= maxSkewMs ? occurred : receivedAt;
+  const leadMs = occurred.getTime() - receivedAt.getTime();
+  const occurredAt = leadMs <= MAX_EVENT_LEAD_MS && leadMs >= -MAX_EVENT_AGE_MS ? occurred : receivedAt;
   const referral = classifyReferral(
     'referrer' in parsed.payload ? parsed.payload.referrer : undefined,
     'utmSource' in parsed.payload ? parsed.payload.utmSource : undefined,
@@ -357,6 +382,8 @@ export const buildAnalyticsEvent = (input: AnalyticsEventInput, context: ServerE
   const payload = cleanPayload(structuredClone(parsed.payload), parsed.consentState, context.privacy);
   const rawQuery = 'query' in payload && payload.query ? normalizeSearchTerm(payload.query) : undefined;
   if ('query' in payload) delete payload.query;
+  const queryHash = rawQuery ? sha256(context.hashSalt, `query:${hashScope}`, rawQuery) : null;
+  const countsVisitor = identityAllowed && payload.name === 'search_query_submitted';
   const mayStoreQuery =
     Boolean(rawQuery) &&
     context.privacy.visibility === 'public' &&
@@ -375,14 +402,22 @@ export const buildAnalyticsEvent = (input: AnalyticsEventInput, context: ServerE
     deploymentId: context.deploymentId ?? null,
     sessionHash: identityAllowed && parsed.sessionId ? sha256(context.hashSalt, `session:${hashScope}`, parsed.sessionId) : null,
     anonymousUserHash:
-      identityAllowed && parsed.anonymousUserId ? sha256(context.hashSalt, `anonymous-user:${hashScope}`, parsed.anonymousUserId) : null,
+      countsVisitor && context.network && queryHash
+        ? visitorKey(context.hashSalt, {
+            tenantId: context.tenantId,
+            projectId: context.projectId,
+            network: context.network,
+            subject: queryHash,
+            at: receivedAt,
+          })
+        : null,
     source: context.source,
     consentState: parsed.consentState,
     visibility: context.privacy.visibility,
     country: context.country?.toUpperCase().slice(0, 2) ?? null,
     device: context.device?.toLowerCase().slice(0, 32) ?? null,
     payload,
-    queryHash: rawQuery ? sha256(context.hashSalt, `query:${hashScope}`, rawQuery) : null,
+    queryHash,
     queryLength: rawQuery?.length ?? null,
     queryTokenCount: rawQuery ? rawQuery.split(/\s+/u).filter(Boolean).length : null,
     sensitiveQueryText: mayStoreQuery ? (rawQuery?.slice(0, 200) ?? null) : null,

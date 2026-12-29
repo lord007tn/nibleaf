@@ -315,6 +315,8 @@ export interface TrackEventContext {
   device?: string;
   userAgent?: string;
   siteHost?: string;
+  /** The visitor's network, only to count visitors: hashed, never stored. */
+  network?: string;
 }
 
 /** Queue one server-enriched event. Tenant/project identity never comes from the
@@ -336,6 +338,7 @@ const trackEvent = async (context: TrackEventContext, body: AnalyticsEventInput)
     source: context.source,
     userAgent: context.userAgent,
     siteHost: context.siteHost,
+    network: context.network,
     country: context.country,
     device: context.device,
     privacy: context.privacy,
@@ -363,6 +366,7 @@ export const trackProjectEvents = async (
     occurredAt?: string;
     userAgent?: string;
     siteHost?: string;
+    network?: string;
     country?: string;
     device?: string;
   } = {},
@@ -382,6 +386,7 @@ export const trackProjectEvents = async (
           projectId: project.id,
           userAgent: options.userAgent,
           siteHost: options.siteHost,
+          network: options.network,
           source: options.source ?? 'system',
           country: options.country,
           device: options.device,

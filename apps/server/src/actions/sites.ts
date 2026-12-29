@@ -786,7 +786,7 @@ export const searchSite = async (
   lang?: string,
   limit?: number,
   version?: string,
-  analytics: { sessionId?: string; consentState?: ConsentState } = {},
+  analytics: { sessionId?: string; consentState?: ConsentState; network?: string } = {},
   /** The reader's language: ranked first, without narrowing the search. */
   prefer?: string,
 ) => {
@@ -866,6 +866,7 @@ export const searchSite = async (
     source: 'public_site',
     consentState: analytics.consentState ?? 'unknown',
     sessionId: analytics.sessionId,
+    network: analytics.network,
     userAgent: headers.get('user-agent') ?? undefined,
   }).catch((error) => {
     logger.warn(

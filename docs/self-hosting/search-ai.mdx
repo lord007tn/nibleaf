@@ -372,7 +372,9 @@ redacted text in plain columns, so the dashboard can search and group it: anyone
 who can read the ClickHouse database can read conversations. Limit ClickHouse
 access to the API, the worker and the people who operate them, and use encrypted
 storage for its disks if your policy requires encryption at rest. Nibleaf never stores
-reader identity; a per-tab session id is stored only as a salted hash. Private
+reader identity or network addresses. With consent, each question keeps a salted hash
+that tells its visitors apart for one day and can't be matched to their other
+questions; see [Credentials and privacy](/self-hosting/clickhouse-analytics#credentials-and-privacy). Private
 sites keep their conversations marked private.
 
 Rows expire after `AI_CONVERSATION_RETENTION_DAYS` (default `90`, from 1 to 365)

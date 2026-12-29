@@ -193,6 +193,18 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- **One visitor can no longer make a search or question look repeated.** Nibleaf counted
+  ids that the visitor's browser sends. It now counts visitors itself, from a daily hash
+  of their network address; the address is never stored. Searches and questions
+  recorded before this update don't count as different visitors. The search terms in
+  **Analytics → Search** and the repeated problems on a site's **Overview** therefore
+  start again and fill up over the following days. Search totals don't change. If you
+  self-host, make sure your proxy forwards visitor addresses, or terms stay hidden (#1026).
+- A page problem you dismissed no longer comes back because of a vote with a date in the
+  future. An event dated more than five minutes ahead now gets the server's time (#1028).
+- A site's **Overview** reads the questions readers asked at most once every 30 seconds,
+  so opening it often puts less load on ClickHouse. Dismissed problems and deleted
+  conversations still disappear at once (#1027).
 - Pull request previews no longer include hidden pages or languages that are turned off, or pages
   deleted after the preview was made. They stop when a site is taken down, and their links are
   no longer written to the request log.

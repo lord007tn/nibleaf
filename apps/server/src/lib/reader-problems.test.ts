@@ -119,7 +119,7 @@ describe('repeated problems and one-offs', () => {
     expect(rated({ voters: 1, notHelpful: 4 })).toBe(false);
     expect(rated({ voters: 1, notHelpful: 5 })).toBe(true);
   });
-  it('needs two conversations for a question, however often one reader asked', () => {
+  it('needs two visitors for a question, however many conversations one of them starts', () => {
     expect(run({ questions: [question('a b', { conversations: 5, visitors: 1 })] })[0]?.recurring).toBe(false);
     expect(run({ questions: [question('a b', { conversations: 2, visitors: 2 })] })[0]?.recurring).toBe(true);
   });

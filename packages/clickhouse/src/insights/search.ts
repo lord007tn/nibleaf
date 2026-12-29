@@ -12,7 +12,7 @@ const searchFacts = () => `WITH source AS (
     AND occurred_at < parseDateTime64BestEffort({to:String}) + INTERVAL 120 SECOND
 ), requests AS (
   SELECT if(search_id = '', toString(event_id), search_id) AS id,
-    min(occurred_at) AS requested_at, any(session_hash) AS visit,
+    min(occurred_at) AS requested_at, any(session_hash) AS visit, any(anonymous_user_hash) AS visitor,
     any(query_hash) AS term_id, argMinIf(toString(event_id), occurred_at, event_name = 'search_query_submitted') AS query_event,
     max(event_name = 'search_results_returned') AS result_known,
     max(event_name = 'search_query_submitted') AS submitted,
@@ -69,9 +69,15 @@ interface SearchTotals {
 export const CLICK_BASE = 'visit IS NOT NULL AND has_id AND result_known';
 const REFINE_BASE = 'visit IS NOT NULL AND has_id';
 
+/** Whether enough different visitors searched for a term to show its text. A
+ * visit is a session id the browser sends, so one person can make several; only
+ * the server's own visitor key counts here, and searches without one (saved
+ * before it existed, or without consent) count for nobody. */
+const ENOUGH_VISITORS = 'uniqExact(s.visitor) >= {k:UInt8}';
+
 /** One row per searched term. `extra` adds aggregates (`, … AS name`) a report needs beyond `SearchTermRow`. */
 export const termStatistics = (extra = '') => `${searchFacts()}, term_statistics AS (SELECT
-      if({show_terms:UInt8} AND uniqExact(s.visit) >= {k:UInt8} AND countIf(q.query_text != '') > 0, anyIf(q.query_text, q.query_text != ''), NULL) AS term,
+      if({show_terms:UInt8} AND ${ENOUGH_VISITORS} AND countIf(q.query_text != '') > 0, anyIf(q.query_text, q.query_text != ''), NULL) AS term,
       substring(ifNull(s.term_id, ''), 1, 24) AS termId, count() AS searches, uniqExact(s.visit) AS visits,
       countIf(result_known AND result_count = 0) AS zeroResultSearches,
       countIf(clicked AND ${CLICK_BASE}) / nullIf(countIf(${CLICK_BASE}), 0) AS clickThroughRate,
@@ -108,7 +114,7 @@ export const readSearch = async (reader: InsightsReader, leadingPath?: string): 
       SELECT ifNull(s.term_id, '') AS id, anyIf(q.query_text, q.query_text != '') AS text FROM searches s
       LEFT JOIN (SELECT event_id, query_text FROM analytics_sensitive_queries FINAL
         WHERE tenant_id = {tenant:String} AND project_id = {project:String}) q ON s.query_event = toString(q.event_id)
-      WHERE current GROUP BY s.term_id HAVING {show_terms:UInt8} AND uniqExact(s.visit) >= {k:UInt8} AND text != ''
+      WHERE current GROUP BY s.term_id HAVING {show_terms:UInt8} AND ${ENOUGH_VISITORS} AND text != ''
     ) SELECT a.text AS from, b.text AS to, uniqExact(s.visit) AS visits FROM searches s
       INNER JOIN visible a ON ifNull(s.term_id, '') = a.id INNER JOIN visible b ON s.next_term = b.id
       WHERE s.current AND s.refined GROUP BY a.text, b.text ORDER BY visits DESC LIMIT 100`),
