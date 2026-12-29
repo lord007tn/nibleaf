@@ -1,6 +1,6 @@
 import { LOW_HELPFULNESS_RATE } from './pages';
 import type { InsightsReader } from './reader';
-import { CLICK_BASE, termStatistics } from './search';
+import { CLICK_BASE, TERM_VISITORS, termStatistics } from './search';
 import type { FailedSearchTerms, PageFeedbackVotes } from './types';
 
 /** These run whenever someone opens a website's overview. The client stops
@@ -14,7 +14,7 @@ const BUDGET = 'SETTINGS max_execution_time = 5';
 export const readFailedSearchTerms = async (reader: InsightsReader, limit: number): Promise<FailedSearchTerms> => {
   const noClicks = 'if(visitors >= 3 AND clickThroughRate = 0, unopenedSearches, 0)';
   const terms = await reader.rows<FailedSearchTerms['terms'][number]>(
-    `${termStatistics(`, countIf(result_count > 0 AND NOT clicked AND ${CLICK_BASE}) AS unopenedSearches, uniqExact(s.visitor) AS visitors`)}
+    `${termStatistics(`, countIf(result_count > 0 AND NOT clicked AND ${CLICK_BASE}) AS unopenedSearches, ${TERM_VISITORS} AS visitors`)}
       SELECT termId, term, visits, zeroResultSearches AS zeroResults, ${noClicks} AS noClicks
       FROM term_statistics WHERE visible AND zeroResultSearches + ${noClicks} >= 2
       ORDER BY zeroResultSearches DESC, visits DESC, termId LIMIT {limit:UInt32} ${BUDGET}`,

@@ -104,8 +104,8 @@ Without `ANALYTICS_HASH_SALT` while ClickHouse analytics is enabled, events are
 Restore the existing secret before enabling ingestion. A new salt is for a new
 installation, not a replacement for a lost production value.
 
-Session identifiers and visitor keys are stored only with consent `granted` or
-`not_required`. Visits therefore count only identifiable visits.
+Session identifiers, and visitor keys made from an address, are stored only with
+consent `granted` or `not_required`. Visits therefore count only identifiable visits.
 For `denied` or `unknown`, content-free page views and search counts still count,
 without session hashes or visitor keys; the server discards identifiers even
 if a client sends them. Consented sessions use salted hashes and a per-tab session
@@ -124,10 +124,12 @@ address, the search term, the project and the UTC day, keyed with
 `ANALYTICS_HASH_SALT`. A question to Ask AI stores the same kind of key for that
 question. The address itself is never stored. Keys for two terms, two days or two
 projects can't be matched, but anyone holding both the salt and the database could
-test an address against a key, so protect the salt. Events stored before these keys
-existed don't count toward the 2 visitors.
+test an address against a key, so protect the salt. When the
+server can't determine an address, everyone shares one key for that term or question and
+day. So do questions saved without consent. Events stored before these keys existed still
+count by the identifier the browser sent, and the two counts are added together.
 
-If search terms stay hidden on a busy site, check that your proxy forwards visitor
+If new search terms stay hidden on a busy site, check that your proxy forwards visitor
 addresses and that `TRUSTED_PROXY_HOPS` is right. When every request seems to come from
 one address, all visitors count as one.
 

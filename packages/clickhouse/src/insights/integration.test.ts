@@ -262,9 +262,10 @@ integration('insights over real deduplicated facts', () => {
     expect(report.kpis.aiAssistantVisits.value).toBeNull();
   }, 60_000);
 
-  it('hides every term without enough known visitors, however many visits, and respects a later opt-out', async () => {
+  it('hides every term one visitor searched for, however many visits, and respects a later opt-out', async () => {
     const privateScope = { ...scope, projectId: `${projectId}-privacy` };
-    const events = demoAnalyticsEvents(scope.tenantId, privateScope.projectId, 1).map((event) => ({ ...event, anonymousUserHash: null }));
+    const visitorHash = `v1${'a'.repeat(62)}`;
+    const events = demoAnalyticsEvents(scope.tenantId, privateScope.projectId, 1).map((event) => ({ ...event, anonymousUserHash: visitorHash }));
     await insertAnalyticsEvents(events);
     try {
       const result = await querySearchInsights(privateScope);
@@ -299,12 +300,13 @@ integration('insights over real deduplicated facts', () => {
       });
     };
     const visit = () => randomUUID().replaceAll('-', '').repeat(2);
+    const newVisitor = () => `v1${visit().slice(2)}`;
     const termHash = (term: string) => createHash('sha256').update(term).digest('hex');
     /** One search: what it found, and whether the reader opened a result. */
     const search = (
       term: string,
       resultCount: number,
-      { session = visit(), visitor = visit() as string | null, clicked = false, minutesAgo = 60 } = {},
+      { session = visit() as string | null, visitor = newVisitor() as string | null, clicked = false, minutesAgo = 60 } = {},
     ) => {
       const searchId = randomUUID();
       return [
@@ -332,6 +334,7 @@ integration('insights over real deduplicated facts', () => {
       minutesAgo = 60,
     ) => event({ sessionHash, payload: { name: 'feedback_submitted', path, feedback, target } }, minutesAgo);
     const reader = visit();
+    const sameVisitor = newVisitor();
     const outsideWindow = 31 * 24 * 60;
     const paths = [
       'two-readers',
@@ -353,11 +356,20 @@ integration('insights over real deduplicated facts', () => {
         ...Array.from({ length: 3 }, () => search('never opened', 5)).flat(),
         // Two visits are too few to call a term with results a problem.
         ...Array.from({ length: 2 }, () => search('barely searched', 5)).flat(),
-        // One visitor who sent a new session id each time, and searches saved without a visitor: both terms stay hidden.
-        ...Array.from({ length: 3 }, () => search('one visitor only', 0, { visitor: reader })).flat(),
-        ...Array.from({ length: 3 }, () => search('visitor not known', 0, { visitor: null })).flat(),
+        // One visitor who sent a new session id each time, one visit from before visitor keys, and
+        // searches without consent: all three terms stay hidden.
+        ...Array.from({ length: 3 }, () => search('one visitor only', 0, { visitor: sameVisitor })).flat(),
+        ...Array.from({ length: 3 }, () => search('one old visit', 0, { visitor: null, session: reader })).flat(),
+        ...Array.from({ length: 3 }, () => search('nobody known', 0, { visitor: null, session: null })).flat(),
+        // Searches from before visitor keys count by visit, also when the row holds an id its client chose.
+        ...[null, 'a'.repeat(64)].flatMap((visitor) => search('two old visits', 0, { visitor })),
+        // One old visit and one visitor add up to two.
+        ...search('old and new', 0, { visitor: null }),
+        ...search('old and new', 0),
         // Two visitors are too few here, however many visits they made.
-        ...[reader, reader, visit()].flatMap((visitor) => search('opened by nobody', 5, { visitor })),
+        ...[sameVisitor, sameVisitor, newVisitor()].flatMap((visitor) => search('opened by nobody', 5, { visitor })),
+        // One old visit and two visitors are enough.
+        ...[null, newVisitor(), newVisitor()].flatMap((visitor) => search('unopened, old and new', 5, { visitor })),
         ...Array.from({ length: 3 }, () => search('long ago', 0, { minutesAgo: outsideWindow })).flat(),
       ]);
       await insertAnalyticsEvents([
@@ -388,12 +400,28 @@ integration('insights over real deduplicated facts', () => {
     it('finds failing terms outside the most-searched hundred', async () => {
       const report = await querySearchInsights(problemScope);
       expect(report.failedTerms.map((row) => row.term)).not.toContain('failing term');
-      expect(report.hiddenTerms.terms).toBe(2);
+      expect(report.hiddenTerms.terms).toBe(3);
       const result = await queryFailedSearchTerms(problemScope, 50);
       expect(result.meta.availability).toBe('complete');
+      const oldAndNew = ['two old visits', 'old and new'].map((term) => ({
+        termId: termHash(term).slice(0, 24),
+        term,
+        visits: 2,
+        zeroResults: 2,
+        noClicks: 0,
+      }));
+      const unopened = ['never opened', 'unopened, old and new'].map((term) => ({
+        termId: termHash(term).slice(0, 24),
+        term,
+        visits: 3,
+        zeroResults: 0,
+        noClicks: 3,
+      }));
+      const byId = (a: { termId: string }, b: { termId: string }) => (a.termId < b.termId ? -1 : 1);
       expect(result.terms).toEqual([
         { termId: termHash('failing term').slice(0, 24), term: 'failing term', visits: 3, zeroResults: 3, noClicks: 0 },
-        { termId: termHash('never opened').slice(0, 24), term: 'never opened', visits: 3, zeroResults: 0, noClicks: 3 },
+        ...oldAndNew.sort(byId),
+        ...unopened.sort(byId),
       ]);
       expect((await queryFailedSearchTerms(problemScope, 1)).terms.map((row) => row.term)).toEqual(['failing term']);
     }, 60_000);

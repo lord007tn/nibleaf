@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getClickHouseClient } from './client';
-import { VISITOR_KEY_PREFIX } from './events';
+import { distinctVisitors } from './events';
 import { keys } from './keys';
 
 const scope = {
@@ -24,7 +24,7 @@ export const aiTurnRowSchema = z
     visibility: z.enum(['public', 'private']),
     consent_state: z.enum(['denied', 'granted', 'not_required', 'unknown']),
     content_captured: z.union([z.literal(0), z.literal(1)]),
-    // A `visitorKey`. Rows from before it hold a plain hash of the browser's session id.
+    // A `visitorKey`. Rows from before it hold a plain hash of the browser's session id, or null.
     session_hash: z.string().length(64).nullable(),
     page_path: z.string(),
     status: z.enum(['answered', 'no_answer', 'failed', 'cancelled']),
@@ -345,8 +345,8 @@ export const queryAiContentGaps = async (s: AiConversationScope, q: AiReadQuery)
 /** Questions readers got no good answer to, for the website overview. Unlike
  * `queryAiContentGaps` this counts conversations, not turns, so one reader
  * asking three times isn't demand. A browser chooses its conversation ids, so
- * `visitors` counts the server's own visitor keys: 0 for older conversations and
- * for readers who gave no consent. `citedPageIds` holds the first page each
+ * `visitors` counts them only for conversations saved before the server derived
+ * visitor keys (see `distinctVisitors`). `citedPageIds` holds the first page each
  * answer rated down cited (at most 3 distinct; '' is an answer without one). */
 export const queryAiQuestionProblems = async (s: AiConversationScope, limit: number) => {
   const failing = "(t.status='no_answer' OR f.rating='down')";
@@ -367,7 +367,7 @@ export const queryAiQuestionProblems = async (s: AiConversationScope, limit: num
  uniqExactIf(t.conversation_id,t.status='no_answer') AS unanswered,
  uniqExactIf(t.conversation_id,f.rating='down') AS notHelpful,
  uniqExactIf(t.conversation_id,${failing}) AS conversations,
- uniqExactIf(t.session_hash,${failing} AND startsWith(ifNull(t.session_hash,''),'${VISITOR_KEY_PREFIX}')) AS visitors,
+ ${distinctVisitors('t.session_hash', 't.conversation_id', failing)} AS visitors,
  argMaxIf(t.conversation_id,t.occurred_at,${failing}) AS conversationId,
  groupUniqArrayIf(3)(JSONExtractString(t.citations,1,'pageId'),f.rating='down') AS citedPageIds
  FROM (SELECT conversation_id,turn_id,session_hash,question_key,question,rewritten_query,language,status,occurred_at,citations FROM ai_conversation_turns FINAL

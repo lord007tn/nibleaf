@@ -70,8 +70,13 @@ describe('analytics event privacy contract', () => {
       expect(key({}, { receivedAt: new Date('2026-01-02T00:00:00.000Z') })).not.toBe(key());
       expect(key({}, { receivedAt: new Date('2026-01-01T23:59:59.000Z') })).toBe(key());
     });
-    it('is missing when the network is unknown, and on every other event', () => {
-      expect(key({ anonymousUserId: 'chosen-by-the-browser' }, { network: undefined })).toBeNull();
+    it('is one shared key when the network is unknown, whatever ids the browser sends', () => {
+      const shared = key({ sessionId: 'one', anonymousUserId: 'one' }, { network: undefined });
+      expect(shared).toMatch(/^v1[a-f0-9]{62}$/u);
+      expect(key({ sessionId: 'two', anonymousUserId: 'two' }, { network: undefined })).toBe(shared);
+      expect(shared).not.toBe(key());
+    });
+    it('is missing on every other event', () => {
       const view = buildAnalyticsEvent(
         { consentState: 'granted', payload: { name: 'page_view', path: 'start' } },
         { ...context, privacy, ...{ network: '203.0.113.7' } },

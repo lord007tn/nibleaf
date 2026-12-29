@@ -290,7 +290,7 @@ integration('AI archive SQL integration', () => {
         unanswered: 1,
         notHelpful: 1,
         conversations: 1,
-        visitors: 0,
+        visitors: 1,
         conversationId: c1,
         citedPageIds: [''],
       };
@@ -311,15 +311,23 @@ integration('AI archive SQL integration', () => {
       const badAnswer = asked(other, 5, { question: 'latest failure', citations: cites('install', 'second') });
       const secondBadAnswer = asked(reader, 4, { citations: cites('upgrade') });
       const rare = 'c'.repeat(64);
-      // One visitor, then conversations saved before visitors were: neither makes a question repeated.
+      // One visitor who starts a new conversation each time: not a repeated question.
       const alone = 'f'.repeat(64);
+      // Saved before visitor keys, with a plain hash or without one: counted by conversation.
+      const old = '9'.repeat(64);
+      const oldAndNew = '8'.repeat(64);
       const visitor = (digit: string) => `v1${digit.repeat(62)}`;
       await client.insert({
         table: 'ai_conversation_turns',
         format: 'JSONEachRow',
         values: [
           ...['1', '1', '1'].map((digit) => asked(randomUUID(), 6, { status: 'no_answer', question_key: alone, session_hash: visitor(digit) })),
-          ...['1', '2'].map((digit) => asked(randomUUID(), 6, { status: 'no_answer', question_key: alone, session_hash: digit.repeat(64) })),
+          ...['1'.repeat(64), '1'.repeat(64), null].map((session_hash) =>
+            asked(randomUUID(), 6, { status: 'no_answer', question_key: old, session_hash }),
+          ),
+          ...[null, visitor('1'), visitor('1')].map((session_hash) =>
+            asked(randomUUID(), 6, { status: 'no_answer', question_key: oldAndNew, session_hash }),
+          ),
           asked(reader, 1, { status: 'no_answer', session_hash: visitor('1') }),
           asked(reader, 2, { status: 'no_answer', session_hash: visitor('2') }),
           asked(reader, 3, { status: 'no_answer' }),
@@ -356,13 +364,16 @@ integration('AI archive SQL integration', () => {
           unanswered: 1,
           notHelpful: 2,
           conversations: 2,
-          visitors: 2,
+          // Two visitor keys, plus both conversations from before them.
+          visitors: 4,
           conversationId: other,
           citedPageIds: ['install', 'upgrade'],
         },
         // More conversations, but fewer visitors: listed after.
-        expect.objectContaining({ key: alone, conversations: 5, visitors: 1 }),
-        expect.objectContaining({ key: rare, question: 'asked once', conversations: 1, visitors: 0, notHelpful: 0, citedPageIds: [] }),
+        expect.objectContaining({ key: old, conversations: 3, visitors: 3 }),
+        expect.objectContaining({ key: oldAndNew, conversations: 3, visitors: 2 }),
+        expect.objectContaining({ key: alone, conversations: 3, visitors: 1 }),
+        expect.objectContaining({ key: rare, question: 'asked once', conversations: 1, visitors: 1, notHelpful: 0, citedPageIds: [] }),
       ]);
       expect(await queryAiQuestionProblems(problemScope, 1)).toHaveLength(1);
       const gapProject = randomUUID();

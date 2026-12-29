@@ -238,9 +238,18 @@ const record = async (c: ChatFeedbackCapture | ChatTurnCapture, kind: 'ai-conver
 export const recordAiChatTurn = (capture: ChatTurnCapture): Promise<void> => record(capture, 'ai-conversation-turn');
 export const recordAiChatFeedback = (capture: ChatFeedbackCapture): Promise<void> => record(capture, 'ai-conversation-feedback');
 
-/** Counts the different visitors who asked a question (see `visitorKey`), only
- * with consent: "not required" counts only where the site really doesn't ask. */
-const questionVisitor = (c: ChatTurnCapture, questionKey: string) =>
-  c.network && questionKey && (c.consent === 'granted' || (c.consent === 'not_required' && !c.consentRequired))
-    ? visitorKey(hashSalt(), { tenantId: c.tenantId, projectId: c.projectId, network: c.network, subject: questionKey, at: c.occurredAt })
-    : null;
+/** Counts the different visitors who asked a question (see `visitorKey`). The
+ * network is used only with consent: "not required" counts only where the site
+ * really doesn't ask. Everyone else shares one key, which says nothing about them
+ * and keeps the count from falling back to ids the browser sends. */
+const questionVisitor = (c: ChatTurnCapture, questionKey: string) => {
+  if (!questionKey) return null;
+  const consented = c.consent === 'granted' || (c.consent === 'not_required' && !c.consentRequired);
+  return visitorKey(hashSalt(), {
+    tenantId: c.tenantId,
+    projectId: c.projectId,
+    network: consented ? c.network : undefined,
+    subject: questionKey,
+    at: c.occurredAt,
+  });
+};

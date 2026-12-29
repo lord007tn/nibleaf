@@ -174,13 +174,19 @@ describe('capture policy', () => {
       visibility: 'private',
     });
   });
-  it('stores a visitor key only with consent the site really gives', () => {
+  it('uses the network only with consent the site really gives', () => {
     const withSession = { ...capture, network: '203.0.113.7' };
+    const shared = buildAiTurnRow({ ...capture, network: undefined }).session_hash;
+    expect(shared).toMatch(/^v1[a-f0-9]{62}$/u);
     expect(buildAiTurnRow(withSession).session_hash).toMatch(/^v1[a-f0-9]{62}$/u);
-    // A client claiming consent "is not required" on a site that asks for it gets no hash.
+    expect(buildAiTurnRow(withSession).session_hash).not.toBe(shared);
+    // A client claiming consent "is not required" on a site that asks for it saves no question, so no key.
     expect(buildAiTurnRow({ ...withSession, consent: 'not_required', consentRequired: true }).session_hash).toBeNull();
-    expect(buildAiTurnRow({ ...withSession, consent: 'not_required', consentRequired: false }).session_hash).toHaveLength(64);
-    expect(buildAiTurnRow({ ...withSession, consent: 'unknown', consentRequired: false }).session_hash).toBeNull();
+    expect(buildAiTurnRow({ ...withSession, consent: 'not_required', consentRequired: false }).session_hash).toBe(
+      buildAiTurnRow(withSession).session_hash,
+    );
+    // Saved without consent: the key everyone shares, never the visitor's own.
+    expect(buildAiTurnRow({ ...withSession, consent: 'unknown', consentRequired: false }).session_hash).toBe(shared);
   });
   it('derives the visitor key from the network, the day and the question, not from ids the browser sends', () => {
     const key = (extra: Partial<ChatTurnCapture> = {}) => {
@@ -192,7 +198,8 @@ describe('capture policy', () => {
     expect(key({ network: '203.0.113.8' })).not.toBe(key());
     expect(key({ question: 'Another question' })).not.toBe(key());
     expect(key({ occurredAt: new Date('2026-11-02T00:00:00.000Z') })).not.toBe(key());
-    expect(key({ network: undefined })).toBeNull();
+    // Unknown networks share a key, so new conversation ids never add a visitor.
+    expect(key({ network: undefined, conversationId: '00000000-0000-4000-8000-000000000009' })).toBe(key({ network: undefined }));
     // Without the question there is nothing to count visitors for.
     expect(key({ captureSetting: false })).toBeNull();
   });

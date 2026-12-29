@@ -1,3 +1,4 @@
+import { distinctVisitors } from '../events';
 import { type InsightsReader, ratio, SEARCH_TERM_VISIBILITY_THRESHOLD } from './reader';
 import type { SearchInsights, SearchTermRow } from './types';
 
@@ -69,11 +70,13 @@ interface SearchTotals {
 export const CLICK_BASE = 'visit IS NOT NULL AND has_id AND result_known';
 const REFINE_BASE = 'visit IS NOT NULL AND has_id';
 
-/** Whether enough different visitors searched for a term to show its text. A
- * visit is a session id the browser sends, so one person can make several; only
- * the server's own visitor key counts here, and searches without one (saved
- * before it existed, or without consent) count for nobody. */
-const ENOUGH_VISITORS = 'uniqExact(s.visitor) >= {k:UInt8}';
+/** The different visitors who searched for a term. A visit is a session id the
+ * browser sends, so one person can make several: it counts only for searches
+ * saved before the server derived visitor keys. Searches without consent have
+ * neither, and count for nobody. */
+export const TERM_VISITORS = distinctVisitors('s.visitor', 's.visit');
+/** Whether enough of them did to show the term's text. */
+const ENOUGH_VISITORS = `${TERM_VISITORS} >= {k:UInt8}`;
 
 /** One row per searched term. `extra` adds aggregates (`, … AS name`) a report needs beyond `SearchTermRow`. */
 export const termStatistics = (extra = '') => `${searchFacts()}, term_statistics AS (SELECT

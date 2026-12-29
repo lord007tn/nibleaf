@@ -282,8 +282,6 @@ describe('questions', () => {
   it.each([
     [2, 2, true],
     [5, 1, false],
-    // Saved before visitors were known.
-    [5, 0, false],
   ])('from %s conversations and %s visitors are repeated: %s', async (conversations, visitors, recurring) => {
     const [row] = await mocks.questions();
     mocks.questions.mockResolvedValue([{ ...row, conversations, visitors }]);

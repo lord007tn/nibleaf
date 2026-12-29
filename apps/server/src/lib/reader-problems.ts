@@ -97,7 +97,7 @@ export const questionSignals = (
     unanswered: number;
     notHelpful: number;
     conversations: number;
-    /** Visitors the server told apart; conversation ids come from the browser. */
+    /** Visitors the server told apart, plus older conversations, which it could not. */
     visitors: number;
     conversationId: string;
     /** First page cited by each answer rated down; '' for an answer without a citation. */

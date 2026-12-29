@@ -310,21 +310,31 @@ export interface AnalyticsEventEnvelope extends ActorClassification {
 
 const sha256 = (salt: string, scope: string, value: string): string => createHmac('sha256', salt).update(`${scope}:${value}`).digest('hex');
 
-/** Marks a `visitorKey` apart from the plain hex hashes stored before it. */
-export const VISITOR_KEY_PREFIX = 'v1';
+/** Marks a `visitorKey` apart from the hashes stored before it: those are plain
+ * lowercase hex, so none of them can start with a "v". */
+const VISITOR_KEY_PREFIX = 'v1';
 
 /** Tells apart the visitors who searched one term or asked one question on one
  * day, without trusting an id their browser sends. The server's salt, the UTC
  * day and `subject` (the term's or question's hash) all go in, so the keys of
- * two days, two subjects or two websites can't be matched to each other. */
-export const visitorKey = (salt: string, visitor: { tenantId: string; projectId: string; network: string; subject: string; at: Date }): string => {
+ * two days, two subjects or two websites can't be matched to each other.
+ * Without a network everyone gets the same key, so they count as one visitor. */
+export const visitorKey = (salt: string, visitor: { tenantId: string; projectId: string; network?: string; subject: string; at: Date }): string => {
   const daySalt = createHmac('sha256', salt)
     .update(`visitor-day:${visitor.at.toISOString().slice(0, 10)}`)
     .digest();
   const hash = createHmac('sha256', daySalt)
-    .update(JSON.stringify([visitor.tenantId, visitor.projectId, visitor.subject, visitor.network]))
+    .update(JSON.stringify([visitor.tenantId, visitor.projectId, visitor.subject, visitor.network ?? null]))
     .digest('hex');
   return `${VISITOR_KEY_PREFIX}${hash.slice(VISITOR_KEY_PREFIX.length)}`;
+};
+
+/** SQL that counts distinct visitors, over the rows matching `condition`. A row
+ * with a `visitorKey` counts by that key only. A row stored before those keys
+ * existed counts by `browserId`, the id its browser sent. */
+export const distinctVisitors = (key: string, browserId: string, condition = '1'): string => {
+  const hasKey = `startsWith(ifNull(${key}, ''), '${VISITOR_KEY_PREFIX}')`;
+  return `(uniqExactIf(${key}, ${condition} AND ${hasKey}) + uniqExactIf(${browserId}, ${condition} AND NOT ${hasKey}))`;
 };
 
 /** How far ahead of the server a browser's clock may date an event. */
@@ -402,7 +412,7 @@ export const buildAnalyticsEvent = (input: AnalyticsEventInput, context: ServerE
     deploymentId: context.deploymentId ?? null,
     sessionHash: identityAllowed && parsed.sessionId ? sha256(context.hashSalt, `session:${hashScope}`, parsed.sessionId) : null,
     anonymousUserHash:
-      countsVisitor && context.network && queryHash
+      countsVisitor && queryHash
         ? visitorKey(context.hashSalt, {
             tenantId: context.tenantId,
             projectId: context.projectId,
