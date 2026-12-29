@@ -55,6 +55,9 @@ const posts = import.meta.glob<string>('../../content/blog/*.mdx', { eager: true
 const arabicPosts = Object.entries(posts).filter(([, source]) => /^language: ['"]?ar\b/m.test(source));
 /** A path on this site, as a quoted string, a Markdown link target or a full address. */
 const SITE_PATH = /(?:['"`(]|https:\/\/nibleaf\.com)(\/[a-z][\w/-]*)(?=[?#'"`)\s])/g;
+/** The links in `source` that open an English page although the site has it in Arabic. */
+const englishLinks = (source: string) =>
+  [...source.matchAll(SITE_PATH)].map((match) => match[1] ?? '').filter((path) => !/^\/ar(?:\/|$)/.test(path) && marketingCounterpart(path));
 const DOCS_LINK = /https:\/\/docs\.nibleaf\.com[^\s'"`)#]*/g;
 
 describe('links in Arabic', () => {
@@ -63,9 +66,32 @@ describe('links in Arabic', () => {
     expect(arabicPosts).toHaveLength(BLOG_ENTRIES.filter((entry) => entry.language === 'ar').length);
   });
 
+  it.each([
+    '[الرئيسية](/)',
+    '[الرئيسية](https://nibleaf.com/)',
+    '[الرئيسية](https://nibleaf.com)',
+    '[من نحن](/About)',
+    '[الأسعار](/pricing/)',
+    '[الأسعار](https://NIBLEAF.com/Pricing/?plan=cloud#faq "الأسعار")',
+    "{ label: 'الرئيسية', href: '/' }",
+    '<a href="/contact">تواصل معنا</a>',
+  ])('are caught when they open the English page (%s)', (source) => {
+    expect(englishLinks(source)).toHaveLength(1);
+  });
+
+  it.each([
+    '[الرئيسية](/ar)',
+    '[الأسعار](/AR/Pricing/#faq)',
+    '[الشروط](/terms)',
+    '[مقالة](/blog/gitbook-vs-mintlify)',
+    '[الوثائق](https://docs.nibleaf.com/)',
+    '[موقع آخر](https://example.com/pricing)',
+  ])('are left alone when no Arabic page is missed (%s)', (source) => {
+    expect(englishLinks(source)).toEqual([]);
+  });
+
   it.each([...Object.entries(arabicCopy), ...arabicPosts])('open the Arabic page when the site has one (%s)', (_file, source) => {
-    const paths = [...source.matchAll(SITE_PATH)].map((match) => match[1] ?? '');
-    expect(paths.filter((path) => !/^\/ar(?:\/|$)/.test(path) && marketingCounterpart(path))).toEqual([]);
+    expect(englishLinks(source)).toEqual([]);
   });
 
   it.each(Object.entries(arabicCopy))('open a published documentation page without a redirect (%s)', (_file, source) => {
