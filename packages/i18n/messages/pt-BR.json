@@ -1,6 +1,7 @@
 {
   "settings_import_sourceurl": "URL do site de origem (opcional)",
   "settings_import_ghostomitted": "O texto exclusivo para membros foi omitido de {count} publicações: {titles}.",
+  "settings_import_ghostmore": "{titles} e mais {count}",
   "settings_import_ghostomittedone": "O texto exclusivo para membros foi omitido de 1 publicação: {titles}.",
   "settings_import_unmappedembed": "Página {page}: não foi possível converter o conteúdo incorporado em vídeo. A origem foi mantida: {reference}",
   "settings_import_unresolvedlink": "Página {page}: não foi possível resolver este link de página e ele foi mantido: {reference}",

@@ -280,13 +280,19 @@ const getTurndown = (): TurndownService => {
 // consumed through Node's synthetic ESM named exports.
 const require = createRequire(import.meta.url);
 const { LexicalHTMLRenderer } = require('@tryghost/kg-lexical-html-renderer') as {
-  LexicalHTMLRenderer: new (options: { nodes: unknown[] }) => LexicalHTMLRendererInstance;
+  LexicalHTMLRenderer: new (options: { nodes: unknown[]; onError: (error: Error) => never }) => LexicalHTMLRendererInstance;
 };
 const { MobiledocHtmlRenderer } = require('@tryghost/kg-mobiledoc-html-renderer') as {
   MobiledocHtmlRenderer: new (options: { cards: unknown[] }) => MobiledocHtmlRendererInstance;
 };
 const { HtmlNode } = require('@tryghost/kg-default-nodes') as typeof import('@tryghost/kg-default-nodes');
-const lexicalRenderer = new LexicalHTMLRenderer({ nodes: [HtmlNode] });
+const lexicalRenderer = new LexicalHTMLRenderer({
+  nodes: [HtmlNode],
+  // Lexical otherwise returns the prefix before an unsupported node.
+  onError(error) {
+    throw error;
+  },
+});
 const mobiledocRenderer = new MobiledocHtmlRenderer({
   cards: [
     {
@@ -307,21 +313,24 @@ const publicGhostHtml = (html: string) => {
   let hiddenAt = 0;
   let omitted = false;
   let cursor = 0;
-  for (const match of html.matchAll(/<!--\s*kg-gated-block:(begin|end)/gi)) {
-    if (match.index < cursor) continue;
-    if (!hiddenAt) parts.push(html.slice(cursor, match.index));
+  let scanned = 0;
+  for (const match of html.matchAll(/<!--/g)) {
+    if (match.index < scanned) continue;
     const start = match.index + match[0].length;
     const end = html.indexOf('-->', start);
+    scanned = end < 0 ? html.length : end + 3;
+    const comment = html.slice(start, end < 0 ? html.length : end).trim();
+    if (!/kg-gated-block/i.test(comment)) continue;
+    if (!hiddenAt) parts.push(html.slice(cursor, match.index));
     if (end < 0) return { html: parts.slice(0, starts[0]).join(''), omitted: true };
     cursor = end + 3;
-    const fields = html.slice(start, end).trim();
-    if (match[1]?.toLowerCase() === 'begin') {
+    if (comment !== 'kg-gated-block:end') {
       starts.push(parts.length);
-      if (!hiddenAt && !/^nonMember:true(?:\s+memberSegment:"[^"]*")?$/.test(fields)) {
+      if (!hiddenAt && !/^kg-gated-block:begin\s+nonMember:true(?:\s+memberSegment:"[^"]*")?$/.test(comment)) {
         hiddenAt = starts.length;
         omitted = true;
       }
-    } else if (!fields && starts.length) {
+    } else if (starts.length) {
       if (hiddenAt === starts.length) hiddenAt = 0;
       starts.pop();
     }
@@ -341,6 +350,26 @@ const visibleToVisitors = (card: unknown) => {
   return visibility.showOnWeb === true;
 };
 
+// Plaintext has no access boundaries. On renderer failure check even nodes
+// beyond the parse error and any alternative representation of the same post.
+const safePlaintext = (item: GhostContentItem) => {
+  if (Object.values(item).some((value) => /kg-gated-block/i.test(String(value)))) return false;
+  for (const source of [item.lexical, item.mobiledoc]) {
+    if (!source) continue;
+    try {
+      let safe = true;
+      JSON.parse(source, (_key, value: unknown) => {
+        if (typeof value === 'string' ? /kg-gated-block/i.test(value) : !visibleToVisitors(value)) safe = false;
+        return value;
+      });
+      if (!safe) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+};
+
 const storedGhostHtml = async (item: GhostContentItem) => {
   if (item.html) return { html: item.html, usedFallback: false };
   let omitted = false;
@@ -358,8 +387,7 @@ const storedGhostHtml = async (item: GhostContentItem) => {
       if (!keepNode(document.root)) return { html: '', omitted, usedFallback: false };
       return { html: await lexicalRenderer.render(JSON.stringify(document)), omitted, usedFallback: false };
     } catch {
-      // The plaintext copy has no visibility boundaries.
-      if (omitted || /visibility|kg-gated-block/.test(item.lexical)) return { html: '', omitted: true, usedFallback: false };
+      if (omitted || !safePlaintext(item)) return { html: '', omitted: true, usedFallback: false };
     }
   }
   if (item.mobiledoc) {
@@ -376,7 +404,7 @@ const storedGhostHtml = async (item: GhostContentItem) => {
       }
       return { html: mobiledocRenderer.render(document), omitted, usedFallback: false };
     } catch {
-      if (omitted || /visibility|kg-gated-block/.test(item.mobiledoc)) return { html: '', omitted: true, usedFallback: false };
+      if (omitted || !safePlaintext(item)) return { html: '', omitted: true, usedFallback: false };
     }
   }
   return { html: item.plaintext ?? '', usedFallback: Boolean(item.lexical || item.mobiledoc) };

@@ -1,6 +1,7 @@
 {
   "settings_import_sourceurl": "URL situs sumber (opsional)",
   "settings_import_ghostomitted": "Teks khusus anggota dihilangkan dari {count} postingan: {titles}.",
+  "settings_import_ghostmore": "{titles} dan {count} lainnya",
   "settings_import_ghostomittedone": "Teks khusus anggota dihilangkan dari 1 postingan: {titles}.",
   "settings_import_unmappedembed": "Halaman {page}: konten sematan tidak dapat dipetakan ke video. Sumbernya dipertahankan: {reference}",
   "settings_import_unresolvedlink": "Halaman {page}: tautan halaman ini tidak dapat ditemukan dan dipertahankan: {reference}",

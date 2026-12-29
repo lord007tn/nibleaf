@@ -238,6 +238,10 @@ describe('ghostItemToMarkdown', () => {
   it.each([
     ['paid card', `${paid}<p>PAIDCARD</p>${end}`, 'Open'],
     ['unknown field', `<!--kg-gated-block:begin unknown:true -->private${end}`, 'Open'],
+    ['unknown opener', `<!--kg-gated-block:start nonMember:false -->private${end}`, 'Open'],
+    ['extra space', `<!--kg-gated-block :begin nonMember:true -->private${end}`, 'Open'],
+    ['reordered fields', `<!--kg-gated-block:begin memberSegment:"" nonMember:true -->private${end}`, 'Open'],
+    ['uppercase marker', `<!--KG-GATED-BLOCK:BEGIN nonMember:true -->private${end}`, 'Open'],
     ['invalid flag', `<!--kg-gated-block:begin nonMember:trueish -->private${end}`, 'Open'],
     ['missing end', `${open}<p>private</p>`, 'Open'],
     ['public card', `${open}<p>Visible</p>${end}`, 'Open\n\nVisible'],
@@ -358,6 +362,17 @@ describe('ghostItemToMarkdown', () => {
     html: null,
     plaintext: 'Intro and the rest',
     lexical: JSON.stringify({ root: { ...JSON.parse(lexical).root, children } }),
+  });
+
+  it.each([
+    [{ emailOnly: false, segment: '' }, true],
+    [{ emailOnly: true, segment: '' }, false],
+    [{ showOnWeb: true, showOnEmail: false, segment: '' }, true],
+    [{ showOnWeb: false, showOnEmail: true, segment: '' }, false],
+    [{ unknown: true }, false],
+  ] as const)('checks older and unknown visibility shapes (%#)', async (visibility, visible) => {
+    const result = await ghostItemToMarkdown(lexicalPost([{ ...intro, visibility }]));
+    expect(result).toMatchObject({ markdown: visible ? 'Intro' : '', omitted: !visible });
   });
 
   it.each([

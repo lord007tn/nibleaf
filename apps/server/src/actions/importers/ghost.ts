@@ -1,3 +1,4 @@
+import { settings_import_ghostmore } from '@nibleaf/i18n/messages/settings_import_ghostmore';
 import { settings_import_ghostomitted } from '@nibleaf/i18n/messages/settings_import_ghostomitted';
 import { settings_import_ghostomittedone } from '@nibleaf/i18n/messages/settings_import_ghostomittedone';
 import { siteT } from '@nibleaf/i18n/site';
@@ -25,6 +26,9 @@ import {
 import { cleanUpImport } from './import-failure';
 import { ensureGroupPage, type ImportTarget, removeImportPlaceholders, upsertLeafPage } from './persistence';
 import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
+
+const MAX_NAMED_POSTS = 20;
+const MAX_TITLE_LENGTH = 100;
 
 /**
  * Ghost importer: takes a Ghost JSON export (posted as the request body),
@@ -110,8 +114,12 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
       await importByLanguage(importedContent.posts, 'Blog', targets, configuredCodes, defaultLanguage.code, ghostSourceUrl, assets, summary, state);
       await importByLanguage(importedContent.pages, 'Pages', targets, configuredCodes, defaultLanguage.code, ghostSourceUrl, assets, summary, state);
       if (state.omitted.length) {
-        const titles = state.omitted.join(locale === 'ar' ? '، ' : ', ');
         const count = state.omitted.length;
+        const named = state.omitted
+          .slice(0, MAX_NAMED_POSTS)
+          .map((title) => (title.length > MAX_TITLE_LENGTH ? `${title.slice(0, MAX_TITLE_LENGTH).replace(/[\uD800-\uDBFF]$/, '')}…` : title));
+        const list = named.join(locale === 'ar' ? '، ' : ', ');
+        const titles = count > named.length ? settings_import_ghostmore({ titles: list, count: count - named.length }, { locale }) : list;
         summary.warnings.push(
           count === 1 ? settings_import_ghostomittedone({ titles }, { locale }) : settings_import_ghostomitted({ count, titles }, { locale }),
         );

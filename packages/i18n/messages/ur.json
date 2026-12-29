@@ -1,6 +1,7 @@
 {
   "settings_import_sourceurl": "ماخذ سائٹ کا URL (اختیاری)",
   "settings_import_ghostomitted": "ان {count} پوسٹس سے صرف اراکین کے لیے مخصوص متن نکال دیا گیا ہے: {titles}۔",
+  "settings_import_ghostmore": "{titles} اور مزید {count}",
   "settings_import_ghostomittedone": "اس ایک پوسٹ سے صرف اراکین کے لیے مخصوص متن نکال دیا گیا ہے: {titles}۔",
   "settings_import_unmappedembed": "صفحہ {page}: شامل مواد کو ویڈیو میں تبدیل نہیں کیا جا سکا۔ ماخذ محفوظ رکھا گیا: {reference}",
   "settings_import_unresolvedlink": "صفحہ {page}: اس صفحے کے لنک کی منزل نہیں ملی اور اسے محفوظ رکھا گیا: {reference}",
