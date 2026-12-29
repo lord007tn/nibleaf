@@ -53,11 +53,26 @@ describe('marketingCounterpart', () => {
 const arabicCopy = import.meta.glob<string>('./copy/*.ar.ts', { eager: true, query: '?raw', import: 'default' });
 const posts = import.meta.glob<string>('../../content/blog/*.mdx', { eager: true, query: '?raw', import: 'default' });
 const arabicPosts = Object.entries(posts).filter(([, source]) => /^language: ['"]?ar\b/m.test(source));
-/** A path on this site, as a quoted string, a Markdown link target or a full address. */
-const SITE_PATH = /(?:['"`(]|https:\/\/nibleaf\.com)(\/[a-z][\w/-]*)(?=[?#'"`)\s])/g;
-/** The links in `source` that open an English page although the site has it in Arabic. */
-const englishLinks = (source: string) =>
-  [...source.matchAll(SITE_PATH)].map((match) => match[1] ?? '').filter((path) => !/^\/ar(?:\/|$)/.test(path) && marketingCounterpart(path));
+/** Where a literal link's address stands: a Markdown target, a reference definition, an `href` or a quoted string. */
+const LINK_ADDRESSES = [
+  /\]\(\s*<?([^\s)>]+)/g,
+  /^\s*\[[^\]]+\]:\s*<?([^\s>]+)/gm,
+  /\bhref=\{?["'`]([^"'`]+)/g,
+  /(?<=(["'`]))((?:https?:\/)?\/[^"'`\s]*)(?=\1)/g,
+];
+/** The links in `source` that open an English page although the site has it in Arabic.
+ *  No Arabic copy or article holds a language-switch link (the shell adds it), so none is exempt. */
+const englishLinks = (source: string) => {
+  const addresses = new Set(LINK_ADDRESSES.flatMap((pattern) => [...source.matchAll(pattern)].map((match) => match.at(-1) ?? '')));
+  return [...addresses].filter((address) => {
+    if (!URL.canParse(address, 'https://nibleaf.com')) return false;
+    const { hostname, pathname } = new URL(address, 'https://nibleaf.com');
+    if (hostname !== 'nibleaf.com' && hostname !== 'www.nibleaf.com') return false;
+    // The router ignores case and a trailing slash.
+    const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+    return path !== '/ar' && !path.startsWith('/ar/') && marketingCounterpart(path) !== null;
+  });
+};
 const DOCS_LINK = /https:\/\/docs\.nibleaf\.com[^\s'"`)#]*/g;
 
 describe('links in Arabic', () => {

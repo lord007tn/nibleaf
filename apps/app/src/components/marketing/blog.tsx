@@ -410,8 +410,8 @@ export function ArticlePage({ children, entry, stars = 0 }: { children: ReactNod
   const related = (entry.related ?? []).map(blogEntry).filter((item): item is BlogEntry => Boolean(item));
   const language = blogLanguage(entry);
   const arabic = language === 'ar';
-  return (
-    <MarketingShell stars={stars}>
+  const content = (
+    <>
       <article className="mx-auto max-w-3xl px-6 pt-12 pb-20" dir={arabic ? 'rtl' : 'ltr'} lang={language}>
         <a
           className="inline-flex items-center gap-1.5 text-muted-foreground text-sm transition-colors hover:text-foreground"
@@ -461,6 +461,13 @@ export function ArticlePage({ children, entry, stars = 0 }: { children: ReactNod
         </aside>
       ) : null}
       <BlogCta language={language} />
-    </MarketingShell>
+    </>
+  );
+  return arabic ? (
+    <ArabicShell englishHref={entry.translationOf ? `/blog/${entry.translationOf}` : '/blog'} stars={stars}>
+      {content}
+    </ArabicShell>
+  ) : (
+    <MarketingShell stars={stars}>{content}</MarketingShell>
   );
 }
