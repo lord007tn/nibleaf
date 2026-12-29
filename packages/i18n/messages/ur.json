@@ -1753,6 +1753,29 @@
   "settings_git_legacy_switched": "نئے کنکشن پر منتقل ہو گئے۔ پرانی امپورٹ بند ہے۔",
   "settings_git_workflow_saveconnection": "کنکشن محفوظ کریں",
   "settings_git_workflow_recentoperations": "حالیہ آپریشنز",
+  "settings_git_workflow_result_imported": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} صفحہ درآمد ہوا",
+        "form=*": "{count} صفحات درآمد ہوئے"
+      }
+    }
+  ],
+  "settings_git_workflow_result_skipped": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} فائل چھوڑ دی گئی: ایک صفحے کے لیے بہت بڑی ہے (2 MB سے زیادہ)",
+        "form=*": "{count} فائلیں چھوڑ دی گئیں: ایک صفحے کے لیے بہت بڑی ہیں (2 MB سے زیادہ)"
+      }
+    }
+  ],
+  "settings_git_workflow_result_nochanges": "صفحات میں کوئی تبدیلی نہیں",
+  "settings_git_workflow_result_address": "{path} پر محفوظ ہوا، کیونکہ اس کا پتا کسی دوسرے صفحے کے پاس ہے",
+  "settings_git_workflow_result_nohistory": "ان صفحات کا پچھلا متن 512 KB سے زیادہ تھا، اس لیے وہ ان کی تاریخ میں نہیں ہے: {pages}",
   "settings_import_title": "مواد درآمد کریں",
   "settings_import_description": "اپنے موجودہ دستاویزات کو کسی دوسرے پلیٹ فارم سے Nibleaf میں لائیں۔ دوبارہ درآمد کرنے سے انہی صفحات پر آپ کی ترامیم مٹ جاتی ہیں۔",
   "settings_import_workspace_emptytitle": "منتخب کریں کہ آپ کا مواد کہاں رہتا ہے",

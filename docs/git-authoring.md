@@ -59,9 +59,34 @@ separate steps.
 
 ## Bring repository changes into Nibleaf
 
-Open **Import and sync** and select **Sync latest changes**. Nibleaf reads the
-base branch, compares it with the last version both sides agreed on, and updates
-your pages. Imported changes are drafts until you publish.
+Open **Import and sync** and select **Import existing docs**. Nibleaf reads the
+base branch and creates a draft page for each `.md` and `.mdx` file already in the
+content path. After the first sync the button is **Sync latest changes**: it compares
+the base branch with the last version both sides agreed on, and updates your
+pages. Imported changes are drafts until you publish.
+
+**Recent operations** says how many pages were imported and how many files were
+skipped, with the reason. Some files need your attention:
+
+- **A page already has the file's address and different text**, such as a sample
+  page. Nibleaf reports a conflict and changes nothing until you choose. If you
+  choose the Git version, the page's earlier text stays in its History, unless it
+  was over 512 KB. Recent operations names those pages.
+- **A file is too large for a page** (over 2 MB). It is skipped and stays in the
+  repository. Split it into smaller files, then sync again. If a file you already
+  imported grows over 2 MB, the whole sync stops until you make it smaller.
+- **A folder in the content path is named like another language or version of your
+  site**, for example `fr/`. The import stops and names the file. Move the folder
+  out of the content path, then import again.
+- **Images** are not imported. They stay in the repository.
+
+When a file is deleted in Git, the next sync moves its page to **Trash**, where you
+can restore it for 30 days. If you restore it, the next pull request adds the file
+back. A page that has pages under it becomes a group instead.
+
+If you use an import from Mintlify, GitBook or Ghost with **Replace the current draft with this repository**, the
+files in your repository stay. The next sync or commit brings their pages back as
+drafts beside the imported ones.
 
 To sync automatically after every push, add a webhook in GitHub. Open
 **Connection settings** in Nibleaf to copy the payload URL and secret. In GitHub,
@@ -79,6 +104,21 @@ set the content type to `application/json`, and subscribe to **Pushes** and
 Nibleaf commits to the dedicated branch and creates or updates one draft pull
 request. It never force-pushes. If the branch changed on GitHub in the meantime,
 Nibleaf stops so you can sync first.
+
+**Check the first pull request before you merge it.** Nibleaf rewrites the top of
+each file it saves (the front matter) and keeps only the title, description, and
+icon. Other fields, such as `sidebar_position` and `slug`, are removed, even if
+nobody edited the page. If another tool needs those fields, don't merge.
+
+Nibleaf saves pages as `.mdx`. For a page imported from a `.md` file, the first
+pull request deletes the `.md` file and adds the `.mdx` one. Otherwise, a pull
+request deletes a file only when someone deleted, renamed, or moved its page in
+Nibleaf. A file that
+was never imported is never deleted.
+
+If a pull request opened by an earlier Nibleaf version deletes docs that were
+never imported, don't merge it. Select **Sync latest changes**, then commit again:
+Nibleaf puts the docs back in the same pull request.
 
 Each pull request gets its own preview, a private, unlisted copy of the docs that
 search engines don't index. You can follow it in **Pull requests and previews**.

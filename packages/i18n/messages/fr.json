@@ -1762,6 +1762,29 @@
   "settings_git_legacy_switched": "Nouvelle connexion activée. L’ancienne importation est arrêtée.",
   "settings_git_workflow_saveconnection": "Enregistrer la connexion",
   "settings_git_workflow_recentoperations": "Opérations récentes",
+  "settings_git_workflow_result_imported": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} page importée",
+        "form=*": "{count} pages importées"
+      }
+    }
+  ],
+  "settings_git_workflow_result_skipped": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} fichier ignoré : trop volumineux pour une page (plus de 2 Mo)",
+        "form=*": "{count} fichiers ignorés : trop volumineux pour une page (plus de 2 Mo)"
+      }
+    }
+  ],
+  "settings_git_workflow_result_nochanges": "Aucun changement dans les pages",
+  "settings_git_workflow_result_address": "Enregistrée à l’adresse {path}, car une autre page utilise la sienne",
+  "settings_git_workflow_result_nohistory": "L’ancien texte de ces pages dépassait 512 Ko ; il n’est donc pas dans leur historique : {pages}",
   "settings_import_title": "Importer du contenu",
   "settings_import_description": "Importez vos documents existants dans Nibleaf depuis une autre plateforme. Une nouvelle importation remplace vos modifications sur les mêmes pages.",
   "settings_import_workspace_emptytitle": "Choisissez où se trouve votre contenu",
