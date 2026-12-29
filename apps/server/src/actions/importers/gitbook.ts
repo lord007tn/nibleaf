@@ -354,12 +354,11 @@ interface ImportContext extends BuildOptions {
 const MAX_NAMED_LINKS = 20;
 
 /** One line for each case, however many files it names. A file is named by its repository path. */
-const visibilityWarnings = ({ blocks, links, hidden }: BuiltGitBookPages): string[] => {
+const visibilityWarnings = ({ blocks, links }: BuiltGitBookPages): string[] => {
   const pages = (kind: ImportRehearsalBlock['kind']) => blocks.filter((block) => block.kind === kind).map(({ page }) => page);
   const [limited, underLimited, noindex] = [pages('page_condition'), pages('parent_condition'), pages('no_index')];
   const leftOut = blocks.flatMap(({ kind, name, page }) => (kind === 'limited_include' ? [`${name} in ${page}`] : []));
-  const targets = new Set(hidden.values());
-  const linked = [...new Set(links.flatMap(({ hidden: target, page }) => (target && targets.has(target) ? [`${target} in ${page}`] : [])))];
+  const linked = [...new Set(links.flatMap(({ hidden: target, page }) => (target ? [`${target} in ${page}`] : [])))];
   const more = linked.length - MAX_NAMED_LINKS;
   return [
     ...(limited.length > 0
