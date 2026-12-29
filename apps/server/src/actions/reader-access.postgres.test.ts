@@ -50,10 +50,20 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
       WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
     return row?.count ?? 0;
   };
-  const waitForBlocked = async (count: number) => {
+  /** The same, but only those waiting for `holder`, or for another that waits for it. */
+  const waitingFor = async (holder: number) => {
+    const [row] = await db.prisma.$queryRaw<Array<{ count: number }>>`
+      WITH RECURSIVE "waiting" AS (
+        SELECT pid FROM pg_stat_activity WHERE ${holder}::int = ANY(pg_blocking_pids(pid))
+        UNION
+        SELECT "next".pid FROM pg_stat_activity AS "next" JOIN "waiting" ON "waiting".pid = ANY(pg_blocking_pids("next".pid))
+      ) SELECT count(*)::int AS count FROM "waiting"`;
+    return row?.count ?? 0;
+  };
+  const waitForBlocked = async (count: number, holder?: number) => {
     let blocked = 0;
     for (let attempt = 0; attempt < 150 && blocked < count; attempt++) {
-      blocked = await blockedBackends();
+      blocked = await (holder === undefined ? blockedBackends() : waitingFor(holder));
       if (blocked < count) await new Promise((resolve) => setTimeout(resolve, 20));
     }
     expect(blocked).toBeGreaterThanOrEqual(count);
@@ -63,6 +73,7 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
   const hold = async (lock: (tx: Prisma.TransactionClient) => Promise<unknown>) => {
     let release: () => void = () => undefined;
     let held: () => void = () => undefined;
+    let pid = 0;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
@@ -72,6 +83,8 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     const holder = db.prisma.$transaction(
       async (tx) => {
         await lock(tx);
+        const [self] = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
+        pid = self?.pid ?? 0;
         held();
         await gate;
       },
@@ -84,6 +97,8 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
       }),
     ]);
     return {
+      /** The backend that holds the lock. */
+      pid,
       release: async () => {
         release();
         await holder;
@@ -178,11 +193,11 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
       (error: unknown) => error,
     );
     try {
-      await waitForBlocked(1);
+      await waitForBlocked(1, sessionLock.pid);
       // Fail the sweep while it waits on the held session row.
       await db.prisma.$queryRaw`
         SELECT pg_cancel_backend(pid) FROM pg_stat_activity
-        WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
+        WHERE ${sessionLock.pid}::int = ANY(pg_blocking_pids(pid))`;
       expect(await revocation).not.toBeNull();
     } finally {
       await sessionLock.release();
@@ -295,10 +310,11 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
   const holdLink = (id: string) => hold((tx) => tx.$queryRaw`SELECT "id" FROM "reader_invitation" WHERE "id" = ${id} FOR UPDATE`);
 
   it.each([
-    ['resend', 'resend'],
-    ['invite', 'invite'],
-    ['invite', 'resend'],
-  ] as const)('leaves exactly one working link when %s and %s run at the same moment', async (first, second) => {
+    ['resend', 'resend', ''],
+    ['invite', 'resend', ''],
+    // Behaviour check only: usually passes without the single transaction too.
+    ['invite', 'invite', ' (not a regression test)'],
+  ] as const)('leaves exactly one working link when %s and %s run at the same moment%s', async (first, second, _note) => {
     const { projectId, readerId, email, link } = await readerWithLink();
     const send = {
       resend: () => readerAccess.resendReaderInvitation(projectId, readerId, 'admin'),
@@ -309,9 +325,9 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     let sends: Array<Promise<{ activationUrl: string }>> = [];
     try {
       sends = [send[first]()];
-      await waitForBlocked(1);
+      await waitForBlocked(1, held.pid);
       sends.push(send[second]());
-      await waitForBlocked(2);
+      await waitForBlocked(2, held.pid);
     } finally {
       await held.release();
     }
@@ -322,15 +338,16 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     expect(usable[0]?.tokenHash).toBe(urls[1]);
   });
 
-  it('leaves no usable link when a reader is revoked while their invitation is sent again', async () => {
+  // Behaviour check only: the old code could pass this too, depending on which statement ran first.
+  it('leaves no usable link when a reader is revoked while their invitation is sent again (not a regression test)', async () => {
     const { projectId, readerId, link } = await readerWithLink();
     const held = await holdLink(link.id);
     let work: Promise<unknown>[] = [];
     try {
       work = [readerAccess.resendReaderInvitation(projectId, readerId, 'admin')];
-      await waitForBlocked(1);
+      await waitForBlocked(1, held.pid);
       work.push(readerAccess.revokeReader(projectId, readerId, 'admin'));
-      await waitForBlocked(2);
+      await waitForBlocked(2, held.pid);
     } finally {
       await held.release();
     }
@@ -344,9 +361,9 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     let work: Promise<unknown>[] = [];
     try {
       work = [readerAccess.resendReaderInvitation(projectId, readerId, 'admin')];
-      await waitForBlocked(1);
+      await waitForBlocked(1, held.pid);
       work.push(readerAccess.emergencyRevoke(projectId, 'admin'));
-      await waitForBlocked(2);
+      await waitForBlocked(2, held.pid);
     } finally {
       await held.release();
     }
@@ -363,7 +380,7 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
       (error: unknown) => error,
     );
     try {
-      await waitForBlocked(1);
+      await waitForBlocked(1, site.pid);
       await readerAccess.revokeReader(projectId, readerId, 'admin');
     } finally {
       await site.release();
@@ -414,6 +431,26 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     const invited = await readerAccess.inviteReaders(projectId, 'admin', { emails: [email, 'second@example.invalid'] });
     expect(invited).toMatchObject({ invited: 2, notQueued: [email] });
     expect(await usableLinks(readerId)).toHaveLength(1);
+  });
+
+  it('says who was invited and who was not when inviting several people stops part way', async () => {
+    const { project } = await fixture();
+    const { renderReaderInvitationEmail } = await import('@nibleaf/email');
+    const { createJob } = await import('@nibleaf/bullmq');
+    const message = { html: '', subject: '', text: '' };
+    vi.mocked(renderReaderInvitationEmail).mockResolvedValueOnce(message).mockRejectedValueOnce(new Error('render failed'));
+    vi.mocked(createJob).mockRejectedValueOnce(new Error('queue unavailable'));
+    const emails = ['one@example.invalid', 'two@example.invalid', 'three@example.invalid'];
+    expect(await readerAccess.inviteReaders(project.id, 'admin', { emails })).toMatchObject({
+      invited: 1,
+      notQueued: ['one@example.invalid'],
+      notInvited: ['two@example.invalid', 'three@example.invalid'],
+    });
+    expect((await db.prisma.reader.findMany({ where: { projectId: project.id } })).map(({ email }) => email)).toEqual(['one@example.invalid']);
+
+    // Nobody invited is a plain failure.
+    vi.mocked(renderReaderInvitationEmail).mockRejectedValueOnce(new Error('render failed'));
+    await expect(readerAccess.inviteReaders(project.id, 'admin', { emails })).rejects.toThrow('render failed');
   });
 
   it('leaves the JWT handoff off when a save turned it on between the disable and the sweep', async () => {

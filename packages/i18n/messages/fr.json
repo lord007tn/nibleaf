@@ -991,6 +991,7 @@
   "settings_visibility_invite_sharelink": "Si l'e-mail n'arrive pas, vous pouvez partager vous-même le lien d'invitation de {email} :",
   "settings_visibility_invite_error": "Impossible d'envoyer les invitations. Réessayez.",
   "settings_visibility_invite_notsent": "E-mails d'invitation non envoyés : {emails}. Sélectionnez « Renvoyer l'invitation » dans le menu du lecteur.",
+  "settings_visibility_invite_notinvited": "Personnes non invitées : {emails}. Invitez-les à nouveau.",
   "settings_visibility_domains_title": "Autoriser tout un domaine de messagerie",
   "settings_visibility_domains_body": "Toute personne ayant une adresse sur ces domaines peut se connecter avec un code par e-mail, sans invitation. Par exemple, le domaine de votre entreprise.",
   "settings_visibility_domains_label": "Domaines de messagerie autorisés",

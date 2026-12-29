@@ -954,6 +954,7 @@
   "settings_visibility_invite_sharelink": "ইমেল না পৌঁছালে আপনি নিজেই {email}-এর আমন্ত্রণ লিঙ্ক শেয়ার করতে পারেন:",
   "settings_visibility_invite_error": "আমন্ত্রণ পাঠানো যায়নি। আবার চেষ্টা করুন।",
   "settings_visibility_invite_notsent": "আমন্ত্রণের ইমেল পাঠানো যায়নি: {emails}। পাঠকের মেনু থেকে “আমন্ত্রণ আবার পাঠান” বেছে নিন।",
+  "settings_visibility_invite_notinvited": "আমন্ত্রণ জানানো হয়নি: {emails}। তাঁদের আবার আমন্ত্রণ জানান।",
   "settings_visibility_domains_title": "পুরো একটি ইমেল ডোমেইনকে অনুমতি দিন",
   "settings_visibility_domains_body": "এই ডোমেইনে ঠিকানা থাকলে যে কেউ আমন্ত্রণ ছাড়াই ইমেল কোড দিয়ে সাইন ইন করতে পারবেন। যেমন আপনার কোম্পানির ডোমেইন।",
   "settings_visibility_domains_label": "অনুমোদিত ইমেল ডোমেইন",

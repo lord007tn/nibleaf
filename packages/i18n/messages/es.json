@@ -991,6 +991,7 @@
   "settings_visibility_invite_sharelink": "Si el correo no llega, puedes compartir tú mismo el enlace de invitación de {email}:",
   "settings_visibility_invite_error": "No se pudieron enviar las invitaciones. Vuelve a intentarlo.",
   "settings_visibility_invite_notsent": "Correos de invitación no enviados: {emails}. Selecciona «Reenviar invitación» en el menú del lector.",
+  "settings_visibility_invite_notinvited": "Sin invitar: {emails}. Vuelve a invitar a estas personas.",
   "settings_visibility_domains_title": "Permitir un dominio de correo completo",
   "settings_visibility_domains_body": "Cualquiera con una dirección en estos dominios puede iniciar sesión con un código por correo, sin invitación. Por ejemplo, el dominio de tu empresa.",
   "settings_visibility_domains_label": "Dominios de correo permitidos",

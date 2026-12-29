@@ -390,7 +390,7 @@ describe('inviting readers', () => {
   });
 
   it('invites several readers at once and refuses a list with a typo, under the field', async () => {
-    mocks.m.inviteMany.mutateAsync.mockResolvedValue({ invited: 2, readers: [], notQueued: [] });
+    mocks.m.inviteMany.mutateAsync.mockResolvedValue({ invited: 2, readers: [], notQueued: [], notInvited: [] });
     await render();
     const emails = field('settings.visibility.invite.label');
     await type(emails, 'a@example.com, b@example');
@@ -442,10 +442,16 @@ describe('an invitation email that could not be sent', () => {
     expect(container.querySelector<HTMLInputElement>('input[readonly]')?.value).toContain('activate?token=t');
     expect(mocks.toast.success).not.toHaveBeenCalled();
 
-    mocks.m.inviteMany.mutateAsync.mockResolvedValue({ invited: 3, readers: [], notQueued: ['a@example.com', 'b@example.com'] });
-    await type(emails, 'a@example.com, b@example.com, c@example.com');
+    mocks.m.inviteMany.mutateAsync.mockResolvedValue({
+      invited: 3,
+      readers: [],
+      notQueued: ['a@example.com', 'b@example.com'],
+      notInvited: ['d@example.com'],
+    });
+    await type(emails, 'a@example.com, b@example.com, c@example.com, d@example.com');
     await submitFormOf(emails);
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(notSent('a@example.com, b@example.com'));
+    expect(container.querySelectorAll('[role="alert"]')[1]?.textContent).toBe('settings.visibility.invite.notInvited {"emails":"d@example.com"}');
     expect(mocks.toast.success).toHaveBeenCalledWith('settings.visibility.invite.sentMany {"count":1}');
   });
 

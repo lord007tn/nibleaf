@@ -954,6 +954,7 @@
   "settings_visibility_invite_sharelink": "Jika email tidak sampai, Anda bisa membagikan tautan undangan {email} sendiri:",
   "settings_visibility_invite_error": "Tidak dapat mengirim undangan. Coba lagi.",
   "settings_visibility_invite_notsent": "Email undangan tidak terkirim: {emails}. Pilih \"Kirim ulang undangan\" di menu pembaca.",
+  "settings_visibility_invite_notinvited": "Belum diundang: {emails}. Undang mereka lagi.",
   "settings_visibility_domains_title": "Izinkan satu domain email",
   "settings_visibility_domains_body": "Siapa pun dengan alamat di domain ini bisa masuk dengan kode email, tanpa undangan. Misalnya, domain perusahaan Anda.",
   "settings_visibility_domains_label": "Domain email yang diizinkan",

@@ -401,6 +401,12 @@ export const ensureSiteAudience = async (projectId: string): Promise<string> => 
   return fallback.id;
 };
 
+/** What went wrong, without the error's message: it can quote the job, which holds the raw link. */
+const failureName = (error: unknown): string => {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : error instanceof Error ? error.name : 'unknown';
+};
+
 /** A new invitation link and its email, before anything is stored: if this fails, nothing has changed. */
 const prepareInvitation = async (projectId: string, language?: EmailLanguage) => {
   const token = newSecret();
@@ -445,7 +451,7 @@ const deliverInvitation = async (
     await createJob(QueueNames.EMAIL, { name: 'send-email', data: { to: reader.email, ...message } });
   } catch (error) {
     delivery = 'failed';
-    log.warn({ error, projectId, invitationId: invitation.id }, 'Reader invitation email could not be queued');
+    log.warn({ projectId, reason: failureName(error) }, 'Reader invitation email could not be queued');
   }
   await logAudit({ projectId, readerId: reader.id, actorUserId, action: 'READER_INVITED' });
   return { invitation, activationUrl, delivery };
@@ -499,12 +505,20 @@ export const inviteReaders = async (projectId: string, actorUserId: string, body
   const readers: Array<{ id: string; email: string | null }> = [];
   /** Invited, but the email could not be queued. */
   const notQueued: string[] = [];
-  for (const email of [...new Set(body.emails)]) {
-    const { reader, delivery } = await inviteReader(projectId, actorUserId, { email, audienceIds }, language);
-    readers.push({ id: reader.id, email: reader.email });
-    if (delivery === 'failed') notQueued.push(email);
+  const emails = [...new Set(body.emails)];
+  for (const email of emails) {
+    try {
+      const { reader, delivery } = await inviteReader(projectId, actorUserId, { email, audienceIds }, language);
+      readers.push({ id: reader.id, email: reader.email });
+      if (delivery === 'failed') notQueued.push(email);
+    } catch (error) {
+      // Nobody was invited: a plain failure. Otherwise stop here, and say who was and who wasn't.
+      if (readers.length === 0) throw error;
+      log.warn({ projectId, reason: failureName(error) }, 'Reader invitations stopped part way');
+      break;
+    }
   }
-  return { invited: readers.length, readers, notQueued };
+  return { invited: readers.length, readers, notQueued, notInvited: emails.slice(readers.length) };
 };
 
 /** Email an invited or active reader a new invitation link, keeping their access as it is. */

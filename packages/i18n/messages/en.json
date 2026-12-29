@@ -1041,6 +1041,7 @@
   "settings_visibility_invite_sharelink": "If the email doesn't arrive, you can share {email}'s invitation link yourself:",
   "settings_visibility_invite_error": "Couldn't send the invitations. Try again.",
   "settings_visibility_invite_notsent": "Invitation emails not sent: {emails}. Select Resend invitation in the reader's menu.",
+  "settings_visibility_invite_notinvited": "Not invited: {emails}. Invite them again.",
   "settings_visibility_domains_title": "Let a whole email domain in",
   "settings_visibility_domains_body": "Anyone with an address at these domains can sign in with an email code, without an invitation. For example, your company's domain.",
   "settings_visibility_domains_label": "Allowed email domains",

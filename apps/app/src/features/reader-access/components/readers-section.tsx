@@ -88,6 +88,8 @@ function InviteForm({ projectId, data, status }: Props) {
   const [lastLink, setLastLink] = useState<{ email: string; link: string }>();
   /** Invited just now, but the email could not be sent. */
   const [notSent, setNotSent] = useState<string[]>([]);
+  /** Not invited, because inviting several people stopped part way. */
+  const [notInvited, setNotInvited] = useState<string[]>([]);
   const groups = useMemo(() => pageGroups(data.audiences), [data.audiences]);
   const scopeItems = useMemo(
     () => [
@@ -112,6 +114,7 @@ function InviteForm({ projectId, data, status }: Props) {
           if (outcome.isCurrent()) {
             setLastLink({ email: request.email, link: result.activationUrl });
             setNotSent(failed ? [request.email] : []);
+            setNotInvited([]);
           }
         } else {
           const result = await inviteMany.mutateAsync({ emails: request.emails, audienceIds: request.audienceIds });
@@ -120,6 +123,7 @@ function InviteForm({ projectId, data, status }: Props) {
           if (outcome.isCurrent()) {
             setLastLink(undefined);
             setNotSent(result.notQueued);
+            setNotInvited(result.notInvited);
           }
         }
         // Back to empty, except what was typed or chosen while it was sent.
@@ -198,6 +202,11 @@ function InviteForm({ projectId, data, status }: Props) {
         {notSent.length > 0 ? (
           <p className="text-destructive text-sm" role="alert">
             {t('settings.visibility.invite.notSent', { emails: notSent.map(isolate).join(', ') })}
+          </p>
+        ) : null}
+        {notInvited.length > 0 ? (
+          <p className="text-destructive text-sm" role="alert">
+            {t('settings.visibility.invite.notInvited', { emails: notInvited.map(isolate).join(', ') })}
           </p>
         ) : null}
         {lastLink ? (

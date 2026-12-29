@@ -221,20 +221,22 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('reader access req
     const links = () => db.prisma.readerInvitation.findMany({ where: { readerId: reader.id, revokedAt: null }, select: { id: true } });
     const before = await links();
     const approve = () => requests.approveReaderAccessRequest(project.id, request.id, team.admin?.id as string);
-    const blocked = () => db.prisma.$queryRaw<Array<{ pid: number }>>`
-      SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
+    /** Backends waiting for this test's own transaction, and no others. */
+    const blockedBy = (holder: number | undefined) => db.prisma.$queryRaw<Array<{ pid: number }>>`
+      SELECT pid FROM pg_stat_activity WHERE ${holder}::int = ANY(pg_blocking_pids(pid))`;
 
     // Fail the invitation in the database: cancel it while it waits for the reader's row.
     let failure: unknown = null;
     await db.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "reader" WHERE "id" = ${reader.id} FOR UPDATE`;
+        const [holder] = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
         const attempt = approve().then(
           () => null,
           (error: unknown) => error,
         );
-        await vi.waitFor(async () => expect(await blocked()).toHaveLength(1), { timeout: 5000, interval: 20 });
-        const [waiting] = await blocked();
+        await vi.waitFor(async () => expect(await blockedBy(holder?.pid)).toHaveLength(1), { timeout: 5000, interval: 20 });
+        const [waiting] = await blockedBy(holder?.pid);
         await db.prisma.$queryRaw`SELECT pg_cancel_backend(${waiting?.pid}::int)`;
         failure = await attempt;
       },

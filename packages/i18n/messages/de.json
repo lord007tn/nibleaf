@@ -991,6 +991,7 @@
   "settings_visibility_invite_sharelink": "Falls die E-Mail nicht ankommt, können Sie den Einladungslink für {email} selbst weitergeben:",
   "settings_visibility_invite_error": "Die Einladungen konnten nicht gesendet werden. Versuchen Sie es erneut.",
   "settings_visibility_invite_notsent": "Nicht gesendete Einladungs-E-Mails: {emails}. Wählen Sie im Menü des Lesers „Einladung erneut senden“.",
+  "settings_visibility_invite_notinvited": "Nicht eingeladen: {emails}. Laden Sie diese Personen erneut ein.",
   "settings_visibility_domains_title": "Eine ganze E-Mail-Domain zulassen",
   "settings_visibility_domains_body": "Jeder mit einer Adresse auf diesen Domains kann sich ohne Einladung mit einem Code per E-Mail anmelden, zum Beispiel mit der Domain Ihrer Firma.",
   "settings_visibility_domains_label": "Erlaubte E-Mail-Domains",

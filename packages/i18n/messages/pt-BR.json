@@ -991,6 +991,7 @@
   "settings_visibility_invite_sharelink": "Se o e-mail não chegar, você mesmo pode compartilhar o link de convite de {email}:",
   "settings_visibility_invite_error": "Não foi possível enviar os convites. Tente de novo.",
   "settings_visibility_invite_notsent": "E-mails de convite não enviados: {emails}. Selecione \"Reenviar convite\" no menu do leitor.",
+  "settings_visibility_invite_notinvited": "Não convidados: {emails}. Convide-os de novo.",
   "settings_visibility_domains_title": "Permitir um domínio de e-mail inteiro",
   "settings_visibility_domains_body": "Qualquer pessoa com endereço nesses domínios pode entrar com um código por e-mail, sem convite. Por exemplo, o domínio da sua empresa.",
   "settings_visibility_domains_label": "Domínios de e-mail permitidos",

@@ -4503,6 +4503,7 @@ export const MESSAGE_IDS = {
   'settings.visibility.invite.shareLink': 'settings_visibility_invite_sharelink',
   'settings.visibility.invite.error': 'settings_visibility_invite_error',
   'settings.visibility.invite.notSent': 'settings_visibility_invite_notsent',
+  'settings.visibility.invite.notInvited': 'settings_visibility_invite_notinvited',
   'settings.visibility.domains.title': 'settings_visibility_domains_title',
   'settings.visibility.domains.body': 'settings_visibility_domains_body',
   'settings.visibility.domains.label': 'settings_visibility_domains_label',

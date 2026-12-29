@@ -1061,6 +1061,7 @@
   "settings_visibility_invite_sharelink": "إن لم تصل الرسالة، يمكنك مشاركة رابط دعوة {email} بنفسك:",
   "settings_visibility_invite_error": "تعذّر إرسال الدعوات. حاول مرة أخرى.",
   "settings_visibility_invite_notsent": "رسائل دعوة لم تُرسل: {emails}. اختر «إعادة إرسال الدعوة» من قائمة القارئ.",
+  "settings_visibility_invite_notinvited": "لم تُوجَّه الدعوة إلى: {emails}. ادعُهم مرة أخرى.",
   "settings_visibility_domains_title": "السماح لنطاق بريد كامل بالدخول",
   "settings_visibility_domains_body": "يمكن لأي شخص يملك عنوانًا في هذه النطاقات تسجيل الدخول برمز بريد دون دعوة، كنطاق شركتك مثلًا.",
   "settings_visibility_domains_label": "نطاقات البريد المسموح بها",

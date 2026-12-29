@@ -991,6 +991,7 @@
   "settings_visibility_invite_sharelink": "اگر ای میل نہ پہنچے تو آپ {email} کا دعوتی لنک خود شیئر کر سکتے ہیں:",
   "settings_visibility_invite_error": "دعوت نامے نہیں بھیجے جا سکے۔ دوبارہ کوشش کریں۔",
   "settings_visibility_invite_notsent": "دعوت نامے کی ای میل نہیں بھیجی گئی: {emails}۔ قاری کے مینو میں ”دعوت نامہ دوبارہ بھیجیں“ منتخب کریں۔",
+  "settings_visibility_invite_notinvited": "مدعو نہیں کیے گئے: {emails}۔ انہیں دوبارہ مدعو کریں۔",
   "settings_visibility_domains_title": "پورے ای میل ڈومین کو اجازت دیں",
   "settings_visibility_domains_body": "ان ڈومینز پر پتہ رکھنے والا کوئی بھی دعوت کے بغیر ای میل کوڈ سے سائن اِن کر سکتا ہے۔ مثلاً آپ کی کمپنی کا ڈومین۔",
   "settings_visibility_domains_label": "اجازت یافتہ ای میل ڈومینز",

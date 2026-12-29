@@ -201,9 +201,9 @@ the canonical path without guessing from draft content.
   its audiences. A token whose groups match no audience is refused, as it is when a
   reader signs in (#1157).
 - A portal token whose subject belongs to one reader and whose email belongs to another
-  is now refused before anything is saved. It used to fail with a server error, while
-  **Test JWT** called it accepted. **Test JWT** now gives the reason, and the log records
-  the refusal (#1162).
+  is now refused before any reader or session is changed. It used to fail with a server
+  error, while **Test JWT** called it accepted. **Test JWT** now gives the reason, and
+  the log records the refusal (#1162).
 - A portal group named like a built-in JavaScript property, such as `constructor`, is
   now ignored unless your claim mapping lists it. It used to cause a server error (#1160).
 - Invitation links now hold up when several things happen at once. Two invitations sent
@@ -211,7 +211,8 @@ the canonical path without guessing from draft content.
   leaves none. If a new link can't be created, the reader keeps the access they had, and
   an access request stays open to approve again. **Restore readers** also ends unused
   links and old sessions. If the invitation email can't be queued, the dashboard now says
-  so instead of reporting it as sent (#1163).
+  so instead of reporting it as sent. If inviting several people stops part way, it says
+  who was not invited (#1163).
 - **Self-hosting:** the install command no longer changes the shell you paste it into.
   A failed check used to close the SSH session, and strict error handling stayed on
   afterwards (#1070).
