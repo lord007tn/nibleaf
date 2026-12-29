@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { findBrokenInternalLinks } from '@nibleaf/shared/publish-checks';
@@ -20,6 +21,9 @@ const fake = vi.hoisted(() => {
   const matches = (row: Record<string, unknown>, where: Record<string, unknown> = {}): boolean =>
     Object.entries(where).every(([key, expected]) => {
       if (expected === undefined) return true;
+      if (key === 'AND') return (expected as Array<Record<string, unknown>>).every((part) => matches(row, part));
+      if (key === 'OR') return (expected as Array<Record<string, unknown>>).some((part) => matches(row, part));
+      if (key === 'NOT') return !matches(row, expected as Record<string, unknown>);
       // A compound key such as `connectionId_path: { connectionId, path }`.
       if (key.includes('_')) return matches(row, expected as Record<string, unknown>);
       const actual = row[key] ?? null;
@@ -27,6 +31,11 @@ const fake = vi.hoisted(() => {
       if (expected && typeof expected === 'object') {
         if ('in' in expected) return (expected.in as unknown[]).includes(actual);
         if ('not' in expected) return actual !== expected.not;
+        // A filter on one field of a JSON column.
+        if ('path' in expected) {
+          const value = (actual as Record<string, unknown> | null)?.[(expected.path as string[])[0] as string];
+          return 'equals' in expected ? value === expected.equals : typeof value === 'string';
+        }
         throw new Error(`The fake table has no filter for ${key}: ${JSON.stringify(expected)}`);
       }
       return actual === expected;
@@ -47,8 +56,10 @@ const fake = vi.hoisted(() => {
       }
       return found;
     };
-    const find = async ({ where }: { where?: Record<string, unknown> } = {}) => {
-      const row = rows.find((candidate) => matches(candidate, where));
+    const find = async ({ where, orderBy }: { where?: Record<string, unknown>; orderBy?: Record<string, string> } = {}) => {
+      const found = rows.filter((candidate) => matches(candidate, where));
+      // Rows are kept oldest first.
+      const row = Object.values(orderBy ?? {})[0] === 'desc' ? found.at(-1) : found[0];
       return row ? { ...row } : null;
     };
     return {
@@ -88,6 +99,8 @@ const fake = vi.hoisted(() => {
     gitSyncOperation: table(),
     gitConflict: table({ status: 'OPEN' }),
     gitAuditEvent: table(),
+    pageRevision: table(),
+    user: table(),
   };
   const prisma = {
     ...tables,
@@ -106,6 +119,8 @@ const fake = vi.hoisted(() => {
       if (sql.includes('gitSettingsRevisionFloor')) return [{ gitSettingsRevisionFloor: 0 }];
       return sql.includes('xmin') ? tables.gitConnection.all().map((row) => ({ ...row, saveVersion: '1' })) : [];
     },
+    // The page history's pruning.
+    $executeRaw: async () => 0,
     $transaction: async (work: ((tx: unknown) => Promise<unknown>) | Array<Promise<unknown>>) =>
       typeof work === 'function' ? work(prisma) : Promise.all(work),
   };
@@ -170,6 +185,15 @@ const fixture = new Map(
 /** The repository's `main` branch as GitHub would serve it. */
 let repository = new Map<string, string>();
 let commits: Array<{ path: string; content: string | null }> = [];
+/** Every commit and file GitHub has shown: `main` gets a new commit when its files change. */
+const history = new Map<string, Map<string, string>>();
+const blobs = new Map<string, string>();
+const shaOf = (value: string) => createHash('sha1').update(value).digest('hex');
+const headOfMain = () => {
+  const sha = shaOf(JSON.stringify([...repository]));
+  history.set(sha, new Map(repository));
+  return sha;
+};
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 const github = async (input: string | URL | Request, init?: RequestInit) => {
@@ -177,7 +201,7 @@ const github = async (input: string | URL | Request, init?: RequestInit) => {
   const path = decodeURIComponent(url.pathname).replace('/repos/acme/docs', '');
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
   if (path === '') return json({ permissions: { push: true } });
-  if (path === '/git/ref/heads/main') return json({ object: { sha: 'main-sha' } });
+  if (path === '/git/ref/heads/main') return json({ object: { sha: headOfMain() } });
   if (path.startsWith('/git/ref/')) return json({ message: 'Not Found' }, 404);
   if (init?.method === 'POST') {
     if (path === '/git/blobs') return json({ sha: `new:${body.content}` }, 201);
@@ -191,11 +215,16 @@ const github = async (input: string | URL | Request, init?: RequestInit) => {
     return json({ sha: 'commit-sha' }, 201);
   }
   if (path.startsWith('/git/trees/')) {
-    const tree = [...repository].map(([file, content]) => ({ path: file, sha: file, type: 'blob', size: Buffer.byteLength(content) }));
+    const files = history.get(path.slice('/git/trees/'.length));
+    if (!files) return json({ message: 'Not Found' }, 404);
+    const tree = [...files].map(([file, content]) => {
+      blobs.set(shaOf(content), content);
+      return { path: file, sha: shaOf(content), type: 'blob', size: Buffer.byteLength(content) };
+    });
     return json({ tree, truncated: false });
   }
   if (path.startsWith('/git/blobs/')) {
-    const content = repository.get(path.slice('/git/blobs/'.length)) ?? '';
+    const content = blobs.get(path.slice('/git/blobs/'.length)) ?? '';
     return json({ encoding: 'base64', content: Buffer.from(content).toString('base64') });
   }
   if (path.startsWith('/git/commits/')) return json({ sha: 'main-sha', tree: { sha: 'tree-sha' } });
@@ -226,7 +255,7 @@ const run = async (request: Partial<Parameters<typeof queueGitOperation>[2]>) =>
 };
 const sync = () => run({});
 
-/** The guide's order: connect a repository whose docs folder is still empty, push the docs, then sync. */
+/** The guide's order: connect a new repository, push the docs, then import. */
 const importSite = async () => {
   repository = new Map([['README.md', '# Docs\n']]);
   await connect();
@@ -268,18 +297,26 @@ beforeEach(() => {
 });
 
 describe('connecting a Docusaurus repository', () => {
-  it('imports nothing when the docs are in the repository before it is connected, and the first pull request deletes them', async () => {
-    // Defect #1105: update the guide when this is fixed.
+  it('imports the same pages when the docs are in the repository before it is connected, and removes only files it renames', async () => {
+    await importSite();
+    const afterwards = outline();
+    for (const table of Object.values(fake.tables)) table.clear();
+
     repository = new Map(fixture);
     await connect();
-
+    expect(await sync()).toMatchObject({ status: 'SUCCEEDED' });
+    expect(outline()).toEqual(afterwards);
     expect(await sync()).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
-    expect(fake.tables.page.all()).toEqual([]);
-    await sync();
-    expect(fake.tables.page.all()).toEqual([]);
 
     await push();
-    expect(deleted()).toEqual([...fixture.keys()].filter((path) => /^docs\/.*\.mdx?$/.test(path)).sort());
+    // guides/webhooks.mdx and getting-started/configuration.mdx keep their names.
+    expect(deleted()).toEqual([
+      'docs/getting-started/01-installation.md',
+      'docs/guides/_support.mdx',
+      'docs/intro.md',
+      'docs/reference/errors.md',
+      'docs/reference/index.md',
+    ]);
   });
 
   it('imports the docs when they arrive after connecting, and nothing outside the docs path', async () => {

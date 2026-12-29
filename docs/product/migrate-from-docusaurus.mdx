@@ -27,9 +27,10 @@ Wait if your readers depend on versions, translations, or your own React
 components. The import doesn't bring them in, so you would have to rebuild them by
 hand.
 
-The import also has size limits, and it brings in nothing if you exceed one:
+The import also has size limits. A file over 2 MB is skipped and named in
+**Recent operations**. The import brings in nothing if your docs exceed one of
+these:
 
-- 2 MB for each file
 - 2,500 files
 - 64 MiB of text in total
 
@@ -40,9 +41,10 @@ The import also has size limits, and it brings in nothing if you exceed one:
 - Keep your Docusaurus site running, and make a list of its page addresses.
 
 > [!WARNING]
-> Don't connect your Docusaurus repository itself. Nibleaf doesn't import files
-> that were already in the repository when you connected it, and the first pull
-> request it creates would delete them. Use a new repository, as described below.
+> Don't connect your Docusaurus repository itself while your site still runs from
+> it. The first pull request renames your `.md` files to `.mdx` and removes lines
+> that Docusaurus uses at the top of each file, such as `sidebar_position` and
+> `slug`. Use a new repository, as described below.
 
 If you already connected your Docusaurus repository:
 
@@ -65,8 +67,7 @@ If you already connected your Docusaurus repository:
    [Connect a GitHub repository](/git-authoring). Set **Content path** to `docs`
    and select **Connect GitHub**.
 5. Copy the `docs` folder of your Docusaurus site into the new repository. Make
-   the changes in the table below, then push to `main`. Do this only after you
-   connect.
+   the changes in the table below, then push to `main`.
 6. In Nibleaf, open **Import and sync** and select **Import existing docs**.
    There is no preview. When the import finishes, **Status and activity** shows
    it under **Recent operations**.
