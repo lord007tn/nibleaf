@@ -130,6 +130,18 @@ describe.each(pages)('/ar%s', (english) => {
   });
 });
 
+describe('the article-correction link', () => {
+  it.each([
+    ['/contact', 'Article%20correction', 'Article correction'],
+    ['/ar/contact', encodeURIComponent('تصحيح مقالة'), 'تصحيح مقالة'],
+  ])('opens an email to support from %s with an encoded subject in the page’s language', async (path, encoded, subject) => {
+    const { main } = await open(path);
+    const href = main.querySelector('a[href*="?subject="]')?.getAttribute('href') ?? '';
+    expect(href).toBe(`mailto:support@nibleaf.com?subject=${encoded}`);
+    expect(new URL(href).searchParams.get('subject')).toBe(subject);
+  });
+});
+
 describe('contact structured data', () => {
   it('lists the same addresses in both languages, named in the page’s language', async () => {
     const contactPage = async (path: string) => {
