@@ -956,6 +956,10 @@ model Branch {
   /// apps/server/src/actions/branch-fork.ts). A version made from another
   /// version inherits it with copy ids remapped.
   forkBaseline Json?
+  /// Set while a content import fills this version: when the import last
+  /// reported it was running. Such a version is not listed, published or
+  /// edited. Null on ordinary versions.
+  importStagingAt DateTime?
 
   pages Page[]
   pageTrash PageTrash[]

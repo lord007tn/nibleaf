@@ -56,6 +56,7 @@ export type ErrorCode =
   | 'branch:main_changed'
   | 'branch:baseline_missing'
   | 'branch:promote_blocked'
+  | 'branch:importing'
   | 'storage:error'
   | 'asset:in_use'
   | 'domain:already_added'
@@ -165,6 +166,7 @@ const ERROR_STATUS = {
   'branch:main_changed': 409,
   'branch:baseline_missing': 409,
   'branch:promote_blocked': 409,
+  'branch:importing': 409,
   'storage:error': 502,
   'asset:in_use': 409,
   'domain:already_added': 409,

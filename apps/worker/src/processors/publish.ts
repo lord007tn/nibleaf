@@ -279,6 +279,21 @@ async function completePublish(
   return { pages: ready.pagesCount };
 }
 
+/** A server from before import staging was marked can put an unfinished import in
+ *  a reviewed snapshot while a deploy replaces it. */
+const withoutImportStaging = async (projectId: string, snapshot: SiteSnapshot | null): Promise<SiteSnapshot | null> => {
+  if (!snapshot) return null;
+  const staging = new Set(
+    (await prisma.branch.findMany({ where: { projectId, importStagingAt: { not: null } }, select: { id: true } })).map(({ id }) => id),
+  );
+  if (staging.size === 0) return snapshot;
+  return {
+    ...snapshot,
+    project: { ...snapshot.project, versions: snapshot.project.versions.filter((version) => !staging.has(version.id)) },
+    pages: snapshot.pages.filter((page) => !staging.has(page.versionId)),
+  };
+};
+
 export async function handlePublishJobs(job: Job<PublishDeploymentJobData>): Promise<{ pages: number }> {
   const { deploymentId, projectId, skipGrammarChecks, auto, locale } = job.data;
   const lifecycleOccurredAt = new Date(job.timestamp ?? Date.now()).toISOString();
@@ -313,7 +328,7 @@ export async function handlePublishJobs(job: Job<PublishDeploymentJobData>): Pro
       where: { id: projectId },
       include: {
         languages: { orderBy: { position: 'asc' }, include: { projectTranslations: { take: 1 } } },
-        branches: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], omit: { forkBaseline: true } },
+        branches: { where: { importStagingAt: null }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], omit: { forkBaseline: true } },
         openApiDocument: true,
         addons: { select: { key: true, enabled: true, config: true } },
         organization: {
@@ -358,7 +373,7 @@ export async function handlePublishJobs(job: Job<PublishDeploymentJobData>): Pro
     // Publish every branch as an addressable docs version. This keeps v1 live
     // while v2 is being authored, and visitors can switch versions on the site.
     const branchIds = project.branches.map((branch) => branch.id);
-    const approved = deployment.approvedSnapshot as unknown as SiteSnapshot | null;
+    const approved = await withoutImportStaging(projectId, deployment.approvedSnapshot as unknown as SiteSnapshot | null);
     if (!approved && !auto) {
       throw new PublishReviewRequiredError('Your site needs a fresh review before publishing. Review the changes again and publish.');
     }

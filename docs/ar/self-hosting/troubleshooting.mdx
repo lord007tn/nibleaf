@@ -150,6 +150,32 @@ Postmark أو SMTP، ويعيد فحص سلامة عامل المعالجة 503 
 العامل عند وقت النشر. يجب أن يواصل الموقع العام تقديم الإصدار السابق ذي الحالة
 `READY`. صحّح السبب وانشر إلى الأمام؛ ولا تعدّل حالة قاعدة البيانات يدويًا.
 
+## استيراد متوقف ترك إصدارًا وراءه
+
+إذا توقف الخادم أثناء الاستيراد من GitBook أو Mintlify أو Ghost، يبقى الإصدار غير
+المكتمل مخفيًا ولا يُنشر أبدًا. يحذفه Nibleaf تلقائيًا بعد 24 ساعة على الأقل من توقف
+الاستيراد: عند الاستيراد التالي للموقع أو بواسطة عامل المعالجة.
+
+قد يكون استيراد توقف على v0.2.1 أو أقدم قد ترك إصدارًا عاديًا يُنشر مع بقية
+الإصدارات. لا يحذفه Nibleaf، لأن أي شخص يستطيع تسمية إصدار باسم مشابه. تأكد من
+عدم وجود استيراد جارٍ، ثم اعرض الإصدارات المحتملة:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T postgres psql -U nibleaf -d nibleaf -c "SELECT b.id, p.name AS website, b.name AS version, b.\"createdAt\" FROM branch b JOIN project p ON p.id = b.\"projectId\" WHERE NOT b.\"isDefault\" AND b.name ~ '^import-(gitbook|mintlify|ghost)-' ORDER BY b.\"createdAt\""
+```
+
+قد يترك أيضًا استيراد Mintlify متعدد الإصدارات إصدارًا يحمل اسم إصدار في مستودعك،
+ولا يظهر في هذه القائمة. افحص كل إصدار في المحرر قبل حذفه. أنشئ
+[نسخة احتياطية](/ar/self-hosting/backups-upgrades)، ثم احذف الإصدار بمعرّفه. يحذف
+ذلك صفحاته وتعليقاتها أيضًا:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T postgres psql -U nibleaf -d nibleaf -c "DELETE FROM branch WHERE id = 'VERSION_ID' AND NOT \"isDefault\""
+```
+
+إذا نُشر الموقع أثناء وجود هذا الإصدار، فانشره مرة أخرى لإزالة تلك الصفحات من
+الموقع المنشور.
+
 ## عملية تصدير أو Git تبقى في طابور المهام
 
 تحقق مما إذا كان `WORKER_QUEUES` فارغًا أو يتضمن طابور `export` أو `git`

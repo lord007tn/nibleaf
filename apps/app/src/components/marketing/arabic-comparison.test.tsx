@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { BLOG_ENTRIES } from '@/lib/blog';
 import { comparisons, type FeatureCell, nibleafPricing, roundups } from '@/lib/comparison-data';
 import { comparisonsAr, nibleafPricingAr, roundupsAr } from '@/lib/comparison-data.ar';
+import { publishedDocs } from '@/lib/marketing-docs.test-utils';
 import { marketingHtmlToMarkdown } from '@/lib/marketing-markdown';
 import { marketingSitemapEntries } from '@/lib/marketing-sitemap';
 import { ArabicAlternativesPage, ArabicComparePage } from './arabic-comparison-page';
@@ -91,6 +92,32 @@ describe('Arabic comparison pages', () => {
         .sort(),
     });
     expect(shape(arabic())).toEqual(shape(english()));
+  });
+
+  it.each(pages)('keeps proof links in HTML and Markdown for %s and %s', (path, englishPath, arabic, english) => {
+    for (const [route, renderPage, prefix] of [
+      [path, arabic, 'ar/'],
+      [englishPath, english, ''],
+    ] as const) {
+      const root = renderPage();
+      const markdown = marketingHtmlToMarkdown(root.outerHTML, `https://nibleaf.com${route}`);
+      const links = [...root.querySelectorAll('main a[href^="https://docs.nibleaf.com/"]')].map((link) => link.getAttribute('href') ?? '');
+      for (const slug of [
+        'use-nibleaf/migration',
+        'use-nibleaf/arabic-rtl',
+        'use-nibleaf/git-authoring',
+        'getting-started/cloud',
+        'getting-started/self-hosted',
+        'self-hosting/search-ai',
+        'self-hosting/mcp',
+      ]) {
+        expect(links, route).toContain(`https://docs.nibleaf.com/${prefix}${slug}`);
+      }
+      for (const url of links) {
+        expect(publishedDocs.has(url), url).toBe(true);
+        expect(markdown).toContain(`](${url})`);
+      }
+    }
   });
 
   it.each(pages)('links from %s only to existing pages, in Arabic where the site has one', (_path, _englishPath, arabic) => {

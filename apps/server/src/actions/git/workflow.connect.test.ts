@@ -341,7 +341,9 @@ describe('connectGitHub with the real Git crypto', () => {
 
     expect(savedData()).toMatchObject({ importBranchId: 'branch-2', importLanguageId: 'language-2' });
     expect(mocks.prisma.gitFileState.deleteMany).toHaveBeenCalledWith({ where: { connectionId: 'connection-1' } });
-    expect(mocks.prisma.branch.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'branch-2', projectId: 'project-1' } }));
+    expect(mocks.prisma.branch.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'branch-2', projectId: 'project-1', importStagingAt: null } }),
+    );
     expect(fileStateWrites()).toEqual([
       expect.objectContaining({ create: expect.objectContaining({ branchId: 'branch-2', languageId: 'language-2' }) }),
     ]);

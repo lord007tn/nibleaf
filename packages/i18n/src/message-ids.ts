@@ -2736,6 +2736,7 @@ export const MESSAGE_IDS = {
   'error.conflict': 'error_conflict',
   'error.branchMainChanged': 'error_branchmainchanged',
   'error.branchBaselineMissing': 'error_branchbaselinemissing',
+  'error.branchImporting': 'error_branchimporting',
   'error.promoteRaced': 'error_promoteraced',
   'error.promoteBlocked': 'error_promoteblocked',
   'error.tooLarge': 'error_toolarge',

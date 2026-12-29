@@ -148,7 +148,10 @@ const authoringContext = async (
 ) => {
   const [branch, language] = await Promise.all([
     connection.importBranchId
-      ? db.branch.findFirst({ where: { id: connection.importBranchId, projectId: connection.projectId }, omit: { forkBaseline: true } })
+      ? db.branch.findFirst({
+          where: { id: connection.importBranchId, projectId: connection.projectId, importStagingAt: null },
+          omit: { forkBaseline: true },
+        })
       : getDefaultBranch(connection.projectId, db),
     connection.importLanguageId
       ? db.language.findFirst({ where: { id: connection.importLanguageId, projectId: connection.projectId } })

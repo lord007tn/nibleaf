@@ -96,7 +96,7 @@ const readFeedback = async (project: Project) => {
   const { meta, pages, morePaths } = await withInsightsCache(insightsScope(project), JSON.stringify(['PageFeedbackVotes']), async (input) => {
     const known = await prisma.page.groupBy({
       by: ['path'],
-      where: { projectId: project.id, kind: 'PAGE' },
+      where: { projectId: project.id, kind: 'PAGE', branch: { importStagingAt: null } },
       orderBy: { path: 'asc' },
       take: PATH_LIMIT + 1,
     });
@@ -123,7 +123,7 @@ const pagesByPath = async (projectId: string, paths: string[]): Promise<Map<stri
   // Counting per path keeps this to one row each, however many languages and versions share it.
   const groups = await prisma.page.groupBy({
     by: ['path'],
-    where: { projectId, kind: 'PAGE', path: { in: paths } },
+    where: { projectId, kind: 'PAGE', path: { in: paths }, branch: { importStagingAt: null } },
     _count: { _all: true },
     _min: { id: true },
   });

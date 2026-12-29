@@ -2184,6 +2184,7 @@
   "error_conflict": "Quelqu’un d’autre a modifié cet élément en même temps. Actualisez la page et réessayez.",
   "error_branchmainchanged": "Main a changé depuis que les pages de cette version en ont été copiées : la version n’a donc pas été intégrée. Passez à main, créez-y une nouvelle version, copiez-y les modifications de cette version, puis intégrez la nouvelle version.",
   "error_branchbaselinemissing": "Nibleaf ne peut pas déterminer ce qui a changé dans main depuis la création de cette version : elle a été créée avant cette mise à jour, importée ou copiée depuis une telle version, ou les pages de main ont été remplacées depuis. Passez à main, créez-y une nouvelle version et déplacez-y vos modifications.",
+  "error_branchimporting": "Cette version appartient à une importation encore en cours. Une fois l’importation terminée, rechargez la page et réessayez.",
   "error_promoteraced": "Quelqu’un a enregistré pendant l’intégration. Rien n’a changé ; réessayez.",
   "error_promoteblocked": "L’intégration placerait des pages les unes dans les autres : rien n’a donc changé. Dans la version, sortez l’une de ces pages de l’autre, puis intégrez de nouveau.",
   "error_toolarge": "C’est trop volumineux. Essayez un fichier plus petit.",

@@ -3,9 +3,10 @@ import { slugify } from '@nibleaf/shared';
 import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
 import { badRequest, ImportError } from '@/errors';
 import { importDocumentSchema } from '@/validators/importers';
-import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
+import { captureImportDraft, createImportReplacementBranch, createImportVersionBranch, promoteImportReplacementBranch } from '../branches';
 import { importTransactionFailure } from '../import-draft';
 import { createImportHistory, type ImportHistory, importHistoryWarnings } from '../import-overwrite';
+import { discardImportStaging } from '../import-staging';
 import { createLanguage, updateLanguage } from '../languages';
 import { assertProjectInOrg } from '../projects';
 import { deriveTitle, MAX_IMPORT_FILES, parseFrontmatter, stableHash } from './content';
@@ -100,6 +101,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     const config = checkedConfig.data;
 
     const replacementBranch = await createImportReplacementBranch(projectId, 'mintlify', input.replaceExisting !== true);
+    const staged = new Map<string, string>();
     try {
       const summary = emptySummary();
       // Nav page paths are relative to the config file's directory.
@@ -120,7 +122,17 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       const defaultTarget = { ...currentTarget, branchId: replacementBranch.id };
       const assets = new RemoteAssetMigrator(projectId, 'mintlify');
       const history = createImportHistory(userId);
-      const state: ImportState = { pages: 0, versions: new Set(), paths: new ImportFinalPaths(), routes: new Map(), prepare: [], write: [], history };
+      const state: ImportState = {
+        pages: 0,
+        versions: new Set(),
+        staged,
+        defaultName: replacementBranch.name,
+        paths: new ImportFinalPaths(),
+        routes: new Map(),
+        prepare: [],
+        write: [],
+        history,
+      };
       summary.warnings.push(...languageResult.warnings);
       let chromeNodes: NavNode[];
 
@@ -201,16 +213,24 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         input.replaceExisting !== true,
         undefined,
         history,
+        staged,
       );
       summary.warnings.push(...importHistoryWarnings(history));
       summary.warnings.push('Replaced the existing draft navigation only after the complete Mintlify import succeeded.');
 
       return summary;
     } catch (error) {
-      await prisma.branch.deleteMany({ where: { id: replacementBranch.id, projectId, isDefault: false } }).catch(() => undefined);
+      await discardImportStaging(projectId, replacementBranch.id, staged.values());
       return importTransactionFailure(error);
     }
   },
+};
+
+/** The version pages for `name` go to: one this import is filling, or one the site already has. */
+const findVersion = async (projectId: string, name: string, defaultTarget: ImportTarget, state: ImportState): Promise<string | undefined> => {
+  const own = state.defaultName === name ? defaultTarget.branchId : state.staged.get(name);
+  if (own) return own;
+  return (await prisma.branch.findFirst({ where: { projectId, name, importStagingAt: null }, select: { id: true } }))?.id;
 };
 
 const ensureVersionTarget = async (
@@ -218,27 +238,31 @@ const ensureVersionTarget = async (
   defaultTarget: ImportTarget,
   version: { name: string; isDefault: boolean },
   summary: ImportSummary,
-  history: ImportHistory,
+  state: ImportState,
 ): Promise<ImportTarget> => {
+  const { history } = state;
   if (version.isDefault) {
-    const branch = await prisma.branch.findUnique({ where: { id: defaultTarget.branchId }, select: { id: true, name: true } });
-    if (!branch) throw badRequest('The project needs a default documentation version before content can be imported.');
-    if (branch.name !== version.name) {
-      const collision = await prisma.branch.findFirst({ where: { projectId, name: version.name }, select: { id: true } });
+    if (state.defaultName !== version.name) {
+      const collision = await findVersion(projectId, version.name, defaultTarget, state);
       if (!collision) {
-        await prisma.branch.update({ where: { id: branch.id }, data: { name: version.name }, select: { id: true } });
-      } else if (collision.id !== branch.id) {
-        summary.warnings.push(`Kept the existing default version "${branch.name}" because a separate "${version.name}" version already exists.`);
-        return { ...defaultTarget, branchId: collision.id, history };
+        state.defaultName = version.name;
+      } else {
+        summary.warnings.push(
+          `Kept the existing default version "${state.defaultName}" because a separate "${version.name}" version already exists.`,
+        );
+        return { ...defaultTarget, branchId: collision, history };
       }
     }
     return defaultTarget;
   }
-  const branch =
-    (await prisma.branch.findFirst({ where: { projectId, name: version.name }, select: { id: true } })) ??
-    (await prisma.branch.create({ data: { projectId, name: version.name, isDefault: false }, select: { id: true } }));
-  // Every version but the default is written in place, where people can edit it, not through the import branch.
-  return { ...defaultTarget, branchId: branch.id, history };
+  let branchId = await findVersion(projectId, version.name, defaultTarget, state);
+  if (!branchId) {
+    // Staged under a name of its own, so a retry never finds it by the source's name.
+    branchId = (await createImportVersionBranch(projectId, defaultTarget.branchId, 'mintlify')).id;
+    state.staged.set(version.name, branchId);
+  }
+  // A version the site already has is written in place, where people can edit it.
+  return { ...defaultTarget, branchId, history };
 };
 
 const importNavigation = async (
@@ -265,7 +289,7 @@ const importNavigation = async (
               state.versions.add(version.name);
               return {
                 nodes: version.isDefault ? [...unversioned, ...version.nodes] : [...version.nodes],
-                target: await ensureVersionTarget(defaultTarget.projectId, defaultTarget, version, summary, state.history),
+                target: await ensureVersionTarget(defaultTarget.projectId, defaultTarget, version, summary, state),
                 versionName: version.name,
               };
             }),
@@ -356,6 +380,10 @@ const ensureLanguageTarget = async (
 interface ImportState {
   pages: number;
   versions: Set<string>;
+  /** The versions this import adds: the source's name and the staging version that gets it at the end. */
+  staged: Map<string, string>;
+  /** What the source calls the version that goes to main. */
+  defaultName: string;
   paths: ImportFinalPaths;
   routes: Map<string, Map<string, ReadonlyMap<string, string>>>;
   prepare: Array<() => void>;

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ raw: vi.fn(), getPage: vi.fn(), updatePage: vi.fn() }));
 vi.mock('@nibleaf/database', () => ({ prisma: { $queryRaw: mocks.raw } }));
-vi.mock('./pages', () => ({ getPage: mocks.getPage, updatePage: mocks.updatePage }));
+vi.mock('./pages', () => ({ assertPageOpen: async () => undefined, getPage: mocks.getPage, updatePage: mocks.updatePage }));
 
 import { comparePageHistory, restorePageHistory } from './page-history';
 

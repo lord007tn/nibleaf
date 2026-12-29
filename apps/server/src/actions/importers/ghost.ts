@@ -1,10 +1,10 @@
-import { prisma } from '@nibleaf/database';
 import { siteT } from '@nibleaf/i18n/site';
 import { slugify } from '@nibleaf/shared';
 import type { GhostImportBody } from '@nibleaf/validators';
 import { badRequest, ImportError } from '@/errors';
 import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
 import { createImportHistory, importHistoryWarnings } from '../import-overwrite';
+import { discardImportStaging } from '../import-staging';
 import { listLanguages } from '../languages';
 import { assertProjectInOrg } from '../projects';
 import { humanize, MAX_IMPORT_FILES } from './content';
@@ -124,7 +124,7 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
       summary.warnings.push(...importHistoryWarnings(history));
       return summary;
     } catch (error) {
-      await prisma.branch.deleteMany({ where: { id: replacement.id, projectId, isDefault: false } }).catch(() => undefined);
+      await discardImportStaging(projectId, replacement.id);
       throw error;
     }
   },

@@ -6,6 +6,10 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+The developer page links directly to MCP client setup. English and Arabic
+comparisons now link to import, GitHub sync and Arabic writing guides.
+The AI reading list includes support and API documentation use cases in both languages.
+
 Search question checks now time out so a stalled check cannot block other sites.
 Server status explains how to fix a missing AI search index, a model mismatch,
 or a search service using the wrong collection.
@@ -58,6 +62,12 @@ the canonical path without guessing from draft content.
 
 ### Added
 
+- **Guides for moving from GitBook and ReadMe.** The new pages
+  `docs/product/migrate-from-gitbook.mdx` and
+  `docs/product/migrate-from-readme.mdx`, in English and Arabic, list what each
+  platform's docs keep, what changes and what is lost on import, and what to do
+  about each. The general migration guide no longer says that GitBook sections keep
+  their addresses: the name of a page group is left out.
 - **A guide for moving from Docusaurus.** The new page
   `docs/product/migrate-from-docusaurus.mdx`, in English and Arabic, lists what a
   Docusaurus site keeps, what changes and what is lost when its docs come in
@@ -168,6 +178,11 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- **The page about private docs matches the dashboard.** "Make your docs private", in
+  English and Arabic, now uses **Settings → Visibility & access** and its three
+  choices. It also says what stays reachable after a public site is made private, who can
+  open unpublished previews and uploaded files, and how to block a reader or a team
+  member for good.
 - **Self-hosting:** the install command no longer changes the shell you paste it into.
   A failed check used to close the SSH session, and strict error handling stayed on
   afterwards (#1070).
@@ -178,6 +193,15 @@ the canonical path without guessing from draft content.
   (#1035, #1036, #1037). The restored site starts only after a finished restore, and not
   with the live bucket. The upgrade steps now stop the old worker before the new version
   starts, and stop at the first command that fails (#1084).
+- **An import's temporary versions are never published.** While a GitBook, Mintlify
+  or Ghost import runs, the versions it adds are left out of every publish, export
+  and version list, and nobody can edit, comment on or give access to them. If the
+  server stops during an import, Nibleaf removes them after about a day. Mintlify
+  still writes directly to a version the site already has, including a source
+  version named `main`: those pages can be published during the import, and stay
+  changed if it fails (#1081, #1130). A version left by an import that stopped before
+  this release stays: the self-hosting troubleshooting guide says how to find and
+  remove it.
 - Comparison pages separate feature answers from notes in Markdown and wrap
   long prices so the last column stays visible. Arabic pricing now asks readers
   to check component and file compatibility at the export destination.
