@@ -23,6 +23,7 @@ import {
 import { draftChanged, draftFingerprint, HAS_ATTACHMENTS, importTransactionFailure, isSameDraft, versionImporting } from './import-draft';
 import { carryOverToReplacement, createImportHistory, type ImportHistory, saveOverwrittenPage } from './import-overwrite';
 import { assertImportStaging, joinImportStaging, markImportStaging, settleImportStaging, startImportStaging } from './import-staging';
+import { describeError } from './importers/describe-error';
 import { recomputeProjectPaths } from './pages';
 import { copyTranslationReviews, foldTranslationReviews } from './translation-reviews';
 
@@ -76,10 +77,12 @@ export const assertBranchInProject = async (
  * out of every list and publish. The mark goes with the version itself: the
  * promote moves its pages to main and deletes it in one transaction. */
 export const createImportReplacementBranch = async (projectId: string, source: string, preserveExisting: boolean) => {
-  await removeAbandonedImports(projectId).catch((error: unknown) => log.warn({ error, projectId }, 'abandoned imports will be removed later'));
+  await removeAbandonedImports(projectId).catch((error: unknown) =>
+    log.warn({ projectId, stage: 'abandoned', cause: describeError(error) }, 'abandoned imports will be removed later'),
+  );
   const name = stagingName(source);
   const branch = preserveExisting ? await createBranch(projectId, { name }, { importing: true }) : await createEmptyStaging(projectId, name);
-  await startImportStaging(branch.id);
+  await startImportStaging(projectId, branch.id);
   return branch;
 };
 
@@ -150,7 +153,7 @@ export const promoteImportReplacementBranch = async (
   /** Staging versions that become ordinary ones with this promote: their final name and id. */
   versions: ReadonlyMap<string, string> = new Map(),
 ) => {
-  await settleImportStaging(id);
+  await settleImportStaging(projectId, id);
   if (preserveExisting) return mergeBranch(projectId, id, {}, { expectedDraft, projectConfig, importedIds, history, versions });
   const branch = await assertBranchInProject(projectId, id, prisma, { importing: true });
   if (branch.isDefault) throw conflict('The default branch cannot be promoted as an import replacement.');
@@ -736,8 +739,8 @@ export const mergeBranch = async (
       { timeout: 60_000, ...(importGuard ? { isolationLevel: 'Serializable' as const } : {}) },
     )
     .catch((error: unknown) => {
-      if (isWriteConflict(error)) throw promoteRaced();
       if (importGuard) return importTransactionFailure(error);
+      if (isWriteConflict(error)) throw promoteRaced();
       throw error;
     });
   return main;

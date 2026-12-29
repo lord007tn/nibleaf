@@ -3,6 +3,8 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { trackProjectEvent } from '@/actions/analytics';
 import { type ImportSummary, importers, rehearseGitBookImport } from '@/actions/importers';
+import { importFailure } from '@/actions/importers/import-failure';
+import { type ImportProgress, startImportProgress } from '@/actions/importers/types';
 import { createNotificationsForOrgMembers } from '@/actions/notifications';
 import { badRequest } from '@/errors';
 import { getContextOrganizationIdOrThrow, getContextUserOrThrow, type HonoEnv } from '@/lib/hono/context';
@@ -30,13 +32,14 @@ const notifyImportCompleted = (projectId: string, actorUserId: string, source: s
 const trackedImport = async <T extends ImportSummary>(
   projectId: string,
   sourceType: 'ghost' | 'gitbook' | 'mintlify',
-  run: () => Promise<T>,
+  run: (progress: ImportProgress) => Promise<T>,
 ): Promise<T> => {
   const started = performance.now();
+  const progress = startImportProgress();
   const operationId = `${sourceType}-${crypto.randomUUID()}`;
   await trackProjectEvent(projectId, { name: 'import_started', sourceType, operationId }, { source: 'dashboard' }).catch(() => undefined);
   try {
-    const result = await run();
+    const result = await run(progress);
     await trackProjectEvent(
       projectId,
       {
@@ -55,7 +58,7 @@ const trackedImport = async <T extends ImportSummary>(
       { name: 'import_failed', sourceType, operationId, outcomeReason: 'import_failed', durationMs: Math.round(performance.now() - started) },
       { source: 'dashboard' },
     ).catch(() => undefined);
-    throw error;
+    throw importFailure(error, { projectId, importer: sourceType, progress });
   }
 };
 
@@ -67,8 +70,8 @@ const app = new Hono<HonoEnv>()
     const user = getContextUserOrThrow();
     // Always present — the module is mounted under /projects/:projectId/settings/import.
     const projectId = ctx.req.param('projectId') ?? '';
-    const summary = await trackedImport(projectId, 'mintlify', () =>
-      importers.mintlify.run({ organizationId, projectId, userId: user.id, input: ctx.req.valid('json') }),
+    const summary = await trackedImport(projectId, 'mintlify', (progress) =>
+      importers.mintlify.run({ organizationId, projectId, userId: user.id, input: ctx.req.valid('json'), progress }),
     );
     await notifyImportCompleted(projectId, user.id, 'Mintlify', summary);
     return ctx.json({ data: summary }, 200);
@@ -77,8 +80,8 @@ const app = new Hono<HonoEnv>()
     const organizationId = getContextOrganizationIdOrThrow();
     const user = getContextUserOrThrow();
     const projectId = ctx.req.param('projectId') ?? '';
-    const summary = await trackedImport(projectId, 'gitbook', () =>
-      importers.gitbook.run({ organizationId, projectId, userId: user.id, input: ctx.req.valid('json') }),
+    const summary = await trackedImport(projectId, 'gitbook', (progress) =>
+      importers.gitbook.run({ organizationId, projectId, userId: user.id, input: ctx.req.valid('json'), progress }),
     );
     await notifyImportCompleted(projectId, user.id, 'GitBook', summary);
     return ctx.json({ data: summary }, 200);
@@ -87,7 +90,10 @@ const app = new Hono<HonoEnv>()
   .post('/gitbook/rehearsal', ...importsRoutes.gitbookRehearsal, limitImport('gitbook'), validator('json', gitbookRehearsalBody), async (ctx) => {
     const organizationId = getContextOrganizationIdOrThrow();
     const projectId = ctx.req.param('projectId') ?? '';
-    return ctx.json({ data: await rehearseGitBookImport({ organizationId, projectId, input: ctx.req.valid('json') }) }, 200);
+    const report = await rehearseGitBookImport({ organizationId, projectId, input: ctx.req.valid('json') }).catch((error: unknown) => {
+      throw importFailure(error, { projectId, importer: 'gitbook', progress: startImportProgress('preview') });
+    });
+    return ctx.json({ data: report }, 200);
   })
   .post(
     '/ghost',
@@ -104,8 +110,8 @@ const app = new Hono<HonoEnv>()
       const organizationId = getContextOrganizationIdOrThrow();
       const user = getContextUserOrThrow();
       const projectId = ctx.req.param('projectId') ?? '';
-      const summary = await trackedImport(projectId, 'ghost', () =>
-        importers.ghost.run({ organizationId, projectId, userId: user.id, input: ctx.req.valid('json') }),
+      const summary = await trackedImport(projectId, 'ghost', (progress) =>
+        importers.ghost.run({ organizationId, projectId, userId: user.id, input: ctx.req.valid('json'), progress }),
       );
       await notifyImportCompleted(projectId, user.id, 'Ghost', summary);
       return ctx.json({ data: summary }, 200);

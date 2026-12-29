@@ -260,6 +260,26 @@ const GUIDE = {
   'parts/note.md': 'Shared note.',
 };
 
+it.each([
+  ['an image description', '<figure><img src="https://images.example/a.png" alt="A&#xDC00;&#xDC00;B"><figcaption></figcaption></figure>'],
+  ['a caption', '<figure><img src="https://images.example/a.png" alt=""><figcaption>A&#56320;&#56320;B</figcaption></figure>'],
+  ['a summary', '<details>\n\n<summary>A&#xDC00;&#xDC00;B</summary>\n\nText.\n\n</details>'],
+  ['an embed caption', '{% embed url="https://youtu.be/abcdefghijk" %}\nA&#xDC00;&#xDC00;B\n{% endembed %}'],
+])('previews a page with surrogate character references in %s', async (_case, block) => {
+  commit({
+    'SUMMARY.md': '* [Home](README.md)\n',
+    'README.md': `# Home\n\nSee [steps](#steps) and [nothing](#nothing).\n\n## Steps\n\nBefore é.\n\n${block}\n\nAfter é.\n`,
+  });
+  const report = await preview();
+  // The page was parsed for its headings, which is where the preview used to fail.
+  expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['nothing']);
+  await runImport({ expected: report.guard });
+  const content = mem.rows.find(({ slug }) => slug === 'home')?.content ?? '';
+  expect(content).toContain('A\uFFFD\uFFFDB');
+  expect(content).toContain('Before é.');
+  expect(content).toContain('After é.');
+});
+
 describe('a preview predicts what the import does', () => {
   it.each<[string, () => void, Partial<GitbookImportBody>]>([
     ['a first import', () => undefined, {}],

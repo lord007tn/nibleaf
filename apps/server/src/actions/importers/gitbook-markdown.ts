@@ -15,6 +15,7 @@ import {
 } from './import-fidelity';
 import { importCodeLines, importParagraphEnds, protectImportCode } from './import-markdown-code';
 import { markdownReferences, replaceImportReferences } from './import-references';
+import { repositoryFileDetails } from './repository-file';
 
 /**
  * GitBook Git Sync Markdown → Nibleaf Markdown/MDX. GitBook stores its blocks
@@ -669,6 +670,15 @@ const rebaseGitBookReferences = (content: string, fromDirectory: string, toDirec
   );
 };
 
+/** The file an include asks for, and the page that holds it. Either can carry a
+ *  token, so each is named only when it is a plain path. */
+const missingInclude = (reference: string, sourceFile: string) => {
+  const { path } = repositoryFileDetails(reference);
+  const { path: holder } = repositoryFileDetails(sourceFile);
+  if (path === undefined) return holder === undefined ? {} : { path: holder };
+  return holder === undefined ? { path } : { path, sourceFile: holder };
+};
+
 /**
  * Inline GitBook reusable content (`{% include ".gitbook/includes/x.md" %}`).
  * Paths resolve relative to the including file; nested includes are expanded up
@@ -708,7 +718,7 @@ export const expandGitBookIncludes = async (
       throw new ImportError({
         code: 'import:incomplete',
         message: 'GitBook source content is missing; the draft was preserved.',
-        details: { path: reference.slice(0, 200), sourceFile },
+        details: missingInclude(reference, sourceFile),
       });
     }
     if (stack.includes(path)) {
@@ -724,7 +734,7 @@ export const expandGitBookIncludes = async (
       throw new ImportError({
         code: 'import:incomplete',
         message: 'GitBook source content is missing; the draft was preserved.',
-        details: { path: reference.slice(0, 200), sourceFile },
+        details: missingInclude(reference, sourceFile),
       });
     const { body } = parseGitBookFrontmatter(raw);
     const expanded = await expandGitBookIncludes(body.trim(), path, resolve, load, warnings, [...stack, path], budget, notes);

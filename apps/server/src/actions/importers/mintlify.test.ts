@@ -5,7 +5,7 @@ import type { MintlifyImportBody } from '@nibleaf/validators';
 import { unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_IMPORT_FILES } from './content';
-import type { ImportSummary } from './types';
+import { type ImportSummary, startImportProgress } from './types';
 
 /**
  * Importer-level tests for the Mintlify nav walk (slug collisions, hash
@@ -47,6 +47,11 @@ const mem = vi.hoisted(() => ({
   },
 }));
 
+const log = vi.hoisted(() => vi.fn());
+vi.mock('@nibleaf/logger', async (original) => ({
+  ...(await original<typeof import('@nibleaf/logger')>()),
+  createLogger: () => ({ error: log, warn: log }),
+}));
 vi.mock('@nibleaf/database', () => ({
   prisma: {
     page: {
@@ -182,8 +187,11 @@ vi.mock('./persistence', () => ({
 }));
 
 import { prisma } from '@nibleaf/database';
+import { AppError } from '@/errors';
 import { findImportedAsset, storeAsset } from '../assets';
 import { promoteImportReplacementBranch } from '../branches';
+import * as github from './github';
+import { importFailure } from './import-failure';
 import { mintlifyImporter } from './mintlify';
 
 // Some tests here work through large generated case sets or whole documentation
@@ -260,7 +268,11 @@ describe('Mintlify replacement safety', () => {
   });
 
   it.each([
-    ['runs out of time', { code: 'P2028' }, { code: 'import:busy', status: 503 }],
+    [
+      'runs out of time',
+      { code: 'P2028', message: 'A query cannot be executed on an expired transaction.' },
+      { code: 'import:timed_out', status: 503 },
+    ],
     ['meets another write', { code: 'P2034' }, { code: 'database:conflict', status: 409 }],
   ])('says what to do when writing a page %s', async (_case, thrown, answer) => {
     setNavigation([{ group: 'Docs', pages: ['intro'] }]);
@@ -268,6 +280,20 @@ describe('Mintlify replacement safety', () => {
     mem.writeError = Object.assign(new Error('Transaction failed'), thrown);
     await expect(runImport()).rejects.toMatchObject(answer);
     expect(prisma.branch.deleteMany).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['one set of pages', [{ group: 'Docs', pages: ['intro'] }], false],
+    ['languages', { languages: [{ language: 'en', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, true],
+    ['versions', { versions: [{ version: 'v2', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, true],
+  ])('knows whether the site may have changed when a source with %s fails', async (_case, navigation, mayHaveChanged) => {
+    setNavigation(navigation);
+    mem.repoFiles.set('intro.mdx', '# Intro');
+    mem.writeError = new Error('write failed');
+    const progress = startImportProgress();
+    const input = { repo: 'acme/docs', branch: 'main' } as MintlifyImportBody;
+    await expect(mintlifyImporter.run({ organizationId: 'org', projectId: 'project', input, progress })).rejects.toThrow();
+    expect(progress).toEqual({ stage: 'pages', mayHaveChanged });
   });
 
   it('uses explicit navigation as the exact source of truth for a replacement import', async () => {
@@ -633,4 +659,73 @@ describe('mintlify import cap', () => {
     expect(mem.rows).toHaveLength(MAX_IMPORT_FILES);
     expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
   });
+});
+
+it.each([
+  [
+    'the database refuses',
+    () => vi.mocked(prisma.branch.deleteMany).mockRejectedValueOnce(Object.assign(new Error('Gone: SECRET'), { code: 'P1001' })),
+    1,
+  ],
+  ['the temporary version is not found', () => vi.mocked(prisma.branch.deleteMany).mockResolvedValueOnce({ count: 0 }), 0],
+])('does not promise that nothing changed when the clean-up cannot be confirmed: %s', async (_case, cleanUp, logged) => {
+  const progress = startImportProgress();
+  setNavigation([{ group: 'Docs', pages: ['intro'] }]);
+  mem.repoFiles.set('intro.mdx', '# Intro');
+  mem.writeError = new Error('write failed');
+  cleanUp();
+  const error = await mintlifyImporter
+    .run({ organizationId: 'org', projectId: 'project', progress, input: { repo: 'acme/docs', branch: 'main' } as MintlifyImportBody })
+    .catch((caught: unknown) => caught);
+  expect(error).toMatchObject({ message: 'write failed' });
+  expect(progress).toEqual({ stage: 'pages', mayHaveChanged: true });
+  // The real discardImportStaging ran: only it asks for the mark.
+  expect(prisma.branch.deleteMany).toHaveBeenCalledWith({ where: expect.objectContaining({ importStagingAt: { not: null } }) });
+  expect(log).toHaveBeenCalledTimes(logged);
+  if (logged) {
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: 'project', importer: 'mintlify', stage: 'clean-up', cause: expect.objectContaining({ code: 'P1001' }) }),
+      expect.any(String),
+    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain('SECRET');
+  }
+  expect(importFailure(error, { projectId: 'project', importer: 'mintlify', progress })).toMatchObject({
+    code: 'import:failed',
+    details: { mayHaveChanged: true },
+  });
+});
+
+it('keeps an address or token in the navigation out of the answer', async () => {
+  setNavigation([{ group: 'Docs', pages: ['guide?token=SECRET'] }]);
+  const error = await runImport().catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(AppError);
+  expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
+});
+
+it.each([
+  ['is malformed', '{'],
+  ['is not an object', '[]'],
+  ['has no pages', '{"navigation":[]}'],
+  ['names a file that is missing', '{"navigation":{"$ref":"./missing?.json"}}'],
+  ['cannot be downloaded', null],
+])('keeps the path of a configuration that %s out of the answer', async (_case, content) => {
+  mem.repoFiles.set('private?token=SECRET/docs.json', content ?? '{}');
+  if (content === null) vi.spyOn(github, 'getGitHubTextFile').mockResolvedValueOnce(null);
+  const error = await runImport().catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(AppError);
+  // The message is also what the server writes at debug level.
+  expect((error as AppError).message).not.toContain('SECRET');
+  expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
+});
+
+it('keeps the name of a page that cannot be downloaded out of the answer', async () => {
+  setNavigation([{ group: 'Docs', pages: ['private?token=SECRET'] }]);
+  mem.repoFiles.set('private?token=SECRET.mdx', '# Page');
+  vi.spyOn(github, 'getGitHubTextFile').mockImplementation(async (...args) =>
+    args[3].endsWith('.mdx') ? null : (mem.repoFiles.get(args[3]) ?? null),
+  );
+  const error = await runImport().catch((caught: unknown) => caught);
+  vi.restoreAllMocks();
+  expect(error).toMatchObject({ code: 'import:incomplete' });
+  expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
 });

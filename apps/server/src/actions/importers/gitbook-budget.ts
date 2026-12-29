@@ -1,5 +1,6 @@
 import { MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
 import { ImportError } from '../../errors';
+import { repositoryFileDetails } from './repository-file';
 
 /** Shared by all source reads and include expansions in one import. */
 export class GitBookImportBudget {
@@ -25,7 +26,11 @@ export class GitBookImportBudget {
   page(content: string, path: string) {
     this.check();
     if (Buffer.byteLength(content) > MAX_PAGE_CONTENT_BYTES)
-      throw new ImportError({ code: 'import:limit', message: 'Expanded page exceeds 2 MiB; the draft was preserved.', details: { path } });
+      throw new ImportError({
+        code: 'import:limit',
+        message: 'Expanded page exceeds 2 MiB; the draft was preserved.',
+        details: repositoryFileDetails(path),
+      });
   }
 
   include() {
