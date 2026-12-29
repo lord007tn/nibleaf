@@ -390,7 +390,7 @@ describe('inviting readers', () => {
   });
 
   it('invites several readers at once and refuses a list with a typo, under the field', async () => {
-    mocks.m.inviteMany.mutateAsync.mockResolvedValue({ invited: 2, readers: [] });
+    mocks.m.inviteMany.mutateAsync.mockResolvedValue({ invited: 2, readers: [], notQueued: [] });
     await render();
     const emails = field('settings.visibility.invite.label');
     await type(emails, 'a@example.com, b@example');
@@ -429,8 +429,47 @@ describe('inviting readers', () => {
   });
 });
 
+describe('an invitation email that could not be sent', () => {
+  const notSent = (emails: string) => `settings.visibility.invite.notSent {"emails":"${emails}"}`;
+
+  it('is said next to the form, for one address or several, and only the sent ones count as sent', async () => {
+    mocks.m.inviteOne.mutateAsync.mockResolvedValue({ activationUrl: 'https://docs.example.com/activate?token=t', delivery: 'failed' });
+    await render();
+    const emails = field('settings.visibility.invite.label');
+    await type(emails, 'lee@example.com');
+    await submitFormOf(emails);
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(notSent('lee@example.com'));
+    expect(container.querySelector<HTMLInputElement>('input[readonly]')?.value).toContain('activate?token=t');
+    expect(mocks.toast.success).not.toHaveBeenCalled();
+
+    mocks.m.inviteMany.mutateAsync.mockResolvedValue({ invited: 3, readers: [], notQueued: ['a@example.com', 'b@example.com'] });
+    await type(emails, 'a@example.com, b@example.com, c@example.com');
+    await submitFormOf(emails);
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(notSent('a@example.com, b@example.com'));
+    expect(mocks.toast.success).toHaveBeenCalledWith('settings.visibility.invite.sentMany {"count":1}');
+  });
+
+  it('is said when it is sent again and when a request is approved', async () => {
+    mocks.m.resend.mutateAsync.mockResolvedValue({ delivery: 'failed' });
+    mocks.m.approve.mutateAsync.mockResolvedValue({ delivery: 'failed' });
+    mocks.data = readerData({
+      readerAccessRequests: true,
+      accessRequests: [{ id: 'q1', email: 'kim@example.com', name: 'Kim', note: null, createdAt: '2026-11-09T00:00:00.000Z' }],
+    });
+    await render();
+    const invited = rows().find((row) => row.textContent?.includes('settings.visibility.status.invited'));
+    if (!invited) throw new Error('Expected the invited reader');
+    await chooseAction(invited, 'settings.visibility.list.resend');
+    expect(mocks.toast.error).toHaveBeenLastCalledWith(notSent('ana@example.com'));
+    await act(async () => button(container, 'settings.visibility.requests.approve')?.click());
+    expect(mocks.toast.error).toHaveBeenLastCalledWith(notSent('kim@example.com'));
+    expect(mocks.toast.success).not.toHaveBeenCalled();
+  });
+});
+
 describe('access requests', () => {
   it('turns access requests on, and approves or declines a request in one click', async () => {
+    mocks.m.approve.mutateAsync.mockResolvedValue({ delivery: 'queued' });
     mocks.m.requests.mutateAsync.mockResolvedValue(undefined);
     await render();
     expect(container.textContent).not.toContain('settings.visibility.requests.empty');
@@ -464,7 +503,7 @@ describe('the reader list', () => {
   const readerRows = () => rows().filter((row) => row.closest('[aria-label="settings.visibility.list.title"]'));
 
   it('lists each reader with status and dates, and offers actions only while they have access', async () => {
-    mocks.m.resend.mutateAsync.mockResolvedValue(undefined);
+    mocks.m.resend.mutateAsync.mockResolvedValue({ delivery: 'queued' });
     await render();
     const [invited, revoked] = readerRows();
     expect(invited?.textContent).toContain('settings.visibility.status.invited');
