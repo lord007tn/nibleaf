@@ -736,3 +736,71 @@ describe('OG card page resolution: hidden pages, languages and versions', () => 
     await expect(getSiteOgData('project-1', 'v2/no-such-page', undefined, 'v2')).rejects.toMatchObject({ status: 404 });
   });
 });
+
+describe('another page never names a hidden page', () => {
+  const inCategory = { category: 'Billing' };
+  const tree: SiteSnapshot = {
+    ...snapshot,
+    pages: [
+      page({ id: 'guides', path: 'guides', position: 0, kind: 'GROUP', title: 'Guides' }),
+      page({ id: 'secret-parent', path: 'secret-parent', parentId: 'guides', position: 0, title: 'Secret parent', hidden: true }),
+      page({ id: 'setup', path: 'setup', parentId: 'secret-parent', position: 0, title: 'Setup' }),
+      page({ id: 'install', path: 'install', parentId: 'setup', position: 0, title: 'Install' }),
+      page({ id: 'secret-group', path: 'secret-group', position: 1, kind: 'GROUP', title: 'Secret group', hidden: true }),
+      page({ id: 'orphan', path: 'orphan', parentId: 'secret-group', position: 0, title: 'Orphan' }),
+      page({ id: 'secret-first', path: 'secret-first', position: 2, title: 'Secret first', hidden: true, config: inCategory }),
+      page({ id: 'invoices', path: 'invoices', position: 3, title: 'Invoices', config: inCategory }),
+      page({ id: 'secret-middle', path: 'secret-middle', position: 4, title: 'Secret middle', hidden: true, config: inCategory }),
+      page({ id: 'refunds', path: 'refunds', position: 5, title: 'Refunds', config: inCategory }),
+    ],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    invalidatePublishedSiteConfig('project-1');
+    vi.mocked(resolveViewerAccess).mockReset().mockResolvedValue({ kind: 'public', allowedPageIds: null });
+    mocks.projectFindUnique.mockImplementation(async ({ select }: { select: Record<string, unknown> }) =>
+      'name' in select
+        ? {
+            name: 'Docs',
+            description: null,
+            icon: null,
+            config: {},
+            accessMode: 'PUBLIC',
+            takedownAt: null,
+            domains: [],
+            languages: [{ code: 'en', enabled: true, config: null, projectTranslations: [] }],
+            addons: [],
+            organization: { usagePlan: null },
+          }
+        : { id: 'project-1' },
+    );
+    mocks.deploymentFindFirst.mockResolvedValue({ id: `hidden-names-${Math.random()}`, version: 1 });
+    mocks.deploymentFindUnique.mockResolvedValue({ snapshot: tree });
+  });
+
+  it('leaves a hidden parent out of the trail and keeps the rest in order', async () => {
+    expect((await getSitePage('project-1', 'install')).breadcrumbs).toEqual([
+      { title: 'Guides', path: 'guides', section: true },
+      { title: 'Setup', path: 'setup' },
+      { title: 'Install', path: 'install' },
+    ]);
+  });
+
+  it('leaves a hidden group out of the trail', async () => {
+    expect((await getSitePage('project-1', 'orphan')).breadcrumbs).toEqual([{ title: 'Orphan', path: 'orphan' }]);
+  });
+
+  it('gives a category the address of its first visible page', async () => {
+    expect((await getSitePage('project-1', 'refunds')).breadcrumbs).toEqual([
+      { title: 'Billing', path: 'invoices', section: true },
+      { title: 'Refunds', path: 'refunds' },
+    ]);
+  });
+
+  it.each(['setup', 'install', 'orphan', 'invoices', 'refunds'])('names no hidden page in the data, Markdown or navigation: %s', async (path) => {
+    expect(JSON.stringify(await getSitePage('project-1', path))).not.toMatch(/secret/i);
+    expect((await getSitePageMarkdown('project-1', path)).body).not.toMatch(/secret/i);
+    expect(JSON.stringify((await getSite('project-1')).nav)).not.toMatch(/secret/i);
+  });
+});
