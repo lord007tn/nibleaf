@@ -1,5 +1,8 @@
 {
   "settings_import_sourceurl": "URL der Quellwebsite (optional)",
+  "settings_import_ghostomitted": "Mitgliedern vorbehaltene Texte wurden aus {count} Beiträgen entfernt: {titles}.",
+  "settings_import_ghostmore": "{titles} und {count} weitere",
+  "settings_import_ghostomittedone": "Mitgliedern vorbehaltener Text wurde aus einem Beitrag entfernt: {titles}.",
   "settings_import_unmappedembed": "Seite {page}: Eingebettete Inhalte konnten keinem Video zugeordnet werden. Die Quelle wurde beibehalten: {reference}",
   "settings_import_unresolvedlink": "Seite {page}: Dieser Seitenlink konnte nicht aufgelöst werden und wurde beibehalten: {reference}",
   "editor_pagesettings_onelanguage": "Fügen Sie eine weitere Website-Sprache hinzu, um diese Seite zu verschieben.",
@@ -1787,6 +1790,9 @@
   ],
   "settings_git_workflow_result_nochanges": "Keine Änderungen an Seiten",
   "settings_git_workflow_result_address": "Unter {path} gespeichert, weil eine andere Seite diese Adresse hat",
+  "settings_git_workflow_result_removed": "Die Einschränkung wurde in Git entfernt. Hebe sie im Dashboard auf.",
+  "settings_git_workflow_result_unreadable": "Metadaten unlesbar. Seite verborgen.",
+  "settings_git_workflow_result_publicfiles": "Alle können die verborgenen Dateien in diesem öffentlichen Repository lesen ({count}).",
   "settings_git_workflow_result_nohistory": "Der frühere Text dieser Seiten war größer als 512 KB und fehlt deshalb in ihrem Verlauf: {pages}",
   "settings_import_title": "Inhalte importieren",
   "settings_import_description": "Bringen Sie Ihre vorhandenen Dokumente von einer anderen Plattform in Nibleaf. Ein erneuter Import überschreibt Ihre Änderungen an denselben Seiten.",

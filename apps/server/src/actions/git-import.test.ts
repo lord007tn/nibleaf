@@ -511,7 +511,7 @@ describe('importFromGitProvider page size cap', () => {
     Object.assign(mocks.prisma, {
       $queryRaw: vi.fn(async (_sql: TemplateStringsArray, id: string) => {
         const row = mocks.rows.find((candidate) => candidate.id === id);
-        return row ? [{ content: row.content }] : [];
+        return row ? [{ content: row.content, config: row.config }] : [];
       }),
     });
   });
@@ -529,6 +529,17 @@ describe('importFromGitProvider page size cap', () => {
     const raw = mocks.prisma as unknown as { $transaction: ReturnType<typeof vi.fn>; $queryRaw: ReturnType<typeof vi.fn> };
     expect(raw.$transaction).toHaveBeenCalled();
     expect(String(raw.$queryRaw.mock.calls.at(-1)?.[0].join('?'))).toContain('FOR NO KEY UPDATE');
+  });
+
+  it('applies restrictions even when the new body is too large', async () => {
+    const path = 'docs/guide.md';
+    mocks.files.set(path, 'Small');
+    await runImport();
+    const page = pageOf(path);
+    if (page) page.config = { sidebarTitle: 'Start' };
+    mocks.files.set(path, `---\nhidden: true\nrobots: noindex\n---\n${'x'.repeat(cap + 1)}`);
+    await expect(runImport()).resolves.toMatchObject({ skipped: 1, updated: 0, tooLarge: [path], hidden: [path] });
+    expect(pageOf(path)).toMatchObject({ content: 'Small', hidden: true, config: { sidebarTitle: 'Start', seo: { noindex: true } } });
   });
 
   it('applies a re-import that shrinks a page already over the cap', async () => {

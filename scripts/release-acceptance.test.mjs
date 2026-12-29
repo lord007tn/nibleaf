@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import {
   assertListedChecksum,
   candidateComposePath,
+  candidateInstaller,
   composeOverride,
   createRecorder,
   createRedactor,
@@ -67,6 +68,25 @@ test('Compose file: a release tag selects the published file, any other image th
     `ghcr.io/lord007tn/nibleaf@${digest}`,
   ])
     assert.equal(candidateComposePath(other, 'v0.3.0'), 'docker-compose.prod.yml', other);
+});
+
+test('installer follows the Compose selection and refuses a stale published installer', async () => {
+  const template = await readFile('scripts/install.sh', 'utf8');
+  const manifest = { version: 'v0.3.0' };
+  const digest = 'a'.repeat(64);
+  const load = async (path) => {
+    assert.equal(path, 'release/published/install.sh');
+    return template;
+  };
+  const release = await candidateInstaller(candidateComposePath(image, manifest.version), manifest.version, digest, load);
+  assert.equal(release.path, 'release/published/install.sh');
+  assert.ok(release.installer.includes(digest));
+  const source = await candidateInstaller('docker-compose.prod.yml', manifest.version, digest);
+  assert.equal(source.path, 'scripts/install.sh');
+  await assert.rejects(
+    candidateInstaller('release/published/docker-compose.yml', manifest.version, digest, async () => '#!/bin/sh\n'),
+    /published\/install.sh.*NIBLEAF_ANSWERS_FILE/,
+  );
 });
 
 test('override: candidate runs the given image and every port stays on loopback', () => {
@@ -199,6 +219,15 @@ test('secrets differ on every run and are safe in .env and connection URLs', () 
 });
 
 const readGuide = async () => (await readFile('docs/self-hosting/backups-upgrades.mdx', 'utf8')).replaceAll('\r\n', '\n');
+
+test('the backup step uses the complete guide block and refuses missing or empty commands', async () => {
+  const guide = await readGuide();
+  const { backup } = documentedRestoreCommands(guide, {});
+  assert.equal(backup, guide.split('## Create a backup')[1].split('```bash\n')[1].split('```')[0]);
+  for (const broken of ['', '# pg_dump\n', 'echo unrelated\n'])
+    assert.throws(() => documentedRestoreCommands(guide.replace(backup, broken), {}), /backup block.*Create a backup.*found 0/);
+  assert.throws(() => documentedRestoreCommands(guide.replace('## Create a backup', '## Renamed'), {}), /backup block.*found 0/);
+});
 
 test('the restore step runs the commands of the operator guide', async () => {
   const guide = await readGuide();

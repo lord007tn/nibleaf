@@ -1,5 +1,8 @@
 {
   "settings_import_sourceurl": "URL del sitio de origen (opcional)",
+  "settings_import_ghostomitted": "Se omitió el texto exclusivo para miembros de {count} publicaciones: {titles}.",
+  "settings_import_ghostmore": "{titles} y {count} más",
+  "settings_import_ghostomittedone": "Se omitió el texto exclusivo para miembros de 1 publicación: {titles}.",
   "settings_import_unmappedembed": "Página {page}: el contenido incrustado no se pudo convertir en vídeo. Se conservó su origen: {reference}",
   "settings_import_unresolvedlink": "Página {page}: no se pudo resolver este enlace de página y se conservó: {reference}",
   "editor_pagesettings_onelanguage": "Añada otro idioma al sitio para mover esta página.",
@@ -1787,6 +1790,9 @@
   ],
   "settings_git_workflow_result_nochanges": "Sin cambios en las páginas",
   "settings_git_workflow_result_address": "Guardada en {path}, porque otra página tiene su dirección",
+  "settings_git_workflow_result_removed": "Se eliminó la restricción en Git. Quítala en el panel.",
+  "settings_git_workflow_result_unreadable": "No se pudieron leer los metadatos. Página oculta.",
+  "settings_git_workflow_result_publicfiles": "Cualquiera puede leer los archivos ocultos en este repositorio público ({count}).",
   "settings_git_workflow_result_nohistory": "El texto anterior de estas páginas superaba los 512 KB, así que no está en su historial: {pages}",
   "settings_import_title": "Importar contenido",
   "settings_import_description": "Traiga sus documentos existentes a Nibleaf desde otra plataforma. Volver a importar sobrescribe sus cambios en las mismas páginas.",

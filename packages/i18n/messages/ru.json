@@ -1,5 +1,8 @@
 {
   "settings_import_sourceurl": "URL исходного сайта (необязательно)",
+  "settings_import_ghostomitted": "Текст только для участников пропущен в следующих публикациях ({count}): {titles}.",
+  "settings_import_ghostmore": "{titles} и ещё {count}",
+  "settings_import_ghostomittedone": "Текст только для участников пропущен в одной публикации: {titles}.",
   "settings_import_unmappedembed": "Страница {page}: встроенное содержимое не удалось преобразовать в видео. Источник сохранён: {reference}",
   "settings_import_unresolvedlink": "Страница {page}: не удалось определить назначение ссылки. Ссылка сохранена: {reference}",
   "editor_pagesettings_onelanguage": "Добавьте ещё один язык сайта, чтобы переместить эту страницу.",
@@ -1805,6 +1808,9 @@
   ],
   "settings_git_workflow_result_nochanges": "Страницы не изменились",
   "settings_git_workflow_result_address": "Сохранена по адресу {path}, потому что её адрес занят другой страницей",
+  "settings_git_workflow_result_removed": "Ограничение удалено в Git. Снимите его в панели управления.",
+  "settings_git_workflow_result_unreadable": "Не удалось прочитать метаданные. Страница скрыта.",
+  "settings_git_workflow_result_publicfiles": "Скрытые файлы в этом открытом репозитории доступны всем ({count}).",
   "settings_git_workflow_result_nohistory": "Прежний текст этих страниц был больше 512 КБ, поэтому его нет в их истории: {pages}",
   "settings_import_title": "Импортировать контент",
   "settings_import_description": "Перенесите существующие документы в Nibleaf с другой платформы. Повторный импорт перезаписывает ваши правки на тех же страницах.",
