@@ -1,0 +1,9 @@
+root: ./
+
+structure:
+  readme: README.md
+  summary: SUMMARY.md
+
+redirects:
+  old-setup: getting-started/install.md
+  removed: guides/removed.md
