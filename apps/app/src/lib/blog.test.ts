@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { BLOG_ENTRIES, type BlogEntry } from './blog';
 import { articleHead } from './blog-seo';
+import { publishedDocs } from './marketing-docs.test-utils';
 
 const MDX_EXTENSION_RE = /\.mdx$/;
 type Frontmatter = Omit<BlogEntry, 'slug'>;
@@ -30,6 +31,22 @@ it.each(['docs-should-live-in-plain-markdown', 'gitbook-vs-mintlify'])(
     expect(paragraph).toMatch(/enterprise teams/i);
   },
 );
+
+it.each([
+  ['open-source-documentation-tools', 'Docusaurus'],
+  ['docs-should-live-in-plain-markdown', 'Docusaurus'],
+  ['documentation-migration-seo-cutover-lab', 'Docusaurus'],
+  ['gitbook-vs-mintlify', 'GitBook'],
+] as const)('links each edition of %s to its published migration guide once', (slug, product) => {
+  const editions = sourceEntries.filter((entry) => entry.slug === slug || entry.translationOf === slug);
+  expect(editions.length).toBeGreaterThan(0);
+  for (const entry of editions) {
+    const arabic = entry.language === 'ar';
+    const guide = `https://docs.nibleaf.com/${arabic ? 'ar/' : ''}use-nibleaf/migrate-from-${product.toLowerCase()}`;
+    expect(publishedDocs.has(guide)).toBe(true);
+    expect(sourceBySlug.get(entry.slug)?.split(`[${arabic ? 'الانتقال من' : 'Move from'} ${product}](${guide})`)).toHaveLength(2);
+  }
+});
 
 describe('blog metadata manifest', () => {
   it('matches every MDX frontmatter object so cards, sitemap, JSON-LD, and article content cannot drift', () => {

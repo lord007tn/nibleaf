@@ -12,6 +12,8 @@ operations and writes visibility settings back to Git. Only the dashboard can
 show a hidden page or restore indexing. The older one-way Git import also hides
 restricted pages and lists their files.
 
+- English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
+
 The developer page links directly to MCP client setup. English and Arabic
 comparisons now link to import, GitHub sync and Arabic writing guides.
 The AI reading list includes support and API documentation use cases in both languages.

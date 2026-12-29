@@ -1,9 +1,16 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { 'marketing.release.searchPublishing' as searchPublishing } from '@nibleaf/i18n/messages';
 import { describe, expect, it } from 'vitest';
 import { ALTERNATIVES_AR, COMPARISONS_AR, PRICING_AR, ROUNDUPS_AR } from '@/components/marketing/copy/comparisons.ar';
+import { landingAr } from '@/components/marketing/copy/landing.ar';
+import { landingEn } from '@/components/marketing/copy/landing.en';
+import { pricingAr } from '@/components/marketing/copy/pricing.ar';
+import { pricingEn } from '@/components/marketing/copy/pricing.en';
 import { comparisons, nibleafPricing, nibleafVsGitbook, nibleafVsMintlify, type PricingTable, roundups } from './comparison-data';
 import { comparisonsAr, nibleafPricingAr, roundupsAr } from './comparison-data.ar';
 import { marketingFaqs } from './marketing-faqs';
+import { marketingLlmsFull } from './marketing-llms';
 
 const serialized = JSON.stringify([...comparisons, ...roundups]);
 
@@ -49,11 +56,44 @@ describe('competitor facts', () => {
   it('states current Nibleaf capabilities with rollout and infrastructure boundaries', () => {
     expect(serialized).not.toMatch(/v0\.2\.0|next self-hosted release|read-only MCP|no tracker|instant publishing/i);
     expect(serialized).toContain('are available on Nibleaf Cloud and in self-hosted v0.2.1.');
-    expect(serialized).toContain('workspace or instance AI provider key');
-    expect(serialized).toContain('the Qdrant service when self-hosting');
+    expect(serialized).toContain('Qdrant for answers and selecting a connection');
     expect(serialized).toContain('optional ClickHouse when self-hosting');
     expect(serialized).toContain('publish only after a confirmed preview');
-    expect(serialized).toContain('The editor writing assistant uses the instance key.');
+  });
+
+  const englishDraft = 'AI assist can draft with the site’s AI connection or the server key.';
+  const arabicDraft = 'يكتب مساعد الذكاء الاصطناعي المسودات عبر اتصال الموقع أو مفتاح الخادم.';
+  it.each([
+    ['English comparisons', serialized, englishDraft],
+    ['Arabic comparisons', JSON.stringify([...comparisonsAr, ...roundupsAr]), arabicDraft],
+    ['English pricing', JSON.stringify(pricingEn.included), englishDraft],
+    ['Arabic pricing', JSON.stringify(pricingAr.included), arabicDraft],
+    ['English FAQ', JSON.stringify(marketingFaqs), englishDraft],
+    ['Arabic FAQ', JSON.stringify(pricingAr.faq), arabicDraft],
+    ['English landing', JSON.stringify(landingEn.faq), englishDraft],
+    ['Arabic landing', JSON.stringify(landingAr.faq), arabicDraft],
+    ['AI discovery', marketingLlmsFull('https://nibleaf.com'), englishDraft],
+  ])('states both draft sources in %s', (_, text, wording) => {
+    expect(text).toContain(wording);
+  });
+
+  it('keeps obsolete key claims out of marketing copy and articles', () => {
+    const sources = import.meta.glob<string>(
+      ['../components/marketing/copy/*.ts', '../content/blog/*.mdx', './marketing-faqs.ts', './marketing-llms.ts', './comparison-data.ts'],
+      { eager: true, query: '?raw', import: 'default' },
+    );
+    const directory = join(import.meta.dirname, '../../../../packages/i18n/messages');
+    for (const file of readdirSync(directory).filter((name) => name.endsWith('.json'))) {
+      const messages: Record<string, string> = JSON.parse(readFileSync(join(directory, file), 'utf8'));
+      for (const [key, value] of Object.entries(messages)) {
+        if (key.startsWith('marketing_')) sources[`${file}:${key}`] = value;
+      }
+    }
+    for (const [file, text] of Object.entries(sources)) {
+      expect(text, file).not.toMatch(
+        /instance key|workspace(?:’s own)? (?:OpenAI|key)|مساعد الكتابة في المحرر المفتاح|مفتاح مساحة عملك|OpenRouter لمساحة العمل|المثيل|OpenRouter الخاصة بمساحة العمل/i,
+      );
+    }
   });
 
   it('keeps features newer than the latest self-hosted release out of shared copy as shipped', () => {
