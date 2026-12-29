@@ -375,6 +375,81 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
     });
   });
 
+  describe('pull request preview of a public site with hidden pages', () => {
+    const LEFT_OUT = ['hidden-alpha', 'hidden-beta', 'hidden-group', 'hidden-later', 'disabled-language'];
+
+    /** A public site whose draft has visible pages, hidden ones and a language
+     *  readers can't open, with a stored preview of the whole draft: what every
+     *  preview made before hidden pages were left out holds. */
+    const previewOfDraft = async () => {
+      const { project, memberId } = await createSite('preview-hidden');
+      const projectId = project.id;
+      const language = await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
+      const disabled = await db.prisma.language.create({ data: { projectId, code: 'fr', label: 'French', enabled: false } });
+      const branch = await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
+      const page = (name: string, extra: Partial<Prisma.PageUncheckedCreateInput> = {}) =>
+        db.prisma.page.create({
+          data: {
+            projectId,
+            branchId: branch.id,
+            languageId: language.id,
+            title: `${name} title`,
+            slug: name,
+            path: name,
+            description: `${name} description`,
+            content: `## ${name} heading\n\n${name} body\n\n![](/api/public/assets/${name}.png)`,
+            config: { seo: { metaTitle: `${name} meta` } },
+            ...extra,
+          },
+        });
+      const visible = await page('visible-guide');
+      const hidden = await page('hidden-alpha', { hidden: true });
+      await page('hidden-beta', { hidden: true, parentId: hidden.id });
+      const group = await page('hidden-group', { hidden: true, kind: 'GROUP' });
+      const child = await page('visible-child', { parentId: group.id });
+      const later = await page('hidden-later');
+      await page('disabled-language', { languageId: disabled.id });
+      await db.prisma.project.update({
+        where: { id: projectId },
+        data: { config: { redirects: [{ from: '/old', to: '/hidden-alpha' }], navbar: { links: [{ label: 'Beta', href: '/hidden-beta' }] } } },
+      });
+      const { getCurrentSnapshot } = await import('@/actions/deployments');
+      const draft = await getCurrentSnapshot(projectId);
+      for (const name of LEFT_OUT) expect(JSON.stringify(draft)).toContain(`${name} body`);
+      const connection = await db.prisma.gitConnection.create({
+        data: { projectId, repository: 'acme/docs', headBranch: 'nibleaf', createdById: memberId },
+      });
+      const token = randomBytes(24).toString('base64url');
+      await db.prisma.gitPreview.create({
+        data: {
+          projectId,
+          connectionId: connection.id,
+          token,
+          sourceSha: randomUUID().replaceAll('-', ''),
+          status: 'READY',
+          snapshot: draft as unknown as Prisma.InputJsonValue,
+        },
+      });
+      // Hidden only after the preview was made.
+      await db.prisma.page.update({ where: { id: later.id }, data: { hidden: true } });
+      return { token, memberId, visible, child, hiddenIds: [hidden.id, group.id, later.id] };
+    };
+
+    it.each(['a visitor', 'a member'])('leaves every trace of hidden pages out for %s', async (who) => {
+      const preview = await previewOfDraft();
+      const response = await app.request(`/api/public/git/previews/${preview.token}`, {
+        headers: who === 'a member' ? { 'x-test-user': preview.memberId } : {},
+      });
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      for (const trace of [...LEFT_OUT, ...preview.hiddenIds]) expect(body).not.toContain(trace);
+      const { data } = JSON.parse(body) as { data: { snapshot: SiteSnapshot } };
+      expect(data.snapshot.pages.map((item) => item.id).sort()).toEqual([preview.visible.id, preview.child.id].sort());
+      expect(body).toContain('visible-guide body');
+      expect(data.snapshot.project.languages.map((item) => item.code)).toEqual(['en']);
+    });
+  });
+
   it('stops serving a site the moment it is switched to private', async () => {
     await setMode('PUBLIC');
     expect((await request(`/api/public/sites/${site.projectId}/page?path=guide`, 'anonymous')).status).toBe(200);
