@@ -17,7 +17,8 @@ interface LiveContent {
  * side, since a replaced page can't be told from a deleted one.
  *
  * Site and language settings are dropped too. The preview shows none of them,
- * and their redirects and links can name a hidden page's address.
+ * and their redirects and links can name a hidden page's address. The draft API
+ * reference goes for the same reason: the preview does not show it.
  */
 export const gitPreviewSnapshot = (stored: SiteSnapshot, live?: LiveContent): SiteSnapshot => {
   // Language prefixes depend on every page's address, so they are set before any page is dropped.
@@ -30,6 +31,7 @@ export const gitPreviewSnapshot = (stored: SiteSnapshot, live?: LiveContent): Si
   return {
     ...snapshot,
     project: { ...snapshot.project, config: null, languages: snapshot.project.languages.map((language) => ({ ...language, config: null })) },
+    openapi: null,
     pages: pages.map((page) => (page.parentId && !kept.has(page.parentId) ? { ...page, parentId: null } : page)),
   };
 };
