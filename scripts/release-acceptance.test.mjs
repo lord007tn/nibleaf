@@ -83,7 +83,10 @@ test('installer follows the Compose selection and refuses a stale published inst
   assert.ok(release.installer.includes(digest));
   const source = await candidateInstaller('docker-compose.prod.yml', manifest.version, digest);
   assert.equal(source.path, 'scripts/install.sh');
-  await assert.rejects(candidateInstaller('release/published/docker-compose.yml', manifest.version, digest, async () => '#!/bin/sh\n'), /published\/install.sh.*NIBLEAF_ANSWERS_FILE/);
+  await assert.rejects(
+    candidateInstaller('release/published/docker-compose.yml', manifest.version, digest, async () => '#!/bin/sh\n'),
+    /published\/install.sh.*NIBLEAF_ANSWERS_FILE/,
+  );
 });
 
 test('override: candidate runs the given image and every port stays on loopback', () => {

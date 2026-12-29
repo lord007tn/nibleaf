@@ -231,17 +231,17 @@ v0.2.1. يشغّل `pnpm self-host:smoke` القوالب ببيانات اعتم
 pnpm release:acceptance -- --image ghcr.io/lord007tn/nibleaf:vX.Y.Z --from v0.2.1
 ```
 
-شغّل **Release acceptance** يدويًا لاختبار جميع الخطوات.
-تختبر طلبات السحب والتشغيلات الأسبوعية على `main` السكربتات دون بناء صورة.
+يشغّل سير العمل **Release acceptance** السكربت نفسه أسبوعيًا على `main` وعند الطلب.
 التزم بهذا الترتيب عند الإصدار، لأن الوسم المنشور لا يمكن استبداله:
 
 1. اضبط `upgradeFrom` في `release/self-host.json` على أقدم إصدار يمكن ترقيته مباشرة
    إلى الإصدار الجديد.
-2. انسخ النسخة النهائية من `docker-compose.prod.yml` إلى
-   `release/published/docker-compose.yml`، وحدّث الملخّصين، وشغّل
-   `pnpm self-host:check`. عندما يطابق وسم الصورة الإصدار المذكور في
-   `release/self-host.json`، يستخدم الاختبار هذا الملف المنشور. وتستخدم أي صورة أخرى
-   القالب. يسجّل الإيصال الملف المستخدم وقيمة SHA-256 الخاصة به.
+2. انسخ `docker-compose.prod.yml` إلى `release/published/docker-compose.yml`
+   و`scripts/install.sh` إلى `release/published/install.sh`.
+   حدّث البصمتين وشغّل `pnpm self-host:check`.
+   إذا طابق وسم الصورة الإصدار في `release/self-host.json`، يستخدم الاختبار الملفين المنشورين.
+   يستخدم الاختبار القالبين الأصليين للصور الأخرى.
+   يسجّل الإيصال مسار كل ملف وبصمة SHA-256 الخاصة به.
 3. شغّل سير العمل على مراجعة الإصدار من دون صورة، فيبني صورة بنفسه.
 4. انشر المراجعة نفسها بسير عمل Docker مع `image_tag=vX.Y.Z` **قبل** أي نشر لها على
    Cloud. المراجعة المنشورة سابقًا بوسم `sha-` لا يمكن أن تحصل على وسم إصدار.

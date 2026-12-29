@@ -58,6 +58,13 @@ export function candidateComposePath(image, version) {
   return tag === version ? 'release/published/docker-compose.yml' : 'docker-compose.prod.yml';
 }
 
+export async function candidateInstaller(composePath, version, digest, load = (path) => readFile(join(root, path), 'utf8')) {
+  const path = composePath === 'release/published/docker-compose.yml' ? 'release/published/install.sh' : 'scripts/install.sh';
+  const template = await load(path);
+  assert.ok(template.includes('NIBLEAF_ANSWERS_FILE'), `${path} does not support NIBLEAF_ANSWERS_FILE. Check the installer copied for this release.`);
+  return { path, installer: renderInstaller(template, version, digest) };
+}
+
 /** What the shipped Compose file leaves to the operator: loopback ports, a mail
  *  server, and (for an image that is not a release yet) which image to run.
  *  JSON is valid YAML, so no value can break out of its string. */
@@ -513,15 +520,26 @@ async function main() {
         () => stack,
         async () => {
           stack = installation(join(workspace, projects.fresh), projects.fresh);
-          await scenario.step('run candidate scripts/install.sh (local Compose, preloaded image, loopback HTTP, Mailpit)', async () => {
-            const template = await readFile(join(root, 'scripts', 'install.sh'), 'utf8');
-            const installer = renderInstaller(template, manifest.version, details.compose.sha256);
-            details.installer = { path: 'scripts/install.sh', sha256: sha256(installer) };
+          await scenario.step('run the candidate installer (local Compose, preloaded image, loopback HTTP, Mailpit)', async () => {
+            const { path, installer } = await candidateInstaller(composePath, manifest.version, details.compose.sha256);
+            details.installer = { path, sha256: sha256(installer) };
             const script = join(workspace, 'install.sh');
             const answers = join(workspace, 'answers');
             await writeFile(script, installer);
-            // Directory, base domain, CNAME and tag use defaults. URLs come from the environment.
-            await writeFile(answers, '\n\n\n\ny\nnibleaf@example.test\nsmtp\nsmtp://mailpit:1025\n', { mode: 0o600 });
+            await writeFile(
+              answers,
+              [
+                'SITE_BASE_DOMAIN=',
+                'CUSTOM_DOMAIN_CNAME_TARGET=',
+                'NIBLEAF_VERSION=',
+                'ENABLE_EMAIL=yes',
+                'EMAIL_FROM=nibleaf@example.test',
+                'EMAIL_PROVIDER=smtp',
+                'SMTP_URL=smtp://mailpit:1025',
+                '',
+              ].join('\n'),
+              { mode: 0o600 },
+            );
             await mkdir(stack.directory, { mode: 0o700 });
             await writeFile(join(stack.directory, OVERRIDE_FILE), composeOverride({ image: options.image }));
             const environment = join(stack.directory, '.env');
@@ -627,6 +645,24 @@ async function main() {
             const guide = await restore.step('read the backup guide', () =>
               readFile(join(root, 'docs', 'self-hosting', 'backups-upgrades.mdx'), 'utf8'),
             );
+            await restore.step('check scripts/backup.sh separately', async () => {
+              stack.compose('docker compose stop', '--profile', 'admin', 'stop', 'app', 'admin', 'server', 'worker');
+              stack.compose('docker compose stop', 'stop', 'maxio');
+              const directory = join(workspace, 'script-backup');
+              execute('scripts/backup.sh', 'bash', [join(root, 'scripts', 'backup.sh')], {
+                cwd: stack.directory,
+                env: { ...stack.env, COMPOSE_FILE: 'docker-compose.yml', BACKUP_DIR: directory },
+              });
+              const files = await readdir(directory);
+              const manifestFile = files.find((file) => file.endsWith('.json'));
+              assert.ok(manifestFile, 'scripts/backup.sh left no manifest');
+              const backup = JSON.parse(await readFile(join(directory, manifestFile), 'utf8'));
+              assert.equal(backup.project, projects.upgrade);
+              for (const file of [backup.databaseFile, backup.storageFile]) {
+                assert.ok(file && files.includes(file) && (await stat(join(directory, file))).size > 0, 'Missing or empty script backup');
+              }
+              stack.start();
+            });
             const stamp = await restore.step('back up with the documented commands', async () => {
               // Compose discovers docker-compose.override.yml automatically. Leaving COMPOSE_FILE
               // unset lets the guide save just docker-compose.yml, as in a guided installation.
