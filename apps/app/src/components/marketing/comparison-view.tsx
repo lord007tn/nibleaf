@@ -2,7 +2,7 @@ import { NibleafMark } from '@nibleaf/design-system/brand';
 import { ArrowRight, Check, ExternalLink, Minus, X } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import type { AlternativesRoundup, Comparison, FaqEntry, FeatureCell, FeatureRow, PickReasons, PricingTable } from '@/lib/comparison-data';
-import { docusaurusGuide } from './copy/migration-guides';
+import { docusaurusGuide, gitbookGuide, readmeGuide } from './copy/migration-guides';
 import type { ComparisonPageCopy, ComparisonSourceKey, MarketingLang, RichText } from './copy/types';
 import { isolateLatin } from './site/isolate-latin';
 import { Eyebrow, invertedOutlineButton, primaryButton } from './site/primitives';
@@ -217,6 +217,17 @@ function PageHero({
         <p className="mx-auto mt-4 max-w-2xl text-muted-foreground text-sm leading-relaxed">
           <Rich text={copy.hero.availability} lang={lang} linkClassName="underline underline-offset-2" />
           {competitor === 'Docusaurus' ? <DocusaurusGuide lang={lang} /> : null}
+          {competitor === 'GitBook' || competitor === 'ReadMe' ? (
+            <Rich
+              text={[
+                lang === 'ar' ? ' لخطوات نقل الوثائق، راجع ' : ' For migration steps, see ',
+                (competitor === 'GitBook' ? gitbookGuide : readmeGuide)[lang],
+                '.',
+              ]}
+              lang={lang}
+              linkClassName="underline underline-offset-2"
+            />
+          ) : null}
         </p>
       </div>
     </section>

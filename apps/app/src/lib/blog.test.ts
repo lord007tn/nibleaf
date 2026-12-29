@@ -32,19 +32,21 @@ it.each(['docs-should-live-in-plain-markdown', 'gitbook-vs-mintlify'])(
   },
 );
 
-it.each(['open-source-documentation-tools', 'docs-should-live-in-plain-markdown', 'documentation-migration-seo-cutover-lab'])(
-  'links both editions of %s to the matching Docusaurus guide once',
-  (slug) => {
-    for (const [suffix, prefix] of [
-      ['', ''],
-      ['-ar', 'ar/'],
-    ]) {
-      const guide = `https://docs.nibleaf.com/${prefix}use-nibleaf/migrate-from-docusaurus`;
-      expect(publishedDocs.has(guide)).toBe(true);
-      expect(sourceBySlug.get(slug + suffix)?.split(`](${guide})`)).toHaveLength(2);
-    }
-  },
-);
+it.each([
+  ['open-source-documentation-tools', 'Docusaurus'],
+  ['docs-should-live-in-plain-markdown', 'Docusaurus'],
+  ['documentation-migration-seo-cutover-lab', 'Docusaurus'],
+  ['gitbook-vs-mintlify', 'GitBook'],
+] as const)('links each edition of %s to its published migration guide once', (slug, product) => {
+  const editions = sourceEntries.filter((entry) => entry.slug === slug || entry.translationOf === slug);
+  expect(editions.length).toBeGreaterThan(0);
+  for (const entry of editions) {
+    const arabic = entry.language === 'ar';
+    const guide = `https://docs.nibleaf.com/${arabic ? 'ar/' : ''}use-nibleaf/migrate-from-${product.toLowerCase()}`;
+    expect(publishedDocs.has(guide)).toBe(true);
+    expect(sourceBySlug.get(entry.slug)?.split(`[${arabic ? 'الانتقال من' : 'Move from'} ${product}](${guide})`)).toHaveLength(2);
+  }
+});
 
 describe('blog metadata manifest', () => {
   it('matches every MDX frontmatter object so cards, sitemap, JSON-LD, and article content cannot drift', () => {

@@ -2,7 +2,7 @@ import { draftSource, readerSetup } from './ai.ar';
 import { arabicReadingTime } from './arabic-reading-time';
 import { availabilityNote, groupAvailabilityNote, heroAvailabilityNote } from './availability';
 import { LANDING_META } from './landing-meta';
-import { docusaurusGuide } from './migration-guides';
+import { docusaurusGuide, gitbookGuide } from './migration-guides';
 import type { LandingCopy } from './types';
 
 // Written as Arabic, not translated line by line. Facts match landing.en.ts;
@@ -292,8 +292,11 @@ export const landingAr: LandingCopy = {
       {
         featured: true,
         q: 'هل أستطيع الاستيراد من Mintlify أو GitBook؟',
-        guides: [{ ...docusaurusGuide.ar, label: 'اقرأ دليل الترحيل من Docusaurus' }],
-        a: `نعم، من مستودع عام على GitHub: مستودع وثائق Mintlify، أو مستودع GitBook مُعدّ بميزة Git Sync. تنتقل الصفحات والتنقل والصور، فراجع المكوّنات المخصّصة بعد الاستيراد. ويمكنك أيضًا استيراد ملفات التصدير من Ghost. تنتقل صفحات Docusaurus عبر Git. ${groupAvailabilityNote('ميزة استيراد GitBook', ['gitbookImport'], 'ar') ?? ''}`,
+        guides: [
+          { ...gitbookGuide.ar, intro: 'لخطوات الاستيراد، راجع' },
+          { ...docusaurusGuide.ar, intro: 'تنتقل صفحات Docusaurus عبر Git. راجع' },
+        ],
+        a: `نعم، من مستودع عام على GitHub: مستودع وثائق Mintlify، أو مستودع GitBook مُعدّ بميزة Git Sync. تنتقل الصفحات والتنقل والصور، فراجع المكوّنات المخصّصة بعد الاستيراد. ويمكنك أيضًا استيراد ملفات التصدير من Ghost. ${groupAvailabilityNote('ميزة استيراد GitBook', ['gitbookImport'], 'ar') ?? ''}`,
       },
       {
         q: 'ما مستوى دعم العربية؟',
@@ -306,7 +309,7 @@ export const landingAr: LandingCopy = {
       {
         featured: true,
         q: 'ماذا يحدث لبيانات قرّائي؟',
-        a: `لا تحفظ تحليلات القرّاء عناوين IP. وإذا كان موقعك يطلب موافقة القرّاء، فلا تُربط زياراتهم ببعضها إلا بعد موافقتهم. ولا تُحفظ كلمات البحث إلا إذا فعّلت ذلك، ولا تظهر الكلمة إلا بعد أن تبحث عنها زيارتان مختلفتان على الأقل. ويرسل المساعد الأسئلة والمقاطع المطابقة إلى مزوّد الذكاء الاصطناعي الذي تختاره، وفق شروط ذلك المزوّد. ويمكنك إيقاف حفظ محادثات المساعد. ${groupAvailabilityNote('منظومة التحليلات الموصوفة هنا', ['readerAnalytics'], 'ar') ?? ''}`,
+        a: `لا تحفظ تحليلات القرّاء عناوين IP. وإذا كان موقعك يطلب موافقة القرّاء، فلا تُربط زياراتهم ببعضها إلا بعد موافقتهم. ولا تُحفظ كلمات البحث إلا إذا فعّلت ذلك، ولا تظهر الكلمة إلا بعد أن تبحث عنها زيارتان مختلفتان على الأقل. ويرسل المساعد الأسئلة والمقاطع المطابقة إلى مزوّد الذكاء الاصطناعي المُعدّ للموقع، وفق شروط ذلك المزوّد. ويمكنك إيقاف حفظ محادثات المساعد. ${groupAvailabilityNote('منظومة التحليلات الموصوفة هنا', ['readerAnalytics'], 'ar') ?? ''}`,
       },
     ],
     moreLinks: [

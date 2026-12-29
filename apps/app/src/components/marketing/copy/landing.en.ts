@@ -1,7 +1,7 @@
 import { draftSource, readerSetup } from './ai.en';
 import { availabilityNote, groupAvailabilityNote, heroAvailabilityNote } from './availability';
 import { LANDING_META } from './landing-meta';
-import { docusaurusGuide } from './migration-guides';
+import { docusaurusGuide, gitbookGuide } from './migration-guides';
 import type { LandingCopy } from './types';
 
 // Every factual sentence here is traced to evidence in
@@ -288,8 +288,11 @@ export const landingEn: LandingCopy = {
       {
         featured: true,
         q: 'Can I import from Mintlify or GitBook?',
-        guides: [{ ...docusaurusGuide.en, label: 'Read the Docusaurus migration guide' }],
-        a: `Yes, from a public GitHub repository: a Mintlify docs repo, or a GitBook repo set up with Git Sync. Pages, navigation and images come across. Check any custom components after the import. Ghost exports can be imported too. Docusaurus pages come in through Git. ${groupAvailabilityNote('GitBook import', ['gitbookImport'], 'en') ?? ''}`,
+        guides: [
+          { ...gitbookGuide.en, intro: 'For import steps, see' },
+          { ...docusaurusGuide.en, intro: 'Docusaurus pages come in through Git. See' },
+        ],
+        a: `Yes, from a public GitHub repository: a Mintlify docs repo, or a GitBook repo set up with Git Sync. Pages, navigation and images come across. Check any custom components after the import. Ghost exports can be imported too. ${groupAvailabilityNote('GitBook import', ['gitbookImport'], 'en') ?? ''}`,
       },
       {
         q: 'How good is the Arabic support?',
@@ -302,7 +305,7 @@ export const landingEn: LandingCopy = {
       {
         featured: true,
         q: 'What happens to my readers’ data?',
-        a: `Reader analytics store no IP addresses. If your site asks readers for consent, their visits are linked only after they agree. Search terms are kept only if you turn that on, and a term appears only after two different visits searched for it. Ask AI sends questions and matching passages to the AI provider you choose, under that provider’s terms. You can turn off saving Ask AI conversations. ${groupAvailabilityNote('The analytics pipeline described here', ['readerAnalytics'], 'en') ?? ''}`,
+        a: `Reader analytics store no IP addresses. If your site asks readers for consent, their visits are linked only after they agree. Search terms are kept only if you turn that on, and a term appears only after two different visits searched for it. Ask AI sends questions and matching passages to the configured AI provider, under that provider’s terms. You can turn off saving Ask AI conversations. ${groupAvailabilityNote('The analytics pipeline described here', ['readerAnalytics'], 'en') ?? ''}`,
       },
     ],
     moreLinks: [

@@ -70,7 +70,7 @@ function getPlatforms(): Platform[] {
       name: 'Docusaurus',
       sources: [
         { href: 'https://docusaurus.io/docs/i18n/introduction', label: t('marketing.arabicSeo.source.officialDocs') },
-        { ...docusaurusGuide.ar, label: 'دليل Nibleaf للترحيل من Docusaurus' },
+        { ...docusaurusGuide.ar, label: 'دليل Nibleaf للانتقال من Docusaurus' },
       ],
       summary: t('marketing.arabicSeo.platform.docusaurus.summary'),
       bestFor: t('marketing.arabicSeo.platform.docusaurus.bestFor'),

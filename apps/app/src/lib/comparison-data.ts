@@ -239,7 +239,7 @@ const docusaurusPricing: PricingTable = {
   ],
 };
 
-const ASK_AI = `Ask AI with citations and follow-ups, OpenAI/OpenRouter, MCP and insights are available on Nibleaf Cloud and in self-hosted v0.2.1. ${draftSource} Enable Ask AI separately for readers with either source. Self-hosting needs Qdrant for answers and provider selection, encryption for saved keys and ClickHouse for insights.`;
+const ASK_AI = `Ask AI with citations and follow-ups, site AI connections to OpenAI or OpenRouter, MCP and insights are available on Nibleaf Cloud and in self-hosted v0.2.1. ${draftSource} Enable Ask AI separately for readers with either source. Self-hosting needs Qdrant for answers and selecting a connection, encryption for saved keys and ClickHouse for insights.`;
 
 export const nibleafVsMintlify: Comparison = {
   slug: 'nibleaf-vs-mintlify',

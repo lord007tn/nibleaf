@@ -13,7 +13,7 @@ export const MARKETING_SITEMAP: MarketingSitemapEntry[] = [
   { path: '/', lastmod: '2026-12-29' },
   { path: '/ar', lastmod: '2026-12-29' },
   { path: '/documentation-platforms', lastmod: '2026-12-27' },
-  { path: '/ar/documentation-platforms', lastmod: '2026-12-27' },
+  { path: '/ar/documentation-platforms', lastmod: '2026-12-29' },
   { path: '/guides', lastmod: '2026-12-27' },
   { path: '/ar/guides', lastmod: '2026-12-27' },
   { path: '/cloud', lastmod: '2026-11-07' },

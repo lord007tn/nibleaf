@@ -153,7 +153,7 @@ export interface LandingCopy {
    * The landing page shows only the `featured` questions (P2-MKT-005); `moreLinks` point to where the
    * rest are answered.
    */
-  faq: { eyebrow: string; title: string; items: { q: string; a: string; featured?: true; guides?: Cta[] }[]; moreLinks: Cta[] };
+  faq: { eyebrow: string; title: string; items: { q: string; a: string; featured?: true; guides?: (Cta & { intro: string })[] }[]; moreLinks: Cta[] };
   blog: { eyebrow: string; title: string; allLink: Cta; readingTime: (minutes: number) => string };
   finalCta: { title: string; body: string; primary: Cta; secondary: Cta };
 }

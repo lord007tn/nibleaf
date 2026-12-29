@@ -278,6 +278,7 @@ export function LandingView({
                     {item.guides?.map((guide) => (
                       <span key={guide.href}>
                         {' '}
+                        {guide.intro}{' '}
                         <a className="underline underline-offset-2" href={guide.href}>
                           {guide.label}
                         </a>

@@ -56,7 +56,7 @@ describe('competitor facts', () => {
   it('states current Nibleaf capabilities with rollout and infrastructure boundaries', () => {
     expect(serialized).not.toMatch(/v0\.2\.0|next self-hosted release|read-only MCP|no tracker|instant publishing/i);
     expect(serialized).toContain('are available on Nibleaf Cloud and in self-hosted v0.2.1.');
-    expect(serialized).toContain('Qdrant for answers and provider selection');
+    expect(serialized).toContain('Qdrant for answers and selecting a connection');
     expect(serialized).toContain('optional ClickHouse when self-hosting');
     expect(serialized).toContain('publish only after a confirmed preview');
   });

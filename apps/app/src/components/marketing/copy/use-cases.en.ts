@@ -147,7 +147,7 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
       title: 'A weekly routine for your support team',
       steps: [
         { title: 'Bring your articles in', body: 'Write in the visual editor, or import a public Mintlify repository from GitHub.' },
-        { title: 'Turn on Ask AI', body: 'Connect an AI provider key, switch Ask AI on for the site, and add your support link.' },
+        { title: 'Turn on Ask AI', body: 'Choose an AI source, switch Ask AI on for the site, and add your support link.' },
         { title: 'Review what failed', body: 'Check failed searches, unhelpful pages and unanswered questions once a week.' },
         { title: 'Draft the fixes', body: 'Write in the editor, or let your AI assistant draft and translate the missing articles.' },
         { title: 'Preview and publish', body: 'Confirm the preview and publish. You can roll back to an earlier publish at any time.' },
