@@ -162,7 +162,7 @@ describe('the files readers can reach', () => {
 
   it('finds an imported file whose name has characters an address usually has not', () => {
     const stored = ['screenshot-10-30.45 pm', 'a.png,w_100', 'unused.4 pm'].map((name, i) => key(`imports/gitbook-${String(i).repeat(24)}-${name}`));
-    const source = snapshot([page('one', `![](/api/public/assets/${stored[0]?.replace(' ', '%20')}) ![](</api/public/assets/${stored[1]}>)`)]);
+    const source = snapshot([page('one', `![](/api/public/assets/${stored[0]?.replaceAll(' ', '%20')}) ![](</api/public/assets/${stored[1]}>)`)]);
     expect(readerKeys(source, stored)).toEqual(expect.arrayContaining(stored.slice(0, 2)));
     expect(readerKeys(source, stored)).not.toContain(stored[2]);
   });
