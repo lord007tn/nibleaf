@@ -7,17 +7,18 @@ No native reader has reviewed this Arabic copy. Braces indicate values read from
 | English | العربية |
 | --- | --- |
 | Free RTL documentation readiness grader \| Nibleaf | أداة مجانية لفحص جاهزية التوثيق من اليمين إلى اليسار |
-| Paste HTML and get a private, browser-only RTL documentation readiness report with transparent checks, unknowns, and reproduction steps. | ألصق HTML لتحصل على تقرير خاص في متصفحك عن جاهزية التوثيق من اليمين إلى اليسار، مع تفاصيل الفحوص وما تعذّر التحقّق منه وخطوات إعادة الفحص. |
+| Paste HTML and get a private, browser-only RTL documentation readiness report with transparent checks, unknowns, and reproduction steps. | الصق HTML لتحصل على تقرير خاص في متصفحك عن جاهزية التوثيق من اليمين إلى اليسار، مع تفاصيل الفحوص وما تعذّر التحقّق منه وخطوات إعادة الفحص. |
 | Home | الرئيسية |
 | RTL documentation readiness grader | فحص جاهزية التوثيق من اليمين إلى اليسار |
 | Free browser tool | أداة مجانية في المتصفح |
-| Paste a page's HTML to inspect Arabic language signals, bidi code handling, search controls, navigation, semantics, and mobile-readiness evidence. | ألصق HTML لصفحة لفحص مؤشرات اللغة العربية واتجاه الشيفرة في النص المختلط وأدوات البحث والتنقّل ودلالات العناصر وأدلة الجاهزية للهاتف. |
+| Paste a page's HTML to inspect Arabic language signals, bidi code handling, search controls, navigation, semantics, and mobile-readiness evidence. | الصق HTML لصفحة لفحص مؤشرات اللغة العربية واتجاه الشيفرة في النص المختلط وأدوات البحث والتنقّل ودلالات العناصر وأدلة الجاهزية للهاتف. |
 | Your HTML stays in this browser. | يبقى HTML في هذا المتصفح. |
 | The grader does not upload, store, or include submitted content or URLs in analytics. | لا ترفع الأداة المحتوى أو الروابط التي تدخلها ولا تخزّنها أو تضمّنها في التحليلات. |
-| Paste the initial HTML response | ألصق استجابة HTML الأولية |
+| Paste the initial HTML response | الصق استجابة HTML الأولية |
 | Use View Source where possible. DOM copied after hydration may hide SSR defects. | استخدم «عرض مصدر الصفحة» إن أمكن. قد يخفي نسخ DOM بعد تفعيل الصفحة عيوب العرض على الخادم. |
 | rubric | المعايير |
 | HTML to analyze | شيفرة HTML المراد تحليلها |
+| Paste HTML with at least one tag. | الصق شيفرة HTML تحتوي على وسم واحد على الأقل. |
 | Analyze HTML | تحليل HTML |
 | Restore sample | استعادة المثال |
 | What this score can—and cannot—prove | ما الذي تثبته النتيجة وما الذي يتعذّر إثباته؟ |
@@ -31,7 +32,7 @@ No native reader has reviewed this Arabic copy. Braces indicate values read from
 | Rendered sidebar and icon direction | موضع الشريط الجانبي واتجاه الأيقونات عند العرض |
 | Arabic tokenizer, morphology, and ranking | تقسيم الكلمات العربية وتحليلها صرفيًا وترتيب النتائج |
 | Keyboard focus order and visible focus | ترتيب التركيز بلوحة المفاتيح وظهور مؤشر التركيز |
-| API try-it interaction | التفاعل مع أدوات تجربة واجهة البرمجة |
+| API try-it interaction | التفاعل مع أدوات تجربة API |
 | Actual overflow and usability at 390 px | تجاوز العرض الفعلي وسهولة الاستخدام بعرض 390 بكسل |
 | Unknowns never become failures or zero. When you | لا تُحسب الفحوص التي تعذّر التحقّق منها كإخفاقات ولا تُمنح صفرًا. عند |
 | compare documentation platforms | مقارنة منصات التوثيق |
@@ -49,7 +50,7 @@ No native reader has reviewed this Arabic copy. Braces indicate values read from
 | rubric covered | تغطية المعايير |
 | checks scored | فحوص محسوبة |
 | unknown | غير معروف |
-| weight scored | من الوزن المحسوب |
+| weight scored | وزن محسوب |
 | All checks and reproduction steps | كل الفحوص وخطوات إعادتها |
 | Status: | الحالة: |
 | pass | ناجح |
@@ -70,7 +71,7 @@ No native reader has reviewed this Arabic copy. Braces indicate values read from
 | Mixed-direction prose and code | النص والشيفرة باتجاهين مختلفين |
 | Navigation and directional UI | التنقّل واتجاه عناصر الواجهة |
 | Documentation search | البحث في التوثيق |
-| Tables, media, and API reference | الجداول والوسائط ومرجع واجهة البرمجة |
+| Tables, media, and API reference | الجداول والوسائط ومرجع API |
 | Keyboard, focus, and semantics | لوحة المفاتيح والتركيز ودلالات العناصر |
 | Mobile rendered layout | تخطيط الصفحة عند عرضها على الهاتف |
 
@@ -124,7 +125,7 @@ No native reader has reviewed this Arabic copy. Braces indicate values read from
 | English | العربية |
 | --- | --- |
 | hreflang-set | روابط اللغات البديلة |
-| The page exposes self-consistent Arabic, English, and x-default alternate links. | تتضمّن الصفحة روابط بديلة متسقة للعربية والإنجليزية وx-default. |
+| The page includes Arabic, English, and x-default alternate links. | تتضمّن الصفحة روابط بديلة للعربية والإنجليزية وx-default. |
 | Inspect link[rel="alternate"][hreflang] and verify the reciprocal sibling separately. | افحص link[rel="alternate"][hreflang] وتحقّق على حدة من الرابط العكسي في الصفحة المقابلة. |
 | Arabic, English, and x-default alternates are present; reciprocal pages still require a separate check. | توجد روابط للعربية والإنجليزية وx-default. تحقّق من الروابط العكسية على حدة. |
 | Missing alternate links for: {missing}. | تنقص روابط اللغات البديلة التالية {missing}. |
@@ -161,9 +162,9 @@ No native reader has reviewed this Arabic copy. Braces indicate values read from
 | Inspect pre/code markup and rendered styles. | افحص وسوم pre/code والأنماط المطبّقة عند العرض. |
 | No block code sample exists. | لا يوجد مثال لكتلة شيفرة. |
 | Code blocks have LTR direction and left alignment evidence. | توجد أدلة على اتجاه كتل الشيفرة من اليسار إلى اليمين ومحاذاتها إلى اليسار. |
-| Block code evidence is incomplete: direction=true, left alignment=false. | أدلة كتل الشيفرة غير مكتملة. الاتجاه متوفر، والمحاذاة إلى اليسار غير متوفر. |
-| Block code evidence is incomplete: direction=false, left alignment=true. | أدلة كتل الشيفرة غير مكتملة. الاتجاه غير متوفر، والمحاذاة إلى اليسار متوفر. |
-| Block code evidence is incomplete: direction=false, left alignment=false. | أدلة كتل الشيفرة غير مكتملة. الاتجاه غير متوفر، والمحاذاة إلى اليسار غير متوفر. |
+| Block code evidence is incomplete: direction=true, left alignment=false. | أدلة كتل الشيفرة غير مكتملة. الاتجاه متوفر، والمحاذاة إلى اليسار غير متوفرة. |
+| Block code evidence is incomplete: direction=false, left alignment=true. | أدلة كتل الشيفرة غير مكتملة. الاتجاه غير متوفر، والمحاذاة إلى اليسار متوفرة. |
+| Block code evidence is incomplete: direction=false, left alignment=false. | أدلة كتل الشيفرة غير مكتملة. الاتجاه غير متوفر، والمحاذاة إلى اليسار غير متوفرة. |
 
 ## mixed-sample
 
@@ -202,10 +203,10 @@ No native reader has reviewed this Arabic copy. Braces indicate values read from
 | English | العربية |
 | --- | --- |
 | breadcrumbs | مسار التنقّل |
-| Breadcrumb navigation is labelled and exposes an ordered path. | لمسار التنقّل تسمية ويعرض المسار بالترتيب. |
+| Breadcrumb navigation is marked up and contains links. | لمسار التنقّل وسوم تدل عليه ويتضمّن روابط. |
 | Inspect the breadcrumb nav and verify its visible order in RTL. | افحص منطقة مسار التنقّل وتحقّق من ترتيبها المرئي من اليمين إلى اليسار. |
 | No breadcrumb component was found. | لم نجد مكوّنًا لمسار التنقّل. |
-| A labelled breadcrumb path is present. | يوجد مسار تنقّل له تسمية. |
+| A breadcrumb path is present. | يوجد مسار تنقّل. |
 | Breadcrumb markup has no linked path. | لا تتضمّن وسوم مسار التنقّل روابط للمسار. |
 
 ## directional-navigation-render
@@ -264,11 +265,11 @@ No native reader has reviewed this Arabic copy. Braces indicate values read from
 | English | العربية |
 | --- | --- |
 | media-alternatives | بدائل الوسائط |
-| Meaningful media has non-empty alternative text and figures have useful captions. | للوسائط ذات المعنى نص بديل غير فارغ، وللأشكال تعليقات توضيحية مفيدة. |
+| Every image has non-empty alternative text, and every figure with an image has a caption. | لكل صورة نص بديل غير فارغ، ولكل شكل يحتوي على صورة تعليق توضيحي. |
 | Inspect every image, figure, and diagram in the Arabic page. | افحص كل صورة وشكل ورسم بياني في الصفحة العربية. |
 | No images exist in the sample. | لا توجد صور في المثال. |
 | All {count} images have alternative text and every image figure has a caption. | لكل الصور وعددها {count} نص بديل، ولكل شكل يحتوي على صورة تعليق توضيحي. |
-| {count} images have empty or missing alt text; {uncaptained} image figures have no useful caption. | عدد الصور ذات النص البديل الفارغ أو المفقود {count}، وعدد الأشكال المصوّرة بلا تعليق مفيد {uncaptained}. |
+| {count} images have empty or missing alt text; {uncaptained} image figures have no caption. | عدد الصور ذات النص البديل الفارغ أو المفقود {count}، وعدد الأشكال المصوّرة بلا تعليق توضيحي {uncaptained}. |
 
 ## code-samples
 
@@ -284,10 +285,10 @@ No native reader has reviewed this Arabic copy. Braces indicate values read from
 
 | English | العربية |
 | --- | --- |
-| api-controls-render | عرض أدوات واجهة البرمجة |
-| API try-it controls, tabs, and response panes remain usable in RTL. | تظل أدوات تجربة واجهة البرمجة وعلامات التبويب ولوحات الاستجابة قابلة للاستخدام من اليمين إلى اليسار. |
-| Render an API-reference fixture, change tabs, enter a request, and inspect response direction. | اعرض مثالًا لمرجع واجهة البرمجة، وبدّل علامات التبويب، وأدخل طلبًا وافحص اتجاه الاستجابة. |
-| Static HTML cannot prove API-control interaction behavior. | لا يمكن التحقّق من التفاعل مع أدوات واجهة البرمجة من HTML الثابت وحده. |
+| api-controls-render | عرض أدوات API |
+| API try-it controls, tabs, and response panes remain usable in RTL. | تظل أدوات تجربة API وعلامات التبويب ولوحات الاستجابة قابلة للاستخدام من اليمين إلى اليسار. |
+| Render an API-reference fixture, change tabs, enter a request, and inspect response direction. | اعرض مثالًا لمرجع API، وبدّل علامات التبويب، وأدخل طلبًا وافحص اتجاه الاستجابة. |
+| Static HTML cannot prove API-control interaction behavior. | لا يمكن التحقّق من التفاعل مع أدوات API من HTML الثابت وحده. |
 
 ## document-landmarks
 
@@ -304,7 +305,7 @@ No native reader has reviewed this Arabic copy. Braces indicate values read from
 | English | العربية |
 | --- | --- |
 | control-labels | تسميات عناصر التحكّم |
-| Form controls and icon-only buttons have accessible names. | لعناصر النماذج والأزرار التي تعرض أيقونة فقط أسماء متاحة لقارئات الشاشة. |
+| Buttons and form fields have text, a label, or a naming attribute. | للأزرار وحقول النماذج نص أو تسمية أو سمة تحدّد اسمها. |
 | Inspect the accessibility tree for every button, input, select, and textarea. | افحص شجرة تسهيل الاستخدام لكل عنصر button وinput وselect وtextarea. |
 | No interactive controls exist in the sample. | لا توجد عناصر تفاعلية في المثال. |
 | All {count} controls have naming evidence. | توجد أدلة على تسمية جميع عناصر التحكّم وعددها {count}. |

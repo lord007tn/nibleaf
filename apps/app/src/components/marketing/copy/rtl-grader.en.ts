@@ -13,6 +13,7 @@ export const graderEn = {
   hint: 'Use View Source where possible. DOM copied after hydration may hide SSR defects.',
   rubric: 'rubric',
   aria: 'HTML to analyze',
+  invalid: 'Paste HTML with at least one tag.',
   analyze: 'Analyze HTML',
   restore: 'Restore sample',
   limits: 'What this score can—and cannot—prove',

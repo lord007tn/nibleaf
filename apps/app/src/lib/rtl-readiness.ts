@@ -476,5 +476,6 @@ function gradeRtlDocument(document: Document, source: string, copy: typeof rubri
  * does not execute scripts or fetch image, iframe, or stylesheet resources. */
 export function parseAndGradeRtlHtml(html: string, copy = rubricEn): RtlReadinessResult {
   const { document } = parseHTML(html);
+  if (!document.documentElement) throw new SyntaxError('Missing HTML element');
   return gradeRtlDocument(document as unknown as Document, html, copy);
 }

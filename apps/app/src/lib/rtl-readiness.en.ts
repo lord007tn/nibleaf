@@ -43,7 +43,7 @@ export const rubricEn = {
   },
   hreflangSet: {
     label: 'hreflang-set',
-    expected: 'The page exposes self-consistent Arabic, English, and x-default alternate links.',
+    expected: 'The page includes Arabic, English, and x-default alternate links.',
     reproduction: 'Inspect link[rel="alternate"][hreflang] and verify the reciprocal sibling separately.',
     pass: 'Arabic, English, and x-default alternates are present; reciprocal pages still require a separate check.',
     fail: (missing: string) => `Missing alternate links for: ${missing}.`,
@@ -96,10 +96,10 @@ export const rubricEn = {
   },
   breadcrumbs: {
     label: 'breadcrumbs',
-    expected: 'Breadcrumb navigation is labelled and exposes an ordered path.',
+    expected: 'Breadcrumb navigation is marked up and contains links.',
     reproduction: 'Inspect the breadcrumb nav and verify its visible order in RTL.',
     unknown: 'No breadcrumb component was found.',
-    pass: 'A labelled breadcrumb path is present.',
+    pass: 'A breadcrumb path is present.',
     fail: 'Breadcrumb markup has no linked path.',
   },
   directionalNavigationRender: {
@@ -140,12 +140,11 @@ export const rubricEn = {
   },
   mediaAlternatives: {
     label: 'media-alternatives',
-    expected: 'Meaningful media has non-empty alternative text and figures have useful captions.',
+    expected: 'Every image has non-empty alternative text, and every figure with an image has a caption.',
     reproduction: 'Inspect every image, figure, and diagram in the Arabic page.',
     unknown: 'No images exist in the sample.',
     pass: (count: number) => `All ${count} images have alternative text and every image figure has a caption.`,
-    fail: (count: number, uncaptained: number) =>
-      `${count} images have empty or missing alt text; ${uncaptained} image figures have no useful caption.`,
+    fail: (count: number, uncaptained: number) => `${count} images have empty or missing alt text; ${uncaptained} image figures have no caption.`,
   },
   codeSamples: {
     label: 'code-samples',
@@ -169,7 +168,7 @@ export const rubricEn = {
   },
   controlLabels: {
     label: 'control-labels',
-    expected: 'Form controls and icon-only buttons have accessible names.',
+    expected: 'Buttons and form fields have text, a label, or a naming attribute.',
     reproduction: 'Inspect the accessibility tree for every button, input, select, and textarea.',
     unknown: 'No interactive controls exist in the sample.',
     pass: (count: number) => `All ${count} controls have naming evidence.`,

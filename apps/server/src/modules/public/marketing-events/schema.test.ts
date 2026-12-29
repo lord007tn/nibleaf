@@ -8,6 +8,8 @@ describe('marketing event privacy boundary', () => {
     ['/fr/tools/rtl-documentation-readiness', false],
     ['/ar/tools/rtl-documentation-readiness?private', false],
     ['/ar/tools/other', false],
+    ['/ar/tools/rtl-documentation-readiness/', false],
+    ['/AR/tools/rtl-documentation-readiness', false],
   ] as const)('allows only the two exact grader paths (%s)', (page_path, accepted) => {
     const properties = { input_mode: 'html', page_path, product: 'nibleaf', rubric_version: '0.1.0', tool_slug: 'rtl-documentation-readiness' };
     expect(marketingEventBody.safeParse({ event: 'free_tool_started', properties }).success).toBe(accepted);

@@ -77,6 +77,7 @@ export function Grader({ copy, lang, rubric }: ViewProps & { rubric?: typeof rub
   const t = (text: string) => isolateLatin(text, lang);
   const [html, setHtml] = useState(SAMPLE_HTML);
   const [result, setResult] = useState<RtlReadinessResult | null>(null);
+  const [invalid, setInvalid] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
 
@@ -88,7 +89,16 @@ export function Grader({ copy, lang, rubric }: ViewProps & { rubric?: typeof rub
       rubric_version: RTL_RUBRIC_VERSION,
       tool_slug: TOOL_SLUG,
     });
-    const next = parseAndGradeRtlHtml(html, rubric);
+    let next: RtlReadinessResult;
+    try {
+      next = parseAndGradeRtlHtml(html, rubric);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      setResult(null);
+      setInvalid(true);
+      return;
+    }
+    setInvalid(false);
     setResult(next);
     setCopied(false);
     setCopyError(null);
@@ -109,7 +119,7 @@ export function Grader({ copy, lang, rubric }: ViewProps & { rubric?: typeof rub
       await navigator.clipboard.writeText(
         JSON.stringify(
           lang === 'ar'
-            ? { ...result, band: copy[result.band], checks: result.checks.map((check) => ({ ...check, status: copy[check.status] })) }
+            ? { ...result, bandLabel: copy[result.band], checks: result.checks.map((check) => ({ ...check, statusLabel: copy[check.status] })) }
             : result,
           null,
           2,
@@ -164,10 +174,20 @@ export function Grader({ copy, lang, rubric }: ViewProps & { rubric?: typeof rub
             aria-label={copy.aria}
             dir="ltr"
             className="mt-5 min-h-[34rem] resize-y font-mono text-xs leading-relaxed"
-            onChange={(event) => setHtml(event.target.value)}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? 'grader-error' : undefined}
+            onChange={(event) => {
+              setHtml(event.target.value);
+              setInvalid(false);
+            }}
             spellCheck={false}
             value={html}
           />
+          {invalid ? (
+            <p role="alert" id="grader-error" className="mt-2 text-destructive text-sm">
+              {t(copy.invalid)}
+            </p>
+          ) : null}
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <Button className="h-11 px-5" disabled={!html.trim()} onClick={analyze} type="button">
               {t(copy.analyze)}
@@ -175,6 +195,7 @@ export function Grader({ copy, lang, rubric }: ViewProps & { rubric?: typeof rub
             <button
               className={outlineButton}
               onClick={() => {
+                setInvalid(false);
                 setHtml(SAMPLE_HTML);
                 setResult(null);
               }}
