@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   env: { APP_URL: 'https://app.example.test', PUBLISHED_FILES_CHECK: 'enforce' },
   projectFindUnique: vi.fn(),
   deploymentFindFirst: vi.fn(),
+  deploymentFindUnique: vi.fn(),
   assetFindUnique: vi.fn(),
   queryRaw: vi.fn(),
   resolveViewerAccess: vi.fn(),
@@ -29,7 +30,7 @@ vi.mock('@nibleaf/database', () => ({
     $queryRaw: mocks.queryRaw,
     project: { findUnique: mocks.projectFindUnique },
     asset: { findUnique: mocks.assetFindUnique },
-    deployment: { findFirst: mocks.deploymentFindFirst, findUnique: vi.fn(async () => null) },
+    deployment: { findFirst: mocks.deploymentFindFirst, findUnique: mocks.deploymentFindUnique },
   },
 }));
 vi.mock('@nibleaf/storage', () => ({
@@ -90,7 +91,8 @@ let live: Record<string, unknown>;
 const publish = (snapshot: SiteSnapshot, list: unknown = buildAssetReferencesSync(snapshot, () => undefined).readerKeys) => {
   const id = `deployment-${Math.random()}`;
   mocks.deploymentFindFirst.mockResolvedValue({ id, version: 1 });
-  mocks.queryRaw.mockResolvedValue([{ readerKeys: list ?? null }]);
+  mocks.queryRaw.mockResolvedValue([{ readerKeys: list ?? null, chromeBase: snapshot.project }]);
+  mocks.deploymentFindUnique.mockResolvedValue({ snapshot });
   return id;
 };
 
@@ -152,6 +154,31 @@ describe('stored files of a published site', () => {
     };
     live.languages = [{ code: 'ar', enabled: true, config: { banner: { message: `![](${address('banner.png')})` } }, projectTranslations: [] }];
     for (const name of ['logo.svg', 'favicon.ico', 'social.png', 'banner.png']) expect((await open(name)).status, name).toBe(200);
+  });
+
+  it('follows a versioned theme: a saved draft changes no file until it is published', async () => {
+    const themed = (name: string) => ({ theme: { version: 1 }, branding: { logoLight: address(name) } });
+    const withConfig = (config: Record<string, unknown>) => ({ ...published, project: { ...published.project, config } });
+    publish(withConfig({ ...themed('logo-a.svg'), redirects: [{ from: '/old', to: address('old-manual.pdf') }] }));
+    live.config = { ...themed('logo-b.svg'), redirects: [{ from: '/new', to: address('new-manual.pdf') }] };
+    const statuses = async () =>
+      Promise.all(['logo-a.svg', 'logo-b.svg', 'old-manual.pdf', 'new-manual.pdf'].map(async (name) => (await open(name)).status));
+    expect(await statuses()).toEqual([200, 404, 200, 404]);
+
+    publish(withConfig(live.config as Record<string, unknown>));
+    invalidatePublishedSiteConfig('project-1');
+    expect(await statuses()).toEqual([404, 200, 404, 200]);
+  });
+
+  it('shows the published logo on a private site’s sign-in page, not a saved draft one', async () => {
+    const themed = (name: string) => ({ theme: { version: 1 }, branding: { logoLight: address(name) } });
+    publish({ ...published, project: { ...published.project, config: themed('logo-a.svg') } });
+    live.config = themed('logo-b.svg');
+    live.accessMode = 'READERS';
+    mocks.resolveViewerAccess.mockResolvedValue(null);
+    expect((await open('logo-a.svg')).status).toBe(200);
+    expect((await open('logo-b.svg')).status).toBe(404);
+    expect((await open('visible.png')).status).toBe(404);
   });
 
   it('serves a file the moment a newer publish uses it', async () => {

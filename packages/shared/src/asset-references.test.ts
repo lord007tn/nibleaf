@@ -86,6 +86,31 @@ describe('finding a stored file in published text', () => {
     expect(finds(content)).toBe(true);
   });
 
+  // What a browser requests for each of these is the stored file's address.
+  it.each([
+    ['a dot segment', '![](/api/public/assets/projects/project-1/assets/./ab12-diagram.png)'],
+    ['a parent segment', '![](/api/public/assets/projects/project-1/assets/old/../ab12-diagram.png)'],
+    ['a parent segment before the site', '![](/api/public/assets/projects/other/../project-1/assets/ab12-diagram.png)'],
+    ['encoded dot segments', '![](/api/public/assets/projects/project-1/assets/old/%2E%2e/%2e/ab12-diagram.png)'],
+    ['a relative address', '![](../../api/public/./assets/projects/project-1/assets/ab12-diagram.png)'],
+    [
+      'a full address with a port and capitals',
+      `<img src="HTTPS://Docs.Example.com:443/api/public/assets/projects/project-1/./assets/ab12-diagram.png">`,
+    ],
+    ['mixed-case percent-encoding', '![](/api/public/assets/projects%2fproject-1%2Fassets%2fab12%2ddiagram%2Epng)'],
+    ['backslashes for slashes', '<img src="/api\\public\\assets\\projects\\project-1\\assets\\ab12-diagram.png">'],
+    ['a long hexadecimal reference', '<img src="/api/public/assets/projects/project-1/assets/ab12&#x002D;diagram.png">'],
+    ['a long decimal reference', '<img src="/api/public/assets/projects/project-1/assets/ab12&#0000045;diagram.png">'],
+    ['a reference without a semicolon', '<img src="/api/public/assets/projects/project-1/assets/ab12&#45diagram.png">'],
+    ['named references', '<img src="&sol;api/public/assets/projects&sol;project-1/assets/ab12-diagram&period;png">'],
+    ['a referenced dot segment', '<img src="/api/public/assets/projects/project-1/assets/&#46;/ab12-diagram.png">'],
+    ['a srcset', `<img srcset="/x.png 1x, /api/public/assets/projects/project-1/assets/./ab12-diagram.png 2x">`],
+    ['a style', `<div style="background:url(&quot;/api/public/assets/projects/project-1/assets/./ab12-diagram.png&quot;)">`],
+    ['JSON', JSON.stringify({ src: '/api/public/assets/projects/project-1/assets/./ab12-diagram.png' }).replaceAll('/', '\\/')],
+  ])('finds it when a browser would: %s', (_case, content) => {
+    expect(finds(content)).toBe(true);
+  });
+
   it('keeps an unusual ending that belongs to the name', () => {
     expect(finds(`![](/api/public/assets/${KEY}@2x)`, `${KEY}@2x`)).toBe(true);
     expect(finds(`![](/api/public/assets/${KEY}@2x)`)).toBe(false);
@@ -136,15 +161,19 @@ describe('the files readers can reach', () => {
   });
 
   it('finds an imported file whose name has characters an address usually has not', () => {
-    const stored = [key('imports/gitbook-1-screenshot-10-30.45 pm'), key('imports/gitbook-2-a.png,w_100'), key('imports/gitbook-3-unused.4 pm')];
-    const source = snapshot([
-      page(
-        'one',
-        `![](/api/public/assets/${key('imports/gitbook-1-screenshot-10-30.45%20pm')}) ![](</api/public/assets/${key('imports/gitbook-2-a.png,w_100')}>)`,
-      ),
-    ]);
+    const stored = ['screenshot-10-30.45 pm', 'a.png,w_100', 'unused.4 pm'].map((name, i) => key(`imports/gitbook-${String(i).repeat(24)}-${name}`));
+    const source = snapshot([page('one', `![](/api/public/assets/${stored[0]?.replace(' ', '%20')}) ![](</api/public/assets/${stored[1]}>)`)]);
     expect(readerKeys(source, stored)).toEqual(expect.arrayContaining(stored.slice(0, 2)));
     expect(readerKeys(source, stored)).not.toContain(stored[2]);
+  });
+
+  it('counts a file whose own id is anywhere in the text of a visible page, however its address is written', () => {
+    const upload = key('V1StGXR8Z5jdHi6BmyTa-team-photo.png');
+    const imported = key('imports/gitbook-0123456789abcdef01234567-photo.jpg');
+    const other = key('V1StGXR8Z5jdHi6BmyTb-other.png');
+    const text = '<Photo id="V1StGXR8Z5jdHi6BmyTa" /> gitbook-0123456789abcdef01234567';
+    expect(readerKeys(snapshot([page('one', text)]), [upload, imported, other])).toEqual([imported, upload].sort());
+    expect(readerKeys(snapshot([page('one', text, { hidden: true })]), [upload, imported, other])).toEqual([]);
   });
 
   it('makes no list when the stored names could not be read', () => {
