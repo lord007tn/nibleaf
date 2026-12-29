@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { 'marketing.release.searchPublishing' as searchPublishing } from '@nibleaf/i18n/messages';
 import { describe, expect, it } from 'vitest';
 import { ALTERNATIVES_AR, COMPARISONS_AR, PRICING_AR, ROUNDUPS_AR } from '@/components/marketing/copy/comparisons.ar';
@@ -80,9 +82,16 @@ describe('competitor facts', () => {
       ['../components/marketing/copy/*.ts', '../content/blog/*.mdx', './marketing-faqs.ts', './marketing-llms.ts', './comparison-data.ts'],
       { eager: true, query: '?raw', import: 'default' },
     );
+    const directory = join(import.meta.dirname, '../../../../packages/i18n/messages');
+    for (const file of readdirSync(directory).filter((name) => name.endsWith('.json'))) {
+      const messages: Record<string, string> = JSON.parse(readFileSync(join(directory, file), 'utf8'));
+      for (const [key, value] of Object.entries(messages)) {
+        if (key.startsWith('marketing_')) sources[`${file}:${key}`] = value;
+      }
+    }
     for (const [file, text] of Object.entries(sources)) {
       expect(text, file).not.toMatch(
-        /instance key|workspace(?:’s own)? (?:OpenAI|key)|مساعد الكتابة في المحرر المفتاح|مفتاح مساحة عملك|OpenRouter لمساحة العمل/i,
+        /instance key|workspace(?:’s own)? (?:OpenAI|key)|مساعد الكتابة في المحرر المفتاح|مفتاح مساحة عملك|OpenRouter لمساحة العمل|المثيل|OpenRouter الخاصة بمساحة العمل/i,
       );
     }
   });
