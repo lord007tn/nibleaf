@@ -200,6 +200,9 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- A pull request preview link now ends after 30 days, when the preview of a newer commit is
+  ready, or when the pull request closes. Reopening makes a new link at the next sync.
+  **Settings → Git** shows an ended preview as expired.
 - Pull request previews no longer include hidden pages or languages that are turned off, or pages
   deleted after the preview was made. They stop when a site is taken down, and their links are
   no longer written to the request log.
