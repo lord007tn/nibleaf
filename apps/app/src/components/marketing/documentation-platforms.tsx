@@ -8,7 +8,8 @@ const platforms = [
     name: 'Nibleaf',
     bestFor: 'Teams that want a browser editor, Markdown ownership, multilingual page trees, and a choice between cloud and self-hosting.',
     arabic: 'Arabic interface, per-language trees, RTL reader and editor behavior, and an Arabic search tokenizer are product-level concerns.',
-    model: 'The free cloud beta includes custom domains with no per-seat fee. Self-hosting is available under AGPL-3.0.',
+    model:
+      'The free cloud beta includes custom domains with no per-seat fee. No published page/seat plan cap. Safeguards apply. Self-hosting is available under AGPL-3.0.',
     caveat: 'The public product is younger than the established alternatives; verify the current release, migrations, backups, and support boundary.',
     sources: [
       { href: '/pricing', label: 'Pricing' },

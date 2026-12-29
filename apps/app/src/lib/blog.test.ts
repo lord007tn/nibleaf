@@ -23,6 +23,7 @@ const sourceBySlug = new Map(
 
 it('distinguishes team fees from site prices and keeps Mintlify Starter paid', () => {
   const post = sourceBySlug.get('gitbook-vs-mintlify');
+  expect(post).toContain('## Pricing as of December 29, 2026');
   expect(post).toContain('$12 per team member');
   expect(post).toContain('$15 per team member');
   expect(post).toContain('Starter and Pro cost $150 and $450');
