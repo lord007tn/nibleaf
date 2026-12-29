@@ -112,6 +112,7 @@ beforeEach(() => {
       visitors: 2,
       conversationId: 'conversation',
       citedPageIds: [],
+      expiresInMs: 86_400_000,
     },
   ]);
   const votes = [{ path: PATH, helpful: 0, notHelpful: 2, voters: 2 }];

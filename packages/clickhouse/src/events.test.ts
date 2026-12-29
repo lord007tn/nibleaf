@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { analyticsBackfillEventId, buildAnalyticsEvent, deterministicAnalyticsEventId, publicAnalyticsEventSchema, UNKNOWN_VISITOR } from './events';
 
@@ -76,8 +77,25 @@ describe('analytics event privacy contract', () => {
       expect(key({ sessionId: 'two', anonymousUserId: 'two' }, { network: undefined })).toBe(UNKNOWN_VISITOR);
     });
     it('is never made from the network with a salt anyone can read in the source', () => {
-      for (const hashSalt of ['disabled-relational-mode', 'local-analytics-salt-change-in-production', ''])
-        expect(key({}, { hashSalt })).toBe(UNKNOWN_VISITOR);
+      const sample = 'local-analytics-salt-change-in-production';
+      for (const hashSalt of ['disabled-relational-mode', sample, `${sample} `, `\t${sample}\n`, `"${sample}"`, `'${sample}'`, ` "${sample} " `])
+        expect(key({}, { hashSalt }), JSON.stringify(hashSalt)).toBe(UNKNOWN_VISITOR);
+    });
+    it('is never made with a blank salt', () => {
+      for (const hashSalt of ['', '  ', '\n', '""', "' '"]) expect(key({}, { hashSalt }), JSON.stringify(hashSalt)).toBe(UNKNOWN_VISITOR);
+    });
+    it('leaves every other hash made with the salt exactly as configured', () => {
+      const hashes = (hashSalt: string) => {
+        const { sessionHash, queryHash } = buildAnalyticsEvent(
+          { consentState: 'granted', sessionId: 'one', payload: { name: 'search_query_submitted', query: 'api key' } },
+          { ...context, privacy, hashSalt },
+        );
+        return [sessionHash, queryHash];
+      };
+      const hmac = (salt: string, text: string) => createHmac('sha256', salt).update(text).digest('hex');
+      const scope = JSON.stringify([context.tenantId, context.projectId]);
+      for (const salt of [' "quoted secret" ', 'local-analytics-salt-change-in-production '])
+        expect(hashes(salt)).toEqual([hmac(salt, `session:${scope}:one`), hmac(salt, `query:${scope}:api key`)]);
     });
     it('is missing on every other event', () => {
       const view = buildAnalyticsEvent(

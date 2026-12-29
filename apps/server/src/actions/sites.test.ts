@@ -544,6 +544,32 @@ describe('searchSite multilingual scope', () => {
     finish();
   });
 
+  const banner = (enabled: boolean) => ({ consentBanner: { enabled } });
+  it.each([
+    ['no consent needed', {}, 'not_required', true],
+    ['no consent needed, granted anyway', {}, 'granted', true],
+    ['consent needed and granted', { analytics: { cookieConsent: true } }, 'granted', true],
+    ['consent needed, but the browser says it is not', { analytics: { cookieConsent: true } }, 'not_required', false],
+    ['consent asked by a banner, but the browser says it is not', { addons: banner(true) }, 'not_required', false],
+    ['consent needed, banner off', { analytics: { cookieConsent: true }, addons: banner(false) }, 'not_required', false],
+    ['consent needed, banner off, granted anyway', { analytics: { cookieConsent: true }, addons: banner(false) }, 'granted', false],
+    ['consent not given', {}, 'unknown', false],
+  ] as const)('uses the network to count a search only with consent: %s', async (_label, config, consentState, used) => {
+    const read = mocks.projectFindUnique.getMockImplementation() as (args: { select: Record<string, unknown> }) => Promise<object>;
+    mocks.projectFindUnique.mockImplementation(async (args) => {
+      const project = await read(args);
+      return 'config' in project ? { ...project, config } : project;
+    });
+    mocks.deploymentFindUnique.mockResolvedValue({ snapshot: { ...snapshot, project: { ...snapshot.project, config } } });
+    invalidatePublishedSiteConfig('project-1');
+    await searchSite('project-1', 'invoice', undefined, undefined, undefined, { sessionId: 'session', consentState, network: '203.0.113.7' });
+    const options = vi.mocked(trackProjectEvents).mock.lastCall?.[2];
+    // Everything else the event stores is as the browser declared it.
+    expect(options).toMatchObject({ consentState, sessionId: 'session' });
+    expect(options?.network).toBe(used ? '203.0.113.7' : undefined);
+    invalidatePublishedSiteConfig('project-1');
+  });
+
   it('reports the runtime of the language that actually returned hits', async () => {
     mocks.runPublishedSearch.mockImplementation(async (scope: { language: string }) => ({
       hits: scope.language === 'ar' ? [{ id: 'page-ar', title: 'المصادقة', path: 'authentication', description: '', snippet: '', score: 1 }] : [],

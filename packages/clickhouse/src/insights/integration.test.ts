@@ -5,7 +5,7 @@ import { getClickHouseClient, insertAnalyticsEvents } from '../client';
 import { UNKNOWN_VISITOR } from '../events';
 import { deleteProjectAnalytics } from '../privacy';
 import { refreshProjectInsightsRollups } from '../rollups';
-import { fixedAnalyticsEvent } from '../testing';
+import { fixedAnalyticsEvent, VISITOR_COUNT_CASES } from '../testing';
 import { readInsightsProjectStatus } from './cache';
 import { readPageDetail, readPages } from './pages';
 import { resolveInsightsMeta } from './period';
@@ -22,7 +22,7 @@ import {
 } from './queries';
 import { InsightsReader, type InsightsScope } from './reader';
 import { readAiVisibility, readFeedback, readOverview, readPerformance } from './reports';
-import { readSearch } from './search';
+import { readSearch, TERM_VISITORS, termStatistics } from './search';
 
 const integration = process.env.CLICKHOUSE_INTEGRATION === '1' ? describe : describe.skip;
 integration('insights over real deduplicated facts', () => {
@@ -430,6 +430,39 @@ integration('insights over real deduplicated facts', () => {
       ]);
       expect((await queryFailedSearchTerms(problemScope, 1)).terms.map((row) => row.term)).toEqual(['failing term']);
     }, 60_000);
+    it.each(VISITOR_COUNT_CASES)(
+      'counts %s as %i for searches and for results nobody opened',
+      async (_label, count, rows) => {
+        const caseScope = { ...problemScope, projectId: `${projectId}-count-${randomUUID()}` };
+        // One browser session throughout, except where the rows name a second old one.
+        const sessions = { old1: visit(), old2: visit() };
+        const searches = (term: string, results: number) =>
+          rows.flatMap((row, index) =>
+            search(term, results, {
+              session: row === 'old2' ? sessions.old2 : sessions.old1,
+              visitor: row.startsWith('old') ? null : row,
+              minutesAgo: 60 + index * 5 + results,
+            }).map((item) => ({ ...item, projectId: caseScope.projectId, siteId: caseScope.projectId })),
+          );
+        await insertAnalyticsEvents([...searches('found nothing', 0), ...searches('unopened', 1)]);
+        try {
+          const reader = new InsightsReader(caseScope);
+          const terms = await reader.rows<{ visitors: number; visible: number }>(
+            `${termStatistics(`, ${TERM_VISITORS} AS visitors`)} SELECT visitors, visible FROM term_statistics`,
+          );
+          const shown = count >= 2 ? 1 : 0;
+          expect(terms.map((row) => [Number(row.visitors), Number(row.visible)])).toEqual([
+            [count, shown],
+            [count, shown],
+          ]);
+          const failed = (await queryFailedSearchTerms(caseScope, 50)).terms.map(({ term }) => term);
+          expect(failed).toEqual([...(shown ? ['found nothing'] : []), ...(count >= 3 ? ['unopened'] : [])]);
+        } finally {
+          await deleteProjectAnalytics(caseScope.tenantId, caseScope.projectId);
+        }
+      },
+      60_000,
+    );
     it('returns no term once the website opts out or goes private, nor for another tenant', async () => {
       for (const visibility of ['disabled_by_setting', 'private_site'] as const)
         expect((await queryFailedSearchTerms({ ...problemScope, visibility }, 50)).terms).toEqual([]);

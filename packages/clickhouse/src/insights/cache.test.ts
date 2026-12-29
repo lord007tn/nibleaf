@@ -7,7 +7,8 @@ describe('AI conversation cache', () => {
   const query = vi.fn();
   const scope = { tenantId: 'cache-tenant', projectId: 'cache-ai', client: { query } as unknown as ClickHouseClient };
   const deletions = (count: number) => query.mockResolvedValue({ json: async () => [{ deletions: count, latest: `2026-11-06 00:00:0${count}` }] });
-  const load = vi.fn(async () => [{ question: 'How do I install it?' }]);
+  const DAY = 86_400_000;
+  const load = vi.fn(async () => [{ question: 'How do I install it?', expiresInMs: DAY }]);
   beforeEach(() => {
     vi.useRealTimers();
     invalidateInsightsCache(scope.tenantId, scope.projectId);
@@ -30,6 +31,32 @@ describe('AI conversation cache', () => {
     vi.setSystemTime(Date.now() + 30_001);
     await withAiConversationCache(scope, 'questions/50', load);
     expect(load).toHaveBeenCalledTimes(5);
+  });
+  it('never returns a question past the end of its retention', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const rows = [
+      { question: 'kept', expiresInMs: DAY },
+      { question: 'expires soon', expiresInMs: 10_000 },
+    ];
+    // The database measured the 10 seconds before a slow answer arrived.
+    const slow = vi.fn(async () => {
+      vi.setSystemTime(Date.now() + 4000);
+      return rows;
+    });
+    await withAiConversationCache(scope, 'questions/50', slow);
+    vi.setSystemTime(Date.now() + 5999);
+    await withAiConversationCache(scope, 'questions/50', slow);
+    expect(slow).toHaveBeenCalledOnce();
+    vi.setSystemTime(Date.now() + 1);
+    slow.mockResolvedValue([{ question: 'kept', expiresInMs: DAY }]);
+    expect(await withAiConversationCache(scope, 'questions/50', slow)).toEqual([{ question: 'kept', expiresInMs: DAY }]);
+    expect(slow).toHaveBeenCalledTimes(2);
+  });
+  it('keeps nothing when it is not known how long a question may be kept', async () => {
+    const unknown = vi.fn(async () => [{ question: 'kept', expiresInMs: Number.NaN }]);
+    await withAiConversationCache(scope, 'questions/50', unknown);
+    await withAiConversationCache(scope, 'questions/50', unknown);
+    expect(unknown).toHaveBeenCalledTimes(2);
   });
   it('reads again as soon as a conversation is deleted, also by another server', async () => {
     await withAiConversationCache(scope, 'questions/50', load);
