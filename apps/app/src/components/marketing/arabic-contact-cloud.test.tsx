@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-/** `/ar/contact` and `/ar/cloud`: Arabic pages on the English layouts and facts. */
+/** `/ar/about`, `/ar/contact` and `/ar/cloud`: Arabic pages on the English layouts and facts. */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { marketingHtmlToMarkdown } from '@/lib/marketing-markdown';
+import { ArticlePage } from './blog';
 import { MarketingDataContext } from './page-data';
 import { loadMarketingPage, MARKETING_ROUTES, marketingCounterpart } from './routes';
 
@@ -13,7 +14,7 @@ type Head = {
   links: { rel: string; hrefLang?: string; href: string }[];
   scripts: { children: string }[];
 };
-const pages = ['/contact', '/cloud'] as const;
+const pages = ['/about', '/contact', '/cloud'] as const;
 const arabicLetters = /[؀-ۿ]/;
 const pathOf = (href: string) => new URL(href, 'https://nibleaf.com').pathname;
 
@@ -127,6 +128,18 @@ describe.each(pages)('/ar%s', (english) => {
     const footer = [...root.querySelectorAll('footer a')].map((link) => link.getAttribute('href'));
     expect(footer).toContain(arabic);
     expect(footer).not.toContain(english);
+  });
+});
+
+describe('the author link of an article', () => {
+  it.each([
+    ['ar', '/ar/about'],
+    ['en', '/about'],
+  ] as const)('opens the About page in the article’s language (%s)', (language, about) => {
+    const root = document.createElement('div');
+    const entry = { dateModified: '2026-11-01', datePublished: '2026-11-01', description: '', language, slug: 'fixture-article', title: 'Fixture' };
+    root.innerHTML = renderToStaticMarkup(<ArticlePage entry={entry}>{null}</ArticlePage>);
+    expect(root.querySelector('a[rel="author"]')?.getAttribute('href')).toBe(about);
   });
 });
 
