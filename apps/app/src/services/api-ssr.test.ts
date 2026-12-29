@@ -69,6 +69,43 @@ describe('SSR RPC request context through the loopback proxy', () => {
     });
   });
 
+  describe('forwarding from the Node listener', () => {
+    const loaded = serverFor(4310, undefined);
+    it.each([
+      ['172.18.0.2', '192.0.2.1', '192.0.2.1'],
+      ['203.0.113.7', '192.0.2.1', '203.0.113.7'],
+      ['203.0.113.7', null, '203.0.113.7'],
+    ] as const)('uses the same visitor for browser and SSR requests from %s with %s', async (peer, chain, expected) => {
+      const { prepareProxyRequest } = await import('../lib/trusted-proxy.server');
+      const incoming = (path: string) => {
+        const req = Object.assign(
+          new Request(`http://public-dashboard.example:4410${path}`, {
+            headers: {
+              accept: 'text/html',
+              ...(chain ? { 'x-forwarded-for': chain } : {}),
+              'x-forwarded-host': 'docs.example',
+              'x-forwarded-proto': 'https',
+            },
+          }),
+          { runtime: { node: { req: { socket: { remoteAddress: peer } } } } },
+        );
+        prepareProxyRequest(req);
+        return req;
+      };
+      const browser = incoming('/api/public/sites/synthetic-site');
+      expect(browser.headers.get('x-forwarded-for')).toBe(expected);
+      for (const name of ['x-forwarded-host', 'x-forwarded-proto']) expect(browser.headers.has(name)).toBe(peer === '172.18.0.2');
+      mocks.startHandler.mockImplementation(async () => {
+        await loaded.api.public.sites[':id'].page.$get({ param: { id: 'synthetic-site' }, query: { lang: 'ar', path: '/intro' } });
+        return new Response('Reader');
+      });
+      await loaded.server.fetch(incoming('/sites/synthetic-site/intro'));
+      const headers = new Headers(mocks.fetch.mock.calls[0]?.[1]?.headers);
+      expect(headers.get('x-nibleaf-client-ip')).toBe(expected);
+      expect(headers.get('x-nibleaf-internal')).toBe('synthetic-internal-secret');
+    });
+  });
+
   describe.each([
     [4310, undefined, 'http://public-dashboard.example:4410/sites/synthetic-site/المقدمة?lang=ar'],
     [5510, undefined, 'https://docs.synthetic.example/المقدمة?lang=ar'],
