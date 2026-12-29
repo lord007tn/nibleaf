@@ -266,6 +266,8 @@ describe('moving from GitBook or Mintlify', () => {
     for (const root of [gitbook?.[2](), gitbook?.[3]()]) {
       const example = root?.querySelector('main #migration pre');
       expect(example?.getAttribute('dir')).toBe('ltr');
+      // The scrolling box as well, or an Arabic page opens it at the end of the line.
+      expect(example?.parentElement?.getAttribute('dir')).toBe('ltr');
       expect(importerTest).toContain(example?.textContent);
     }
   });

@@ -212,6 +212,11 @@ describe('Arabic comparisons', () => {
     expect(Object.keys(ALTERNATIVES_AR).sort()).toEqual(
       [...new Set(roundups.flatMap(({ alternatives }) => alternatives.map(({ name }) => name)))].sort(),
     );
+    for (const { slug, migration } of roundups) {
+      const arabic = ROUNDUPS_AR[slug]?.migration;
+      expect(Object.keys(arabic?.rows ?? {}).sort()).toEqual((migration?.rows.map(({ item }) => item) ?? []).sort());
+      expect(Boolean(arabic?.redirect)).toBe(Boolean(migration?.redirect));
+    }
     const tables = [nibleafPricing, ...[...comparisons, ...roundups].map(({ competitorPricing }) => competitorPricing)];
     expect(Object.keys(PRICING_AR).sort()).toEqual([...new Set(tables.map(({ productName }) => productName))].sort());
     for (const { productName, rows } of tables) {
