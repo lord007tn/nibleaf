@@ -1,5 +1,6 @@
 import type {
   CreateAudienceBody,
+  EmergencyRestoreBody,
   InviteReaderBody,
   InviteReadersBody,
   JwtAccessConfigBody,
@@ -53,7 +54,9 @@ export interface ReaderAccessData {
     maxTokenAgeSeconds: number;
     clockToleranceSecs: number;
   } | null;
-  audit: Array<{ id: string; action: string; createdAt: string }>;
+  audit: Array<{ id: string; action: string; createdAt: string; metadata?: unknown }>;
+  /** The latest emergency revocation that still has readers to restore, and how many. */
+  restorableEmergency: { id: string; createdAt: string; readers: number } | null;
 }
 
 export const useReaderAccess = (projectId: string) => useQuery(readerAccessQueryOptions(projectId));
@@ -154,6 +157,14 @@ export const useRevokeReader = (projectId: string) =>
     ),
   );
 
+export const useRestoreReader = (projectId: string) =>
+  useReaderAccessMutation(projectId, async (readerId: string) =>
+    mutateData(
+      await api.app.projects[':projectId']['reader-access'].readers[':readerId'].restore.$post({ param: { projectId, readerId } }),
+      'Could not restore the reader.',
+    ),
+  );
+
 export const useUpdateReaderJwt = (projectId: string) =>
   useReaderAccessMutation(projectId, async (json: JwtAccessConfigBody) =>
     mutateData(
@@ -178,3 +189,16 @@ export const useEmergencyRevokeReaderAccess = (projectId: string) =>
       'Could not revoke reader access.',
     ),
   );
+
+export const useRestoreEmergencyRevokedReaders = (projectId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (json: EmergencyRestoreBody) =>
+      mutateData(
+        await api.app.projects[':projectId']['reader-access']['emergency-restore'].$post({ param: { projectId }, json }),
+        'Could not restore the readers.',
+      ),
+    // A refusal means what was reviewed is out of date, so it is read again too.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.readerAccess.detail(projectId) }),
+  });
+};

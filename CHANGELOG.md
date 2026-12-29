@@ -186,11 +186,26 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- Pull request previews no longer include hidden pages or languages that are turned off, or pages
+  deleted after the preview was made. They stop when a site is taken down, and their links are
+  no longer written to the request log.
 - **The page about private docs matches the dashboard.** "Make your docs private", in
   English and Arabic, now uses **Settings → Visibility & access** and its three
   choices. It also says what stays reachable after a public site is made private, who can
   open unpublished previews and uploaded files, and how to block a reader or a team
   member for good.
+- **Emergency revoke all access** now keeps readers out. It used to sign readers out
+  and turn off JWT handoff, but they could sign in again with an email code. It now
+  revokes every reader, removes the allowed email domains, and turns off access
+  requests too. Your team keeps access. The log entry lists what was turned off, and
+  you can restore readers one at a time, or together all those one emergency revoked.
+  If you used the old action during an incident, check **People with access**: readers it
+  signed out were never revoked (#1152).
+- Inviting a reader again now ends their earlier sessions, so an old device no longer
+  works again once they accept (#1155).
+- **Test JWT** now shows success only for a token that would be accepted, and names
+  its audiences. A token whose groups match no audience is refused, as it is when a
+  reader signs in (#1157).
 - **Self-hosting:** the install command no longer changes the shell you paste it into.
   A failed check used to close the SSH session, and strict error handling stayed on
   afterwards (#1070).
@@ -253,8 +268,20 @@ the canonical path without guessing from draft content.
 - A GitBook import is refused when its settings are not the ones that were previewed.
   A preview made before this upgrade has to be made again. API callers send back the
   whole `guard`, which has a new `options` field (#1031).
-- A GitBook, Mintlify or Ghost import that runs out of time while saving asks you
-  to try again shortly, instead of showing a general error.
+- **A failed import says what happened.** A GitBook, Mintlify or Ghost import that
+  runs out of time, also while it creates pages, now says that it timed out, whether
+  pages may have changed, and what to do. A problem on the server is no longer
+  answered as "busy, try again". The server log has a line for each of these with
+  the site, the importer, the step and the cause: error classes, codes and places in
+  Nibleaf's own source, never an error's message or a value from the source. The API
+  answers with the new codes `import:timed_out` (503) and `import:failed` (500);
+  a timeout used to be `import:busy` (#1091, #1092).
+- A GitBook preview no longer fails on a page with character references such as
+  `&#xDC00;`. Half a character on its own becomes the replacement character, as in a
+  browser; two halves that write one character, such as an emoji, still give it (#1119).
+- **A refused import no longer repeats an address or a file name that can carry a
+  token.** The API's answer names a file of the source only when its whole path is a
+  plain one, without a query, an address or a backslash.
 - **API reference:** Saving or refreshing an OpenAPI document from a repository file
   reads the repository connected to that site, also when its organization has other
   sites with their own repositories. This includes repositories connected on the
