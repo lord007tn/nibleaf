@@ -159,6 +159,63 @@ describe.runIf(growthTestsEnabled)('source splice growth', () => {
     120_000,
   );
 
+  // Up to 200,000 characters: past SPLICE_MAX_BYTES the page is the serializer's, and what to report is still looked for.
+  it.each<[string, (n: number) => string, (text: string) => string]>([
+    ['a word joined to it', (n) => 'abc'.repeat(n / 3), (text) => text],
+    ['the same two words', (n) => 'ab ab '.repeat(n / 6), (text) => text],
+    ['what opens a label', (n) => '[^a]b '.repeat(n / 6), (text) => text.replace(/[[\]]/g, '\\$&')],
+    ['brackets', (n) => ']'.repeat(n), (text) => text.replace(/]/g, '\\]')],
+  ])(
+    'follows 200,000 characters pasted in a footnote with an escaped label in one pass, against 50,000: %s',
+    (_name, typed, written) => {
+      const paste =
+        (n: number): Edit =>
+        (editor) => {
+          const { doc, tr } = editor.state;
+          const last = doc.child(1);
+          const end = doc.child(0).nodeSize + last.nodeSize - 1;
+          // The paragraph under it is joined too.
+          editor.view.dispatch(tr.delete(end, end + 2).insertText(typed(n).trimEnd(), end));
+        };
+      const page = () => 'Intro _here_[^x]\n\n[^a\\]b]: abc\n\nab ab end\n\nLast\n';
+      const small = edited(48_000, page, paste(48_000));
+      const large = edited(192_000, page, paste(192_000));
+      try {
+        const { markdown, rewritten } = large.emit();
+        expect(markdown.includes(written(typed(192_000).trimEnd()))).toBe(true);
+        expect(rewritten.length).toBeGreaterThan(0);
+        const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
+        expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+      } finally {
+        small.destroy();
+        large.destroy();
+      }
+    },
+    120_000,
+  );
+
+  it('keeps 800 footnotes with an escaped label each in one pass, against 200', () => {
+    const noted = (n: number) =>
+      `Start _here_.\n\n${Array.from({ length: n }, (_, index) => `Rule ${index}.[^${index}\\]]\n\n[^${index}\\]]: Limit applies.\n`).join('\n')}`;
+    const editNotes: Edit = (editor) => {
+      const { tr } = editor.state;
+      editor.state.doc.forEach((node, offset) => {
+        if (node.textContent.startsWith('[^')) tr.insertText('x', tr.mapping.map(offset + node.nodeSize - 2));
+      });
+      editor.view.dispatch(tr);
+    };
+    const small = edited(200, noted, editNotes);
+    const large = edited(800, noted, editNotes);
+    try {
+      expect(large.emit()).toEqual({ markdown: large.source.replaceAll('applies.', 'appliesx.'), rewritten: [] });
+      const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
+      expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+    } finally {
+      small.destroy();
+      large.destroy();
+    }
+  }, 120_000);
+
   it.each([
     ['keeps', 'x', 800, 0],
     // Typed calls make every one uncertain, and the 9 footnotes are text then too.
