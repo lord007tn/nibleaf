@@ -178,6 +178,11 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- **The page about private docs matches the dashboard.** "Make your docs private", in
+  English and Arabic, now uses **Settings → Visibility & access** and its three
+  choices. It also says what stays reachable after a public site is made private, who can
+  open unpublished previews and uploaded files, and how to block a reader or a team
+  member for good.
 - **Self-hosting:** the install command no longer changes the shell you paste it into.
   A failed check used to close the SSH session, and strict error handling stayed on
   afterwards (#1070).
