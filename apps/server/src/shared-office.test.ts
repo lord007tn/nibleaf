@@ -1,6 +1,7 @@
 import '../../../packages/auth/src/otp-http.fixture';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { env } from './env';
 import { errorMiddleware } from './errors/handler';
 import app from './routes';
 
@@ -154,7 +155,18 @@ it('shares invalid recipients within only their address', async () => {
   limited(await send('bad email@example.test'), 300);
   limited(await send(`${'a'.repeat(321)}@example.test`), 300);
   expect((await send('also-invalid', '192.0.2.2')).status).toBe(400);
+  expect((await send(`${'a'.repeat(321)}@example.test`, '192.0.2.2')).status).toBe(400);
   expect(queued).not.toHaveBeenCalled();
+});
+
+it('leaves local sign-in outside the production OTP budgets', async () => {
+  const previous = env.NODE_ENV;
+  try {
+    Object.assign(env, { NODE_ENV: 'development' });
+    for (let i = 0; i < 4; i++) expect((await send('local@example.test')).status).toBe(200);
+  } finally {
+    Object.assign(env, { NODE_ENV: previous });
+  }
 });
 
 it('does not spend office slots on recipient refusals', async () => {
