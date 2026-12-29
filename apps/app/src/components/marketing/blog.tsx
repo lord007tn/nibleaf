@@ -440,7 +440,7 @@ export function ArticlePage({ children, entry, stars = 0 }: { children: ReactNod
               {readingTime(entry)}
               {' · '}
               {blogText('blog.by', language)}{' '}
-              <a className="author font-medium text-foreground hover:underline" href="/about" rel="author">
+              <a className="author font-medium text-foreground hover:underline" href={arabic ? '/ar/about' : '/about'} rel="author">
                 {blogText('blog.team', language)}
               </a>
             </p>

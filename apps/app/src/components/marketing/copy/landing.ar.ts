@@ -313,7 +313,7 @@ export const landingAr: LandingCopy = {
       },
     ],
     moreLinks: [
-      { label: 'أسئلة أخرى في صفحة الأسعار (بالإنجليزية)', href: '/pricing#faq' },
+      { label: 'أسئلة أخرى في صفحة الأسعار', href: '/ar/pricing#faq' },
       { label: 'اقرأ المدونة', href: '/ar/blog' },
     ],
   },

@@ -75,7 +75,7 @@ export const shellAr: ShellCopy = {
       {
         title: 'الشركة',
         links: [
-          { label: 'من نحن', href: '/about' },
+          { label: 'من نحن', href: '/ar/about' },
           { label: 'تواصل معنا', href: '/ar/contact' },
           { label: 'الشروط', href: '/terms' },
           { label: 'الخصوصية', href: '/privacy' },
