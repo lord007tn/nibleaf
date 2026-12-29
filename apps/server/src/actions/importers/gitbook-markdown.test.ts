@@ -206,8 +206,28 @@ describe('parseGitBookFrontmatter', () => {
     ['an empty condition', 'if:'],
     ['a condition in front matter that is not valid YAML', 'if: "beta" in visitor.claims.plans\ndescription: x'],
     ['a condition beside a line that is not valid YAML', 'description: a: b: c\nif: visitor.claims.beta'],
+    ['an indented condition above a line that is not valid YAML', '  if: visitor.claims.beta\n  description: a: b: c'],
+    ['an indented condition written twice', '  if: visitor.claims.beta\n  if: visitor.claims.alpha'],
+    ['a condition in capitals and quotes in front matter that is not valid YAML', '\t"IF" : visitor.claims.beta\ndescription: a: b: c'],
+    ['a condition inside braces that are not valid YAML', '{ title: a, if: visitor.claims.beta'],
+    ['a condition in a list', '- if: visitor.claims.beta'],
+    ['If', 'If: visitor.claims.beta'],
+    ['IF', 'IF: visitor.claims.beta'],
   ])('reads %s as limited to some visitors', (_name, lines) => {
     expect(parseGitBookFrontmatter(`---\n${lines}\n---\nBody`)).toMatchObject({ meta: { limited: true }, body: 'Body' });
+  });
+
+  it('reads the other settings at any indentation when the front matter is not valid YAML', () => {
+    const read = (lines: string) => parseGitBookFrontmatter(`---\n${lines}\n  description: a: b: c\n---\n`).meta;
+    expect(read('  Hidden: "true"')).toEqual({ hidden: true });
+    expect(read("  'noIndex' : True")).toEqual({ noindex: true });
+    expect(read('  norobotsindex: true')).toEqual({ noindex: true });
+    expect(read('  hidden: false\n  noIndex: false\n  notify: true')).toEqual({});
+  });
+
+  it('reads a condition when the front matter is never closed', () => {
+    expect(parseGitBookFrontmatter('---\nif: visitor.claims.beta\n\nBody').meta).toEqual({ limited: true });
+    expect(parseGitBookFrontmatter('---\n\nText\nif: not front matter').meta).toEqual({});
   });
 
   it('reads front matter after a byte order mark and with spaces after the dashes', () => {

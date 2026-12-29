@@ -294,6 +294,52 @@ describe('a GitBook space', () => {
     expect(result.summary.warnings[1]).toContain('beta/setup.md, beta/keys.md');
   });
 
+  it('leaves a page with a condition out of a page that includes it, at any depth, and names both files', async () => {
+    files({
+      'SUMMARY.md': '* [Home](README.md)\n* [Parent](parent.md)\n  * [Child](child.md)\n* [Nested](nested.md)\n',
+      'README.md': '# Home\n\nBefore.\n\n{% include "secret.md" %}\n\nAfter.\n',
+      'secret.md': '---\nif: visitor.claims.beta == true\n---\nSECRET TEXT\n',
+      'parent.md': '---\nif: visitor.claims.beta == true\n---\n# Parent\n',
+      'child.md': '# Child\n\nCHILD TEXT\n',
+      'part.md': 'Part.\n\n{% include "secret.md" %}\n\n{% include "child.md" %}\n',
+      'nested.md': '# Nested\n\n{% include "part.md" %}\n',
+    });
+    const result = await importPages();
+    for (const { hidden, content } of result.pages) if (!hidden) expect(content).not.toMatch(/SECRET|CHILD/);
+    const home = result.pages[0];
+    expect(home).toMatchObject({ hidden: false, content: expect.stringMatching(/^Before\.\s+After\.$/) });
+    expect(at(result, 'nested')).toMatchObject({ hidden: false, content: 'Part.' });
+    const left = (await preview()).blocks.filter(({ kind }) => (kind as string) === 'limited_include');
+    expect(left).toEqual([
+      { page: 'README.md', kind: 'limited_include', name: 'secret.md' },
+      { page: 'nested.md', kind: 'limited_include', name: 'secret.md' },
+      { page: 'nested.md', kind: 'limited_include', name: 'child.md' },
+    ]);
+    expect(result.summary.warnings.filter((warning) => warning.startsWith('Left out'))).toEqual([
+      expect.stringContaining('secret.md in README.md, secret.md in nested.md, child.md in nested.md'),
+    ]);
+  });
+
+  it.each([
+    ['listed again under it', '* [Child](child.md)\n* [Parent](parent.md)\n  * [Child](child.md)\n'],
+    ['listed again under it with a heading', '* [Child](child.md)\n* [Parent](parent.md)\n  * [Child](child.md#part)\n'],
+    ['under the second entry of that page', '* [Parent](parent.md)\n* [Other](other.md)\n* [Parent again](parent.md)\n  * [Child](child.md)\n'],
+    ['under a link to another site below it', '* [Parent](parent.md)\n  * [Site](https://example.com)\n    * [Child](child.md)\n'],
+  ])('hides a page that is under a page with a condition anywhere: %s', async (_name, summary) => {
+    files({
+      'SUMMARY.md': `* [Home](README.md)\n${summary}`,
+      'README.md': '# Home\n',
+      'child.md': '# Child\n',
+      'other.md': '# Other\n',
+      'parent.md': '---\nif: visitor.claims.beta == true\n---\n# Parent\n',
+    });
+    const result = await importPages();
+    expect(result.pages.find(({ title }) => title === 'Child')?.hidden).toBe(true);
+    expect(result.pages.find(({ title }) => title === 'Home')?.hidden).toBe(false);
+    expect(result.pages.find(({ title }) => title === 'Other')?.hidden ?? false).toBe(false);
+    expect((await preview()).blocks).toContainEqual({ page: 'child.md', kind: 'parent_condition' });
+  });
+
   it('hides a page that is already on the site when GitBook now limits it, and keeps its other search settings', async () => {
     files({ 'README.md': '# Home\n', 'beta.md': '# Beta\n' });
     const first = await importPages();
