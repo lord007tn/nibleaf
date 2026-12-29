@@ -119,14 +119,11 @@ describe('Arabic addresses', () => {
   // The redirect asks the sitemap, whose article registry is slow to import on a busy machine.
   beforeAll(() => import('@/lib/marketing-sitemap'), 60_000);
 
-  it.each(['/ar/terms', '/ar/privacy'])(
-    '%s, a page only in English, opens the English page',
-    async (path) => {
-      const outcome = await loadMarketingPage(path).catch((error: unknown) => error);
-      expect(isRedirect(outcome)).toBe(true);
-      expect((outcome as { options: { href?: string; statusCode?: number } }).options).toMatchObject({ href: path.slice(3), statusCode: 307 });
-    },
-  );
+  it.each(['/ar/terms', '/ar/privacy'])('%s, a page only in English, opens the English page', async (path) => {
+    const outcome = await loadMarketingPage(path).catch((error: unknown) => error);
+    expect(isRedirect(outcome)).toBe(true);
+    expect((outcome as { options: { href?: string; statusCode?: number } }).options).toMatchObject({ href: path.slice(3), statusCode: 307 });
+  });
 
   it.each(['/ar//terms', '/ar///terms/', '/ar/Terms'])('%s redirects to the page at its own address', async (path) => {
     const outcome = await loadMarketingPage(path).catch((error: unknown) => error);
