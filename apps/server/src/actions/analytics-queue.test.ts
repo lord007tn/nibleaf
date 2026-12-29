@@ -16,6 +16,7 @@ import { trackProjectEvents } from './analytics';
 /** What is really queued when a visitor on `network` searches. */
 const queued = async (network: string): Promise<AnalyticsEventEnvelope> => {
   mocks.createJob.mockClear();
+  mocks.createJob.mockImplementation(async (...a) => a);
   await trackProjectEvents('site', [{ name: 'search_query_submitted', query: 'api key' }], {
     source: 'public_site',
     consentState: 'granted',
@@ -24,7 +25,7 @@ const queued = async (network: string): Promise<AnalyticsEventEnvelope> => {
     network,
   });
   expect(mocks.createJob).toHaveBeenCalledOnce();
-  const { envelope } = mocks.createJob.mock.calls[0]?.[1].data;
+  const envelope: AnalyticsEventEnvelope = mocks.createJob.mock.calls[0]?.[1].data.envelope;
   expect(JSON.stringify(envelope)).not.toContain('203.0.113');
   return { ...envelope, occurredAt: '', receivedAt: '' };
 };

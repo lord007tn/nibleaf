@@ -240,8 +240,8 @@ export const recordAiChatFeedback = (capture: ChatFeedbackCapture): Promise<void
 
 /** Counts the different visitors who asked a question (see `visitorKey`). The
  * network is used only with consent: "not required" counts only where the site
- * really doesn't ask. Everyone else shares one key, which says nothing about them
- * and keeps the count from falling back to ids the browser sends. */
+ * really doesn't ask. Everyone else is the unknown visitor, who adds nothing to
+ * the known ones: asking again with another consent value never counts twice. */
 const questionVisitor = (c: ChatTurnCapture, questionKey: string) => {
   if (!questionKey) return null;
   const consented = c.consent === 'granted' || (c.consent === 'not_required' && !c.consentRequired);

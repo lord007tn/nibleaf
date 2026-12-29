@@ -32,6 +32,7 @@ vi.mock('@nibleaf/bullmq', () => ({
 }));
 vi.mock('@nibleaf/clickhouse', async (original) => ({
   boundedEventDate: (await original<typeof import('@nibleaf/clickhouse')>()).boundedEventDate,
+  DISABLED_HASH_SALT: 'unused',
   keys: () => ({ ANALYTICS_MODE: 'clickhouse', ANALYTICS_HASH_SALT: 'salt' }),
   clickHouseWritesEnabled: () => true,
   clickHouseHealth: async () => ({ status: 'ok' }),

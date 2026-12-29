@@ -305,7 +305,7 @@ export const landingEn: LandingCopy = {
       {
         featured: true,
         q: 'What happens to my readers’ data?',
-        a: `Reader analytics store no IP addresses. If your site asks readers for consent, their visits are linked only after they agree. Search terms are kept only if you turn that on, and a term appears only after two different visitors searched for it. Ask AI sends questions and matching passages to the configured AI provider, under that provider’s terms. You can turn off saving Ask AI conversations. ${groupAvailabilityNote('The analytics pipeline described here', ['readerAnalytics'], 'en') ?? ''}`,
+        a: `Reader analytics store no IP addresses. If your site asks readers for consent, their visits are linked only after they agree. Search terms are kept only if you turn that on, and a term appears only after searches from at least two different networks or days. Ask AI sends questions and matching passages to the configured AI provider, under that provider’s terms. You can turn off saving Ask AI conversations. ${groupAvailabilityNote('The analytics pipeline described here', ['readerAnalytics'], 'en') ?? ''}`,
       },
     ],
     moreLinks: [

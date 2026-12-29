@@ -6,7 +6,9 @@ import {
   buildAnalyticsEvent,
   keys as clickHouseKeys,
   clickHouseReadsEnabled,
+  DISABLED_HASH_SALT,
   exportProjectAnalytics,
+  isSecretHashSalt,
   type PublicAnalyticsEvent,
   queryProjectAnalytics,
   queryWorkspaceAnalytics,
@@ -338,11 +340,11 @@ const trackEvent = async (context: TrackEventContext, body: AnalyticsEventInput)
     source: context.source,
     userAgent: context.userAgent,
     siteHost: context.siteHost,
-    network: context.network,
+    network: isSecretHashSalt(hashSalt) ? context.network : undefined,
     country: context.country,
     device: context.device,
     privacy: context.privacy,
-    hashSalt: hashSalt ?? 'disabled-relational-mode',
+    hashSalt: hashSalt ?? DISABLED_HASH_SALT,
   });
   try {
     await enqueueAnalyticsEvent(envelope);

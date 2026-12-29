@@ -294,7 +294,7 @@ export interface AnalyticsEventEnvelope extends ActorClassification {
   siteId: string;
   deploymentId: string | null;
   sessionHash: string | null;
-  /** Set on submitted searches only: a `visitorKey`, never an id the browser sent. */
+  /** Set on submitted searches only: a `visitorKey` or `UNKNOWN_VISITOR`, never an id the browser sent. */
   anonymousUserHash: string | null;
   source: ServerEventContext['source'];
   consentState: ConsentState;
@@ -310,36 +310,57 @@ export interface AnalyticsEventEnvelope extends ActorClassification {
 
 const sha256 = (salt: string, scope: string, value: string): string => createHmac('sha256', salt).update(`${scope}:${value}`).digest('hex');
 
+/** Stands in for a real salt where analytics is off and none is set. */
+export const DISABLED_HASH_SALT = 'disabled-relational-mode';
+/** Values anyone can read in the source. The second is the default in
+ * docker-compose.yml and .env.example. */
+const PUBLIC_HASH_SALTS = new Set([DISABLED_HASH_SALT, 'local-analytics-salt-change-in-production']);
+/** Whether only this server knows the salt. A network hashed with a public one
+ * could be found by trying every address. */
+export const isSecretHashSalt = (salt: string | undefined): salt is string => Boolean(salt) && !PUBLIC_HASH_SALTS.has(salt as string);
+
 /** Marks a `visitorKey` apart from the hashes stored before it: those are plain
  * lowercase hex, so none of them can start with a "v". */
 const VISITOR_KEY_PREFIX = 'v1';
+/** Stored instead of a key when the visitor can't be told apart. A constant: it
+ * says nothing about them, and keeps the row from counting by a browser's id. */
+export const UNKNOWN_VISITOR = 'v0'.padEnd(64, '0');
 
 /** Tells apart the visitors who searched one term or asked one question on one
  * day, without trusting an id their browser sends. The server's salt, the UTC
  * day and `subject` (the term's or question's hash) all go in, so the keys of
  * two days, two subjects or two websites can't be matched to each other.
- * Without a network everyone gets the same key, so they count as one visitor. */
+ * Without a network or a secret salt it is `UNKNOWN_VISITOR`. */
 export const visitorKey = (salt: string, visitor: { tenantId: string; projectId: string; network?: string; subject: string; at: Date }): string => {
+  if (!visitor.network || !isSecretHashSalt(salt)) return UNKNOWN_VISITOR;
   const daySalt = createHmac('sha256', salt)
     .update(`visitor-day:${visitor.at.toISOString().slice(0, 10)}`)
     .digest();
   const hash = createHmac('sha256', daySalt)
-    .update(JSON.stringify([visitor.tenantId, visitor.projectId, visitor.subject, visitor.network ?? null]))
+    .update(JSON.stringify([visitor.tenantId, visitor.projectId, visitor.subject, visitor.network]))
     .digest('hex');
   return `${VISITOR_KEY_PREFIX}${hash.slice(VISITOR_KEY_PREFIX.length)}`;
 };
 
-/** SQL that counts distinct visitors, over the rows matching `condition`. A row
- * with a `visitorKey` counts by that key only. A row stored before those keys
- * existed counts by `browserId`, the id its browser sent. */
+/** SQL that counts distinct visitors, over the rows matching `condition`. Rows
+ * with a `visitorKey` count by that key. Unknown visitors may be the same people
+ * as the known ones, so they count as one, and only when nobody is known. Rows
+ * stored before those keys existed count by `browserId`, the id the browser sent. */
 export const distinctVisitors = (key: string, browserId: string, condition = '1'): string => {
-  const hasKey = `startsWith(ifNull(${key}, ''), '${VISITOR_KEY_PREFIX}')`;
-  return `(uniqExactIf(${key}, ${condition} AND ${hasKey}) + uniqExactIf(${browserId}, ${condition} AND NOT ${hasKey}))`;
+  const value = `ifNull(${key}, '')`;
+  const known = `uniqExactIf(${key}, ${condition} AND startsWith(${value}, '${VISITOR_KEY_PREFIX}'))`;
+  const unknown = `(countIf(${condition} AND ${value} = '${UNKNOWN_VISITOR}') > 0)`;
+  return `(greatest(${known}, ${unknown}) + uniqExactIf(${browserId}, ${condition} AND NOT startsWith(${value}, 'v')))`;
 };
 
 /** How far ahead of the server a browser's clock may date an event. */
 export const MAX_EVENT_LEAD_MS = 5 * 60 * 1000;
 const MAX_EVENT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** The browser's date for an event, or the server's when that is too far off. */
+export const boundedEventDate = (occurredAt: Date, receivedAt: Date): Date => {
+  const leadMs = occurredAt.getTime() - receivedAt.getTime();
+  return leadMs > MAX_EVENT_LEAD_MS || leadMs < -MAX_EVENT_AGE_MS ? receivedAt : occurredAt;
+};
 
 /** Stable UUID-shaped id for retryable server/worker lifecycle events. */
 export const deterministicAnalyticsEventId = (scope: string): string => {
@@ -378,9 +399,7 @@ const cleanPayload = (payload: AnalyticsPayload, consent: ConsentState, policy: 
 export const buildAnalyticsEvent = (input: AnalyticsEventInput, context: ServerEventContext): AnalyticsEventEnvelope => {
   const parsed = analyticsEventInputSchema.parse(input);
   const receivedAt = context.receivedAt ?? new Date();
-  const occurred = parsed.occurredAt ? new Date(parsed.occurredAt) : receivedAt;
-  const leadMs = occurred.getTime() - receivedAt.getTime();
-  const occurredAt = leadMs <= MAX_EVENT_LEAD_MS && leadMs >= -MAX_EVENT_AGE_MS ? occurred : receivedAt;
+  const occurredAt = boundedEventDate(parsed.occurredAt ? new Date(parsed.occurredAt) : receivedAt, receivedAt);
   const referral = classifyReferral(
     'referrer' in parsed.payload ? parsed.payload.referrer : undefined,
     'utmSource' in parsed.payload ? parsed.payload.utmSource : undefined,

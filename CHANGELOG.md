@@ -193,12 +193,13 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
-- **One visitor can no longer make a search or question look repeated.** Nibleaf counted
+- **New browser ids no longer make a search or question look repeated.** Nibleaf counted
   ids that the visitor's browser sends. From this version on, a search term or question
   counts once per visitor network and day, using a daily hash of the network address; the
   address is never stored. Searches and questions recorded earlier count as before, so
   nothing disappears from your lists. If you self-host, make sure your proxy forwards
-  visitor addresses, or new terms stay hidden (#1026).
+  visitor addresses and `ANALYTICS_HASH_SALT` is your own secret, not the sample value,
+  or new terms stay hidden (#1026).
 - A page problem you dismissed no longer comes back because of a vote with a date in the
   future. An event dated more than five minutes ahead now gets the server's time (#1028).
 - A site's **Overview** reads the questions readers asked at most once every 30 seconds,

@@ -115,7 +115,7 @@ Public search terms require a public site and the project setting
 `analytics.storePublicSearchTerms=true`. Private sites never store raw terms.
 Terms are normalized (NFKC, lowercase, trimmed, collapsed whitespace), and emails,
 URLs and digit runs of six or more characters are redacted before hashing and
-storage. Text appears only after at least **2 distinct visitors** searched the term;
+storage. Text appears only after searches from at least **2 different networks or days**;
 others contribute to hidden-term totals. Sensitive text has its own short TTL.
 
 A browser chooses its session identifier, so visitors are counted by a key the server
@@ -124,13 +124,16 @@ address, the search term, the project and the UTC day, keyed with
 `ANALYTICS_HASH_SALT`. A question to Ask AI stores the same kind of key for that
 question. The address itself is never stored. Keys for two terms, two days or two
 projects can't be matched, but anyone holding both the salt and the database could
-test an address against a key, so protect the salt. When the
-server can't determine an address, everyone shares one key for that term or question and
-day. So do questions saved without consent. Events stored before these keys existed still
+test an address against a key, so protect the salt. The server
+marks the visitor as unknown instead when it can't determine an address, when a question is
+saved without consent, or when `ANALYTICS_HASH_SALT` is still the public sample value.
+Unknown visitors count as one, and only if no known visitor had the same term or question.
+Events stored before these keys existed still
 count by the identifier the browser sent, and the two counts are added together.
 
 If new search terms stay hidden on a busy site, check that your proxy forwards visitor
-addresses and that `TRUSTED_PROXY_HOPS` is right. When every request seems to come from
+addresses, that `TRUSTED_PROXY_HOPS` is right, and that `ANALYTICS_HASH_SALT` isn't the
+sample value from `docker-compose.yml` or `.env.example`. When every request seems to come from
 one address, all visitors count as one.
 
 No document bodies, prompts or answers belong in product analytics events.
