@@ -15,7 +15,8 @@ const mocks = vi.hoisted(() => ({
   assetFindUnique: vi.fn(),
   queryRaw: vi.fn(),
   resolveViewerAccess: vi.fn(),
-  isSiteMemberRequest: vi.fn(),
+  getSession: vi.fn(),
+  siteAccess: vi.fn(),
   log: vi.fn(),
 }));
 vi.mock('@nibleaf/logger', async (importOriginal) => ({
@@ -45,7 +46,16 @@ vi.mock('@/lib/ai-search/runtime', () => ({ answerPublishedSearch: vi.fn(), answ
 vi.mock('@/lib/search-cache', () => ({ getCachedIndex: vi.fn() }));
 vi.mock('./analytics', () => ({ trackProjectEvent: vi.fn(), trackProjectEvents: vi.fn() }));
 vi.mock('./notifications', () => ({ createNotificationsForOrgMembers: vi.fn() }));
-vi.mock('./reader-access', () => ({ resolveViewerAccess: mocks.resolveViewerAccess, isSiteMemberRequest: mocks.isSiteMemberRequest }));
+// The membership check is the real one, down to the session lookup.
+vi.mock('./reader-access', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./reader-access')>()),
+  resolveViewerAccess: mocks.resolveViewerAccess,
+}));
+vi.mock('@nibleaf/auth/server', () => ({ auth: { api: { getSession: mocks.getSession } } }));
+vi.mock('@/lib/access', () => ({ optionalSiteAccess: mocks.siteAccess }));
+vi.mock('@nibleaf/bullmq', () => ({ createJob: vi.fn(), QueueNames: {} }));
+vi.mock('@nibleaf/email', () => ({ renderReaderInvitationEmail: vi.fn() }));
+vi.mock('./import-draft', () => ({ versionImporting: vi.fn() }));
 
 import assets from '@/modules/public/assets/handlers';
 import { invalidatePublishedSiteConfig } from './sites';
@@ -117,7 +127,8 @@ beforeEach(() => {
   const run = Math.random();
   mocks.assetFindUnique.mockImplementation(async ({ where }: { where: { key: string } }) => ({ id: `${run}:${where.key}`, projectId: 'project-1' }));
   mocks.resolveViewerAccess.mockResolvedValue({ kind: 'public', allowedPageIds: null });
-  mocks.isSiteMemberRequest.mockResolvedValue(false);
+  mocks.getSession.mockResolvedValue(null);
+  mocks.siteAccess.mockResolvedValue(null);
   publish(published);
 });
 
@@ -220,8 +231,19 @@ describe('stored files of a published site', () => {
       expect((await open('hidden.png')).status).toBe(200);
     });
 
-    it('membership cannot be checked, but only to this visitor', async () => {
-      mocks.isSiteMemberRequest.mockRejectedValue(new Error('database is away'));
+    const failed = (statusCode: number) => Object.assign(new Error('Failed to get session'), { statusCode });
+    it.each([
+      ['the session lookup fails', () => mocks.getSession.mockRejectedValue(failed(500))],
+      ['the session lookup breaks', () => mocks.getSession.mockRejectedValue(new Error('database is away'))],
+      [
+        'the access lookup fails',
+        () => {
+          mocks.getSession.mockResolvedValue({ user: { id: 'member' } });
+          mocks.siteAccess.mockRejectedValue(new Error('database is away'));
+        },
+      ],
+    ])('%s, but only to this visitor', async (_case, fail) => {
+      fail();
       const response = await open('hidden.png');
       expect(response.status).toBe(200);
       // It may be a member's own unpublished file, so no shared cache may keep it.
@@ -229,8 +251,18 @@ describe('stored files of a published site', () => {
     });
   });
 
+  it.each([
+    ['nobody is signed in', () => mocks.getSession.mockResolvedValue(null)],
+    ['the session is refused', () => mocks.getSession.mockRejectedValue(Object.assign(new Error('Unauthorized'), { statusCode: 401 }))],
+    ['the person signed in is not a member', () => mocks.getSession.mockResolvedValue({ user: { id: 'stranger' } })],
+  ])('refuses the file when %s', async (_case, arrange) => {
+    arrange();
+    expect((await open('hidden.png')).status).toBe(404);
+  });
+
   it('serves every file to a member of the site, and keeps it out of shared caches', async () => {
-    mocks.isSiteMemberRequest.mockResolvedValue(true);
+    mocks.getSession.mockResolvedValue({ user: { id: 'member' } });
+    mocks.siteAccess.mockResolvedValue({ role: 'viewer' });
     for (const name of ['hidden.png', 'unused.pdf']) {
       const response = await open(name);
       expect(response.status).toBe(200);

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { AssetReferenceBudget, assetReferenceIndexBuild, buildAssetReferencesSync, pageReferencesAsset } from './asset-references';
+import {
+  AssetReferenceBudget,
+  assetKeysIn,
+  assetReferenceIndexBuild,
+  assetReferenceText,
+  buildAssetReferencesSync,
+  mentionsAsset,
+  pageReferencesAsset,
+} from './asset-references';
 import type { SiteSnapshot, SnapshotPage } from './site';
 
 const KEY = 'projects/project-1/assets/ab12-diagram.png';
@@ -111,6 +119,25 @@ describe('finding a stored file in published text', () => {
     expect(finds(content)).toBe(true);
   });
 
+  // A browser drops tabs and line breaks inside an address, and trims what stands around it.
+  it.each([
+    ['a named tab', '&Tab;'],
+    ['a numbered tab', '&#9;'],
+    ['a tab', '\t'],
+    ['a line break', '\n'],
+    ['a Windows line break', '\r\n'],
+  ])('finds an address with %s inside', (_case, gap) => {
+    const upload = 'projects/project-1/assets/A1b2C3d4E5f6G7h8I9_j-pic.png';
+    const src = `/api/public/assets/projects/project-1/assets/A1b2C3d4E${gap}5f6G7h8I9_j-pic.png`;
+    expect(finds(`First line.\n\n<img src="${src}">\n\nLast line.`, upload)).toBe(true);
+    expect(finds(`<img alt="" src="${src.replace('/assets/projects', `/ass${gap}ets/projects`)}">`, upload)).toBe(true);
+    expect(assetKeysIn(`<img src="${src}">`, [upload])).toEqual(new Set([upload]));
+  });
+
+  it('finds an address with spaces and control characters around it', () => {
+    expect(finds(`<img src=" \u0001\t${URL_PATH.replace('/assets/projects', '/./assets/projects')}\u001f\n ">`)).toBe(true);
+  });
+
   it('keeps an unusual ending that belongs to the name', () => {
     expect(finds(`![](/api/public/assets/${KEY}@2x)`, `${KEY}@2x`)).toBe(true);
     expect(finds(`![](/api/public/assets/${KEY}@2x)`)).toBe(false);
@@ -171,9 +198,32 @@ describe('the files readers can reach', () => {
     const upload = key('V1StGXR8Z5jdHi6BmyTa-team-photo.png');
     const imported = key('imports/gitbook-0123456789abcdef01234567-photo.jpg');
     const other = key('V1StGXR8Z5jdHi6BmyTb-other.png');
-    const text = '<Photo id="V1StGXR8Z5jdHi6BmyTa" /> gitbook-0123456789abcdef01234567';
+    const text = '<Photo id="V1StGXR8Z5jdHi6BmyTa" /> 0123456789abcdef01234567-photo.jpg';
     expect(readerKeys(snapshot([page('one', text)]), [upload, imported, other])).toEqual([imported, upload].sort());
     expect(readerKeys(snapshot([page('one', text, { hidden: true })]), [upload, imported, other])).toEqual([]);
+  });
+
+  // An import names a file by the hash of its first address and the name at its last one.
+  const [older, newer] = ['old.png', 'new.png'].map((name) => key(`imports/ghost-abcdef0123456789abcdef01-${name}`)) as [string, string];
+  it.each([
+    [older, newer],
+    [newer, older],
+  ])('tells imported files with one source hash apart: %s is visible, %s is hidden', (visible, hidden) => {
+    const use = (name: string) => `![](/api/public/assets/${name})`;
+    const pages = [page('visible', use(visible)), page('hidden', use(hidden), { hidden: true })];
+    expect(readerKeys(snapshot(pages), [older, newer])).toEqual([visible]);
+    expect(assetKeysIn(use(visible), [older, newer])).toEqual(new Set([visible]));
+    expect(mentionsAsset(assetReferenceText(use(visible)), hidden)).toBe(false);
+  });
+
+  it('does not count an imported file by its source hash alone, nor by a name that could be two files', () => {
+    const list = (text: string, stored: string[]) => readerKeys(snapshot([page('one', text)]), stored);
+    expect(list('abcdef0123456789abcdef01', [older])).toEqual([]);
+    expect(list('abcdef0123456789abcdef01-old.png', [older, newer])).toEqual([older]);
+    expect(list('abcdef0123456789abcdef01-old.png@2x', [older, `${older}@2x`])).toEqual([]);
+    // The address itself still tells them apart.
+    expect(list(`![](/api/public/assets/${older}@2x)`, [older, `${older}@2x`])).toContain(`${older}@2x`);
+    expect(list(`![](/api/public/assets/${older}@2x)`, [older, `${older}@2x`])).not.toContain(older);
   });
 
   it('makes no list when the stored names could not be read', () => {
