@@ -182,12 +182,12 @@ const gitbookPricing: PricingTable = {
     },
     {
       plan: 'Premium',
-      price: `${usd(gitbookPremium.annual)} per site/month + ${usd(gitbookPerUser.annual)} per user/month (billed annually)`,
+      price: `${usd(gitbookPremium.annual)} per site/month + ${usd(gitbookPerUser.annual)} per team member/month (billed annually)`,
       includes: `AI Assistant with ${count(gitbookPremium.credits)} credits, advanced insights, search insights, user feedback and redirects.`,
     },
     {
       plan: 'Ultimate',
-      price: `${usd(gitbookUltimate.annual)} per site/month + ${usd(gitbookPerUser.annual)} per user/month (billed annually)`,
+      price: `${usd(gitbookUltimate.annual)} per site/month + ${usd(gitbookPerUser.annual)} per team member/month (billed annually)`,
       includes: `Premium features, authenticated access, adaptive content, Assistant customization and ${count(gitbookUltimate.credits)} credits.`,
     },
     {
@@ -196,7 +196,7 @@ const gitbookPricing: PricingTable = {
       includes: 'SAML SSO, white-glove migration, custom integrations, dedicated support.',
     },
   ],
-  note: `GitBook advertises ${WORDS[GITBOOK_FACTS.annualFreeMonths]} months free with annual billing. With monthly billing, Premium costs ${usd(gitbookPremium.monthly)} and Ultimate costs ${usd(gitbookUltimate.monthly)} per site per month, plus ${usd(gitbookPerUser.monthly)} per user per month.`,
+  note: `GitBook advertises ${WORDS[GITBOOK_FACTS.annualFreeMonths]} months free with annual billing. With monthly billing, Premium costs ${usd(gitbookPremium.monthly)} and Ultimate costs ${usd(gitbookUltimate.monthly)} per site per month, plus ${usd(gitbookPerUser.monthly)} per team member per month.`,
 };
 
 const readmePricing: PricingTable = {
@@ -392,7 +392,7 @@ export const nibleafVsGitbook: Comparison = {
   heading: 'Nibleaf vs GitBook',
   breadcrumbName: 'Nibleaf vs GitBook',
   directAnswer: [
-    `GitBook offers a free site for ${gitbookFreeUsers}. Premium and Ultimate charge per site and per user. Nibleaf is a documentation platform with a free cloud beta, Markdown export, and Arabic/RTL support. GitBook also publishes its reader renderer under GPLv3, but its workspace and editor remain part of the hosted service.`,
+    `GitBook offers a free site for ${gitbookFreeUsers}. Premium and Ultimate charge per site and per team member. Nibleaf is a documentation platform with a free cloud beta, Markdown export, and Arabic/RTL support. GitBook also publishes its reader renderer under GPLv3, but its workspace and editor remain part of the hosted service.`,
     ENTITY_SENTENCE,
   ],
   competitorPricing: gitbookPricing,
@@ -416,7 +416,7 @@ export const nibleafVsGitbook: Comparison = {
       feature: 'No per-seat fees',
       nibleaf: yes('Cloud is free during beta'),
       competitor: no(
-        `${usd(gitbookPerUser.annual)} per user/month billed annually or ${usd(gitbookPerUser.monthly)} monthly on Premium and Ultimate`,
+        `${usd(gitbookPerUser.annual)} per team member/month billed annually or ${usd(gitbookPerUser.monthly)} monthly on Premium and Ultimate`,
       ),
     },
     {
@@ -489,7 +489,7 @@ export const nibleafVsGitbook: Comparison = {
     },
     {
       q: 'How much does GitBook cost?',
-      a: `As of ${AS_OF}, GitBook Free includes ${gitbookFreeUsers} and a custom domain. With annual billing, Premium costs ${usd(gitbookPremium.annual)} and Ultimate costs ${usd(gitbookUltimate.annual)} per site per month, plus ${usd(gitbookPerUser.annual)} per user per month. Enterprise pricing is custom.`,
+      a: `As of ${AS_OF}, GitBook Free includes ${gitbookFreeUsers} and a custom domain. With annual billing, Premium costs ${usd(gitbookPremium.annual)} and Ultimate costs ${usd(gitbookUltimate.annual)} per site per month, plus ${usd(gitbookPerUser.annual)} per team member per month. Enterprise pricing is custom.`,
     },
     {
       q: 'Can I self-host GitBook?',

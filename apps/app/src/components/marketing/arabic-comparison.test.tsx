@@ -77,7 +77,7 @@ describe('Arabic comparison pages', () => {
     expect(root.querySelectorAll('h1')).toHaveLength(1);
     const main = root.querySelector('main');
     expect(main?.textContent).toContain('الإفصاح: نحن نبني Nibleaf');
-    expect(main?.textContent).toContain('27 ديسمبر 2026');
+    expect(main?.textContent).toContain('29 ديسمبر 2026');
     const switches = [...root.querySelectorAll('header a[hreflang="en"]')].map((link) => link.getAttribute('href'));
     expect(new Set(switches)).toEqual(new Set([englishPath]));
   });

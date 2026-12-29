@@ -7,6 +7,7 @@ manifest remains the authority for the latest published artifact.
 ## Unreleased
 
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
+- Mintlify imports now hide restricted pages, keep pages out of search when requested, and list the affected files. Check earlier imports before publishing. Nibleaf cannot detect sign-in if no file mentions it.
 
 The guided installer can read answers from a private file with `NIBLEAF_ANSWERS_FILE` for unattended installations.
 
@@ -16,7 +17,13 @@ operations and writes visibility settings back to Git. Only the dashboard can
 show a hidden page or restore indexing. The older one-way Git import also hides
 restricted pages and lists their files.
 
+- English and Arabic comparisons clarify GitBook’s team fees. Both platform guides link to instructions for importing documentation and writing in Arabic.
+
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
+
+The Contact and Nibleaf Cloud pages are now available in Arabic, at `/ar/contact`
+and `/ar/cloud`. The language switch on each page opens the same page in the
+other language.
 
 The developer page links directly to MCP client setup. English and Arabic
 comparisons now link to import, GitHub sync and Arabic writing guides.
@@ -221,6 +228,26 @@ the canonical path without guessing from draft content.
 - **Test JWT** now shows success only for a token that would be accepted, and names
   its audiences. A token whose groups match no audience is refused, as it is when a
   reader signs in (#1157).
+- **The new-site dialog no longer invents an address.** On a server with no
+  `SITE_BASE_DOMAIN` it showed an address under `nibleaf.com` that the site would
+  never have. It now shows only the site's own part of the address.
+- **Self-hosting:** a new optional setting, `SUPPORT_EMAIL`, tells people where to
+  write for help. It adds **Email support** to the account menu and a line on the
+  sign-in code screens. When upgrading, replace the Compose file so the setting
+  reaches the app, then set it in `.env` if you want it; without it nothing changes.
+- A portal token whose subject belongs to one reader and whose email belongs to another
+  is now refused before any reader or session is changed. It used to fail with a server
+  error, while **Test JWT** called it accepted. **Test JWT** now gives the reason, and
+  the log records the refusal (#1162).
+- A portal group named like a built-in JavaScript property, such as `constructor`, is
+  now ignored unless your claim mapping lists it. It used to cause a server error (#1160).
+- Invitation links now hold up when several things happen at once. Two invitations sent
+  together leave one working link. Revoking a reader while their invitation is being sent
+  leaves none. If a new link can't be created, the reader keeps the access they had, and
+  an access request stays open to approve again. **Restore readers** also ends unused
+  links and old sessions. If the invitation email can't be queued, the dashboard now says
+  so instead of reporting it as sent. If inviting several people stops part way, it says
+  who was not invited (#1163).
 - **Self-hosting:** the install command no longer changes the shell you paste it into.
   A failed check used to close the SSH session, and strict error handling stayed on
   afterwards (#1070).
