@@ -1,3 +1,4 @@
+import { type DefaultTreeAdapterTypes, parseFragment } from 'parse5';
 import type { SiteSnapshot, SnapshotPage, SnapshotPageConfig, SnapshotProject } from './site';
 
 export class AssetReferenceBudgetExceeded extends Error {
@@ -59,6 +60,9 @@ const MAX_BINDINGS = 1_000_000;
 /** Limits for the readers' file list alone. Past them a publish goes through without the list. */
 const MAX_READER_KEY_CHARACTERS = 4 * 1024 * 1024;
 const MAX_OPENAPI_WORK = 64 * 1024 * 1024;
+/** No stored name is this long: storage takes keys of at most 1,024 bytes, and
+ *  the longest one Nibleaf makes (an import's) has about 700 characters. */
+const MAX_NAME = 2048;
 const REFERENCE = /projects\/[A-Za-z0-9._~%+-]+\/assets\/[A-Za-z0-9._~%+/@!=;:$&-]+/g;
 
 const decodePercent = (text: string): string =>
@@ -70,64 +74,33 @@ const decodePercent = (text: string): string =>
     }
   });
 
-/** The named character references for ASCII characters, which are the ones an address can hold. */
-const NAMED_REFERENCES: Record<string, string> = {
-  amp: '&',
-  AMP: '&',
-  apos: "'",
-  ast: '*',
-  bsol: '\\',
-  colon: ':',
-  comma: ',',
-  commat: '@',
-  dollar: '$',
-  equals: '=',
-  excl: '!',
-  grave: '`',
-  gt: '>',
-  GT: '>',
-  Hat: '^',
-  lbrace: '{',
-  lbrack: '[',
-  lcub: '{',
-  lowbar: '_',
-  lpar: '(',
-  lsqb: '[',
-  lt: '<',
-  LT: '<',
-  midast: '*',
-  nbsp: ' ',
-  NewLine: '\n',
-  num: '#',
-  percnt: '%',
-  period: '.',
-  plus: '+',
-  quest: '?',
-  quot: '"',
-  QUOT: '"',
-  rbrace: '}',
-  rbrack: ']',
-  rcub: '}',
-  rpar: ')',
-  rsqb: ']',
-  semi: ';',
-  sol: '/',
-  Tab: '\t',
-  UnderBar: '_',
-  verbar: '|',
-  vert: '|',
+/** Named character references by name, as the HTML parser reads them. A name it does not know stands for itself. */
+const namedReferences = new Map<string, string>();
+/** More than the names HTML has (about 2,200), so only made-up ones run into it. */
+const MAX_NAMES = 4096;
+const namedReference = (name: string): string => {
+  let text = namedReferences.get(name);
+  if (text === undefined) {
+    const [element] = parseFragment(`<a title="&${name};">`).childNodes;
+    text = (element as DefaultTreeAdapterTypes.Element).attrs[0]?.value ?? `&${name};`;
+    if (namedReferences.size >= MAX_NAMES) namedReferences.clear();
+    namedReferences.set(name, text);
+  }
+  return text;
 };
 /** As a browser reads them: numbers of any length, with or without the semicolon. */
-const decodeReferences = (text: string): string =>
-  text.replace(
-    /&(?:#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?|([A-Za-z]+);|(amp|AMP|gt|GT|lt|LT|quot|QUOT)(?![A-Za-z0-9=]))/g,
+const decodeReferences = (text: string): string => {
+  const names = new Set<string>();
+  return text.replace(
+    /&(?:#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?|([A-Za-z][A-Za-z0-9]{1,31});|(amp|AMP|gt|GT|lt|LT|quot|QUOT)(?![A-Za-z0-9=]))/g,
     (reference, hex?: string, decimal?: string, name?: string, legacy?: string) => {
       const named = name ?? legacy;
-      if (named) return Object.hasOwn(NAMED_REFERENCES, named) ? (NAMED_REFERENCES[named] ?? reference) : reference;
+      if (named) return names.add(named).size > MAX_NAMES ? reference : namedReference(named);
       const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
       return code > 0 && code <= 0x10_ff_ff ? String.fromCodePoint(code) : reference;
     },
   );
+};
 
 const unescapeBackslashes = (text: string): string => text.replace(/\\([!-/:-@[-`{-~])/g, '$1');
 
@@ -203,6 +176,16 @@ const uniqueId = (key: string): string | null => {
   return (IMPORTED.exec(name) ?? /^([A-Za-z0-9_-]{20})(?=[-.])/.exec(name))?.[1] ?? null;
 };
 
+/** What stands after a name that ends there: the end of the text, or a character
+ *  that can't continue a name or address, also after closing punctuation. */
+const NAME_END = /[.,:;!*_~/]*(?:$|[\s"'`<>()[\]{}?#&|\\])/y;
+/** Whether the text at `at` is this name, whole, and not the start of a longer one. */
+const isNameAt = (text: string, name: string, at: number): boolean => {
+  if (!text.startsWith(name, at)) return false;
+  NAME_END.lastIndex = at + name.length;
+  return NAME_END.test(text);
+};
+
 /** The safety net for an address no reading above gets right: a file counts as
  *  used where its unique id stands in the text. Where the text could name two
  *  imported files, it names neither: only their address tells them apart. */
@@ -225,7 +208,7 @@ class StoredFiles {
       yield run.length * 2;
       for (let at = 0; at + 20 <= run.length; at++) {
         for (const file of this.byStart.get(run.slice(at, at + 20)) ?? []) accept(file.key);
-        const imported = this.byStart.get(run.slice(at, at + 24))?.filter(({ id }) => text.startsWith(id, index + at));
+        const imported = this.byStart.get(run.slice(at, at + 24))?.filter(({ id }) => isNameAt(text, id, index + at));
         if (imported?.length === 1 && imported[0]) accept(imported[0].key);
       }
     }
@@ -241,8 +224,8 @@ function* references(value: unknown, accept: (key: string) => void, stored?: Sto
       yield 1;
       for (const match of text.matchAll(REFERENCE)) {
         yield match[0].length + 1;
-        if (match[0].length > 2048) throw new AssetReferenceBudgetExceeded();
-        for (const key of candidates(match[0])) accept(key);
+        // What goes on past the longest name is no stored file, but can begin with one (`a.png&…`).
+        for (const key of candidates(match[0].slice(0, MAX_NAME))) accept(key);
         yield 1;
       }
       if (stored) yield* stored.find(text, accept);
@@ -277,11 +260,14 @@ export const assetReferenceText = (value: unknown): string => {
   return [...texts].join('\n');
 };
 
-/** Whether text from {@link assetReferenceText} holds a stored file's name or its
- *  unique id. It also accepts a longer name that begins with it: that never refuses a used file. */
+/** Whether text from {@link assetReferenceText} holds a stored file's whole name,
+ *  or the random id of an upload. */
 export const mentionsAsset = (text: string, key: string): boolean => {
   const id = uniqueId(key);
-  return text.includes(key) || (id !== null && text.includes(id));
+  if (id?.length === 20) return text.includes(id);
+  const name = id ?? key;
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) if (isNameAt(text, name, at)) return true;
+  return false;
 };
 
 /** Only the presentation fields the navigation tree reads. */
@@ -379,9 +365,11 @@ export function* assetReferenceIndexBuild(
     const page = pagesById.get(id);
     if (!page) throw new Error('Published page is missing');
     parents.push(page.parentId ? (positions.get(page.parentId) ?? -1) : -1);
+    // Readers see a group only in the navigation, never its text or its page settings.
+    const navigation = navigationOnly(page);
     for (const [value, kind] of [
-      [page, 1],
-      [navigationOnly(page), 2],
+      [page.kind === 'GROUP' ? navigation : page, 1],
+      [navigation, 2],
     ] as const) {
       const accept = (key: string) => {
         let entry = entries.get(key);
