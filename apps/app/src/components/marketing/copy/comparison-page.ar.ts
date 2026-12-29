@@ -17,7 +17,7 @@ export const comparisonPageAr: ComparisonPageCopy = {
       { label: 'Nibleaf Cloud', href: 'https://docs.nibleaf.com/ar/getting-started/cloud' },
       ' في المرحلة التجريبية. يتوفر ',
       { label: '«اسأل المساعد»', href: 'https://docs.nibleaf.com/ar/self-hosting/search-ai' },
-      ' ومفاتيح OpenAI/OpenRouter لمساحة العمل و',
+      ' واتصال الموقع عبر OpenAI أو OpenRouter و',
       { label: 'MCP للدعم', href: 'https://docs.nibleaf.com/ar/self-hosting/mcp' },
       ' ورؤى أصحاب الوثائق على Nibleaf Cloud وفي ',
       { label: `الإصدار ${release} للاستضافة الذاتية`, href: 'https://docs.nibleaf.com/ar/getting-started/self-hosted' },

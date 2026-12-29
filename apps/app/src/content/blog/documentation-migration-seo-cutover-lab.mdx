@@ -56,6 +56,8 @@ Do not redirect every removed URL to the home page. That hides missing content a
 
 ## Phase 2: transform content deterministically
 
+If you are moving from Docusaurus, use [Move from Docusaurus](https://docs.nibleaf.com/use-nibleaf/migrate-from-docusaurus) to identify what needs manual conversion.
+
 Keep the raw export immutable. Transformation should be scripted or at least repeatable from a documented mapping. Record conversions for frontmatter, heading levels, links, code fences, tabs, callouts, images, and custom components. Unsupported constructs need an explicit fallback; silent deletion is not acceptable.
 
 Compare structure before visual polish. Count pages, headings, links, code blocks, and assets. Parse Markdown and MDX rather than diffing only bytes, because serializers can normalize whitespace while preserving meaning. Then inspect representative pages in the target editor and rendered site.

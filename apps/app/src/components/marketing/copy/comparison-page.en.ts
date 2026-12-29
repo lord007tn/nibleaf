@@ -13,7 +13,7 @@ export const comparisonPageEn: ComparisonPageCopy = {
       { label: 'Nibleaf Cloud', href: 'https://docs.nibleaf.com/getting-started/cloud' },
       ' remains in active beta. ',
       { label: 'Ask AI', href: 'https://docs.nibleaf.com/self-hosting/search-ai' },
-      ', workspace OpenAI/OpenRouter keys, the ',
+      ', site AI connections to OpenAI or OpenRouter, the ',
       { label: 'support MCP', href: 'https://docs.nibleaf.com/self-hosting/mcp' },
       ', and owner insights are available on Nibleaf Cloud and in ',
       { label: `self-hosted ${release}`, href: 'https://docs.nibleaf.com/getting-started/self-hosted' },
