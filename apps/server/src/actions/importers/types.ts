@@ -27,6 +27,16 @@ export interface ImportSummary {
   fidelityIssues?: ImportFidelityIssue[];
 }
 
+/** How far an import got, for the answer and the log when it fails. */
+export interface ImportProgress {
+  /** Reading the draft, reading the source, creating pages, or putting them in the draft; or making a preview. */
+  stage: 'draft' | 'source' | 'pages' | 'promote' | 'preview';
+  /** Something outside the import's own temporary version may already be different. */
+  mayHaveChanged: boolean;
+}
+
+export const startImportProgress = (stage: ImportProgress['stage'] = 'draft'): ImportProgress => ({ stage, mayHaveChanged: false });
+
 /** Everything an importer needs to run: the tenant scope plus its validated input. */
 interface ImporterContext<TInput = unknown> {
   organizationId: string;
@@ -35,6 +45,8 @@ interface ImporterContext<TInput = unknown> {
   userId?: string;
   locale?: Locale;
   input: TInput;
+  /** Kept up to date while it runs. */
+  progress?: ImportProgress;
 }
 
 /** A single import source (Mintlify, Ghost, …). */

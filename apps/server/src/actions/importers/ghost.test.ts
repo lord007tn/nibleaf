@@ -1,5 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
+const log = vi.hoisted(() => vi.fn());
+vi.mock('@nibleaf/logger', async (original) => ({
+  ...(await original<typeof import('@nibleaf/logger')>()),
+  createLogger: () => ({ error: log, warn: log }),
+}));
 vi.mock('../projects', () => ({ assertProjectInOrg: vi.fn(async () => ({ id: 'project' })) }));
 vi.mock('@nibleaf/database', () => ({ prisma: { branch: { deleteMany: vi.fn(async () => ({ count: 1 })) } } }));
 vi.mock('../branches', () => ({
@@ -18,7 +23,9 @@ vi.mock('./persistence', () => ({
 import { prisma } from '@nibleaf/database';
 import { promoteImportReplacementBranch } from '../branches';
 import { ghostImporter } from './ghost';
+import { importFailure } from './import-failure';
 import { upsertLeafPage } from './persistence';
+import { startImportProgress } from './types';
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -91,13 +98,16 @@ it('imports a public Ghost post through conversion, image reuse, and persistence
 
 it('discards staged Ghost pages after a conversion/persistence failure without promoting them', async () => {
   vi.mocked(upsertLeafPage).mockRejectedValueOnce(new Error('write failed'));
+  const progress = startImportProgress();
   await expect(
     ghostImporter.run({
+      progress,
       organizationId: 'org',
       projectId: 'project',
       input: { posts: [{ id: 'one', title: 'One', slug: 'one', html: '<p>One</p>' }] },
     }),
   ).rejects.toThrow('write failed');
+  expect(progress).toEqual({ stage: 'pages', mayHaveChanged: false });
   expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
   expect(prisma.branch.deleteMany).toHaveBeenCalledWith({
     where: { id: { in: ['isolated-ghost'] }, projectId: 'project', isDefault: false, importStagingAt: { not: null } },
@@ -111,5 +121,36 @@ it.each([
   await expect(ghostImporter.run({ organizationId: 'org', projectId: 'project', input: { posts } })).rejects.toMatchObject({
     code: 'http:bad_request',
     details: { reason: 'ghost_empty' },
+  });
+});
+
+it.each([
+  [
+    'the database refuses',
+    () => vi.mocked(prisma.branch.deleteMany).mockRejectedValueOnce(Object.assign(new Error('Gone: SECRET'), { code: 'P1001' })),
+    1,
+  ],
+  ['the temporary version is not found', () => vi.mocked(prisma.branch.deleteMany).mockResolvedValueOnce({ count: 0 }), 0],
+])('does not promise that nothing changed when the clean-up cannot be confirmed: %s', async (_case, cleanUp, logged) => {
+  const progress = startImportProgress();
+  vi.mocked(upsertLeafPage).mockRejectedValueOnce(new Error('write failed'));
+  const input = { posts: [{ id: 'one', title: 'One', slug: 'one', html: '<p>One</p>' }] };
+  cleanUp();
+  const error = await ghostImporter.run({ organizationId: 'org', projectId: 'project', progress, input }).catch((caught: unknown) => caught);
+  expect(error).toMatchObject({ message: 'write failed' });
+  expect(progress).toEqual({ stage: 'pages', mayHaveChanged: true });
+  // The real discardImportStaging ran: only it asks for the mark.
+  expect(prisma.branch.deleteMany).toHaveBeenCalledWith({ where: expect.objectContaining({ importStagingAt: { not: null } }) });
+  expect(log).toHaveBeenCalledTimes(logged);
+  if (logged) {
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: 'project', importer: 'ghost', stage: 'clean-up', cause: expect.objectContaining({ code: 'P1001' }) }),
+      expect.any(String),
+    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain('SECRET');
+  }
+  expect(importFailure(error, { projectId: 'project', importer: 'ghost', progress })).toMatchObject({
+    code: 'import:failed',
+    details: { mayHaveChanged: true },
   });
 });

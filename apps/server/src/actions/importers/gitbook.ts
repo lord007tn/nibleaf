@@ -35,10 +35,12 @@ import {
   parseGitBookFrontmatter,
 } from './gitbook-markdown';
 import { getGitHubDefaultBranch, getGitHubSnapshot, getGitHubTextFile, githubRawUrl } from './github';
+import { cleanUpImport } from './import-failure';
 import { databaseImportStore, type ImportStore } from './import-store';
 import { rewriteMintlifyInternalLinks } from './mintlify-links';
 import { defaultImportTarget, type ImportTarget } from './persistence';
-import { emptySummary, type ImporterSource, type ImportSummary } from './types';
+import { repositoryFileDetails } from './repository-file';
+import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
 
 /**
  * GitBook importer: pull a public GitBook Git Sync repository from GitHub.
@@ -51,7 +53,7 @@ import { emptySummary, type ImporterSource, type ImportSummary } from './types';
 export const gitbookImporter: ImporterSource<GitbookImportBody> = {
   id: 'gitbook',
 
-  async run({ organizationId, projectId, userId, input }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, input, progress = startImportProgress() }): Promise<ImportSummary> {
     const budget = new GitBookImportBudget();
     const base = await readImportBase(organizationId, projectId);
     const { expected } = input;
@@ -69,9 +71,11 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
         message: 'The draft changed since the preview. Nothing was imported; preview again.',
       });
     }
+    progress.stage = 'source';
     const history = createImportHistory(userId);
     const summary = emptySummary();
     const space = await loadGitBookSpace(input, budget, summary, { revision: expected?.revision });
+    progress.stage = 'pages';
 
     const replacementBranch = await createImportReplacementBranch(projectId, 'gitbook', input.replaceExisting !== true);
     try {
@@ -93,6 +97,7 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
       const replacementConfig = redirects.apply ? ({ ...base.config, redirects: redirects.apply } as unknown as Prisma.InputJsonValue) : undefined;
 
       budget.check();
+      progress.stage = 'promote';
       await promoteImportReplacementBranch(
         projectId,
         replacementBranch.id,
@@ -108,7 +113,7 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
       }
       return summary;
     } catch (error) {
-      await discardImportStaging(projectId, replacementBranch.id);
+      await cleanUpImport({ projectId, importer: 'gitbook', progress }, 1, () => discardImportStaging(projectId, replacementBranch.id));
       throw error;
     }
   },
@@ -210,7 +215,7 @@ export const loadGitBookSpace = async (
         throw new ImportError({
           code: 'import:incomplete',
           message: 'GitBook source content is missing; the draft was preserved.',
-          details: { path: filePath },
+          details: repositoryFileDetails(filePath),
         });
       budget.source(content);
       return content;
@@ -398,7 +403,7 @@ const checkMissing = (nodes: readonly GitBookNavNode[], files: ReadonlySet<strin
         throw new ImportError({
           code: 'import:incomplete',
           message: 'GitBook source content is missing; the draft was preserved.',
-          details: { path: node.path },
+          details: repositoryFileDetails(node.path),
         });
       }
       missing(node.path);

@@ -22,8 +22,9 @@ import {
   parseGhostExport,
   resolveGhostLanguage,
 } from './ghost-mapping';
+import { cleanUpImport } from './import-failure';
 import { ensureGroupPage, type ImportTarget, removeImportPlaceholders, upsertLeafPage } from './persistence';
-import { emptySummary, type ImporterSource, type ImportSummary } from './types';
+import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
 
 /**
  * Ghost importer: takes a Ghost JSON export (posted as the request body),
@@ -34,10 +35,11 @@ import { emptySummary, type ImporterSource, type ImportSummary } from './types';
 export const ghostImporter: ImporterSource<GhostImportBody> = {
   id: 'ghost',
 
-  async run({ organizationId, projectId, userId, locale = 'en', input }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, locale = 'en', input, progress = startImportProgress() }): Promise<ImportSummary> {
     await assertProjectInOrg(organizationId, projectId);
     const draft = await captureImportDraft(projectId);
 
+    progress.stage = 'source';
     const content = (() => {
       try {
         return parseGhostExport(input);
@@ -81,6 +83,7 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
       });
     }
 
+    progress.stage = 'pages';
     const replacement = await createImportReplacementBranch(projectId, 'ghost', true);
     try {
       const targets = new Map(
@@ -129,12 +132,13 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
           `${assets.skipped} remote image(s) could not be copied into project storage${reasons ? ` (${reasons})` : ''}. Their source URLs were preserved.`,
         );
       }
+      progress.stage = 'promote';
       const history = createImportHistory(userId);
       await promoteImportReplacementBranch(projectId, replacement.id, undefined, draft, true, undefined, history);
       summary.warnings.push(...importHistoryWarnings(history));
       return summary;
     } catch (error) {
-      await discardImportStaging(projectId, replacement.id);
+      await cleanUpImport({ projectId, importer: 'ghost', progress }, 1, () => discardImportStaging(projectId, replacement.id));
       throw error;
     }
   },
