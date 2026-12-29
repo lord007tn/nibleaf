@@ -526,7 +526,7 @@ it('keeps /docs/ in the addresses when the docs are in a docs folder inside the 
   expect(brokenLinks()).not.toContain('docs/intro -> /docs/reference/errors');
 });
 
-it('shows hidden ReadMe pages, splits a page from its subpages, and leaves images on ReadMe', async () => {
+it('keeps hidden ReadMe pages hidden, splits a page from its subpages, and leaves images on ReadMe', async () => {
   // The route docs/product/migrate-from-readme.mdx gives for docs that can't be in a public repository.
   // Defects #1148 (hidden), #1111 (index.md) and #1109 (images): update the guide when these are fixed.
   const root = resolve(import.meta.dirname, 'fixtures/readme-export');
@@ -550,6 +550,6 @@ it('shows hidden ReadMe pages, splits a page from its subpages, and leaves image
     'PAGE guides/status-page',
   ]);
   expect(at('getting-started/install')).toMatchObject({ title: 'Install the agent', description: null });
-  expect(at('guides/internal-notes').hidden ?? false).toBe(false);
+  expect(at('guides/internal-notes').hidden).toBe(true);
   expect(at('getting-started/install').content).toContain('https://files.readme.io/1a2b3c-dashboard.png');
 });

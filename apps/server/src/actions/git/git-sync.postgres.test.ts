@@ -648,6 +648,68 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       return setup;
     };
 
+    const path = 'docs/intro.mdx';
+    const hiddenIntro = INTRO.replace('\n---\n', '\nhidden: true\n---\n');
+
+    it('keeps a hidden page hidden and leaves its file alone on a round trip', async () => {
+      const setup = await connected({ [path]: hiddenIntro });
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [{ path, hidden: true }] });
+      expect((await pageAt(setup, 'intro')).hidden).toBe(true);
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(pullRequest()).toEqual({ added: [], changed: [], deleted: [] });
+    });
+
+    it('adds only the missing line for a dashboard-hidden page on an existing connection', async () => {
+      const setup = await connected({ [path]: INTRO, 'docs/other.mdx': INTRO });
+      await importDocs(setup);
+      const page = await pageAt(setup, 'intro');
+      await db.prisma.page.update({ where: { id: page.id }, data: { hidden: true } });
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(pullRequest()).toEqual({ added: [], changed: [path], deleted: [] });
+      expect(filesOn('nibleaf/docs').get(path)).toBe(hiddenIntro);
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, 'intro')).hidden).toBe(true);
+    });
+
+    it('changes visibility on the same page when Git adds and then removes the line', async () => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      const { id } = await pageAt(setup, 'intro');
+      for (const hidden of [true, false]) {
+        commitTo('main', { [path]: hidden ? hiddenIntro : INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await pageAt(setup, 'intro')).toMatchObject({ id, hidden });
+      }
+    });
+
+    it('hides restricted files, keeps conditions out of results and preserves other settings when indexing changes', async () => {
+      const setup = await connected({
+        [path]: INTRO,
+        'docs/limited.mdx': INTRO.replace('title:', 'if: private-audience\ntitle:'),
+        'docs/draft.mdx': INTRO.replace('title:', 'draft: true\ntitle:'),
+        'docs/unlisted.mdx': INTRO.replace('title:', 'unlisted: true\ntitle:'),
+        'docs/unpublished.mdx': INTRO.replace('title:', 'published: false\ntitle:'),
+      });
+      const result = await importDocs(setup);
+      expect(result.status).toBe('SUCCEEDED');
+      expect(JSON.stringify(result.changedFiles)).not.toContain('private-audience');
+      for (const name of ['limited', 'draft', 'unlisted', 'unpublished']) {
+        expect((await pageAt(setup, name)).hidden).toBe(true);
+        expect(result.changedFiles).toContainEqual(expect.objectContaining({ path: `docs/${name}.mdx`, hidden: true }));
+      }
+      const { id } = await pageAt(setup, 'intro');
+      const config = { sidebarTitle: 'Start', seo: { metaTitle: 'Begin' } };
+      await db.prisma.page.update({ where: { id }, data: { config } });
+      commitTo('main', { [path]: INTRO.replace('title:', 'metadata:\n  robots: noindex, nofollow\ntitle:') });
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [{ path, noindex: true }] });
+      expect(await pageAt(setup, 'intro')).toMatchObject({ hidden: false, config: { ...config, seo: { ...config.seo, noindex: true } } });
+      commitTo('main', { [path]: INTRO });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, 'intro')).config).toEqual(config);
+    });
+
     it('imports them once, and the pull request deletes no page', async () => {
       const setup = await connected();
       expect(await importDocs(setup)).toMatchObject({
