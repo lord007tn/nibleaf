@@ -31,7 +31,7 @@ first-class Arabic/RTL support, custom domains, and a free cloud beta at
 
 Nibleaf lets you write documentation in Markdown/MDX, organize it into a navigable tree,
 and publish a fast, searchable, multilingual site — with versioned deploys, custom
-domains, per-site teams, and analytics. Run it with the guided installer or Docker
+domains, team roles per website, and analytics. Run it with the guided installer or Docker
 Compose, or use the hosted beta. It's the docs platform you can operate end to end:
 no per-seat pricing for the self-hosted edition, no proprietary content format, and
 your content stays in your database.
@@ -54,9 +54,10 @@ table of contents:
 
 <img src=".github/assets/docs-en.png" alt="A published docs site with the page list on the left, a guide with a code block and a tip in the middle, and the page outline on the right." width="840" />
 
-**The editor** — Visual, Rich text, and full-canvas Markdown editing, plus a preview action
-that opens the saved draft in a separate tab, a drag-and-drop page tree, branches,
-anchored comments, and one-click publish:
+**The editor** — one visual editor, with **Show formatting toolbar** and
+**Edit as Markdown (advanced)** in the page's ⋯ menu, plus a preview action
+that opens the saved draft in a separate tab, a drag-and-drop page tree, versions,
+anchored comments, and a review of your changes before you publish:
 
 <img src=".github/assets/editor.png" alt="The Nibleaf editor with the page tree on the left and an open page showing a code block, a tip with a commented sentence, and a table." width="840" />
 
@@ -64,7 +65,8 @@ anchored comments, and one-click publish:
 
 Private customer documentation supports dedicated reader accounts, audience/page rules, and signed JWT/JWKS portal handoff. See [Private reader access](docs/private-reader-access.md) for integration, key rotation, caching, and recovery guidance.
 
-- **Rich editor** — rich-text and raw Markdown/MDX editing with draft preview in a separate tab, a Notion-style
+- **Rich editor** — one visual editor, with **Show formatting toolbar** and **Edit as Markdown (advanced)**
+  in the page's ⋯ menu, draft preview in a separate tab, a Notion-style
   block handle + slash menu, and a drag-and-drop, nestable page tree.
 - **MDX components** — callouts, cards, steps, tabs, code groups, accordions,
   param/response fields, frames, tooltips, inline icons, KaTeX math, and Mermaid.
@@ -81,8 +83,8 @@ Private customer documentation supports dedicated reader accounts, audience/page
 - **OpenAPI + Scalar** — upload an OpenAPI 3.x JSON/YAML document, pull it from a public URL,
   or read it from the connected public GitHub/GitLab repository; published snapshots get an
   API Reference navigation section with schemas, generated code samples, and browser try-it.
-- **Branches** — git-style, database-backed branches: fork, edit in isolation, and merge
-  into `main`.
+- **Versions** — docs for different releases of your product: a new version starts as a copy,
+  readers can switch between versions, and you can promote one into `main`.
 - **Anchored comments** — Figma-style review comments pinned to the exact block.
 - **Tenant-safe search** — built-in Orama full-text/fuzzy search remains the default and
   immediate rollback; source builds also support an optional Qdrant BM25+dense hybrid path, privacy-safe
@@ -105,8 +107,8 @@ Private customer documentation supports dedicated reader accounts, audience/page
   and host-based published-site routing.
 - **SEO built in** — SSR, per-page canonical / Open Graph / Twitter / JSON-LD, sitemap,
   robots, `hreflang`, and `noindex` controls.
-- **Per-site teams** — each site is its own workspace with role-based members
-  (owner / admin / editor) via better-auth organizations.
+- **Teams** — an organization owns your websites. Its Owner and Admins can open every website;
+  each Member gets the websites you choose, with a role on each (Admin / Editor / Viewer).
 - **Analytics** — page views, unique visitors, top pages, top searches, plus device and
   language breakdowns.
 - **Platform admin** — an internal operator panel for customers, sites, deployments, and roles.
@@ -319,8 +321,9 @@ cp .env.example .env
 # start development datastores and Mailpit (local email capture)
 docker compose -f docker-compose.dev.yml up -d
 
-# generate the client, create the schema, and seed a demo workspace
+# generate the client and interface messages, create the schema, and seed a demo workspace
 pnpm db:generate
+pnpm build:server
 pnpm db:deploy      # or: pnpm db:migrate  (creates a new migration)
 pnpm db:seed
 
