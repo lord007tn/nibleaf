@@ -2,6 +2,7 @@ import { INTERFACE_LOCALES } from '@nibleaf/i18n/locales';
 import { editor_newgroup } from '@nibleaf/i18n/messages/editor_newgroup';
 import { editor_untitled } from '@nibleaf/i18n/messages/editor_untitled';
 import { site_importblog } from '@nibleaf/i18n/messages/site_importblog';
+import { scanDocusaurus } from '@nibleaf/shared/docusaurus';
 import { hasTextOutsideComments } from '@nibleaf/shared/markup-scan';
 import type { ApiChange } from '@nibleaf/shared/openapi-changes';
 import { formatMarkdownParseOverflow } from '@nibleaf/shared/page-limits';
@@ -204,6 +205,7 @@ export function collectPublishChecks(snapshot: SiteSnapshot): PublishCheck[] {
     // No shortcut for an empty page: every finding is still reported, so the
     // dialog can never hide a link the worker would block on.
     if (!hasBody(page.content)) add(page, 'empty-page');
+    for (const { code, line } of scanDocusaurus(page.content).warnings) add(page, code, String(line));
     const facts = factsOf(page.content);
     if (facts.parseLimit) add(page, 'markdown-parse-limit', formatMarkdownParseOverflow(facts.parseLimit), 'warning');
     addEach(page, 'broken-internal-link', brokenLinks.get(page.id) ?? [], linkSeverity);

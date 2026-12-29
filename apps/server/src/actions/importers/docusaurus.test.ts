@@ -556,7 +556,7 @@ it('keeps hidden ReadMe pages hidden, splits a page from its subpages, and leave
 
 it('lists omitted components in the sync result beside the original file and lines', async () => {
   const result = await importSite();
-  expect(result.changedFiles).toContainEqual(
+  expect(result?.changedFiles).toContainEqual(
     expect.objectContaining({
       path: 'docs/guides/webhooks.mdx',
       warnings: [

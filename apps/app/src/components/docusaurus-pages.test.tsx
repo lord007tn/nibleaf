@@ -58,14 +58,32 @@ describe('Docusaurus pages in the reader', () => {
     expect(render("import {a} from './a'\nexport const x = 2;\n\nHello").textContent).toBe('Hello');
   });
 
-  it.each(['defaultValue="b"', ''])('uses static defaults and label fallbacks %s', (attribute) => {
+  it.each([
+    ['defaultValue="b"', ''],
+    ['', 'default'],
+  ])('uses static defaults and label fallbacks %s', (attribute, selected) => {
     const root = render(
       '<Tabs ' +
         attribute +
-        '>\n<TabItem value="a" label="First">\nA\n</TabItem>\n<TabItem value="b" label={name} default>\nB\n</TabItem>\n<TabItem>\nC\n</TabItem>\n</Tabs>',
+        '>\n<TabItem value="a" label="First">\nA\n</TabItem>\n<TabItem value="b" label={name} ' +
+        selected +
+        '>\nB\n</TabItem>\n<TabItem>\nC\n</TabItem>\n</Tabs>',
     );
     expect(texts(root, '[role=tab]')).toEqual(['First', 'b', 'Tab 3']);
     expect(texts(root, '[aria-selected=true]')).toEqual(['b']);
+  });
+
+  it('keeps compact tabs and quoted labels intact', () => {
+    const root = render('<Tabs><TabItem value="x" label="A &amp; B">One</TabItem><TabItem value="y">Two</TabItem></Tabs>');
+    expect(texts(root, '[role=tab]')).toEqual(['A & B', 'y']);
+    expect(texts(root, '[role=tabpanel]')).toEqual(['One', 'Two']);
+  });
+
+  it('reads multiline tab attributes and ignores groupId', () => {
+    const root = render(
+      '<Tabs\n groupId="lang"\n defaultValue="js">\n<TabItem value="ts">TS</TabItem>\n<TabItem\n value="js"\n label="JavaScript">\nJS\n</TabItem>\n</Tabs>',
+    );
+    expect(texts(root, '[aria-selected=true]')).toEqual(['JavaScript']);
   });
 
   it('shows labelled tabs', () => {
