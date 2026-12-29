@@ -1,6 +1,7 @@
-import { auth, mcpOAuth } from '@nibleaf/auth/server';
+import { createHash } from 'node:crypto';
+import { auth, handleRateLimitedOtp, mcpOAuth, otpRateLimit } from '@nibleaf/auth/server';
 import { prisma } from '@nibleaf/database';
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { env } from './env';
 import { restoreNavigationFetchMetadata } from './lib/fetch-metadata';
 import type { HonoEnv } from './lib/hono/context';
@@ -28,13 +29,14 @@ const isAdminOriginRequest = (request: Request): boolean => {
   return candidates.includes(adminOrigin.host);
 };
 
-const emailFromJsonBody = async (request: Request): Promise<string | null> => {
+const readOtpBody: MiddlewareHandler<HonoEnv> = async (ctx, next) => {
   try {
-    const body = (await request.clone().json()) as { email?: unknown };
-    return typeof body.email === 'string' ? body.email.trim().toLowerCase() : null;
+    const body = (await ctx.req.raw.clone().json()) as { email?: unknown; type?: unknown };
+    ctx.set('otp', { email: typeof body.email === 'string' ? body.email.trim().toLowerCase() : null, type: body.type });
   } catch {
-    return null;
+    // Better Auth handles malformed requests. They still consume a request.
   }
+  await next();
 };
 
 const isPlatformAdminEmail = async (email: string | null): Promise<boolean> => {
@@ -52,28 +54,41 @@ const oauthMachinePath = /\/auth\/(?:oauth2\/(?:token|register|revoke|introspect
 const browserAuthLimit = rateLimit({ windowMs: 60_000, max: 30 });
 const oauthMachineLimit = rateLimit({ windowMs: 60_000, max: 300 });
 
+// Keep sends, guesses and session reads independent. A recipient's five-minute
+// budget follows them across networks and code rotations.
+const recipientLimit = () =>
+  rateLimit({
+    windowMs: otpRateLimit.window * 1000,
+    max: otpRateLimit.max,
+    resetAfterLast: true,
+    key: (ctx) =>
+      createHash('sha256')
+        .update(ctx.var.otp?.email ?? '')
+        .digest('hex'),
+  });
+
 const apiApp = new Hono<HonoEnv>()
-  // Throttle better-auth endpoints to blunt credential-stuffing / brute-force attempts.
-  .use('/auth/*', (ctx, next) => (mcpOAuth && oauthMachinePath.test(ctx.req.path) ? oauthMachineLimit : browserAuthLimit)(ctx, next))
-  .use('/auth/email-otp/send-verification-otp', async (ctx, next) => {
-    if (ctx.req.method === 'POST' && isAdminOriginRequest(ctx.req.raw)) {
-      const email = await emailFromJsonBody(ctx.req.raw);
-      if (!(await isPlatformAdminEmail(email))) {
+  .post(
+    '/auth/email-otp/send-verification-otp',
+    rateLimit({ windowMs: 300_000, max: 20 }),
+    rateLimit({ windowMs: 3_600_000, max: 60 }),
+    readOtpBody,
+    recipientLimit(),
+    async (ctx) => {
+      if (isAdminOriginRequest(ctx.req.raw) && !(await isPlatformAdminEmail(ctx.var.otp?.email ?? null))) {
         // Match a successful request so the admin console cannot enumerate users.
         return ctx.json({ success: true });
       }
+      return ctx.var.otp?.type === 'sign-in' ? handleRateLimitedOtp(ctx.req.raw) : auth.handler(ctx.req.raw);
+    },
+  )
+  .post('/auth/sign-in/email-otp', rateLimit({ windowMs: 60_000, max: 30 }), readOtpBody, recipientLimit(), async (ctx) => {
+    if (isAdminOriginRequest(ctx.req.raw) && !(await isPlatformAdminEmail(ctx.var.otp?.email ?? null))) {
+      return ctx.json({ code: 'INVALID_OTP', message: 'Invalid OTP' }, 400);
     }
-    await next();
+    return handleRateLimitedOtp(ctx.req.raw);
   })
-  .use('/auth/sign-in/email-otp', async (ctx, next) => {
-    if (ctx.req.method === 'POST' && isAdminOriginRequest(ctx.req.raw)) {
-      const email = await emailFromJsonBody(ctx.req.raw);
-      if (!(await isPlatformAdminEmail(email))) {
-        return ctx.json({ code: 'INVALID_OTP', message: 'Invalid OTP' }, 400);
-      }
-    }
-    await next();
-  })
+  .use('/auth/*', (ctx, next) => (mcpOAuth && oauthMachinePath.test(ctx.req.path) ? oauthMachineLimit : browserAuthLimit)(ctx, next))
   // Historical reset emails pointed at Better Auth's API token route. Password
   // auth is disabled now, so take those recipients to the passwordless flow.
   .get('/auth/reset-password/:token', (ctx) => ctx.redirect(new URL('/sign-in', env.APP_URL).toString(), 302))

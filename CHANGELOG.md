@@ -6,6 +6,8 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
+
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
 
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.

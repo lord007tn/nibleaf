@@ -1,5 +1,4 @@
-import type { BetterAuthOptions } from 'better-auth';
-import { memoryAdapter } from 'better-auth/adapters/memory';
+import '../../../packages/auth/src/otp-http.fixture';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { errorMiddleware } from './errors/handler';
@@ -7,25 +6,7 @@ import app from './routes';
 
 const { codes, queued } = vi.hoisted(() => ({ codes: new Map<string, string>(), queued: vi.fn() }));
 
-// Exercise the production routes, plugin, attempt counter and rate rules. Only
-// replace persistence, provisioning and delivery, and enable production limits.
-vi.mock('better-auth', async (original) => {
-  const actual = await original<typeof import('better-auth')>();
-  return {
-    ...actual,
-    betterAuth: (options: BetterAuthOptions) =>
-      actual.betterAuth({
-        ...options,
-        database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
-        databaseHooks: { user: { create: { before: options.databaseHooks?.user?.create?.before } } },
-        rateLimit: { ...options.rateLimit, enabled: true },
-      }),
-  };
-});
-vi.mock('@nibleaf/shared', () => ({}));
-vi.mock('../../../packages/auth/src/starter-organization', () => ({}));
-vi.mock('../../../packages/auth/src/starter-site', () => ({}));
-vi.mock('@nibleaf/database', () => ({ prisma: {} }));
+vi.mock('@nibleaf/database', () => ({ prisma: { user: { findUnique: async () => null } } }));
 vi.mock('@nibleaf/bullmq', () => ({ QueueNames: { EMAIL: 'email' }, createJob: queued }));
 vi.mock('@nibleaf/email', () => ({
   renderVerificationCodeEmail: ({ code }: { code: string }) => ({ text: code }),
@@ -41,7 +22,7 @@ vi.mock('./server', () => ({
 const origin = 'http://localhost:4310';
 const office = '192.0.2.1';
 const post = (path: string, body: object, ip: string, referer = '/sign-up') =>
-  app.request(origin + '/api/auth/' + path, {
+  app.request(`${origin}/api/auth/${path}`, {
     method: 'POST',
     headers: { origin, referer: origin + referer, 'content-type': 'application/json', ...(ip && { 'x-forwarded-for': ip }) },
     body: JSON.stringify(body),
@@ -70,7 +51,7 @@ afterEach(() => {
 it.each([office, ''])('admits twenty colleagues including an invite and two resends (forwarded IP "%s")', async (ip) => {
   const emails = Array.from({ length: 20 }, (_, i) => `person-${day}-${i}@example.test`);
   for (const [i, email] of emails.entries()) {
-    const page = i === 0 ? '/sign-up?invite=team&email=' + encodeURIComponent(email) : '/sign-up';
+    const page = i === 0 ? `/sign-up?invite=team&email=${encodeURIComponent(email)}` : '/sign-up';
     expect((await send(email, ip, page)).status, email).toBe(200);
   }
   for (const email of emails.slice(2)) {
@@ -85,24 +66,25 @@ it.each([office, ''])('admits twenty colleagues including an invite and two rese
 });
 
 it('limits one recipient across client addresses and case variants', async () => {
-  for (let i = 1; i <= 3; i++) expect((await send('one@example.test', '192.0.2.' + i)).status).toBe(200);
+  for (let i = 1; i <= 3; i++) expect((await send('one@example.test', `192.0.2.${i}`)).status).toBe(200);
   limited(await send('ONE@example.test', '192.0.2.4'), 300);
   expect(queued).toHaveBeenCalledTimes(3);
 });
 
 it('keeps three guesses per window even after replacing the code', async () => {
   const email = 'rotate@example.test';
-  await send(email);
+  expect((await send(email)).status).toBe(200);
   for (let i = 0; i < 3; i++) expect((await verify(email, 'wrong')).status).toBe(400);
-  await send(email);
+  expect((await send(email)).status).toBe(200);
   advance(60);
   limited(await verify(email, codes.get(email) ?? ''), 240);
+  limited(await verify(email, codes.get(email) ?? '', '192.0.2.2'), 240);
 });
 
 it('locks the stored code after three wrong guesses across addresses', async () => {
   const email = 'lock@example.test';
-  await send(email);
-  for (let i = 1; i <= 3; i++) expect((await verify(email, 'wrong', '192.0.2.' + i)).status).toBe(400);
+  expect((await send(email)).status).toBe(200);
+  for (let i = 1; i <= 3; i++) expect((await verify(email, 'wrong', `192.0.2.${i}`)).status).toBe(400);
   advance(300);
   const response = await verify(email, codes.get(email) ?? '', '192.0.2.4');
   expect(response.status).toBe(403);
@@ -119,4 +101,41 @@ it('bounds distinct recipients per address over five minutes and one hour', asyn
   expect(queued).toHaveBeenCalledTimes(60);
   advance(2700);
   expect((await send('extra@example.test')).status).toBe(200);
+});
+
+it('resets the recipient budget five minutes after the last accepted attempt', async () => {
+  const email = 'staggered@example.test';
+  for (let i = 0; i < 3; i++) {
+    expect((await send(email)).status).toBe(200);
+    advance(120);
+  }
+  limited(await send(email), 180);
+  advance(180);
+  expect((await send(email)).status).toBe(200);
+});
+
+it('keeps session traffic separate and capped', async () => {
+  const session = () => app.request(`${origin}/api/auth/get-session`, { headers: { 'x-forwarded-for': office } });
+  for (let i = 0; i < 30; i++) expect((await session()).status).toBe(200);
+  limited(await session(), 60);
+  expect((await send('session@example.test')).status).toBe(200);
+});
+
+it('keeps a separate address ceiling for verification', async () => {
+  for (let i = 0; i < 30; i++) expect((await verify(`missing-${i}@example.test`, 'wrong')).status).toBe(400);
+  limited(await verify('more@example.test', 'wrong'), 60);
+});
+
+it('keeps the admin origin account-only', async () => {
+  const admin = 'http://localhost:4315';
+  const request = (path: string, body: object) =>
+    app.request(`${origin}/api/auth/${path}`, {
+      method: 'POST',
+      headers: { origin: admin, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const email = 'customer@example.test';
+  expect(await (await request('email-otp/send-verification-otp', { email, type: 'sign-in' })).json()).toEqual({ success: true });
+  expect(queued).not.toHaveBeenCalled();
+  expect((await request('sign-in/email-otp', { email, otp: '123456' })).status).toBe(400);
 });

@@ -11,10 +11,12 @@ interface RateLimitOptions {
   windowMs: number;
   /** Maximum number of requests allowed per client within the window. */
   max: number;
-  /** Called on a refusal, at most once per client per window (so a flood can't
-   *  amplify it), before the 429 is sent. Its failures are ignored. */
+  /** Match Better Auth's reset after a full window without an accepted request. */
+  resetAfterLast?: boolean;
   /** Override the default trusted client-IP bucket, e.g. for authenticated user limits. */
   key?: (ctx: Context<HonoEnv>) => string;
+  /** Called on a refusal, at most once per client per window (so a flood can't
+   *  amplify it), before the 429 is sent. Its failures are ignored. */
   onLimited?: (ctx: Context<HonoEnv>) => Promise<void> | void;
 }
 
@@ -79,7 +81,13 @@ const resolveClientKey = (ctx: Context<HonoEnv>): string => {
  * own counters, so the effective limit scales with instance count. Use a
  * Redis-backed limiter for accurate enforcement across a multi-instance deployment.
  */
-export const rateLimit = ({ windowMs, max, onLimited, key: bucketKey = resolveClientKey }: RateLimitOptions): MiddlewareHandler<HonoEnv> => {
+export const rateLimit = ({
+  windowMs,
+  max,
+  resetAfterLast,
+  onLimited,
+  key: bucketKey = resolveClientKey,
+}: RateLimitOptions): MiddlewareHandler<HonoEnv> => {
   const hits = new Map<string, number[]>();
   /** When each client's refusal was last reported to `onLimited`. */
   const reported = new Map<string, number>();
@@ -134,6 +142,8 @@ export const rateLimit = ({ windowMs, max, onLimited, key: bucketKey = resolveCl
       throw new AppError({ code: 'http:rate_limited', message: 'Too many requests, please slow down.' });
     }
 
+    // An idle window expires all accepted hits together, including earlier ones.
+    if (resetAfterLast) recent.fill(now);
     recent.push(now);
     hits.set(key, recent);
 
