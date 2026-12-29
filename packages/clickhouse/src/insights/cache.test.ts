@@ -1,7 +1,51 @@
 import type { ClickHouseClient } from '@clickhouse/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { invalidateInsightsCache, withInsightsCache } from './cache';
+import { invalidateInsightsCache, withAiConversationCache, withInsightsCache } from './cache';
 import { resolveInsightsMeta } from './period';
+
+describe('AI conversation cache', () => {
+  const query = vi.fn();
+  const scope = { tenantId: 'cache-tenant', projectId: 'cache-ai', client: { query } as unknown as ClickHouseClient };
+  const deletions = (count: number) => query.mockResolvedValue({ json: async () => [{ deletions: count, latest: `2026-11-06 00:00:0${count}` }] });
+  const load = vi.fn(async () => [{ question: 'How do I install it?' }]);
+  beforeEach(() => {
+    vi.useRealTimers();
+    invalidateInsightsCache(scope.tenantId, scope.projectId);
+    load.mockClear();
+    query.mockReset();
+    deletions(0);
+  });
+  afterEach(() => vi.useRealTimers());
+  it('reuses a read for 30 seconds, per website and inputs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const first = await withAiConversationCache(scope, 'questions/50', load);
+    const second = await withAiConversationCache(scope, 'questions/50', load);
+    expect(load).toHaveBeenCalledOnce();
+    expect(second).toEqual(first);
+    expect(second).not.toBe(first);
+    await withAiConversationCache(scope, 'questions/10', load);
+    await withAiConversationCache({ ...scope, projectId: 'cache-ai-other' }, 'questions/50', load);
+    await withAiConversationCache({ ...scope, tenantId: 'cache-tenant-other' }, 'questions/50', load);
+    expect(load).toHaveBeenCalledTimes(4);
+    vi.setSystemTime(Date.now() + 30_001);
+    await withAiConversationCache(scope, 'questions/50', load);
+    expect(load).toHaveBeenCalledTimes(5);
+  });
+  it('reads again as soon as a conversation is deleted, also by another server', async () => {
+    await withAiConversationCache(scope, 'questions/50', load);
+    deletions(1);
+    await withAiConversationCache(scope, 'questions/50', load);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+  it('keeps nothing when the read or the deletion check fails', async () => {
+    await expect(withAiConversationCache(scope, 'questions/50', () => Promise.reject(new Error('unavailable')))).rejects.toThrow('unavailable');
+    await withAiConversationCache(scope, 'questions/50', load);
+    query.mockRejectedValue(new Error('unavailable'));
+    await withAiConversationCache(scope, 'questions/50', load);
+    await withAiConversationCache(scope, 'questions/50', load);
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+});
 
 describe('scoped insights cache', () => {
   const query = vi.fn();

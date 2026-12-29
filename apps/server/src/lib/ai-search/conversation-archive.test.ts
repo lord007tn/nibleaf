@@ -174,13 +174,27 @@ describe('capture policy', () => {
       visibility: 'private',
     });
   });
-  it('links a session only with consent the site really gives', () => {
-    const withSession = { ...capture, sessionId: 'reader-session' };
-    expect(buildAiTurnRow(withSession).session_hash).toHaveLength(64);
+  it('stores a visitor key only with consent the site really gives', () => {
+    const withSession = { ...capture, network: '203.0.113.7' };
+    expect(buildAiTurnRow(withSession).session_hash).toMatch(/^v1[a-f0-9]{62}$/u);
     // A client claiming consent "is not required" on a site that asks for it gets no hash.
     expect(buildAiTurnRow({ ...withSession, consent: 'not_required', consentRequired: true }).session_hash).toBeNull();
     expect(buildAiTurnRow({ ...withSession, consent: 'not_required', consentRequired: false }).session_hash).toHaveLength(64);
     expect(buildAiTurnRow({ ...withSession, consent: 'unknown', consentRequired: false }).session_hash).toBeNull();
+  });
+  it('derives the visitor key from the network, the day and the question, not from ids the browser sends', () => {
+    const key = (extra: Partial<ChatTurnCapture> = {}) => {
+      const row = buildAiTurnRow({ ...capture, network: '203.0.113.7', ...extra });
+      expect(JSON.stringify(row)).not.toContain('203.0.113');
+      return row.session_hash;
+    };
+    expect(key({ conversationId: '00000000-0000-4000-8000-000000000009' })).toBe(key());
+    expect(key({ network: '203.0.113.8' })).not.toBe(key());
+    expect(key({ question: 'Another question' })).not.toBe(key());
+    expect(key({ occurredAt: new Date('2026-11-02T00:00:00.000Z') })).not.toBe(key());
+    expect(key({ network: undefined })).toBeNull();
+    // Without the question there is nothing to count visitors for.
+    expect(key({ captureSetting: false })).toBeNull();
   });
   it('stores estimated usage of a stopped turn, flagged unknown with its cost', () => {
     const reported = buildAiTurnRow({ ...capture, inputTokens: 2000, outputTokens: 300, costUsd: 0.001 });

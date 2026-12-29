@@ -33,6 +33,11 @@ vi.mock('@nibleaf/clickhouse', async (original) => ({
     if (!mocks.cache.has(entry)) mocks.cache.set(entry, await load(scope));
     return mocks.cache.get(entry);
   },
+  withAiConversationCache: async (scope: { projectId: string }, key: string, load: () => unknown) => {
+    const entry = `${scope.projectId} ${key}`;
+    if (!mocks.cache.has(entry)) mocks.cache.set(entry, await load());
+    return mocks.cache.get(entry);
+  },
   queryFailedSearchTerms: mocks.terms,
   queryAiQuestionProblems: mocks.questions,
   queryPageFeedbackVotes: mocks.votes,
@@ -104,6 +109,7 @@ beforeEach(() => {
       unanswered: 2,
       notHelpful: 0,
       conversations: 2,
+      visitors: 2,
       conversationId: 'conversation',
       citedPageIds: [],
     },
@@ -152,7 +158,9 @@ describe('reading', () => {
       }),
     ]);
     expect(result.sources).toEqual({ search: 'not_configured', questions: 'not_configured', feedback: 'available' });
-    expect(mocks.relationalVotes).toHaveBeenCalledWith('site', expect.any(Date), 551);
+    const [siteId, { since, until }, limit] = mocks.relationalVotes.mock.calls[0] ?? [];
+    expect([siteId, limit]).toEqual(['site', 551]);
+    expect(until.getTime() - since.getTime()).toBe(30 * 86_400_000);
     for (const query of [mocks.terms, mocks.questions, mocks.votes]) expect(query).not.toHaveBeenCalled();
   });
 });
@@ -266,6 +274,28 @@ describe('votes', () => {
     await dismissReaderProblem('org', 'site', signals);
     expect(await rated()).toBeUndefined();
     expect(mocks.votes).toHaveBeenCalledOnce();
+  });
+});
+
+describe('questions', () => {
+  const asked = async () => (await list()).problems.find(({ subject }) => subject.kind === 'question');
+  it.each([
+    [2, 2, true],
+    [5, 1, false],
+    // Saved before visitors were known.
+    [5, 0, false],
+  ])('from %s conversations and %s visitors are repeated: %s', async (conversations, visitors, recurring) => {
+    const [row] = await mocks.questions();
+    mocks.questions.mockResolvedValue([{ ...row, conversations, visitors }]);
+    expect((await asked())?.recurring).toBe(recurring);
+  });
+  it('are read once for repeated visits, and a dismissal still shows at once', async () => {
+    const signals = (await asked())?.signals ?? [];
+    await list();
+    expect(mocks.questions).toHaveBeenCalledOnce();
+    await dismissReaderProblem('org', 'site', signals);
+    expect(await asked()).toBeUndefined();
+    expect(mocks.questions).toHaveBeenCalledOnce();
   });
 });
 

@@ -30,25 +30,70 @@ describe('analytics event privacy contract', () => {
     const body = {
       consentState: 'granted' as const,
       sessionId: 'shared-id',
-      anonymousUserId: 'same-user',
       payload: { name: 'search_query_submitted' as const, query: 'api key' },
     };
-    const first = buildAnalyticsEvent(body, { ...context, privacy });
-    const otherProject = buildAnalyticsEvent(body, { ...context, projectId: 'different-project', privacy });
-    const otherTenant = buildAnalyticsEvent(body, { ...context, tenantId: 'different-tenant', privacy });
+    const from = { ...context, network: '203.0.113.7', privacy };
+    const first = buildAnalyticsEvent(body, from);
+    const otherProject = buildAnalyticsEvent(body, { ...from, projectId: 'different-project' });
+    const otherTenant = buildAnalyticsEvent(body, { ...from, tenantId: 'different-tenant' });
     for (const other of [otherProject, otherTenant]) {
       expect(other.sessionHash).not.toBe(first.sessionHash);
       expect(other.anonymousUserHash).not.toBe(first.anonymousUserHash);
       expect(other.queryHash).not.toBe(first.queryHash);
     }
     for (const consentState of ['denied', 'unknown'] as const) {
-      expect(buildAnalyticsEvent({ ...body, consentState }, { ...context, privacy })).toMatchObject({
+      expect(buildAnalyticsEvent({ ...body, consentState }, from)).toMatchObject({
         sessionHash: null,
         anonymousUserHash: null,
         sensitiveQueryText: null,
       });
     }
   });
+  describe('visitor key of a search', () => {
+    const privacy = { visibility: 'public' as const, allowCampaignDimensions: false, allowRawPublicSearchQueries: true };
+    const key = (body: { sessionId?: string; anonymousUserId?: string; query?: string } = {}, extra: object = {}) => {
+      const { query = 'api key', ...ids } = body;
+      const event = buildAnalyticsEvent(
+        { consentState: 'granted', ...ids, payload: { name: 'search_query_submitted', query } },
+        { ...context, privacy, network: '203.0.113.7', ...extra },
+      );
+      expect(JSON.stringify(event)).not.toContain('203.0.113');
+      return event.anonymousUserHash;
+    };
+    it('is the same whatever ids the browser sends, and differs by network', () => {
+      expect(key()).toMatch(/^v1[a-f0-9]{62}$/u);
+      expect(key({ sessionId: 'one', anonymousUserId: 'one' })).toBe(key({ sessionId: 'two', anonymousUserId: 'two' }));
+      expect(key({}, { network: '203.0.113.8' })).not.toBe(key());
+    });
+    it("links neither one visitor's different searches nor different days", () => {
+      expect(key({ query: 'webhooks' })).not.toBe(key());
+      expect(key({}, { receivedAt: new Date('2026-01-02T00:00:00.000Z') })).not.toBe(key());
+      expect(key({}, { receivedAt: new Date('2026-01-01T23:59:59.000Z') })).toBe(key());
+    });
+    it('is missing when the network is unknown, and on every other event', () => {
+      expect(key({ anonymousUserId: 'chosen-by-the-browser' }, { network: undefined })).toBeNull();
+      const view = buildAnalyticsEvent(
+        { consentState: 'granted', payload: { name: 'page_view', path: 'start' } },
+        { ...context, privacy, ...{ network: '203.0.113.7' } },
+      );
+      expect(view.anonymousUserHash).toBeNull();
+    });
+  });
+
+  it.each([
+    ['a week ago', '2025-12-25T00:00:01.000Z', '2025-12-25T00:00:01.000Z'],
+    ['longer ago', '2025-12-24T00:00:00.000Z', '2026-01-01T00:00:00.000Z'],
+    ['five minutes ahead', '2026-01-01T00:05:00.000Z', '2026-01-01T00:05:00.000Z'],
+    ['further ahead', '2026-01-01T00:05:00.001Z', '2026-01-01T00:00:00.000Z'],
+    ['six days ahead', '2026-01-07T00:00:00.000Z', '2026-01-01T00:00:00.000Z'],
+  ])('dates an event sent as %s', (_label, occurredAt, stored) => {
+    const event = buildAnalyticsEvent(
+      { occurredAt, consentState: 'granted', payload: { name: 'feedback_submitted', feedback: 'not_helpful', target: 'page', path: 'start' } },
+      { ...context, privacy: { visibility: 'public', allowCampaignDimensions: false, allowRawPublicSearchQueries: false } },
+    );
+    expect(event.occurredAt).toBe(stored);
+  });
+
   it('rejects client-supplied tenant identity', () => {
     expect(() =>
       publicAnalyticsEventSchema.parse({
