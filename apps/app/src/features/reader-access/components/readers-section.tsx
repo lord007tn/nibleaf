@@ -11,7 +11,7 @@ import { StatusBadge } from '@nibleaf/design-system/components/ui/status-badge';
 import { Textarea } from '@nibleaf/design-system/components/ui/textarea';
 import { useT } from '@nibleaf/i18n/react';
 import { useStore } from '@tanstack/react-form';
-import { Mail, RefreshCw, Search, Users } from 'lucide-react';
+import { Mail, RefreshCw, RotateCcw, Search, Users } from 'lucide-react';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { DirtyStateReporter } from '@/components/project-settings/shared';
@@ -23,7 +23,14 @@ import { useFormatters } from '@/lib/format';
 import { SaveRegionSubmit, useSaveRegionForm } from '@/lib/forms/save-region';
 import { useServerDraftForm } from '@/lib/forms/use-server-draft';
 import type { SiteAdminState } from '@/lib/project-settings-access';
-import { useInviteManyReaders, useInviteOneReader, useResendInvitation, useRevokeReaderAccess, useSaveEmailDomains } from '../api/hooks';
+import {
+  useInviteManyReaders,
+  useInviteOneReader,
+  useResendInvitation,
+  useRestoreReaderAccess,
+  useRevokeReaderAccess,
+  useSaveEmailDomains,
+} from '../api/hooks';
 import { decisionProps, manageDecision } from '../model/access';
 import {
   emailDomainsProblem,
@@ -288,6 +295,7 @@ export function ReaderListSection({ projectId, data, status }: Props) {
   const [removeOpen, setRemoveOpen] = useState(false);
   const resend = useResendInvitation(projectId);
   const revoke = useRevokeReaderAccess(projectId);
+  const restore = useRestoreReaderAccess(projectId);
   const groups = useMemo(() => pageGroups(data.audiences), [data.audiences]);
   const readers = filterReaders(data.readers, query);
   const nameOf = (reader: Reader) => readerName(reader) ?? t('settings.authentication.reader.portalReader');
@@ -296,6 +304,12 @@ export function ReaderListSection({ projectId, data, status }: Props) {
     resend.mutateAsync(reader.id).then(
       () => toast.success(t('settings.visibility.list.resent', { email: isolate(reader.email ?? '') })),
       (error: unknown) => toast.error(friendlyErrorMessage(t, error, 'settings.visibility.invite.error')),
+    );
+
+  const restoreTo = (reader: Reader) =>
+    restore.mutateAsync(reader.id).then(
+      () => toast.success(t('settings.authentication.reader.restored', { name: isolate(nameOf(reader)) })),
+      (error: unknown) => toast.error(friendlyErrorMessage(t, error, 'settings.saveError')),
     );
 
   let list: ReactNode;
@@ -326,8 +340,10 @@ export function ReaderListSection({ projectId, data, status }: Props) {
               setRemoveOpen(true);
             }}
             onResend={() => void resendTo(reader)}
+            onRestore={() => void restoreTo(reader)}
             reader={reader}
             resending={resend.isPending && resend.variables === reader.id}
+            restoring={restore.isPending && restore.variables === reader.id}
             status={status}
           />
         ))}
@@ -384,7 +400,9 @@ function ReaderRow({
   groups,
   status,
   resending,
+  restoring,
   onResend,
+  onRestore,
   onRemove,
 }: {
   reader: Reader;
@@ -392,7 +410,9 @@ function ReaderRow({
   groups: string[];
   status: SiteAdminState;
   resending: boolean;
+  restoring: boolean;
   onResend: () => void;
+  onRestore: () => void;
   onRemove: () => void;
 }) {
   const t = useT();
@@ -439,7 +459,13 @@ function ReaderRow({
               {t('settings.authentication.reader.revoke')}
             </RowActionsItem>
           </RowActions>
-        ) : undefined
+        ) : (
+          <RowActions label={t('settings.visibility.actionsFor', { name: isolate(name) })}>
+            <RowActionsItem disabled={manage.disabled || restoring} icon={<RotateCcw aria-hidden />} onSelect={onRestore}>
+              {t('settings.authentication.reader.restore')}
+            </RowActionsItem>
+          </RowActions>
+        )
       }
     />
   );
