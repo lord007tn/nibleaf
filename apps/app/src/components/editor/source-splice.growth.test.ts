@@ -130,6 +130,35 @@ describe.runIf(growthTestsEnabled)('source splice growth', () => {
     120_000,
   );
 
+  it.each<[string, (n: number) => string, (n: number) => string]>([
+    ['pasted in a footnote that says it', () => 'abc\n\n[^a]: abc\n', (n) => `${'abc'.repeat(n * 25)}x`],
+    ['that joins as many paragraphs', (n) => `${'abc\n\n'.repeat(n)}[^a]: abc\n`, (n) => `${'abc'.repeat(n)}x`],
+  ])(
+    'reads a word of 800 repeats %s in one pass, against 200',
+    (_name, page, typed) => {
+      const replaceAll =
+        (n: number): Edit =>
+        (editor) => {
+          const { doc, tr } = editor.state;
+          const last = doc.content.size - 1;
+          tr.insertText(typed(n), last - 3, last);
+          if (doc.childCount > 2) tr.delete(3, doc.content.size - (doc.lastChild?.nodeSize ?? 0) - 1);
+          editor.view.dispatch(tr);
+        };
+      const small = edited(200, page, replaceAll(200));
+      const large = edited(800, page, replaceAll(800));
+      try {
+        expect(large.emit().markdown.endsWith(`[^a]: ${typed(800)}\n`)).toBe(true);
+        const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
+        expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+      } finally {
+        small.destroy();
+        large.destroy();
+      }
+    },
+    120_000,
+  );
+
   it.each([
     ['keeps', 'x', 800, 0],
     // Typed calls make every one uncertain, and the 9 footnotes are text then too.

@@ -2,7 +2,7 @@
 import { readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { Editor } from '@tiptap/core';
 import type { FootnoteDefinition, Nodes } from 'mdast';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { emitPreservingSource, type LoadedPage } from './source-splice';
 import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-editor';
 
@@ -617,6 +617,44 @@ describe('text that moves between a footnote nothing calls and the page is repor
     const { from, to } = find('[^b]: ');
     editor.view.dispatch(editor.state.tr.delete(from - 2, to));
     expect(save(loaded).rewritten).toEqual([{ before: '[^b]: Secret', after: 'Rule2Secret' }]);
+  });
+
+  it.each([
+    ['is its label', '[^1]: 1'],
+    ['is its label, a word', '[^Secret]: Secret'],
+    ['starts with its label', '[^1]: 1 is the first'],
+  ])('one whose text %s, joined to the paragraph above without it', (_name, footnote) => {
+    const loaded = load(`Intro.\n\n${footnote}\n`);
+    const [label = ''] = /^\S+ /.exec(footnote) ?? [];
+    const { from, to } = find(label);
+    editor.view.dispatch(editor.state.tr.delete(from - 2, to));
+    const after = `Intro.${footnote.slice(label.length)}`;
+    expect(save(loaded)).toEqual({ markdown: `${after}\n`, rewritten: [{ before: footnote, after }] });
+  });
+
+  it('a long word that repeats its text is saved in it', () => {
+    const loaded = load('[^a]: abc\n');
+    const pasted = `${'abc'.repeat(20_000)}x`;
+    replace('abc', pasted);
+    const { markdown, rewritten } = save(loaded);
+    // Not compared whole: the difference would be printed.
+    expect(markdown === `[^a]: ${pasted}\n`).toBe(true);
+    expect(rewritten).toHaveLength(0);
+  });
+
+  it('what is saved does not depend on finding what to report', () => {
+    const loaded = load('Intro\n\n[^a]: Private _Secret_\n');
+    typeAfter('Private', ' still');
+    // Only the search for text that moved uses it.
+    const search = vi.spyOn(Array.prototype, 'findLastIndex').mockImplementation(() => {
+      throw new Error('No search');
+    });
+    try {
+      expect(save(loaded)).toEqual({ markdown: 'Intro\n\n[^a]: Private still *Secret*\n', rewritten: [] });
+      expect(search).toHaveBeenCalled();
+    } finally {
+      search.mockRestore();
+    }
   });
 
   it.each(['→', '+', '$', '…', '👩‍💻', '❤️', '*', '—', '→ →', 'سِرٌّ'])('text that is only %s', (text) => {
