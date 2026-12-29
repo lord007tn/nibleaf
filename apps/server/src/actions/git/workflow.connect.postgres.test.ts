@@ -26,6 +26,7 @@ vi.mock('./github', () => ({
         sha: 'fictional-blob',
         content: '# Fictional\n',
       },
+      { path: `src/${repository.split('/')[1]}.ts`, sha: 'fictional-code', content: 'export {};\n' },
     ];
   },
 }));
@@ -173,7 +174,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git connection sav
       } else {
         expect(row.webhookSecretEncrypted === setup.connection?.webhookSecretEncrypted).toBe(true);
       }
-      expect(row.files.map((file) => file.path)).toEqual(['docs/first.md']);
+      expect(row.files.map((file) => file.path)).toEqual(['src/first.ts']);
       expect(row.auditEvents.map((event) => event.action)).toEqual(['connection.updated']);
     },
   );

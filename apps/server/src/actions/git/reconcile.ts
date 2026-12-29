@@ -19,6 +19,15 @@ export const repositoryOurs = (
   generated: string | null,
 ): string | null => (ownership === 'CUSTOMER' && state ? (state.baseExists ? state.baseContent : null) : generated);
 
+/**
+ * A connection saved before #1105 recorded every file of the repository as
+ * agreed, page or no page, and a file without one then read as "deleted in
+ * Nibleaf". Only those rows carry a blob sha, and a sync that settles a row
+ * clears it, so a row that has one and no page is a file nobody imported yet.
+ */
+export const neverImported = (state: { ownership: string; baseExists: boolean; pageId: string | null; baseBlobSha?: string | null }): boolean =>
+  state.ownership === 'SHARED' && state.baseExists && !state.pageId && Boolean(state.baseBlobSha);
+
 /** A previously resolved conflict is only reusable while all three inputs are
  * identical. This prevents a retry from applying a stale choice over edits
  * that arrived after the author made that choice. */

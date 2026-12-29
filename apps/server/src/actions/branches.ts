@@ -162,6 +162,10 @@ export const promoteImportReplacementBranch = async (
       await assertImportStaging(tx, projectId, [branch.id, ...versions.values()]);
       if (expectedDraft !== undefined && !isSameDraft(expectedDraft, await draftFingerprint(tx, projectId, main.id), true)) throw draftChanged();
       await carryOverToReplacement(tx, projectId, main.id, branch.id, history);
+      // Nobody deleted these pages from the repository: Git sync forgets what it agreed about them, and compares their files afresh.
+      await tx.$executeRaw`
+        DELETE FROM "git_file_state" s USING "git_connection" c, "page" p
+        WHERE s."connectionId" = c."id" AND c."projectId" = ${projectId} AND p."id" = s."pageId" AND p."branchId" = ${main.id}`;
       await tx.page.deleteMany({ where: { projectId, branchId: main.id } });
       await tx.page.updateMany({ where: { projectId, branchId: branch.id }, data: { branchId: main.id } });
       await forgetOtherForkPoints(tx, projectId, branch.id);
