@@ -228,7 +228,7 @@ describe.runIf(growthTestsEnabled)('source splice growth', () => {
     const small = edited(3000, page);
     const large = edited(12_000, page);
     try {
-      expect(large.emit().markdown === large.source.replace('ntro', 'xntro')).toBe(true);
+      expect(large.emit().markdown === large.source.replace('Intro _here_', 'Ixntro *here*')).toBe(true);
       const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
       expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
     } finally {

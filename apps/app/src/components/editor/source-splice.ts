@@ -138,16 +138,17 @@ const MARKUP = /\{|<[a-z/!?]/i;
 const RAW_HTML = /^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*<|<(?:pre|script|style|textarea)/im;
 /** What else can name a footnote and not show its call: an image's description, a table row with a cell too many, and math. */
 const MAY_HIDE_CALL = /!\[|[$|]/;
-/** A footnote call as the serializer writes it, as text: `\[^1\]`. */
-const WRITTEN_CALL = /\\\[(\^(?:\\[^\]\s]|[^\\[\]\s])+)\\\]|\\./gs;
+/** A footnote call as the serializer writes it, as text: `\[^1\]`. No bracket is in one, so none is read twice. */
+const WRITTEN_CALL = /\\\[(\^(?:\\[^[\]\s]|[^\\[\]\s])+)\\\]|\\./gs;
 /** A footnote's opening written that way, at the start of a line or where two source lines were joined. */
 const WRITTEN_FOOTNOTE = /(^| )\\\[(\^(?:\\[^\]\s]|[^\\[\]\s])+)\\\]:/gm;
 /** That opening, where the text of a footnote starts, and the spaces after it. */
 const WRITTEN_OPENING = /^\\\[.*?\\\]:\s*/s;
 /** Text that opens a block right after a footnote's label, up to where a backslash makes it text. */
 const OPENS_BLOCK = /^(?:\d{1,9}(?=[.)](?:\s|$))|(?=#{1,6}(?:\s|$)|[-+](?:\s|$)|>|~~~|```|(?:-[ \t]*){3,}(?:\n|$)))/;
-const FOOTNOTE_LABEL = /\[\^((?:\\.|[^\\[\]\s])+)\]:/g;
-const LINK_LIKE_FOOTNOTE = /\[\^((?:\\.|[^\\[\]\s])+)\]\(/g;
+/** These two pass over what a backslash is before: it opens no label, and is not read twice. */
+const FOOTNOTE_LABEL = /\\.|\[\^((?:\\.|[^\\[\]\s])+)\]:/g;
+const LINK_LIKE_FOOTNOTE = /\\.|\[\^((?:\\.|[^\\[\]\s])+)\]\(/g;
 const INDENTED = /^(?: {4}| {0,3}\t)/;
 /** A blank line, also in a quote. */
 const NO_TEXT = /^[ \t>]*$/;
@@ -1579,9 +1580,9 @@ function readsOtherwise({ lines, groups, uses }: GroupedSource, { page, joined, 
   if (joined && lines.some((line) => FOOTNOTE_LINE.test(line))) return true;
   if (moved && groups.some(({ from }, index) => INDENTED.test(lines[from] ?? '') && [...(uses[index]?.named ?? [])].some(isFootnote))) return true;
   const footnotes = new Set<string>();
-  for (const line of lines) for (const [, label] of line.matchAll(FOOTNOTE_LABEL)) footnotes.add(labelKey(label ?? ''));
+  for (const line of lines) for (const [, label] of line.matchAll(FOOTNOTE_LABEL)) if (label !== undefined) footnotes.add(labelKey(label));
   if (footnotes.size === 0) return false;
-  for (const [, label] of page.matchAll(LINK_LIKE_FOOTNOTE)) if (footnotes.has(labelKey(label ?? ''))) return true;
+  for (const [, label] of page.matchAll(LINK_LIKE_FOOTNOTE)) if (label !== undefined && footnotes.has(labelKey(label))) return true;
   return false;
 }
 
