@@ -6,6 +6,16 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
+
+The guided installer can read answers from a private file with `NIBLEAF_ANSWERS_FILE` for unattended installations.
+
+Git sync keeps hidden, draft, unpublished, unlisted and conditional pages out of
+the published site. It imports search exclusions, names affected files in Recent
+operations and writes visibility settings back to Git. Only the dashboard can
+show a hidden page or restore indexing. The older one-way Git import also hides
+restricted pages and lists their files.
+
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
 
 The Contact and Nibleaf Cloud pages are now available in Arabic, at `/ar/contact`
@@ -38,6 +48,9 @@ now says so and shows the original.
 
 The form for suggesting a change to a page now shows this message too, and asks
 before it sends a suggestion the author has not been told about.
+
+The editor now also says so when Enter or a joined paragraph shows readers the text
+of a footnote that nothing on the page refers to, or hides other text in it.
 
 ### Publishing
 
@@ -187,6 +200,11 @@ the canonical path without guessing from draft content.
 - Pull request previews no longer include hidden pages or languages that are turned off, or pages
   deleted after the preview was made. They stop when a site is taken down, and their links are
   no longer written to the request log.
+- **Other pages no longer name a hidden page.** The breadcrumbs of a page could show
+  the title and address of a hidden page above it, and a category could carry the
+  address of a hidden page in it. Both now skip hidden pages. If a hidden page and a
+  visible one had the same address, the site's home or a section address could open
+  the hidden one; it now opens the visible one. Live sites need no new publish (#1167).
 - **The page about private docs matches the dashboard.** "Make your docs private", in
   English and Arabic, now uses **Settings → Visibility & access** and its three
   choices. It also says what stays reachable after a public site is made private, who can
@@ -204,6 +222,13 @@ the canonical path without guessing from draft content.
 - **Test JWT** now shows success only for a token that would be accepted, and names
   its audiences. A token whose groups match no audience is refused, as it is when a
   reader signs in (#1157).
+- **The new-site dialog no longer invents an address.** On a server with no
+  `SITE_BASE_DOMAIN` it showed an address under `nibleaf.com` that the site would
+  never have. It now shows only the site's own part of the address.
+- **Self-hosting:** a new optional setting, `SUPPORT_EMAIL`, tells people where to
+  write for help. It adds **Email support** to the account menu and a line on the
+  sign-in code screens. When upgrading, replace the Compose file so the setting
+  reaches the app, then set it in `.env` if you want it; without it nothing changes.
 - **Self-hosting:** the install command no longer changes the shell you paste it into.
   A failed check used to close the SSH session, and strict error handling stayed on
   afterwards (#1070).
@@ -255,6 +280,14 @@ the canonical path without guessing from draft content.
   removing that line no longer shows it, so show the page in its settings (#1018).
   Pages that an earlier import already showed are not hidden again: check them before
   you publish.
+- **A GitBook import no longer shows everyone a page that only some visitors could see.**
+  A page with an `if` condition at the top of its file, and every page listed under it,
+  is now imported as hidden, so readers can't open it. Where another page includes such
+  a file, its text is left out. A file whose settings at the top can't be read is treated
+  the same way, because they may hold a condition. A page with `noIndex` or
+  `noRobotsIndex` gets **Hide from search engines**. The preview and the import summary
+  name these files, and the links and redirects that lead to a page they hide. Pages that an earlier import already showed stay visible until you
+  import again: check them now (#1140).
 - **Text an import replaces is in the page's History.** This covers GitBook, Mintlify
   and Ghost, and pages in other versions that a Mintlify import updates. Pages larger
   than 512 KB don't fit in History; the import's warnings name them. Import entries

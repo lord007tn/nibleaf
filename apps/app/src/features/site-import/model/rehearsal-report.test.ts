@@ -72,6 +72,47 @@ const FULL = report({
 });
 
 describe('import preview sections', () => {
+  it('says which links and redirects lead to a page imported as hidden, those redirects first', () => {
+    const sections = rehearsalSections(
+      report({
+        links: [{ page: 'home.md', reference: 'beta.md', hidden: 'beta.md' }],
+        redirects: [
+          { from: '/a', to: '/open', status: 'applied' },
+          { from: '/b', to: '/beta', status: 'applied', hidden: true },
+        ],
+      }),
+      wording(),
+    );
+    const note = 'Its page is imported as hidden. Fix before you publish.';
+    expect(sections.map(({ id, rows }) => [id, rows])).toEqual([
+      [
+        'redirects',
+        [
+          { code: '/b', to: '/beta', notes: [note] },
+          { code: '/a', to: '/open', notes: [] },
+        ],
+      ],
+      ['links', [{ code: 'beta.md', notes: [note], file: 'home.md' }]],
+    ]);
+  });
+
+  it('names pages with a visitor condition and pages kept out of search, with what happens to them', () => {
+    const blocks = [
+      { page: 'beta.md', kind: 'page_condition' as const },
+      { page: 'broken.md', kind: 'unreadable_settings' as const },
+      { page: 'beta/keys.md', kind: 'parent_condition' as const },
+      { page: 'home.md', kind: 'limited_include' as const, name: 'beta.md' },
+      { page: 'quiet.md', kind: 'no_index' as const },
+    ];
+    expect(rehearsalSections(report({ blocks }), wording())[0]?.rows).toEqual([
+      { notes: ['For some visitors only: imported as hidden. Set who can read it before you show it.'], file: 'beta.md' },
+      { notes: ['Settings at the top can’t be read: imported as hidden. Fix the file, or check the page before you show it.'], file: 'broken.md' },
+      { notes: ['Under a page for some visitors only: imported as hidden. Set who can read it before you show it.'], file: 'beta/keys.md' },
+      { code: 'beta.md', notes: ['Left out of this page: for some visitors only'], file: 'home.md' },
+      { notes: ['Kept out of search engines, site search and AI answers'], file: 'quiet.md' },
+    ]);
+  });
+
   it('has every section in reading order, losses and blockers open, and no empty one', () => {
     expect(rehearsalSections(FULL, wording()).map(({ id, urgent }) => `${id}${urgent ? '!' : ''}`)).toEqual([
       'blockers!',

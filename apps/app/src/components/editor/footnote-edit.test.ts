@@ -2,7 +2,7 @@
 import { readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { Editor } from '@tiptap/core';
 import type { FootnoteDefinition, Nodes } from 'mdast';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { emitPreservingSource, type LoadedPage } from './source-splice';
 import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-editor';
 
@@ -471,5 +471,421 @@ describe('a footnote that cannot be kept is reported', () => {
     const loaded = load(`${TOP}Keys expire.[^1]\n\n> [^1]: After ninety days.\n`);
     typeAfter('ninety', ' more');
     expect(save(loaded).rewritten.map(({ before }) => before)).toContain('> [^1]: After ninety days.');
+  });
+});
+
+const joinAbove = (text: string) => editor.view.dispatch(editor.state.tr.join(find(text).from - 1));
+const enterBefore = (text: string) => editor.view.dispatch(editor.state.tr.split(find(text).from));
+
+describe('text that moves between a footnote nothing calls and the page is reported (#1125)', () => {
+  it.each<[string, string, () => void, ReturnType<typeof save>]>([
+    [
+      'Enter inside it',
+      'Intro.\n\n[^a]: Private Secret\n',
+      () => enterBefore('Secret'),
+      {
+        markdown: 'Intro.\n\n[^a]: Private \n\nSecret\n',
+        rewritten: [{ before: '[^a]: Private Secret', after: '[^a]: Private \n\nSecret' }],
+      },
+    ],
+    [
+      'its label deleted, and joined to the paragraph above with no space',
+      'Intro\n\n[^a]: Secret\n',
+      () => {
+        replace('[^a]: ', '');
+        joinAbove('Secret');
+      },
+      { markdown: 'IntroSecret\n', rewritten: [{ before: '[^a]: Secret', after: 'IntroSecret' }] },
+    ],
+    [
+      'a paragraph joined to it with no space',
+      '[^a]: Private\n\nPublic\n',
+      () => joinAbove('Public'),
+      { markdown: '[^a]: PrivatePublic\n', rewritten: [{ before: 'Public', after: '[^a]: PrivatePublic' }] },
+    ],
+  ])('%s', (_name, source, edit, expected) => {
+    const loaded = load(source);
+    edit();
+    expect(save(loaded)).toEqual(expected);
+  });
+
+  // Every kind of text at a join: a word, one letter, an emoji, formatting, other scripts.
+  const HIDDEN = ['Secret', 'S', '🔒', '**Secret**', '`secret`', 'Secret words here', 'سر', '秘密', '(Secret)'];
+  const SHOWN = ['Intro', 'I', 'Intro.', '**Intro**', 'See [docs](/docs)', 'The intro', 'مقدمة', '简介'];
+  const shownText = (markdown: string) =>
+    readerTree(markdown)
+      .children.filter(({ type }) => type !== 'footnoteDefinition')
+      .map(textOf)
+      .join('\n');
+  const blockStart = (place: number) => {
+    let start = 0;
+    for (let index = 0; index < place; index++) start += editor.state.doc.child(index).nodeSize;
+    return start;
+  };
+
+  describe.each(HIDDEN)('a footnote that says %s', (text) => {
+    const plain = text.replace(/[*`]/g, '');
+
+    it.each(SHOWN)('joined without its label to %s', (above) => {
+      const loaded = load(`${above}\n\n[^a]: ${text}\n`);
+      replace('[^a]: ', '');
+      editor.view.dispatch(editor.state.tr.join(blockStart(1)));
+      const { markdown, rewritten } = save(loaded);
+      expect(shownText(markdown)).toContain(plain);
+      expect(rewritten).toEqual([{ before: `[^a]: ${text}`, after: markdown.trimEnd() }]);
+    });
+
+    it.each(SHOWN)('with %s joined to it', (below) => {
+      const loaded = load(`[^a]: ${text}\n\n${below}\n`);
+      editor.view.dispatch(editor.state.tr.join(blockStart(1)));
+      const { markdown, rewritten } = save(loaded);
+      expect(shownText(markdown)).toBe('');
+      expect(rewritten).toEqual([{ before: below, after: markdown.trimEnd() }]);
+    });
+
+    it('split before it by Enter', () => {
+      const loaded = load(`Intro.\n\n[^a]: Private ${text}\n\nThe end.\n`);
+      const start = blockStart(1) + 1;
+      editor.view.dispatch(editor.state.tr.split(start + '[^a]: Private '.length));
+      const { markdown, rewritten } = save(loaded);
+      expect(shownText(markdown)).toContain(plain);
+      expect(rewritten).toEqual([{ before: `[^a]: Private ${text}`, after: `[^a]: Private \n\n${text}` }]);
+    });
+  });
+
+  /** What each notice says, for footnotes that share a word. */
+  it.each<[string, string, () => void, ReturnType<typeof save>['rewritten']]>([
+    [
+      'joined to the paragraphs above',
+      'Rule1\n\n[^a]: Secret\n\nRule2\n\n[^b]: Secret\n',
+      () => {
+        for (const label of ['[^a]: ', '[^b]: ']) {
+          const { from, to } = find(label);
+          editor.view.dispatch(editor.state.tr.delete(from - 2, to));
+        }
+      },
+      [
+        { before: '[^a]: Secret', after: 'Rule1Secret' },
+        { before: '[^b]: Secret', after: 'Rule2Secret' },
+      ],
+    ],
+    [
+      'joined after a full stop',
+      'Rule1.\n\n[^a]: Our Secret\n\nRule2.\n\n[^b]: Our Secret\n',
+      () => {
+        for (const label of ['[^a]: ', '[^b]: ']) {
+          const { from, to } = find(label);
+          editor.view.dispatch(editor.state.tr.delete(from - 2, to));
+        }
+      },
+      [
+        { before: '[^a]: Our Secret', after: 'Rule1.Our Secret' },
+        { before: '[^b]: Our Secret', after: 'Rule2.Our Secret' },
+      ],
+    ],
+    [
+      'split by Enter',
+      '[^a]: Private Secret\n\nMiddle\n\n[^b]: Other Secret\n',
+      () => {
+        for (const text of ['Private Secret', 'Other Secret']) editor.view.dispatch(editor.state.tr.split(find(text).to - 'Secret'.length));
+      },
+      [
+        { before: '[^a]: Private Secret', after: '[^a]: Private \n\nSecret' },
+        { before: '[^b]: Other Secret', after: '[^b]: Other \n\nSecret' },
+      ],
+    ],
+    [
+      'with a paragraph joined to each',
+      '[^a]: One\n\nPublic\n\n[^b]: Two\n\nPublic\n',
+      () => {
+        for (const text of ['One', 'Two']) editor.view.dispatch(editor.state.tr.join(find(text).to + 1));
+      },
+      [
+        { before: 'Public', after: '[^a]: OnePublic' },
+        { before: 'Public', after: '[^b]: TwoPublic' },
+      ],
+    ],
+  ])('two that end in the same word, %s: each notice names only where its own text went', (_name, source, edit, rewritten) => {
+    const loaded = load(source);
+    edit();
+    expect(save(loaded).rewritten).toEqual(rewritten);
+  });
+
+  it('of two that say the same, one removed and the other joined: only that one is reported', () => {
+    const loaded = load('Rule1\n\n[^a]: Secret\n\nRule2\n\n[^b]: Secret\n');
+    removeBlock('[^a]');
+    const { from, to } = find('[^b]: ');
+    editor.view.dispatch(editor.state.tr.delete(from - 2, to));
+    expect(save(loaded).rewritten).toEqual([{ before: '[^b]: Secret', after: 'Rule2Secret' }]);
+  });
+
+  it.each([
+    ['is its label', '[^1]: 1'],
+    ['is its label, a word', '[^Secret]: Secret'],
+    ['starts with its label', '[^1]: 1 is the first'],
+  ])('one whose text %s, joined to the paragraph above without it', (_name, footnote) => {
+    const loaded = load(`Intro.\n\n${footnote}\n`);
+    const [label = ''] = /^\S+ /.exec(footnote) ?? [];
+    const { from, to } = find(label);
+    editor.view.dispatch(editor.state.tr.delete(from - 2, to));
+    const after = `Intro.${footnote.slice(label.length)}`;
+    expect(save(loaded)).toEqual({ markdown: `${after}\n`, rewritten: [{ before: footnote, after }] });
+  });
+
+  it('a long word that repeats its text is saved in it', () => {
+    const loaded = load('[^a]: abc\n');
+    const pasted = `${'abc'.repeat(20_000)}x`;
+    replace('abc', pasted);
+    const { markdown, rewritten } = save(loaded);
+    // Not compared whole: the difference would be printed.
+    expect(markdown === `[^a]: ${pasted}\n`).toBe(true);
+    expect(rewritten).toHaveLength(0);
+  });
+
+  it('what is saved does not depend on finding what to report', () => {
+    const loaded = load('Intro\n\n[^a]: Private _Secret_\n');
+    typeAfter('Private', ' still');
+    // Only the search for text that moved uses it.
+    const search = vi.spyOn(Array.prototype, 'findLastIndex').mockImplementation(() => {
+      throw new Error('No search');
+    });
+    try {
+      expect(save(loaded)).toEqual({ markdown: 'Intro\n\n[^a]: Private still *Secret*\n', rewritten: [] });
+      expect(search).toHaveBeenCalled();
+    } finally {
+      search.mockRestore();
+    }
+  });
+
+  it.each(['→', '+', '$', '…', '👩‍💻', '❤️', '*', '—', '→ →', 'سِرٌّ'])('text that is only %s', (text) => {
+    // Alone, these two open a list.
+    const written = /^[*+]$/.test(text) ? `\\${text}` : text;
+    const joined = load(`[^a]: Private\n\n${written}\n`);
+    editor.view.dispatch(editor.state.tr.join(blockStart(1)));
+    const hidden = save(joined);
+    expect(shownText(hidden.markdown)).toBe('');
+    expect(hidden.rewritten).toEqual([{ before: written, after: hidden.markdown.trimEnd() }]);
+
+    const unlabelled = load(`Intro\n\n[^a]: ${written}\n`);
+    replace('[^a]: ', '');
+    editor.view.dispatch(editor.state.tr.join(blockStart(1)));
+    const shown = save(unlabelled);
+    expect(shownText(shown.markdown)).toBe(`Intro${text}`);
+    expect(shown.rewritten).toEqual([{ before: `[^a]: ${written}`, after: shown.markdown.trimEnd() }]);
+
+    const split = load(`Intro\n\n[^a]: Private ${written}\n`);
+    editor.view.dispatch(editor.state.tr.split(blockStart(1) + 1 + '[^a]: Private '.length));
+    const { markdown, rewritten } = save(split);
+    // The serializer does not escape a lone `+`, whatever page it is on.
+    if (text !== '+') expect(shownText(markdown)).toContain(text);
+    expect(rewritten).toEqual([{ before: `[^a]: Private ${written}`, after: markdown.slice('Intro\n\n'.length).trimEnd() }]);
+  });
+
+  it('a word with vowel marks, split and joined', () => {
+    const loaded = load('مُقَدِّمَةٌ\n\n[^a]: سِرٌّ\n');
+    replace('[^a]: ', '');
+    joinAbove('سِرٌّ');
+    expect(save(loaded).rewritten).toEqual([{ before: '[^a]: سِرٌّ', after: 'مُقَدِّمَةٌسِرٌّ' }]);
+  });
+
+  const PAGE = 'Intro\n\n[^a]: Private Secret\n\nThe end\n';
+  it.each<[string, string, () => void, string]>([
+    ['Enter inside a word', PAGE, () => enterBefore('cret'), 'cret'],
+    ['Enter before all of its text', PAGE, () => enterBefore('Private'), 'Private Secret'],
+    [
+      'Enter, then typing on both sides of it',
+      PAGE,
+      () => {
+        enterBefore('Secret');
+        typeAfter('Private', ' still');
+        typeAfter('Secret', ' too');
+      },
+      'Secret too',
+    ],
+    [
+      'Enter, then the next paragraph edited',
+      PAGE,
+      () => {
+        enterBefore('Secret');
+        typeAfter('The end', ' now');
+      },
+      'Secret',
+    ],
+    [
+      'Enter, then the next paragraph joined',
+      PAGE,
+      () => {
+        enterBefore('Secret');
+        joinAbove('The end');
+      },
+      'SecretThe end',
+    ],
+    [
+      'two paragraphs pasted into it',
+      PAGE,
+      () => {
+        editor.commands.setTextSelection(find('Secret').from);
+        editor.view.pasteHTML('<p>One.</p><p>Two.</p>', new Event('paste') as ClipboardEvent);
+      },
+      'Two.Secret',
+    ],
+    ['Enter in the first of two on neighbouring lines', 'Intro\n\n[^a]: Private Secret\n[^b]: Other\n', () => enterBefore('Secret'), 'Secret'],
+    [
+      'joined to the paragraph above, which was edited before',
+      'Intro\n\n[^a]: Secret\n',
+      () => {
+        typeAfter('Intro', 's');
+        replace('[^a]: ', '');
+        joinAbove('Secret');
+      },
+      'IntrosSecret',
+    ],
+    [
+      'joined once the paragraph between them is removed',
+      'Intro\n\nMiddle\n\n[^a]: Secret\n',
+      () => {
+        removeBlock('Middle');
+        replace('[^a]: ', '');
+        joinAbove('Secret');
+      },
+      'IntroSecret',
+    ],
+    [
+      'joined without its label to the paragraph below',
+      'Intro.\n\n[^a]: Secret\n\nThe end\n',
+      () => {
+        replace('[^a]: ', '');
+        joinAbove('The end');
+      },
+      'SecretThe end',
+    ],
+  ])('%s', (_name, source, edit, shown) => {
+    const loaded = load(source);
+    edit();
+    const { markdown, rewritten } = save(loaded);
+    expect(shownText(markdown)).toContain(shown);
+    expect(rewritten).toHaveLength(1);
+    expect(rewritten[0]?.before).toContain('[^a]: ');
+    expect(rewritten[0]?.after).toContain(shown);
+  });
+
+  // An edit that shows and hides nothing is the writer's own.
+  const insertAfter = (text: string, typed: string) => {
+    const at = editor.state.doc.resolve(find(text).from).after(1);
+    editor.view.dispatch(editor.state.tr.insert(at, editor.schema.node('paragraph', null, editor.schema.text(typed))));
+  };
+  describe.each([
+    ['called', 'Intro[^a]'],
+    ['called by nothing', 'Intro'],
+    ['called from a table', 'Intro\n\n| Plan |\n| --- |\n| Free[^a] |'],
+  ])('ordinary edits next to a footnote that is %s are not reported', (_called, top) => {
+    it.each<[string, () => void]>([
+      ['a letter typed in the paragraph above', () => typeAfter('Intro', 's')],
+      ['a letter typed in the paragraph below', () => typeAfter('The end', 's')],
+      [
+        'words typed on every side',
+        () => {
+          for (const text of ['Intro', 'Private', 'Secret', 'The end']) typeAfter(text, ' and more');
+        },
+      ],
+      ['its last word deleted', () => replace(' Secret', '')],
+      [
+        'its last word deleted, and a paragraph added',
+        () => {
+          replace(' Secret', '');
+          insertAfter('Private', 'Something else entirely.');
+        },
+      ],
+      ['its first word deleted', () => replace('Private ', '')],
+      ['its text replaced', () => replace('Private Secret', 'Nothing')],
+      ['Enter at its end, and a paragraph typed', () => insertAfter('Private', 'A new paragraph.')],
+      ['Enter at its end, and its own words typed again', () => insertAfter('Private', 'Private Secret')],
+      ['Enter in the paragraph below', () => enterBefore('end')],
+      [
+        'two paragraphs below it joined',
+        () => {
+          enterBefore('end');
+          joinAbove('end');
+        },
+      ],
+      ['the paragraph below removed', () => removeBlock('The end')],
+      [
+        'the paragraph below removed, and a word typed in it',
+        () => {
+          removeBlock('The end');
+          typeAfter('Private', ' note');
+        },
+      ],
+      ['a space typed at its end', () => typeAfter('Secret', ' ')],
+      ['a full stop typed at its end', () => typeAfter('Secret', '.')],
+      [
+        'its last word deleted, and full stops typed around it',
+        () => {
+          replace(' Secret', '.');
+          typeAfter('Intro', '.');
+          typeAfter('The end', '.');
+        },
+      ],
+    ])('%s', (_name, edit) => {
+      const source = `${top}\n\n[^a]: Private Secret\n\nThe end\n`;
+      const loaded = load(source);
+      edit();
+      const { markdown, rewritten } = save(loaded);
+      expect(rewritten).toEqual([]);
+      expect(Object.keys(footnotes(markdown))).toEqual(['a']);
+    });
+  });
+
+  // The page around the block that holds it is the writer's to edit.
+  describe.each([
+    ['a list', '- One\n- Two\n\n  [^a]: Private Secret'],
+    ['a quote', '> Quoted.\n>\n> [^a]: Private Secret'],
+    ['a callout', '<Callout type="info">\n\n[^a]: Private Secret\n\n</Callout>'],
+  ])('ordinary edits next to a hidden footnote in %s are not reported', (_where, block) => {
+    it.each<[string, () => void]>([
+      ['a letter typed above and below', () => ['Intro', 'The end'].map((text) => typeAfter(text, 's'))],
+      ['words of it typed above', () => typeAfter('Intro', ' to the Secret')],
+      ['a paragraph added above', () => insertAfter('Intro', 'A new paragraph.')],
+      ['Enter in the paragraph below', () => enterBefore('end')],
+      ['the paragraph below removed', () => removeBlock('The end')],
+    ])('%s', (_name, edit) => {
+      const loaded = load(`Intro\n\n${block}\n\nThe end\n`);
+      edit();
+      const { markdown, rewritten } = save(loaded);
+      expect(rewritten).toEqual([]);
+      expect(markdown).toContain(block);
+    });
+  });
+
+  it.each<[string, () => void]>([
+    ['a letter typed above', () => typeAfter('Intro', 's')],
+    ['its label typed above', () => typeAfter('Intro', ' a')],
+    ['a word that has its text in it typed above', () => typeAfter('Intro', ' Secretly')],
+  ])('removed, and %s: nothing is reported', (_name, edit) => {
+    const loaded = load(PAGE.replace('Private ', ''));
+    removeBlock('Secret');
+    edit();
+    expect(save(loaded).rewritten).toEqual([]);
+  });
+
+  it('Enter in one that readers are shown is not reported, whatever else calls nothing', () => {
+    const loaded = load('Intro[^b]\n\n[^a]: Private\n\n[^b]: Shown to all\n');
+    enterBefore('to all');
+    expect(save(loaded).rewritten).toEqual([]);
+  });
+});
+
+describe('a label with an escaped bracket', () => {
+  const source = (call: string) => `Intro${call}\n\n[^a\\]b]: Private Secret\n`;
+
+  it.each([
+    ['called', '[^a\\]b]'],
+    ['called by nothing', ''],
+  ])('one %s becomes text when its text is edited, which is reported (#1181)', (_called, call) => {
+    const loaded = load(source(call));
+    typeAfter('Secret', 's');
+    const { markdown, rewritten } = save(loaded);
+    expect(footnotes(markdown)).toEqual({});
+    expect(rewritten).toEqual([{ before: '[^a\\]b]: Private Secret', after: '\\[^a\\]b\\]: Private Secrets' }]);
   });
 });
