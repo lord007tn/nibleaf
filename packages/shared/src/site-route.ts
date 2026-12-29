@@ -96,9 +96,14 @@ export const pageBelongsToVersion = (page: SnapshotPage, version: SnapshotVersio
 export const pagesForVersion = (snapshot: SiteSnapshot, version: SnapshotVersion): SnapshotPage[] =>
   snapshot.pages.filter((page) => pageBelongsToVersion(page, version));
 
+/** The page readers get at a path: the first visible one, in snapshot order. A
+ *  hidden page or a group can have the same path. */
+const visiblePageAt = (pages: readonly SnapshotPage[], path: string): SnapshotPage | undefined =>
+  pages.find((page) => page.kind === 'PAGE' && !page.hidden && page.path === path);
+
 export const firstPage = (pages: readonly SnapshotPage[], languageCode?: string): SnapshotPage | undefined => {
   const first = flattenNav(buildNavTree(pages, languageCode))[0];
-  return first ? pages.find((p) => p.path === first.path) : undefined;
+  return first ? visiblePageAt(pages, first.path) : undefined;
 };
 
 export const firstPageUnder = (pages: readonly SnapshotPage[], languageCode: string | undefined, prefix: string): SnapshotPage | undefined => {
@@ -106,7 +111,7 @@ export const firstPageUnder = (pages: readonly SnapshotPage[], languageCode: str
     return undefined;
   }
   const first = flattenNav(buildNavTree(pages, languageCode)).find((node) => node.path.startsWith(`${prefix}/`));
-  return first ? pages.find((p) => p.path === first.path) : undefined;
+  return first ? visiblePageAt(pages, first.path) : undefined;
 };
 
 export interface ResolvedSitePage {
@@ -142,8 +147,6 @@ interface LanguagePageIndex {
   pages: readonly SnapshotPage[];
   /** The first visible PAGE at each path, in snapshot order. */
   servedByPath: Map<string, SnapshotPage>;
-  /** The first page of any kind at each path, in snapshot order. */
-  anyByPath: Map<string, SnapshotPage>;
   /** The language's home: the translation of the default language's home,
    *  computed for the home it was asked about (`from`), or null if there's none. */
   homeTranslation?: { from: SnapshotPage; page: SnapshotPage | null };
@@ -170,12 +173,10 @@ const languagePageIndex = (snapshot: SiteSnapshot, version: SnapshotVersion, lan
   if (known) return known;
   const pages = pagesForLanguage(pagesForVersion(snapshot, version), languageCode);
   const servedByPath = new Map<string, SnapshotPage>();
-  const anyByPath = new Map<string, SnapshotPage>();
   for (const page of pages) {
-    if (!anyByPath.has(page.path)) anyByPath.set(page.path, page);
     if (page.kind === 'PAGE' && !page.hidden && !servedByPath.has(page.path)) servedByPath.set(page.path, page);
   }
-  const index: LanguagePageIndex = { pages, servedByPath, anyByPath };
+  const index: LanguagePageIndex = { pages, servedByPath };
   entry.byScope.set(key, index);
   return index;
 };
@@ -218,7 +219,7 @@ const indexedFirstPageUnder = (index: LanguagePageIndex, languageCode: string, p
     index.firstUnder = firstUnder;
   }
   const path = index.firstUnder.get(prefix);
-  return path === undefined ? undefined : index.anyByPath.get(path);
+  return path === undefined ? undefined : index.servedByPath.get(path);
 };
 
 export const resolveSitePage = (snapshot: SiteSnapshot, path: string, lang?: string, version?: string): ResolvedSitePage | null => {
