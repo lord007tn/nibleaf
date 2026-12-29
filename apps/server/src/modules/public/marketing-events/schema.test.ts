@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { marketingEventBody } from './schema';
 
 describe('marketing event privacy boundary', () => {
+  it.each([
+    ['/tools/rtl-documentation-readiness', true],
+    ['/ar/tools/rtl-documentation-readiness', true],
+    ['/fr/tools/rtl-documentation-readiness', false],
+    ['/ar/tools/rtl-documentation-readiness?private', false],
+    ['/ar/tools/other', false],
+  ] as const)('allows only the two exact grader paths (%s)', (page_path, accepted) => {
+    const properties = { input_mode: 'html', page_path, product: 'nibleaf', rubric_version: '0.1.0', tool_slug: 'rtl-documentation-readiness' };
+    expect(marketingEventBody.safeParse({ event: 'free_tool_started', properties }).success).toBe(accepted);
+  });
+
   it('accepts grader result attribution without relabeling it as an article', () => {
     const properties = {
       destination: 'signup',

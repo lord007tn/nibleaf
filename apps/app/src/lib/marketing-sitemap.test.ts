@@ -29,6 +29,7 @@ describe('marketing sitemap', () => {
       '/ar/use-cases/product-docs': '2026-12-27',
       '/ar/use-cases/api-docs': '2026-12-27',
       '/guides': '2026-12-27',
+      '/ar/tools/rtl-documentation-readiness': '2026-12-29',
       '/tools/rtl-documentation-readiness': '2026-12-27',
       '/compare/nibleaf-vs-mintlify': '2026-12-29',
       '/compare/nibleaf-vs-gitbook': '2026-12-29',
