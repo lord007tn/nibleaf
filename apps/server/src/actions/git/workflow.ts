@@ -1461,9 +1461,9 @@ export const getGitWorkspaceStatus = async (projectId: string) => {
 /** A ready pull-request preview. The link is posted on the pull request, which
  *  may sit in a public repository, so a preview of a site that is not public
  *  (Team only or Invited readers) opens only for a signed-in member of the site.
- *  Readers never see unpublished drafts. Hidden pages are left out here as well
- *  as when the preview is stored: older previews hold them, and a page can be
- *  hidden later. */
+ *  Readers never see unpublished drafts. What the published site would not
+ *  serve is left out here as well as when the preview is stored: older previews
+ *  hold it, and a page or language can be withdrawn later. */
 export const getReadyGitPreview = async (token: string, headers: Headers) => {
   if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) throw notFound('git preview');
   const preview = await prisma.gitPreview.findUnique({
@@ -1476,8 +1476,15 @@ export const getReadyGitPreview = async (token: string, headers: Headers) => {
   if (preview.project.accessMode !== 'PUBLIC' && !(await isSiteMemberRequest(preview.projectId, headers))) {
     throw notFound('git preview', { reason: 'private' });
   }
-  const hidden = await prisma.page.findMany({ where: { projectId: preview.projectId, hidden: true }, select: { id: true } });
-  const snapshot = gitPreviewSnapshot(preview.snapshot as unknown as SiteSnapshot, new Set(hidden.map((page) => page.id)));
+  const { projectId } = preview;
+  const [pages, languages] = await Promise.all([
+    prisma.page.findMany({ where: { projectId, hidden: false }, select: { id: true } }),
+    prisma.language.findMany({ where: { projectId, enabled: true }, select: { code: true } }),
+  ]);
+  const snapshot = gitPreviewSnapshot(preview.snapshot as unknown as SiteSnapshot, {
+    pageIds: new Set(pages.map((page) => page.id)),
+    languageCodes: new Set(languages.map((language) => language.code)),
+  });
   return { status: preview.status, snapshot, completedAt: preview.completedAt };
 };
 

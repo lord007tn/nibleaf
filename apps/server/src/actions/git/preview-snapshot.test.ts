@@ -44,13 +44,22 @@ describe('gitPreviewSnapshot', () => {
   it('drops hidden pages, links and redirects to them, and keeps the pages under them', () => {
     const result = gitPreviewSnapshot(
       snapshot([page('intro'), page('secret', { hidden: true }), page('child', { parentId: 'secret' }), page('later')]),
-      new Set(['later']),
+      { pageIds: new Set(['intro', 'secret', 'child']), languageCodes: new Set(['en', 'ar']) },
     );
     expect(result.pages.map(({ id, parentId }) => ({ id, parentId }))).toEqual([
       { id: 'intro', parentId: null },
       { id: 'child', parentId: null },
     ]);
     expect(JSON.stringify(result)).not.toMatch(/secret|later/);
+  });
+
+  it('drops a language that is off now, but never the default one', () => {
+    const result = gitPreviewSnapshot(snapshot([page('intro'), page('arabic', { languageCode: 'ar' })]), {
+      pageIds: new Set(['intro', 'arabic']),
+      languageCodes: new Set(),
+    });
+    expect(result.pages.map(({ id }) => id)).toEqual(['intro']);
+    expect(result.project.languages.map(({ code }) => code)).toEqual(['en']);
   });
 
   it('keeps the language prefixes the whole draft gives, also when filtered twice', () => {

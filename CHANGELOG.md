@@ -178,7 +178,9 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
-- Pull request previews no longer include hidden pages.
+- Pull request previews no longer include hidden pages, or pages deleted and languages turned
+  off after the preview was made. They stop when a site is taken down, and their links are
+  no longer written to the request log.
 - **The page about private docs matches the dashboard.** "Make your docs private", in
   English and Arabic, now uses **Settings → Visibility & access** and its three
   choices. It also says what stays reachable after a public site is made private, who can
