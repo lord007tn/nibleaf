@@ -83,6 +83,38 @@ describe.skipIf(process.env.GITBOOK_REHEARSAL !== '1')('GitBook with real Postgr
     console.info('Serializable adapter receipt: concurrent update -> P2034; committed writer retained');
   }, 180_000);
 
+  it('tells an expired transaction from a busy database and from a mistake, all P2028 in the real client', async () => {
+    const { importTransactionFailure } = await import('../import-draft');
+    const answerTo = (run: Promise<unknown>) => run.then(() => null, importTransactionFailure).catch((error: unknown) => error);
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const expired = db.prisma.$transaction(
+      async (tx) => {
+        await pause(300);
+        await tx.project.count();
+      },
+      { timeout: 50 },
+    );
+    expect(await answerTo(expired)).toMatchObject({ code: 'import:timed_out', cause: { code: 'P2028' } });
+
+    const leaked = await db.prisma.$transaction(async (tx) => {
+      await tx.project.count();
+      return { tx };
+    });
+    const closed = await answerTo(leaked.tx.project.count());
+    expect(closed).toMatchObject({ code: 'P2028' });
+
+    // The pool has 10 connections by default: take them all.
+    const holders = Array.from({ length: 10 }, () =>
+      db.prisma.$transaction(async (tx) => {
+        await tx.project.count();
+        await pause(2000);
+      }),
+    );
+    await pause(500);
+    expect(await answerTo(db.prisma.$transaction((tx) => tx.project.count(), { maxWait: 100 }))).toMatchObject({ code: 'import:busy' });
+    await Promise.all(holders);
+  }, 180_000);
+
   it('rejects a promotion racing with an edit after its fingerprint read', async () => {
     const { project, page } = await fixture();
     const fingerprint = await branches.captureImportDraft(project.id);

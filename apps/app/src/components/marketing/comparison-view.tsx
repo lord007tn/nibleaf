@@ -2,6 +2,7 @@ import { NibleafMark } from '@nibleaf/design-system/brand';
 import { ArrowRight, Check, ExternalLink, Minus, X } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import type { AlternativesRoundup, Comparison, FaqEntry, FeatureCell, FeatureRow, PickReasons, PricingTable } from '@/lib/comparison-data';
+import { docusaurusGuide, gitbookGuide, readmeGuide } from './copy/migration-guides';
 import type { ComparisonPageCopy, ComparisonSourceKey, MarketingLang, RichText } from './copy/types';
 import { isolateLatin } from './site/isolate-latin';
 import { Eyebrow, invertedOutlineButton, primaryButton } from './site/primitives';
@@ -64,6 +65,7 @@ export function ComparisonView({ data, nibleafPricing, copy, lang }: ComparisonV
         eyebrow={copy.hero.compareEyebrow}
         heading={data.heading}
         paragraphs={data.directAnswer}
+        competitor={data.competitorName}
         asOf={data.competitorPricing.asOf}
       />
       {data.slug === 'nibleaf-vs-gitbook' || data.slug === 'nibleaf-vs-mintlify' ? <GitbookMintlifyGuideLink copy={copy} lang={lang} /> : null}
@@ -92,6 +94,7 @@ export function AlternativesView({ data, nibleafPricing, copy, lang }: Alternati
         eyebrow={copy.hero.alternativesEyebrow}
         heading={data.heading}
         paragraphs={data.directAnswer}
+        competitor={data.competitorName}
         asOf={data.competitorPricing.asOf}
       />
       {data.slug === 'gitbook' || data.slug === 'mintlify' ? <GitbookMintlifyGuideLink copy={copy} lang={lang} /> : null}
@@ -124,7 +127,10 @@ export function AlternativesView({ data, nibleafPricing, copy, lang }: Alternati
                   </a>
                 )}
               </div>
-              <p className="mt-3 text-muted-foreground text-sm leading-relaxed">{isolateLatin(alt.description, lang)}</p>
+              <p className="mt-3 text-muted-foreground text-sm leading-relaxed">
+                {isolateLatin(alt.description, lang)}
+                {alt.name === 'Docusaurus' ? <DocusaurusGuide lang={lang} /> : null}
+              </p>
               <p className="mt-3 text-sm">
                 <span className="font-medium">{copy.alternatives.bestFor}</span>{' '}
                 <span className="text-muted-foreground">{isolateLatin(alt.bestFor, lang)}</span>
@@ -169,14 +175,25 @@ function GitbookMintlifyGuideLink({ copy, lang }: PageLanguage) {
   );
 }
 
+function DocusaurusGuide({ lang }: { lang: MarketingLang }) {
+  return (
+    <Rich
+      text={[lang === 'ar' ? ' لمعرفة كيفية نقل الصفحات عبر Git، راجع ' : ' To bring pages in through Git, see ', docusaurusGuide[lang], '.']}
+      lang={lang}
+      linkClassName="underline underline-offset-2"
+    />
+  );
+}
+
 function PageHero({
   copy,
   lang,
   eyebrow,
   heading,
   paragraphs,
+  competitor,
   asOf,
-}: PageLanguage & { eyebrow: string; heading: string; paragraphs: string[]; asOf: string }) {
+}: PageLanguage & { eyebrow: string; heading: string; paragraphs: string[]; competitor: string; asOf: string }) {
   return (
     <section className="border-border border-b">
       <div className="mx-auto max-w-3xl px-6 py-20">
@@ -199,6 +216,18 @@ function PageHero({
         </p>
         <p className="mx-auto mt-4 max-w-2xl text-muted-foreground text-sm leading-relaxed">
           <Rich text={copy.hero.availability} lang={lang} linkClassName="underline underline-offset-2" />
+          {competitor === 'Docusaurus' ? <DocusaurusGuide lang={lang} /> : null}
+          {competitor === 'GitBook' || competitor === 'ReadMe' ? (
+            <Rich
+              text={[
+                lang === 'ar' ? ' لخطوات نقل الوثائق، راجع ' : ' For migration steps, see ',
+                (competitor === 'GitBook' ? gitbookGuide : readmeGuide)[lang],
+                '.',
+              ]}
+              lang={lang}
+              linkClassName="underline underline-offset-2"
+            />
+          ) : null}
         </p>
       </div>
     </section>

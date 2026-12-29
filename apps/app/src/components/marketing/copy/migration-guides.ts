@@ -1,0 +1,14 @@
+export const docusaurusGuide = {
+  en: { label: 'Move from Docusaurus', href: 'https://docs.nibleaf.com/use-nibleaf/migrate-from-docusaurus' },
+  ar: { label: 'الانتقال من Docusaurus', href: 'https://docs.nibleaf.com/ar/use-nibleaf/migrate-from-docusaurus' },
+};
+
+export const gitbookGuide = {
+  en: { label: 'Move from GitBook', href: 'https://docs.nibleaf.com/use-nibleaf/migrate-from-gitbook' },
+  ar: { label: 'الانتقال من GitBook', href: 'https://docs.nibleaf.com/ar/use-nibleaf/migrate-from-gitbook' },
+};
+
+export const readmeGuide = {
+  en: { label: 'Move from ReadMe', href: 'https://docs.nibleaf.com/use-nibleaf/migrate-from-readme' },
+  ar: { label: 'الانتقال من ReadMe', href: 'https://docs.nibleaf.com/ar/use-nibleaf/migrate-from-readme' },
+};
