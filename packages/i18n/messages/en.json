@@ -1099,7 +1099,7 @@
   "settings_visibility_jwt_unlink": "Unlink portal ID from {name}",
   "settings_visibility_jwt_unlinkaction": "Unlink portal ID",
   "settings_visibility_jwt_unlinkwarning": "This ends the reader’s sessions and invitation links. The next portal sign-in with this ID goes to {name}.",
-  "settings_visibility_jwt_revokedconflict": "This token is refused because access for {name} was revoked, so restore it first if needed.",
+  "settings_visibility_jwt_revokedconflict": "This token is refused because {name}'s access was revoked. Restore their access first if they should be allowed in.",
   "settings_visibility_jwt_replaceunknown": "Replace or remove the unknown audience before saving.",
   "settings_visibility_jwt_noidentifier": "This ends the reader’s sessions and invitation links and leaves them without an identifier. The next portal sign-in with this ID goes to {name}.",
   "settings_visibility_jwt_unlinked": "Portal ID unlinked",

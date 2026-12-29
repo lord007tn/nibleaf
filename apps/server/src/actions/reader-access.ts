@@ -836,13 +836,18 @@ const jwtReader = async (
 /** The reader an assertion is about, if the site has one already. When its
  *  subject and its email belong to two different readers it is about neither,
  *  and must be refused: `ambiguous`. */
-const matchReader = async (client: Prisma.TransactionClient, where: Awaited<ReturnType<typeof jwtReader>>['identity']) => {
-  const readers = await client.reader.findMany({ where, select: { id: true, revokedAt: true, externalSubject: true, email: true } });
-  return { existing: readers[0], ambiguous: readers.length > 1, readers };
-};
+type ReaderMatch = { id: string; revokedAt: Date | null; externalSubject: string | null; email: string | null };
+const matchReader = (readers: ReaderMatch[]) => ({ existing: readers[0], ambiguous: readers.length > 1, readers });
 
-const lockMatchingReaders = (tx: Prisma.TransactionClient, projectId: string, externalSubject: string, email: string | null) =>
-  tx.$queryRaw`SELECT "id" FROM "reader" WHERE "projectId"=${projectId} AND ("externalSubject"=${externalSubject} OR "email"=${email}) ORDER BY "id" FOR UPDATE`;
+// Match only the rows locked by this statement. A later insert takes the
+// existing unique-conflict retry path, which acquires the locks again.
+const lockMatchingReaders = async (tx: Prisma.TransactionClient, projectId: string, externalSubject: string, email: string | null) =>
+  matchReader(
+    await tx.$queryRaw<ReaderMatch[]>`
+    SELECT "id", "revokedAt", "externalSubject", "email" FROM "reader"
+    WHERE "projectId" = ${projectId} AND ("externalSubject" = ${externalSubject} OR "email" = ${email})
+    ORDER BY "id" FOR UPDATE`,
+  );
 
 /** Validate the sample against the saved settings without consuming it. */
 const checkedAssertion = async (projectId: string, token: string) => {
@@ -863,15 +868,14 @@ const checkedAssertion = async (projectId: string, token: string) => {
 };
 
 export const unlinkPortalSubject = async (projectId: string, readerId: string, actorUserId: string, token: string) => {
-  const { configuration, identity, externalSubject, email } = await checkedAssertion(projectId, token);
+  const { configuration, externalSubject, email } = await checkedAssertion(projectId, token);
   return withConflictRetry(() =>
     prisma.$transaction(async (tx) => {
       await lockProject(tx, projectId);
       const current = await tx.jwtAccessProvider.findUnique({ where: { projectId } });
       if (current?.id !== configuration.id || current.updatedAt.getTime() !== configuration.updatedAt.getTime())
         throw conflict('Test the token again.');
-      await lockMatchingReaders(tx, projectId, externalSubject, email);
-      const { ambiguous, readers } = await matchReader(tx, identity);
+      const { ambiguous, readers } = await lockMatchingReaders(tx, projectId, externalSubject, email);
       if (!ambiguous || readers.some((r) => r.revokedAt) || !readers.some((r) => r.id === readerId && r.externalSubject === externalSubject))
         throw conflict('Test the token again.');
       await tx.reader.update({ where: { id: readerId }, data: { externalSubject: null } });
@@ -886,7 +890,9 @@ export const unlinkPortalSubject = async (projectId: string, readerId: string, a
 
 export const testJwtAccess = async (projectId: string, token: string) => {
   const { configuration, audienceIds, identity, externalSubject, email } = await checkedAssertion(projectId, token);
-  const { existing, ambiguous, readers } = await matchReader(prisma, identity);
+  const { existing, ambiguous, readers } = matchReader(
+    await prisma.reader.findMany({ where: identity, select: { id: true, revokedAt: true, externalSubject: true, email: true } }),
+  );
   const subjectReader = readers.find((r) => r.externalSubject === externalSubject);
   const revoked = readers.find((r) => r.revokedAt);
   if (ambiguous)
@@ -982,7 +988,7 @@ export const jwtReaderHandoff = async (ctx: Context<HonoEnv>, projectId: string,
   }
   void prisma.jwtReplay.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => undefined);
 
-  const { audienceIds, externalSubject, email, identity } = await jwtReader(projectId, configuration, payload);
+  const { audienceIds, externalSubject, email } = await jwtReader(projectId, configuration, payload);
   const rawName = claimAt(payload, configuration.nameClaim);
   const name = typeof rawName === 'string' ? rawName.trim().slice(0, 120) || null : null;
   // Merge an invited email identity with its first SSO handoff instead of
@@ -1011,8 +1017,7 @@ export const jwtReaderHandoff = async (ctx: Context<HonoEnv>, projectId: string,
         throw conflict('The JWT reader access configuration changed during sign-in. Sign in again.');
       }
       const now = new Date();
-      await lockMatchingReaders(tx, projectId, externalSubject, email);
-      const { existing, ambiguous } = await matchReader(tx, identity);
+      const { existing, ambiguous } = await lockMatchingReaders(tx, projectId, externalSubject, email);
       if (ambiguous) return null;
       if (existing?.revokedAt) throw badRequest('This reader identity has been revoked.');
       let id: string;

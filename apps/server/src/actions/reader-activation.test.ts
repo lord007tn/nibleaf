@@ -149,7 +149,12 @@ const db = vi.hoisted(() => {
         calls.push('project.lock');
         return [{ readerEmailDomains: ['partner.example'], readerAccessRequests: true }];
       }
-      if (sql.includes('FROM "reader"') && sql.includes('"externalSubject"') && sql.includes('FOR UPDATE')) return [];
+      if (sql.includes('FROM "reader"') && sql.includes('"externalSubject"') && sql.includes('FOR UPDATE')) {
+        const [projectId, externalSubject, email] = values;
+        return state.readers
+          .filter((row) => row.projectId === projectId && (row.externalSubject === externalSubject || (email !== null && row.email === email)))
+          .map((row) => ({ ...row }));
+      }
       const table = sql.includes('FROM "reader" ')
         ? 'reader'
         : sql.includes('"reader_invitation"')
