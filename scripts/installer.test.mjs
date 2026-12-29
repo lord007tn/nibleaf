@@ -47,13 +47,15 @@ for (const scenario of [
       if (scenario === 'env') writeFileSync(join(target, '.env'), 'preserved');
       if (scenario === 'compose') writeFileSync(join(target, 'compose.yaml'), 'preserved');
       const script = join(root, 'installer.sh');
-      writeFileSync(script, template.replace('TTY=/dev/tty', 'TTY=/dev/null').replaceAll('>"$TTY"', '>/dev/null').replaceAll('<"$TTY"', '<&0'));
+      writeFileSync(script, template);
       const input = `${target}\n\n\n\n${scenario === 'smtp' ? 'y\nNibleaf <nibleaf@example.test>\nsmtp\nsmtp://localhost:25\n' : `n\n${scenario === 'fresh' ? 'y' : 'n'}\n`}`;
+      const answers = join(root, 'answers');
+      writeFileSync(answers, input, { mode: 0o600 });
       const result = spawnSync(process.env.TEST_SHELL || 'sh', [script], {
-        input,
         encoding: 'utf8',
         env: {
           ...process.env,
+          NIBLEAF_ANSWERS_FILE: answers,
           PATH: `${bin}:${process.env.PATH}`,
           NIBLEAF_APP_URL: 'http://localhost:4310',
           NIBLEAF_STORAGE_PUBLIC_ENDPOINT: 'http://localhost:9300',

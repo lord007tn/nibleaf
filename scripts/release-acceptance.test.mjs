@@ -200,6 +200,15 @@ test('secrets differ on every run and are safe in .env and connection URLs', () 
 
 const readGuide = async () => (await readFile('docs/self-hosting/backups-upgrades.mdx', 'utf8')).replaceAll('\r\n', '\n');
 
+test('the backup step uses the complete guide block and refuses missing or empty commands', async () => {
+  const guide = await readGuide();
+  const { backup } = documentedRestoreCommands(guide, {});
+  assert.equal(backup, guide.split('## Create a backup')[1].split('```bash\n')[1].split('```')[0]);
+  for (const broken of ['', '# pg_dump\n', 'echo unrelated\n'])
+    assert.throws(() => documentedRestoreCommands(guide.replace(backup, broken), {}), /backup block.*Create a backup.*found 0/);
+  assert.throws(() => documentedRestoreCommands(guide.replace('## Create a backup', '## Renamed'), {}), /backup block.*found 0/);
+});
+
 test('the restore step runs the commands of the operator guide', async () => {
   const guide = await readGuide();
   const { preparation, restore } = documentedRestoreCommands(guide, { STAMP: "it's", COMPOSE_PROJECT_NAME: 'isolated' });
