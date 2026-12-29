@@ -170,14 +170,17 @@ describe('auth pages', () => {
     expect(link?.parentElement?.textContent).toBe('للمساعدة، راسل help@example.test.');
   });
 
-  it.each([undefined, '', 'help', 'Support <help@example.test>'])('keeps the code step unchanged when the support address is %j', async (value) => {
-    mocks.supportEmail = value;
-    await reachCodeStep(signIn);
-    expect(container.textContent).toContain('The code expires in 10 minutes and can be used once.');
-    expect(container.textContent).toContain('No code? Check your spam folder.');
-    expect(container.textContent).not.toContain('For help');
-    expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
-  });
+  it.each(pages.flatMap(([name, Page]) => [undefined, '', 'help', 'Support <help@example.test>'].map((value) => [name, value, Page] as const)))(
+    '%s keeps the code step unchanged when the support address is %j',
+    async (_name, value, Page) => {
+      mocks.supportEmail = value;
+      await reachCodeStep(Page);
+      expect(container.textContent).toContain('The code expires in 10 minutes and can be used once.');
+      expect(container.textContent).toContain('No code? Check your spam folder.');
+      expect(container.textContent).not.toContain('For help');
+      expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
+    },
+  );
 
   describe('PUBLIC-10: the first render is the final form', () => {
     it.each(pages)('%s renders Google in the server HTML from the loader, with no placeholder', (_name, Page) => {

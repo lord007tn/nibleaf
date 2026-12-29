@@ -84,7 +84,9 @@ through Google: without a provider, the first owner cannot receive an email code
 Set `SUPPORT_EMAIL` to the address people should write to when they need help, such
 as `support@example.com`. It adds **Email support** to the account menu and a line on
 the sign-in code screens. Left empty, neither appears. Run
-`docker compose up -d` after changing it. It requires an image newer than v0.2.1.
+`docker compose up -d` after changing it. It requires an image newer than v0.2.1
+and the Compose file released with that image; an older Compose file does not pass
+the setting to the app.
 
 After creating the intended owners, set `DISABLE_SIGNUP=true` if registration
 should close. Existing accounts can still sign in.

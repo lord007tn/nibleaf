@@ -25,21 +25,29 @@ const output = process.argv[2];
 if (!output) throw new Error('Usage: node scripts/configure-web-runtime.mjs <output-directory>');
 const siteDomain = (process.env.SITE_BASE_DOMAIN ?? '').trim().replace(/^\*\./, '').replace(/\.$/, '');
 if (siteDomain && !/^[a-z0-9.-]+(?::[0-9]+)?$/i.test(siteDomain)) throw new Error('SITE_BASE_DOMAIN must be a hostname.');
-// Optional and only shown to people, so a bad value is left out instead of
-// stopping the service. The characters allowed are also safe in generated JS;
-// the app applies the same rule (apps/app/src/lib/support-email.ts).
-let supportEmail = (process.env.SUPPORT_EMAIL ?? '').trim();
-if (supportEmail && !/^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(supportEmail)) {
-  console.warn('[nibleaf] SUPPORT_EMAIL is not a plain email address (such as support@example.com); ignoring it.');
-  supportEmail = '';
-}
+const support = ['nibleaf-runtime-support.invalid', ''];
 const replacements = [
   ['https://nibleaf-runtime-app.invalid', origin(process.env.APP_URL, 'APP_URL')],
   ['https://nibleaf-runtime-admin.invalid', origin(process.env.ADMIN_URL?.trim() || 'http://localhost:4315', 'ADMIN_URL')],
   ['http://nibleaf-runtime-api.invalid', origin(process.env.API_URL?.trim() || 'http://server:4311', 'API_URL')],
   ['nibleaf-runtime-site.invalid', siteDomain],
-  ['nibleaf-runtime-support.invalid', supportEmail],
+  support,
 ];
+
+// SUPPORT_EMAIL is only shown to people, so no value of it may stop the service:
+// anything but one plain address is left out. The characters allowed are safe in
+// generated JS, and an address holding a reserved marker would trip the
+// unresolved-marker checks. The app applies the same rule
+// (apps/app/src/lib/support-email.ts).
+const reservedHosts = replacements.map(([marker]) => marker.replace(/^https?:\/\//, '').toLowerCase());
+const isPlainEmail = (value) =>
+  value.length <= 254 &&
+  value.indexOf('@') <= 64 &&
+  /^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(value) &&
+  !reservedHosts.some((host) => value.toLowerCase().includes(host));
+const supportEmail = (process.env.SUPPORT_EMAIL ?? '').trim();
+if (isPlainEmail(supportEmail)) support[1] = supportEmail;
+else if (supportEmail) console.warn('[nibleaf] SUPPORT_EMAIL is not a plain email address (such as support@example.com); ignoring it.');
 const changedAssets = new Map();
 const configuredFile = join(output, '.nibleaf-runtime-configured');
 
