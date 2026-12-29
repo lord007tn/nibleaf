@@ -1,5 +1,8 @@
 {
   "settings_import_sourceurl": "Source site URL (optional)",
+  "settings_import_ghostomitted": "Left out member-only text from {count} posts: {titles}.",
+  "settings_import_ghostmore": "{titles} and {count} more",
+  "settings_import_ghostomittedone": "Left out member-only text from 1 post: {titles}.",
   "settings_import_unmappedembed": "Page {page}: embedded content could not be mapped to a video. Its source was kept: {reference}",
   "settings_import_unresolvedlink": "Page {page}: this page link could not be resolved and was kept: {reference}",
   "editor_pagesettings_onelanguage": "Add another site language to move this page.",
