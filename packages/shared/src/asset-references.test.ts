@@ -220,10 +220,69 @@ describe('the files readers can reach', () => {
     const list = (text: string, stored: string[]) => readerKeys(snapshot([page('one', text)]), stored);
     expect(list('abcdef0123456789abcdef01', [older])).toEqual([]);
     expect(list('abcdef0123456789abcdef01-old.png', [older, newer])).toEqual([older]);
-    expect(list('abcdef0123456789abcdef01-old.png@2x', [older, `${older}@2x`])).toEqual([]);
+    expect(list('abcdef0123456789abcdef01-old.png@2x', [older, `${older}@2x`])).toEqual([`${older}@2x`]);
+    expect(list('abcdef0123456789abcdef01-old.png@2x', [older])).toEqual([]);
     // The address itself still tells them apart.
     expect(list(`![](/api/public/assets/${older}@2x)`, [older, `${older}@2x`])).toContain(`${older}@2x`);
     expect(list(`![](/api/public/assets/${older}@2x)`, [older, `${older}@2x`])).not.toContain(older);
+  });
+
+  describe.each([
+    ['an imported file', older],
+    ['a file without an id of its own', key('old.png')],
+  ])('settings that name %s', (_case, short) => {
+    const long = `${short}@2x`;
+    const names = (value: unknown, name: string) => mentionsAsset(assetReferenceText(value), name);
+
+    it('name only that file, not one whose name is the start of it', () => {
+      expect(names({ logo: `/api/public/assets/${long}` }, long)).toBe(true);
+      expect(names({ logo: `/api/public/assets/${long}` }, short)).toBe(false);
+      expect(names({ logo: `/api/public/assets/${short}` }, short)).toBe(true);
+      expect(names({ logo: `/api/public/assets/${short}` }, long)).toBe(false);
+      // The longer name first, then the shorter one.
+      expect(names({ banner: `${long} ${short}` }, short)).toBe(true);
+    });
+
+    it.each(['?v=2', '#x', ')', ') and more', '"', "'", '>', ' next', '&quot;', '%22', '&w=1', '.', ', then', '\\"', '\n'])(
+      'name it when %j follows',
+      (after) => {
+        expect(names({ banner: { message: `![](/api/public/assets/${short}${after}` } }, short)).toBe(true);
+      },
+    );
+  });
+
+  it('lists a visible group’s icon, and not what only its unused settings name', () => {
+    const at = (name: string) => `/api/public/assets/${key(name)}`;
+    const config = { seo: { ogImage: at('group-social.png') } };
+    const group = page('group', image('group-body.png'), { kind: 'GROUP', icon: at('group.svg'), config });
+    const source = snapshot([group, page('one', '', { config })]);
+    expect(readerKeys(source)).toEqual([key('group-social.png'), key('group.svg')]);
+    expect(readerKeys(snapshot([group]))).toEqual([key('group.svg')]);
+    // A reader granted the group itself still gets its icon, and only that.
+    const index = buildAssetReferencesSync(snapshot([group]), () => undefined);
+    const granted = (name: string) => pageReferencesAsset(index, key(name), new Set(['group']), new AssetReferenceBudget(10_000));
+    expect(['group.svg', 'group-social.png', 'group-body.png'].map(granted)).toEqual([true, false, false]);
+  });
+
+  it('skips an address too long to be a stored file, and reads on', () => {
+    const long = `/api/public/assets/${key('a'.repeat(5000))}`;
+    const content = `${image('before.png')} ${long} ${image('after.png')} ${key('query.png')}&${'q'.repeat(5000)}`;
+    const used = ['after.png', 'before.png', 'query.png'].map(key);
+    expect(readerKeys(snapshot([page('one', content)]))).toEqual(expect.arrayContaining(used));
+    expect(readerKeys(snapshot([], { openapi: { title: '', path: '', contentHash: '', updatedAt: '', document: { info: content } } }))).toEqual(
+      expect.arrayContaining(used),
+    );
+    expect(assetKeysIn(content, [...used, key('unused.png')])).toEqual(new Set(used));
+  });
+
+  it.each([
+    ['&fjlig;', 'photo.fj'],
+    ['&eacute;', 'photo.é'],
+    ['&NotEqualTilde;', 'photo.\u2242\u0338'],
+  ])('reads the character reference %s', (reference, name) => {
+    const stored = key(`imports/gitbook-0123456789abcdef01234567-${name}`);
+    const src = `/api/public/assets/${key('imports/gitbook-0123456789abcdef01234567-photo.')}${reference}`;
+    expect(assetKeysIn(`<img src="${src}">`, [stored])).toEqual(new Set([stored]));
   });
 
   it('makes no list when the stored names could not be read', () => {

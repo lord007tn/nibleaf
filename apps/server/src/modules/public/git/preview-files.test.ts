@@ -121,6 +121,13 @@ describe('files in a pull request preview', () => {
     expect(mocks.stream).not.toHaveBeenCalled();
   });
 
+  it('serves its files when a page also holds an address too long to be a file', async () => {
+    const long = `\`${address('a'.repeat(2100))}\``;
+    mocks.preview.mockResolvedValue({ status: 'READY', snapshot: snapshotWith(`${long}\n\n${CONTENT}`), completedAt: null });
+    expect((await preview(`/files/${key('draft.png')}`)).status).toBe(200);
+    expect((await preview(`/files/${key('unused.png')}`)).status).toBe(404);
+  });
+
   it('refuses every file to someone who may not open the preview, whoever opened it before', async () => {
     expect((await preview(`/files/${key('draft.png')}`)).status).toBe(200);
     mocks.preview.mockRejectedValue(notFound('git preview'));
