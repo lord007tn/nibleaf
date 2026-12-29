@@ -53,7 +53,7 @@ export const MAX_PUBLISHED_ASSET_INDEX_BYTES = 16 * 1024 * 1024;
 const MAX_BINDINGS = 1_000_000;
 const REFERENCE = /projects\/[A-Za-z0-9._~%+-]+\/assets\/[A-Za-z0-9._~%+/@!=;:$&-]+/g;
 
-const decode = (text: string): string =>
+const decodePercent = (text: string): string =>
   text.replace(/(?:%[0-9a-f]{2})+/gi, (part) => {
     try {
       return decodeURIComponent(part);
@@ -62,24 +62,100 @@ const decode = (text: string): string =>
     }
   });
 
-/** Yield work before executing it. Drivers reserve global tokens outside the request callback. */
-function* references(value: unknown, accept: (key: string) => void): Generator<number> {
-  yield 1;
-  if (typeof value === 'string') {
-    yield value.length;
-    for (const match of decode(value).matchAll(REFERENCE)) {
-      yield match[0].length + 1;
-      if (match[0].length > 2048) throw new AssetReferenceBudgetExceeded();
-      accept(match[0]);
-      yield 1;
-    }
-  } else if (value && typeof value === 'object') {
-    for (const key of Object.keys(value)) {
-      yield* references(key, accept);
-      yield* references((value as Record<string, unknown>)[key], accept);
+const NAMED_ENTITIES: Record<string, string> = { amp: '&', apos: "'", gt: '>', lowbar: '_', lt: '<', nbsp: ' ', period: '.', quot: '"', sol: '/' };
+const decodeEntities = (text: string): string =>
+  text.replace(/&(?:#(\d{1,3})|#x([0-9a-f]{1,2})|([a-z]{2,6}));/gi, (entity, decimal?: string, hex?: string, name?: string) => {
+    if (name) return NAMED_ENTITIES[name.toLowerCase()] ?? entity;
+    const code = decimal ? Number(decimal) : Number.parseInt(hex ?? '', 16);
+    return code < 128 ? String.fromCharCode(code) : entity;
+  });
+
+/** The text with addresses written plainly: percent-encoding, HTML entities and
+ *  backslash escapes (Markdown, JSON) undone. The text before the last step is
+ *  kept too, because a backslash can also end an address. */
+const readings = (text: string): string[] => {
+  const decoded = decodePercent(text.includes('&') ? decodeEntities(text) : text);
+  if (!decoded.includes('\\')) return [decoded];
+  return [decoded, decoded.replace(/\\([!-/:-@[-`{-~])/g, '$1')];
+};
+
+/** The names a match can stand for. Punctuation after an address can also be the
+ *  end of a stored name (`photo.png@2x`), so the match is kept as it is and
+ *  shorter readings are added: without what trails the last letter or digit, and
+ *  cut where a parameter or a new clause can begin. */
+const candidates = (match: string): Set<string> => {
+  const found = new Set<string>();
+  const add = (text: string) => {
+    let end = text.length;
+    while (end > 0 && !/[A-Za-z0-9]/.test(text[end - 1] ?? '')) end--;
+    found.add(text.slice(0, end));
+  };
+  found.add(match);
+  add(match);
+  const name = match.indexOf('/assets/') + '/assets/'.length;
+  let cuts = 0;
+  for (let at = name; at < match.length && cuts < 8; at++) {
+    if (!'&;:!=$'.includes(match[at] ?? '')) continue;
+    cuts++;
+    add(match.slice(0, at));
+  }
+  return found;
+};
+
+/** A stored name the pattern reads in full. */
+const PLAIN_KEY = /^projects\/[A-Za-z0-9._~%+-]+\/assets\/[A-Za-z0-9._~%+/@!=;:$&-]+$/;
+
+/** Stored names the pattern can't read, such as an imported `screenshot 10.30.45 pm`,
+ *  found by comparing what follows a site's asset address with each of them. */
+class UnusualKeys {
+  private readonly keys: Set<string>;
+  private readonly lengths: number[];
+  private readonly prefix: string;
+  constructor(projectId: string, stored: readonly string[]) {
+    this.prefix = `projects/${projectId}/assets/`;
+    this.keys = new Set(stored.filter((key) => key.startsWith(this.prefix) && !PLAIN_KEY.test(key)));
+    this.lengths = [...new Set([...this.keys].map((key) => key.length))];
+  }
+  *find(text: string, accept: (key: string) => void): Generator<number> {
+    if (this.keys.size === 0) return;
+    for (let at = text.indexOf(this.prefix); at >= 0; at = text.indexOf(this.prefix, at + this.prefix.length)) {
+      for (const length of this.lengths) {
+        yield length;
+        const key = text.slice(at, at + length);
+        if (this.keys.has(key)) accept(key);
+      }
     }
   }
 }
+
+/** Yield work before executing it. Drivers reserve global tokens outside the request callback. */
+function* references(value: unknown, accept: (key: string) => void, unusual?: UnusualKeys): Generator<number> {
+  yield 1;
+  if (typeof value === 'string') {
+    yield value.length;
+    for (const text of readings(value)) {
+      for (const match of text.matchAll(REFERENCE)) {
+        yield match[0].length + 1;
+        if (match[0].length > 2048) throw new AssetReferenceBudgetExceeded();
+        for (const key of candidates(match[0])) accept(key);
+        yield 1;
+      }
+      if (unusual) yield* unusual.find(text, accept);
+    }
+  } else if (value && typeof value === 'object') {
+    for (const key of Object.keys(value)) {
+      yield* references(key, accept, unusual);
+      yield* references((value as Record<string, unknown>)[key], accept, unusual);
+    }
+  }
+}
+
+/** Every reading of a value's text, for {@link mentionsAsset}. */
+export const assetReferenceText = (value: unknown): string => readings(JSON.stringify(value) ?? '').join('\n');
+
+/** Whether text from {@link assetReferenceText} holds a stored file's name. It
+ *  also accepts a longer name that begins with it: that never refuses a used file. */
+export const mentionsAsset = (text: string, key: string): boolean => text.includes(key);
 
 /** Only the presentation fields the navigation tree reads. */
 const navigationConfig = (config: SnapshotPageConfig | null): SnapshotPageConfig | null => {
