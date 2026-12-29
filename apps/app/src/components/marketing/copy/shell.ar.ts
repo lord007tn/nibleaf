@@ -36,7 +36,7 @@ export const shellAr: ShellCopy = {
         title: 'المنتج',
         links: [
           { label: 'المزايا', href: '/ar#features' },
-          { label: 'Nibleaf Cloud', href: '/cloud' },
+          { label: 'Nibleaf Cloud', href: '/ar/cloud' },
           { label: 'الأسعار', href: '/ar/pricing' },
           { label: 'الاستضافة الذاتية', href: '/ar/self-hosting' },
           { label: 'الإصدارات', href: 'https://github.com/lord007tn/nibleaf/releases', external: true },
@@ -76,7 +76,7 @@ export const shellAr: ShellCopy = {
         title: 'الشركة',
         links: [
           { label: 'من نحن', href: '/about' },
-          { label: 'تواصل معنا', href: '/contact' },
+          { label: 'تواصل معنا', href: '/ar/contact' },
           { label: 'الشروط', href: '/terms' },
           { label: 'الخصوصية', href: '/privacy' },
         ],
