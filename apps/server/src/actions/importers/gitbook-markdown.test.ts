@@ -204,30 +204,51 @@ describe('parseGitBookFrontmatter', () => {
     ['a condition', 'if: visitor.claims.beta == true'],
     ['a negated condition, which YAML reads as a tag', 'if: !visitor.claims.beta'],
     ['an empty condition', 'if:'],
-    ['a condition in front matter that is not valid YAML', 'if: "beta" in visitor.claims.plans\ndescription: x'],
-    ['a condition beside a line that is not valid YAML', 'description: a: b: c\nif: visitor.claims.beta'],
-    ['an indented condition above a line that is not valid YAML', '  if: visitor.claims.beta\n  description: a: b: c'],
-    ['an indented condition written twice', '  if: visitor.claims.beta\n  if: visitor.claims.alpha'],
-    ['a condition in capitals and quotes in front matter that is not valid YAML', '\t"IF" : visitor.claims.beta\ndescription: a: b: c'],
-    ['a condition inside braces that are not valid YAML', '{ title: a, if: visitor.claims.beta'],
-    ['a condition in a list', '- if: visitor.claims.beta'],
     ['If', 'If: visitor.claims.beta'],
-    ['IF', 'IF: visitor.claims.beta'],
+    ['IF in quotes', '"IF": visitor.claims.beta'],
+    ['an explicit key', '? if\n: visitor.claims.beta'],
+    ['a condition over several lines', 'if: >-\n  visitor.claims.beta\n  == true'],
+    ['a condition after an empty line', '\nif: visitor.claims.beta'],
+    ['a merged condition', 'base: &base\n  if: visitor.claims.beta\n<<: *base'],
   ])('reads %s as limited to some visitors', (_name, lines) => {
-    expect(parseGitBookFrontmatter(`---\n${lines}\n---\nBody`)).toMatchObject({ meta: { limited: true }, body: 'Body' });
+    expect(parseGitBookFrontmatter(`---\n${lines}\n---\nBody`)).toEqual({ meta: { limited: true }, body: 'Body' });
   });
 
-  it('reads the other settings at any indentation when the front matter is not valid YAML', () => {
-    const read = (lines: string) => parseGitBookFrontmatter(`---\n${lines}\n  description: a: b: c\n---\n`).meta;
-    expect(read('  Hidden: "true"')).toEqual({ hidden: true });
-    expect(read("  'noIndex' : True")).toEqual({ noindex: true });
-    expect(read('  norobotsindex: true')).toEqual({ noindex: true });
-    expect(read('  hidden: false\n  noIndex: false\n  notify: true')).toEqual({});
+  it('does not read the word "if" in a value as a condition', () => {
+    const { meta } = parseGitBookFrontmatter('---\ndescription: "What to do if: a page is missing"\nnotes:\n  if: nested\n---\nBody');
+    expect(meta).toEqual({ description: 'What to do if: a page is missing' });
   });
 
-  it('reads a condition when the front matter is never closed', () => {
-    expect(parseGitBookFrontmatter('---\nif: visitor.claims.beta\n\nBody').meta).toEqual({ limited: true });
-    expect(parseGitBookFrontmatter('---\n\nText\nif: not front matter').meta).toEqual({});
+  it.each([
+    ['never closed', 'title: Private\n\nif: visitor.claims.staff\nSECRET'],
+    ['an explicit key beside an error', '? if\n: visitor.claims.staff\nbroken: [\n---\nSECRET'],
+    ['never closed, with an image in the condition', "if: '![x](private-condition.png)'\n\nBody"],
+    ['a syntax error without a condition', 'title: a: b: c\n---\nBody'],
+    ['a key written twice', 'title: a\ntitle: b\n---\nBody'],
+    ['a list', '- if: visitor.claims.beta\n---\nBody'],
+    ['a list of pairs', '!!omap\n- if: visitor.claims.beta\n---\nBody'],
+    ['only text', 'Just text\n---\nBody'],
+    ['a syntax error after an empty line', '\n# Settings\nif: visitor.claims.beta\nbroken: [\n---\nBody'],
+    ['old Mac line ends', 'title: a: b: c\rif: visitor.claims.beta\r---\rBody'],
+  ])('limits a file whose front matter cannot be read, and leaves its text as it is: %s', (_name, text) => {
+    expect(parseGitBookFrontmatter(`---\n${text}`)).toEqual({ meta: { limited: true, unreadable: true }, body: text });
+  });
+
+  it.each([
+    '---\n\nText after a line.\n',
+    '---\n\n# Title\n\nNote: this page is new.\n',
+    '---\r\n\r\nText.\r\n\r\n---\r\n\r\nMore.\r\n',
+    '---\n\n{% hint style="info" %}\nText\n{% endhint %}\n',
+    '---\n',
+    '----\n\nText\n',
+    '***\n\nText\n',
+  ])('reads a line across the page at the top as text: %j', (raw) => {
+    expect(parseGitBookFrontmatter(raw)).toEqual({ meta: {}, body: raw });
+  });
+
+  it('reads empty front matter as no settings', () => {
+    expect(parseGitBookFrontmatter('---\n---\nBody')).toEqual({ meta: {}, body: 'Body' });
+    expect(parseGitBookFrontmatter('---\n# if: visitor.claims.beta\n---\nBody')).toEqual({ meta: {}, body: 'Body' });
   });
 
   it('reads front matter after a byte order mark and with spaces after the dashes', () => {
@@ -238,10 +259,8 @@ describe('parseGitBookFrontmatter', () => {
     const emitted = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
     for (const key of ['noIndex', 'noRobotsIndex']) {
       expect(parseGitBookFrontmatter(`---\n${key}: true\n---\n`).meta).toEqual({ noindex: true });
-      expect(parseGitBookFrontmatter(`---\n${key}: true\nicon: a: b: c\n---\n`).meta).toEqual({ noindex: true });
       expect(parseGitBookFrontmatter(`---\n${key}: false\n---\n`).meta).toEqual({});
     }
-    expect(parseGitBookFrontmatter('---\nhidden: true\nicon: a: b: c\n---\n').meta).toEqual({ hidden: true });
     parseGitBookFrontmatter('---\nif: !visitor.claims.secret\n---\n');
     expect(emitted).not.toHaveBeenCalled();
     emitted.mockRestore();
@@ -267,10 +286,6 @@ describe('parseGitBookFrontmatter', () => {
     );
     expect(meta).toEqual({ description: 'A long description over two lines.', icon: 'rocket', hidden: true, mode: 'wide', hideToc: true });
     expect(body).toBe('\n# Title');
-  });
-
-  it('ignores invalid YAML without failing the page', () => {
-    expect(parseGitBookFrontmatter('---\n: [\n---\nBody').meta).toEqual({});
   });
 });
 

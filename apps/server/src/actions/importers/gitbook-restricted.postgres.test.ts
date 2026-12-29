@@ -20,14 +20,18 @@ const repository = vi.hoisted(
     new Map([
       [
         'SUMMARY.md',
-        '* [Home](README.md)\n* [Rollout](rollout.md)\n  * [Rollout keys](rollout/keys.md)\n* [Quiet](quiet.md)\n* [Robots](robots.md)\n* [Open](open.md)\n* [Notice](notice.md)\n',
+        '* [Home](README.md)\n* [Rollout](rollout.md)\n  * [Rollout keys](rollout/keys.md)\n* [Quiet](quiet.md)\n* [Robots](robots.md)\n* [Open](open.md)\n* [Notice](notice.md)\n* [Broken](broken.md)\n',
       ],
       ['README.md', '# Home\n\nWelcome.\n'],
       ['rollout.md', '---\nif: visitor.claims.beta == true\n---\n# Marmalade rollout\n\nMarmalade ships to beta customers first.\n'],
       ['rollout/keys.md', '# Marmalade keys\n\nMarmalade keys are listed here.\n'],
       ['quiet.md', '---\nnoIndex: true\n---\n# Marmalade quiet\n\nMarmalade can be opened, not found.\n'],
       ['robots.md', '---\nnoRobotsIndex: true\n---\n# Marmalade robots\n\nMarmalade can be opened, not found.\n'],
-      ['notice.md', '# Notice\n\nBefore the include.\n\n{% include "rollout.md" %}\n\n{% include ".gitbook/includes/part.md" %}\n'],
+      [
+        'notice.md',
+        '# Notice\n\nBefore the include.\n\n{% include "rollout.md" %}\n\n{% include ".gitbook/includes/part.md" %}\n\n{% include "broken.md" %}\n',
+      ],
+      ['broken.md', '---\n? if\n: visitor.claims.staff\nbroken: [\n---\nMarmalade behind settings that cannot be read.\n'],
       ['.gitbook/includes/part.md', 'Shared text.\n\n{% include "../../rollout/keys.md" %}\n'],
       ['open.md', '# Open\n\nMarmalade is mentioned in public here.\n'],
     ]),
@@ -62,7 +66,7 @@ describe.skipIf(process.env.GITBOOK_REHEARSAL !== '1')('a restricted GitBook pag
     await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
 
     const summary = await gitbookImporter.run({ organizationId, projectId, input: { repo: 'acme/docs' } });
-    expect(summary.imported).toBe(7);
+    expect(summary.imported).toBe(8);
     const snapshot = await getCurrentSnapshot(projectId);
     await db.prisma.deployment.create({
       data: {
@@ -92,7 +96,7 @@ describe.skipIf(process.env.GITBOOK_REHEARSAL !== '1')('a restricted GitBook pag
 
   it('does not open for a reader who is not signed in, and neither does a page under it', async () => {
     expect((await get('/page?path=open')).status).toBe(200);
-    for (const path of ['rollout', 'rollout/keys']) {
+    for (const path of ['rollout', 'rollout/keys', 'broken']) {
       for (const surface of ['page', 'markdown']) {
         const { status, body } = await get(`/${surface}?path=${encodeURIComponent(path)}`);
         expect(status, `${surface} ${path}`).toBe(404);

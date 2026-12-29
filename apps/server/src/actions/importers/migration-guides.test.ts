@@ -340,6 +340,36 @@ describe('a GitBook space', () => {
     expect((await preview()).blocks).toContainEqual({ page: 'child.md', kind: 'parent_condition' });
   });
 
+  it.each([
+    ['never closed', '---\ntitle: Private\n\nif: visitor.claims.staff\nSECRET'],
+    ['a syntax error', '---\n? if\n: visitor.claims.staff\nbroken: [\n---\nSECRET'],
+    [
+      'with links and images',
+      '---\nif: \'![x](private-condition.png)\'\n\n# SECRET title\n\n[a](SECRET-link.md) ![b](https://cdn.example.com/SECRET.png) [c](#SECRET) {% include "SECRET.md" %}',
+    ],
+  ])('hides a page whose front matter cannot be read, with everything that depends on it, and repeats nothing from it: %s', async (_name, source) => {
+    files({
+      'SUMMARY.md': '* [Home](README.md)\n* [Listed](private.md)\n  * [Child](child.md)\n',
+      'README.md': '# Home\n\nBefore.\n\n{% include "private.md" %}\n\n[There](private.md#part)\n',
+      'private.md': source,
+      'child.md': '# Child\n',
+    });
+    const result = await importPages();
+    expect(at(result, 'private')).toMatchObject({ title: 'Listed', hidden: true, content: source.slice('---\n'.length) });
+    expect(at(result, 'private/child').hidden).toBe(true);
+    expect(at(result, 'home')).toMatchObject({ hidden: false, content: expect.not.stringContaining('SECRET') });
+    const report = await preview();
+    expect(report.importable).toBe(true);
+    expect(report.blocks).toEqual([
+      { page: 'private.md', kind: 'unreadable_settings' },
+      { page: 'child.md', kind: 'parent_condition' },
+      { page: 'README.md', kind: 'limited_include', name: 'private.md' },
+    ]);
+    expect([report.images, report.anchors]).toEqual([[], []]);
+    expect(result.summary.warnings.filter((warning) => warning.includes('could not be read'))).toEqual([expect.stringContaining(': private.md. ')]);
+    expect(JSON.stringify([report, result.summary])).not.toMatch(/SECRET|visitor\.claims|private-condition/);
+  });
+
   it('never cuts a page with a condition from the preview, however much else changes', async () => {
     const operations = Array.from({ length: 2100 }, (_, index) => `{% openapi src="a.yaml" path="/${index}" method="get" %}\nx\n{% endopenapi %}`);
     files({
