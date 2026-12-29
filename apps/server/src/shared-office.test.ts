@@ -11,7 +11,7 @@ vi.mock('@nibleaf/bullmq', () => ({ QueueNames: { EMAIL: 'email' }, createJob: q
 vi.mock('@nibleaf/email', () => ({
   renderVerificationCodeEmail: ({ code }: { code: string }) => ({ text: code }),
 }));
-vi.mock('./env', () => ({ env: { ADMIN_URL: 'http://localhost:4315' } }));
+vi.mock('./env', () => ({ env: { NODE_ENV: 'production', ADMIN_URL: 'http://localhost:4315' } }));
 vi.mock('./modules', () => ({ default: new Hono() }));
 vi.mock('./modules/mcp', () => ({ default: new Hono() }));
 vi.mock('./modules/mcp/oauth-discovery', () => ({ oauthDiscovery: new Hono() }));
@@ -57,7 +57,9 @@ it.each([office, ''])('admits twenty colleagues including an invite and two rese
   for (const email of emails.slice(2)) {
     expect((await verify(email, codes.get(email) ?? '', ip)).headers.get('set-cookie')).toContain('session_token');
   }
-  advance(300);
+  advance(60);
+  limited(await send(emails[0] ?? '', ip), 240);
+  advance(240);
   for (const email of emails.slice(0, 2)) {
     expect((await send(email, ip)).status).toBe(200);
     expect((await verify(email, codes.get(email) ?? '', ip)).headers.get('set-cookie')).toContain('session_token');
@@ -67,7 +69,7 @@ it.each([office, ''])('admits twenty colleagues including an invite and two rese
 
 it('limits one recipient across client addresses and case variants', async () => {
   for (let i = 1; i <= 3; i++) expect((await send('one@example.test', `192.0.2.${i}`)).status).toBe(200);
-  limited(await send('ONE@example.test', '192.0.2.4'), 300);
+  limited(await send(' ONE@example.test ', '192.0.2.4'), 300);
   expect(queued).toHaveBeenCalledTimes(3);
 });
 
@@ -78,7 +80,7 @@ it('keeps three guesses per window even after replacing the code', async () => {
   expect((await send(email)).status).toBe(200);
   advance(60);
   limited(await verify(email, codes.get(email) ?? ''), 240);
-  limited(await verify(email, codes.get(email) ?? '', '192.0.2.2'), 240);
+  expect((await verify(email, codes.get(email) ?? '', '192.0.2.2')).status).toBe(200);
 });
 
 it('locks the stored code after three wrong guesses across addresses', async () => {
@@ -103,14 +105,15 @@ it('bounds distinct recipients per address over five minutes and one hour', asyn
   expect((await send('extra@example.test')).status).toBe(200);
 });
 
-it('resets the recipient budget five minutes after the last accepted attempt', async () => {
+it('releases the oldest recipient slot after five minutes', async () => {
   const email = 'staggered@example.test';
   for (let i = 0; i < 3; i++) {
     expect((await send(email)).status).toBe(200);
     advance(120);
   }
-  limited(await send(email), 180);
-  advance(180);
+  expect((await send(email)).status).toBe(200);
+  limited(await send(email), 60);
+  advance(60);
   expect((await send(email)).status).toBe(200);
 });
 
@@ -121,9 +124,50 @@ it('keeps session traffic separate and capped', async () => {
   expect((await send('session@example.test')).status).toBe(200);
 });
 
-it('keeps a separate address ceiling for verification', async () => {
-  for (let i = 0; i < 30; i++) expect((await verify(`missing-${i}@example.test`, 'wrong')).status).toBe(400);
-  limited(await verify('more@example.test', 'wrong'), 60);
+it('limits checks across a network over five minutes and one hour', async () => {
+  for (let batch = 0; batch < 3; batch++) {
+    for (let i = 0; i < 40; i++) expect((await verify(`missing-${i}@example.test`, 'wrong', '2001:db8::1')).status).toBe(400);
+    if (!batch) limited(await verify('more@example.test', 'wrong', '2001:db8::2'), 300);
+    advance(300);
+  }
+  limited(await verify('more@example.test', 'wrong', '2001:db8::3'), 2700);
+});
+
+it.each([
+  ['2001:db8::1', '2001:0db8:0:0:ffff::2'],
+  [office, '::ffff:192.0.2.1'],
+])('shares the send ceiling between %s and %s before charging recipients', async (first, second) => {
+  for (let i = 0; i < 20; i++) expect((await send(`net-${day}-${i}@example.test`, first)).status).toBe(200);
+  for (let i = 0; i < 4; i++) limited(await send(`over-${i}@example.test`, second), 300);
+  for (let i = 0; i < 3; i++) expect((await send('over-0@example.test', '198.51.100.1')).status).toBe(200);
+});
+
+it('shares invalid recipients within only their address', async () => {
+  const path = 'email-otp/send-verification-otp';
+  await post(path, {}, office);
+  await app.request(`${origin}/api/auth/${path}`, {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json', 'x-forwarded-for': office },
+    body: '{',
+  });
+  await send('not-an-email');
+  limited(await send('bad email@example.test'), 300);
+  limited(await send(`${'a'.repeat(321)}@example.test`), 300);
+  expect((await send('also-invalid', '192.0.2.2')).status).toBe(400);
+  expect(queued).not.toHaveBeenCalled();
+});
+
+it('does not spend office slots on recipient refusals', async () => {
+  for (let i = 0; i < 3; i++) await send('repeat@example.test', '192.0.2.2');
+  limited(await send('repeat@example.test'), 300);
+  for (let i = 0; i < 20; i++) expect((await send(`valid-${i}@example.test`)).status).toBe(200);
+});
+
+it('lets the owner check a fresh code after unrelated guesses', async () => {
+  const email = 'owner@example.test';
+  for (let i = 0; i < 3; i++) expect((await verify(email, 'wrong', '192.0.2.2')).status).toBe(400);
+  await send(email);
+  expect((await verify(email, codes.get(email) ?? '')).status).toBe(200);
 });
 
 it('keeps the admin origin account-only', async () => {

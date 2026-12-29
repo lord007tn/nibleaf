@@ -301,12 +301,12 @@ describe('auth pages', () => {
       if (container.querySelector('#name')) await enter('#name', 'Ada');
       await enter('#email', 'ada@example.com');
       await submit();
-      const send = container.querySelector<HTMLButtonElement>('button[type="submit"]');
-      expect(send?.disabled).toBe(true);
-      expect(send?.textContent).toContain('30');
       expect(status('resend-status')).toBe('You can request a new code in 30 seconds.');
-      // Enter in the email field cannot send while the wait runs.
-      await act(async () => container.querySelector('form')?.requestSubmit());
+      expect(container.textContent).not.toContain('We sent');
+      expect(container.querySelector<HTMLInputElement>('[data-input-otp]')?.disabled).toBe(false);
+      expect(button('Resend in 30s')?.disabled).toBe(true);
+      await enter('[data-input-otp]', '123456');
+      expect(mocks.verify).toHaveBeenCalledTimes(1);
       expect(mocks.send).toHaveBeenCalledTimes(1);
     });
 
