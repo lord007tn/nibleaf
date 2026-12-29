@@ -17,7 +17,7 @@ export const landingAr: LandingCopy = {
       'اكتب في محرر بصري وانشر موقع توثيق سهل البحث. يسأل قرّاؤك فتصلهم إجابة بالذكاء الاصطناعي تُحيل إلى القسم الذي جاءت منه. ثم اعرف ما لم يجدوه وأكمل النقص، حتى من Claude أو ChatGPT.',
     primaryCta: { label: 'ابدأ مجانًا', href: '/sign-up' },
     secondaryCta: { label: 'استضفه على خوادمك', href: '/ar/self-hosting' },
-    tertiaryLink: { label: 'تصفّح وثائقنا، المنشورة على Nibleaf نفسه', href: 'https://docs.nibleaf.com?lang=ar' },
+    tertiaryLink: { label: 'تصفّح وثائقنا، المنشورة على Nibleaf نفسه', href: 'https://docs.nibleaf.com/ar/getting-started/introduction' },
     assurances: ['مجاني خلال المرحلة التجريبية، بلا بطاقة دفع', 'مفتوح المصدر بترخيص AGPL-3.0', 'العربية والإنجليزية، من اليمين إلى اليسار'],
     availabilityNote: heroAvailabilityNote('ar'),
     media: {
@@ -45,7 +45,7 @@ export const landingAr: LandingCopy = {
         icon: 'support',
         title: 'نستخدمه بأنفسنا',
         body: 'وثائق Nibleaf نفسها تُكتب وتُنشر على Nibleaf.',
-        href: 'https://docs.nibleaf.com?lang=ar',
+        href: 'https://docs.nibleaf.com/ar/getting-started/introduction',
       },
       {
         icon: 'exports',
