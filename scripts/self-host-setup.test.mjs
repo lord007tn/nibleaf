@@ -19,7 +19,7 @@ function runtimeFixture(service) {
   const client = join(output, 'public', 'assets', 'client.js');
   writeFileSync(
     client,
-    'export const config = ["https://nibleaf-runtime-app.invalid", "https://nibleaf-runtime-admin.invalid", "http://nibleaf-runtime-api.invalid/api/**", "nibleaf-runtime-site.invalid"];',
+    'export const config = ["https://nibleaf-runtime-app.invalid", "https://nibleaf-runtime-admin.invalid", "http://nibleaf-runtime-api.invalid/api/**", "nibleaf-runtime-site.invalid", "nibleaf-runtime-support.invalid"];',
   );
   writeFileSync(`${client}.br`, 'stale compressed bytes');
   writeFileSync(join(output, 'public', 'assets', 'vendor.js'), 'export const unchanged = true;');
@@ -69,6 +69,7 @@ for (const service of ['app', 'admin']) {
           APP_URL: `https://${host}`,
           ADMIN_URL: `https://admin.${host}`,
           SITE_BASE_DOMAIN: `*.sites.${host}.`,
+          SUPPORT_EMAIL: `help+docs@${host}`,
           API_URL: '',
         });
         assert.equal(result.status, 0, result.stderr);
@@ -78,6 +79,7 @@ for (const service of ['app', 'admin']) {
           `https://admin.${host}`,
           'http://server:4311/api/**',
           `sites.${host}`,
+          `help+docs@${host}`,
         ]);
         assert.ok(readFileSync(join(fixture.output, 'server', '_ssr', 'ssr.mjs'), 'utf8').includes(`https://${host}`));
         const context = {};
@@ -151,6 +153,81 @@ syncBuiltinESMExports();`,
     }
   });
 }
+
+test('a missing or malformed SUPPORT_EMAIL is left out and never stops the web service', () => {
+  const fixture = runtimeFixture('support');
+  try {
+    for (const value of [undefined, '', 'help', 'Support <help@acme.test>', 'help@acme.test?bcc=a@b.test', 'help"];alert(1)//@acme.test']) {
+      const result = configureRuntime(fixture.output, { SUPPORT_EMAIL: value });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(JSON.parse(readFileSync(fixture.client, 'utf8').match(/\[.*\]/)[0]).at(-1), '', String(value));
+      if (value) assert.match(result.stderr, /SUPPORT_EMAIL is not a plain email address/);
+      else assert.doesNotMatch(result.stderr, /SUPPORT_EMAIL/);
+    }
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+// Read from the script's own table, so a marker added later is tested too.
+const markerHosts = [...readFileSync(runtimeScript, 'utf8').matchAll(/\['(?:https?:\/\/)?(nibleaf-runtime-[a-z]+\.invalid)'/g)].map(
+  (match) => match[1],
+);
+
+test('no SUPPORT_EMAIL value stops the web service: reserved markers, bad lengths, bad labels, line breaks', () => {
+  assert.deepEqual(
+    [...markerHosts].sort(),
+    ['admin', 'api', 'app', 'site', 'support'].map((name) => `nibleaf-runtime-${name}.invalid`),
+  );
+  const fixture = runtimeFixture('support-reserved');
+  try {
+    const rejected = [
+      ...markerHosts.flatMap((host) => [`${host}@example.org`, `help@${host}`, `${host.toUpperCase()}@example.org`]),
+      'help@example',
+      'help@-.example',
+      'help@docs-.example',
+      'help@acme.test\nother@acme.test',
+      '$&@acme.test',
+      `${'a'.repeat(65)}@acme.test`,
+      `help@${'a'.repeat(64)}.test`,
+      `${'a'.repeat(5000)}@acme.test`,
+    ];
+    for (const value of ['   ', ...rejected]) {
+      const result = configureRuntime(fixture.output, { SUPPORT_EMAIL: value });
+      assert.equal(result.status, 0, `${value}: ${result.stderr}`);
+      assert.equal(JSON.parse(readFileSync(fixture.client, 'utf8').match(/\[.*\]/)[0]).at(-1), '', value);
+      assert.equal(result.stderr.includes('SUPPORT_EMAIL is not a plain email address'), value.trim() !== '', value);
+    }
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test('removing SUPPORT_EMAIL clears it at the next start, and browsers are told the file changed', () => {
+  const fixture = runtimeFixture('support-removed');
+  try {
+    const start = (value) => {
+      const result = configureRuntime(fixture.output, { SUPPORT_EMAIL: value });
+      assert.equal(result.status, 0, result.stderr);
+      const assets = JSON.parse(readFileSync(fixture.entry, 'utf8').match(/var public_assets_data_default = (.*);/)[1]);
+      return { address: JSON.parse(readFileSync(fixture.client, 'utf8').match(/\[.*\]/)[0]).at(-1), etag: assets['/assets/client.js'].etag };
+    };
+    const first = start('help@acme.test');
+    const second = start(undefined);
+    assert.equal(first.address, 'help@acme.test');
+    assert.equal(second.address, '');
+    assert.notEqual(second.etag, first.etag);
+    assert.doesNotMatch(readFileSync(fixture.client, 'utf8'), /help@acme\.test/);
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test('the shared image and every compose file take SUPPORT_EMAIL at start, with no default address', () => {
+  assert.match(read('Dockerfile'), /ENV VITE_SUPPORT_EMAIL=nibleaf-runtime-support\.invalid/);
+  for (const file of ['docker-compose.yml', 'docker-compose.prod.yml', 'docker-compose.coolify.yml'])
+    assert.match(read(file), /SUPPORT_EMAIL: \$\{SUPPORT_EMAIL:-\}/, file);
+});
 
 test('web wrapper refuses an unconfigured image or unresolved server markers', () => {
   const fixture = runtimeFixture('guard');

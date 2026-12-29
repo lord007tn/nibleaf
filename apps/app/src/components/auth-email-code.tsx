@@ -7,6 +7,7 @@ import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { TermsNotice } from '@/components/terms-notice';
 import { formatWait, friendlyAuthError, otpFailure, rateLimitWait } from '@/lib/auth-errors';
 import { useAuthLocale } from '@/lib/auth-messages';
+import { supportEmail } from '@/lib/support-email';
 import { authClient } from '@/services/auth-client';
 
 const CODE_LENGTH = 6;
@@ -278,6 +279,31 @@ export function AuthCodeField({
   );
 }
 
+/** What to do when no code arrives: the spam hint, then the operator's support address when there is one. */
+export function CodeHelp({ className }: { className?: string }) {
+  const { t } = useAuthLocale();
+  const address = supportEmail();
+  const [before, after] = address ? t('auth.otp.emailSupport', { email: address }).split(address) : [];
+  return (
+    <div className={`text-center text-muted-foreground text-xs ${className ?? ''}`}>
+      <p>{t('auth.otp.checkSpam')}</p>
+      {address ? (
+        <p className="mt-1">
+          {before}
+          <a
+            className="rounded-sm underline underline-offset-2 [overflow-wrap:anywhere] [unicode-bidi:isolate] hover:text-primary focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+            dir="ltr"
+            href={`mailto:${address}`}
+          >
+            {address}
+          </a>
+          {after}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** The code step's form: boxes, the main button (Resend once the code is spent), and change-details / resend. */
 export function EmailCodeStep({
   code,
@@ -314,7 +340,8 @@ export function EmailCodeStep({
         <AuthCodeField
           disabled={code.busy !== null || code.needsNewCode}
           error={code.codeError}
-          hint={t('auth.otp.hint')}
+          // At most two lines of help: the support line takes this one's place (the email also says when the code expires).
+          hint={supportEmail() ? undefined : t('auth.otp.hint')}
           id="otp"
           inputRef={code.codeInput}
           label={t('auth.otp.label')}
@@ -348,7 +375,7 @@ export function EmailCodeStep({
             </Button>
           )}
         </div>
-        <p className="text-center text-muted-foreground text-xs">{t('auth.otp.checkSpam')}</p>
+        <CodeHelp />
       </form>
     </>
   );

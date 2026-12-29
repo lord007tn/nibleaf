@@ -169,7 +169,8 @@ export function NewProjectDialog({ open, onOpenChange, organizationId, organizat
   );
   const result = current ? availability.data : undefined;
   const slug = typedSlug ?? result?.suggestion ?? (name ? derived.slug : 'site');
-  const baseDomain = env.VITE_SITE_BASE_DOMAIN?.replace(/^\*\./, '').replace(/\.$/, '') || 'nibleaf.com';
+  // Without a base domain the site is served at `/sites/<id>`, and the id does not exist yet: show the name alone.
+  const baseDomain = env.VITE_SITE_BASE_DOMAIN?.replace(/^\*\./, '').replace(/\.$/, '');
   const taken = Boolean(refusal || (result && !result.available && (addressEdited || !result.suggestion)));
   const suggestion = refusal?.suggestion ?? result?.suggestion;
   const nameTaken =
@@ -406,9 +407,11 @@ export function NewProjectDialog({ open, onOpenChange, organizationId, organizat
                   </Button>
                 </div>
               )}
-              <output aria-label={t('newSite.address')} className="break-all text-muted-foreground text-sm" dir="ltr">
-                {slug}.{baseDomain}
-              </output>
+              {baseDomain || !showAddress ? (
+                <output aria-label={t('newSite.address')} className="break-all text-muted-foreground text-sm" dir="ltr">
+                  {baseDomain ? `${slug}.${baseDomain}` : slug}
+                </output>
+              ) : null}
               <div id="site-address-status" aria-live="polite" className="break-words text-sm">
                 {!validSlug ? (
                   <p className="text-destructive">{t('newSite.slugInvalid')}</p>
