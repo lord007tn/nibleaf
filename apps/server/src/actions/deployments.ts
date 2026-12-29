@@ -136,7 +136,7 @@ export const getCurrentDraft = async (projectId: string, db: Prisma.TransactionC
     where: { id: projectId },
     include: {
       languages: { orderBy: { position: 'asc' }, include: { projectTranslations: { take: 1 } } },
-      branches: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], omit: { forkBaseline: true } },
+      branches: { where: { importStagingAt: null }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], omit: { forkBaseline: true } },
       openApiDocument: true,
       addons: { select: { key: true, enabled: true, config: true } },
       // Query-based relation loading adds one small SELECT, indexed by the
@@ -681,7 +681,11 @@ const reviewedAddressesStale = async (tx: Prisma.TransactionClient, projectId: s
     where: { id: projectId },
     select: {
       config: true,
-      branches: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], select: { id: true, name: true, isDefault: true } },
+      branches: {
+        where: { importStagingAt: null },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+        select: { id: true, name: true, isDefault: true },
+      },
       languages: { select: { code: true, isDefault: true } },
     },
   });

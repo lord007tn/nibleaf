@@ -162,6 +162,13 @@ const pendingUpload = () => {
 describe('SeoSettings: the project scope', () => {
   beforeEach(() => render(site()));
 
+  it('explains the temporary indexing rule only on an untouched starter', async () => {
+    await render({ ...site(), untouchedStarter: true });
+    expect(container.textContent).toContain('settings.seo.allowIndex.starter');
+    await render(site());
+    expect(container.textContent).not.toContain('settings.seo.allowIndex.starter');
+  });
+
   it('opens pristine: saved values, indexing on when unset, text in its own direction, the image left to right', () => {
     expect(values()).toStrictEqual({ ...SAVED, allowIndex: true });
     expect(input('metaTitle').dir).toBe('auto');

@@ -238,6 +238,7 @@ describe('Mintlify replacement safety', () => {
       true,
       undefined,
       expect.anything(),
+      new Map(),
     );
   });
 
@@ -262,7 +263,7 @@ describe('Mintlify replacement safety', () => {
 
     expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
     expect(prisma.branch.deleteMany).toHaveBeenCalledWith({
-      where: { id: 'import-branch', projectId: 'project', isDefault: false },
+      where: { id: { in: ['import-branch'] }, projectId: 'project', isDefault: false, importStagingAt: { not: null } },
     });
   });
 
@@ -678,6 +679,8 @@ it.each([
     .catch((caught: unknown) => caught);
   expect(error).toMatchObject({ message: 'write failed' });
   expect(progress).toEqual({ stage: 'pages', mayHaveChanged: true });
+  // The real discardImportStaging ran: only it asks for the mark.
+  expect(prisma.branch.deleteMany).toHaveBeenCalledWith({ where: expect.objectContaining({ importStagingAt: { not: null } }) });
   expect(log).toHaveBeenCalledTimes(logged);
   if (logged) {
     expect(log).toHaveBeenCalledWith(

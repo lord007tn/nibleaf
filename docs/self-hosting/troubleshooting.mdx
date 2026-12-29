@@ -156,6 +156,33 @@ worker log at the publish time. The public site should continue serving the
 previous ready version. Correct the cause and publish forward; do not modify the
 database status manually.
 
+## A stopped import left a version behind
+
+If the server stops during a GitBook, Mintlify, or Ghost import, the unfinished
+version is hidden and never published. Nibleaf removes it by itself: at least 24
+hours after the import stopped, at the website's next import or by the worker.
+
+An import that stopped on v0.2.1 or earlier can have left an ordinary version,
+which is published with the others. Nibleaf does not remove it, because a person
+can give a version the same kind of name. Make sure no import is running, then
+list the candidates:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T postgres psql -U nibleaf -d nibleaf -c "SELECT b.id, p.name AS website, b.name AS version, b.\"createdAt\" FROM branch b JOIN project p ON p.id = b.\"projectId\" WHERE NOT b.\"isDefault\" AND b.name ~ '^import-(gitbook|mintlify|ghost)-' ORDER BY b.\"createdAt\""
+```
+
+A Mintlify import with several versions can also leave one named after a version
+in your repository, which this list does not show. Check each version in the
+editor before you remove it. Take a [backup](/self-hosting/backups-upgrades),
+then delete the version by its ID. This also deletes its pages and their comments:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T postgres psql -U nibleaf -d nibleaf -c "DELETE FROM branch WHERE id = 'VERSION_ID' AND NOT \"isDefault\""
+```
+
+If the website was published while the version was there, publish it again to take
+those pages offline.
+
 ## An export or Git operation stays queued
 
 Check whether `WORKER_QUEUES` is empty or includes the required `export` or `git`

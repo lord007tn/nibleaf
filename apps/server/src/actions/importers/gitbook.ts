@@ -7,6 +7,7 @@ import { AppError, badRequest, ImportError } from '@/errors';
 import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
 import { isSameDraft } from '../import-draft';
 import { createImportHistory, importHistoryWarnings } from '../import-overwrite';
+import { discardImportStaging } from '../import-staging';
 import { assertProjectInOrg } from '../projects';
 import { MAX_IMPORT_FILES } from './content';
 import { type ImportDestinations, ImportFinalPaths } from './final-paths';
@@ -112,9 +113,7 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
       }
       return summary;
     } catch (error) {
-      await cleanUpImport({ projectId, importer: 'gitbook', progress }, () =>
-        prisma.branch.deleteMany({ where: { id: replacementBranch.id, projectId, isDefault: false } }),
-      );
+      await cleanUpImport({ projectId, importer: 'gitbook', progress }, 1, () => discardImportStaging(projectId, replacementBranch.id));
       throw error;
     }
   },

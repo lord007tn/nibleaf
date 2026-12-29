@@ -14,6 +14,8 @@ vi.mock('@nibleaf/database', () => ({
   prisma: db,
   Prisma: { DbNull: 'DbNull', sql: (strings: TemplateStringsArray) => ({ text: strings.join('?') }) },
 }));
+// Checked against PostgreSQL in importers/import-staging.postgres.test.ts.
+vi.mock('./import-staging', () => ({ settleImportStaging: async () => undefined, assertImportStaging: async () => undefined }));
 
 import { captureImportDraft, mergeBranch, promoteImportReplacementBranch } from './branches';
 import { importTransactionFailure, isSameDraft } from './import-draft';

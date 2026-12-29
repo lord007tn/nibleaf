@@ -55,7 +55,8 @@
               "product/analytics",
               "product/exports",
               "git-authoring",
-              "product/migration"
+              "product/migration",
+              "product/migrate-from-docusaurus"
             ]
           },
           {
@@ -171,7 +172,8 @@
               "ar/product/analytics",
               "ar/product/exports",
               "ar/git-authoring",
-              "ar/product/migration"
+              "ar/product/migration",
+              "ar/product/migrate-from-docusaurus"
             ]
           },
           {

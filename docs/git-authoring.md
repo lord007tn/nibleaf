@@ -3,7 +3,7 @@ title: 'Connect a GitHub repository'
 description: 'Connect GitHub so browser edits become a draft pull request, repository changes flow back into Nibleaf, and conflicts are never overwritten silently.'
 audience: 'site admins and documentation teams using GitHub'
 content_type: 'how-to'
-last_reviewed: '2026-12-27'
+last_reviewed: '2026-12-28'
 verified_against: 'apps/app/src/components/settings/git-tab.tsx and git-workflow.tsx, apps/server/src/actions/git, apps/worker/src/processors/git.ts, packages/shared/src/theme-repository.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -50,7 +50,7 @@ again, and never writes it to logs.
    - the **Base branch** your docs come from, usually `main`;
    - a separate **Dedicated Nibleaf branch**, for example `nibleaf/docs`, where
      Nibleaf writes its changes;
-   - the **Docs path**, the folder that holds your docs (`content` by default).
+   - the **Content path**, the folder that holds your docs (`docs` by default).
 4. **Review:** check the account, source, and destination, then select
    **Connect GitHub**.
 
@@ -97,10 +97,10 @@ file, Nibleaf keeps that change automatically.
 
 ## How files are laid out in the repository
 
-Inside the docs path, Nibleaf uses this layout:
+Inside the content path, Nibleaf uses this layout:
 
 ```text
-content/
+docs/
   guides/authentication.mdx        default language
   ar/guides/authentication.mdx     other languages, by language code
   versions/v1/guides/...           other documentation versions

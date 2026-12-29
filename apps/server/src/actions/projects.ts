@@ -15,6 +15,7 @@ import { siteHosts } from '@/lib/site-host';
 import { lockOrganization } from './admissions';
 import { mutateProjectConfig } from './project-config';
 import { createStarterPages } from './project-starters';
+import { STARTER_PUBLISH_MESSAGE, starterDeploymentSelect, untouchedStarter } from './starter-indexing';
 
 const MAX_PROJECT_SLUG_LENGTH = 63;
 const isPlainObject = (value: unknown): value is Record<string, unknown> => Object.prototype.toString.call(value) === '[object Object]';
@@ -60,10 +61,6 @@ const uniqueProjectSlug = async (input: string) => {
   const taken = new Set(occupied.map((row) => row.slug));
   return candidates.find((slug) => !taken.has(slug));
 };
-
-/** The commit message `publishStarterSite` (@nibleaf/auth) gives the sign-up
- *  starter site's automatic first publish (always version 1). */
-const STARTER_PUBLISH_MESSAGE = 'Publish starter site';
 
 /** Every publish on a site, by any member, except the starter site's automatic
  *  version 1. `not` skips NULLs in SQL, hence the explicit `null` branch. */
@@ -298,7 +295,7 @@ export const getProject = async (organizationId: string, id: string) => {
         languages: { orderBy: [{ position: 'asc' }], include: { projectTranslations: { where: { projectId: id }, take: 1 } } },
       },
     }),
-    prisma.deployment.findFirst({ where: { projectId: id, status: 'READY', snapshot: { not: Prisma.DbNull } }, select: { id: true } }),
+    prisma.deployment.findFirst({ where: { projectId: id, status: 'READY', snapshot: { not: Prisma.DbNull } }, select: starterDeploymentSelect }),
     prisma.deployment.count({ where: { projectId: id, status: 'READY' } }),
   ]);
   if (!project) {
@@ -307,6 +304,7 @@ export const getProject = async (organizationId: string, id: string) => {
   return {
     ...project,
     hasPublishedVersion: published !== null,
+    untouchedStarter: published !== null && project.accessMode === 'PUBLIC' && (await untouchedStarter(id, published)),
     readyPublishes,
     languages: project.languages.map(({ projectTranslations, ...language }) => ({
       ...language,

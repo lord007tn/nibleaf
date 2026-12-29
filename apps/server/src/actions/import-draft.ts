@@ -21,6 +21,16 @@ export const HAS_ATTACHMENTS = {
 
 export const draftChanged = () => conflict('The draft changed during import. Your edits were preserved; retry the import.');
 
+/** Someone asked to work in a version that an unfinished import is filling. */
+export const versionImporting = () =>
+  new AppError({
+    code: 'branch:importing',
+    message: 'This version belongs to an import that is still running. When the import finishes, reload and try again.',
+  });
+
+/** The import cannot finish now, and changed nothing. */
+export const importStopped = () => new AppError({ code: 'import:busy', message: 'The import could not complete. Try again shortly.' });
+
 /** Answers a transaction that failed because of another write, or ran out of
  *  time, with what the person can do, keeping the error as the cause. Anything
  *  else is thrown as it is. */

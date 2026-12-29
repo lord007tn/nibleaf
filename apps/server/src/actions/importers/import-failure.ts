@@ -14,14 +14,18 @@ interface FailedImport {
 }
 
 /**
- * Delete the temporary version of a failed import. Unless that is confirmed, its
- * pages may still be there, so the answer must not promise that nothing changed.
+ * Delete the temporary versions of a failed import. Unless that is confirmed for
+ * every one, their pages may still be there, so the answer must not promise that
+ * nothing changed. `remove` answers how many it deleted, and throws when it fails.
  * The import's own error stays the one that is answered.
  */
-export const cleanUpImport = async ({ projectId, importer, progress }: FailedImport, remove: () => Promise<{ count: number }>): Promise<void> => {
+export const cleanUpImport = async (
+  { projectId, importer, progress }: FailedImport,
+  expected: number,
+  remove: () => Promise<number>,
+): Promise<void> => {
   try {
-    const { count } = await remove();
-    if (count === 0) progress.mayHaveChanged = true;
+    if ((await remove()) < expected) progress.mayHaveChanged = true;
   } catch (error) {
     progress.mayHaveChanged = true;
     log.error({ projectId, importer, stage: 'clean-up', cause: describeError(error) }, 'import clean-up failed');

@@ -1,5 +1,7 @@
 import { STARTER_GETTING_STARTED_CONTENT, STARTER_GETTING_STARTED_ICON, STARTER_GETTING_STARTED_TITLE } from '@nibleaf/auth/starter-content';
+import { starterWelcome } from '@nibleaf/auth/starter-site';
 import { Prisma, prisma } from '@nibleaf/database';
+import { INTERFACE_LOCALES } from '@nibleaf/i18n/locales';
 import { importedPageIcon } from '@nibleaf/shared/page-icons';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
 import { baselineOf } from '../branch-fork';
@@ -33,7 +35,12 @@ export const defaultImportTarget = async (projectId: string): Promise<ImportTarg
 };
 
 const normalizeWhitespace = (value: string) => value.replace(/\s+/g, ' ').trim();
-const PRISTINE_GETTING_STARTED = normalizeWhitespace(STARTER_GETTING_STARTED_CONTENT);
+// Only the first page of each signup template. Other samples stay in the draft.
+const introductions = [
+  { slug: 'getting-started', title: STARTER_GETTING_STARTED_TITLE, icon: STARTER_GETTING_STARTED_ICON, content: STARTER_GETTING_STARTED_CONTENT },
+  ...INTERFACE_LOCALES.filter(({ code }) => code !== 'en').map(({ code }) => ({ ...starterWelcome(code), icon: null })),
+].map((page) => ({ ...page, content: normalizeWhitespace(page.content) }));
+const introductionSlugs = [...new Set(introductions.map((page) => page.slug))];
 
 const starterFields = {
   id: true,
@@ -60,19 +67,14 @@ type StarterCandidate = {
 
 /** Whether a root starter page is exactly as Nibleaf created it: every field
  * sign-up sets (title, icon, text) still matches, and every field it leaves
- * empty (description, settings, translation key, hidden) still is. Only the
- * sign-up Getting started page qualifies: no sign-up flow created a blank
- * Welcome or coming-soon page; the other sample pages are left in place on
- * purpose. Whitespace differences in the text are ignored; any other edit — a
- * rename included — makes the page the writer's. */
+ * empty (description, settings, translation key, hidden) still is.
+ * Ignore whitespace changes and keep every other edit, including renames. */
 export const isPristineStarterPage = (page: StarterCandidate): boolean => {
   const untouchedSettings = page.description === null && !page.hidden && page.config === null && page.translationKey === null;
   if (!untouchedSettings) return false;
-  return (
-    page.slug === 'getting-started' &&
-    page.title === STARTER_GETTING_STARTED_TITLE &&
-    page.icon === STARTER_GETTING_STARTED_ICON &&
-    normalizeWhitespace(page.content) === PRISTINE_GETTING_STARTED
+  const content = normalizeWhitespace(page.content);
+  return introductions.some(
+    (initial) => page.slug === initial.slug && page.title === initial.title && page.icon === initial.icon && content === initial.content,
   );
 };
 
@@ -105,7 +107,7 @@ const originalsOf = async (tx: Prisma.TransactionClient, target: ImportTarget, i
  */
 export const removeImportPlaceholders = async (target: ImportTarget): Promise<number> => {
   const scope = { projectId: target.projectId, branchId: target.branchId, languageId: target.languageId, parentId: null, kind: 'PAGE' as const };
-  const where = { ...scope, slug: 'getting-started' };
+  const where = { ...scope, slug: { in: introductionSlugs } };
   const candidates = (await prisma.page.findMany({ where, select: starterFields })).filter(isPristineStarterPage).map((page) => page.id);
   if (candidates.length === 0) return 0;
   const ids = [...candidates].sort();
@@ -171,7 +173,7 @@ export const ensureGroupPage = async (
     }
     return existing.id;
   }
-  const created = await createPage(projectId, {
+  const created = await createImportPage(projectId, {
     title: group.title,
     slug: group.slug,
     kind: 'GROUP',
@@ -184,6 +186,9 @@ export const ensureGroupPage = async (
   });
   return created.id;
 };
+
+/** Only an import may add pages to the version it is filling. */
+const createImportPage = (projectId: string, body: Parameters<typeof createPage>[1]) => createPage(projectId, body, undefined, { importing: true });
 
 export type UpsertOutcome = 'imported' | 'updated';
 
@@ -218,7 +223,7 @@ const persistPage = async (
     await updateImportPage(target, found.id, data, page.content);
     return { outcome: 'updated', id: found.id };
   }
-  const created = await createPage(projectId, {
+  const created = await createImportPage(projectId, {
     ...createdPageFields(page),
     slug: page.slug,
     content: page.content,

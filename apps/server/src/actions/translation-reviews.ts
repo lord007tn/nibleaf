@@ -14,6 +14,7 @@ import type { ReviewTranslationBody } from '@nibleaf/validators';
 import { structuredPatch } from 'diff';
 import { conflict, notFound } from '@/errors';
 import { comparableBody, comparableLine, sourceFingerprint } from '@/lib/translation-fingerprint';
+import { versionImporting } from './import-draft';
 import { assertLanguageInProject } from './languages';
 
 /**
@@ -96,9 +97,16 @@ export const getTranslationStatus = async (projectId: string): Promise<Translati
 const translationOf = async (projectId: string, pageId: string) => {
   const page = await prisma.page.findFirst({
     where: { id: pageId, projectId },
-    select: { kind: true, branchId: true, languageId: true, language: { select: { isDefault: true } } },
+    select: {
+      kind: true,
+      branchId: true,
+      languageId: true,
+      language: { select: { isDefault: true } },
+      branch: { select: { importStagingAt: true } },
+    },
   });
   if (!page) throw notFound('page', { id: pageId });
+  if (page.branch?.importStagingAt) throw versionImporting();
   if (page.language.isDefault) return { isSource: true, source: null, language: null };
   const language = await prisma.language.findFirst({ where: { projectId, isDefault: true }, select: { id: true, label: true, direction: true } });
   if (!language || page.kind !== 'PAGE') return { isSource: false, source: null, language };

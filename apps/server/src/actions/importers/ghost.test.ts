@@ -81,7 +81,9 @@ it('discards staged Ghost pages after a conversion/persistence failure without p
   ).rejects.toThrow('write failed');
   expect(progress).toEqual({ stage: 'pages', mayHaveChanged: false });
   expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
-  expect(prisma.branch.deleteMany).toHaveBeenCalledWith({ where: { id: 'isolated-ghost', projectId: 'project', isDefault: false } });
+  expect(prisma.branch.deleteMany).toHaveBeenCalledWith({
+    where: { id: { in: ['isolated-ghost'] }, projectId: 'project', isDefault: false, importStagingAt: { not: null } },
+  });
 });
 
 it.each([
@@ -109,6 +111,8 @@ it.each([
   const error = await ghostImporter.run({ organizationId: 'org', projectId: 'project', progress, input }).catch((caught: unknown) => caught);
   expect(error).toMatchObject({ message: 'write failed' });
   expect(progress).toEqual({ stage: 'pages', mayHaveChanged: true });
+  // The real discardImportStaging ran: only it asks for the mark.
+  expect(prisma.branch.deleteMany).toHaveBeenCalledWith({ where: expect.objectContaining({ importStagingAt: { not: null } }) });
   expect(log).toHaveBeenCalledTimes(logged);
   if (logged) {
     expect(log).toHaveBeenCalledWith(

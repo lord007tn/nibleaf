@@ -94,6 +94,6 @@ describe('imported icons', () => {
     mocks.page.findFirst.mockResolvedValue(null);
     mocks.createPage.mockResolvedValue({ id: 'page-2' });
     await upsertLeafPage(target, { ...imported('Body'), icon: 'not-a-real-icon' });
-    expect(mocks.createPage).toHaveBeenCalledWith('project-1', expect.objectContaining({ icon: null }));
+    expect(mocks.createPage).toHaveBeenCalledWith('project-1', expect.objectContaining({ icon: null }), undefined, { importing: true });
   });
 });

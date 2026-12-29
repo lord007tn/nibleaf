@@ -320,6 +320,8 @@ it.each([
     .catch((caught: unknown) => caught);
   expect(error).toMatchObject({ message: 'write failed' });
   expect(progress).toEqual({ stage: 'pages', mayHaveChanged: true });
+  // The real discardImportStaging ran: only it asks for the mark.
+  expect(prisma.branch.deleteMany).toHaveBeenCalledWith({ where: expect.objectContaining({ importStagingAt: { not: null } }) });
   expect(log).toHaveBeenCalledTimes(logged);
   if (logged) {
     expect(log).toHaveBeenCalledWith(
