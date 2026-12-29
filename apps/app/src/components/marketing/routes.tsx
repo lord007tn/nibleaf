@@ -57,6 +57,7 @@ export const MARKETING_ROUTES: readonly MarketingRouteEntry[] = [
   { path: '/ar/alternatives/mintlify', module: () => import('./pages/ar-alternatives-mintlify') },
   { path: '/ar/alternatives/gitbook', module: () => import('./pages/ar-alternatives-gitbook') },
   { path: '/ar/alternatives/readme', module: () => import('./pages/ar-alternatives-readme') },
+  { path: '/ar/about', module: () => import('./pages/ar-about') },
   { path: '/ar/cloud', module: () => import('./pages/ar-cloud') },
   { path: '/ar/contact', module: () => import('./pages/ar-contact') },
   { path: '/ar/documentation-platforms', module: () => import('./pages/ar-documentation-platforms') },
@@ -131,7 +132,7 @@ const englishPageFor = async (pathname: string): Promise<string | null> => {
 export const loadMarketingPage = async (pathname: string): Promise<MarketingPageData> => {
   const match = matchMarketingRoute(pathname);
   if (!match) {
-    // An Arabic address for a page that exists only in English (`/ar/about`)
+    // An Arabic address for a page that exists only in English (`/ar/terms`)
     // opens the English page rather than a dead end (MKT-002). Temporary: a
     // translation takes the address over by adding its route above, as
     // `/ar/pricing` and `/ar/self-hosting` have.

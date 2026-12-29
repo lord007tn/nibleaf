@@ -142,9 +142,12 @@ Nibleaf puts the docs back in the same pull request.
 On a public site, anyone with the preview link can read the draft pages in it.
 On a private site, only signed-in team members can. The preview asks search engines
 not to index it. Find it under **Pull requests and previews**.
-Closing the pull request retires its preview.
 Hidden pages are left out of the preview, but their files are still in the repository,
 so anyone who can read the repository can read them.
+
+Closing the pull request retires its preview. A preview also ends after 30 days,
+and when the preview of a newer commit is ready. An ended link never works again:
+the next sync of an open pull request makes a new one.
 
 ## Resolve conflicts
 

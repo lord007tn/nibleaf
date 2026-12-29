@@ -68,16 +68,17 @@ const handleTwoWayGitHubWebhook = async (ctx: Context<HonoEnv>, connection: GitC
     const action = payload.action ?? '';
     pullRequestNumber = payload.number ?? payload.pull_request?.number;
     if (action === 'closed' && pullRequestNumber) {
-      const pull = await prisma.gitPullRequest.findUnique({
-        where: { connectionId_number: { connectionId: connection.id, number: pullRequestNumber } },
+      const pullRequest = { connectionId: connection.id, number: pullRequestNumber };
+      await prisma.$transaction(async (tx) => {
+        // GitHub can deliver a close again after the pull request reopened: it is carried out once.
+        const { count } = await tx.gitWebhookDelivery.updateMany({
+          where: { id: delivery.id, status: { not: 'PROCESSED' } },
+          data: { status: 'PROCESSED', processedAt: new Date() },
+        });
+        if (count === 0) return;
+        await tx.gitPullRequest.updateMany({ where: pullRequest, data: { state: 'closed', draft: false, lastSyncedAt: new Date() } });
+        await tx.gitPreview.updateMany({ where: { pullRequest, status: 'READY' }, data: { status: 'SUPERSEDED' } });
       });
-      if (pull) {
-        await prisma.$transaction([
-          prisma.gitPullRequest.update({ where: { id: pull.id }, data: { state: 'closed', draft: false, lastSyncedAt: new Date() } }),
-          prisma.gitPreview.updateMany({ where: { pullRequestId: pull.id, status: 'READY' }, data: { status: 'SUPERSEDED' } }),
-        ]);
-      }
-      await prisma.gitWebhookDelivery.update({ where: { id: delivery.id }, data: { status: 'PROCESSED', processedAt: new Date() } });
       return ctx.json({ data: { ok: true, pullRequest: pullRequestNumber, state: 'closed' } }, 200);
     }
     if (!['opened', 'reopened', 'synchronize', 'ready_for_review', 'converted_to_draft'].includes(action)) {

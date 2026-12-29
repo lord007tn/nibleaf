@@ -251,6 +251,19 @@ export interface CloudCopy {
   selfHost: { title: string; body: string; cta: Cta };
 }
 
+/** The About page's values, in the order `about-view.tsx` shows them. */
+export type AboutValueKey = 'source' | 'content' | 'languages' | 'cloud';
+
+/** `/about` and `/ar/about`. */
+export interface AboutCopy {
+  meta: MarketingPageMeta;
+  header: { eyebrow: string; title: string; body: string };
+  mission: { title: string; paragraphs: string[] };
+  values: { title: string; items: Record<AboutValueKey, { title: string; body: string }> };
+  stack: { title: string; paragraphs: string[] };
+  finalCta: { title: string; body: string; primary: Cta; secondary: Cta };
+}
+
 /** `/contact` and `/ar/contact`. The addresses are in `contact-addresses.ts`. */
 export interface ContactCopy {
   meta: MarketingPageMeta;

@@ -64,6 +64,7 @@ ${operations}
 - [Nibleaf Cloud](${origin}/cloud.md)
 - [Arabic Nibleaf Cloud](${origin}/ar/cloud.md)
 - [About](${origin}/about.md)
+- [Arabic about](${origin}/ar/about.md)
 - [Contact](${origin}/contact.md)
 - [Arabic contact](${origin}/ar/contact.md)
 - [RTL documentation readiness grader](${origin}/tools/rtl-documentation-readiness.md)

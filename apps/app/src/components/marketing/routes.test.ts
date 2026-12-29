@@ -124,6 +124,7 @@ describe('marketing heads (#345)', () => {
   });
 
   it.each([
+    '/about',
     '/cloud',
     '/contact',
     '/compare/nibleaf-vs-mintlify',
