@@ -6,6 +6,8 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
+
 The developer page links directly to MCP client setup. English and Arabic
 comparisons now link to import, GitHub sync and Arabic writing guides.
 The AI reading list includes support and API documentation use cases in both languages.

@@ -49,14 +49,15 @@ describe('competitor facts', () => {
   it('states current Nibleaf capabilities with rollout and infrastructure boundaries', () => {
     expect(serialized).not.toMatch(/v0\.2\.0|next self-hosted release|read-only MCP|no tracker|instant publishing/i);
     expect(serialized).toContain('are available on Nibleaf Cloud and in self-hosted v0.2.1.');
-    expect(serialized).toContain('workspace or instance AI provider key');
-    expect(serialized).toContain('the Qdrant service when self-hosting');
+    expect(serialized).toContain('Qdrant when self-hosting');
     expect(serialized).toContain('optional ClickHouse when self-hosting');
     expect(serialized).toContain('publish only after a confirmed preview');
   });
 
   it('distinguishes editor draft sources from reader opt-in in both languages', () => {
     const arabic = JSON.stringify([...comparisonsAr, ...roundupsAr]);
+    expect(serialized).toContain('Sites enable Ask AI separately for readers.');
+    expect(arabic).toContain('يُفعّل كل موقع «اسأل المساعد» للقرّاء على حدة');
     expect(serialized).not.toContain('The editor writing assistant uses the instance key.');
     expect(arabic).not.toContain('مساعد الكتابة في المحرّر مفتاح الخادم');
     expect(serialized.match(/Editor drafts can use the site connection or the host’s key/g)).toHaveLength(

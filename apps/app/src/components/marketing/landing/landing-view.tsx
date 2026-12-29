@@ -273,7 +273,18 @@ export function LandingView({
                     <span>{item.q}</span>
                     <Plus aria-hidden="true" className="size-4 shrink-0 group-open:rotate-45" />
                   </summary>
-                  <p className="max-w-[72ch] pb-5 text-muted-foreground text-sm leading-7">{item.a}</p>
+                  <p className="max-w-[72ch] pb-5 text-muted-foreground text-sm leading-7">
+                    {item.a}
+                    {item.guides?.map((guide) => (
+                      <span key={guide.href}>
+                        {' '}
+                        <a className="underline underline-offset-2" href={guide.href}>
+                          {guide.label}
+                        </a>
+                        .
+                      </span>
+                    ))}
+                  </p>
                 </details>
               ))}
             </div>

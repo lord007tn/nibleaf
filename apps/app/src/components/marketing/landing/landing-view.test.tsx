@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { publishedDocs } from '@/lib/marketing-docs.test-utils';
 import { landingAr } from '../copy/landing.ar';
 import { landingEn } from '../copy/landing.en';
 import { getUseCaseCards } from '../use-cases/use-case-cards';
@@ -30,6 +31,9 @@ describe('marketing landing page', () => {
     const root = render(Page);
     const featured = copy.faq.items.filter((item) => item.featured);
     expect(featured).toHaveLength(3);
+    const guide = `https://docs.nibleaf.com/${lang === 'ar' ? 'ar/' : ''}use-nibleaf/migrate-from-docusaurus`;
+    expect(publishedDocs.has(guide)).toBe(true);
+    expect(root.querySelectorAll(`#faq details a[href="${guide}"]`)).toHaveLength(1);
     expect([...root.querySelectorAll('#faq details summary')].map((summary) => summary.textContent)).toEqual(featured.map((item) => item.q));
     for (const link of copy.faq.moreLinks) expect(root.querySelector(`#faq a[href="${link.href}"]`)?.textContent).toBe(link.label);
     expect(copy.faq.moreLinks.map((link) => link.href)).toEqual(['/pricing#faq', lang === 'ar' ? '/ar/blog' : '/blog']);

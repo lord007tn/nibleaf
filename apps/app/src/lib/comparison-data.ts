@@ -238,6 +238,9 @@ const docusaurusPricing: PricingTable = {
   ],
 };
 
+const ASK_AI =
+  'Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Sites enable Ask AI separately for readers. It needs a site or host key and Qdrant when self-hosting. Self-hosted insights need ClickHouse. Editor drafts can use the site connection or the host’s key.';
+
 export const nibleafVsMintlify: Comparison = {
   slug: 'nibleaf-vs-mintlify',
   path: '/compare/nibleaf-vs-mintlify',
@@ -325,7 +328,7 @@ export const nibleafVsMintlify: Comparison = {
     {
       feature: 'AI assistant & agent',
       nibleaf: partial(
-        'Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Ask AI needs a workspace or instance AI provider key, per-site opt-in, and the Qdrant service when self-hosting. Owner insights need optional ClickHouse when self-hosting. The editor writing assistant uses the instance key. The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters.',
+        `${ASK_AI} The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters.`,
       ),
       competitor: yes('Writing agent from Starter, Assistant from Pro'),
     },
@@ -453,9 +456,7 @@ export const nibleafVsGitbook: Comparison = {
     },
     {
       feature: 'AI search & assistant',
-      nibleaf: partial(
-        'Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Ask AI needs a workspace or instance AI provider key, per-site opt-in, and the Qdrant service when self-hosting. Owner insights need optional ClickHouse when self-hosting. The editor writing assistant uses the instance key.',
-      ),
+      nibleaf: partial(ASK_AI),
       competitor: yes('AI search and answers from Premium, with usage credits'),
     },
     { feature: 'SAML SSO', nibleaf: planned(), competitor: yes('Enterprise plan') },
@@ -479,7 +480,7 @@ export const nibleafVsGitbook: Comparison = {
   },
   verdict: [
     'GitBook is a capable hosted product with git sync, API playgrounds, and preview deployments on the free plan, plus reader authentication and AI features on higher tiers. Its published-site renderer is open source and can be self-hosted, but GitBook discourages that path and cannot guarantee support, maintenance, or updates and it does not include the hosted workspace and editor.',
-    'Nibleaf Cloud covers WYSIWYG editing over Markdown, versioned publishing, search, custom domains, analytics, Arabic/RTL, GitHub pull-request previews, private readers, and Scalar OpenAPI references. Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Ask AI needs a workspace or instance AI provider key, per-site opt-in, and the Qdrant service when self-hosting. Owner insights need optional ClickHouse when self-hosting. The editor writing assistant uses the instance key. The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters. If you need two-way GitLab sync, adaptive content, a fully operated hosted assistant, or SAML today, GitBook is the safer fit.',
+    `Nibleaf Cloud covers WYSIWYG editing over Markdown, versioned publishing, search, custom domains, analytics, Arabic/RTL, GitHub pull-request previews, private readers, and Scalar OpenAPI references. ${ASK_AI} The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters. If you need two-way GitLab sync, adaptive content, a fully operated hosted assistant, or SAML today, GitBook is the safer fit.`,
   ],
   faqs: [
     {
@@ -630,7 +631,7 @@ const nibleafAlternativeEntry = (_vs: string): AlternativeEntry => ({
   name: 'Nibleaf',
   url: '/',
   isNibleaf: true,
-  description: `${ENTITY_SENTENCE} Full disclosure: Nibleaf is our product. The product includes two-way GitHub authoring, pull-request previews, private reader access, and Scalar-powered OpenAPI references. Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Ask AI needs a workspace or instance AI provider key, per-site opt-in, and the Qdrant service when self-hosting. Owner insights need optional ClickHouse when self-hosting. The editor writing assistant uses the instance key. The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters. It still lacks SAML/SCIM and adaptive content.`,
+  description: `${ENTITY_SENTENCE} Full disclosure: Nibleaf is our product. The product includes two-way GitHub authoring, pull-request previews, private reader access, and Scalar-powered OpenAPI references. ${ASK_AI} The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters. It still lacks SAML/SCIM and adaptive content.`,
   bestFor: 'Teams that want a managed browser editor, Markdown export, and first-class Arabic/RTL during the free cloud beta.',
 });
 
@@ -738,7 +739,7 @@ const gitbookAlternatives: AlternativesRoundup = {
     },
     {
       q: 'What does Nibleaf lack compared to GitBook?',
-      a: 'Nibleaf’s gaps include two-way GitLab authoring, adaptive content, and SAML SSO. Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Ask AI needs a workspace or instance AI provider key, per-site opt-in, and the Qdrant service when self-hosting. Owner insights need optional ClickHouse when self-hosting. The editor writing assistant uses the instance key. The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters.',
+      a: `Nibleaf’s gaps include two-way GitLab authoring, adaptive content, and SAML SSO. ${ASK_AI} The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters.`,
     },
   ],
 };

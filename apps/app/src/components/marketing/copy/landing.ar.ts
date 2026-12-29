@@ -1,6 +1,7 @@
 import { arabicReadingTime } from './arabic-reading-time';
 import { availabilityNote, groupAvailabilityNote, heroAvailabilityNote } from './availability';
 import { LANDING_META } from './landing-meta';
+import { docusaurusGuide } from './migration-guides';
 import type { LandingCopy } from './types';
 
 // Written as Arabic, not translated line by line. Facts match landing.en.ts;
@@ -290,6 +291,7 @@ export const landingAr: LandingCopy = {
       {
         featured: true,
         q: 'هل أستطيع الاستيراد من Mintlify أو GitBook؟',
+        guides: [docusaurusGuide.ar],
         a: `نعم، من مستودع عام على GitHub: مستودع وثائق Mintlify، أو مستودع GitBook مُعدّ بميزة Git Sync. تنتقل الصفحات والتنقل والصور، فراجع المكوّنات المخصّصة بعد الاستيراد. ويمكنك أيضًا استيراد ملفات التصدير من Ghost. ${groupAvailabilityNote('ميزة استيراد GitBook', ['gitbookImport'], 'ar') ?? ''}`,
       },
       {

@@ -1,5 +1,6 @@
 import { availabilityNote, groupAvailabilityNote, heroAvailabilityNote } from './availability';
 import { LANDING_META } from './landing-meta';
+import { docusaurusGuide } from './migration-guides';
 import type { LandingCopy } from './types';
 
 // Every factual sentence here is traced to evidence in
@@ -286,6 +287,7 @@ export const landingEn: LandingCopy = {
       {
         featured: true,
         q: 'Can I import from Mintlify or GitBook?',
+        guides: [docusaurusGuide.en],
         a: `Yes, from a public GitHub repository: a Mintlify docs repo, or a GitBook repo set up with Git Sync. Pages, navigation and images come across. Check any custom components after the import. Ghost exports can be imported too. ${groupAvailabilityNote('GitBook import', ['gitbookImport'], 'en') ?? ''}`,
       },
       {

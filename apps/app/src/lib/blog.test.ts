@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { BLOG_ENTRIES, type BlogEntry } from './blog';
 import { articleHead } from './blog-seo';
+import { publishedDocs } from './marketing-docs.test-utils';
 
 const MDX_EXTENSION_RE = /\.mdx$/;
 type Frontmatter = Omit<BlogEntry, 'slug'>;
@@ -30,6 +31,16 @@ it.each(['docs-should-live-in-plain-markdown', 'gitbook-vs-mintlify'])(
     expect(paragraph).toMatch(/enterprise teams/i);
   },
 );
+
+it('links Docusaurus discussions and their translations to the published guide once', () => {
+  for (const { slug, language, translationOf } of sourceEntries) {
+    const source = sourceBySlug.get(slug) ?? '';
+    if (!source.includes('Docusaurus') && !(translationOf && sourceBySlug.get(translationOf)?.includes('Docusaurus'))) continue;
+    const guide = `https://docs.nibleaf.com/${language === 'ar' ? 'ar/' : ''}use-nibleaf/migrate-from-docusaurus`;
+    expect(publishedDocs.has(guide), slug).toBe(true);
+    expect(source.split(`](${guide})`), slug).toHaveLength(2);
+  }
+});
 
 describe('blog metadata manifest', () => {
   it('matches every MDX frontmatter object so cards, sitemap, JSON-LD, and article content cannot drift', () => {
