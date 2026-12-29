@@ -122,7 +122,9 @@ Nibleaf puts the docs back in the same pull request.
 
 Each pull request gets its own preview, a private, unlisted copy of the docs that
 search engines don't index. You can follow it in **Pull requests and previews**.
-Closing the pull request retires its preview.
+Closing the pull request retires its preview. A preview also ends after 30 days,
+and when the preview of a newer commit is ready. An ended link never works again:
+the next sync of an open pull request makes a new one.
 
 ## Resolve conflicts
 

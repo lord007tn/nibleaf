@@ -34,6 +34,7 @@ import {
 import { decryptGitSecret, encryptGitSecret, gitCredentialFingerprint } from './crypto';
 import { GitHubProvider } from './github';
 import { untrustedAgreements } from './older-agreements';
+import { isLivePreview, listedPreview } from './preview-lifetime';
 import { gitPreviewSnapshot } from './preview-snapshot';
 import { conflictSnapshotMatches, neverImported, reconcileOwnedFile, repositoryOurs } from './reconcile';
 import type { GitProviderClient, RemoteFile, RemotePullRequest } from './types';
@@ -789,25 +790,57 @@ const pullRequestBody = (
 
 const previewSnapshot = async (connection: { projectId: string }) => gitPreviewSnapshot(await getCurrentSnapshot(connection.projectId));
 
-const upsertPreview = async (
-  connection: { id: string; projectId: string; importBranchId: string | null },
-  sourceSha: string,
-  pullRequest: { id: string } | null,
-) => {
+/** Ends every live preview of a pull request, except `keepId`. */
+const retirePreviews = (tx: Prisma.TransactionClient, pullRequestId: string, keepId?: string) =>
+  tx.gitPreview.updateMany({ where: { pullRequestId, status: 'READY', id: { not: keepId } }, data: { status: 'SUPERSEDED' } });
+
+/**
+ * The live preview of a pull request's commit, made now if there is none. A
+ * pull request has one live preview: a new one ends those before it once it is
+ * ready, so a failed build leaves the last good one. A link that has ended is
+ * never used again: the commit's next preview is a new row with a new token.
+ */
+const upsertPreview = async (connection: { id: string; projectId: string }, sourceSha: string, pullRequest: { id: string; state: string }) => {
+  if (pullRequest.state === 'closed') {
+    await retirePreviews(prisma, pullRequest.id);
+    return null;
+  }
   const existing = await prisma.gitPreview.findUnique({ where: { connectionId_sourceSha: { connectionId: connection.id, sourceSha } } });
-  if (existing?.status === 'READY') return existing;
-  const preview =
-    existing ??
-    (await prisma.gitPreview.create({
-      data: { projectId: connection.projectId, connectionId: connection.id, pullRequestId: pullRequest?.id, sourceSha, token: previewToken() },
-    }));
+  if (existing && existing.pullRequestId === pullRequest.id && isLivePreview(existing)) {
+    // Earlier ones can be left from a version that did not end them.
+    await retirePreviews(prisma, pullRequest.id, existing.id);
+    return existing;
+  }
+  const [, preview] = await prisma.$transaction([
+    prisma.gitPreview.deleteMany({ where: { connectionId: connection.id, sourceSha } }),
+    prisma.gitPreview.create({
+      data: {
+        projectId: connection.projectId,
+        connectionId: connection.id,
+        pullRequestId: pullRequest.id,
+        sourceSha,
+        token: previewToken(),
+        status: 'BUILDING',
+        startedAt: new Date(),
+      },
+    }),
+  ]);
   try {
-    await prisma.gitPreview.update({ where: { id: preview.id }, data: { status: 'BUILDING', startedAt: new Date(), error: null } });
     const snapshot = await previewSnapshot(connection);
-    const url = `/git-preview/${preview.token}`;
-    return await prisma.gitPreview.update({
-      where: { id: preview.id },
-      data: { status: 'READY', snapshot: snapshot as unknown as Prisma.InputJsonValue, url, completedAt: new Date() },
+    return await prisma.$transaction(async (tx) => {
+      // Closing takes this row first too, so a pull request that closes meanwhile is seen here or retires this preview.
+      const [pull] = await tx.$queryRaw<Array<{ state: string }>>`SELECT "state" FROM "git_pull_request" WHERE "id" = ${pullRequest.id} FOR UPDATE`;
+      await retirePreviews(tx, pullRequest.id);
+      const open = pull !== undefined && pull.state !== 'closed';
+      return tx.gitPreview.update({
+        where: { id: preview.id },
+        data: {
+          status: open ? 'READY' : 'SUPERSEDED',
+          snapshot: snapshot as unknown as Prisma.InputJsonValue,
+          url: open ? `/git-preview/${preview.token}` : null,
+          completedAt: new Date(),
+        },
+      });
     });
   } catch (error) {
     await prisma.gitPreview.update({
@@ -1455,24 +1488,37 @@ export const getGitWorkspaceStatus = async (projectId: string) => {
       auditEvents: { orderBy: { createdAt: 'desc' }, take: 30 },
     },
   });
-  return connection ? redactConnection(connection) : null;
+  if (!connection) return null;
+  const pullRequests = connection.pullRequests.map((pull) => ({ ...pull, previews: pull.previews.map(listedPreview) }));
+  return redactConnection({ ...connection, pullRequests });
 };
 
-/** A ready pull-request preview. The link is posted on the pull request, which
+/** A live pull-request preview. The link is posted on the pull request, which
  *  may sit in a public repository, so a preview of a site that is not public
  *  (Team only or Invited readers) opens only for a signed-in member of the site.
  *  Readers never see unpublished drafts. What the published site would not
  *  serve is left out here as well as when the preview is stored: older previews
- *  hold it, and a page or language can be withdrawn later. */
+ *  hold it, and a page or language can be withdrawn later.
+ *
+ *  Every refusal is the same answer, so it does not tell a link that has ended
+ *  from one that never was. Only a private site's live preview says more: its
+ *  page offers signing in. */
 export const getReadyGitPreview = async (token: string, headers: Headers) => {
   if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) throw notFound('git preview');
   const preview = await prisma.gitPreview.findUnique({
     where: { token },
-    select: { status: true, snapshot: true, completedAt: true, projectId: true, project: { select: { accessMode: true, takedownAt: true } } },
+    select: {
+      status: true,
+      snapshot: true,
+      completedAt: true,
+      createdAt: true,
+      projectId: true,
+      project: { select: { accessMode: true, takedownAt: true } },
+    },
   });
-  if (preview?.status !== 'READY' || !preview.snapshot) throw notFound('git preview');
-  // A site taken down by moderation answers here as its published address does, to members too.
-  if (preview.project.takedownAt) throw notFound('site', { identifier: preview.projectId, reason: 'takedown' });
+  if (!preview?.snapshot || !isLivePreview(preview)) throw notFound('git preview');
+  // A site taken down by moderation serves none, to members too.
+  if (preview.project.takedownAt) throw notFound('git preview');
   if (preview.project.accessMode !== 'PUBLIC' && !(await isSiteMemberRequest(preview.projectId, headers))) {
     throw notFound('git preview', { reason: 'private' });
   }
