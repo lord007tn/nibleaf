@@ -166,14 +166,15 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     expect(await db.prisma.readerSession.count({ where: { ...where, revokedAt: null } })).toBe(2);
   });
 
-  it.each(['subject', 'email', 'unchanged'])('checks previous links and sessions on portal sign-in (%s)', async (change) => {
+  it.each(['subject', 'replacement', 'email', 'unchanged'])('checks previous links and sessions on portal sign-in (%s)', async (change) => {
     const { project, provider, identity, exchange, activate } = await jwtFixture();
     const projectId = project.id;
     const reader = await db.prisma.reader.create({
       data: {
         projectId,
         email: change === 'email' ? 'previous@example.invalid' : identity.email,
-        externalSubject: change === 'subject' ? null : readerAccess.jwtReaderIdentity(provider.issuer, identity.subject),
+        externalSubject:
+          change === 'subject' ? null : readerAccess.jwtReaderIdentity(provider.issuer, change === 'replacement' ? 'previous' : identity.subject),
       },
     });
     const link = async () => {
@@ -193,6 +194,49 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     expect(await db.prisma.reader.count({ where: { projectId } })).toBe(1);
     expect(Boolean(await viewer(previous))).toBe(change === 'unchanged');
     expect((await activate(spare)).status).toBe(change === 'unchanged' ? 200 : 404);
+  });
+
+  it.each(['subject', 'email'])('accepts concurrent portal updates to the same %s', async (change) => {
+    const { project, provider, identity, exchange, sign } = await jwtFixture();
+    const projectId = project.id;
+    const { id } = await db.prisma.reader.create({
+      data: {
+        projectId,
+        email: change === 'email' ? 'old@example.invalid' : identity.email,
+        externalSubject: change === 'subject' ? null : readerAccess.jwtReaderIdentity(provider.issuer, identity.subject),
+      },
+    });
+    const second = await sign();
+    const held = await hold((tx) => tx.$queryRaw`SELECT "id" FROM "reader" WHERE "id"=${id} FOR UPDATE`);
+    const responses = Promise.all([exchange(), exchange(second)]);
+    try {
+      await waitForBlocked(2, held.pid);
+    } finally {
+      await held.release();
+    }
+    expect((await responses).map((r) => r.status)).toEqual([200, 200]);
+    expect(await db.prisma.readerSession.count({ where: { readerId: id, revokedAt: null } })).toBe(2);
+  });
+
+  it.each(['subject', 'email'])('preserves revocation of the %s holder', async (field) => {
+    const { project, provider, identity, exchange, assertion } = await jwtFixture();
+    const projectId = project.id;
+    const revoked = { revokedAt: new Date(), status: 'REVOKED' };
+    const subject = await db.prisma.reader.create({
+      data: {
+        projectId,
+        externalSubject: readerAccess.jwtReaderIdentity(provider.issuer, identity.subject),
+        ...(field === 'subject' ? revoked : {}),
+      },
+    });
+    const email = await db.prisma.reader.create({ data: { projectId, email: identity.email, ...(field === 'email' ? revoked : {}) } });
+    await expect(readerAccess.testJwtAccess(projectId, assertion)).rejects.toMatchObject({
+      details: { revokedReader: field === 'subject' ? subject.id : identity.email },
+    });
+    await expect(readerAccess.unlinkPortalSubject(projectId, subject.id, 'admin', assertion)).rejects.toMatchObject({ status: 409 });
+    expect(await db.prisma.reader.findUnique({ where: { id: subject.id } })).toEqual(subject);
+    expect(await db.prisma.reader.findUnique({ where: { id: email.id } })).toEqual(email);
+    expect((await exchange()).status).toBe(400);
   });
 
   it('keeps the email and sessions when the portal omits email', async () => {
@@ -215,6 +259,10 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     await expect(readerAccess.testJwtAccess(projectId, sample)).rejects.toMatchObject({
       details: { reason: 'jwt_two_readers', readerId: original.id },
     });
+    const other = await fixture();
+    const outside = await db.prisma.reader.create({ data: { projectId: other.project.id, externalSubject } });
+    await expect(readerAccess.unlinkPortalSubject(projectId, outside.id, 'admin', sample)).rejects.toMatchObject({ status: 409 });
+    expect(await db.prisma.reader.findUnique({ where: { id: outside.id } })).toEqual(outside);
     await expect(readerAccess.unlinkPortalSubject(projectId, target.id, 'admin', sample)).rejects.toMatchObject({ status: 409 });
     await readerAccess.unlinkPortalSubject(projectId, original.id, 'admin', sample);
     await expect(readerAccess.unlinkPortalSubject(projectId, original.id, 'admin', sample)).rejects.toMatchObject({ status: 409 });

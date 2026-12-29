@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigDirtyProvider } from '@/components/project-settings/shared';
 import type { Project, ReaderAccessData } from '@/hooks/api';
+import { ApiResponseError } from '@/hooks/api/client-helpers';
 import { ReaderAccessSettings } from './reader-access-settings';
 
 const MUTATIONS = [
@@ -457,6 +458,14 @@ describe('an invitation email that could not be sent', () => {
     expect(mocks.toast.success).toHaveBeenCalledWith('settings.visibility.invite.sentMany {"count":1}');
   });
 
+  it('keeps the active status beside a failed delivery', async () => {
+    const data = readerData();
+    mocks.data = { ...data, readers: data.readers.map((reader) => ({ ...reader, status: 'ACTIVE', invitationDeliveryFailed: true })) };
+    await render();
+    expect(rows()[0]?.textContent).toContain('settings.authentication.reader.status.active');
+    expect(rows()[0]?.textContent).toContain('settings.visibility.list.notDelivered');
+  });
+
   it('shows a failed invitation beside its resend action until the list refreshes', async () => {
     const data = readerData();
     mocks.data = { ...data, readers: data.readers.map((r) => ({ ...r, invitationDeliveryFailed: r.status === 'INVITED' })) };
@@ -774,19 +783,45 @@ describe('advanced access', () => {
     });
     await render();
     await openAdvanced();
-    const picks = document.querySelectorAll<HTMLSelectElement>('select[data-claim]');
-    expect(picks).toHaveLength(2);
-    expect(picks[0]?.selectedOptions[0]?.textContent).toContain('settings.visibility.jwt.unknownAudience');
-    expect(picks[0]?.selectedOptions[0]?.textContent).toContain('gone');
-    const staff = picks[1] as HTMLSelectElement;
-    expect([...staff.options].map((option) => option.textContent)).toEqual(['Staff (a)', 'Staff (b)']);
-    await act(async () => {
-      staff.value = 'b';
-      staff.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    mocks.m.saveJwt.mutateAsync.mockRejectedValue(new ApiResponseError('One or more audiences do not belong to this site.', 400));
+    expect(container.textContent).toContain('settings.visibility.jwt.unknownAudience');
+    expect(container.textContent).toContain('gone');
+    const pick = container.querySelector<HTMLButtonElement>('[aria-label="staff"]');
+    await act(async () => pick?.click());
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.map((o) => o.textContent)).toEqual(['Staff (a)', 'Staff (b)']);
+    await act(async () => options[1]?.click());
+    expect(JSON.parse(field('settings.visibility.jwt.claimMapping').value)).toEqual({ customer: 'gone', staff: 'b' });
     await saveBar();
-    if (dialog()) await confirmDialog();
-    expect(mocks.m.saveJwt.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ claimMapping: { customer: 'gone', staff: 'b' } }));
+    expect(mocks.m.saveJwt.mutateAsync).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('settings.visibility.jwt.replaceUnknown');
+  });
+
+  it.each([true, false])('offers the portal confirmation only for eligible readers (revoked=%s)', async (revoked) => {
+    mocks.m.testJwt.mutateAsync.mockRejectedValue(
+      new ApiResponseError('refused', 400, undefined, undefined, undefined, undefined, undefined, {
+        reason: 'jwt_two_readers',
+        readerId: 'r1',
+        readerEmail: 'sam@example.com',
+        targetEmail: 'ana@example.com',
+        revokedReader: revoked ? 'sam@example.com' : undefined,
+      }),
+    );
+    await render();
+    await openAdvanced();
+    await type(field('settings.authentication.reader.jwtTest'), 'sample');
+    await act(async () => button(container, 'settings.authentication.reader.jwtTest')?.click());
+    const action = button(container, 'settings.visibility.jwt.unlink');
+    if (revoked) {
+      expect(action).toBeUndefined();
+      expect(container.textContent).toContain('settings.visibility.jwt.revokedConflict');
+      expect(container.textContent).toContain('sam@example.com');
+    } else {
+      await act(async () => action?.click());
+      expect(dialog()?.textContent).toContain('ana@example.com');
+      await confirmDialog();
+      expect(mocks.m.unlink.mutateAsync).toHaveBeenCalledWith({ readerId: 'r1', token: 'sample' });
+    }
   });
 
   it('labels every JWT input and shows a problem after the field is left', async () => {

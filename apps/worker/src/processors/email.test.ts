@@ -63,6 +63,16 @@ describe('handleEmailJobs', () => {
     mocks.smtpCreate.mockReturnValue({ sendMail: mocks.smtpSend });
   });
 
+  it('records terminal deferred invitation failures only', async () => {
+    const { recordDeferredEmailFailure } = await import('./email');
+    const invitation = { ...job, data: { ...job.data, readerInvitationId: 'deferred' } } as Job<SendEmailJobData>;
+    await recordDeferredEmailFailure(invitation);
+    expect(mocks.record).not.toHaveBeenCalled();
+    invitation.deferredFailure = 'stalled';
+    await recordDeferredEmailFailure(invitation);
+    expect(mocks.record).toHaveBeenCalledWith({ where: { id: 'deferred' }, data: { deliveryFailedAt: expect.any(Date) } });
+  });
+
   it('records only exhausted invitation failures and clears them on success', async () => {
     mocks.env.EMAIL_DELIVERY_REQUIRED = true;
     const invitation = {
