@@ -387,9 +387,29 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
       'language-off-later',
     ];
 
+    /** Stores the site's whole draft as a ready preview, as every preview made
+     *  before hidden pages were left out holds it. Returns the draft and its token. */
+    const storePreview = async (projectId: string, createdById: string) => {
+      const { getCurrentSnapshot } = await import('@/actions/deployments');
+      const draft = await getCurrentSnapshot(projectId);
+      const connection = await db.prisma.gitConnection.create({ data: { projectId, repository: 'acme/docs', headBranch: 'nibleaf', createdById } });
+      const token = randomBytes(24).toString('base64url');
+      await db.prisma.gitPreview.create({
+        data: {
+          projectId,
+          connectionId: connection.id,
+          token,
+          sourceSha: randomUUID().replaceAll('-', ''),
+          status: 'READY',
+          snapshot: draft as unknown as Prisma.InputJsonValue,
+        },
+      });
+      return { draft: JSON.stringify(draft), token };
+    };
+    const openPreview = (token: string, headers: Record<string, string> = {}) => app.request(`/api/public/git/previews/${token}`, { headers });
+
     /** A public site whose draft has visible pages, hidden ones and a language
-     *  readers can't open, with a stored preview of the whole draft: what every
-     *  preview made before hidden pages were left out holds. */
+     *  readers can't open when the preview is made, and more withdrawn after. */
     const previewOfDraft = async () => {
       const { project, memberId } = await createSite('preview-hidden');
       const projectId = project.id;
@@ -414,55 +434,70 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
         });
       const visible = await page('visible-guide');
       const hidden = await page('hidden-alpha', { hidden: true });
-      await page('hidden-beta', { hidden: true, parentId: hidden.id });
+      const nested = await page('hidden-beta', { hidden: true, parentId: hidden.id });
       const group = await page('hidden-group', { hidden: true, kind: 'GROUP' });
       const child = await page('visible-child', { parentId: group.id });
       const later = await page('hidden-later');
       const trashed = await page('trashed-later');
       const deleted = await page('deleted-later');
-      await page('disabled-language', { languageId: disabled.id });
-      await page('language-off-later', { languageId: disabledLater.id });
+      const off = await page('disabled-language', { languageId: disabled.id });
+      const offLater = await page('language-off-later', { languageId: disabledLater.id });
       await db.prisma.project.update({
         where: { id: projectId },
         data: { config: { redirects: [{ from: '/old', to: '/hidden-alpha' }], navbar: { links: [{ label: 'Beta', href: '/hidden-beta' }] } } },
       });
-      const { getCurrentSnapshot } = await import('@/actions/deployments');
-      const draft = await getCurrentSnapshot(projectId);
-      for (const name of LEFT_OUT) expect(JSON.stringify(draft)).toContain(`${name} body`);
-      const connection = await db.prisma.gitConnection.create({
-        data: { projectId, repository: 'acme/docs', headBranch: 'nibleaf', createdById: memberId },
-      });
-      const token = randomBytes(24).toString('base64url');
-      await db.prisma.gitPreview.create({
-        data: {
-          projectId,
-          connectionId: connection.id,
-          token,
-          sourceSha: randomUUID().replaceAll('-', ''),
-          status: 'READY',
-          snapshot: draft as unknown as Prisma.InputJsonValue,
-        },
-      });
+      const { draft, token } = await storePreview(projectId, memberId);
+      for (const name of LEFT_OUT) expect(draft).toContain(`${name} body`);
       // Withdrawn only after the preview was made.
       await db.prisma.page.update({ where: { id: later.id }, data: { hidden: true } });
       await (await import('@/actions/page-trash')).deletePage(projectId, trashed.id);
       await db.prisma.page.delete({ where: { id: deleted.id } });
       await db.prisma.language.update({ where: { id: disabledLater.id }, data: { enabled: false } });
-      return { projectId, token, memberId, visible, child, leftOutIds: [hidden.id, group.id, later.id, trashed.id, deleted.id] };
+      const ids = Object.fromEntries([hidden, nested, group, later, trashed, deleted, off, offLater].map((item) => [item.slug, item.id]));
+      return { projectId, token, memberId, visible, child, ids };
     };
 
-    it.each(['a visitor', 'a member'])('leaves every trace of hidden, deleted and disabled content out for %s', async (who) => {
-      const preview = await previewOfDraft();
-      const response = await app.request(`/api/public/git/previews/${preview.token}`, {
-        headers: who === 'a member' ? { 'x-test-user': preview.memberId } : {},
+    describe.each(['a visitor', 'a member'])('opened by %s', (who) => {
+      let preview: Awaited<ReturnType<typeof previewOfDraft>>;
+      let body: string;
+      beforeAll(async () => {
+        preview = await previewOfDraft();
+        const response = await openPreview(preview.token, who === 'a member' ? { 'x-test-user': preview.memberId } : {});
+        expect(response.status).toBe(200);
+        body = await response.text();
       });
-      expect(response.status).toBe(200);
-      const body = await response.text();
-      for (const trace of [...LEFT_OUT, ...preview.leftOutIds]) expect(body).not.toContain(trace);
-      const { data } = JSON.parse(body) as { data: { snapshot: SiteSnapshot } };
-      expect(data.snapshot.pages.map((item) => item.id).sort()).toEqual([preview.visible.id, preview.child.id].sort());
-      expect(body).toContain('visible-guide body');
-      expect(data.snapshot.project.languages.map((item) => item.code)).toEqual(['en']);
+
+      it.each(LEFT_OUT)('leaves every trace of %s out', (name) => {
+        expect(body).not.toContain(name);
+        expect(body).not.toContain(preview.ids[name]);
+      });
+
+      it('keeps the visible pages', () => {
+        const { data } = JSON.parse(body) as { data: { snapshot: SiteSnapshot } };
+        expect(data.snapshot.pages.map((item) => item.id).sort()).toEqual([preview.visible.id, preview.child.id].sort());
+        expect(body).toContain('visible-guide body');
+        expect(data.snapshot.project.languages.map((item) => item.code)).toEqual(['en']);
+      });
+    });
+
+    it('leaves out the language that was the default when the preview was made, once it is turned off', async () => {
+      const { project, memberId } = await createSite('preview-default');
+      const projectId = project.id;
+      const english = await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
+      const arabic = await db.prisma.language.create({ data: { projectId, code: 'ar', label: 'Arabic', direction: 'RTL' } });
+      const branch = await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
+      for (const language of [english, arabic]) {
+        const title = `Guide ${language.code}`;
+        await db.prisma.page.create({ data: { projectId, branchId: branch.id, languageId: language.id, title, slug: 'guide', path: 'guide' } });
+      }
+      const { token } = await storePreview(projectId, memberId);
+      const { updateLanguage } = await import('@/actions/languages');
+      await updateLanguage(projectId, arabic.id, { isDefault: true });
+      await updateLanguage(projectId, english.id, { enabled: false });
+
+      const { data } = (await (await openPreview(token)).json()) as { data: { snapshot: SiteSnapshot } };
+      expect(data.snapshot.project.languages.map(({ code, isDefault }) => ({ code, isDefault }))).toEqual([{ code: 'ar', isDefault: true }]);
+      expect(data.snapshot.pages.map((page) => page.title)).toEqual(['Guide ar']);
     });
 
     it.each(['a visitor', 'a member'])('answers %s like the published site once the site is taken down', async (who) => {
@@ -471,7 +506,7 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
       sites.invalidatePublishedSiteConfig(projectId);
       const headers: Record<string, string> = who === 'a member' ? { 'x-test-user': memberId } : {};
       const published = await app.request(`/api/public/sites/${projectId}/page?path=guide`, { headers });
-      const preview = await app.request(`/api/public/git/previews/${token}`, { headers });
+      const preview = await openPreview(token, headers);
       expect(published.status).toBe(404);
       expect(preview.status).toBe(404);
       expect(preview.headers.get('cache-control')).toBe('private, no-store');

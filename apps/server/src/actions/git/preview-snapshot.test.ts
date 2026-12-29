@@ -62,6 +62,36 @@ describe('gitPreviewSnapshot', () => {
     expect(result.project.languages.map(({ code }) => code)).toEqual(['en']);
   });
 
+  it('names no hidden or deleted page in a translation key, and keeps translations paired', () => {
+    // A translation made through MCP is keyed by its original's id, and an imported one can be keyed by an address.
+    const pages = [
+      page('secret', { hidden: true, translationKey: 'secret' }),
+      page('visible-ar', { languageCode: 'ar', translationKey: 'secret' }),
+      page('intro', { translationKey: 'guides/deleted-page' }),
+      page('intro-ar', { languageCode: 'ar', translationKey: 'guides/deleted-page' }),
+      page('plain'),
+    ];
+    const result = gitPreviewSnapshot(snapshot(pages));
+    expect(JSON.stringify(result)).not.toMatch(/secret|deleted-page/);
+    const key = Object.fromEntries(result.pages.map(({ id, translationKey }) => [id, translationKey]));
+    expect(key.intro).toBeTruthy();
+    expect(key['intro-ar']).toBe(key.intro);
+    expect(key['visible-ar']).not.toBe(key.intro);
+    expect(key.plain).toBeNull();
+    // The same whether or not the hidden page exists.
+    expect(result.pages).toEqual(gitPreviewSnapshot(snapshot(pages.slice(1))).pages);
+  });
+
+  it('keeps the configured language labels when another language is off', () => {
+    const draft = snapshot([page('intro')]);
+    draft.project.languages = [
+      { code: 'en', label: 'English (US)', direction: 'LTR', isDefault: true, enabled: true, config: null },
+      { code: 'ar', label: 'Arabic docs', direction: 'RTL', isDefault: false, enabled: true, config: null },
+      { code: 'fr', label: 'French', direction: 'LTR', isDefault: false, enabled: false, config: null },
+    ];
+    expect(gitPreviewSnapshot(draft).project.languages.map(({ label }) => label)).toEqual(['English (US)', 'Arabic docs']);
+  });
+
   it('keeps the language prefixes the whole draft gives, also when filtered twice', () => {
     // A hidden page at /ar takes the bare language prefix, as it does on the published site.
     const once = gitPreviewSnapshot(snapshot([page('intro'), page('taken', { path: 'ar', hidden: true })]));
