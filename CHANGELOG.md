@@ -21,9 +21,11 @@ restricted pages and lists their files.
 
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
 
-The Contact and Nibleaf Cloud pages are now available in Arabic, at `/ar/contact`
-and `/ar/cloud`. The language switch on each page opens the same page in the
-other language.
+The About, Contact and Nibleaf Cloud pages are now available in Arabic, at
+`/ar/about`, `/ar/contact` and `/ar/cloud`. The language switch on each page opens
+the same page in the other language. The Arabic home page now links to the
+pricing questions in Arabic. Arabic articles now have the Arabic header, menu and
+footer. Their links, and the documentation links, open Arabic pages directly.
 
 The developer page links directly to MCP client setup. English and Arabic
 comparisons now link to import, GitHub sync and Arabic writing guides.
