@@ -1,3 +1,5 @@
+import { settings_import_ghostomitted } from '@nibleaf/i18n/messages/settings_import_ghostomitted';
+import { settings_import_ghostomittedone } from '@nibleaf/i18n/messages/settings_import_ghostomittedone';
 import { siteT } from '@nibleaf/i18n/site';
 import { slugify } from '@nibleaf/shared';
 import type { GhostImportBody } from '@nibleaf/validators';
@@ -32,7 +34,7 @@ import { emptySummary, type ImporterSource, type ImportSummary } from './types';
 export const ghostImporter: ImporterSource<GhostImportBody> = {
   id: 'ghost',
 
-  async run({ organizationId, projectId, userId, input }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, locale = 'en', input }): Promise<ImportSummary> {
     await assertProjectInOrg(organizationId, projectId);
     const draft = await captureImportDraft(projectId);
 
@@ -85,6 +87,7 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
         languages.map((language) => [language.code, { projectId, branchId: replacement.id, languageId: language.id } satisfies ImportTarget]),
       );
       const summary = emptySummary();
+      summary.skipped += content.unpublished;
       if (content.restricted > 0) {
         summary.skipped += content.restricted;
         summary.warnings.push(
@@ -97,12 +100,19 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
       }
       const ghostSourceUrl = ghostImportSourceUrl(input);
       const assets = new GhostAssetMigrator(projectId);
-      const state = { pages: 0, ghostUrlWarned: false, untagged: 0, ambiguous: 0 };
+      const state: ImportState = { omitted: [], pages: 0, ghostUrlWarned: false, untagged: 0, ambiguous: 0 };
       // One at a time: every cleanup takes the same project lock, so running them
       // together would only hold extra connections queued behind it.
       for (const target of targets.values()) await removeImportPlaceholders(target);
       await importByLanguage(importedContent.posts, 'Blog', targets, configuredCodes, defaultLanguage.code, ghostSourceUrl, assets, summary, state);
       await importByLanguage(importedContent.pages, 'Pages', targets, configuredCodes, defaultLanguage.code, ghostSourceUrl, assets, summary, state);
+      if (state.omitted.length) {
+        const titles = state.omitted.join(locale === 'ar' ? '، ' : ', ');
+        const count = state.omitted.length;
+        summary.warnings.push(
+          count === 1 ? settings_import_ghostomittedone({ titles }, { locale }) : settings_import_ghostomitted({ count, titles }, { locale }),
+        );
+      }
       if (state.untagged > 0) {
         summary.warnings.push(`${state.untagged} Ghost item(s) had no configured language tag and were imported into ${defaultLanguage.code}.`);
       }
@@ -130,7 +140,7 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
   },
 };
 
-type ImportState = { pages: number; ghostUrlWarned: boolean; untagged: number; ambiguous: number };
+type ImportState = { omitted: string[]; pages: number; ghostUrlWarned: boolean; untagged: number; ambiguous: number };
 
 const importByLanguage = async (
   items: GhostContentItem[],
@@ -190,6 +200,7 @@ const importCollection = async (
       summary.warnings.push(`"${item.title || item.slug}" has no Latin characters to build a slug from — imported as "${slug}".`);
     }
     const conversion = await ghostItemToMarkdown(item, ghostSourceUrl);
+    if (conversion.omitted) state.omitted.push(item.title);
     if (conversion.issues?.length) {
       summary.fidelityIssues ??= [];
       summary.fidelityIssues.push(...conversion.issues.map((issue) => ({ ...issue, page: item.slug })));
@@ -213,7 +224,7 @@ const importCollection = async (
       slug,
       title: (item.title || humanize(slug)).slice(0, 200),
       content: markdown,
-      ...(item.description ? { description: item.description.slice(0, 500) } : {}),
+      ...(!conversion.omitted && item.description ? { description: item.description.slice(0, 500) } : {}),
       ...(displayTags.length > 0 ? { config: { tag: displayTags[0]?.slice(0, 20), tags: displayTags } } : {}),
       position,
     });

@@ -1,5 +1,7 @@
 {
   "settings_import_sourceurl": "URL del sitio de origen (opcional)",
+  "settings_import_ghostomitted": "Se omitió el texto exclusivo para miembros de {count} publicaciones: {titles}.",
+  "settings_import_ghostomittedone": "Se omitió el texto exclusivo para miembros de 1 publicación: {titles}.",
   "settings_import_unmappedembed": "Página {page}: el contenido incrustado no se pudo convertir en vídeo. Se conservó su origen: {reference}",
   "settings_import_unresolvedlink": "Página {page}: no se pudo resolver este enlace de página y se conservó: {reference}",
   "editor_pagesettings_onelanguage": "Añada otro idioma al sitio para mover esta página.",

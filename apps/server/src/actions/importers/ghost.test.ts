@@ -40,6 +40,16 @@ it('names affected titles once, counts skipped statuses and keeps card text out 
   expect(JSON.stringify([result, vi.mocked(upsertLeafPage).mock.calls])).not.toMatch(/private|kg-gated-block/);
 });
 
+it('uses the interface language for a single affected post', async () => {
+  const result = await ghostImporter.run({
+    organizationId: 'org',
+    projectId: 'project',
+    locale: 'ar',
+    input: { posts: [{ title: 'One', html: '<!--kg-gated-block:begin nonMember:true -->private' }] },
+  });
+  expect(result.warnings).toContain('استُبعد النص المخصّص للأعضاء فقط من منشور واحد: One.');
+});
+
 it('imports a public Ghost post through conversion, image reuse, and persistence', async () => {
   const result = await ghostImporter.run({
     organizationId: 'org',

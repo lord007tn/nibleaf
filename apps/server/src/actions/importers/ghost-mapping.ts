@@ -102,6 +102,7 @@ export interface GhostExportContent {
   posts: GhostContentItem[];
   pages: GhostContentItem[];
   restricted: number;
+  unpublished: number;
 }
 
 /**
@@ -146,35 +147,26 @@ export const parseGhostExport = (input: unknown): GhostExportContent => {
   const posts: GhostContentItem[] = [];
   const pages: GhostContentItem[] = [];
   let restricted = 0;
+  let unpublished = 0;
   // Ghost stores static pages in the posts table (type: 'page' / legacy page: 1);
   // newer exports may also ship a separate `pages` collection.
-  for (const row of rawPosts) {
-    if (!isDict(row)) {
-      continue;
-    }
-    const item = toItem(row, tagsByPostId);
-    if (item) {
+  const collect = (rows: unknown[], pagesOnly: boolean) => {
+    for (const row of rows) {
+      if (!isDict(row)) continue;
+      const item = toItem(row, tagsByPostId);
+      if (!item) continue;
       if (isPubliclyPublished(item)) {
-        (isGhostPage(row) ? pages : posts).push(item);
-      } else if ((item.status === null || item.status === 'published') && item.visibility && item.visibility !== 'public') {
+        (pagesOnly || isGhostPage(row) ? pages : posts).push(item);
+      } else if (item.status && item.status !== 'published') {
+        unpublished++;
+      } else {
         restricted++;
       }
     }
-  }
-  for (const row of rawPages) {
-    if (!isDict(row)) {
-      continue;
-    }
-    const item = toItem(row, tagsByPostId);
-    if (item) {
-      if (isPubliclyPublished(item)) {
-        pages.push(item);
-      } else if ((item.status === null || item.status === 'published') && item.visibility && item.visibility !== 'public') {
-        restricted++;
-      }
-    }
-  }
-  return { posts, pages, restricted };
+  };
+  collect(rawPosts, false);
+  collect(rawPages, true);
+  return { posts, pages, restricted, unpublished };
 };
 
 export type GhostLanguageResolution = {
@@ -288,29 +280,103 @@ const getTurndown = (): TurndownService => {
 // consumed through Node's synthetic ESM named exports.
 const require = createRequire(import.meta.url);
 const { LexicalHTMLRenderer } = require('@tryghost/kg-lexical-html-renderer') as {
-  LexicalHTMLRenderer: new () => LexicalHTMLRendererInstance;
+  LexicalHTMLRenderer: new (options: { nodes: unknown[] }) => LexicalHTMLRendererInstance;
 };
 const { MobiledocHtmlRenderer } = require('@tryghost/kg-mobiledoc-html-renderer') as {
-  MobiledocHtmlRenderer: new () => MobiledocHtmlRendererInstance;
+  MobiledocHtmlRenderer: new (options: { cards: unknown[] }) => MobiledocHtmlRendererInstance;
 };
-const lexicalRenderer = new LexicalHTMLRenderer();
-const mobiledocRenderer = new MobiledocHtmlRenderer();
+const { HtmlNode } = require('@tryghost/kg-default-nodes') as typeof import('@tryghost/kg-default-nodes');
+const lexicalRenderer = new LexicalHTMLRenderer({ nodes: [HtmlNode] });
+const mobiledocRenderer = new MobiledocHtmlRenderer({
+  cards: [
+    {
+      name: 'html',
+      type: 'dom',
+      render: ({ payload, env }: { payload: { html: string }; env: { dom: { createRawHTMLSection: (html: string) => unknown } } }) =>
+        env.dom.createRawHTMLSection(payload.html),
+    },
+  ],
+});
+
+// Track output positions so an unmatched opener can discard its entire tail.
+// A public child cannot override a hidden ancestor.
+const publicGhostHtml = (html: string) => {
+  if (!/kg-gated-block/i.test(html)) return { html, omitted: false };
+  const parts: string[] = [];
+  const starts: number[] = [];
+  let hiddenAt = 0;
+  let omitted = false;
+  let cursor = 0;
+  for (const match of html.matchAll(/<!--\s*kg-gated-block:(begin|end)/gi)) {
+    if (match.index < cursor) continue;
+    if (!hiddenAt) parts.push(html.slice(cursor, match.index));
+    const start = match.index + match[0].length;
+    const end = html.indexOf('-->', start);
+    if (end < 0) return { html: parts.slice(0, starts[0]).join(''), omitted: true };
+    cursor = end + 3;
+    const fields = html.slice(start, end).trim();
+    if (match[1]?.toLowerCase() === 'begin') {
+      starts.push(parts.length);
+      if (!hiddenAt && !/^nonMember:true(?:\s+memberSegment:"[^"]*")?$/.test(fields)) {
+        hiddenAt = starts.length;
+        omitted = true;
+      }
+    } else if (!fields && starts.length) {
+      if (hiddenAt === starts.length) hiddenAt = 0;
+      starts.pop();
+    }
+  }
+  if (starts.length) return { html: parts.slice(0, starts[0]).join(''), omitted: true };
+  parts.push(html.slice(cursor));
+  return { html: parts.join(''), omitted };
+};
+
+const visibleToVisitors = (card: unknown) => {
+  if (!isDict(card) || !('visibility' in card)) return true;
+  const visibility = card.visibility;
+  if (!isDict(visibility)) return false;
+  if ('web' in visibility) return isDict(visibility.web) && visibility.web.nonMember === true;
+  // Older Ghost exports used these flags instead of web.nonMember.
+  if ('emailOnly' in visibility) return visibility.emailOnly === false;
+  return visibility.showOnWeb === true;
+};
 
 const storedGhostHtml = async (item: GhostContentItem) => {
   if (item.html) return { html: item.html, usedFallback: false };
+  let omitted = false;
   if (item.lexical) {
     try {
-      return { html: await lexicalRenderer.render(item.lexical), usedFallback: false };
+      const document = JSON.parse(item.lexical);
+      const keepNode = (node: unknown): boolean => {
+        if (!visibleToVisitors(node)) {
+          omitted = true;
+          return false;
+        }
+        if (isDict(node) && Array.isArray(node.children)) node.children = node.children.filter(keepNode);
+        return true;
+      };
+      if (!keepNode(document.root)) return { html: '', omitted, usedFallback: false };
+      return { html: await lexicalRenderer.render(JSON.stringify(document)), omitted, usedFallback: false };
     } catch {
-      // Fall through to the legacy format or plaintext from the same export.
+      // The plaintext copy has no visibility boundaries.
+      if (omitted || /visibility|kg-gated-block/.test(item.lexical)) return { html: '', omitted: true, usedFallback: false };
     }
   }
   if (item.mobiledoc) {
     try {
       const document = ghostMobiledocSchema.parse(JSON.parse(item.mobiledoc));
-      return { html: mobiledocRenderer.render(document), usedFallback: false };
+      const cards = document.cards;
+      if (Array.isArray(cards) && Array.isArray(document.sections)) {
+        // Keep card indices stable for the remaining sections.
+        document.sections = document.sections.filter((section) => {
+          if (section[0] !== 10 || visibleToVisitors(cards[section[1]]?.[1])) return true;
+          omitted = true;
+          return false;
+        });
+      }
+      return { html: mobiledocRenderer.render(document), omitted, usedFallback: false };
     } catch {
-      // Fall through to plaintext from the same export.
+      if (omitted || /visibility|kg-gated-block/.test(item.mobiledoc)) return { html: '', omitted: true, usedFallback: false };
     }
   }
   return { html: item.plaintext ?? '', usedFallback: Boolean(item.lexical || item.mobiledoc) };
@@ -372,7 +438,8 @@ export const convertGhostHtml = (html: string, ghostSourceUrl?: string): GhostHt
 /** Full page body for one Ghost item: optional leading feature image + converted HTML. */
 export const ghostItemToMarkdown = async (item: GhostContentItem, ghostSourceUrl?: string) => {
   const source = await storedGhostHtml(item);
-  const conversion = source.html ? convertGhostHtml(source.html, ghostSourceUrl) : { markdown: '', usedFallback: false, hadGhostUrls: false };
+  const visible = publicGhostHtml(source.html);
+  const conversion = { ...convertGhostHtml(visible.html, ghostSourceUrl), omitted: visible.omitted || Boolean(source.omitted) };
   conversion.usedFallback ||= source.usedFallback;
   if (item.featureImage) {
     const rawImage = item.featureImage.replaceAll(GHOST_URL_PLACEHOLDER, ghostSourceUrl ?? '');

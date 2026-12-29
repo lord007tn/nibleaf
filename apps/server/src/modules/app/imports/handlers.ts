@@ -105,7 +105,7 @@ const app = new Hono<HonoEnv>()
       const user = getContextUserOrThrow();
       const projectId = ctx.req.param('projectId') ?? '';
       const summary = await trackedImport(projectId, 'ghost', () =>
-        importers.ghost.run({ organizationId, projectId, userId: user.id, input: ctx.req.valid('json') }),
+        importers.ghost.run({ locale: ctx.var.locale, organizationId, projectId, userId: user.id, input: ctx.req.valid('json') }),
       );
       await notifyImportCompleted(projectId, user.id, 'Ghost', summary);
       return ctx.json({ data: summary }, 200);

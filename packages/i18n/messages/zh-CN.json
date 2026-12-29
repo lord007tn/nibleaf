@@ -1,5 +1,7 @@
 {
   "settings_import_sourceurl": "来源网站 URL（可选）",
+  "settings_import_ghostomitted": "已省略以下 {count} 篇文章中仅限会员阅读的内容：{titles}。",
+  "settings_import_ghostomittedone": "已省略以下 1 篇文章中仅限会员阅读的内容：{titles}。",
   "settings_import_unmappedembed": "页面 {page}：无法将嵌入内容映射为视频。已保留来源：{reference}",
   "settings_import_unresolvedlink": "页面 {page}：无法解析此页面链接，已保留：{reference}",
   "editor_pagesettings_onelanguage": "添加另一种网站语言后即可移动此页面。",

@@ -246,7 +246,9 @@ describe('ghostItemToMarkdown', () => {
     ['two cards', `${paid}one${end}<p>Middle</p>${paid}two${end}`, 'Open\n\nMiddle'],
   ])('respects Ghost visibility for %s', async (_name, body, expected) => {
     const { posts } = parseGhostExport({ posts: [{ title: 'Post', html: `<p>Open</p>${body}`, plaintext: 'private' }] });
-    expect(await ghostItemToMarkdown(posts[0]!)).toMatchObject({ markdown: expected });
+    const post = posts[0];
+    if (!post) throw new Error('Expected a public post');
+    expect(await ghostItemToMarkdown(post)).toMatchObject({ markdown: expected });
   });
 
   it('reports plain-text fallback when converting stored HTML fails', async () => {
@@ -364,7 +366,14 @@ describe('ghostItemToMarkdown', () => {
     };
     for (const source of [{ lexical: JSON.stringify({ root }) }, { mobiledoc: JSON.stringify(legacy) }]) {
       const result = await ghostItemToMarkdown({ ...base, ...source, html: null, plaintext: 'Private' });
-      expect(result.markdown).toBe('Visible');
+      expect(result).toMatchObject({ markdown: 'Visible', omitted: true });
+    }
+  });
+
+  it('never falls back to an unrestricted copy when protected JSON fails to render', async () => {
+    for (const source of [{ lexical: '{"visibility":' }, { mobiledoc: '{"visibility":' }]) {
+      const result = await ghostItemToMarkdown({ ...base, ...source, html: null, plaintext: 'Private' });
+      expect(result).toMatchObject({ markdown: '', omitted: true });
     }
   });
 
