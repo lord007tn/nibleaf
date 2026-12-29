@@ -3,6 +3,7 @@ import { relative, resolve } from 'node:path';
 import type { ImportRehearsal } from '@nibleaf/shared/import-rehearsal';
 import { findBrokenInternalLinks } from '@nibleaf/shared/publish-checks';
 import { buildSnapshot } from '@nibleaf/shared/site';
+import { resolveSitePage } from '@nibleaf/shared/site-route';
 import type { GitbookImportBody } from '@nibleaf/validators';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -97,31 +98,32 @@ const at = ({ pages }: Pick<Imported, 'pages'>, path: string) => {
 };
 const outline = ({ pages }: Imported) => pages.map((row) => `${row.kind} ${row.path}`);
 const heading = (page: RehearsalRow) => (page.config as { category?: string } | null)?.category;
+/** The imported pages as the next publish would freeze them. */
+const published = ({ pages }: Pick<Imported, 'pages'>) =>
+  buildSnapshot(
+    {
+      id: 'project',
+      name: 'Acme Relay',
+      slug: 'acme',
+      description: null,
+      icon: null,
+      config: null,
+      languages: [{ id: 'lang-en', code: 'en', label: 'English', direction: 'LTR', isDefault: true, enabled: true, position: 0 }],
+      branches: [{ id: 'main', name: 'Main', slug: 'main', isDefault: true }],
+    } as unknown as Parameters<typeof buildSnapshot>[0],
+    pages.map((page) => ({
+      ...page,
+      languageId: 'lang-en',
+      languageCode: 'en',
+      branchId: 'main',
+      createdAt: '2026-12-29T00:00:00.000Z',
+      updatedAt: '2026-12-29T00:00:00.000Z',
+    })) as unknown as Parameters<typeof buildSnapshot>[1],
+    '2026-12-29T00:00:00.000Z',
+  );
 /** What the publish dialog lists under Broken links. */
-const brokenLinks = ({ pages }: Imported) =>
-  findBrokenInternalLinks(
-    buildSnapshot(
-      {
-        id: 'project',
-        name: 'Acme Relay',
-        slug: 'acme',
-        description: null,
-        icon: null,
-        config: null,
-        languages: [{ id: 'lang-en', code: 'en', label: 'English', direction: 'LTR', isDefault: true, enabled: true, position: 0 }],
-        branches: [{ id: 'main', name: 'Main', slug: 'main', isDefault: true }],
-      } as unknown as Parameters<typeof buildSnapshot>[0],
-      pages.map((page) => ({
-        ...page,
-        languageId: 'lang-en',
-        languageCode: 'en',
-        branchId: 'main',
-        createdAt: '2026-12-29T00:00:00.000Z',
-        updatedAt: '2026-12-29T00:00:00.000Z',
-      })) as unknown as Parameters<typeof buildSnapshot>[1],
-      '2026-12-29T00:00:00.000Z',
-    ),
-  )
+const brokenLinks = (result: Imported) =>
+  findBrokenInternalLinks(published(result))
     .map((link) => `${link.page.path} -> ${link.href}`)
     .sort();
 const files = (contents: Record<string, string>) => {
@@ -238,15 +240,208 @@ describe('a GitBook space', () => {
     await expect(importPages()).rejects.toMatchObject({ code: 'import:incomplete' });
   });
 
-  it('drops covers, tags, search settings and page conditions without saying so', async () => {
+  it('drops covers and tags without saying so', async () => {
+    const everything = JSON.stringify([await importPages(), await preview()]).toLowerCase();
+    for (const lost of ['cover', 'tags']) expect(everything).not.toContain(lost);
+  });
+
+  it('hides a page that GitBook shows only to some visitors, so its address does not open, and names it', async () => {
     const result = await importPages();
-    expect(at(result, 'beta')).toMatchObject({ hidden: false, content: 'Only for beta customers.' });
-    // Defect #1140: update the guide when this is fixed.
-    // Neither the pages, the import summary nor the preview has a trace of them.
-    const { pages, ...report } = await preview();
-    expect(pages.map(({ source }) => source)).toContain('guides/beta.md');
-    const everything = JSON.stringify([result, report]);
-    for (const lost of ['cover', 'tags', 'noindex', 'visitor.claims', 'guides/beta']) expect(everything.toLowerCase()).not.toContain(lost);
+    expect(at(result, 'beta')).toMatchObject({ hidden: true, content: 'Only for beta customers.' });
+    const site = published(result);
+    expect(resolveSitePage(site, 'errors')?.page.path).toBe('errors');
+    expect(resolveSitePage(site, 'beta')).toBeNull();
+    const report = await preview();
+    expect(report.blocks).toContainEqual({ page: 'guides/beta.md', kind: 'page_condition' });
+    expect(result.summary.warnings.filter((warning) => /some visitors/.test(warning) && warning.includes('guides/beta.md'))).toHaveLength(1);
+    // The condition itself comes from the source and is not repeated.
+    expect(JSON.stringify([result.summary, report])).not.toContain('visitor.claims');
+  });
+
+  it('keeps pages that GitBook keeps out of search out of search, and names them', async () => {
+    mem.files.set('reference/errors.md', '---\nnoRobotsIndex: true\n---\n# Errors\n');
+    const result = await importPages();
+    for (const path of ['beta', 'errors']) expect(at(result, path).config).toMatchObject({ seo: { noindex: true } });
+    expect(at(result, 'errors').hidden).toBe(false);
+    const report = await preview();
+    expect(report.blocks.filter(({ kind }) => (kind as string) === 'no_index').map(({ page }) => page)).toEqual([
+      'guides/beta.md',
+      'reference/errors.md',
+    ]);
+    expect(result.summary.warnings.filter((warning) => warning.includes('Hide from search engines'))).toEqual([
+      expect.stringContaining('guides/beta.md, reference/errors.md'),
+    ]);
+  });
+
+  it('hides the pages under a page with a condition too, and names all of them in one line each', async () => {
+    files({
+      'SUMMARY.md': '* [Home](README.md)\n* [Beta](beta.md)\n  * [Setup](beta/setup.md)\n    * [Keys](beta/keys.md)\n* [Open](open.md)\n',
+      'README.md': '# Home\n',
+      'beta.md': '---\nif: visitor.claims.beta == true\n---\n# Beta\n',
+      'beta/setup.md': '# Setup\n',
+      'beta/keys.md': '# Keys\n',
+      'open.md': '# Open\n',
+    });
+    const result = await importPages();
+    expect(result.pages.filter(({ hidden }) => hidden).map(({ path }) => path)).toEqual(['beta', 'beta/setup', 'beta/setup/keys']);
+    for (const path of ['beta', 'beta/setup', 'beta/setup/keys']) expect(resolveSitePage(published(result), path)).toBeNull();
+    expect((await preview()).blocks).toEqual([
+      { page: 'beta.md', kind: 'page_condition' },
+      { page: 'beta/setup.md', kind: 'parent_condition' },
+      { page: 'beta/keys.md', kind: 'parent_condition' },
+    ]);
+    expect(result.summary.warnings).toHaveLength(2);
+    expect(result.summary.warnings[1]).toContain('beta/setup.md, beta/keys.md');
+  });
+
+  it('leaves a page with a condition out of a page that includes it, at any depth, and names both files', async () => {
+    files({
+      'SUMMARY.md': '* [Home](README.md)\n* [Parent](parent.md)\n  * [Child](child.md)\n* [Nested](nested.md)\n',
+      'README.md': '# Home\n\nBefore.\n\n{% include "secret.md" %}\n\nAfter.\n',
+      'secret.md': '---\nif: visitor.claims.beta == true\n---\nSECRET TEXT\n',
+      'parent.md': '---\nif: visitor.claims.beta == true\n---\n# Parent\n',
+      'child.md': '# Child\n\nCHILD TEXT\n',
+      'part.md': 'Part.\n\n{% include "secret.md" %}\n\n{% include "child.md" %}\n',
+      'nested.md': '# Nested\n\n{% include "part.md" %}\n',
+    });
+    const result = await importPages();
+    for (const { hidden, content } of result.pages) if (!hidden) expect(content).not.toMatch(/SECRET|CHILD/);
+    const home = result.pages[0];
+    expect(home).toMatchObject({ hidden: false, content: expect.stringMatching(/^Before\.\s+After\.$/) });
+    expect(at(result, 'nested')).toMatchObject({ hidden: false, content: 'Part.' });
+    const left = (await preview()).blocks.filter(({ kind }) => (kind as string) === 'limited_include');
+    expect(left).toEqual([
+      { page: 'README.md', kind: 'limited_include', name: 'secret.md' },
+      { page: 'nested.md', kind: 'limited_include', name: 'secret.md' },
+      { page: 'nested.md', kind: 'limited_include', name: 'child.md' },
+    ]);
+    expect(result.summary.warnings.filter((warning) => warning.startsWith('Left out'))).toEqual([
+      expect.stringContaining('secret.md in README.md, secret.md in nested.md, child.md in nested.md'),
+    ]);
+  });
+
+  it.each([
+    ['listed again under it', '* [Child](child.md)\n* [Parent](parent.md)\n  * [Child](child.md)\n'],
+    ['listed again under it with a heading', '* [Child](child.md)\n* [Parent](parent.md)\n  * [Child](child.md#part)\n'],
+    ['under the second entry of that page', '* [Parent](parent.md)\n* [Other](other.md)\n* [Parent again](parent.md)\n  * [Child](child.md)\n'],
+    ['under a link to another site below it', '* [Parent](parent.md)\n  * [Site](https://example.com)\n    * [Child](child.md)\n'],
+  ])('hides a page that is under a page with a condition anywhere: %s', async (_name, summary) => {
+    files({
+      'SUMMARY.md': `* [Home](README.md)\n${summary}`,
+      'README.md': '# Home\n',
+      'child.md': '# Child\n',
+      'other.md': '# Other\n',
+      'parent.md': '---\nif: visitor.claims.beta == true\n---\n# Parent\n',
+    });
+    const result = await importPages();
+    expect(result.pages.find(({ title }) => title === 'Child')?.hidden).toBe(true);
+    expect(result.pages.find(({ title }) => title === 'Home')?.hidden).toBe(false);
+    expect(result.pages.find(({ title }) => title === 'Other')?.hidden ?? false).toBe(false);
+    expect((await preview()).blocks).toContainEqual({ page: 'child.md', kind: 'parent_condition' });
+  });
+
+  it.each([
+    ['never closed', '---\ntitle: Private\n\nif: visitor.claims.staff\nSECRET'],
+    ['a syntax error', '---\n? if\n: visitor.claims.staff\nbroken: [\n---\nSECRET'],
+    [
+      'with links and images',
+      '---\nif: \'![x](private-condition.png)\'\n\n# SECRET title\n\n[a](SECRET-link.md) ![b](https://cdn.example.com/SECRET.png) [c](#SECRET) {% include "SECRET.md" %}',
+    ],
+  ])('hides a page whose front matter cannot be read, with everything that depends on it, and repeats nothing from it: %s', async (_name, source) => {
+    files({
+      'SUMMARY.md': '* [Home](README.md)\n* [Listed](private.md)\n  * [Child](child.md)\n',
+      'README.md': '# Home\n\nBefore.\n\n{% include "private.md" %}\n\n[There](private.md#part)\n',
+      'private.md': source,
+      'child.md': '# Child\n',
+    });
+    const result = await importPages();
+    expect(at(result, 'private')).toMatchObject({ title: 'Listed', hidden: true, content: source.slice('---\n'.length) });
+    expect(at(result, 'private/child').hidden).toBe(true);
+    expect(at(result, 'home')).toMatchObject({ hidden: false, content: expect.not.stringContaining('SECRET') });
+    const report = await preview();
+    expect(report.importable).toBe(true);
+    expect(report.blocks).toEqual([
+      { page: 'private.md', kind: 'unreadable_settings' },
+      { page: 'child.md', kind: 'parent_condition' },
+      { page: 'README.md', kind: 'limited_include', name: 'private.md' },
+    ]);
+    expect([report.images, report.anchors]).toEqual([[], []]);
+    expect(result.summary.warnings.filter((warning) => warning.startsWith('Imported as hidden, because the settings'))).toEqual([
+      expect.stringContaining(': private.md. '),
+    ]);
+    expect(JSON.stringify([report, result.summary])).not.toMatch(/SECRET|visitor\.claims|private-condition/);
+  });
+
+  it('does not repeat a file name that could hold a secret in the summary or the rows about hidden pages', async () => {
+    files({
+      'README.md': '# Home\n\n{% include "key@SECRET.md" %}\n\n[There](key@SECRET.md)\n',
+      'key@SECRET.md': '---\nif: visitor.claims.beta\nnoIndex: true\n---\n# Key\n',
+      'open.md': '# Open\n',
+    });
+    const { summary, pages } = await importPages();
+    expect(pages.filter(({ hidden }) => hidden)).toHaveLength(1);
+    const warnings = summary.warnings.filter((warning) => /^(Imported as hidden|Left out|Turned on|Links lead)/.test(warning));
+    expect(warnings).toHaveLength(4);
+    for (const warning of warnings) {
+      expect(warning).toContain('the file');
+      expect(warning).not.toContain('SECRET');
+    }
+    const { blocks, links } = await preview();
+    expect(blocks).toEqual([
+      { page: 'the file', kind: 'page_condition' },
+      { page: 'README.md', kind: 'limited_include', name: 'the file' },
+      { page: 'the file', kind: 'no_index' },
+    ]);
+    expect(links.map(({ hidden }) => hidden)).toEqual(['the file']);
+  });
+
+  it('never cuts a page with a condition from the preview, however much else changes', async () => {
+    const operations = Array.from({ length: 2100 }, (_, index) => `{% openapi src="a.yaml" path="/${index}" method="get" %}\nx\n{% endopenapi %}`);
+    files({
+      'README.md': `# Home\n\n${operations.join('\n\n')}\n`,
+      'z.md': '---\nif: visitor.claims.beta\nnoIndex: true\n---\n# Last\n',
+    });
+    const { blocks, truncated } = await preview();
+    expect(blocks.slice(0, 2)).toEqual([
+      { page: 'z.md', kind: 'page_condition' },
+      { page: 'z.md', kind: 'no_index' },
+    ]);
+    expect([blocks.length, truncated?.blocks]).toEqual([2000, 2102]);
+  });
+
+  it('names the links and redirects that lead to a page it hides, by their files in the repository', async () => {
+    files({
+      'docs/.gitbook.yaml': 'root: ./\nredirects:\n  old/beta: beta.md\n  old/open: open.md\n',
+      'docs/README.md': '# Home\n\n[Beta](beta.md#start?token=abc) and [Open](open.md) and <a href="beta.md">again</a>\n',
+      'docs/beta.md': '---\nif: visitor.claims.beta\n---\n# Beta\n\n[Itself](beta.md)\n',
+      'docs/open.md': '# Open\n',
+    });
+    const report = await preview({ path: 'docs' });
+    expect(report.links).toEqual([
+      { page: 'docs/README.md', reference: 'beta.md#start?token=abc', hidden: 'docs/beta.md' },
+      { page: 'docs/README.md', reference: 'beta.md', hidden: 'docs/beta.md' },
+    ]);
+    expect(report.redirects).toEqual([
+      { from: '/old/beta', to: '/beta', status: 'applied', hidden: true },
+      { from: '/old/open', to: '/open', status: 'applied' },
+    ]);
+    const { summary } = await importPages({ path: 'docs' });
+    expect(summary.warnings.filter((warning) => warning.startsWith('Links lead'))).toEqual([
+      expect.stringContaining(': docs/beta.md in docs/README.md. '),
+    ]);
+    expect(summary.warnings.filter((warning) => warning.startsWith('Imported as hidden'))).toEqual([expect.stringContaining(': docs/beta.md. ')]);
+    expect(JSON.stringify(summary.warnings)).not.toContain('token');
+  });
+
+  it('hides a page that is already on the site when GitBook now limits it, and keeps its other search settings', async () => {
+    files({ 'README.md': '# Home\n', 'beta.md': '# Beta\n' });
+    const first = await importPages();
+    at(first, 'beta').config = { seo: { metaTitle: 'Beta program' } };
+    mem.files.set('beta.md', '---\nif: visitor.claims.beta\nnoIndex: true\n---\n# Beta\n');
+    const second = await importPages({}, first.pages);
+    expect(at(second, 'beta')).toMatchObject({ hidden: true, config: { seo: { metaTitle: 'Beta program', noindex: true } } });
+    mem.rows = first.pages as unknown as typeof mem.rows;
+    expect((await preview()).pages.find(({ source }) => source === 'beta.md')).toMatchObject({ status: 'changed', changes: ['details'] });
   });
 
   it('converts blocks, images and links, and copies reusable content into the page', async () => {
@@ -273,6 +468,8 @@ describe('a GitBook space', () => {
       { path: 'reference/unlisted.md', reason: 'not_in_summary' },
     ]);
     expect(report.blocks).toEqual([
+      { page: 'guides/beta.md', kind: 'page_condition' },
+      { page: 'guides/beta.md', kind: 'no_index' },
       { page: 'getting-started/configure.md', kind: 'embed', name: 'https://www.figma.com/file/abc/relay' },
       { page: 'guides/webhooks/README.md', kind: 'condition' },
       { page: 'guides/webhooks/README.md', kind: 'openapi', name: 'POST /events' },
