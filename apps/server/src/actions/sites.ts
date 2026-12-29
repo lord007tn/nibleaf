@@ -439,11 +439,6 @@ const wholeSiteFileAccess = async (
   return served ? viewer : null;
 };
 
-/** Authorize one stored project asset. A member of the site may load any asset
- *  of the project, and a visitor who may read the whole site any that readers
- *  can reach (`wholeSiteFileAccess`). A page-scoped reader may load only an
- *  asset referenced by the site chrome or by a page they are allowed to read in
- *  the live deployment; a reader without any effective grant may load none. */
 /** Whether `key` is the logo or favicon a private site's sign-in screen shows
  *  to visitors who can't read the site yet. Only those exact configured
  *  branding files qualify; every other asset of the site stays private. */
@@ -461,6 +456,11 @@ export const isPrivateSiteBrandingAsset = async (projectId: string, key: string)
   });
 };
 
+/** Authorize one stored project asset. A member of the site may load any asset
+ *  of the project, and a visitor who may read the whole site any that readers
+ *  can reach (`wholeSiteFileAccess`). A page-scoped reader may load only an
+ *  asset referenced by the site chrome or by a page they are allowed to read in
+ *  the live deployment; a reader without any effective grant may load none. */
 export const getProjectAssetAccess = async (
   projectId: string,
   asset: { id: string; key: string },
