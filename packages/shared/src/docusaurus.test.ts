@@ -44,3 +44,28 @@ it.each([
   expect(result.markdown.trim()).toBe('');
   expect(result.blocks).toEqual([{ name: 'MDX module', start: 0, end: source.length }]);
 });
+
+it.each([
+  'Intro.\n\nexport const RETRIES = 3;\nsets how often we retry.',
+  'import foo from "bar"\nloads the module.',
+  'export const API = "x"\nPut this in your config file.',
+  'export const a = {\n  b: 1\n};\nMore prose.',
+  'import A from "x";\nexport const b = 1;\nMore prose.',
+])('keeps the whole paragraph %s', (source) => {
+  expect(scanDocusaurus(source)).toEqual({ markdown: source, blocks: [], warnings: [] });
+  expect(normalizeMdxBlocks(source)).toBe(source);
+});
+
+it('skips spaced MDX comments', () => {
+  const source = '{ /* Ask Sam before release\n\nimport Old from "./old"; // unused */ }\n\nBody';
+  expect(normalizeMdxBlocks(source)).toBe('\n\nBody');
+});
+it('does not pair backticks across paragraphs', () => {
+  const source = 'Press ` once.\n\n<!-- secret ` key\n\nexport const old = 1; // remove later -->\n\nBody';
+  expect(normalizeMdxBlocks(source)).toBe(source);
+});
+it('accepts the alternate HTML comment end', () => {
+  const source = '<!--\n\nexport const a = 1; // --!>\n\nimport A from "x";';
+  expect(scanDocusaurus(source).markdown).toBe('<!--\n\nexport const a = 1; // --!>\n\n');
+});
+it('keeps standard HTML out of warnings', () => expect(scanDocusaurus('<Details>Test</Details>').warnings).toEqual([]));

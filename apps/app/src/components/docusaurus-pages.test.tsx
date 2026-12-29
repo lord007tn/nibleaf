@@ -173,3 +173,11 @@ it('bounds dotted names on malformed lines', () => {
   expect(normalizeMdxBlocks(source)).toBe(source);
   expect(performance.now() - start).toBeLessThan(3000);
 }, 30_000);
+
+it('keeps tab panels separate beside comments', () => {
+  const root = render(
+    '<Tabs>\n<TabItem value="npm" label="npm">\n\nnpm i\n\n</TabItem> {/* npm */}\n<TabItem value="pnpm" label="pnpm">\n\npnpm i\n\n</TabItem> {/* pnpm */}\n</Tabs>',
+  );
+  expect(texts(root, '[role=tab]')).toEqual(['npm', 'pnpm']);
+  expect(texts(root, '[role=tabpanel]')).toEqual(['npm i', 'pnpm i']);
+});
