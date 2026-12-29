@@ -838,11 +838,11 @@ export const jwtReaderHandoff = async (ctx: Context<HonoEnv>, projectId: string,
   const fingerprint = requestFingerprint(ctx);
   // The exchange is one transaction. Lock order: project → provider → reader →
   // session (see the top of this file). After the project it takes a shared
-  // lock on the provider row while it is still enabled, so an emergency revocation either commits
-  // first (no enabled row: the exchange fails) or waits for this commit and
-  // then revokes the session created here. The locked row must also be the
-  // configuration the assertion was verified against: any change to it (keys,
-  // claim mapping, issuer) fails the exchange.
+  // lock on the provider row while it is still enabled, so an emergency
+  // revocation either commits first (no enabled row: the exchange fails) or
+  // waits for this commit and then revokes the session created here. The locked
+  // row must also be the configuration the assertion was verified against: any
+  // change to it (keys, claim mapping, issuer) fails the exchange.
   const readerId = await prisma.$transaction(async (tx) => {
     // Shared, so exchanges don't wait for each other.
     await tx.$queryRaw`SELECT "id" FROM "project" WHERE "id" = ${projectId} FOR SHARE`;
