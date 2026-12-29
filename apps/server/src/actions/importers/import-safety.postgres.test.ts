@@ -936,13 +936,21 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
           input: { repo: 'synthetic/docs', replaceExisting: true },
         });
       let saved = false;
-      source.beforeRead = async () => {
-        const page = await inVersion(slug);
-        if (saved || page?.title !== slug) return;
-        saved = true;
-        await pageActions.updatePage(project.id, page.id, { content: 'Saved during the import.' }, writer);
-      };
-      await expect(again()).rejects.toMatchObject({ status: 409 });
+      // Source reads can finish before any title is written. Edit between reservation and the deferred content write.
+      const reserve = persistence.reserveImportPage;
+      const reservation = vi.spyOn(persistence, 'reserveImportPage').mockImplementation(async (target, page) => {
+        const result = await reserve(target, page);
+        if (!saved && page.slug === slug && target.branchId === old?.branchId) {
+          await pageActions.updatePage(project.id, result.id, { content: 'Saved during the import.' }, writer);
+          saved = true;
+        }
+        return result;
+      });
+      try {
+        await expect(again()).rejects.toMatchObject({ status: 409 });
+      } finally {
+        reservation.mockRestore();
+      }
       expect(saved).toBe(true);
       const kept = await inVersion(slug);
       expect(kept?.content).toBe('Saved during the import.');

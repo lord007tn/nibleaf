@@ -100,6 +100,7 @@ x-service-env: &service-env
   APP_URL: ${APP_URL:?Set APP_URL to the public dashboard origin, e.g. https://docs.example.com}
   ADMIN_URL: ${ADMIN_URL:-http://localhost:4315}
   SITE_BASE_DOMAIN: ${SITE_BASE_DOMAIN:-}
+  SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
   CUSTOM_DOMAIN_CNAME_TARGET: ${CUSTOM_DOMAIN_CNAME_TARGET:-}
   CUSTOM_DOMAIN_PROVIDER: ${CUSTOM_DOMAIN_PROVIDER:-ingress}
   CLOUDFLARE_SAAS_ZONE_ID: ${CLOUDFLARE_SAAS_ZONE_ID:-}

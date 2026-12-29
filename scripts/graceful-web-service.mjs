@@ -8,7 +8,7 @@ if (!entrypoint) throw new Error('Usage: node scripts/graceful-web-service.mjs <
 const output = dirname(dirname(entrypoint));
 if (
   (existsSync(join(output, '.nibleaf-runtime-required')) && !existsSync(join(output, '.nibleaf-runtime-configured'))) ||
-  /nibleaf-runtime-(?:app|admin|api|site)\.invalid/.test(await readFile(entrypoint, 'utf8'))
+  /nibleaf-runtime-(?:app|admin|api|site|support)\.invalid/.test(await readFile(entrypoint, 'utf8'))
 ) {
   throw new Error(
     `Web runtime configuration is incomplete. Run node scripts/configure-web-runtime.mjs ${output} with APP_URL before starting this service.`,

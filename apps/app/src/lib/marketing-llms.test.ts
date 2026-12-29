@@ -47,6 +47,8 @@ describe('machine-readable marketing copy', () => {
     for (const path of [
       '/compare/nibleaf-vs-mintlify.md',
       '/ar/compare/nibleaf-vs-mintlify.md',
+      '/compare/nibleaf-vs-gitbook.md',
+      '/ar/compare/nibleaf-vs-gitbook.md',
       '/alternatives/readme.md',
       '/ar/alternatives/readme.md',
       '/use-cases/support-teams.md',
@@ -54,6 +56,11 @@ describe('machine-readable marketing copy', () => {
       '/use-cases/api-docs.md',
       '/ar/use-cases/api-docs.md',
       '/cloud.md',
+      '/ar/cloud.md',
+      '/about.md',
+      '/ar/about.md',
+      '/contact.md',
+      '/ar/contact.md',
       '/blog.md',
       '/ar/blog.md',
     ]) {

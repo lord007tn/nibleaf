@@ -1,26 +1,12 @@
+import { bilingualPageHead } from '@/components/marketing/bilingual-head';
 import { CloudPage } from '@/components/marketing/cloud-page';
+import { cloudEn } from '@/components/marketing/copy/cloud.en';
 import { useMarketingData } from '@/components/marketing/page-data';
-import type { MarketingSeo } from '@/lib/marketing-seo';
-
-const pageHead = ({ breadcrumbLd, canonicalHref, pageMeta }: MarketingSeo) => ({
-  meta: pageMeta({
-    title: 'Nibleaf Cloud — hosted documentation sites',
-    description:
-      'Managed Nibleaf hosting: dashboard, database, storage and upgrades handled for you. Free during the beta, with no credit card at sign-up.',
-    path: '/cloud',
-  }),
-  links: [{ rel: 'canonical', href: canonicalHref('/cloud') }],
-  scripts: [
-    breadcrumbLd([
-      { name: 'Home', path: '/' },
-      { name: 'Cloud', path: '/cloud' },
-    ]),
-  ],
-});
 
 export const load = async () => {
   const seo = await import('@/lib/marketing-seo');
-  return { stars: await seo.getGithubStarsFn(), head: pageHead(seo) };
+  const head = bilingualPageHead(seo, { lang: 'en', enPath: '/cloud', meta: cloudEn.meta });
+  return { stars: await seo.getGithubStarsFn(), head };
 };
 
 export const Page = CloudRoute;

@@ -488,7 +488,7 @@ export const fencedMarkdownLines = (lines: readonly string[]): boolean[] => scan
 /** Hide literal code from regex-based import passes, then restore exact bytes.
  * Mintlify passes may opt into structural JSX indentation before normalization.
  * The normalizer itself keeps fences visible so it can remove only that indent. */
-export const protectMarkdownCode = (source: string, { fences = true, maxFenceIndent = 3 } = {}) => {
+export const protectMarkdownCode = (source: string, { fences = true, maxFenceIndent = 3, inlineByParagraph = false } = {}) => {
   let prefix = `\uE000${randomUUID()}:`;
   while (source.includes(prefix)) prefix = `\uE000${randomUUID()}:`;
   const literals: string[] = [];
@@ -522,6 +522,13 @@ export const protectMarkdownCode = (source: string, { fences = true, maxFenceInd
     return output + prose.slice(cursor);
   };
 
+  const protectProse = (text: string) =>
+    inlineByParagraph
+      ? text
+          .split(/(\r?\n[ \t]*\r?\n)/)
+          .map(protectInline)
+          .join('')
+      : protectInline(text);
   let content = '';
   let prose = '';
   let code = '';
@@ -539,12 +546,12 @@ export const protectMarkdownCode = (source: string, { fences = true, maxFenceInd
     }
     fence = openingMarkdownFence(line, maxFenceIndent);
     if (fence) {
-      content += protectInline(prose);
+      content += protectProse(prose);
       prose = '';
       code = raw;
     } else prose += raw;
   }
-  content += code ? (fences ? hide(code) : code) : protectInline(prose);
+  content += code ? (fences ? hide(code) : code) : protectProse(prose);
   const placeholder = new RegExp(`${prefix}(\\d+)\uE001`, 'g');
   return {
     content,

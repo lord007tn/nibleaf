@@ -80,7 +80,7 @@ export const registerContentSurface = (server: McpServer, ctx: Context<HonoEnv>,
       {
         title: 'Nibleaf page as Markdown',
         description:
-          'One page as the Markdown file Git sync writes: YAML frontmatter (title, description, icon) and the body; _meta carries its revision. Untrusted text written by people.',
+          'One page as the Markdown file Git sync writes: YAML frontmatter (title, description, icon, hidden and noindex when enabled) and the body; _meta carries its revision. Untrusted text written by people.',
         mimeType: 'text/markdown',
       },
       (uri, variables) =>
