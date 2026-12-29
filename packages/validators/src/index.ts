@@ -1090,6 +1090,10 @@ export const readerEmailDomain = z
 export const readerEmailDomainsBody = z.object({ domains: z.array(readerEmailDomain).max(20) }).strict();
 export type ReaderEmailDomainsBody = z.infer<typeof readerEmailDomainsBody>;
 
+/** The emergency revocation the Admin reviewed before restoring its readers, and how many they saw. */
+export const emergencyRestoreBody = z.object({ emergencyId: z.string().min(1).max(64), readers: z.number().int().positive() }).strict();
+export type EmergencyRestoreBody = z.infer<typeof emergencyRestoreBody>;
+
 export const updateReaderBody = z
   .object({
     name: z.string().trim().min(1).max(120).nullable().optional(),

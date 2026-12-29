@@ -1,10 +1,11 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { auth } from '@nibleaf/auth/server';
 import { createJob, QueueNames } from '@nibleaf/bullmq';
 import { Prisma, prisma } from '@nibleaf/database';
 import { type EmailLanguage, renderReaderInvitationEmail } from '@nibleaf/email';
 import type {
   CreateAudienceBody,
+  EmergencyRestoreBody,
   InviteReaderBody,
   InviteReadersBody,
   JwtAccessConfigBody,
@@ -26,13 +27,26 @@ import { versionImporting } from './import-draft';
  * Lock order. Every transaction that grants or revokes reader access takes row
  * locks in this order, so no two of them can deadlock:
  *
- *   JWT provider → reader → invitations → sessions
+ *   project → JWT provider → reader → invitations → sessions
  *
- * - JWT exchange: provider (shared, enabled = true) → reader → new session.
+ * - JWT exchange: project (shared) → provider (shared, enabled = true) → reader →
+ *   new session.
  * - Invitation activation: reader → invitation → new session.
+ * - First sign-in through an allowed domain: project (shared, domain still
+ *   allowed) → new reader; the session follows in its own transaction.
  * - Reader revocation: reader → invitations → sessions.
- * - Emergency revocation: provider (committed on its own) → invitations →
- *   sessions.
+ * - A new invitation (approving an access request sends one) and restoring one
+ *   reader: project → reader → invitations → sessions.
+ * - Emergency revocation: provider (committed on its own), then project →
+ *   provider → readers → invitations → sessions.
+ * - Saving the JWT handoff: project → provider. Saving the allowed domains or
+ *   the access requests setting updates the project row, so it takes the same
+ *   lock. Each save lands before the emergency, which then turns it off, or
+ *   after the emergency has committed.
+ * - Restoring the readers of an emergency: project → readers.
+ *
+ * Everything that adds a reader or lifts a revocation locks the project first, so
+ * an emergency either sees that reader and revokes it, or has already committed.
  *
  * Within one table, a revocation that updates several rows first locks them
  * with `ORDER BY "id" FOR UPDATE`, so two revocations over overlapping rows
@@ -61,31 +75,30 @@ export const requestFingerprint = (ctx: Context<HonoEnv>) => ({
   userAgentHash: ctx.req.header('user-agent') ? sha256(ctx.req.header('user-agent') as string) : null,
 });
 
-export const logAudit = (data: {
+interface AuditEntry {
   projectId: string;
   action: string;
   readerId?: string | null;
   actorUserId?: string | null;
   metadata?: Record<string, unknown>;
   ipHash?: string | null;
-}) =>
-  prisma.readerAuditLog
-    .create({
-      data: {
-        projectId: data.projectId,
-        action: data.action,
-        readerId: data.readerId ?? null,
-        actorUserId: data.actorUserId ?? null,
-        metadata: data.metadata ? (data.metadata as Prisma.InputJsonValue) : undefined,
-        ipHash: data.ipHash ?? null,
-      },
-    })
-    .catch(() => undefined);
+}
 
-const assertAudiences = async (projectId: string, audienceIds: string[]): Promise<void> => {
+const auditEntry = (data: AuditEntry) => ({
+  projectId: data.projectId,
+  action: data.action,
+  readerId: data.readerId ?? null,
+  actorUserId: data.actorUserId ?? null,
+  metadata: data.metadata ? (data.metadata as Prisma.InputJsonValue) : undefined,
+  ipHash: data.ipHash ?? null,
+});
+
+export const logAudit = (data: AuditEntry) => prisma.readerAuditLog.create({ data: auditEntry(data) }).catch(() => undefined);
+
+const assertAudiences = async (projectId: string, audienceIds: string[], reason?: string): Promise<void> => {
   const unique = [...new Set(audienceIds)];
   const count = await prisma.audience.count({ where: { projectId, id: { in: unique } } });
-  if (count !== unique.length) throw badRequest('One or more audiences do not belong to this site.');
+  if (count !== unique.length) throw badRequest('One or more audiences do not belong to this site.', reason ? { reason } : undefined);
 };
 
 const pageGrants = async (projectId: string, pageIds: string[]) => {
@@ -206,13 +219,36 @@ export const setSessionCookie = (ctx: Context<HonoEnv>, projectId: string, token
   ctx.header('Cache-Control', 'private, no-store');
 };
 
+const emergencyRevocations = (client: Prisma.TransactionClient, projectId: string) =>
+  client.readerAuditLog.findMany({ where: { projectId, action: 'EMERGENCY_REVOKE' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
+
+/** The stored status of a reader an emergency revoked. It names the emergency's
+ *  log entry, so the readers it can restore are exactly the ones it revoked:
+ *  revoking, restoring or inviting one of them by hand replaces the status.
+ *  Access never depends on it; `revokedAt` decides. */
+const EMERGENCY_STATUS = 'REVOKED:';
+const emergencyStatus = (emergencyId: string): string => `${EMERGENCY_STATUS}${emergencyId}`;
+
+/** The reader as the dashboard knows it: INVITED, ACTIVE or REVOKED. */
+const withPlainStatus = <T extends { status: string }>(reader: T): T =>
+  reader.status.startsWith(EMERGENCY_STATUS) ? { ...reader, status: 'REVOKED' } : reader;
+
+/** The latest emergency that still has readers to restore, and how many. */
+const latestRestorable = <T extends { id: string }>(emergencies: readonly T[], readersByStatus: ReadonlyMap<string, number>) => {
+  for (const entry of emergencies) {
+    const readers = readersByStatus.get(emergencyStatus(entry.id));
+    if (readers) return { entry, readers };
+  }
+  return null;
+};
+
 export const listReaderAccess = async (projectId: string) => {
   const project = await prisma.project.findUnique({
     where: { id: projectId },
     select: { accessMode: true, readerEmailDomains: true, readerAccessRequests: true },
   });
   if (!project) throw notFound('project', { id: projectId });
-  const [readers, audiences, jwt, audit, accessRequests] = await Promise.all([
+  const [readers, audiences, jwt, recentAudit, emergencies, accessRequests] = await Promise.all([
     prisma.reader.findMany({
       where: { projectId },
       orderBy: { createdAt: 'desc' },
@@ -236,6 +272,7 @@ export const listReaderAccess = async (projectId: string) => {
     }),
     prisma.jwtAccessProvider.findUnique({ where: { projectId } }),
     prisma.readerAuditLog.findMany({ where: { projectId }, orderBy: { createdAt: 'desc' }, take: 100 }),
+    emergencyRevocations(prisma, projectId),
     prisma.readerAccessRequest.findMany({
       where: { projectId, status: 'PENDING' },
       orderBy: { createdAt: 'desc' },
@@ -243,15 +280,24 @@ export const listReaderAccess = async (projectId: string) => {
       select: { id: true, email: true, name: true, note: true, createdAt: true },
     }),
   ]);
+  const readersByStatus = new Map<string, number>();
+  for (const { status } of readers) readersByStatus.set(status, (readersByStatus.get(status) ?? 0) + 1);
+  const restorable = latestRestorable(emergencies, readersByStatus);
+  const recent = new Set(recentAudit.map((entry) => entry.id));
   return {
     accessMode: project.accessMode,
     readerEmailDomains: project.readerEmailDomains,
     readerAccessRequests: project.readerAccessRequests,
     accessRequests,
-    readers,
+    readers: readers.map(withPlainStatus),
     audiences,
     jwt,
-    audit,
+    // An emergency revocation's entry says what it turned off, so it stays
+    // listed however many entries follow it.
+    audit: [...recentAudit, ...emergencies.filter((entry) => !recent.has(entry.id))],
+    // What "Restore readers" would restore now. The request sends it back, so
+    // nothing is restored that wasn't reviewed.
+    restorableEmergency: restorable ? { id: restorable.entry.id, createdAt: restorable.entry.createdAt, readers: restorable.readers } : null,
   };
 };
 
@@ -376,21 +422,30 @@ const sendReaderInvitation = async (projectId: string, actorUserId: string, read
 export const inviteReader = async (projectId: string, actorUserId: string, body: InviteReaderBody, language?: EmailLanguage) => {
   const audienceIds = body.audienceIds?.length ? [...new Set(body.audienceIds)] : [await ensureSiteAudience(projectId)];
   await assertAudiences(projectId, audienceIds);
-  const reader = await prisma.reader.upsert({
-    where: { projectId_email: { projectId, email: body.email } },
-    create: {
-      projectId,
-      email: body.email,
-      name: body.name,
-      audiences: { create: audienceIds.map((audienceId) => ({ audienceId })) },
-    },
-    update: {
-      name: body.name,
-      status: 'INVITED',
-      revokedAt: null,
-      audiences: { deleteMany: {}, create: audienceIds.map((audienceId) => ({ audienceId })) },
-    },
-  });
+  // Inviting someone again starts their access over: the sessions and links they
+  // had end here, so accepting never brings an earlier device back.
+  const reader = await withConflictRetry(() =>
+    prisma.$transaction(async (tx) => {
+      await lockProject(tx, projectId);
+      const invited = await tx.reader.upsert({
+        where: { projectId_email: { projectId, email: body.email } },
+        create: {
+          projectId,
+          email: body.email,
+          name: body.name,
+          audiences: { create: audienceIds.map((audienceId) => ({ audienceId })) },
+        },
+        update: {
+          name: body.name,
+          status: 'INVITED',
+          revokedAt: null,
+          audiences: { deleteMany: {}, create: audienceIds.map((audienceId) => ({ audienceId })) },
+        },
+      });
+      await endReaderAccess(tx, projectId, invited.id, new Date());
+      return invited;
+    }, SWEEP_TRANSACTION),
+  );
   const sent = await sendReaderInvitation(projectId, actorUserId, { id: reader.id, email: body.email }, language);
   return { reader, ...sent };
 };
@@ -420,6 +475,7 @@ export const resendReaderInvitation = async (projectId: string, readerId: string
 /** Email domains whose addresses can sign in to an Invited readers site without an invitation. */
 export const setReaderEmailDomains = async (projectId: string, actorUserId: string, body: ReaderEmailDomainsBody) => {
   const domains = [...new Set(body.domains)].sort();
+  // Updating the project row takes the lock an emergency revocation holds.
   const project = await prisma.project.update({
     where: { id: projectId },
     data: { readerEmailDomains: domains },
@@ -441,7 +497,7 @@ export const updateReader = async (projectId: string, readerId: string, actorUse
     },
   });
   await logAudit({ projectId, readerId, actorUserId, action: 'READER_UPDATED' });
-  return reader;
+  return withPlainStatus(reader);
 };
 
 /**
@@ -464,46 +520,86 @@ const withConflictRetry = async <T>(run: () => Promise<T>): Promise<T> => {
   }
 };
 
+/** Take the lock an emergency revocation holds. Call it first in a transaction
+ *  that changes who can read the site (see the top of this file). */
+const lockProject = (tx: Prisma.TransactionClient, projectId: string) =>
+  tx.$queryRaw`SELECT "id" FROM "project" WHERE "id" = ${projectId} FOR NO KEY UPDATE`;
+
+/** End one reader's unused invitations and sessions. Call it after writing the
+ *  reader row, in the same transaction. Lock order: invitations → sessions, rows
+ *  by id (see the top of this file). The row locks return only a count. */
+const endReaderAccess = async (tx: Prisma.TransactionClient, projectId: string, readerId: string, now: Date): Promise<void> => {
+  await tx.$queryRaw`
+    SELECT count(*)::int AS "locked" FROM (
+      SELECT 1 FROM "reader_invitation"
+      WHERE "projectId" = ${projectId} AND "readerId" = ${readerId} AND "acceptedAt" IS NULL AND "revokedAt" IS NULL
+      ORDER BY "id" FOR UPDATE
+    ) AS "locked_rows"`;
+  await tx.readerInvitation.updateMany({ where: { projectId, readerId, acceptedAt: null, revokedAt: null }, data: { revokedAt: now } });
+  await tx.$queryRaw`
+    SELECT count(*)::int AS "locked" FROM (
+      SELECT 1 FROM "reader_session"
+      WHERE "projectId" = ${projectId} AND "readerId" = ${readerId} AND "revokedAt" IS NULL
+      ORDER BY "id" FOR UPDATE
+    ) AS "locked_rows"`;
+  await tx.readerSession.updateMany({ where: { projectId, readerId, revokedAt: null }, data: { revokedAt: now } });
+};
+
 export const revokeReader = async (projectId: string, readerId: string, actorUserId: string) => {
   const reader = await prisma.reader.findFirst({ where: { id: readerId, projectId } });
   if (!reader) throw notFound('reader', { id: readerId });
-  // Lock order: reader → invitations → sessions, rows by id (see the top of
-  // this file). The row locks return only a count, not the rows.
+  // Lock order: reader → invitations → sessions (see the top of this file).
   await withConflictRetry(() =>
     prisma.$transaction(async (tx) => {
       const now = new Date();
       await tx.reader.update({ where: { id: readerId }, data: { status: 'REVOKED', revokedAt: now } });
-      await tx.$queryRaw`
-        SELECT count(*)::int AS "locked" FROM (
-          SELECT 1 FROM "reader_invitation"
-          WHERE "projectId" = ${projectId} AND "readerId" = ${readerId} AND "acceptedAt" IS NULL AND "revokedAt" IS NULL
-          ORDER BY "id" FOR UPDATE
-        ) AS "locked_rows"`;
-      await tx.readerInvitation.updateMany({ where: { projectId, readerId, acceptedAt: null, revokedAt: null }, data: { revokedAt: now } });
-      await tx.$queryRaw`
-        SELECT count(*)::int AS "locked" FROM (
-          SELECT 1 FROM "reader_session"
-          WHERE "projectId" = ${projectId} AND "readerId" = ${readerId} AND "revokedAt" IS NULL
-          ORDER BY "id" FOR UPDATE
-        ) AS "locked_rows"`;
-      await tx.readerSession.updateMany({ where: { projectId, readerId, revokedAt: null }, data: { revokedAt: now } });
+      await endReaderAccess(tx, projectId, readerId, now);
     }, SWEEP_TRANSACTION),
   );
   await logAudit({ projectId, readerId, actorUserId, action: 'READER_REVOKED' });
   return { id: readerId };
 };
 
+/**
+ * Stop every reader from reading the site until an Admin lets them back in.
+ * Every reader is revoked, which every way in respects (invitation, email code,
+ * portal), and the ways in that need no invitation are turned off: allowed
+ * domains, access requests and the JWT handoff. The team isn't affected. The
+ * audit entry keeps what was turned off, so an Admin can restore it.
+ */
 export const emergencyRevoke = async (projectId: string, actorUserId: string) => {
-  // Lock order: provider → invitations → sessions, rows by id (see the top of
-  // this file). The JWT provider is disabled first, in its own statement, so
-  // the switch stays off even if the sweep below fails. A JWT exchange holding
-  // the provider row commits before the disable proceeds, and an activation
-  // holding an invitation row commits before the invitation fence proceeds, so
-  // every session they issued is visible to, and revoked by, the sweep.
-  await withConflictRetry(() => prisma.jwtAccessProvider.updateMany({ where: { projectId }, data: { enabled: false } }));
-  const { invitations, sessions } = await withConflictRetry(() =>
+  // Lock order: project → provider → readers → invitations → sessions, rows by
+  // id (see the top of this file). The sweep turns the JWT handoff off under
+  // the project lock, and that is what counts. Turning it off here first only
+  // stops new portal sign-ins at once, while the sweep waits or runs; if the
+  // sweep fails, a later save can turn it on again. An activation holding an
+  // invitation row commits before the invitation fence proceeds, so the session
+  // it issued is visible to, and revoked by, the sweep.
+  const providers = await withConflictRetry(() =>
+    prisma.jwtAccessProvider.updateMany({ where: { projectId, enabled: true }, data: { enabled: false } }),
+  );
+  return withConflictRetry(() =>
     prisma.$transaction(async (tx) => {
       const now = new Date();
+      // A first sign-in through an allowed domain holds this row while it adds
+      // the reader, so that reader is visible to the sweep below.
+      const [before] = await tx.$queryRaw<Array<{ readerEmailDomains: string[]; readerAccessRequests: boolean }>>`
+        SELECT "readerEmailDomains", "readerAccessRequests" FROM "project" WHERE "id" = ${projectId} FOR NO KEY UPDATE`;
+      if (!before) throw notFound('project', { id: projectId });
+      await tx.project.update({ where: { id: projectId }, data: { readerEmailDomains: [], readerAccessRequests: false } });
+      // Again, under the lock every save of the handoff takes: one may have
+      // turned it back on since the disable above.
+      const reenabled = await tx.jwtAccessProvider.updateMany({ where: { projectId, enabled: true }, data: { enabled: false } });
+      await tx.$queryRaw`
+        SELECT count(*)::int AS "locked" FROM (
+          SELECT 1 FROM "reader" WHERE "projectId" = ${projectId} AND "revokedAt" IS NULL ORDER BY "id" FOR UPDATE
+        ) AS "locked_rows"`;
+      // Readers revoked earlier keep their own status, so restoring the emergency leaves them out.
+      const emergencyId = randomUUID();
+      const readers = await tx.reader.updateMany({
+        where: { projectId, revokedAt: null },
+        data: { status: emergencyStatus(emergencyId), revokedAt: now },
+      });
       await tx.$queryRaw`
         SELECT count(*)::int AS "locked" FROM (
           SELECT 1 FROM "reader_invitation"
@@ -519,12 +615,70 @@ export const emergencyRevoke = async (projectId: string, actorUserId: string) =>
           SELECT 1 FROM "reader_session" WHERE "projectId" = ${projectId} AND "revokedAt" IS NULL ORDER BY "id" FOR UPDATE
         ) AS "locked_rows"`;
       const revokedSessions = await tx.readerSession.updateMany({ where: { projectId, revokedAt: null }, data: { revokedAt: now } });
-      return { invitations: fencedInvitations, sessions: revokedSessions };
+      const result = {
+        readers: readers.count,
+        sessions: revokedSessions.count,
+        invitations: fencedInvitations.count,
+        emailDomains: before.readerEmailDomains,
+        accessRequestsDisabled: before.readerAccessRequests,
+        jwtDisabled: providers.count + reenabled.count > 0,
+      };
+      // Written with the sweep, not after it: this is the only record of the
+      // domains, and the readers' status points at it.
+      await tx.readerAuditLog.create({
+        data: { id: emergencyId, ...auditEntry({ projectId, actorUserId, action: 'EMERGENCY_REVOKE', metadata: result }) },
+      });
+      return result;
     }, SWEEP_TRANSACTION),
   );
-  await logAudit({ projectId, actorUserId, action: 'EMERGENCY_REVOKE', metadata: { sessions: sessions.count, invitations: invitations.count } });
-  return { sessions: sessions.count, invitations: invitations.count, jwtDisabled: true };
 };
+
+/** Let one revoked reader sign in again, with the audiences they have now. No
+ *  earlier session comes back. */
+export const restoreReader = async (projectId: string, readerId: string, actorUserId: string) => {
+  await withConflictRetry(() =>
+    prisma.$transaction(async (tx) => {
+      await lockProject(tx, projectId);
+      const { count } = await tx.reader.updateMany({
+        where: { id: readerId, projectId, revokedAt: { not: null } },
+        data: { status: 'INVITED', revokedAt: null },
+      });
+      if (!count) throw notFound('revoked reader', { id: readerId });
+      await endReaderAccess(tx, projectId, readerId, new Date());
+      await tx.readerAuditLog.create({ data: auditEntry({ projectId, readerId, actorUserId, action: 'READER_RESTORED' }) });
+    }, SWEEP_TRANSACTION),
+  );
+  return { id: readerId };
+};
+
+/** Restore the readers of the latest emergency that still has some, and only if
+ *  it is the one the Admin reviewed, with as many readers. An emergency's
+ *  readers can only become fewer, so the same count means the same readers.
+ *  Their sessions ended with it. What else it turned off stays off. */
+export const restoreEmergencyRevokedReaders = (projectId: string, actorUserId: string, reviewed: EmergencyRestoreBody) =>
+  withConflictRetry(() =>
+    prisma.$transaction(async (tx) => {
+      // Lock order: project → readers. The project lock keeps out a new emergency.
+      await lockProject(tx, projectId);
+      const locked = await tx.$queryRaw<Array<{ status: string; readers: number }>>`
+        SELECT "status", count(*)::int AS "readers" FROM (
+          SELECT "status" FROM "reader"
+          WHERE "projectId" = ${projectId} AND starts_with("status", ${EMERGENCY_STATUS})
+          ORDER BY "id" FOR UPDATE
+        ) AS "locked_rows" GROUP BY "status"`;
+      const latest = latestRestorable(await emergencyRevocations(tx, projectId), new Map(locked.map(({ status, readers }) => [status, readers])));
+      if (latest?.entry.id !== reviewed.emergencyId || latest.readers !== reviewed.readers)
+        throw conflict('The readers to restore have changed. Review them again.', { reason: 'emergency_changed' });
+      const { count } = await tx.reader.updateMany({
+        where: { projectId, status: emergencyStatus(reviewed.emergencyId) },
+        data: { status: 'INVITED', revokedAt: null },
+      });
+      await tx.readerAuditLog.create({
+        data: auditEntry({ projectId, actorUserId, action: 'READERS_RESTORED', metadata: { readers: count, emergencyId: reviewed.emergencyId } }),
+      });
+      return { readers: count };
+    }, SWEEP_TRANSACTION),
+  );
 
 export const configureJwtAccess = async (projectId: string, actorUserId: string, body: JwtAccessConfigBody) => {
   await assertAudiences(projectId, Object.values(body.claimMapping));
@@ -533,41 +687,70 @@ export const configureJwtAccess = async (projectId: string, actorUserId: string,
       throw badRequest('JWKS URL must resolve to a public HTTPS endpoint.');
     });
   }
-  const jwt = await prisma.jwtAccessProvider.upsert({
-    where: { projectId },
-    create: {
-      projectId,
-      ...body,
-      publicJwks: body.publicJwks ? (body.publicJwks as Prisma.InputJsonValue) : Prisma.JsonNull,
-      jwksUrl: body.jwksUrl ?? null,
-    },
-    update: {
-      ...body,
-      publicJwks: body.publicJwks ? (body.publicJwks as Prisma.InputJsonValue) : Prisma.JsonNull,
-      jwksUrl: body.jwksUrl ?? null,
-    },
-  });
+  const settings = {
+    ...body,
+    publicJwks: body.publicJwks ? (body.publicJwks as Prisma.InputJsonValue) : Prisma.JsonNull,
+    jwksUrl: body.jwksUrl ?? null,
+  };
+  // Lock order: project → provider. An emergency revocation holds the project,
+  // so this save can't turn the handoff back on in the middle of one.
+  const jwt = await prisma.$transaction(async (tx) => {
+    await lockProject(tx, projectId);
+    return tx.jwtAccessProvider.upsert({ where: { projectId }, create: { projectId, ...settings }, update: settings });
+  }, SWEEP_TRANSACTION);
   await logAudit({ projectId, actorUserId, action: 'JWT_CONFIGURATION_UPDATED', metadata: { enabled: body.enabled, issuer: body.issuer } });
   return jwt;
 };
 
+/** Who a verified assertion is and what it lets them read, or the refusal. The
+ *  exchange and the dashboard's test share it, so they can't disagree. */
+const jwtReader = async (
+  projectId: string,
+  configuration: { issuer: string; subjectClaim: string; emailClaim: string; groupsClaim: string; claimMapping: Prisma.JsonValue },
+  payload: Awaited<ReturnType<typeof verifyReaderJwt>>,
+) => {
+  const mapping = (configuration.claimMapping ?? {}) as Record<string, string>;
+  const groups = claimStrings(claimAt(payload, configuration.groupsClaim));
+  const audienceIds = [...new Set(groups.flatMap((group) => (mapping[group] ? [mapping[group]] : [])))];
+  if (audienceIds.length === 0) throw badRequest('The JWT claims do not map to an authorized audience.', { reason: 'jwt_no_audience' });
+  await assertAudiences(projectId, audienceIds, 'jwt_no_audience');
+  const subject = String(claimAt(payload, configuration.subjectClaim) ?? payload.sub ?? '');
+  if (!subject) throw badRequest('The JWT subject claim is missing.');
+  const externalSubject = jwtReaderIdentity(configuration.issuer, subject);
+  const rawEmail = claimAt(payload, configuration.emailClaim);
+  const email = typeof rawEmail === 'string' && rawEmail.includes('@') ? rawEmail.trim().toLowerCase().slice(0, 320) : null;
+  // The reader this assertion is about, if the site has one already.
+  const identity = { projectId, OR: [{ externalSubject }, ...(email ? [{ email }] : [])] };
+  return { audienceIds, externalSubject, email, identity };
+};
+
+/** Whether the exchange would accept this token, and the audiences it maps to.
+ *  Signs nobody in and doesn't use the token up. */
 export const testJwtAccess = async (projectId: string, token: string) => {
   const configuration = await prisma.jwtAccessProvider.findUnique({ where: { projectId } });
   if (!configuration) throw notFound('JWT reader access');
+  let payload: Awaited<ReturnType<typeof verifyReaderJwt>>;
   try {
-    const payload = await verifyReaderJwt(token, configuration);
-    const mapping = (configuration.claimMapping ?? {}) as Record<string, string>;
-    const groups = claimStrings(claimAt(payload, configuration.groupsClaim));
-    return {
-      valid: true,
-      subject: String(claimAt(payload, configuration.subjectClaim) ?? payload.sub ?? ''),
-      groups,
-      audienceIds: [...new Set(groups.flatMap((group) => (mapping[group] ? [mapping[group]] : [])))],
-      expiresAt: new Date((payload.exp as number) * 1000),
-    };
+    payload = await verifyReaderJwt(token, configuration);
   } catch {
     throw badRequest('The JWT assertion is invalid or expired.');
   }
+  const used = await prisma.jwtReplay.findUnique({
+    where: { projectId_jtiHash: { projectId, jtiHash: jwtReplayHash(configuration.issuer, payload.jti as string) } },
+    select: { id: true },
+  });
+  if (used) throw conflict('This JWT assertion has already been used.', { reason: 'jwt_used' });
+  const { audienceIds, identity } = await jwtReader(projectId, configuration, payload);
+  const existing = await prisma.reader.findFirst({ where: identity, select: { revokedAt: true } });
+  if (existing?.revokedAt) throw badRequest('This reader identity has been revoked.', { reason: 'jwt_reader_revoked' });
+  const audiences = await prisma.audience.findMany({
+    where: { projectId, id: { in: audienceIds } },
+    orderBy: { name: 'asc' },
+    select: { id: true, name: true },
+  });
+  // The settings are tested before the handoff is turned on; until then the
+  // exchange refuses every token, and the caller must not call this accepted.
+  return { enabled: configuration.enabled, audiences };
 };
 
 export const activateReaderInvitation = async (ctx: Context<HonoEnv>, token: string) => {
@@ -644,17 +827,8 @@ export const jwtReaderHandoff = async (ctx: Context<HonoEnv>, projectId: string,
   }
   void prisma.jwtReplay.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => undefined);
 
-  const mapping = (configuration.claimMapping ?? {}) as Record<string, string>;
-  const groups = claimStrings(claimAt(payload, configuration.groupsClaim));
-  const audienceIds = [...new Set(groups.flatMap((group) => (mapping[group] ? [mapping[group]] : [])))];
-  if (audienceIds.length === 0) throw badRequest('The JWT claims do not map to an authorized audience.');
-  await assertAudiences(projectId, audienceIds);
-  const subject = String(claimAt(payload, configuration.subjectClaim) ?? payload.sub ?? '');
-  if (!subject) throw badRequest('The JWT subject claim is missing.');
-  const externalSubject = jwtReaderIdentity(configuration.issuer, subject);
-  const rawEmail = claimAt(payload, configuration.emailClaim);
+  const { audienceIds, externalSubject, email, identity } = await jwtReader(projectId, configuration, payload);
   const rawName = claimAt(payload, configuration.nameClaim);
-  const email = typeof rawEmail === 'string' && rawEmail.includes('@') ? rawEmail.trim().toLowerCase().slice(0, 320) : null;
   const name = typeof rawName === 'string' ? rawName.trim().slice(0, 120) || null : null;
   // Merge an invited email identity with its first SSO handoff instead of
   // creating a duplicate. An explicit per-reader revocation is sticky: SSO
@@ -662,14 +836,16 @@ export const jwtReaderHandoff = async (ctx: Context<HonoEnv>, projectId: string,
   const sessionToken = newSecret();
   const expiresAt = new Date(Date.now() + configuration.sessionTtlMinutes * 60_000);
   const fingerprint = requestFingerprint(ctx);
-  // The exchange is one transaction. Lock order: provider → reader → session
-  // (see the top of this file). It starts with a shared lock on the provider
-  // row while it is still enabled, so an emergency revocation either commits
-  // first (no enabled row: the exchange fails) or waits for this commit and
-  // then revokes the session created here. The locked row must also be the
-  // configuration the assertion was verified against: any change to it (keys,
-  // claim mapping, issuer) fails the exchange.
+  // The exchange is one transaction. Lock order: project → provider → reader →
+  // session (see the top of this file). After the project it takes a shared
+  // lock on the provider row while it is still enabled, so an emergency
+  // revocation either commits first (no enabled row: the exchange fails) or
+  // waits for this commit and then revokes the session created here. The locked
+  // row must also be the configuration the assertion was verified against: any
+  // change to it (keys, claim mapping, issuer) fails the exchange.
   const readerId = await prisma.$transaction(async (tx) => {
+    // Shared, so exchanges don't wait for each other.
+    await tx.$queryRaw`SELECT "id" FROM "project" WHERE "id" = ${projectId} FOR SHARE`;
     const [enabled] = await tx.$queryRaw<Array<{ id: string; updatedAt: Date }>>`
       SELECT "id", "updatedAt" FROM "jwt_access_provider" WHERE "projectId" = ${projectId} AND "enabled" = true FOR SHARE`;
     if (!enabled) throw notFound('JWT reader access');
@@ -678,7 +854,7 @@ export const jwtReaderHandoff = async (ctx: Context<HonoEnv>, projectId: string,
     }
     const now = new Date();
     const existing = await tx.reader.findFirst({
-      where: { projectId, OR: [{ externalSubject }, ...(email ? [{ email }] : [])] },
+      where: identity,
       select: { id: true, revokedAt: true },
     });
     if (existing?.revokedAt) throw badRequest('This reader identity has been revoked.');
