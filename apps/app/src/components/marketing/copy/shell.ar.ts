@@ -69,7 +69,7 @@ export const shellAr: ShellCopy = {
           { label: 'المدونة', href: '/ar/blog' },
           { label: 'الأدلة العربية', href: '/ar/guides' },
           { label: 'للمطورين', href: '/developers' },
-          { label: 'أداة فحص جاهزية RTL', href: '/tools/rtl-documentation-readiness' },
+          { label: 'أداة فحص جاهزية RTL', href: '/ar/tools/rtl-documentation-readiness' },
         ],
       },
       {

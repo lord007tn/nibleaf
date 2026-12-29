@@ -24,6 +24,8 @@ it.each([en, ar])(
     const container = document.createElement('div');
     const root = createRoot(container);
     const bodies: string[] = [];
+    const writeText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { userAgent: navigator.userAgent, clipboard: { writeText } });
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       bodies.push(String(init.body));
@@ -38,7 +40,7 @@ it.each([en, ar])(
       const expected = parseAndGradeRtlHtml(sample);
       expect(expected.checks).toHaveLength(27);
       expect(expected.score).toBe(100);
-      const analyze = container.querySelector('main button');
+      const analyze = container.querySelector<HTMLButtonElement>('main button');
       expect(analyze?.textContent).toBe(arabic ? 'تحليل HTML' : 'Analyze HTML');
       await act(async () => analyze?.click());
       expect(container.querySelector('details')?.textContent).toContain(arabic ? 'لغة الصفحة' : 'Root lang is ar.');
@@ -47,6 +49,21 @@ it.each([en, ar])(
         event: 'free_tool_started',
         properties: expect.objectContaining({ page_path: path }),
       });
+      const copyButton = container.querySelector<HTMLButtonElement>('main [aria-live] button');
+      await act(async () => copyButton?.click());
+      const report = JSON.parse(writeText.mock.calls[0]?.[0] ?? 'null');
+      if (arabic) {
+        expect(report.band).toBe('أدلة قوية');
+        expect(report.checks).toHaveLength(27);
+        for (const check of report.checks) {
+          for (const value of [check.label, check.actual, check.expected, check.reproduction, check.status]) expect(value).toMatch(/[ء-ي]/u);
+        }
+        writeText.mockRejectedValueOnce(new Error('denied'));
+        await act(async () => copyButton?.click());
+        expect(container.textContent).toContain('تعذّر الوصول إلى الحافظة');
+      } else {
+        expect(report).toEqual(expected);
+      }
       expect(bodies.join('')).not.toContain('docs.example.com');
     } finally {
       await act(async () => root.unmount());
