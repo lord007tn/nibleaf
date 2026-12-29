@@ -1028,10 +1028,10 @@
       "open": false
     },
     "CHANGELOG.md": {
-      "source": "9ee9848b0a918f8f",
-      "lines": "9b64644d8da9f9dd",
+      "source": "26b44d8179affe46",
+      "lines": "3a548f64c5b168d3",
       "headings": "cac9d9879c0ffb47",
-      "sections": "9b1854a448a4fdf0",
+      "sections": "4531ea20c45c3745",
       "open": false
     },
     "CODE_OF_CONDUCT.md": {
@@ -1889,10 +1889,10 @@
       "open": false
     },
     "docs/ar/git-authoring.md": {
-      "source": "d1ace1c5f325180f",
-      "lines": "f6ee22ede7bc6571",
+      "source": "79663fa47842f060",
+      "lines": "7d84247f21f12e7f",
       "headings": "ee28ba8dd163e950",
-      "sections": "f7e68d54f63a9c46",
+      "sections": "acd6f9b2412bddb2",
       "open": false
     },
     "docs/ar/private-reader-access.md": {
@@ -1973,17 +1973,17 @@
       "open": false
     },
     "docs/ar/product/migrate-from-docusaurus.mdx": {
-      "source": "e0b26967301ffe8e",
-      "lines": "c124f20da6a9e9a3",
+      "source": "cb0197649ba42a4f",
+      "lines": "8151ee93a0e0a849",
       "headings": "1c3018b618c77095",
-      "sections": "6dd10c6f63c4eeb8",
+      "sections": "02e8ed81fff40e26",
       "open": false
     },
     "docs/ar/product/migrate-from-gitbook.mdx": {
-      "source": "a54206f05907d386",
-      "lines": "ad925ecc7bbbb523",
+      "source": "c679bab7873963e0",
+      "lines": "0817bde09d50c235",
       "headings": "9aaacc297a08f63e",
-      "sections": "2bd543d57680dc47",
+      "sections": "28e6ffdd2ea52dc6",
       "open": false
     },
     "docs/ar/product/migrate-from-readme.mdx": {
@@ -1994,7 +1994,7 @@
       "open": false
     },
     "docs/ar/product/migration.mdx": {
-      "source": "88e40c9fa4f31fd8",
+      "source": "e553b215cc07cb9a",
       "lines": "f191a4e587d24b9b",
       "headings": "1d29131777a11d01",
       "sections": "0b22624fcd6fc0ca",
@@ -2204,10 +2204,10 @@
       "open": false
     },
     "docs/git-authoring.md": {
-      "source": "7d45a7371dd3bf42",
-      "lines": "783c3569e9b5dc2e",
+      "source": "f37e30a3f23f3fda",
+      "lines": "53e0c73f3d8f8f62",
       "headings": "3c4854f1a67eab13",
-      "sections": "c0e3d55f230064bc",
+      "sections": "6792f2024db7933e",
       "open": false
     },
     "docs/private-reader-access.md": {
@@ -2288,17 +2288,17 @@
       "open": false
     },
     "docs/product/migrate-from-docusaurus.mdx": {
-      "source": "be0cf8870ae488ef",
-      "lines": "693e2aa12bd99467",
+      "source": "62d9fea7450ddd91",
+      "lines": "c68d45d9b6d79445",
       "headings": "f304145a42557ee3",
-      "sections": "56c27f073ae5a962",
+      "sections": "21cc9083e1e56d75",
       "open": false
     },
     "docs/product/migrate-from-gitbook.mdx": {
-      "source": "2cc425bbf017c138",
-      "lines": "041b894ce1377e0f",
+      "source": "5011becf280bdf4d",
+      "lines": "065c2cc185bf9e46",
       "headings": "a2bb56f12b462134",
-      "sections": "ca07add20ca61cf8",
+      "sections": "3c6ed3e986327cb3",
       "open": false
     },
     "docs/product/migrate-from-readme.mdx": {
@@ -2309,7 +2309,7 @@
       "open": false
     },
     "docs/product/migration.mdx": {
-      "source": "8d5f721da2863eca",
+      "source": "28c6521d0a5c4cf4",
       "lines": "abb74b83fa33b204",
       "headings": "f7d66010dfdb7d56",
       "sections": "7b75a8d423aa0b22",
