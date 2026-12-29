@@ -1791,6 +1791,7 @@
   "settings_import_rehearsal_embed": "एम्बेड लिंक या सादा टेक्स्ट बन जाता है",
   "settings_import_rehearsal_nestedinclude": "जहाँ यह खुद को ही शामिल करता है, वहाँ छोड़ दिया जाता है",
   "settings_import_rehearsal_pagecondition": "सिर्फ़ कुछ विज़िटर के लिए: छिपा हुआ इम्पोर्ट होता है। दिखाने से पहले तय करें कि इसे कौन पढ़ सकता है।",
+  "settings_import_rehearsal_unreadablesettings": "फ़ाइल के ऊपर की सेटिंग पढ़ी नहीं जा सकीं: छिपा हुआ इम्पोर्ट होता है। फ़ाइल ठीक करें, या दिखाने से पहले पेज जाँच लें।",
   "settings_import_rehearsal_parentcondition": "सिर्फ़ कुछ विज़िटर वाले पेज के नीचे: छिपा हुआ इम्पोर्ट होता है। दिखाने से पहले तय करें कि इसे कौन पढ़ सकता है।",
   "settings_import_rehearsal_noindex": "सर्च इंजन, साइट की खोज और AI के जवाबों से बाहर रहता है",
   "settings_import_rehearsal_limitedinclude": "इस पेज में शामिल नहीं: सिर्फ़ कुछ विज़िटर के लिए",

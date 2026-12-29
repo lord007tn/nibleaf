@@ -116,10 +116,11 @@ Read the preview from top to bottom:
 | **Redirects** | What happens to each redirect in `.gitbook.yaml`. | Fix the ones that aren't added, and the ones to a page imported as hidden. |
 | **Images to check** | The image is missing, or is on another site and wasn't checked. | Add missing images to the repository. |
 | **Broken links** | No file matches the link, the heading isn't on that page, or the link leads to a page imported as hidden. | Fix the link. |
-| **Content that changes** | A block becomes a link or plain text, or a condition is removed. Pages imported as hidden because of a condition, text left out for the same reason, and pages kept out of search come first and are always all listed. | See the table below. |
+| **Content that changes** | A block becomes a link or plain text, or a condition is removed. Pages imported as hidden, text left out for the same reason, and pages kept out of search come first. | See the table below. |
 | **Not imported** | Links to other sites, repeated entries, and files that aren't in `SUMMARY.md`. | Add the pages you need to `SUMMARY.md`. |
 
-Each list shows up to 2,000 rows. If more are left out, the preview says how many there are.
+Each list shows up to 2,000 rows, and says how many there are if some are left out. Pages
+imported as hidden, text left out of a page, and pages kept out of search are always all shown.
 
 The preview doesn't tell you about page groups in addresses, variables, attached
 files, covers, or tags. The table below does.
@@ -184,7 +185,7 @@ space, so give each `README.md` its own title in `SUMMARY.md`.
 | Description | Kept, up to 500 characters. | Nothing. |
 | Page icon | Kept if Nibleaf has an icon with the same name. Otherwise lost. | Choose another in **Page settings**. |
 | Hidden pages | Kept hidden. In Nibleaf, readers also can't open a hidden page at its address. | To show one, turn off **Hidden** in **Page settings**. |
-| Pages shown only to some visitors (`if` at the top of the file), and every page listed under them in `SUMMARY.md` | Changed. They are imported as hidden, whatever the condition says, also if Nibleaf can't read the rest of the settings at the top of the file. Where another page includes such a file as reusable content, its text is left out. The preview and the summary name all of these. | Set who can read the page in **Settings → Visibility & access** before you turn off **Hidden** in **Page settings**. On a public site, everyone can read a page that isn't hidden. |
+| Pages shown only to some visitors (`if` at the top of the file), and every page listed under them in `SUMMARY.md` | Changed. They are imported as hidden, whatever the condition says. The same happens to any file whose settings at the top can't be read, because they may hold a condition. Where another page includes such a file as reusable content, its text is left out. The preview and the summary name all of these. | Set who can read the page in **Settings → Visibility & access** before you turn off **Hidden** in **Page settings**. On a public site, everyone can read a page that isn't hidden. |
 | Pages kept out of search (`noIndex`, `noRobotsIndex`) | Kept out. **Hide from search engines** is turned on, which also keeps the page out of your site's search and AI answers. GitBook's `noRobotsIndex` covers search engines only. The preview and the summary name the pages. | Nothing. To let people find a page again, turn the setting off in **Page settings**. |
 | Page layout | Wide pages stay wide. A page that hides GitBook's page list hides **On this page** instead. | Check **Page settings**. |
 | Covers, tags, and search keywords | Lost, with no warning. | Put a cover image in the page if you need it. |

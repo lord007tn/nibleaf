@@ -1863,6 +1863,7 @@
   "settings_import_rehearsal_embed": "Einbettung wird zu einem Link oder einfachem Text",
   "settings_import_rehearsal_nestedinclude": "Wird dort ausgelassen, wo es sich selbst einbindet",
   "settings_import_rehearsal_pagecondition": "Nur für einige Besucher: wird versteckt importiert. Legen Sie fest, wer sie lesen darf, bevor Sie sie anzeigen.",
+  "settings_import_rehearsal_unreadablesettings": "Einstellungen am Dateianfang nicht lesbar: wird versteckt importiert. Korrigieren Sie die Datei oder prüfen Sie die Seite, bevor Sie sie anzeigen.",
   "settings_import_rehearsal_parentcondition": "Unter einer Seite nur für einige Besucher: wird versteckt importiert. Legen Sie fest, wer sie lesen darf, bevor Sie sie anzeigen.",
   "settings_import_rehearsal_noindex": "Von Suchmaschinen, Website-Suche und KI-Antworten ausgeschlossen",
   "settings_import_rehearsal_limitedinclude": "Auf dieser Seite weggelassen: nur für einige Besucher",

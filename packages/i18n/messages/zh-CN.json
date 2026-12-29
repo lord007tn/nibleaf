@@ -1790,6 +1790,7 @@
   "settings_import_rehearsal_embed": "嵌入内容变为链接或纯文本",
   "settings_import_rehearsal_nestedinclude": "在包含自身的位置会被省略",
   "settings_import_rehearsal_pagecondition": "仅限部分访客：导入后为隐藏状态。显示之前，请先设置谁可以阅读。",
+  "settings_import_rehearsal_unreadablesettings": "无法读取文件顶部的设置：导入后为隐藏状态。请修正文件，或在显示之前检查页面。",
   "settings_import_rehearsal_parentcondition": "位于仅限部分访客的页面之下：导入后为隐藏状态。显示之前，请先设置谁可以阅读。",
   "settings_import_rehearsal_noindex": "不会出现在搜索引擎、站内搜索和 AI 回答中",
   "settings_import_rehearsal_limitedinclude": "不包含在此页面中：仅限部分访客",

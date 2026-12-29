@@ -237,7 +237,8 @@ the canonical path without guessing from draft content.
 - **A GitBook import no longer shows everyone a page that only some visitors could see.**
   A page with an `if` condition at the top of its file, and every page listed under it,
   is now imported as hidden, so readers can't open it. Where another page includes such
-  a file, its text is left out. A page with `noIndex` or
+  a file, its text is left out. A file whose settings at the top can't be read is treated
+  the same way, because they may hold a condition. A page with `noIndex` or
   `noRobotsIndex` gets **Hide from search engines**. The preview and the import summary
   name these files, and the links and redirects that lead to a page they hide. Pages that an earlier import already showed stay visible until you
   import again: check them now (#1140).

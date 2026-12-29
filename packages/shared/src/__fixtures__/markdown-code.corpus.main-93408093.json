@@ -1028,10 +1028,10 @@
       "open": false
     },
     "CHANGELOG.md": {
-      "source": "26b44d8179affe46",
-      "lines": "3a548f64c5b168d3",
+      "source": "71640d54e3db7a2d",
+      "lines": "4e370ac162ad2e73",
       "headings": "cac9d9879c0ffb47",
-      "sections": "4531ea20c45c3745",
+      "sections": "816e8c66368fe80f",
       "open": false
     },
     "CODE_OF_CONDUCT.md": {
@@ -1980,10 +1980,10 @@
       "open": false
     },
     "docs/ar/product/migrate-from-gitbook.mdx": {
-      "source": "c679bab7873963e0",
-      "lines": "0817bde09d50c235",
+      "source": "c31cbeeed8336b5d",
+      "lines": "657dc713149e736c",
       "headings": "9aaacc297a08f63e",
-      "sections": "28e6ffdd2ea52dc6",
+      "sections": "a6b5d04c21a7f79e",
       "open": false
     },
     "docs/ar/product/migrate-from-readme.mdx": {
@@ -2295,10 +2295,10 @@
       "open": false
     },
     "docs/product/migrate-from-gitbook.mdx": {
-      "source": "5011becf280bdf4d",
-      "lines": "065c2cc185bf9e46",
+      "source": "6c85ffa359545b89",
+      "lines": "8b38710ad9cf1cf8",
       "headings": "a2bb56f12b462134",
-      "sections": "3c6ed3e986327cb3",
+      "sections": "8deadc9061db9914",
       "open": false
     },
     "docs/product/migrate-from-readme.mdx": {

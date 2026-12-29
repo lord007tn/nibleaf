@@ -25,7 +25,13 @@ import { htmlImageReferences, markdownLinkDefinitions, markdownReferences, repla
 import { createRehearsalStore, type RehearsalRow } from './import-store';
 import { emptySummary } from './types';
 
-const PRIVACY_BLOCKS: ReadonlyArray<ImportRehearsalBlock['kind']> = ['page_condition', 'parent_condition', 'limited_include', 'no_index'];
+const PRIVACY_BLOCKS: ReadonlyArray<ImportRehearsalBlock['kind']> = [
+  'page_condition',
+  'unreadable_settings',
+  'parent_condition',
+  'limited_include',
+  'no_index',
+];
 
 /** Text with every image address blanked: a new commit gives a repository image a new address even when the file is the same. */
 const withoutImageAddresses = (content: string): string => {
@@ -189,6 +195,7 @@ export const rehearseGitBookImport = async ({
     const row = store.pages.get(page.id);
     return row && !unavailable.has(page.source) ? [{ ...page, row }] : [];
   });
+  const readable = imported.filter(({ unreadable }) => !unreadable);
   const key = replaceExisting ? (row: RehearsalRow) => row.path : (row: RehearsalRow) => row.id;
   const before = new Map(site.rows.filter((row) => row.kind === 'PAGE').map((row) => [key(row), row]));
   const pages = imported.map(({ source, plannedPath, row }): ImportRehearsal['pages'][number] => {
@@ -271,14 +278,14 @@ export const rehearseGitBookImport = async ({
     redirects: capped('redirects', planGitBookRedirects(space.config.redirects, built.routes, hasRedirects(base.config), built.hidden).rules),
     images: capped('images', [
       ...built.missingImages.map((image) => ({ ...image, status: 'missing' as const })),
-      ...imported.flatMap(({ source, row }) =>
+      ...readable.flatMap(({ source, row }) =>
         remoteImageSources(row.content)
           .filter((reference) => assets.uncopied.has(reference) && !reference.startsWith(repositoryFiles))
           .map((reference) => ({ page: source, reference, status: 'external' as const })),
       ),
     ]),
     links: capped('links', built.links),
-    anchors: capped('anchors', await brokenAnchors(imported, budget)),
+    anchors: capped('anchors', await brokenAnchors(readable, budget)),
     blocks,
     skipped: capped('skipped', [...space.skipped, ...unlistedFiles(space).map((path) => ({ path, reason: 'not_in_summary' as const }))]),
     untranslated: capped(

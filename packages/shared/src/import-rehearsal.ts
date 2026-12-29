@@ -17,9 +17,20 @@ export type ImportRehearsalPageChange = 'title' | 'text' | 'images' | 'details' 
 export type ImportRehearsalRedirectStatus = 'applied' | 'no_destination' | 'kept_existing' | 'over_limit' | 'invalid';
 export type ImportRehearsalBlock = {
   page: string;
-  /** `page_condition` and `parent_condition`: imported as hidden, for a condition on the page or on one above it.
+  /** Imported as hidden: `page_condition` for a condition on the page, `unreadable_settings` when the settings at the top of its file
+   *  can't be read, and `parent_condition` for either of these on a page above it.
    *  `limited_include`: the text of file `name` is left out of the page for the same reason. The list's limit never cuts these or `no_index`. */
-  kind: 'openapi' | 'condition' | 'unsupported' | 'embed' | 'nested_include' | 'page_condition' | 'parent_condition' | 'limited_include' | 'no_index';
+  kind:
+    | 'openapi'
+    | 'condition'
+    | 'unsupported'
+    | 'embed'
+    | 'nested_include'
+    | 'page_condition'
+    | 'unreadable_settings'
+    | 'parent_condition'
+    | 'limited_include'
+    | 'no_index';
   name?: string;
 };
 export type ImportRehearsalSkipped = {

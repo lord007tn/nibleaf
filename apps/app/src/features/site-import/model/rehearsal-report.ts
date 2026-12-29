@@ -49,6 +49,7 @@ const BLOCK_NOTES = {
   embed: 'settings.import.rehearsal.embed',
   nested_include: 'settings.import.rehearsal.nestedInclude',
   page_condition: 'settings.import.rehearsal.pageCondition',
+  unreadable_settings: 'settings.import.rehearsal.unreadableSettings',
   parent_condition: 'settings.import.rehearsal.parentCondition',
   limited_include: 'settings.import.rehearsal.limitedInclude',
   no_index: 'settings.import.rehearsal.noIndex',

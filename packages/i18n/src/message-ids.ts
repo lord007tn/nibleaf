@@ -2366,6 +2366,7 @@ export const MESSAGE_IDS = {
   'settings.import.rehearsal.embed': 'settings_import_rehearsal_embed',
   'settings.import.rehearsal.nestedInclude': 'settings_import_rehearsal_nestedinclude',
   'settings.import.rehearsal.pageCondition': 'settings_import_rehearsal_pagecondition',
+  'settings.import.rehearsal.unreadableSettings': 'settings_import_rehearsal_unreadablesettings',
   'settings.import.rehearsal.parentCondition': 'settings_import_rehearsal_parentcondition',
   'settings.import.rehearsal.noIndex': 'settings_import_rehearsal_noindex',
   'settings.import.rehearsal.limitedInclude': 'settings_import_rehearsal_limitedinclude',

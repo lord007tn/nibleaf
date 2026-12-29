@@ -176,8 +176,8 @@ export interface GitBookSpace {
   nodes: LoadedGitBookNode[];
   /** Source document → the address planned for it. */
   routes: ReadonlyMap<string, string>;
-  /** Page files that GitBook shows only to some visitors: for a condition of their own, or for one on a page above them. */
-  limited: ReadonlyMap<string, 'page_condition' | 'parent_condition'>;
+  /** Page files that GitBook shows, or may show, only to some visitors, and why. */
+  limited: ReadonlyMap<string, 'page_condition' | 'parent_condition' | 'unreadable_settings'>;
   /** Navigation entries that are not imported, and a settings file that is not followed. */
   skipped: ImportRehearsalSkipped[];
 }
@@ -290,7 +290,8 @@ export const loadGitBookSpace = async (
 export interface BuiltGitBookPages {
   /** Source document → its final address. */
   routes: ReadonlyMap<string, string>;
-  pages: Array<{ id: string; source: string; plannedPath: string }>;
+  /** `unreadable`: its text is stored as it is in the file, and nothing may be read from it. */
+  pages: Array<{ id: string; source: string; plannedPath: string; unreadable: boolean }>;
   missingImages: Array<{ page: string; reference: string }>;
   /** Links that no page answers, and with `hidden` those to a page imported as hidden. */
   links: ImportRehearsal['links'];
@@ -356,7 +357,8 @@ const MAX_NAMED_LINKS = 20;
 /** One line for each case, however many files it names. A file is named by its repository path. */
 const visibilityWarnings = ({ blocks, links }: BuiltGitBookPages): string[] => {
   const pages = (kind: ImportRehearsalBlock['kind']) => blocks.filter((block) => block.kind === kind).map(({ page }) => page);
-  const [limited, underLimited, noindex] = [pages('page_condition'), pages('parent_condition'), pages('no_index')];
+  const [limited, unreadable] = [pages('page_condition'), pages('unreadable_settings')];
+  const [underLimited, noindex] = [pages('parent_condition'), pages('no_index')];
   const leftOut = blocks.flatMap(({ kind, name, page }) => (kind === 'limited_include' ? [`${name} in ${page}`] : []));
   const linked = [...new Set(links.flatMap(({ hidden: target, page }) => (target ? [`${target} in ${page}`] : [])))];
   const more = linked.length - MAX_NAMED_LINKS;
@@ -366,10 +368,19 @@ const visibilityWarnings = ({ blocks, links }: BuiltGitBookPages): string[] => {
           `Imported as hidden, because GitBook shows these pages only to some visitors: ${limited.join(', ')}. Readers can't open them. Before you turn off "Hidden", set who can read them in Settings → Visibility & access, then publish.`,
         ]
       : []),
-    ...(underLimited.length > 0
-      ? [`Imported as hidden too, because they are under a page that GitBook shows only to some visitors: ${underLimited.join(', ')}.`]
+    ...(unreadable.length > 0
+      ? [
+          `Imported as hidden, because the settings at the top of these files could not be read: ${unreadable.join(', ')}. Fix each file and import again, or check the page before you show it.`,
+        ]
       : []),
-    ...(leftOut.length > 0 ? [`Left out of the pages that include it, because GitBook shows it only to some visitors: ${leftOut.join(', ')}.`] : []),
+    ...(underLimited.length > 0
+      ? [`Imported as hidden too, because they are under a page that was hidden for one of these reasons: ${underLimited.join(', ')}.`]
+      : []),
+    ...(leftOut.length > 0
+      ? [
+          `Left out of the pages that include it, because GitBook shows it only to some visitors or its settings could not be read: ${leftOut.join(', ')}.`,
+        ]
+      : []),
     ...(noindex.length > 0
       ? [
           `Turned on "Hide from search engines", because GitBook keeps these pages out of search: ${noindex.join(', ')}. This also keeps them out of your site's search and AI answers.`,
@@ -434,10 +445,10 @@ const limitedPages = (
   listings: readonly GitBookSubpages[],
   repoPath: (rootRelative: string) => string,
 ): GitBookSpace['limited'] => {
-  const own: string[] = [];
+  const own = new Map<string, 'page_condition' | 'unreadable_settings'>();
   const visit = (items: readonly LoadedGitBookNode[]) => {
     for (const { page, children } of items) {
-      if (page?.meta.limited) own.push(page.path);
+      if (page?.meta.limited) own.set(page.path, page.meta.unreadable ? 'unreadable_settings' : 'page_condition');
       visit(children);
     }
   };
@@ -447,8 +458,8 @@ const limitedPages = (
     for (const [parent, pages] of listing) subpages.set(parent, new Set([...(subpages.get(parent) ?? []), ...pages]));
   }
   return new Map([
-    ...[...gitBookPagesUnder(own, subpages)].map((path) => [repoPath(path), 'parent_condition'] as const),
-    ...own.map((path) => [repoPath(path), 'page_condition'] as const),
+    ...[...gitBookPagesUnder(own.keys(), subpages)].map((path) => [repoPath(path), 'parent_condition'] as const),
+    ...[...own].map(([path, reason]) => [repoPath(path), reason] as const),
   ]);
 };
 
@@ -500,7 +511,8 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
     if (limited) built.blocks.push({ page: filePath, kind: limited });
     if (meta.noindex) built.blocks.push({ page: filePath, kind: 'no_index' });
     const hidden = limited !== undefined || meta.hidden === true;
-    const { title: heading, body } = extractGitBookTitle(rawBody);
+    const unreadable = meta.unreadable === true;
+    const { title: heading, body } = unreadable ? { body: '' } : extractGitBookTitle(rawBody);
     const resolve = (reference: string, sourceFile: string) => resolveGitBookRepoPath(reference, sourceFile, blobs, root);
     const includeWarnings: string[] = [];
     const leftOut = new Set<string>();
@@ -567,8 +579,9 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
       context.destinations.documents.set(source, id);
       if (hidden) context.hiddenSources.set(source, filePath);
     }
-    built.pages.push({ id, source: filePath, plannedPath: node.wantedRoute });
+    built.pages.push({ id, source: filePath, plannedPath: node.wantedRoute, unreadable });
     context.write.push(async () => {
+      if (unreadable) return store.write(id, rawBody);
       const linked = rewriteMintlifyInternalLinks(converted.content, path, context.routes, {
         languageCode: context.base.languageCode,
         sourceUrl: context.input.sourceUrl,

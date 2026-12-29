@@ -99,12 +99,14 @@ describe('import preview sections', () => {
   it('names pages with a visitor condition and pages kept out of search, with what happens to them', () => {
     const blocks = [
       { page: 'beta.md', kind: 'page_condition' as const },
+      { page: 'broken.md', kind: 'unreadable_settings' as const },
       { page: 'beta/keys.md', kind: 'parent_condition' as const },
       { page: 'home.md', kind: 'limited_include' as const, name: 'beta.md' },
       { page: 'quiet.md', kind: 'no_index' as const },
     ];
     expect(rehearsalSections(report({ blocks }), wording())[0]?.rows).toEqual([
       { notes: ['For some visitors only: imported as hidden. Set who can read it before you show it.'], file: 'beta.md' },
+      { notes: ['Settings at the top can’t be read: imported as hidden. Fix the file, or check the page before you show it.'], file: 'broken.md' },
       { notes: ['Under a page for some visitors only: imported as hidden. Set who can read it before you show it.'], file: 'beta/keys.md' },
       { code: 'beta.md', notes: ['Left out of this page: for some visitors only'], file: 'home.md' },
       { notes: ['Kept out of search engines, site search and AI answers'], file: 'quiet.md' },

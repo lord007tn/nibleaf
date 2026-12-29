@@ -366,7 +366,9 @@ describe('a GitBook space', () => {
       { page: 'README.md', kind: 'limited_include', name: 'private.md' },
     ]);
     expect([report.images, report.anchors]).toEqual([[], []]);
-    expect(result.summary.warnings.filter((warning) => warning.includes('could not be read'))).toEqual([expect.stringContaining(': private.md. ')]);
+    expect(result.summary.warnings.filter((warning) => warning.startsWith('Imported as hidden, because the settings'))).toEqual([
+      expect.stringContaining(': private.md. '),
+    ]);
     expect(JSON.stringify([report, result.summary])).not.toMatch(/SECRET|visitor\.claims|private-condition/);
   });
 

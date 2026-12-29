@@ -30,8 +30,10 @@ export interface GitBookPageMeta {
   description?: string;
   icon?: string;
   hidden?: boolean;
-  /** The page has an `if` condition: GitBook shows it only to some visitors. */
+  /** The page has an `if` condition, so GitBook shows it only to some visitors, or it may have one: see `unreadable`. */
   limited?: boolean;
+  /** The front matter can't be read. Nothing in the file may be processed or repeated anywhere. */
+  unreadable?: boolean;
   /** GitBook keeps the page out of search engines, and with `noIndex` also out of its own search. */
   noindex?: boolean;
   mode?: 'wide';
@@ -40,37 +42,38 @@ export interface GitBookPageMeta {
 
 const isDict = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const visibilityKey = (name: string) => `(?:^|[{,])[ \\t?-]*["']?${name}["']?[ \\t]*:`;
-const CONDITION_LINE = new RegExp(visibilityKey('if'), 'im');
-const visibilityFlag = (name: string) => new RegExp(`${visibilityKey(name)}[ \\t]*["']?true\\b`, 'im');
-const FLAG_LINES = { hidden: visibilityFlag('hidden'), noIndex: visibilityFlag('noIndex'), noRobotsIndex: visibilityFlag('noRobotsIndex') };
+const lineFeeds = (text: string): string => text.replace(/\r\n?/g, '\n');
 
-/** What still counts in front matter that can't be read as YAML, at any indentation
- *  and in any letter case: losing one of these would show a page to more people. */
-const visibilityLines = (source: string): Record<string, unknown> => ({
-  ...(CONDITION_LINE.test(source) ? { if: true } : {}),
-  ...Object.fromEntries(Object.entries(FLAG_LINES).flatMap(([key, line]) => (line.test(source) ? [[key, true]] : []))),
-});
-
-const readFrontmatter = (source: string): Record<string, unknown> => {
+/** The settings in front matter; undefined when it isn't a valid YAML mapping. */
+const readSettings = (source: string): Record<string, unknown> | undefined => {
   try {
     // A condition can look like a YAML tag (`!visitor…`). The parser would print it in a warning.
-    const data: unknown = parseYaml(source, { logLevel: 'error' });
-    return isDict(data) ? data : visibilityLines(source);
+    const data: unknown = parseYaml(lineFeeds(source), { logLevel: 'error', merge: true }) ?? {};
+    return Object.getPrototypeOf(data) === Object.prototype ? (data as Record<string, unknown>) : undefined;
   } catch {
-    return visibilityLines(source);
+    return undefined;
   }
 };
 
+/** Whether `---` at the top is a line across the page: an empty line follows it, and no line of the next paragraph is a setting (`key:`, `? key` or `{`). */
+const isRule = (after: string): boolean => {
+  const text = lineFeeds(after);
+  const [paragraph = ''] = text.replace(/^(?:[ \t]*\n)+/, '').split(/\n[ \t]*\n/, 1);
+  return /^[ \t]*(?:\n|$)/.test(text) && !/^[ \t]*(?:\?(?:[ \t]|$)|\{(?!%)|["']?[\w.-]+["']?[ \t]*:(?:[ \t]|$))/m.test(paragraph);
+};
+
 /** GitBook frontmatter is real YAML (folded descriptions, nested `layout`), so
- * the shared line-based reader is not enough here. */
+ * the shared line-based reader is not enough here. A file whose front matter can't
+ * be read (never closed, not valid YAML, or not a mapping) may have a condition in
+ * it: it counts as limited, and `body` is all its text after the opening line. */
 export const parseGitBookFrontmatter = (raw: string): { meta: GitBookPageMeta; body: string } => {
-  const match = raw.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
-  // Never closed: the text stays as it is, but a condition before the first empty line still counts.
-  const unclosed = match ? undefined : raw.match(/^\uFEFF?---[ \t]*\r?\n((?:[^\r\n]+(?:\r?\n|$))+)/);
-  if (!match && !unclosed) return { meta: {}, body: raw };
-  const body = match ? raw.slice(match[0].length) : raw;
-  const data = match ? readFrontmatter(match[1] ?? '') : visibilityLines(unclosed?.[1] ?? '');
+  const opening = /^\uFEFF?---[ \t]*(?:\r\n?|\n)/.exec(raw);
+  if (!opening) return { meta: {}, body: raw };
+  const text = raw.slice(opening[0].length);
+  const closing = /(?:^|\r\n?|\n)---[ \t]*(?:\r\n?|\n|$)/.exec(text);
+  const data = closing ? readSettings(text.slice(0, closing.index)) : undefined;
+  if (!closing || !data) return isRule(text) ? { meta: {}, body: raw } : { meta: { limited: true, unreadable: true }, body: text };
+  const body = text.slice(closing.index + closing[0].length);
   const meta: GitBookPageMeta = {};
   if (typeof data.description === 'string' && data.description.trim()) meta.description = data.description.trim().replace(/\s+/g, ' ');
   if (typeof data.icon === 'string' && data.icon.trim()) meta.icon = data.icon.trim();

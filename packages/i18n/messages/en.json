@@ -1884,6 +1884,7 @@
   "settings_import_rehearsal_embed": "Embed becomes a link or plain text",
   "settings_import_rehearsal_nestedinclude": "Left out where it includes itself",
   "settings_import_rehearsal_pagecondition": "For some visitors only: imported as hidden. Set who can read it before you show it.",
+  "settings_import_rehearsal_unreadablesettings": "Settings at the top can’t be read: imported as hidden. Fix the file, or check the page before you show it.",
   "settings_import_rehearsal_parentcondition": "Under a page for some visitors only: imported as hidden. Set who can read it before you show it.",
   "settings_import_rehearsal_noindex": "Kept out of search engines, site search and AI answers",
   "settings_import_rehearsal_limitedinclude": "Left out of this page: for some visitors only",
