@@ -6,7 +6,28 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
+
+- Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
+- Mintlify imports now hide restricted pages, keep pages out of search when requested, and list the affected files. Check earlier imports before publishing. Nibleaf cannot detect sign-in if no file mentions it.
+
+The guided installer can read answers from a private file with `NIBLEAF_ANSWERS_FILE` for unattended installations.
+
+Git sync keeps hidden, draft, unpublished, unlisted and conditional pages out of
+the published site. It imports search exclusions, names affected files in Recent
+operations and writes visibility settings back to Git. Only the dashboard can
+show a hidden page or restore indexing. The older one-way Git import also hides
+restricted pages and lists their files.
+
+- English and Arabic comparisons clarify GitBook’s team fees. Both platform guides link to instructions for importing documentation and writing in Arabic.
+
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
+
+The About, Contact and Nibleaf Cloud pages are now available in Arabic, at
+`/ar/about`, `/ar/contact` and `/ar/cloud`. The language switch on each page opens
+the same page in the other language. The Arabic home page now links to the
+pricing questions in Arabic. Arabic articles now have the Arabic header, menu and
+footer. Their links, and the documentation links, open Arabic pages directly.
 
 The developer page links directly to MCP client setup. English and Arabic
 comparisons now link to import, GitHub sync and Arabic writing guides.
@@ -34,6 +55,9 @@ now says so and shows the original.
 
 The form for suggesting a change to a page now shows this message too, and asks
 before it sends a suggestion the author has not been told about.
+
+The editor now also says so when Enter or a joined paragraph shows readers the text
+of a footnote that nothing on the page refers to, or hides other text in it.
 
 ### Publishing
 
@@ -180,6 +204,9 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- A pull request preview link now ends after 30 days, when the preview of a newer commit is
+  ready, or when the pull request closes. Reopening makes a new link at the next sync.
+  **Settings → Git** shows an ended preview as expired.
 - **Readers can't open files that only hidden or deleted pages use.** Anyone with the
   address of such an image or file could still open it. Now it gets a "not found"
   response, while your team can still open every file. This starts for each site at its
@@ -191,6 +218,11 @@ the canonical path without guessing from draft content.
 - Pull request previews no longer include hidden pages or languages that are turned off, or pages
   deleted after the preview was made. They stop when a site is taken down, and their links are
   no longer written to the request log.
+- **Other pages no longer name a hidden page.** The breadcrumbs of a page could show
+  the title and address of a hidden page above it, and a category could carry the
+  address of a hidden page in it. Both now skip hidden pages. If a hidden page and a
+  visible one had the same address, the site's home or a section address could open
+  the hidden one; it now opens the visible one. Live sites need no new publish (#1167).
 - **The page about private docs matches the dashboard.** "Make your docs private", in
   English and Arabic, now uses **Settings → Visibility & access** and its three
   choices. It also says what stays reachable after a public site is made private, who can
@@ -208,6 +240,26 @@ the canonical path without guessing from draft content.
 - **Test JWT** now shows success only for a token that would be accepted, and names
   its audiences. A token whose groups match no audience is refused, as it is when a
   reader signs in (#1157).
+- **The new-site dialog no longer invents an address.** On a server with no
+  `SITE_BASE_DOMAIN` it showed an address under `nibleaf.com` that the site would
+  never have. It now shows only the site's own part of the address.
+- **Self-hosting:** a new optional setting, `SUPPORT_EMAIL`, tells people where to
+  write for help. It adds **Email support** to the account menu and a line on the
+  sign-in code screens. When upgrading, replace the Compose file so the setting
+  reaches the app, then set it in `.env` if you want it; without it nothing changes.
+- A portal token whose subject belongs to one reader and whose email belongs to another
+  is now refused before any reader or session is changed. It used to fail with a server
+  error, while **Test JWT** called it accepted. **Test JWT** now gives the reason, and
+  the log records the refusal (#1162).
+- A portal group named like a built-in JavaScript property, such as `constructor`, is
+  now ignored unless your claim mapping lists it. It used to cause a server error (#1160).
+- Invitation links now hold up when several things happen at once. Two invitations sent
+  together leave one working link. Revoking a reader while their invitation is being sent
+  leaves none. If a new link can't be created, the reader keeps the access they had, and
+  an access request stays open to approve again. **Restore readers** also ends unused
+  links and old sessions. If the invitation email can't be queued, the dashboard now says
+  so instead of reporting it as sent. If inviting several people stops part way, it says
+  who was not invited (#1163).
 - **Self-hosting:** the install command no longer changes the shell you paste it into.
   A failed check used to close the SSH session, and strict error handling stayed on
   afterwards (#1070).
@@ -259,6 +311,14 @@ the canonical path without guessing from draft content.
   removing that line no longer shows it, so show the page in its settings (#1018).
   Pages that an earlier import already showed are not hidden again: check them before
   you publish.
+- **A GitBook import no longer shows everyone a page that only some visitors could see.**
+  A page with an `if` condition at the top of its file, and every page listed under it,
+  is now imported as hidden, so readers can't open it. Where another page includes such
+  a file, its text is left out. A file whose settings at the top can't be read is treated
+  the same way, because they may hold a condition. A page with `noIndex` or
+  `noRobotsIndex` gets **Hide from search engines**. The preview and the import summary
+  name these files, and the links and redirects that lead to a page they hide. Pages that an earlier import already showed stay visible until you
+  import again: check them now (#1140).
 - **Text an import replaces is in the page's History.** This covers GitBook, Mintlify
   and Ghost, and pages in other versions that a Mintlify import updates. Pages larger
   than 512 KB don't fit in History; the import's warnings name them. Import entries

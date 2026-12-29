@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SiteSnapshot, SnapshotPage } from './site';
 import { sitePathLanguages } from './site-language-policy';
 import { legacySiteLanguageTarget } from './site-language-redirect';
-import { MAX_SITE_PATH_LENGTH, resolveSitePage, resolveSiteRoute, sitePathWithinVersion, trimSlashes } from './site-route';
+import { firstPage, firstPageUnder, MAX_SITE_PATH_LENGTH, resolveSitePage, resolveSiteRoute, sitePathWithinVersion, trimSlashes } from './site-route';
 
 const page = (path: string): SnapshotPage => ({
   id: `page-${path}`,
@@ -102,6 +102,13 @@ describe('resolveSitePage lookups', () => {
     expect(resolveSitePage(snapshot, 'guides')?.page.id).toBe('a');
     expect(resolveSitePage(snapshot, 'guide')).toBeNull();
     expect(resolveSitePage(snapshot, 'guides/a/deeper')).toBeNull();
+  });
+
+  it.each(['', 'guides'])('opens the visible page when a hidden one before it has the same path: "%s"', (path) => {
+    const snapshot = withPages([at('guides/a', { id: 'hidden', hidden: true }), at('guides/a', { id: 'visible' })]);
+    expect(resolveSitePage(snapshot, path)?.page.id).toBe('visible');
+    expect(firstPage(snapshot.pages, 'en')?.id).toBe('visible');
+    expect(firstPageUnder(snapshot.pages, 'en', 'guides')?.id).toBe('visible');
   });
 
   it('notices pages added to the same snapshot array', () => {

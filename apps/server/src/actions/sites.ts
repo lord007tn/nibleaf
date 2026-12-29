@@ -730,7 +730,8 @@ const publishedPage = ({ snapshot }: PublishedSite, path: string, lang?: string,
   const order = flattenNav(buildNavTree(pages, navLanguage));
   const index = order.findIndex((node) => node.path === page.path);
   const breadcrumbs = breadcrumbTrail(pages, page);
-  const siblingPages = pages.filter((candidate) => candidate.kind === 'PAGE' && candidate.parentId === page.parentId);
+  // Visible pages only, as in the navigation: a hidden one is no landing and doesn't count.
+  const siblingPages = pages.filter((candidate) => candidate.kind === 'PAGE' && !candidate.hidden && candidate.parentId === page.parentId);
   const category = resolvePageCategory(page, siblingPages.length)?.title;
   if (category && breadcrumbs.at(-2)?.title !== category) {
     const categoryLanding = siblingPages
@@ -844,12 +845,16 @@ interface Breadcrumb {
   section?: true;
 }
 
+/** The page and its parents, outermost first. A hidden parent is left out: its
+ *  title and address must not reach readers through another page. */
 const breadcrumbTrail = (pages: readonly SnapshotPage[], page: SnapshotPage): Breadcrumb[] => {
   const byId = new Map(pages.map((p) => [p.id, p]));
   const trail: Breadcrumb[] = [];
   let current: SnapshotPage | undefined = page;
   while (current) {
-    trail.unshift({ title: displayTitle(current), path: current.path, ...(current.kind === 'GROUP' ? { section: true as const } : {}) });
+    if (current === page || !current.hidden) {
+      trail.unshift({ title: displayTitle(current), path: current.path, ...(current.kind === 'GROUP' ? { section: true as const } : {}) });
+    }
     current = current.parentId ? byId.get(current.parentId) : undefined;
   }
   return trail;

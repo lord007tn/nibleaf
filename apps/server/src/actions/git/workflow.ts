@@ -1,6 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createJob, QUEUE_CONFIGS, QueueNames } from '@nibleaf/bullmq';
-import { type GitConnection, type Prisma, prisma } from '@nibleaf/database';
+import { type GitConnection, type GitFileState, type GitPullRequest, type Prisma, prisma } from '@nibleaf/database';
 import type { SiteSnapshot } from '@nibleaf/shared/site';
 import {
   buildThemeRepository,
@@ -18,7 +18,7 @@ import { badRequest, conflict, notFound } from '@/errors';
 import { getDefaultBranch } from '../branches';
 import { getCurrentSnapshot } from '../deployments';
 import { createImportHistory } from '../import-overwrite';
-import { serializeGitPage } from '../importers/content';
+import { pageNoindex, serializeGitPage } from '../importers/content';
 import { getDefaultLanguage } from '../languages';
 import { isSiteMemberRequest } from '../reader-access';
 import {
@@ -28,15 +28,18 @@ import {
   type GitContentChange,
   importAddress,
   isNumberedAddress,
+  newPage,
   type ObservedPage,
-  readsAsPage,
+  readsAsText,
 } from './apply';
 import { decryptGitSecret, encryptGitSecret, gitCredentialFingerprint } from './crypto';
 import { GitHubProvider } from './github';
-import { untrustedAgreements } from './older-agreements';
+import { gitBlobSha, untrustedAgreements } from './older-agreements';
+import { isLivePreview, LISTED_PREVIEW, listedPreview, newestPreviews } from './preview-lifetime';
 import { gitPreviewSnapshot } from './preview-snapshot';
 import { conflictSnapshotMatches, neverImported, reconcileOwnedFile, repositoryOurs } from './reconcile';
 import type { GitProviderClient, RemoteFile, RemotePullRequest } from './types';
+import { gitVisibility, readGitFile, settleVisibility, type Visibility } from './visibility';
 
 const MAX_ERROR = 500;
 /** Room to name the files of several conflicts. */
@@ -175,7 +178,19 @@ const localFiles = async (
   const pages: AuthoringPage[] = await db.page.findMany({
     where: { projectId: connection.projectId, branchId: branch.id, languageId: language.id },
     orderBy: { path: 'asc' },
-    select: { id: true, parentId: true, kind: true, title: true, path: true, content: true, description: true, icon: true, updatedAt: true },
+    select: {
+      id: true,
+      parentId: true,
+      kind: true,
+      title: true,
+      path: true,
+      content: true,
+      description: true,
+      icon: true,
+      hidden: true,
+      config: true,
+      updatedAt: true,
+    },
   });
   const snapshot = await getCurrentSnapshot(connection.projectId, db);
   const pageById = new Map(pages.map((page) => [page.id, page]));
@@ -220,7 +235,7 @@ const initializeFileStates = async (
     const ownership = themeRepositoryOwnershipForPath(file.path, connection.contentPath) ?? 'SHARED';
     const page = ours.get(file.path)?.page;
     const location = ownership === 'SHARED' ? locate(file.path) : null;
-    if (ownership === 'SHARED' && !(page && location && readsAsPage(file.content, location.relative, page))) continue;
+    if (ownership === 'SHARED' && !(page && location && readsAsText(file.content, location.relative, page))) continue;
     await db.gitFileState.upsert({
       where: { connectionId_path: { connectionId: connection.id, path: file.path } },
       create: {
@@ -231,6 +246,7 @@ const initializeFileStates = async (
         branchId: branch.id,
         languageId: language.id,
         baseContent: file.content,
+        remoteBlobSha: null,
         baseExists: true,
       },
       update: {},
@@ -497,6 +513,8 @@ type MergeEntry = {
   ownership: ThemeRepositoryOwnership;
   /** Nobody touched the file on this branch since Nibleaf last read it: the recorded agreement stays as it is. */
   untouched?: boolean;
+  flags?: Visibility;
+  relative?: string;
 };
 
 const valueEqual = (a: string | null, b: string | null): boolean => a === b;
@@ -633,7 +651,7 @@ const settleEntries = (
       const address = importAddress(location.relative);
       const candidates = unlinked.get(addressKey(address)) ?? [];
       const index = candidates.findIndex(
-        (page) => (exact ? page.path === address : isNumberedAddress(page.path, address)) && readsAsPage(content, location.relative, page),
+        (page) => (exact ? page.path === address : isNumberedAddress(page.path, address)) && readsAsText(content, location.relative, page),
       );
       const [match] = index === -1 ? [] : candidates.splice(index, 1);
       if (match) matched.set(path, match);
@@ -665,7 +683,7 @@ const settleEntries = (
       if (entry.base === null && entry.theirs !== null) {
         const { theirs: content } = entry;
         const page = local.files.get(entry.path)?.page;
-        if (page && readsAsPage(content, location.relative, page)) return [{ ...entry, base: content }];
+        if (page && readsAsText(content, location.relative, page)) return [{ ...entry, base: content }];
         if (page && !known) return [entry];
         if (!page) {
           const match = matched.get(entry.path);
@@ -682,9 +700,99 @@ const settleEntries = (
   });
 };
 
-const hasConflict = (entry: MergeEntry): boolean => reconcileOwnedFile(entry.ownership, entry.base, entry.ours, entry.theirs).conflict;
+/** A rename has two entries for one page. Carry restrictions from its old file to the replacement. */
+const prepareVisibility = (
+  entries: MergeEntry[],
+  states: ReadonlyMap<string, GitFileState>,
+  local: LocalRepository,
+  kind: string,
+  lastRead: LastRead,
+) => {
+  const hiddenAddresses = new Set([...local.observed.values()].filter((page) => page.kind === 'PAGE' && page.hidden).map((page) => page.path));
+  const byPage = new Map<string, Visibility>();
+  for (const entry of entries) {
+    if (entry.ownership !== 'SHARED') continue;
+    const state = states.get(entry.path);
+    const page = entry.pageId ? local.observed.get(entry.pageId) : undefined;
+    if (entry.theirs === null) {
+      // Deleting a file also compares text alone. A dashboard visibility change is not a competing text edit.
+      if (page && entry.base !== null && (page.hidden || pageNoindex(page.config) || Object.keys(gitVisibility(entry.base)).length)) {
+        entry.relative = local.locate(entry.path)?.relative;
+      }
+      continue;
+    }
+    const incoming = gitVisibility(entry.theirs);
+    // Only a restricted agreement written by a visibility-aware sync has the remote blob alone.
+    const previous = state?.remoteBlobSha && !state.baseBlobSha && state.pageId === page?.id ? gitVisibility(state.baseContent ?? '') : {};
+    const flags = page ? settleVisibility(page, previous, incoming) : incoming;
+    if (flags.restrictionRemoved && (lastRead.kind !== 'read' || lastRead.versions.get(entry.path) !== state?.remoteBlobSha || entry.untouched))
+      delete flags.restrictionRemoved;
+    if (!entry.pageId && !state?.baseExists) {
+      const location = local.locate(entry.path);
+      if (location && hiddenAddresses.has(importAddress(location.relative))) flags.hidden = true;
+    }
+    if (entry.pageId && !page) {
+      const moved = local.snapshot.pages.find((candidate) => candidate.id === entry.pageId);
+      if (moved?.hidden) flags.hidden = true;
+      if (pageNoindex(moved?.config)) flags.noindex = true;
+    }
+    if (!(Object.keys(flags).length || previous.hidden || previous.noindex || incoming.hidden || incoming.noindex)) continue;
+    entry.flags = flags;
+    if (page) byPage.set(page.id, { ...byPage.get(page.id), ...flags });
+  }
+  for (const entry of entries) {
+    if (entry.ownership !== 'SHARED' || !entry.pageId) continue;
+    const page = local.observed.get(entry.pageId);
+    const flags = kind === 'PULL' ? entry.flags : byPage.get(entry.pageId);
+    if (!page || !flags) continue;
+    entry.flags = flags;
+    entry.relative = local.locate(entry.path)?.relative;
+    // A broken header cannot tell us whether the page title or other settings changed.
+    // Keep the author's bytes when the body is still the same.
+    if (
+      flags.unreadable &&
+      entry.theirs !== null &&
+      entry.ours !== null &&
+      serializeGitPage({ ...page, content: readGitFile(entry.theirs).body }) === entry.ours
+    )
+      entry.ours = entry.theirs;
+    if (kind === 'PULL' && entry.ours === null && entry.theirs !== null) entry.ours = serializeGitPage(page);
+  }
+};
 
-const chosenContent = (entry: MergeEntry): string | null => reconcileOwnedFile(entry.ownership, entry.base, entry.ours, entry.theirs).content;
+/** Compare page text alone, then use the original bytes of the winning side. */
+const reconcileEntry = (entry: MergeEntry) => {
+  const { base, ours, theirs, relative } = entry;
+  if (!relative) return reconcileOwnedFile(entry.ownership, base, ours, theirs);
+  const text = (raw: string | null) => (raw === null ? null : serializeGitPage({ ...newPage(raw, relative), hidden: false, config: null }));
+  const result = reconcileOwnedFile(entry.ownership, text(base), text(ours), text(theirs));
+  return { ...result, content: result.conflict ? null : result.source === 'ours' ? ours : theirs };
+};
+const hasConflict = (entry: MergeEntry): boolean => reconcileEntry(entry).conflict;
+const chosenContent = (entry: MergeEntry): string | null => reconcileEntry(entry).content;
+
+/** Apply the dashboard settings after text reconciliation, including explicit conflict answers. */
+const applyVisibility = (entries: MergeEntry[], target: Map<string, string | null>, local: LocalRepository, kind: string) => {
+  for (const entry of entries) {
+    const raw = target.get(entry.path);
+    if (raw == null || !entry.relative || !entry.pageId || !entry.flags) continue;
+    const page = local.observed.get(entry.pageId);
+    if (!page) continue;
+    const { hidden = false, noindex = false } = entry.flags;
+    const sameText = readsAsText(raw, entry.relative, page);
+    if (kind === 'PULL' && sameText && hidden === page.hidden && noindex === pageNoindex(page.config)) {
+      target.set(entry.path, entry.ours);
+      continue;
+    }
+    if (kind === 'PULL') continue;
+    const written = gitVisibility(raw);
+    if (written.unreadable && raw === entry.theirs) continue;
+    if (Boolean(written.hidden) !== hidden || Boolean(written.noindex) !== noindex) {
+      const source = sameText ? page : newPage(raw, entry.relative, page.icon);
+      target.set(entry.path, serializeGitPage({ ...source, hidden, config: { seo: { noindex } } }));
+    }
+  }
+};
 
 /** Pages by id, with the file each is written to. */
 const pageFiles = (local: LocalRepository): ReadonlyMap<string, string> => new Map([...local.pageIdByPath].map(([path, pageId]) => [pageId, path]));
@@ -789,25 +897,61 @@ const pullRequestBody = (
 
 const previewSnapshot = async (connection: { projectId: string }) => gitPreviewSnapshot(await getCurrentSnapshot(connection.projectId));
 
-const upsertPreview = async (
-  connection: { id: string; projectId: string; importBranchId: string | null },
-  sourceSha: string,
-  pullRequest: { id: string } | null,
-) => {
-  const existing = await prisma.gitPreview.findUnique({ where: { connectionId_sourceSha: { connectionId: connection.id, sourceSha } } });
-  if (existing?.status === 'READY') return existing;
-  const preview =
-    existing ??
-    (await prisma.gitPreview.create({
-      data: { projectId: connection.projectId, connectionId: connection.id, pullRequestId: pullRequest?.id, sourceSha, token: previewToken() },
-    }));
+/** Ends every live preview of a pull request, except `keepId`. */
+const retirePreviews = (tx: Prisma.TransactionClient, pullRequestId: string, keepId?: string) =>
+  tx.gitPreview.updateMany({ where: { pullRequestId, status: 'READY', id: { not: keepId } }, data: { status: 'SUPERSEDED' } });
+
+/**
+ * The live preview of a pull request's commit, made now if there is none. A
+ * pull request has one live preview: a new one ends those before it once it is
+ * ready, so a failed build leaves the last good one. A link that has ended is
+ * never used again: the commit's next preview is a new row with a new token.
+ * Another pull request's previews are never touched, at the same commit too.
+ */
+const upsertPreview = async (connection: { id: string; projectId: string }, sourceSha: string, pullRequest: { id: string; state: string }) => {
+  // Saving the pull request as closed has ended its previews.
+  if (pullRequest.state === 'closed') return null;
+  // A connection has one row for each `sourceSha`, but a commit can have several previews: of two pull requests, or
+  // after one has ended. So the commit is stored with the pull request and a part of its own; older rows hold it bare.
+  const scope = `${sourceSha}:${pullRequest.id}:`;
+  const newest = await newestPreviews([pullRequest.id]);
+  // Only the newest can be used again: an older ready one, left by an earlier version, has ended.
+  const existing = await prisma.gitPreview.findFirst({
+    where: { id: { in: [...newest] }, OR: [{ sourceSha }, { sourceSha: { startsWith: scope } }] },
+    select: { id: true, status: true, url: true, completedAt: true, createdAt: true },
+  });
+  if (existing && isLivePreview(existing, pullRequest, newest)) {
+    // Earlier ones can be left from a version that did not end them.
+    await retirePreviews(prisma, pullRequest.id, existing.id);
+    return existing;
+  }
+  const preview = await prisma.gitPreview.create({
+    data: {
+      projectId: connection.projectId,
+      connectionId: connection.id,
+      pullRequestId: pullRequest.id,
+      sourceSha: `${scope}${randomUUID()}`,
+      token: previewToken(),
+      status: 'BUILDING',
+      startedAt: new Date(),
+    },
+  });
   try {
-    await prisma.gitPreview.update({ where: { id: preview.id }, data: { status: 'BUILDING', startedAt: new Date(), error: null } });
     const snapshot = await previewSnapshot(connection);
-    const url = `/git-preview/${preview.token}`;
-    return await prisma.gitPreview.update({
-      where: { id: preview.id },
-      data: { status: 'READY', snapshot: snapshot as unknown as Prisma.InputJsonValue, url, completedAt: new Date() },
+    return await prisma.$transaction(async (tx) => {
+      // Closing takes this row first too, so a pull request that closes meanwhile is seen here or retires this preview.
+      const [pull] = await tx.$queryRaw<Array<{ state: string }>>`SELECT "state" FROM "git_pull_request" WHERE "id" = ${pullRequest.id} FOR UPDATE`;
+      await retirePreviews(tx, pullRequest.id);
+      const open = pull !== undefined && pull.state !== 'closed';
+      return tx.gitPreview.update({
+        where: { id: preview.id },
+        data: {
+          status: open ? 'READY' : 'SUPERSEDED',
+          snapshot: snapshot as unknown as Prisma.InputJsonValue,
+          url: open ? `/git-preview/${preview.token}` : null,
+          completedAt: new Date(),
+        },
+      });
     });
   } catch (error) {
     await prisma.gitPreview.update({
@@ -815,6 +959,56 @@ const upsertPreview = async (
       data: { status: 'FAILED', error: (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR), completedAt: new Date() },
     });
     throw error;
+  }
+};
+
+/** How many times a sync asks GitHub about a pull request that keeps changing meanwhile. */
+const MAX_PULL_REQUEST_READS = 5;
+
+/**
+ * Stores what GitHub answers about a pull request, unless the stored row has
+ * changed since GitHub was asked: a close recorded meanwhile is newer than the
+ * answer, which is then dropped and GitHub asked again. `stored` is the row as
+ * it was before `answer` was asked for. A close leaves no trace while there is no
+ * row, so GitHub is asked again after making one. Saving a closed pull request
+ * ends its previews, and one that reopens starts without any.
+ */
+const savePullRequest = async (
+  connection: { id: string; repository: string },
+  provider: GitProviderClient,
+  stored: GitPullRequest | null,
+  answer: RemotePullRequest,
+  sha = '',
+): Promise<GitPullRequest> => {
+  const { number } = answer;
+  let seen = stored?.number === number ? stored : null;
+  let remote = answer;
+  for (let read = 1; ; read++) {
+    const data = {
+      url: remote.url,
+      title: remote.title,
+      state: remote.state,
+      draft: remote.draft,
+      baseBranch: remote.baseBranch,
+      headBranch: remote.headBranch,
+      headSha: remote.headSha || sha,
+    };
+    if (seen) {
+      const { id, state, lastSyncedAt } = seen;
+      const saved = await prisma.$transaction(async (tx) => {
+        const { count } = await tx.gitPullRequest.updateMany({ where: { id, state, lastSyncedAt }, data: { ...data, lastSyncedAt: new Date() } });
+        if (count === 0) return null;
+        if (state === 'closed' || data.state === 'closed') await retirePreviews(tx, id);
+        return tx.gitPullRequest.findUniqueOrThrow({ where: { id } });
+      });
+      if (saved) return saved;
+    }
+    if (read === MAX_PULL_REQUEST_READS) throw conflict('The pull request kept changing on GitHub during the sync. Run the sync again.');
+    const where = { connectionId_number: { connectionId: connection.id, number } };
+    seen =
+      (await prisma.gitPullRequest.findUnique({ where })) ??
+      (await prisma.gitPullRequest.create({ data: { ...data, connectionId: connection.id, number } }));
+    remote = await provider.getPullRequest(connection.repository, number);
   }
 };
 
@@ -827,36 +1021,18 @@ const upsertPullRequest = async (
 ) => {
   const request = (operation.request ?? {}) as unknown as QueueGitInput;
   if (request.createPullRequest !== true) return null;
-  const remote = await provider.upsertDraftPullRequest({
+  const stored = await prisma.gitPullRequest.findUnique({
+    where: { connectionId_headBranch: { connectionId: connection.id, headBranch: operation.headBranch } },
+  });
+  const answer = await provider.upsertDraftPullRequest({
     repository: connection.repository,
     baseBranch: operation.baseBranch,
     headBranch: operation.headBranch,
     title: request.pullRequestTitle?.trim() || operation.commitMessage || 'Update documentation',
     body: pullRequestBody(operation, request, changes),
   });
-  return prisma.gitPullRequest.upsert({
-    where: { connectionId_number: { connectionId: connection.id, number: remote.number } },
-    create: {
-      connectionId: connection.id,
-      number: remote.number,
-      url: remote.url,
-      title: remote.title,
-      state: remote.state,
-      draft: remote.draft,
-      baseBranch: remote.baseBranch,
-      headBranch: remote.headBranch,
-      headSha: remote.headSha || sha,
-    },
-    update: {
-      url: remote.url,
-      title: remote.title,
-      state: remote.state,
-      draft: remote.draft,
-      baseBranch: remote.baseBranch,
-      headSha: remote.headSha || sha,
-      lastSyncedAt: new Date(),
-    },
-  });
+  const pull = await savePullRequest(connection, provider, stored, answer, sha);
+  return { pull, publicRepository: answer.publicRepository };
 };
 
 /** How many times one operation re-runs itself because pages changed under it. */
@@ -1061,6 +1237,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       lastRead,
       operation.kind,
     ).filter((entry) => !unreadable.has(entry.path));
+    prepareVisibility(settled, stateByPath, local, operation.kind, lastRead);
     const { entries: compared, blocked } =
       operation.kind === 'PUSH'
         ? askAboutUnwrittenReplacements(settled, local, unreadable)
@@ -1133,6 +1310,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     );
     const resolutions = new Map(conflicts.flatMap(({ path, status, resolution }) => (status === 'RESOLVED' ? [[path, resolution] as const] : [])));
     const entries = keepUnreplacedFiles(compared, target, resolutions, local);
+    applyVisibility(entries, target, local, operation.kind);
     const changes = changedFileSummary(entries, target, operation.kind === 'PUSH' ? 'theirs' : 'ours');
     let finalSha = remoteSha;
 
@@ -1162,11 +1340,15 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     // merge read makes the whole apply roll back instead of being overwritten.
     const contentChanges = entries.flatMap((entry): GitContentChange[] => {
       const desired = target.get(entry.path) ?? null;
-      if (entry.ownership !== 'SHARED' || valueEqual(desired, entry.ours)) return [];
+      if (entry.ownership !== 'SHARED') return [];
+      const page = entry.pageId ? local.observed.get(entry.pageId) : undefined;
+      const restrict = page && desired !== null && ((entry.flags?.hidden && !page.hidden) || (entry.flags?.noindex && !pageNoindex(page.config)));
+      if (!restrict && valueEqual(desired, entry.ours)) return [];
       if (desired === null) {
         return entry.pageId ? [{ type: 'delete', path: entry.path, pageId: entry.pageId }] : [];
       }
-      return [{ type: 'write', path: entry.path, pageId: entry.pageId, content: desired }];
+      const settingsOnly = Boolean(restrict && page && entry.relative && readsAsText(desired, entry.relative, page));
+      return [{ type: 'write', path: entry.path, pageId: entry.pageId, content: desired, flags: entry.flags, settingsOnly }];
     });
     const { branch: authoringBranch, language: authoringLanguage } =
       contentChanges.length > 0 ? await authoringContext(connection) : { branch: null, language: null };
@@ -1234,13 +1416,19 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           if (state) removed.push(entry.path);
           continue;
         }
+        // Reading another branch cannot certify restrictions in a file we did not apply.
+        const retained = operation.kind === 'PULL' && entry.untouched && content !== entry.theirs ? state : undefined;
         const next = {
           ownership: entry.ownership,
           pageId,
           baseContent: content,
           baseExists: content !== null,
-          baseBlobSha: null,
-          remoteBlobSha: null,
+          baseBlobSha: retained?.baseBlobSha ?? null,
+          remoteBlobSha: retained
+            ? retained.remoteBlobSha
+            : entry.ownership === 'SHARED' && content && Object.keys(gitVisibility(content)).length
+              ? gitBlobSha(content)
+              : null,
         };
         if (!state) {
           created.push({
@@ -1255,6 +1443,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         const unchanged =
           state.ownership === next.ownership &&
           state.pageId === next.pageId &&
+          (!next.remoteBlobSha || (state.remoteBlobSha === next.remoteBlobSha && !state.baseBlobSha)) &&
           state.baseExists === next.baseExists &&
           (state.baseExists ? state.baseContent : null) === next.baseContent;
         if (!unchanged) {
@@ -1306,43 +1495,39 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     const listed = new Set(changes.map((change) => change.path));
     const skipped = new Set([...outcome.skipped, ...unreadable]);
     const pagePaths = new Set(entries.flatMap((entry) => (entry.ownership === 'SHARED' ? [entry.path] : [])));
+    const pushed = operation.kind === 'PUSH' ? await upsertPullRequest(operation, connection, provider, finalSha, changes) : null;
+    const notices = new Map(entries.flatMap((entry) => (entry.flags && target.get(entry.path) != null ? [[entry.path, entry.flags] as const] : [])));
+    const visibility = (path: string) => notices.get(path) ?? (pagePaths.has(path) ? gitVisibility(target.get(path) ?? '') : {});
+    const pulled = new Set(contentChanges.map(({ path }) => path));
+    for (const [path, flags] of notices) if (flags.restrictionRemoved) pulled.add(path);
     const changedFiles = [
       ...changes
         .filter((change) => !skipped.has(change.path))
-        .map((change) => ({ ...change, page: pagePaths.has(change.path), ...notes.get(change.path) })),
+        .map((change) => {
+          const flags = visibility(change.path);
+          return {
+            ...change,
+            page: pagePaths.has(change.path),
+            ...notes.get(change.path),
+            ...flags,
+            ...(pushed?.publicRepository && flags.hidden && { publicRepository: true }),
+          };
+        }),
       // A commit lists what it sends; these pages it brought in.
-      ...[...notes].filter(([path]) => !listed.has(path)).map(([path, note]) => ({ path, status: 'pulled', page: true, ...note })),
+      ...[...pulled].flatMap((path) => {
+        if (listed.has(path) || skipped.has(path)) return [];
+        const flags = visibility(path);
+        return notes.has(path) || flags.hidden || flags.noindex ? [{ path, status: 'pulled', page: true, ...notes.get(path), ...flags }] : [];
+      }),
       ...[...skipped].map((path) => ({ path, status: 'skipped', reason: 'too-large', page: true })),
     ];
 
-    let pull = operation.kind === 'PUSH' ? await upsertPullRequest(operation, connection, provider, finalSha, changes) : null;
+    let pull = pushed?.pull ?? null;
     if (operation.kind === 'PULL' && request.pullRequestNumber) {
-      const remotePull: RemotePullRequest = await provider.getPullRequest(connection.repository, request.pullRequestNumber);
-      pull = await prisma.gitPullRequest.upsert({
-        where: { connectionId_number: { connectionId: connection.id, number: remotePull.number } },
-        create: {
-          connectionId: connection.id,
-          number: remotePull.number,
-          url: remotePull.url,
-          title: remotePull.title,
-          state: remotePull.state,
-          draft: remotePull.draft,
-          baseBranch: remotePull.baseBranch,
-          headBranch: remotePull.headBranch,
-          headSha: remotePull.headSha,
-        },
-        update: {
-          url: remotePull.url,
-          title: remotePull.title,
-          state: remotePull.state,
-          draft: remotePull.draft,
-          baseBranch: remotePull.baseBranch,
-          headBranch: remotePull.headBranch,
-          headSha: remotePull.headSha,
-          lastSyncedAt: new Date(),
-        },
-      });
-      finalSha = remotePull.headSha;
+      const number = request.pullRequestNumber;
+      const stored = await prisma.gitPullRequest.findUnique({ where: { connectionId_number: { connectionId: connection.id, number } } });
+      pull = await savePullRequest(connection, provider, stored, await provider.getPullRequest(connection.repository, number));
+      finalSha = pull.headSha ?? finalSha;
     }
     const preview = pull ? await upsertPreview(connection, finalSha, pull) : null;
     if (operation.kind === 'PUSH' && pull && preview?.url) {
@@ -1450,29 +1635,54 @@ export const getGitWorkspaceStatus = async (projectId: string) => {
     where: { projectId },
     include: {
       operations: { orderBy: { createdAt: 'desc' }, take: 20, include: { conflicts: { orderBy: { path: 'asc' } } } },
-      pullRequests: { orderBy: { updatedAt: 'desc' }, take: 10, include: { previews: { orderBy: { createdAt: 'desc' }, take: 1 } } },
+      pullRequests: {
+        orderBy: { updatedAt: 'desc' },
+        take: 10,
+        include: { previews: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: LISTED_PREVIEW } },
+      },
       files: { orderBy: { path: 'asc' }, select: { path: true, pageId: true, updatedAt: true } },
       auditEvents: { orderBy: { createdAt: 'desc' }, take: 30 },
     },
   });
-  return connection ? redactConnection(connection) : null;
+  if (!connection) return null;
+  const newest = await newestPreviews(connection.pullRequests.map((pull) => pull.id));
+  const pullRequests = connection.pullRequests.map((pull) => ({
+    ...pull,
+    previews: pull.previews.map((preview) => listedPreview(preview, pull, newest)),
+  }));
+  return redactConnection({ ...connection, pullRequests });
 };
 
-/** A ready pull-request preview. The link is posted on the pull request, which
+/** A live pull-request preview. The link is posted on the pull request, which
  *  may sit in a public repository, so a preview of a site that is not public
  *  (Team only or Invited readers) opens only for a signed-in member of the site.
  *  Readers never see unpublished drafts. What the published site would not
  *  serve is left out here as well as when the preview is stored: older previews
- *  hold it, and a page or language can be withdrawn later. */
+ *  hold it, and a page or language can be withdrawn later.
+ *
+ *  Every refusal is the same answer, so it does not tell a link that has ended
+ *  from one that never was. Only a private site's live preview says more: its
+ *  page offers signing in. */
 export const getReadyGitPreview = async (token: string, headers: Headers) => {
   if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) throw notFound('git preview');
   const preview = await prisma.gitPreview.findUnique({
     where: { token },
-    select: { status: true, snapshot: true, completedAt: true, projectId: true, project: { select: { accessMode: true, takedownAt: true } } },
+    select: {
+      id: true,
+      status: true,
+      snapshot: true,
+      completedAt: true,
+      createdAt: true,
+      pullRequest: { select: { id: true, state: true } },
+      projectId: true,
+      project: { select: { accessMode: true, takedownAt: true } },
+    },
   });
-  if (preview?.status !== 'READY' || !preview.snapshot) throw notFound('git preview');
-  // A site taken down by moderation answers here as its published address does, to members too.
-  if (preview.project.takedownAt) throw notFound('site', { identifier: preview.projectId, reason: 'takedown' });
+  if (!preview?.snapshot) throw notFound('git preview');
+  const newest = await newestPreviews(preview.pullRequest ? [preview.pullRequest.id] : []);
+  if (!isLivePreview(preview, preview.pullRequest, newest)) throw notFound('git preview');
+  // A site taken down by moderation serves none, to members too.
+  if (preview.project.takedownAt) throw notFound('git preview');
   if (preview.project.accessMode !== 'PUBLIC' && !(await isSiteMemberRequest(preview.projectId, headers))) {
     throw notFound('git preview', { reason: 'private' });
   }

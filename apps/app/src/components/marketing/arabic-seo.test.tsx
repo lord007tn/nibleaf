@@ -1,6 +1,18 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ArabicDocumentationPlatformsPage } from '@/components/marketing/arabic-seo';
+import { DocumentationPlatformsPage } from '@/components/marketing/documentation-platforms';
+
+it.each([
+  ['', DocumentationPlatformsPage],
+  ['ar/', ArabicDocumentationPlatformsPage],
+] as const)('links the %splatform guide to localized product docs', (prefix, Page) => {
+  const html = renderToStaticMarkup(<Page />);
+  for (const slug of ['arabic-rtl', 'migration']) {
+    expect(html).toContain(`href="https://docs.nibleaf.com/${prefix}use-nibleaf/${slug}"`);
+  }
+  expect(html).not.toMatch(/Essential|\$65\b|free Starter|Mintlify Starter is free/i);
+});
 
 describe('Arabic marketing pages', () => {
   it('renders a disclosed, source-backed six-platform comparison', () => {
@@ -12,7 +24,7 @@ describe('Arabic marketing pages', () => {
     expect(html).toContain('Docusaurus');
     expect(html).toContain('Material for MkDocs');
     expect(html).toContain('Apidog');
-    expect(html).toContain('27 ديسمبر 2026');
+    expect(html).toContain('29 ديسمبر 2026');
     expect(html).toContain('لخطة Enterprise تصديرًا ثابتًا');
     expect(html).toContain('اختر Mintlify');
     expect(html).toContain('Premium');

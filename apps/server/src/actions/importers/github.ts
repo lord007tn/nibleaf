@@ -100,13 +100,20 @@ export const getGitHubDefaultBranch = async (owner: string, repo: string) => {
  * a bilingual documentation import can legitimately exceed that by itself.
  * The repository tree is still obtained through GitHub's API first, so callers
  * only request paths that GitHub reported for the selected public revision. */
-export const getGitHubTextFile = async (owner: string, repo: string, branch: string, filePath: string, maxBytes = MAX_PAGE_CONTENT_BYTES) => {
+export const getGitHubTextFile = async (
+  owner: string,
+  repo: string,
+  branch: string,
+  filePath: string,
+  maxBytes = MAX_PAGE_CONTENT_BYTES,
+  signal?: AbortSignal,
+) => {
   let response: Response;
   try {
     response = await fetch(githubRawUrl(owner, repo, branch, filePath), {
       headers: { Accept: 'text/plain', 'User-Agent': 'nibleaf-importer' },
       redirect: 'error',
-      signal: AbortSignal.timeout(20_000),
+      signal: signal ?? AbortSignal.timeout(20_000),
     });
   } catch (error) {
     throw githubFailure(error);

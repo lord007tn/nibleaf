@@ -23,6 +23,7 @@ it('tracks allowed CTA destinations and placements without classifying arbitrary
           <MarketingLink cta={{ href: 'https://docs.nibleaf.com?lang=ar', label: 'الوثائق' }} lang="ar" placement="hero" />
           <MarketingLink cta={{ href: '/ar/compare/nibleaf-vs-gitbook', label: 'Nibleaf مقابل GitBook' }} lang="ar" placement="final" />
           <MarketingLink cta={{ href: 'https://example.com/sign-up', label: 'Elsewhere' }} lang="en" placement="hero" />
+          <MarketingLink cta={{ href: '/ar/contact', label: 'تواصل معنا' }} lang="ar" placement="final" />
         </>,
       ),
     );
@@ -30,13 +31,14 @@ it('tracks allowed CTA destinations and placements without classifying arbitrary
       link.addEventListener('click', (event) => event.preventDefault());
       await act(async () => link.click());
     }
-    await vi.waitFor(() => expect(sendMarketingCtaEvent).toHaveBeenCalledTimes(5));
+    await vi.waitFor(() => expect(sendMarketingCtaEvent).toHaveBeenCalledTimes(6));
     expect(sendMarketingCtaEvent).toHaveBeenNthCalledWith(1, { destination: 'signup', language: 'ar', placement: 'hero' });
     expect(sendMarketingCtaEvent).toHaveBeenNthCalledWith(2, { destination: 'self_hosting', language: 'en', placement: 'final' });
     expect(sendMarketingCtaEvent).toHaveBeenNthCalledWith(3, { destination: 'pricing', language: 'ar', placement: 'final' });
     expect(sendMarketingCtaEvent).toHaveBeenNthCalledWith(4, { destination: 'docs', language: 'ar', placement: 'hero' });
     expect(sendMarketingCtaEvent).toHaveBeenNthCalledWith(5, { destination: 'comparison', language: 'ar', placement: 'final' });
-    expect(sendMarketingCtaEvent).toHaveBeenCalledTimes(5);
+    expect(sendMarketingCtaEvent).toHaveBeenNthCalledWith(6, { destination: 'contact', language: 'ar', placement: 'final' });
+    expect(sendMarketingCtaEvent).toHaveBeenCalledTimes(6);
   } finally {
     await act(async () => root.unmount());
     container.remove();

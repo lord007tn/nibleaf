@@ -76,7 +76,8 @@ export function GitPullRequestPreviews({ pullRequests }: { pullRequests: GitWork
                   #{pull.number} {pull.title} <ArrowUpRight className="inline size-3" />
                 </a>
                 <span className="ms-auto text-muted-foreground text-xs">
-                  {t('settings.git.workflow.preview')}: {preview?.status ?? t('settings.git.workflow.pending')}
+                  {t('settings.git.workflow.preview')}:{' '}
+                  {preview?.status === 'EXPIRED' ? t('people.invitations.expired') : (preview?.status ?? t('settings.git.workflow.pending'))}
                 </span>
                 {preview?.url ? (
                   <a className="text-sm underline" href={preview.url} target="_blank" rel="noreferrer">
@@ -106,6 +107,7 @@ function GitOperationFiles({ operation }: { operation: GitWorkflowStatus['operat
   const [all, setAll] = useState(false);
   const files = operation.changedFiles ?? [];
   const result = gitSyncResult(operation);
+  const publicFiles = files.filter((file) => file.hidden && file.publicRepository).length;
   const lostText = files.flatMap((file) => (file.withoutHistory && file.address ? [isolate(file.address)] : []));
   return (
     <>
@@ -116,12 +118,20 @@ function GitOperationFiles({ operation }: { operation: GitWorkflowStatus['operat
           {result.unchanged ? <p>{t('settings.git.workflow.result.noChanges')}</p> : null}
         </div>
       ) : null}
+      {publicFiles > 0 ? <p className="mt-2 text-sm">{t('settings.git.workflow.result.publicFiles', count(publicFiles))}</p> : null}
       {lostText.length > 0 ? <p className="mt-2 text-sm">{t('settings.git.workflow.result.noHistory', { pages: lostText.join(', ') })}</p> : null}
       {files.length > 0 ? (
         <ul className="mt-2 text-muted-foreground text-xs">
           {(all ? files : files.slice(0, LISTED_FILES)).map((file) => (
             <li key={file.path}>
               {file.status}: <code>{file.path}</code>
+              {file.unreadable ? (
+                <> ({t('settings.git.workflow.result.unreadable')})</>
+              ) : file.hidden ? (
+                <> ({t('editor.pageSettings.hidden')})</>
+              ) : null}
+              {file.restrictionRemoved ? <> {t('settings.git.workflow.result.removed')}</> : null}
+              {file.noindex ? <> ({t('editor.pageSettings.noindex')})</> : null}
               {file.address && !file.withoutHistory ? <> ({t('settings.git.workflow.result.address', { path: isolate(file.address) })})</> : null}
             </li>
           ))}
