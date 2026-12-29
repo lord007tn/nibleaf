@@ -433,10 +433,16 @@ const wholeSiteFileAccess = async (
   if (viewer.kind === 'workspace') return viewer;
   try {
     if ((await readersCanReachFile(projectId, live, asset.key)) !== false) return viewer;
-    if (await isSiteMemberRequest(projectId, headers)) return { kind: 'workspace', allowedPageIds: null };
   } catch (err) {
     logger.warn({ err, projectId }, 'Could not check whether readers can reach a file; it was served');
     return viewer;
+  }
+  try {
+    if (await isSiteMemberRequest(projectId, headers)) return { kind: 'workspace', allowedPageIds: null };
+  } catch (err) {
+    // Served, but as to a member: readers can't reach the file, so no shared cache may keep it.
+    logger.warn({ err, projectId }, 'Could not check whether a visitor is a member of the site; the file was served');
+    return { kind: 'workspace', allowedPageIds: null };
   }
   const served = env.PUBLISHED_FILES_CHECK === 'report';
   logUnusedFile(projectId, asset.id, served);

@@ -241,6 +241,17 @@ function* references(value: unknown, accept: (key: string) => void, stored?: Sto
   }
 }
 
+/** Which of the site's stored files a value uses, by the same reading as the published index. */
+export const assetKeysIn = (value: unknown, stored: readonly string[]): Set<string> => {
+  const known = new Set(stored);
+  const used = new Set<string>();
+  const accept = (key: string) => {
+    if (known.has(key)) used.add(key);
+  };
+  for (const _work of references(value, accept, new StoredFiles(stored)));
+  return used;
+};
+
 /** Every reading of all text in a value, for {@link mentionsAsset}. */
 export const assetReferenceText = (value: unknown): string => {
   const texts = new Set<string>();

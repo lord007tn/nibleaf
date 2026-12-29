@@ -43,6 +43,8 @@ export interface SiteLinkContext {
   path?: string;
   origin?: string;
   languages?: readonly PathLanguage[];
+  /** Changes to the sanitized article, for a view that loads its files elsewhere (a pull request preview). */
+  rehypePlugins?: NonNullable<ReactMarkdownOptions['rehypePlugins']>;
 }
 
 export interface MarkdownProps {
@@ -505,6 +507,7 @@ export function MarkdownRenderer({
           [rehypeImageLoading, imageDimensions],
           [rehypeSanitize, sanitizeSchema],
           ...afterSanitizePlugins,
+          ...(site?.rehypePlugins ?? []),
           rehypeMermaid,
           // Each block lays out by its own script; code stays left to right.
           rehypeBlockDirection,
