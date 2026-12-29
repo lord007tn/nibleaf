@@ -46,6 +46,8 @@ Check who can read imported pages before you publish.
   unless the page or its group is explicitly public and no restriction applies.
   If no file mentions either setting, Nibleaf cannot detect sign-in, so check
   reader access before you publish.
+- A Ghost import leaves out cards that signed-out visitors cannot see, skips
+  the affected posts’ descriptions and lists up to 20 titles in the import summary.
 
 Previews of unpublished changes work in two ways:
 

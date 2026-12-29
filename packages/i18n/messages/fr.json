@@ -1,5 +1,8 @@
 {
   "settings_import_sourceurl": "URL du site source (facultatif)",
+  "settings_import_ghostomitted": "Le texte réservé aux membres a été omis dans {count} publications : {titles}.",
+  "settings_import_ghostmore": "{titles} et {count} autres",
+  "settings_import_ghostomittedone": "Le texte réservé aux membres a été omis dans 1 publication : {titles}.",
   "settings_import_unmappedembed": "Page {page} : le contenu intégré n’a pas pu être converti en vidéo. Sa source a été conservée : {reference}",
   "settings_import_unresolvedlink": "Page {page} : ce lien de page n’a pas pu être résolu et a été conservé : {reference}",
   "editor_pagesettings_onelanguage": "Ajoutez une autre langue au site pour déplacer cette page.",

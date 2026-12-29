@@ -6,6 +6,7 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
 - Mintlify imports now hide restricted pages, keep pages out of search when requested, and list the affected files. Check earlier imports before publishing. Nibleaf cannot detect sign-in if no file mentions it.
 
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
@@ -185,6 +186,11 @@ the canonical path without guessing from draft content.
 - Pull request previews no longer include hidden pages or languages that are turned off, or pages
   deleted after the preview was made. They stop when a site is taken down, and their links are
   no longer written to the request log.
+- **Other pages no longer name a hidden page.** The breadcrumbs of a page could show
+  the title and address of a hidden page above it, and a category could carry the
+  address of a hidden page in it. Both now skip hidden pages. If a hidden page and a
+  visible one had the same address, the site's home or a section address could open
+  the hidden one; it now opens the visible one. Live sites need no new publish (#1167).
 - **The page about private docs matches the dashboard.** "Make your docs private", in
   English and Arabic, now uses **Settings → Visibility & access** and its three
   choices. It also says what stays reachable after a public site is made private, who can
