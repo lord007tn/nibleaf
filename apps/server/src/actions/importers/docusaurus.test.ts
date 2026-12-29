@@ -553,3 +553,16 @@ it('keeps hidden ReadMe pages hidden, splits a page from its subpages, and leave
   expect(at('guides/internal-notes').hidden).toBe(true);
   expect(at('getting-started/install').content).toContain('https://files.readme.io/1a2b3c-dashboard.png');
 });
+
+it('lists omitted components in the sync result beside the original file and lines', async () => {
+  const result = await importSite();
+  expect(result.changedFiles).toContainEqual(
+    expect.objectContaining({
+      path: 'docs/guides/webhooks.mdx',
+      warnings: [
+        { code: 'mdx-component', line: 11 },
+        { code: 'mdx-partial', line: 21 },
+      ],
+    }),
+  );
+});

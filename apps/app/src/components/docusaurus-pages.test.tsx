@@ -1,6 +1,9 @@
 /** @vitest-environment jsdom */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readerSections } from '@nibleaf/shared/reader-headings';
+import { normalizeMdxBlocks } from '@nibleaf/shared/reader-markdown';
+import { extractHeadings } from '@nibleaf/shared/site';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -29,25 +32,51 @@ const page = (file: string) =>
 const texts = (root: ParentNode, selector: string) => [...root.querySelectorAll(selector)].map((element) => element.textContent?.trim());
 
 describe('Docusaurus pages in the reader', () => {
-  it('shows the ::: markers of an admonition as text', () => {
-    // Defect #1106: update the guide when this is fixed.
-    const shown = texts(page('getting-started/01-installation.md'), 'p');
-    for (const marker of [':::note', ':::tip[Use a lockfile]', ':::warning', ':::danger[Do not skip backups]', ':::'])
-      expect(shown).toContain(marker);
-    expect(shown).toContain('Keep your API key private.');
+  it('shows titled callouts and keeps body formatting', () => {
+    const root = page('getting-started/01-installation.md');
+    expect(texts(root, '[role=note]')).toHaveLength(4);
+    expect(root.textContent).not.toContain(':::');
+    expect(texts(root, 'strong')).toEqual(['Use a lockfile', 'API key', 'Do not skip backups']);
   });
 
-  it('shows tabs without their labels', () => {
-    // Defect #1107: update the guide when this is fixed.
+  it('nests info and caution and leaves unclosed markers alone', () => {
+    const root = render('::::info Outer\n:::caution[Inside]\nBody\n:::\n::::\n\n:::note\nUnclosed');
+    expect(texts(root, '[role=note] [role=note] strong')).toEqual(['Inside']);
+    expect(root.querySelector('strong')?.textContent).toBe('Outer');
+    expect(root.textContent).toContain(':::note');
+  });
+
+  it('keeps code, escaped ids and prose', () => {
+    const code = ":::note\n## Code {#x}\nimport A from 'b'\n:::";
+    const root = render(`~~~\n${code}\n~~~\n\n## Literal \\{#x}\n\n## Example \`{#x}\`\n\nimport a file from your computer.`);
+    expect(texts(root, 'pre')).toEqual([code]);
+    expect(texts(root, 'h2')).toEqual(['Literal {#x}', 'Example {#x}']);
+    expect(root.textContent).toContain('import a file from your computer.');
+  });
+
+  it('hides module declarations', () => {
+    expect(render("import {a} from './a'\nexport const x = 2;\n\nHello").textContent).toBe('Hello');
+  });
+
+  it.each(['defaultValue="b"', ''])('uses static defaults and label fallbacks %s', (attribute) => {
+    const root = render(
+      '<Tabs ' +
+        attribute +
+        '>\n<TabItem value="a" label="First">\nA\n</TabItem>\n<TabItem value="b" label={name} default>\nB\n</TabItem>\n<TabItem>\nC\n</TabItem>\n</Tabs>',
+    );
+    expect(texts(root, '[role=tab]')).toEqual(['First', 'b', 'Tab 3']);
+    expect(texts(root, '[aria-selected=true]')).toEqual(['b']);
+  });
+
+  it('shows labelled tabs', () => {
     const root = page('getting-started/configuration.mdx');
-    expect(texts(root, '[role=tab]')).toEqual(['Tab 1', 'Tab 2']);
+    expect(texts(root, '[role=tab]')).toEqual(['npm', 'pnpm']);
     expect(texts(root, '[role=tabpanel]')).toEqual(['Run npm install.', 'Run pnpm install.']);
   });
 
-  it('shows imports as text, and nothing for a custom component or a partial', () => {
-    // Defect #1108: update the guide when this is fixed.
+  it('hides imports and never expands a custom component or a partial', () => {
     const root = page('guides/webhooks.mdx');
-    expect(root.textContent).toContain("import PlanTable from '@site/src/components/PlanTable';");
+    expect(root.textContent).not.toContain('import');
     expect(root.querySelector('plantable, support')).toBeNull();
     expect(texts(root, 'p').join()).not.toContain('Your plan');
     expect(root.textContent).not.toContain('Write to support');
@@ -63,10 +92,16 @@ describe('Docusaurus pages in the reader', () => {
     expect(third?.getAttribute('data-title')).toBe('showLineNumbers');
   });
 
-  it('shows a custom heading id as text and makes the id from the whole heading', () => {
-    // Defect #1112: update the guide when this is fixed.
-    const heading = page('guides/webhooks.mdx').querySelector('#custom-heading-custom-id');
-    expect(heading?.textContent).toBe('Custom heading {#custom-id}');
+  it('uses the same ids in the article, outline, search sections and links', () => {
+    expect(page('guides/webhooks.mdx').querySelector('#custom-id')?.textContent).toBe('Custom heading');
+    const source = '## Set up {#install}\n\n## Again {#install}\n\n[Here](#install) [There](other#install)';
+    const root = render(source);
+    const ids = ['install', 'install-1'];
+    expect([...root.querySelectorAll('h2')].map((h) => h.id)).toEqual(ids);
+    expect(extractHeadings(source).map((h) => h.id)).toEqual(ids);
+    expect(readerSections(source).map((h) => h.id)).toEqual(ids);
+    expect(root.querySelector('p a[href="#install"]')).toBeTruthy();
+    expect(root.querySelector('p a[href$="other#install"]')).toBeTruthy();
   });
 
   it('leaves image addresses as written', () => {
@@ -83,4 +118,11 @@ describe('Docusaurus pages in the reader', () => {
     expect(root.textContent).toContain('Before you upgrade');
     expect(root.textContent).not.toContain('Warning>');
   });
+});
+
+it('scans a long page of unmatched colon markers in bounded time', () => {
+  const source = ':::note X\n'.repeat(20_000);
+  const start = performance.now();
+  expect(normalizeMdxBlocks(source)).toBe(source);
+  expect(performance.now() - start).toBeLessThan(3000);
 });
