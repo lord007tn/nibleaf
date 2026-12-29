@@ -8,6 +8,7 @@ const db = vi.hoisted(() => ({
   pageTranslationReview: { findMany: vi.fn() },
   project: { findUniqueOrThrow: vi.fn(), update: vi.fn() },
   $queryRaw: vi.fn(),
+  $executeRaw: vi.fn(),
   $transaction: vi.fn(),
 }));
 vi.mock('@nibleaf/database', () => ({

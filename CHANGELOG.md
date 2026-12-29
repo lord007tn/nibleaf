@@ -278,6 +278,23 @@ the canonical path without guessing from draft content.
 - Serve anonymous marketing HTML with deterministic completed rendering and a
   hash-based script CSP, with credential/query bypass and an EN/AR framework
   upgrade guard. Dashboard and reader routes retain nonce CSP (#329).
+- **Connecting a repository that already has docs imports them.** **Import existing
+  docs** used to report success and create no page, and the first pull request then
+  proposed deleting every one of those files. Now each Markdown file becomes a
+  draft page, and a file that was never imported is never proposed for deletion.
+  The Git settings say how many pages were imported and how many files were skipped
+  and why. A page that already has a file's address is reported as a conflict, and a
+  page that Git overwrites keeps its earlier text in History. Syncing before the
+  pull request is merged no longer conflicts on generated files or undoes pages
+  that wait in it. **Upgrade action:** existing connections repair themselves on
+  their next sync. If an open Nibleaf pull request deletes docs that were never
+  imported, do not merge it: select **Sync latest changes**, then commit again.
+  An older connection that linked a page to a file with different text now asks
+  which to keep. A page whose file was deleted in Git goes to Trash instead of being
+  removed for good, and replacing the draft with another import no longer proposes
+  deleting the repository's files. Check the first pull request before merging it:
+  Nibleaf still keeps only the title, description and icon at the top of each file
+  (#1105, #1121).
 
 ## v0.2.1
 

@@ -1766,6 +1766,29 @@
   "settings_git_legacy_switched": "Switched to the new connection. The legacy import is off.",
   "settings_git_workflow_saveconnection": "Save connection",
   "settings_git_workflow_recentoperations": "Recent operations",
+  "settings_git_workflow_result_imported": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} page imported",
+        "form=*": "{count} pages imported"
+      }
+    }
+  ],
+  "settings_git_workflow_result_skipped": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} file skipped: too large for a page (over 2 MB)",
+        "form=*": "{count} files skipped: too large for a page (over 2 MB)"
+      }
+    }
+  ],
+  "settings_git_workflow_result_nochanges": "No page changes",
+  "settings_git_workflow_result_address": "Saved at {path}, because another page has its address",
+  "settings_git_workflow_result_nohistory": "The earlier text of these pages was over 512 KB, so their History does not have it: {pages}",
   "settings_import_title": "Import content",
   "settings_import_description": "Bring your existing docs into Nibleaf from another platform. Importing again overwrites your edits to the same pages.",
   "settings_import_workspace_emptytitle": "Choose where your content lives",

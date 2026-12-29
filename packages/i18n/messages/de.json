@@ -1745,6 +1745,29 @@
   "settings_git_legacy_switched": "Zur neuen Verbindung gewechselt. Der alte Import ist aus.",
   "settings_git_workflow_saveconnection": "Verbindung speichern",
   "settings_git_workflow_recentoperations": "Letzte Operationen",
+  "settings_git_workflow_result_imported": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} Seite importiert",
+        "form=*": "{count} Seiten importiert"
+      }
+    }
+  ],
+  "settings_git_workflow_result_skipped": [
+    {
+      "declarations": ["input count", "input form"],
+      "selectors": ["form"],
+      "match": {
+        "form=one": "{count} Datei übersprungen: zu groß für eine Seite (über 2 MB)",
+        "form=*": "{count} Dateien übersprungen: zu groß für eine Seite (über 2 MB)"
+      }
+    }
+  ],
+  "settings_git_workflow_result_nochanges": "Keine Änderungen an Seiten",
+  "settings_git_workflow_result_address": "Unter {path} gespeichert, weil eine andere Seite diese Adresse hat",
+  "settings_git_workflow_result_nohistory": "Der frühere Text dieser Seiten war größer als 512 KB und fehlt deshalb in ihrem Verlauf: {pages}",
   "settings_import_title": "Inhalte importieren",
   "settings_import_description": "Bringen Sie Ihre vorhandenen Dokumente von einer anderen Plattform in Nibleaf. Ein erneuter Import überschreibt Ihre Änderungen an denselben Seiten.",
   "settings_import_workspace_emptytitle": "Wählen Sie, wo Ihre Inhalte gespeichert sind",

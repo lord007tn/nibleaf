@@ -3,10 +3,12 @@ import { Badge } from '@nibleaf/design-system/components/ui/badge';
 import { Button } from '@nibleaf/design-system/components/ui/button';
 import { useLocale } from '@nibleaf/i18n/react';
 import { AlertTriangle, ArrowUpRight, GitCompare, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 import { FailureMessage } from '@/components/failure-message';
 import type { GitWorkflowStatus } from '@/hooks/api';
-import { localeTag } from '@/lib/format';
+import { localeTag, useFormatters } from '@/lib/format';
 import { gitStatusTone } from '../model/git-status';
+import { gitSyncResult } from '../model/git-sync-result';
 
 /**
  * The connected Git workflow's read-only parts: the status header, the pull
@@ -92,6 +94,48 @@ export function GitPullRequestPreviews({ pullRequests }: { pullRequests: GitWork
   );
 }
 
+const LISTED_FILES = 10;
+
+/** Addresses read left to right, also inside Arabic and Urdu text. */
+const isolate = (address: string) => `\u2068${address}\u2069`;
+
+/** What a finished sync did, then its files; a first import can have hundreds. */
+function GitOperationFiles({ operation }: { operation: GitWorkflowStatus['operations'][number] }) {
+  const { t } = useLocale();
+  const { count } = useFormatters();
+  const [all, setAll] = useState(false);
+  const files = operation.changedFiles ?? [];
+  const result = gitSyncResult(operation);
+  const lostText = files.flatMap((file) => (file.withoutHistory && file.address ? [isolate(file.address)] : []));
+  return (
+    <>
+      {result ? (
+        <div className="mt-2 text-sm">
+          {result.imported > 0 ? <p>{t('settings.git.workflow.result.imported', count(result.imported))}</p> : null}
+          {result.skipped > 0 ? <p>{t('settings.git.workflow.result.skipped', count(result.skipped))}</p> : null}
+          {result.unchanged ? <p>{t('settings.git.workflow.result.noChanges')}</p> : null}
+        </div>
+      ) : null}
+      {lostText.length > 0 ? <p className="mt-2 text-sm">{t('settings.git.workflow.result.noHistory', { pages: lostText.join(', ') })}</p> : null}
+      {files.length > 0 ? (
+        <ul className="mt-2 text-muted-foreground text-xs">
+          {(all ? files : files.slice(0, LISTED_FILES)).map((file) => (
+            <li key={file.path}>
+              {file.status}: <code>{file.path}</code>
+              {file.address && !file.withoutHistory ? <> ({t('settings.git.workflow.result.address', { path: isolate(file.address) })})</> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {!all && files.length > LISTED_FILES ? (
+        <Button className="mt-2" onClick={() => setAll(true)} size="sm" type="button" variant="outline">
+          {t('settings.languages.showMore')}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
 /** The operations in the order the status lists them, each with its changed files and failure. */
 export function GitRecentOperations({ operations }: { operations: GitWorkflowStatus['operations'] }) {
   const { locale, t } = useLocale();
@@ -108,15 +152,7 @@ export function GitRecentOperations({ operations }: { operations: GitWorkflowSta
               </span>
               <span className="ms-auto text-muted-foreground text-xs">{new Date(item.createdAt).toLocaleString(localeTag(locale))}</span>
             </div>
-            {item.changedFiles?.length ? (
-              <ul className="mt-2 text-muted-foreground text-xs">
-                {item.changedFiles.map((file) => (
-                  <li key={file.path}>
-                    {file.status}: <code>{file.path}</code>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+            <GitOperationFiles operation={item} />
             {item.error ? <FailureMessage context="git" error={item.error} /> : null}
           </div>
         ))}
