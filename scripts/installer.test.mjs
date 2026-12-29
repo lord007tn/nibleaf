@@ -100,7 +100,7 @@ for (const scenario of file ? [...scenarios, ...Object.keys(refusals)] : scenari
       if (email || scenario === 'fresh') {
         assert.equal(result.status, 0, result.stdout + result.stderr);
         const env = readFileSync(join(target, '.env'), 'utf8');
-        assert.match(env, new RegExp(`EMAIL_DELIVERY_REQUIRED='${scenario === 'smtp'}'`));
+        assert.match(env, new RegExp(`EMAIL_DELIVERY_REQUIRED='${email}'smtp'}'`));
         assert.match(env,/STORAGE_PUBLIC_ENDPOINT='http:\/\/localhost:9300'/);
         if (scenario === 'smtp') assert.match(env,/SMTP_URL='smtp:\/\/localhost:25'/);
         if (scenario === 'postmark') {
