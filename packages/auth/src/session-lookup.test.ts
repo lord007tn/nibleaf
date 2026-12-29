@@ -16,7 +16,7 @@ const setup = () => {
     baseURL: 'https://app.example.test',
     secret,
     logger: { disabled: true },
-    database: (options) => {
+    database: (options: Parameters<typeof store>[0]) => {
       const adapter = store(options);
       const away = async () => {
         reads();
