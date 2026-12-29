@@ -512,6 +512,31 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
       expect(preview.headers.get('cache-control')).toBe('private, no-store');
       expect(await preview.json()).toEqual(await published.json());
     });
+
+    it('serves the files its visible pages use until the site is taken down, and refuses all others alike', async () => {
+      const { projectId, token } = await previewOfDraft();
+      const files = Object.fromEntries(['visible-guide', 'hidden-alpha'].map((name) => [name, `projects/${projectId}/assets/${randomUUID()}.png`]));
+      const stored = await db.prisma.gitPreview.findUniqueOrThrow({ where: { token } });
+      let text = JSON.stringify(stored.snapshot);
+      for (const [name, key] of Object.entries(files)) {
+        await db.prisma.asset.create({ data: { projectId, key, url: `/api/public/assets/${key}`, contentType: 'image/png', size: 11 } });
+        text = text.replaceAll(`/api/public/assets/${name}.png`, `/api/public/assets/${key}`);
+      }
+      await db.prisma.gitPreview.update({ where: { token }, data: { snapshot: JSON.parse(text) as Prisma.InputJsonValue } });
+      const open = (key: string | undefined, by = token) => app.request(`/api/public/git/previews/${by}/files/${key}`);
+      const answer = async (response: Response) => [response.status, Object.fromEntries(response.headers), await response.text()];
+
+      const shown = await open(files['visible-guide']);
+      expect(shown.status).toBe(200);
+      expect(shown.headers.get('cache-control')).toBe('private, no-store');
+      const refused = await answer(await open(files['hidden-alpha']));
+      expect(refused[0]).toBe(404);
+      expect(await answer(await open(`projects/${projectId}/assets/missing.png`))).toEqual(refused);
+      expect(await answer(await open(files['visible-guide'], 'x'.repeat(32)))).toEqual(refused);
+      await db.prisma.project.update({ where: { id: projectId }, data: { takedownAt: new Date() } });
+      sites.invalidatePublishedSiteConfig(projectId);
+      expect(await answer(await open(files['visible-guide']))).toEqual(refused);
+    });
   });
 
   it('stops serving a site the moment it is switched to private', async () => {

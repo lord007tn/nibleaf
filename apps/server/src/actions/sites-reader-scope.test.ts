@@ -334,6 +334,8 @@ describe('private asset authorization', () => {
         assetSourcePages: target.assetSourcePages,
       }),
     });
+    // The list of files readers can reach is part of the index, so it goes back with it.
+    if (stored) expect(rollback).toMatchObject({ assetReferenceIndex: { readerKeys: expect.arrayContaining([key('child-shot.png')]) } });
     // Main activates this copied row in the worker; the private base creates it READY.
     const activated = { ...rollback, status: 'READY' };
     mocks.deploymentFindFirst.mockResolvedValue(activated);

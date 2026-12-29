@@ -220,9 +220,12 @@ describe('stored files of a published site', () => {
       expect((await open('hidden.png')).status).toBe(200);
     });
 
-    it('membership cannot be checked', async () => {
+    it('membership cannot be checked, but only to this visitor', async () => {
       mocks.isSiteMemberRequest.mockRejectedValue(new Error('database is away'));
-      expect((await open('hidden.png')).status).toBe(200);
+      const response = await open('hidden.png');
+      expect(response.status).toBe(200);
+      // It may be a member's own unpublished file, so no shared cache may keep it.
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
     });
   });
 
