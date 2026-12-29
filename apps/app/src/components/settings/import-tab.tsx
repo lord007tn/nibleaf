@@ -322,8 +322,8 @@ export function ImportTab({ projectId }: { projectId?: string }) {
       {t('settings.import.run')}
     </Button>
   );
-  // Pages the site was created with don't count until someone edits them.
-  const existingPages = content.data?.hasRealContent ? <p className="text-sm">{t('settings.import.existingPages')}</p> : null;
+  // Pages the site was created with don't count until someone edits them. A failed check keeps its last answer, so ask for success too.
+  const existingPages = content.isSuccess && content.data.hasRealContent ? <p className="text-sm">{t('settings.import.existingPages')}</p> : null;
   // An import started from the preview shows on its Import button; any other shows here.
   const previewWaits = preview.busy || (pending && !preview.shown);
   const previewImportButton = (
