@@ -6,24 +6,24 @@
  * backslash in it. The page gets the author's back, or the serializer's where it is text.
  */
 
-const CALL = /\[\^((?:\\.|[^\\[\]\s])+)\]/g;
-const DEFINITION = /^ {0,3}\[\^((?:\\.|[^\\[\]\s])+)\]:/gm;
-/** Unicode's private use characters: one starts each made-up label. */
-const FIRST = 0xe0_00;
-const MOST = 0xf8_ff - FIRST + 1;
-const PRIVATE = /[\uE000-\uF8FF]/;
+/** Unicode's private use characters: one the page does not have starts each made-up label. */
+const PRIVATE = /[\uE000-\uF8FF]/g;
+const [FIRST, LAST] = [0xe0_00, 0xf8_ff];
 const MADE_UP = /\[\^([\uE000-\uF8FF])[\p{L}\p{N}]*(\\?)\]/gu;
+/** A longer label is none to published readers (CommonMark). It also bounds how far one is looked for. */
+const LONGEST = 999;
 
 export interface FootnoteLabels {
   /** A text with the made-up labels in place of the author's and the serializer's. */
   hide(text: string): string;
   /** That text as it is saved. */
   show(text: string): string;
-  /** Whether a text has characters the made-up labels start with, and cannot be told from one. */
+  /** Whether a text has a character a made-up label starts with, so that it cannot be told from one. */
   isTaken(text: string): boolean;
 }
 
-const AS_WRITTEN: FootnoteLabels = { hide: (text) => text, show: (text) => text, isTaken: () => false };
+/** Every label as it is: a footnote whose label has a backslash is then not known in an edited block. */
+export const LABELS_AS_WRITTEN: FootnoteLabels = { hide: (text) => text, show: (text) => text, isTaken: () => false };
 
 /** A label as the serializer writes the text the editor has for it. */
 const writtenLabel = (label: string): string =>
@@ -36,30 +36,71 @@ const writtenLabel = (label: string): string =>
       character === '_' && /\w/.test(text[at - 1] ?? '') && /\w/.test(text[at + 1] ?? '') ? character : `\\${character}`,
     );
 
-/** Finds the longest of these labels that a text says at a place, before `end`. */
-function finder(labels: ReadonlyMap<string, string>, end: string): (text: string, at: number) => string | undefined {
-  const lengths = [...new Set([...labels.keys()].map(({ length }) => length))].sort((left, right) => right - left);
-  return (text, at) => {
-    const length = lengths.find((one) => text.startsWith(end, at + one) && labels.has(text.slice(at, at + one)));
-    return length === undefined ? undefined : text.slice(at, at + length);
-  };
+/**
+ * The footnote labels in a source, and whether each opens a footnote. One pass: where a
+ * label has no end, neither has one that opens inside it, so reading goes on after both.
+ */
+function labelsIn(source: string): Array<{ label: string; isDefinition: boolean }> {
+  const found: Array<{ label: string; isDefinition: boolean }> = [];
+  let at = source.indexOf('[^');
+  while (at >= 0) {
+    let end = at + 2;
+    while (end < source.length && !/[[\]\s]/.test(source[end] ?? '')) end += source[end] === '\\' ? 2 : 1;
+    if (source[end] === ']' && end > at + 2 && end - at - 2 <= LONGEST) {
+      const indent = source.slice(Math.max(0, at - 4), at);
+      const isFirst = /(?:^|\n) {0,3}$/.test(at < 4 ? `\n${indent}` : indent);
+      found.push({ label: source.slice(at + 2, end), isDefinition: isFirst && source[end + 1] === ':' });
+    }
+    at = source.indexOf('[^', end);
+  }
+  return found;
 }
 
-function hider(authored: ReadonlyMap<string, string>, written: ReadonlyMap<string, string>, onWritten?: (madeUp: string) => void) {
-  const findAuthored = finder(authored, ']');
-  const findWritten = finder(written, '\\]');
-  return (text: string): string => {
+/** Labels by their characters, to find the longest one a text says at a place without reading past it. */
+interface LabelTree {
+  next: Map<string, LabelTree>;
+  madeUp?: string;
+}
+function treeOf(labels: Iterable<readonly [label: string, madeUp: string]>): LabelTree {
+  const root: LabelTree = { next: new Map() };
+  for (const [label, madeUp] of labels) {
+    let node = root;
+    for (let at = 0; at < label.length; at++) {
+      const character = label[at] ?? '';
+      const next = node.next.get(character) ?? { next: new Map() };
+      node.next.set(character, next);
+      node = next;
+    }
+    node.madeUp = madeUp;
+  }
+  return root;
+}
+function findLabel(root: LabelTree, text: string, start: number, end: string): { madeUp: string; to: number } | undefined {
+  let found: { madeUp: string; to: number } | undefined;
+  let node = root.next.get(text[start] ?? '');
+  for (let to = start + 1; node; to++) {
+    if (node.madeUp !== undefined && text.startsWith(end, to)) found = { madeUp: node.madeUp, to };
+    node = node.next.get(text[to] ?? '');
+  }
+  return found;
+}
+
+function hider(authored: LabelTree, written: LabelTree, onWritten?: (madeUp: string) => void): (text: string) => string {
+  return (text) => {
     let hidden = '';
     let from = 0;
-    for (let at = text.indexOf('[^'); at >= 0; at = text.indexOf('[^', at + 2)) {
+    let at = text.indexOf('[^');
+    while (at >= 0) {
       const start = at + 2;
-      const asText = text[at - 1] === '\\' ? findWritten(text, start) : undefined;
-      const label = asText ?? findAuthored(text, start);
-      if (label === undefined) continue;
-      const madeUp = (asText === undefined ? authored : written).get(label) ?? '';
-      if (asText !== undefined) onWritten?.(madeUp);
-      hidden += text.slice(from, start) + madeUp;
-      from = start + label.length;
+      const asText = text[at - 1] === '\\' ? findLabel(written, text, start, '\\]') : undefined;
+      const label = asText ?? findLabel(authored, text, start, ']');
+      if (asText) onWritten?.(asText.madeUp);
+      if (label) {
+        hidden += text.slice(from, start) + label.madeUp;
+        from = label.to;
+      }
+      // What is in a label is no other one.
+      at = text.indexOf('[^', label?.to ?? start);
     }
     return hidden + text.slice(from);
   };
@@ -71,34 +112,39 @@ function hider(authored: ReadonlyMap<string, string>, written: ReadonlyMap<strin
  * expected, is left as it is.
  */
 export function footnoteLabels(source: string, serialized: string): FootnoteLabels {
-  const defined = new Set([...source.matchAll(DEFINITION)].flatMap(([, label = '']) => (label.includes('\\') ? [label] : [])));
-  if (defined.size === 0 || PRIVATE.test(source)) return AS_WRITTEN;
+  const all = labelsIn(source);
+  const defined = new Set(all.flatMap(({ label, isDefinition }) => (isDefinition && label.includes('\\') ? [label] : [])));
+  if (defined.size === 0) return LABELS_AS_WRITTEN;
   const sameText = new Map<string, Set<string>>();
-  for (const [, label = ''] of source.matchAll(CALL)) {
+  for (const { label } of all) {
     const text = writtenLabel(label).toLowerCase();
     const same = sameText.get(text);
     if (same) same.add(label);
     else sameText.set(text, new Set([label]));
   }
-  const alone = [...defined].filter((label) => sameText.get(writtenLabel(label).toLowerCase())?.size === 1).slice(0, MOST);
-  /** Its letters stay in it: lines are paired by what they say. */
-  const candidates = alone.map((label, index) => ({
-    label,
-    written: writtenLabel(label),
-    madeUp: `${String.fromCharCode(FIRST + index)}${label.replace(/[^\p{L}\p{N}]/gu, '')}`,
-  }));
+  const onPage = new Set(`${source}${serialized}`.match(PRIVATE));
+  let code = FIRST;
+  const candidates: Array<{ label: string; written: string; madeUp: string }> = [];
+  for (const label of defined) {
+    const written = writtenLabel(label);
+    if (sameText.get(written.toLowerCase())?.size !== 1) continue;
+    while (onPage.has(String.fromCharCode(code))) code++;
+    if (code > LAST) break;
+    // Its letters stay in it: lines are paired by what they say.
+    candidates.push({ label, written, madeUp: `${String.fromCharCode(code++)}${label.replace(/[^\p{L}\p{N}]/gu, '')}` });
+  }
   const found = new Set<string>();
-  hider(new Map(), new Map(candidates.map(({ written, madeUp }) => [written, madeUp])), (madeUp) => found.add(madeUp))(serialized);
+  hider(treeOf([]), treeOf(candidates.map(({ written, madeUp }) => [written, madeUp])), (madeUp) => found.add(madeUp))(serialized);
   const labels = candidates.filter(({ madeUp }) => found.has(madeUp));
-  if (labels.length === 0) return AS_WRITTEN;
+  if (labels.length === 0) return LABELS_AS_WRITTEN;
   const byStart = new Map(labels.map((one) => [one.madeUp[0], one]));
   return {
-    hide: hider(new Map(labels.map(({ label, madeUp }) => [label, madeUp])), new Map(labels.map(({ written, madeUp }) => [written, madeUp]))),
+    hide: hider(treeOf(labels.map(({ label, madeUp }) => [label, madeUp])), treeOf(labels.map(({ written, madeUp }) => [written, madeUp]))),
     show: (text) =>
       text.replace(MADE_UP, (match, start: string, backslash: string) => {
         const one = byStart.get(start);
         return one ? `[^${backslash ? one.written : one.label}${backslash}]` : match;
       }),
-    isTaken: (text) => PRIVATE.test(text),
+    isTaken: (text) => (text.match(PRIVATE) ?? []).some((character) => byStart.has(character)),
   };
 }

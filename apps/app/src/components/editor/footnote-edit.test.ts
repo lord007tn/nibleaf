@@ -935,10 +935,56 @@ describe('text joined to a footnote nothing calls is reported whatever else was 
       'The public plan',
       '[^a]: Private The public plan',
     ],
+    [
+      'its last word edited after it was joined',
+      '[^a]: Private.\n\nPublic plan\n',
+      () => {
+        joinAbove('Public');
+        typeAfter('Public plan', 's');
+      },
+      'Public plan',
+      '[^a]: Private.Public plans',
+    ],
+    [
+      'only its first word, split off it',
+      '[^a]: Private.\n\nPublic plan\n',
+      () => {
+        enterBefore('plan');
+        joinAbove('Public');
+      },
+      'Public plan',
+      '[^a]: Private.Public ',
+    ],
+    [
+      'joined, and the next paragraph starts with the same word',
+      '[^a]: Private\n\nend note\n\nend plan\n',
+      () => {
+        joinAbove('end note');
+        typeAfter('end plan', ' plan');
+      },
+      'end note',
+      '[^a]: Privateend note',
+    ],
+    [
+      // Readers are not shown the word any more, whoever typed it.
+      'a word taken out of a paragraph and typed in the footnote, with another paragraph removed',
+      'Intro\n\n[^a]: Private\n\nThe public plan of today\n',
+      () => {
+        replace(' plan', '');
+        typeAfter('Private', ' plan');
+        removeBlock('Intro');
+      },
+      'The public plan of today',
+      '[^a]: Private plan',
+    ],
   ])('%s', (_name, source, edit, before, after) => {
     const loaded = load(source);
     edit();
-    expect(save(loaded).rewritten).toEqual([{ before, after }]);
+    const { markdown, rewritten } = save(loaded);
+    expect(rewritten).toEqual([{ before, after }]);
+    // It is saved as the notice says, and hidden from readers.
+    expect(markdown).toContain(after);
+    expect(footnotes(markdown).a?.calls).toBe(0);
   });
 
   it.each<[string, string, () => void]>([
@@ -965,7 +1011,14 @@ describe('text joined to a footnote nothing calls is reported whatever else was 
       () => {
         replace(' plan', '');
         typeAfter('Private', ' plan');
-        removeBlock('Intro');
+      },
+    ],
+    [
+      'a word typed in the footnote that a paragraph is edited from',
+      '[^a]: Private.\n\nPublic\n',
+      () => {
+        typeAfter('Private.', ' Public');
+        editor.view.dispatch(editor.state.tr.insertText('ly', editor.state.doc.content.size - 1));
       },
     ],
     [
@@ -1039,10 +1092,54 @@ describe('a footnote whose label has a backslash stays a footnote (#1181)', () =
   it.each([
     ['two labels that read the same', 'Intro[^a\\*b] and[^a*b]\n\n[^a\\*b]: Private\n\n[^a*b]: Other\n'],
     ['one label in two cases', 'Intro[^A\\*b]\n\n[^a\\*b]: Private\n'],
-  ])('%s: it is kept, or reported', (_name, source) => {
+  ])('%s: it is text once edited, which is reported', (_name, source) => {
     const loaded = load(source);
     typeAfter('Private', 's');
-    const { markdown, rewritten } = save(loaded);
-    if (Object.keys(footnotes(markdown)).length < Object.keys(footnotes(source)).length) expect(rewritten.length).toBeGreaterThan(0);
+    expect(save(loaded)).toEqual({
+      markdown: source.replace('[^a\\*b]: Private', '\\[^a\\*b\\]: Privates'),
+      rewritten: [{ before: '[^a\\*b]: Private', after: '\\[^a\\*b\\]: Privates' }],
+    });
+  });
+
+  // A save puts such characters in place of the labels while it works.
+  describe('with private use characters on the page', () => {
+    const PRIVATE = '\uE000\uE001';
+    const page = 'Intro _here_[^a\\*b]\n\n[^a\\*b]: Private\n\nEnd\n';
+
+    it('pasted: the blocks around them are not touched', () => {
+      const loaded = load(page);
+      typeAfter('End', PRIVATE);
+      expect(save(loaded)).toEqual({ markdown: page.replace('End', `End${PRIVATE}`), rewritten: [] });
+    });
+
+    it('pasted in a label or a footnote: what cannot be kept is reported', () => {
+      const loaded = load(page);
+      typeAfter('Private', PRIVATE);
+      typeAfter('End', ' [^\uE000ab]');
+      const after = `\\[^a\\*b\\]: Private${PRIVATE}`;
+      const { markdown, rewritten } = save(loaded);
+      expect(markdown).toBe(`Intro _here_[^a\\*b]\n\n${after}\n\nEnd \\[^\uE000ab\\]\n`);
+      expect(rewritten).toEqual([{ before: '[^a\\*b]: Private', after }]);
+    });
+
+    it('already there: the footnote stays one', () => {
+      const source = page.replace('here', PRIVATE).replace('End', '[^\uE000ab]');
+      const loaded = load(source);
+      typeAfter('Private', 's');
+      expect(save(loaded)).toEqual({ markdown: source.replace('Private', 'Privates'), rewritten: [] });
+    });
+  });
+
+  it('a label with another one inside it is saved as it was', () => {
+    const source = '[^a\\*b]: First\n\n[^x\\[^a\\*b\\]z]: Second\n\nEnd _here_\n\nLast\n';
+    for (const [text, typed] of [
+      ['Last', ' one'],
+      ['First', ' one'],
+      ['Second', ' one'],
+    ] as const) {
+      const loaded = load(source);
+      typeAfter(text, typed);
+      expect(save(loaded)).toEqual({ markdown: source.replace(text, `${text}${typed}`), rewritten: [] });
+    }
   });
 });

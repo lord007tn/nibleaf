@@ -3,6 +3,7 @@ import { growthMs, growthTestsEnabled, linearGrowthLimit } from '@nibleaf/shared
 import { Editor } from '@tiptap/core';
 import type { Transaction } from '@tiptap/pm/state';
 import { describe, expect, it } from 'vitest';
+import { footnoteLabels } from './footnote-labels';
 import { emitPreservingSource } from './source-splice';
 import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-editor';
 
@@ -164,14 +165,15 @@ describe.runIf(growthTestsEnabled)('source splice growth', () => {
     [15_000, 60_000],
     [51_000, 204_000],
   ])('a paste of %i characters, and of %i', (few, many) => {
-    it.each<[string, (n: number) => string, (text: string) => string]>([
-      ['a word joined to it', (n) => 'abc'.repeat(n / 3), (text) => text],
-      ['the same two words', (n) => 'ab ab '.repeat(n / 6), (text) => text],
-      ['what opens a label', (n) => '[^a]b '.repeat(n / 6), (text) => text.replace(/[[\]]/g, '\\$&')],
-      ['brackets', (n) => ']'.repeat(n), (text) => text.replace(/]/g, '\\]')],
+    it.each([
+      ['a word joined to it', 'abc', 'abc'],
+      ['the same two words', 'ab ab ', 'ab ab '],
+      ['what opens a label', '[^a]b ', '\\[^a\\]b '],
+      ['brackets', ']', '\\]'],
     ])(
       'is followed in a footnote with an escaped label in one pass: %s',
       (_name, typed, written) => {
+        const times = (text: string, n: number) => text.repeat(n / typed.length).trimEnd();
         const paste =
           (n: number): Edit =>
           (editor) => {
@@ -179,14 +181,14 @@ describe.runIf(growthTestsEnabled)('source splice growth', () => {
             const last = doc.child(1);
             const end = doc.child(0).nodeSize + last.nodeSize - 1;
             // The paragraph under it is joined too.
-            editor.view.dispatch(tr.delete(end, end + 2).insertText(typed(n).trimEnd(), end));
+            editor.view.dispatch(tr.delete(end, end + 2).insertText(times(typed, n), end));
           };
         const page = () => 'Intro _here_[^x]\n\n[^a\\]b]: abc\n\nab ab end\n\nLast\n';
         const small = edited(few, page, paste(few));
         const large = edited(many, page, paste(many));
         try {
           const { markdown, rewritten } = large.emit();
-          expect(markdown.includes(written(typed(many).trimEnd()))).toBe(true);
+          expect(markdown.includes(times(written, many))).toBe(true);
           expect(rewritten.length).toBeGreaterThan(0);
           const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
           expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
@@ -198,6 +200,42 @@ describe.runIf(growthTestsEnabled)('source splice growth', () => {
       120_000,
     );
   });
+
+  it.each([
+    ['labels that open and have no end', '[^a\\'],
+    ['labels that open, as text', '\\[^a\\'],
+    ['escaped ends', '\\]'],
+    ['the start of the label', '[^a\\]'],
+  ])(
+    'looks for labels with a backslash in one pass: %s',
+    (_name, text) => {
+      const page = (n: number) => `[^a\\*b]: Private\n\n${text.repeat(n)}`;
+      const written = '\\[^a\\*b\\]: Private\n\n';
+      const find = (source: string) => {
+        const { hide, show } = footnoteLabels(source, `${written}${source}`);
+        return show(hide(source));
+      };
+      const large = page(80_000);
+      expect(find(large) === large).toBe(true);
+      const [smallMs, largeMs] = growthMs(find, page(20_000), large, { budgetMs: 60_000 });
+      expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+    },
+    120_000,
+  );
+
+  it('saves a page of labels that open and have no end in one pass', () => {
+    const page = (n: number) => `Intro _here_\n\n[^a\\*b]: Private\n\n${'[^a\\'.repeat(n)}\n`;
+    const small = edited(3000, page);
+    const large = edited(12_000, page);
+    try {
+      expect(large.emit().markdown === large.source.replace('ntro', 'xntro')).toBe(true);
+      const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
+      expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+    } finally {
+      small.destroy();
+      large.destroy();
+    }
+  }, 120_000);
 
   it('keeps 800 footnotes with an escaped label each in one pass, against 200', () => {
     const noted = (n: number) =>
