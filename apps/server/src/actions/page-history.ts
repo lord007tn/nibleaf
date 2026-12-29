@@ -11,7 +11,8 @@ import {
 import type { PageHistoryQuery, PageHistorySelection, UpdatePageBody } from '@nibleaf/validators';
 import { z } from 'zod';
 import { badRequest, notFound } from '@/errors';
-import { getPage, updatePage } from './pages';
+import { versionImporting } from './import-draft';
+import { assertPageOpen, getPage, updatePage } from './pages';
 
 type EntryRow = Omit<PageHistoryEntry, 'createdAt'> & { createdAt: Date };
 
@@ -24,8 +25,12 @@ const trimmedFromTrash = (value: unknown): PageHistoryTrimmedFromTrash | null =>
 };
 
 export async function listPageHistory(projectId: string, pageId: string, query: PageHistoryQuery) {
-  const page = await prisma.page.findFirst({ where: { id: pageId, projectId }, select: { id: true, historyTrimmedFromTrash: true } });
+  const page = await prisma.page.findFirst({
+    where: { id: pageId, projectId },
+    select: { id: true, historyTrimmedFromTrash: true, branch: { select: { importStagingAt: true } } },
+  });
   if (!page) throw notFound('page', { id: pageId });
+  if (page.branch?.importStagingAt) throw versionImporting();
   const trimmed = trimmedFromTrash(page.historyTrimmedFromTrash);
   const before = query.before ? new Date(query.before) : new Date('9999-01-01');
   const beforeId = query.beforeId ?? '\uffff';
@@ -108,6 +113,7 @@ async function historyContent(projectId: string, pageId: string, selection: Page
 }
 
 export async function comparePageHistory(projectId: string, pageId: string, selection: PageHistorySelection): Promise<PageHistoryComparison> {
+  await assertPageOpen(projectId, pageId);
   const [current, selected] = await Promise.all([
     prisma.$queryRaw<Array<HistoryContent & { updatedAt: Date }>>`
       SELECT title, "updatedAt",

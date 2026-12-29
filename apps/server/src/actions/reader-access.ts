@@ -21,6 +21,7 @@ import { badRequest, conflict, notFound } from '@/errors';
 import { optionalSiteAccess } from '@/lib/access';
 import type { HonoEnv } from '@/lib/hono/context';
 import { assertPublicJwksUrl, claimAt, claimStrings, isJwtVerificationError, jwtReplayHash, verifyReaderJwt } from '@/lib/reader-jwt';
+import { versionImporting } from './import-draft';
 
 /**
  * Lock order. Every transaction that grants or revokes reader access takes row
@@ -103,8 +104,12 @@ const assertAudiences = async (projectId: string, audienceIds: string[], reason?
 const pageGrants = async (projectId: string, pageIds: string[]) => {
   const unique = [...new Set(pageIds)];
   if (unique.length === 0) return [{ projectId, pageId: null as string | null, scopeKey: 'SITE' }];
-  const count = await prisma.page.count({ where: { projectId, id: { in: unique } } });
-  if (count !== unique.length) throw badRequest('One or more pages do not belong to this site.');
+  const pages = await prisma.page.findMany({
+    where: { projectId, id: { in: unique } },
+    select: { branch: { select: { importStagingAt: true } } },
+  });
+  if (pages.length !== unique.length) throw badRequest('One or more pages do not belong to this site.');
+  if (pages.some((page) => page.branch?.importStagingAt)) throw versionImporting();
   return unique.map((pageId) => ({ projectId, pageId, scopeKey: `PAGE:${pageId}` }));
 };
 

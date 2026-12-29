@@ -2178,6 +2178,7 @@
   "error_conflict": "Outra pessoa alterou isso ao mesmo tempo. Atualize a página e tente novamente.",
   "error_branchmainchanged": "A principal mudou depois que as páginas desta versão foram copiadas dela, então a versão não foi promovida. Mude para a principal, crie uma nova versão lá, copie as edições desta versão para ela e promova a nova versão.",
   "error_branchbaselinemissing": "O Nibleaf não consegue saber o que mudou na principal desde que esta versão foi criada: ela foi criada antes desta atualização, foi importada, foi copiada de uma versão assim ou as páginas da principal foram substituídas depois. Mude para a principal, crie uma nova versão lá e leve suas alterações para ela.",
+  "error_branchimporting": "Esta versão pertence a uma importação que ainda está em andamento. Quando ela terminar, recarregue a página e tente novamente.",
   "error_promoteraced": "Alguém salvou durante a promoção. Nada mudou; tente novamente.",
   "error_promoteblocked": "A promoção colocaria páginas umas dentro das outras, então nada mudou. Na versão, tire uma dessas páginas de dentro da outra e promova de novo.",
   "error_toolarge": "É grande demais. Tente um arquivo menor.",

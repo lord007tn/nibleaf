@@ -71,7 +71,9 @@ it('discards staged Ghost pages after a conversion/persistence failure without p
     }),
   ).rejects.toThrow('write failed');
   expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
-  expect(prisma.branch.deleteMany).toHaveBeenCalledWith({ where: { id: 'isolated-ghost', projectId: 'project', isDefault: false } });
+  expect(prisma.branch.deleteMany).toHaveBeenCalledWith({
+    where: { id: { in: ['isolated-ghost'] }, projectId: 'project', isDefault: false, importStagingAt: { not: null } },
+  });
 });
 
 it.each([

@@ -23,6 +23,7 @@ const mem = vi.hoisted(() => ({
   pages: [] as ImportedPage[],
   languages: [] as Array<{ id: string; code: string; isDefault: boolean; enabled: boolean }>,
   branches: [] as Array<{ id: string; name: string }>,
+  versions: 0,
 }));
 
 vi.mock('@nibleaf/database', () => ({
@@ -30,21 +31,15 @@ vi.mock('@nibleaf/database', () => ({
     page: { findMany: async () => [{ id: 'group', path: 'group', kind: 'GROUP' }, ...mem.pages.map(({ id }) => ({ id, path: id, kind: 'PAGE' }))] },
     branch: {
       deleteMany: async () => ({ count: 1 }),
-      findUnique: async ({ where }: { where: { id: string } }) => mem.branches.find(({ id }) => id === where.id),
       findFirst: async ({ where }: { where: { name: string } }) => mem.branches.find(({ name }) => name === where.name),
-      update: async () => ({}),
-      create: async ({ data }: { data: { name: string } }) => {
-        const branch = { id: `branch-${data.name}`, name: data.name };
-        mem.branches.push(branch);
-        return branch;
-      },
     },
     language: { findUniqueOrThrow: async () => ({ code: 'en' }), findFirst: async () => null },
   },
 }));
 vi.mock('../branches', () => ({
   captureImportDraft: async () => 'draft',
-  createImportReplacementBranch: async () => ({ id: 'default-version' }),
+  createImportReplacementBranch: async () => ({ id: 'default-version', name: 'import-mintlify-a' }),
+  createImportVersionBranch: async () => ({ id: `version-${++mem.versions}` }),
   promoteImportReplacementBranch: async () => ({}),
 }));
 vi.mock('../languages', () => ({

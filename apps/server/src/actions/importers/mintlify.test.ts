@@ -230,6 +230,7 @@ describe('Mintlify replacement safety', () => {
       true,
       undefined,
       expect.anything(),
+      new Map(),
     );
   });
 
@@ -254,7 +255,7 @@ describe('Mintlify replacement safety', () => {
 
     expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
     expect(prisma.branch.deleteMany).toHaveBeenCalledWith({
-      where: { id: 'import-branch', projectId: 'project', isDefault: false },
+      where: { id: { in: ['import-branch'] }, projectId: 'project', isDefault: false, importStagingAt: { not: null } },
     });
   });
 
