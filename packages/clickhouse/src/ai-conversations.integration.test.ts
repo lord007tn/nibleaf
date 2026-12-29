@@ -14,7 +14,7 @@ import {
   refreshAiUsageDaily,
 } from './ai-conversations';
 import { eventToClickHouseRow, getClickHouseClient } from './client';
-import { buildAnalyticsEvent } from './events';
+import { buildAnalyticsEvent, UNKNOWN_VISITOR } from './events';
 
 // Never run synthetic writes against a default or production database.
 const integration = process.env.CLICKHOUSE_URL ? describe : describe.skip;
@@ -316,6 +316,9 @@ integration('AI archive SQL integration', () => {
       // Saved before visitor keys, with a plain hash or without one: counted by conversation.
       const old = '9'.repeat(64);
       const oldAndNew = '8'.repeat(64);
+      // One reader who asks with and without consent, and readers who only ask without.
+      const changedConsent = '7'.repeat(64);
+      const unknownOnly = '6'.repeat(64);
       const visitor = (digit: string) => `v1${digit.repeat(62)}`;
       await client.insert({
         table: 'ai_conversation_turns',
@@ -327,6 +330,12 @@ integration('AI archive SQL integration', () => {
           ),
           ...[null, visitor('1'), visitor('1')].map((session_hash) =>
             asked(randomUUID(), 6, { status: 'no_answer', question_key: oldAndNew, session_hash }),
+          ),
+          ...[UNKNOWN_VISITOR, visitor('1')].map((session_hash) =>
+            asked(randomUUID(), 6, { status: 'no_answer', question_key: changedConsent, session_hash }),
+          ),
+          ...[UNKNOWN_VISITOR, UNKNOWN_VISITOR].map((session_hash) =>
+            asked(randomUUID(), 6, { status: 'no_answer', question_key: unknownOnly, session_hash }),
           ),
           asked(reader, 1, { status: 'no_answer', session_hash: visitor('1') }),
           asked(reader, 2, { status: 'no_answer', session_hash: visitor('2') }),
@@ -373,6 +382,8 @@ integration('AI archive SQL integration', () => {
         expect.objectContaining({ key: old, conversations: 3, visitors: 3 }),
         expect.objectContaining({ key: oldAndNew, conversations: 3, visitors: 2 }),
         expect.objectContaining({ key: alone, conversations: 3, visitors: 1 }),
+        expect.objectContaining({ key: unknownOnly, conversations: 2, visitors: 1 }),
+        expect.objectContaining({ key: changedConsent, conversations: 2, visitors: 1 }),
         expect.objectContaining({ key: rare, question: 'asked once', conversations: 1, visitors: 1, notHelpful: 0, citedPageIds: [] }),
       ]);
       expect(await queryAiQuestionProblems(problemScope, 1)).toHaveLength(1);

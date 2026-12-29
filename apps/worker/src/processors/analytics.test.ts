@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   markUsageStorageQueued: vi.fn(),
   markAnalyticsStoragePending: vi.fn(),
   runWithTenantAnalyticsWriteFence: vi.fn(),
+  relationalWritesEnabled: vi.fn(() => false),
+  analyticsUpsert: vi.fn(),
 }));
 
 vi.mock('@nibleaf/bullmq', () => ({
@@ -28,11 +30,12 @@ vi.mock('@nibleaf/bullmq', () => ({
   getJob: mocks.getJob,
   QueueNames: { ANALYTICS: 'analytics' },
 }));
-vi.mock('@nibleaf/clickhouse', () => ({
+vi.mock('@nibleaf/clickhouse', async (original) => ({
+  boundedEventDate: (await original<typeof import('@nibleaf/clickhouse')>()).boundedEventDate,
   keys: () => ({ ANALYTICS_MODE: 'clickhouse', ANALYTICS_HASH_SALT: 'salt' }),
   clickHouseWritesEnabled: () => true,
   clickHouseHealth: async () => ({ status: 'ok' }),
-  relationalWritesEnabled: () => false,
+  relationalWritesEnabled: mocks.relationalWritesEnabled,
   insertAnalyticsEvents: mocks.insertAnalyticsEvents,
   listActiveAnalyticsProjects: mocks.listActiveAnalyticsProjects,
   refreshProjectInsightsRollups: vi.fn(),
@@ -49,7 +52,7 @@ vi.mock('@nibleaf/database', () => ({
   markAnalyticsStoragePending: mocks.markAnalyticsStoragePending,
   runWithTenantAnalyticsWriteFence: mocks.runWithTenantAnalyticsWriteFence,
   prisma: {
-    analyticsEvent: { deleteMany: mocks.analyticsDeleteMany },
+    analyticsEvent: { deleteMany: mocks.analyticsDeleteMany, upsert: mocks.analyticsUpsert },
     usageIngestCheckpoint: {
       deleteMany: mocks.checkpointDeleteMany,
       findMany: mocks.checkpointFindMany,
@@ -182,6 +185,21 @@ it('retains old short-budget tracking jobs in delayed state on storage failure',
     handleAnalyticsJobs({ name: 'track-event', data: { kind: 'track-event', envelope }, id: 'old-job', token: 'owned-lock', moveToDelayed } as never),
   ).rejects.toThrow();
   expect(moveToDelayed).toHaveBeenCalledWith(expect.any(Number), 'owned-lock');
+});
+
+it('gives a vote queued before the date limit the server time when it is dated ahead', async () => {
+  mocks.usageEventsFromAnalytics.mockReturnValue([]);
+  mocks.insertAnalyticsEvents.mockResolvedValue(undefined);
+  mocks.relationalWritesEnabled.mockReturnValue(true);
+  const receivedAt = '2026-01-01T00:00:00.000Z';
+  const saved = async (occurredAt: string) => {
+    const vote = { ...envelope, occurredAt, receivedAt, payload: { name: 'feedback_submitted', feedback: 'not_helpful', target: 'page' } };
+    await handleAnalyticsJobs({ name: 'track-event', data: { kind: 'track-event', envelope: vote }, id: 'vote' } as never);
+    return mocks.analyticsUpsert.mock.lastCall?.[0].create.createdAt.toISOString();
+  };
+  expect(await saved('2026-01-07T00:00:00.000Z')).toBe(receivedAt);
+  expect(await saved('2025-12-31T00:00:00.000Z')).toBe('2025-12-31T00:00:00.000Z');
+  mocks.relationalWritesEnabled.mockReturnValue(false);
 });
 
 it('replays failed tracking jobs without touching unrelated queue jobs', async () => {

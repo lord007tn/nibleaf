@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { demoAnalyticsEvents } from '../../scripts/demo-data';
 import { getClickHouseClient, insertAnalyticsEvents } from '../client';
+import { UNKNOWN_VISITOR } from '../events';
 import { deleteProjectAnalytics } from '../privacy';
 import { refreshProjectInsightsRollups } from '../rollups';
 import { fixedAnalyticsEvent } from '../testing';
@@ -361,6 +362,10 @@ integration('insights over real deduplicated facts', () => {
         ...Array.from({ length: 3 }, () => search('one visitor only', 0, { visitor: sameVisitor })).flat(),
         ...Array.from({ length: 3 }, () => search('one old visit', 0, { visitor: null, session: reader })).flat(),
         ...Array.from({ length: 3 }, () => search('nobody known', 0, { visitor: null, session: null })).flat(),
+        // Searches whose network wasn't known count as one visitor, and add nothing to a known one.
+        ...Array.from({ length: 3 }, () => search('unknown only', 0, { visitor: UNKNOWN_VISITOR })).flat(),
+        ...[UNKNOWN_VISITOR, sameVisitor, UNKNOWN_VISITOR].flatMap((visitor) => search('known and unknown', 0, { visitor })),
+        ...[UNKNOWN_VISITOR, sameVisitor, newVisitor()].flatMap((visitor) => search('unopened, one unknown', 5, { visitor })),
         // Searches from before visitor keys count by visit, also when the row holds an id its client chose.
         ...[null, 'a'.repeat(64)].flatMap((visitor) => search('two old visits', 0, { visitor })),
         // One old visit and one visitor add up to two.
@@ -400,7 +405,7 @@ integration('insights over real deduplicated facts', () => {
     it('finds failing terms outside the most-searched hundred', async () => {
       const report = await querySearchInsights(problemScope);
       expect(report.failedTerms.map((row) => row.term)).not.toContain('failing term');
-      expect(report.hiddenTerms.terms).toBe(3);
+      expect(report.hiddenTerms.terms).toBe(5);
       const result = await queryFailedSearchTerms(problemScope, 50);
       expect(result.meta.availability).toBe('complete');
       const oldAndNew = ['two old visits', 'old and new'].map((term) => ({

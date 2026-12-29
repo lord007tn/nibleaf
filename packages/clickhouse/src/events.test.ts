@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyticsBackfillEventId, buildAnalyticsEvent, deterministicAnalyticsEventId, publicAnalyticsEventSchema } from './events';
+import { analyticsBackfillEventId, buildAnalyticsEvent, deterministicAnalyticsEventId, publicAnalyticsEventSchema, UNKNOWN_VISITOR } from './events';
 
 const context = {
   tenantId: 'tenant-server-derived',
@@ -70,11 +70,14 @@ describe('analytics event privacy contract', () => {
       expect(key({}, { receivedAt: new Date('2026-01-02T00:00:00.000Z') })).not.toBe(key());
       expect(key({}, { receivedAt: new Date('2026-01-01T23:59:59.000Z') })).toBe(key());
     });
-    it('is one shared key when the network is unknown, whatever ids the browser sends', () => {
-      const shared = key({ sessionId: 'one', anonymousUserId: 'one' }, { network: undefined });
-      expect(shared).toMatch(/^v1[a-f0-9]{62}$/u);
-      expect(key({ sessionId: 'two', anonymousUserId: 'two' }, { network: undefined })).toBe(shared);
-      expect(shared).not.toBe(key());
+    it('is the unknown visitor when the network is unknown, whatever ids the browser sends', () => {
+      expect(UNKNOWN_VISITOR).toHaveLength(64);
+      expect(key({ sessionId: 'one', anonymousUserId: 'one' }, { network: undefined })).toBe(UNKNOWN_VISITOR);
+      expect(key({ sessionId: 'two', anonymousUserId: 'two' }, { network: undefined })).toBe(UNKNOWN_VISITOR);
+    });
+    it('is never made from the network with a salt anyone can read in the source', () => {
+      for (const hashSalt of ['disabled-relational-mode', 'local-analytics-salt-change-in-production', ''])
+        expect(key({}, { hashSalt })).toBe(UNKNOWN_VISITOR);
     });
     it('is missing on every other event', () => {
       const view = buildAnalyticsEvent(
