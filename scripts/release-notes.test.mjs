@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { compose, conventional, highlights, isPerson, parseLog, previousTag, publishRelease, summarize } from './release-notes.mjs';
+import { compose, conventional, generateChanges, highlights, isPerson, parseLog, previousTag, publishRelease, summarize } from './release-notes.mjs';
 
 const commit = (name, email, subject = 'fix: reader navigation (#42)', people = []) => ({ subject, people: [{ name, email }, ...people] });
 
@@ -93,6 +93,42 @@ test('layout has optional fix-only lines, compare last inside a closed fold, con
   assert.doesNotMatch(body, /<details[^>]*open|View changes on GitHub/);
   assert.match(body, /\*\*Full Changelog\*\*: .*v0.1.2\.\.\.origin\/main\n\n<\/details>\n\n## Contributors\n\n- @alice \(first-time contributor\)/);
   assert.doesNotMatch(compose({ ...args, commits: [] }), /## Fixes/);
+});
+
+test('large engine inputs split at shared boundaries and retain both ends exactly once', () => {
+  const history = ['base', 'a', 'b', 'c', 'd'];
+  const between = (from, to) => history.slice(history.indexOf(from) + 1, history.indexOf(to) + 1).reverse();
+  const git = (command, ...args) => {
+    const range = args.find((arg) => arg.includes('..'));
+    const entries = between(...range.split(/\.\.+/));
+    if (command === 'rev-list') return entries.join('\n');
+    assert.equal(command, 'log');
+    return 'ع'.repeat(entries.length * 220_000);
+  };
+  const result = generateChanges('base', 'd', (from, to) => {
+    assert.ok(between(from, to).length <= 2);
+    return between(from, to).join('\n');
+  }, git);
+  assert.deepEqual(result.split(/\s+/), ['d', 'c', 'b', 'a']);
+});
+
+test('oversized release notes keep reviewed actions, fixes, compare and authors, trimming only complete generated lines', () => {
+  const intro = highlights('## v0.3.0\n### Highlights\nNew sites.\n### Upgrade actions\n[Upgrade](guide) and [limitations](limits).\n### Added\nMore.', 'v0.3.0');
+  const body = compose({
+    version: 'v0.3.0',
+    from: 'v0.2.1',
+    to: 'v0.3.0',
+    repo: 'owner/repo',
+    intro,
+    commits: [commit('Alice', 'a@x')],
+    summary: { changes: 1, contributors: [{ label: '@alice' }] },
+    generated: '### Features\n\n' + '- A complete change 📚 (#1)\n'.repeat(7000),
+  });
+  assert.ok(body.length <= 125_000);
+  assert.match(body, /New sites\.\n\n## Upgrade actions\n\n\[Upgrade\]\(guide\) and \[limitations\]\(limits\)\./);
+  assert.match(body, /reader navigation \(#42\)/);
+  assert.match(body, /- A complete change 📚 \(#1\)\n\nThis list was shortened/);
+  assert.match(body, /compare\/v0\.2\.1\.\.\.v0\.3\.0\n\n<\/details>\n\n## Contributors\n\n- @alice/);
 });
 
 test('PR title workflow uses Naasher convention and rejects non-conventional titles', () => {
