@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { createJob, QueueNames } from '@nibleaf/bullmq';
 import type { ExportJobData, ExportJobName } from '@nibleaf/bullmq/jobs/export';
-import { type ExportFormat, type ExportSchedule, Prisma, prisma } from '@nibleaf/database';
+import { deliveryPlanSelect, type ExportFormat, type ExportSchedule, loadDefaultDeliveryPlan, Prisma, prisma } from '@nibleaf/database';
 import { createLogger } from '@nibleaf/logger';
 import { exportScheduleSlotKey, nextExportRunAt } from '@nibleaf/shared/export-schedule';
+import { type ExportedSiteSnapshot, exportedSiteSnapshot, liveSettingsSelect } from '@nibleaf/shared/served-project';
 import type { SiteSnapshot } from '@nibleaf/shared/site';
 import { deleteObject, deletePrefix, getObjectStream, putObject } from '@nibleaf/storage';
 import type { Job } from 'bullmq';
@@ -17,6 +18,7 @@ import {
   renderMarkdownZip,
   renderStaticHtml,
   selectPublishedAssets,
+  selectReaderAssets,
 } from '../exports/render';
 import { trackExportLifecycle } from '../lib/export-analytics';
 
@@ -41,26 +43,55 @@ const streamBytes = async (key: string, maxBytes: number): Promise<Uint8Array> =
   return Buffer.concat(chunks);
 };
 
-/** Only package objects referenced by the immutable published snapshot. Draft-
- * only uploads are deliberately excluded from static output. */
-const loadReferencedAssets = async (snapshot: SiteSnapshot, manifest: ExportAssetManifestItem[], exportJobId: string): Promise<ExportAsset[]> => {
-  const referenced = selectPublishedAssets(snapshot, manifest, env.EXPORT_MAX_ASSET_BYTES);
-  const assets: ExportAsset[] = [];
-  let remaining = env.EXPORT_MAX_ASSET_BYTES;
-  for (const asset of referenced) {
-    await checkCancelled(exportJobId);
-    if (asset.size > remaining) throw new Error(`Export assets exceed the ${env.EXPORT_MAX_ASSET_BYTES}-byte limit.`);
-    const bytes = await streamBytes(asset.key, remaining);
-    remaining -= bytes.byteLength;
-    assets.push({ ...asset, bytes });
-  }
-  return assets;
+/** The published version, and the same version with the settings readers are
+ * served. Markdown is the author's copy and uses the first; HTML and PDF are
+ * made for readers and use the second. */
+interface ExportSource {
+  snapshot: SiteSnapshot;
+  served: SiteSnapshot;
+}
+
+const exportSource = (captured: ExportedSiteSnapshot): ExportSource => {
+  const { served, ...snapshot } = captured;
+  return { snapshot, served: { ...snapshot, project: served ?? snapshot.project } };
 };
 
-const rendererFor = async (format: ExportFormat, snapshot: SiteSnapshot, assets: ExportAsset[], exportJobId: string): Promise<RenderedArtifact> => {
+/** Only package objects referenced by the immutable published snapshot. Draft-
+ * only uploads are deliberately excluded from static output. Each file is read
+ * once, and each format gets only the files it holds. */
+const loadReferencedAssets = async (
+  { snapshot, served }: ExportSource,
+  manifest: ExportAssetManifestItem[],
+  formats: ExportFormat[],
+  exportJobId: string,
+): Promise<(format: ExportFormat) => ExportAsset[]> => {
+  const maxBytes = env.EXPORT_MAX_ASSET_BYTES;
+  const published = formats.includes('MARKDOWN') ? selectPublishedAssets(snapshot, manifest, maxBytes) : [];
+  const readers = formats.some((format) => format !== 'MARKDOWN') ? selectReaderAssets(served, manifest) : [];
+  const needed = new Set([...published, ...readers]);
+  const declaredBytes = [...needed].reduce((total, asset) => total + asset.size, 0);
+  if (declaredBytes > maxBytes) throw new Error(`Export assets exceed the ${maxBytes}-byte limit.`);
+  const loaded = new Map<string, ExportAsset>();
+  let remaining = maxBytes;
+  for (const asset of needed) {
+    await checkCancelled(exportJobId);
+    if (asset.size > remaining) throw new Error(`Export assets exceed the ${maxBytes}-byte limit.`);
+    const bytes = await streamBytes(asset.key, remaining);
+    remaining -= bytes.byteLength;
+    loaded.set(asset.key, { ...asset, bytes });
+  }
+  return (format) => (format === 'MARKDOWN' ? published : readers).flatMap(({ key }) => loaded.get(key) ?? []);
+};
+
+const rendererFor = async (
+  format: ExportFormat,
+  { snapshot, served }: ExportSource,
+  assets: ExportAsset[],
+  exportJobId: string,
+): Promise<RenderedArtifact> => {
   if (format === 'MARKDOWN') return renderMarkdownZip(snapshot, assets);
-  if (format === 'STATIC_HTML') return renderStaticHtml(snapshot, assets);
-  return renderPdf(snapshot, assets, { executablePath: env.EXPORT_CHROMIUM_PATH, checkCancelled: () => checkCancelled(exportJobId) });
+  if (format === 'STATIC_HTML') return renderStaticHtml(served, assets);
+  return renderPdf(served, assets, { executablePath: env.EXPORT_CHROMIUM_PATH, checkCancelled: () => checkCancelled(exportJobId) });
 };
 
 const fileLabel = (format: ExportFormat): string => (format === 'MARKDOWN' ? 'markdown' : format === 'STATIC_HTML' ? 'static-html' : 'pdf');
@@ -109,15 +140,15 @@ const renderExport = async (bullJob: Job<ExportJobData>): Promise<{ artifacts: n
     data: { status: 'RUNNING', startedAt: row.startedAt ?? new Date(), attempts: { increment: 1 }, error: null },
   });
   await trackExportLifecycle(row.projectId, row.id, { name: 'export_started', operationId: row.id, itemCount: row.formats.length });
-  const snapshot = row.snapshot.snapshot as unknown as SiteSnapshot;
+  const source = exportSource(row.snapshot.snapshot as unknown as ExportedSiteSnapshot);
   try {
-    const assets = await loadReferencedAssets(snapshot, row.snapshot.assets as unknown as ExportAssetManifestItem[], exportJobId);
+    const assetsFor = await loadReferencedAssets(source, row.snapshot.assets as unknown as ExportAssetManifestItem[], row.formats, exportJobId);
     for (const format of row.formats) {
       await checkCancelled(exportJobId);
-      const artifact = await rendererFor(format, snapshot, assets, exportJobId);
+      const artifact = await rendererFor(format, source, assetsFor(format), exportJobId);
       await checkCancelled(exportJobId);
       const label = fileLabel(format);
-      const fileName = `${snapshot.project.slug}-v${row.snapshot.deploymentVersion}-${label}.${artifact.extension}`;
+      const fileName = `${source.snapshot.project.slug}-v${row.snapshot.deploymentVersion}-${label}.${artifact.extension}`;
       const storageKey = `projects/${row.projectId}/exports/${row.id}/${fileName}`;
       await putObject(storageKey, artifact.bytes, artifact.contentType);
       await prisma.exportArtifact.upsert({
@@ -221,6 +252,13 @@ const createScheduledRun = async (schedule: ExportSchedule, slot: Date) => {
     });
     return;
   }
+  const settings = await prisma.project.findUnique({
+    where: { id: schedule.projectId },
+    select: liveSettingsSelect(schedule.projectId, deliveryPlanSelect),
+  });
+  // Deleted since the schedule was selected, and the schedule with it.
+  if (!settings) return;
+  const live = { ...settings, defaultPlan: await loadDefaultDeliveryPlan() };
   const assets = await prisma.asset.findMany({
     where: { projectId: schedule.projectId },
     select: { key: true, url: true, contentType: true, size: true },
@@ -233,7 +271,7 @@ const createScheduledRun = async (schedule: ExportSchedule, slot: Date) => {
           projectId: schedule.projectId,
           deploymentId: deployment.id,
           deploymentVersion: deployment.version,
-          snapshot: deployment.snapshot as Prisma.InputJsonValue,
+          snapshot: exportedSiteSnapshot(deployment.snapshot as unknown as SiteSnapshot, live) as unknown as Prisma.InputJsonObject,
           assets: assets as unknown as Prisma.InputJsonValue,
           pagesCount: deployment.pagesCount,
           contentBytes,

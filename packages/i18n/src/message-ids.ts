@@ -2908,7 +2908,6 @@ export const MESSAGE_IDS = {
   'site.changelogSubtitle': 'site_changelogsubtitle',
   'site.changelogEmpty': 'site_changelogempty',
   'site.changelogRelease': 'site_changelogrelease',
-  'site.changelogPageCount': 'site_changelogpagecount',
   'site.feedbackQuestion': 'site_feedbackquestion',
   'site.feedbackYes': 'site_feedbackyes',
   'site.feedbackNo': 'site_feedbackno',

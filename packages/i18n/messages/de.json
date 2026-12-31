@@ -2427,16 +2427,6 @@
   "site_changelogsubtitle": "Jedes an diese Dokumente gelieferte Update.",
   "site_changelogempty": "Noch keine Veröffentlichungen.",
   "site_changelogrelease": "Veröffentlichung",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "{count} Seite",
-        "form=*": "{count} Seiten"
-      }
-    }
-  ],
   "site_feedbackquestion": "War diese Seite hilfreich?",
   "site_feedbackyes": "Ja",
   "site_feedbackno": "Nein",

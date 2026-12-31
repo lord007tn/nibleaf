@@ -2344,15 +2344,6 @@
   "site_changelogsubtitle": "প্রতিটি আপডেট এই ডক্সে পাঠানো হয়।",
   "site_changelogempty": "এখনও কোন রিলিজ.",
   "site_changelogrelease": "মুক্তি",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=*": "{count}টি পৃষ্ঠা"
-      }
-    }
-  ],
   "site_feedbackquestion": "এই পৃষ্ঠাটি কি সহায়ক ছিল?",
   "site_feedbackyes": "হ্যাঁ",
   "site_feedbackno": "না",

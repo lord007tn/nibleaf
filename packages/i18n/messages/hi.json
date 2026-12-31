@@ -2345,15 +2345,6 @@
   "site_changelogsubtitle": "प्रत्येक अपडेट इन दस्तावेज़ों पर भेजा जाता है।",
   "site_changelogempty": "अभी तक कोई रिलीज़ नहीं।",
   "site_changelogrelease": "रिलीज़",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=*": "{count} पेज"
-      }
-    }
-  ],
   "site_feedbackquestion": "क्या यह पेज मददगार था?",
   "site_feedbackyes": "हाँ",
   "site_feedbackno": "नहीं",

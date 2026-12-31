@@ -2344,15 +2344,6 @@
   "site_changelogsubtitle": "Setiap pembaruan dikirimkan ke dokumen ini.",
   "site_changelogempty": "Belum ada rilis.",
   "site_changelogrelease": "Rilis",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=*": "{count} halaman"
-      }
-    }
-  ],
   "site_feedbackquestion": "Apakah halaman ini bermanfaat?",
   "site_feedbackyes": "Ya",
   "site_feedbackno": "Tidak",

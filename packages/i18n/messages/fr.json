@@ -2427,16 +2427,6 @@
   "site_changelogsubtitle": "Chaque mise à jour envoyée à ces documents.",
   "site_changelogempty": "Aucune version pour le moment.",
   "site_changelogrelease": "Version",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "{count} page",
-        "form=*": "{count} pages"
-      }
-    }
-  ],
   "site_feedbackquestion": "Cette page a-t-elle été utile ?",
   "site_feedbackyes": "Oui",
   "site_feedbackno": "Non",
