@@ -372,12 +372,18 @@ test('Postgres is healthy only once it answers over TCP, which its first-time se
   }
 });
 
+// The launcher alone: scripts/local-setup.test.mjs covers the step it runs first.
+function copyDevLauncher(directory) {
+  writeFileSync(join(directory, 'scripts', 'dev.mjs'), readFileSync(new URL('./dev.mjs', import.meta.url), 'utf8'));
+  writeFileSync(join(directory, 'scripts', 'prepare-local.mjs'), 'export function prepareLocal() {}\n');
+}
+
 test('documented dev launcher loads root env for every frontend task', () => {
   const directory = mkdtempSync(join(tmpdir(), 'nibleaf-dev-env-'));
   try {
     mkdirSync(join(directory, 'scripts'));
     mkdirSync(join(directory, 'node_modules', 'turbo', 'bin'), { recursive: true });
-    writeFileSync(join(directory, 'scripts', 'dev.mjs'), readFileSync(new URL('./dev.mjs', import.meta.url), 'utf8'));
+    copyDevLauncher(directory);
     writeFileSync(join(directory, '.env'), 'VITE_APP_URL=https://local-custom.example.test\nVITE_API_URL=http://local-api:9001\n');
     writeFileSync(
       join(directory, 'node_modules', 'turbo', 'bin', 'turbo'),
@@ -404,7 +410,7 @@ test('development launcher explains how to create a missing root .env', () => {
   const directory = mkdtempSync(join(tmpdir(), 'nibleaf-dev-no-env-'));
   try {
     mkdirSync(join(directory, 'scripts'));
-    writeFileSync(join(directory, 'scripts', 'dev.mjs'), readFileSync(new URL('./dev.mjs', import.meta.url), 'utf8'));
+    copyDevLauncher(directory);
     const result = spawnSync(process.execPath, [join(directory, 'scripts', 'dev.mjs')], { encoding: 'utf8' });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /Copy \.env\.example to \.env first/);
@@ -419,7 +425,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     const directory = mkdtempSync(join(tmpdir(), 'nibleaf-dev-signals-'));
     try {
       mkdirSync(join(directory, 'scripts'));
-      writeFileSync(join(directory, 'scripts', 'dev.mjs'), readFileSync(new URL('./dev.mjs', import.meta.url), 'utf8'));
+      copyDevLauncher(directory);
       writeFileSync(join(directory, '.env'), 'SYNTHETIC_DEV_TEST=true\n');
       const receipt = join(directory, 'signal.txt');
       const preload = join(directory, 'child-fixture.mjs');
