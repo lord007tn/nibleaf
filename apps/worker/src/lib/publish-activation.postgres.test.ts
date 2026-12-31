@@ -10,7 +10,7 @@ vi.mock('@nibleaf/email', () => ({
   resolveEmailLanguage: () => 'en',
 }));
 
-import { renderMarkdownZip, renderStaticHtml, selectPublishedAssets, selectStaticHtmlAssets } from '../exports/render';
+import { renderMarkdownZip, renderStaticHtml, selectPublishedAssets, selectReaderAssets } from '../exports/render';
 import { handlePublishJobs } from '../processors/publish';
 import { notifyDeployment } from './notify';
 import { recordPublishReady } from './publish-activation';
@@ -198,7 +198,7 @@ it.skipIf(process.env.ACTIVATION_INTEGRATION !== '1')('keeps the files of Trash 
         .filter((name) => name.startsWith('assets/'))
         .sort();
     const load = (selected: typeof manifest) => selected.map((asset) => ({ ...asset, bytes: new Uint8Array([1]) }));
-    expect(files(renderStaticHtml(published, load(selectStaticHtmlAssets(published, manifest))).bytes)).toEqual(['assets/visible.png']);
+    expect(files(renderStaticHtml(published, load(selectReaderAssets(published, manifest))).bytes)).toEqual(['assets/visible.png']);
     expect(files(renderMarkdownZip(published, load(selectPublishedAssets(published, manifest, 1024))).bytes)).toEqual([
       'assets/hidden.png',
       'assets/visible.png',

@@ -4,16 +4,11 @@ import { deliveryPlanSelect, loadDefaultDeliveryPlan, prisma } from '@nibleaf/da
 import { logger } from '@nibleaf/logger';
 import type { SearchScope } from '@nibleaf/search';
 import { localizeSearchHits, searchDocs } from '@nibleaf/search';
-import {
-  type AddonDeliveryPlan,
-  type AddonDeliveryPlanAssignment,
-  projectAddonRowsForDelivery,
-  projectConfigWithAddons,
-} from '@nibleaf/shared/addons';
 import { assetReferenceText, mentionsAsset, type PublishedAssetReferences } from '@nibleaf/shared/asset-references';
 import { pageDescription, pageExcerpt } from '@nibleaf/shared/markdown-text';
 import { displayTitle } from '@nibleaf/shared/page-title';
 import { isPublicMarkdownPage } from '@nibleaf/shared/public-markdown';
+import { type LiveSettings, liveSettingsSelect, overlayLiveChrome, servedProject } from '@nibleaf/shared/served-project';
 import {
   buildNavTree,
   defaultLanguage,
@@ -27,7 +22,6 @@ import {
   publicSiteSnapshot,
   resolvePageCategory,
   type SiteSnapshot,
-  type SnapshotLanguageConfig,
   type SnapshotPage,
   type SnapshotProject,
   withOpenApiNav,
@@ -57,7 +51,6 @@ import type { HonoEnv } from '@/lib/hono/context';
 import { buildLlmsFullTxt, buildLlmsTxt } from '@/lib/llms-txt';
 import { LruCache, TtlCache } from '@/lib/lru';
 import { sanitizePublishedSiteActionUrls } from '@/lib/published-action-urls';
-import { overlayLiveConfigPreservingPublishedRedirects } from '@/lib/published-config';
 import { logUnusedFile, publishedFileList } from '@/lib/published-files';
 import { buildPublishedPageMarkdown } from '@/lib/published-markdown';
 import { filterPagesForReader } from '@/lib/reader-scope';
@@ -95,31 +88,14 @@ interface PublishedSite {
 type LiveDeployment = StarterDeployment & { frozen: SiteSnapshot };
 
 /** The live, non-versioned site chrome fields read off the Project row. */
-interface LiveChromeRow {
+interface LiveChromeRow extends LiveSettings {
   stamp: string | null;
-  name: string;
-  description: string | null;
-  icon: string | null;
-  config: unknown;
-  accessMode: 'PUBLIC' | 'WORKSPACE' | 'READERS';
   /** Invited readers sites: whether the sign-in screen offers "Ask for access". */
   readerAccessRequests: boolean;
   /** Moderation kill switch — a taken-down project must stop serving. */
   takedownAt: Date | null;
   /** Best verified domain (isPrimary first, oldest verified as fallback). */
   domains: { domain: string }[];
-  /** Live per-language serving toggle + chrome/SEO overrides, so disabling a
-   *  language or editing its localized chrome applies without a re-publish. */
-  languages: {
-    code: string;
-    enabled: boolean;
-    config: unknown;
-    projectTranslations: { name: string | null; description: string | null }[];
-  }[];
-  addons: { key: string; enabled: boolean; config: unknown }[];
-  organization: { usagePlan: AddonDeliveryPlanAssignment | null };
-  /** The canonical default plan, for an org without an active assignment. */
-  defaultPlan: AddonDeliveryPlan | null;
 }
 
 /** A snapshot project enriched with the fields the published-site edge needs
@@ -193,26 +169,9 @@ const getLiveChrome = async (projectId: string): Promise<LiveChromeRow | null> =
   const live = await prisma.project.findUnique({
     where: { id: projectId },
     select: {
-      name: true,
-      description: true,
-      icon: true,
-      config: true,
-      accessMode: true,
+      ...liveSettingsSelect(projectId, deliveryPlanSelect),
       readerAccessRequests: true,
       takedownAt: true,
-      addons: { select: { key: true, enabled: true, config: true } },
-      organization: {
-        select: {
-          usagePlan: {
-            select: {
-              status: true,
-              effectiveAt: true,
-              expiresAt: true,
-              plan: { select: deliveryPlanSelect },
-            },
-          },
-        },
-      },
       // ONLY an explicitly-designated primary domain may become the canonical /
       // 301 target. `verified` proves TXT ownership, not that the domain's CNAME
       // resolves here — consolidating onto a merely-verified domain would 301 a
@@ -223,15 +182,6 @@ const getLiveChrome = async (projectId: string): Promise<LiveChromeRow | null> =
         take: 1,
         select: { domain: true },
       },
-      languages: {
-        orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
-        select: {
-          code: true,
-          enabled: true,
-          config: true,
-          projectTranslations: { where: { projectId }, take: 1, select: { name: true, description: true } },
-        },
-      },
     },
   });
   // The canonical default plan rides with the cached row; the plan itself is
@@ -239,45 +189,6 @@ const getLiveChrome = async (projectId: string): Promise<LiveChromeRow | null> =
   const stamped = live ? { ...live, defaultPlan: await loadDefaultDeliveryPlan(), stamp: await assetReferences.stamp(projectId, live) } : null;
   if (!stamped || stamped.stamp !== null) liveChromeCache.set(projectId, stamped);
   return stamped;
-};
-
-/** Overlay live, non-versioned site chrome from the Project row onto a snapshot
- *  project. Branding and config (styling, navbar/footer, SEO, visibility,
- *  analytics, variables) reflect the current settings so appearance edits are
- *  live without a re-publish. Redirects, content, pages, languages and versions
- *  are left as captured — those are routing/versioned data a publish freezes.
- *  Returns a new object so the cached snapshot is never mutated per-request. */
-const overlayLiveChrome = (project: SnapshotProject, live: LiveChromeRow | null): SnapshotProject => {
-  if (!live) {
-    return project;
-  }
-  // Overlay each frozen language's live `enabled` flag and config (matched by
-  // code) so disabling a language, or editing its localized chrome/SEO, applies
-  // within the cache TTL without a re-publish. The frozen language LIST stays
-  // authoritative: languages added since the publish have no published pages,
-  // so they never appear publicly until the next publish, and the frozen
-  // label/direction/isDefault keep the exactly-one-default invariant intact.
-  const liveByCode = new Map(live.languages.map((language) => [language.code, language]));
-  const liveConfig = projectConfigWithAddons(live.config, projectAddonRowsForDelivery(live.addons, live.organization.usagePlan, live.defaultPlan));
-  return {
-    ...project,
-    name: live.name,
-    description: live.description,
-    icon: live.icon,
-    config: overlayLiveConfigPreservingPublishedRedirects(project.config, liveConfig),
-    languages: project.languages.map((language) => {
-      const row = liveByCode.get(language.code);
-      if (!row) return language;
-      const translation = row.projectTranslations[0];
-      const base = (row.config as SnapshotLanguageConfig | null) ?? {};
-      const config = {
-        ...base,
-        ...(translation?.name ? { name: translation.name } : {}),
-        ...(translation?.description ? { description: translation.description } : {}),
-      };
-      return { ...language, enabled: row.enabled, config: Object.keys(config).length > 0 ? config : null };
-    }),
-  };
 };
 
 /** Moderation gate reusable by public surfaces that never load a snapshot (asset
@@ -549,16 +460,12 @@ const privateSiteGate = (projectId: string, project: PublicSnapshotProject, acce
  *  `primaryDomain` rides along so the app edge can consolidate canonicals and
  *  301 secondary origins onto the verified primary domain. */
 const publishedProject = (frozen: SiteSnapshot, live: LiveChromeRow): PublicSnapshotProject => {
-  const overlaid = overlayLiveChrome(frozen.project, live);
-  const accessMode = live.accessMode;
+  const project = servedProject(frozen.project, live);
   return {
-    ...overlaid,
-    languages: sitePathLanguages({ ...frozen, project: overlaid }),
-    // Keep the legacy config flag coherent for older clients and SEO helpers,
-    // while the database enum remains the authorization source of truth.
-    config: { ...(overlaid.config ?? {}), visibility: accessMode === 'PUBLIC' ? 'public' : 'private' },
+    ...project,
+    languages: sitePathLanguages({ ...frozen, project }),
     primaryDomain: live.domains[0]?.domain.toLowerCase() ?? null,
-    accessMode,
+    accessMode: live.accessMode,
   };
 };
 
