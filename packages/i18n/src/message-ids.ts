@@ -3092,6 +3092,7 @@ export const MESSAGE_IDS = {
   'email.newSignIn.withIp': 'email_newsignin_withip',
   'email.newSignIn.withoutIp': 'email_newsignin_withoutip',
   'email.newSignIn.detail': 'email_newsignin_detail',
+  'email.newSignIn.detailSupport': 'email_newsignin_detailsupport',
   'email.invite.subject': 'email_invite_subject',
   'email.invite.preview': 'email_invite_preview',
   'email.invite.title': 'email_invite_title',

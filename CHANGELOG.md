@@ -6,7 +6,12 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
-- The support teams page shows what customers see when your docs don't cover a question, and offers an article template to copy. The API page shows a sample endpoint description. Both are in English and Arabic.
+- **Self-hosting upgrade:** Update your Compose file and run `docker compose up -d`.
+  Until you set `SUPPORT_EMAIL`,
+  suspended accounts, new sign-in emails and publishing errors for sites taken
+  down by moderators no longer name an address. If neither `ABUSE_EMAIL` nor
+  `SUPPORT_EMAIL` is set, the published footer no longer shows **Report abuse**. Set `TERMS_URL` and `PRIVACY_URL` to link
+  to your own HTTPS pages at sign-in and sign-up.
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 - Docusaurus notes, labelled tabs and heading links now display without converting their source. Git sync and publish checks flag omitted components, shared content, replaced labels and duplicate heading IDs. A heading that ends with `{#word}` now uses `word` as its link id and no longer shows it. Links to the old generated id of such a heading need updating.
 
@@ -22,6 +27,8 @@ show a hidden page or restore indexing. The older one-way Git import also hides
 restricted pages and lists their files.
 
 - English and Arabic comparisons clarify GitBook’s team fees. Both platform guides link to instructions for importing documentation and writing in Arabic.
+
+- The support teams page shows what customers see when your docs don't cover a question, and offers an article template to copy. The API page shows a sample endpoint description. Both are in English and Arabic.
 
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
 

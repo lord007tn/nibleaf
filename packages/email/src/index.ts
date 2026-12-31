@@ -99,11 +99,19 @@ export async function renderMemberJoinedEmail({
   };
 }
 
-export async function renderNewSignInEmail({ ipAddress, language = DEFAULT_EMAIL_LANGUAGE }: { ipAddress?: string; language?: EmailLanguage }) {
+export async function renderNewSignInEmail({
+  ipAddress,
+  supportEmail,
+  language = DEFAULT_EMAIL_LANGUAGE,
+}: {
+  ipAddress?: string;
+  supportEmail?: string;
+  language?: EmailLanguage;
+}) {
   const t = createEmailTranslator(language);
   const { html, text } = await renderEmail(
     createElement(TransactionalEmail, {
-      detail: t('email.newSignIn.detail'),
+      detail: supportEmail ? t('email.newSignIn.detailSupport', { email: supportEmail }) : t('email.newSignIn.detail'),
       language,
       message: ipAddress ? t('email.newSignIn.withIp', { ipAddress }) : t('email.newSignIn.withoutIp'),
       preview: t('email.newSignIn.preview'),
