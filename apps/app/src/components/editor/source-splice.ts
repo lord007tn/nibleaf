@@ -110,7 +110,7 @@ interface MarkdownStorage {
 }
 
 /** Past this, reading the page back takes too long while someone writes (about 55 ms at
- *  this size in Chrome, on a laptop), so it is saved as the serializer writes it. */
+ *  this size in Chrome, on a laptop). Only check a standalone component above it. */
 export const SPLICE_MAX_BYTES = 64 * 1024;
 
 const NOTHING_REWRITTEN: readonly RewrittenPart[] = [];
@@ -1815,6 +1815,48 @@ function containsComponent(block: PMNode): boolean {
   return found;
 }
 
+// On a large page, only reparse a single, standalone component. Both
+// boundaries must be unique on the entire page, even in code examples.
+function largeComponentEdit(loaded: LoadedPage, doc: PMNode, serialize: (block: PMNode) => string, parse: (source: string) => PMNode) {
+  const { source } = loaded;
+  if (loaded.doc.childCount !== doc.childCount || !source.includes('<') || source.includes('[^')) return;
+  let changed = -1;
+  for (let i = 0; i < doc.childCount; i++) {
+    if (loaded.doc.child(i) === doc.child(i)) continue;
+    if (changed !== -1) return;
+    changed = i;
+  }
+  if (changed === -1) return;
+  const before = loaded.doc.child(changed);
+  const after = doc.child(changed);
+  const open = String(before.attrs.sourceOpen ?? '').trim();
+  const close = String(before.attrs.sourceClose ?? '').trim();
+  if (!open || !close || !before.sameMarkup(after)) return;
+  const start = source.indexOf(open);
+  const last = source.indexOf(close);
+  if (start < 0 || last <= start || start !== source.lastIndexOf(open) || last !== source.lastIndexOf(close)) return;
+  const end = last + close.length;
+  if (start && !/\r?\n\r?\n$/.test(source.slice(Math.max(0, start - 4), start))) return;
+  if (end !== source.length && !/^\r?\n(?:\r?\n|$)/.test(source.slice(end))) return;
+  const original = source.slice(start, end);
+  if (exceedsUtf8Bytes(original, SPLICE_MAX_BYTES)) return;
+  const expected = serialize(after);
+  if (exceedsUtf8Bytes(expected, SPLICE_MAX_BYTES)) return;
+  const target = doc.type.create(null, after);
+  const candidate = editedComponentSource(
+    { source: original, serialized: serialize(before), doc: doc.type.create(null, before) },
+    target,
+    serialize,
+    parse,
+  );
+  if (!candidate || exceedsUtf8Bytes(candidate, SPLICE_MAX_BYTES) || !candidate.startsWith(open) || !candidate.endsWith(close)) return;
+  const standalone = parse(original);
+  if (standalone.childCount !== 1 || !standalone.firstChild?.eq(before)) return;
+  const reopened = parse(candidate);
+  if (reopened.childCount !== 1 || !reopened.firstChild || serialize(reopened.firstChild) !== expected) return;
+  return source.slice(0, start) + candidate + source.slice(end);
+}
+
 /** One formatted paragraph can need the whole-block writer while a separate
  * component needs its original children. Restrict this pass to stable block
  * boundaries. Definitions, moves and ambiguous groups need the page splice. */
@@ -1905,10 +1947,19 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
   if (!loaded || written === '' || markdown === loaded.source) return asWritten;
   const { source } = loaded;
   if (source.slice(0, source.length - finalLineEnding(source).length) === loaded.serialized) return asWritten;
-  if (!exceedsUtf8Bytes(source, SPLICE_MAX_BYTES)) {
-    const { doc, schema } = editor.state;
-    const parse = (text: string) => createDocument(storage.parser.parse(normalizeLineEndings(text)), schema);
-    const serialize = (block: PMNode) => storage.serializeBlocks(schema.topNodeType.create(null, block)).markdown;
+  const { doc, schema } = editor.state;
+  const parse = (text: string) => createDocument(storage.parser.parse(normalizeLineEndings(text)), schema);
+  const serialize = (block: PMNode) => storage.serializeBlocks(schema.topNodeType.create(null, block)).markdown;
+  const large = exceedsUtf8Bytes(source, SPLICE_MAX_BYTES);
+  if (large || exceedsUtf8Bytes(written, SPLICE_MAX_BYTES)) {
+    try {
+      const page = largeComponentEdit(loaded, doc, serialize, parse);
+      if (page !== undefined) return { markdown: page, rewritten: NOTHING_REWRITTEN };
+    } catch {
+      // A component that cannot be checked in isolation needs the regular save.
+    }
+  }
+  if (!large) {
     const comparable = (node: PMNode) =>
       storage
         .serializeBlocks(node)
@@ -1938,7 +1989,6 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
     }
   }
   try {
-    const { doc, schema } = editor.state;
     const saved = storage.serializeBlocks(doc);
     const group = (labels: FootnoteLabels) =>
       groupSource(labels.hide(lines), writtenBlocks(loaded.doc, storage.serializeBlocks(loaded.doc), labels), labels);
@@ -1958,7 +2008,7 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
     const runs = editedRuns(groups, comparison, current);
     const endings = readLineEndings(source);
     const oneEnding = !endings || endings.endings.every((ending) => ending === endings.dominant);
-    const mayKeep = oneEnding && !exceedsUtf8Bytes(source, SPLICE_MAX_BYTES) && !exceedsUtf8Bytes(saved.markdown, SPLICE_MAX_BYTES);
+    const mayKeep = oneEnding && !large && !exceedsUtf8Bytes(saved.markdown, SPLICE_MAX_BYTES);
     const reread = (text: string) => {
       const again = createDocument(storage.parser.parse(text), schema);
       return writtenBlocks(again, storage.serializeBlocks(again), labels);

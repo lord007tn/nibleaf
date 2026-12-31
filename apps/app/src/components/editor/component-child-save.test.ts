@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readerBlocks, readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { Editor } from '@tiptap/core';
+import { EditorState } from '@tiptap/pm/state';
 import { afterAll, expect, it, vi } from 'vitest';
 import * as componentSource from './component-child-source';
 import { emitPreservingSource, SPLICE_MAX_BYTES } from './source-splice';
@@ -55,21 +56,60 @@ it('limits the check to a standalone component when the page crosses 64 KiB', ()
 
 it('uses the regular save for ambiguous or oversized component slices', () => {
   const padding = 'word '.repeat(13_108);
-  for (const source of [
-    `${tabs}\n${padding}`,
-    `${tabs}\n\n${tabs}\n\n${padding}`,
-    tabs.replace('Second', `Second\n${`    ${'sample '.repeat(100)}\n`.repeat(95)}`),
-  ]) {
+  for (const [source, inserted] of [
+    [`${tabs}\n${padding}`, 'New '],
+    [`${tabs}\n\n${tabs}\n\n${padding}`, 'New '],
+    [`${tabs}\n\n${padding}`, padding],
+  ] as const) {
     const loaded = load(source);
     let start = -1;
     loaded.doc.descendants((node, pos) => {
       if (node.text === 'Text') start = pos;
     });
     expect(start).toBeGreaterThan(0);
-    editor.view.dispatch(editor.state.tr.insertText('New ', start));
-    expect(emitPreservingSource(editor, loaded)).toEqual(baseline(loaded));
+    // Use the real transaction document without dispatching a 64 KiB paste in jsdom.
+    const doc = editor.state.tr.insertText(inserted, start).doc;
+    const state = vi.spyOn(editor, 'state', 'get').mockReturnValue(EditorState.create({ doc }));
+    try {
+      const result = emitPreservingSource(editor, loaded);
+      expect(result.markdown).toContain(`${inserted}Text`);
+      expect(result).toEqual(baseline(loaded));
+    } finally {
+      state.mockRestore();
+    }
   }
 }, 30_000);
+
+it.each([
+  ['empty item in a quote', '<Tip>\n\ttab\n\n> - beta\n\n</Tip>', 'empty'],
+  ['heading against the next block', '<Tip>\n## beta\n\ttab\n</Tip>', 'split'],
+  ['marker below a heading', '<Tip>\n## beta\n</Tip>', 'marker'],
+  ['last row with mixed endings', '<Tip>\n| h |\n| --- |\n| one |\n| beta |\r\n</Tip>', 'row'],
+  ['quote inside a list', '- item\n\n  <Note>\n  > - beta\n  </Note>', 'empty'],
+] as const)('skips the standalone check on a large page for %s', (_name, component, action) => {
+  const loaded = load(`${'x'.repeat(SPLICE_MAX_BYTES)}\n\n${component}`);
+  let pos = -1;
+  loaded.doc.descendants((node, at) => {
+    if (node.text === 'beta') pos = at;
+  });
+  expect(pos).toBeGreaterThan(0);
+  editor.commands.setTextSelection(pos + (action === 'split' ? 2 : 4));
+  if (action === 'empty') editor.view.dispatch(editor.state.tr.delete(pos, pos + 4));
+  else if (action === 'row') expect(editor.commands.deleteRow()).toBe(true);
+  else {
+    expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+    if (action === 'marker') editor.view.dispatch(editor.state.tr.insertText('~~~'));
+  }
+  const { markdown } = editor.storage as unknown as { markdown: { parser: { parse(text: string): string } } };
+  const parse = vi.spyOn(markdown.parser, 'parse');
+  try {
+    const result = emitPreservingSource(editor, loaded);
+    expect(parse.mock.calls.some(([text]) => text.includes('</'))).toBe(false);
+    expect(result).toEqual(baseline(loaded));
+  } finally {
+    parse.mockRestore();
+  }
+});
 
 it('preserves the numbered list margin inside an edited note', () => {
   edit('1. Step\n\n    <Note>\n      Text\n    </Note>');
