@@ -19,6 +19,7 @@ const question = (text: string, extra: Partial<Parameters<typeof questionSignals
   unanswered: 2,
   notHelpful: 0,
   conversations: 2,
+  visitors: 2,
   conversationId: `conversation of ${text}`,
   citedPageIds: [],
   ...extra,
@@ -118,15 +119,15 @@ describe('repeated problems and one-offs', () => {
     expect(rated({ voters: 1, notHelpful: 4 })).toBe(false);
     expect(rated({ voters: 1, notHelpful: 5 })).toBe(true);
   });
-  it('needs two conversations for a question, however often one reader asked', () => {
-    expect(run({ questions: [question('a b', { conversations: 1 })] })[0]?.recurring).toBe(false);
-    expect(run({ questions: [question('a b', { conversations: 2 })] })[0]?.recurring).toBe(true);
+  it('needs two visitors for a question, however many conversations one of them starts', () => {
+    expect(run({ questions: [question('a b', { conversations: 5, visitors: 1 })] })[0]?.recurring).toBe(false);
+    expect(run({ questions: [question('a b', { conversations: 2, visitors: 2 })] })[0]?.recurring).toBe(true);
   });
   it('keeps two one-offs one-off when they merge', () => {
     const install = page('install');
     const [problem, ...rest] = run({
       known: [install],
-      questions: [question('why does setup fail', { unanswered: 0, notHelpful: 1, conversations: 1, citedPageIds: ['install'] })],
+      questions: [question('why does setup fail', { unanswered: 0, notHelpful: 1, conversations: 1, visitors: 1, citedPageIds: ['install'] })],
       votes: [vote('install', { voters: 1, notHelpful: 1 })],
       byPath: [['install', install]],
     });
@@ -139,7 +140,7 @@ describe('order', () => {
   it('puts repeated problems first, then more kinds of evidence, then counts', () => {
     const problems = run({
       searches: [search('dark mode', 50), search('reset password', 3)],
-      questions: [question('reset password'), question('one off question', { conversations: 1 })],
+      questions: [question('reset password'), question('one off question', { conversations: 1, visitors: 1 })],
     });
     expect(problems.map(({ id }) => id)).toEqual(['search:reset password', 'search:dark mode', 'question:one off question']);
   });

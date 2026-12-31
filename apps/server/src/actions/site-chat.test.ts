@@ -1031,9 +1031,9 @@ describe('reader AI chat stream', () => {
         model: 'openai/test-answer-model',
       }),
     });
-    await readEvents(await chatSite('project-1', body({ consent: 'not_required', sessionId: 'reader-session-0001' })));
+    await readEvents(await chatSite('project-1', body({ consent: 'not_required', sessionId: 'reader-session-0001' }), '203.0.113.7'));
     await settle();
-    expect(mocks.recordTurn).toHaveBeenCalledWith(expect.objectContaining({ consent: 'unknown', consentRequired: true }));
+    expect(mocks.recordTurn).toHaveBeenCalledWith(expect.objectContaining({ consent: 'unknown', consentRequired: true, network: '203.0.113.7' }));
     expect(mocks.recordEvents.mock.calls[0]?.[1]).toMatchObject({ consent: 'unknown' });
     for (const call of mocks.track.mock.calls) expect(call[2]).toMatchObject({ consentState: 'unknown' });
   });
