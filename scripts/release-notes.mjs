@@ -72,23 +72,22 @@ export function summarize(commits, previous, logins, accountTypes = new Map()) {
   };
 }
 
+const escapeSubject = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
 export function compose({ version, from, to, repo, intro, commits, summary, generated }) {
   const fixes = [
     ...new Set(
       commits
         .filter((c) => /^fix(?:\([\w./-]+\))?!?: /.test(c.subject) && /#\d+/.test(c.subject))
-        .map(
-          (c) =>
-            `- ${c.subject
-              .replace(/^fix(?:\([\w./-]+\))?!?: /, '')
-              .replaceAll('&', '&amp;')
-              .replaceAll('<', '&lt;')
-              .replaceAll('>', '&gt;')}`,
-        ),
+        .map((c) => `- ${escapeSubject(c.subject.replace(/^fix(?:\([\w./-]+\))?!?: /, ''))}`),
     ),
   ];
   // The engine adds its own compare footer; the unified layout owns that link.
-  const changelog = generated.replace(/^##### .*\[View changes on GitHub\].*$/gm, '').trim();
+  // Escape the title before changelogithub's separator without changing its commit links.
+  const changelog = generated
+    .replace(/^[ \t]*- .+(?= &nbsp;-&nbsp; )/gm, escapeSubject)
+    .replace(/^##### .*\[View changes on GitHub\].*$/gm, '')
+    .trim();
   const render = (changes) =>
     `${[
       `**${version}** · ${summary.changes} changes from ${summary.contributors.length} contributor${summary.contributors.length === 1 ? '' : 's'}`,
