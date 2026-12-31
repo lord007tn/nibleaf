@@ -8,7 +8,8 @@ import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-edito
 const editor = new Editor({ element: document.createElement('div'), extensions: buildEditorExtensions() });
 afterAll(() => editor.destroy());
 const sibling = '  <Tab title="Sample">\n    Second\n\n        sample\n  </Tab>';
-const page = (body: string) => `<Tabs>\n  <Tab title="Intro">\n${body}\n  </Tab>\n${sibling}\n</Tabs>`;
+const page = (body: string, ending = '\n') =>
+  ['<Tabs>', '  <Tab title="Intro">', body, '  </Tab>', sibling.replaceAll('\n', ending), '</Tabs>'].join(ending);
 function load(source: string) {
   seedMarkdown(editor, source);
   return { source, serialized: getMarkdown(editor), doc: editor.state.doc };
@@ -64,6 +65,12 @@ it('keeps the original sample when adding or removing a mark', () => {
   }
 });
 
+function removeBold() {
+  const from = position('Text');
+  editor.commands.setTextSelection({ from, to: from + 4 });
+  expect(editor.commands.toggleBold()).toBe(true);
+}
+
 for (const [name, dominant, local] of [
   ['CRLF page with LF children', '\r\n', '\n'],
   ['LF page with CRLF children', '\n', '\r\n'],
@@ -72,30 +79,28 @@ for (const [name, dominant, local] of [
     const prefix = kind === 'list' ? '- ' : '';
     const hardBreak = kind === 'list' ? '' : '\\';
     const body = ['**Text**', 'second', 'third', 'last'].map((line) => prefix + line).join(hardBreak + local);
-    const source = page('BODY').replaceAll('\n', dominant).replace('BODY', body);
+    const source = page(body, dominant);
     const loaded = load(source);
-    editor.commands.setTextSelection({ from: position('Text'), to: position('Text') + 4 });
-    expect(editor.commands.toggleBold()).toBe(true);
-    expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('**Text**' + hardBreak + local, 'Text' + hardBreak + dominant));
+    removeBold();
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace(`**Text**${hardBreak}${local}`, `Text${hardBreak}${dominant}`));
   });
 
   it(`${name} uses the page ending when a separate paragraph also changes`, () => {
     const intro = ['Lead **bold**', '', 'One', '', 'Two', '', 'Three', '', 'Four', '', 'Five', '', 'Six', ''].join(dominant);
-    const source = intro + dominant + page('- **Text**\n- second\n- third').replaceAll('\n', local);
+    const source = intro + dominant + page(['- **Text**', '- second', '- third'].join(local), local);
     const loaded = load(source);
-    editor.commands.setTextSelection({ from: position('Text'), to: position('Text') + 4 });
-    expect(editor.commands.toggleBold()).toBe(true);
+    removeBold();
     editor.view.dispatch(editor.state.tr.insertText('New ', position('Lead')));
-    expect(emitPreservingSource(editor, loaded).markdown).toBe('New ' + source.replace('**Text**' + local, 'Text' + dominant));
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(`New ${source.replace(`**Text**${local}`, `Text${dominant}`)}`);
   });
 
   it(`${name} keeps the page ending for new lines after Enter before a space`, () => {
     const body = ['- Text next', '- second', '- third', '- last'].join(local);
-    const source = page('BODY').replaceAll('\n', dominant).replace('BODY', body);
+    const source = page(body, dominant);
     const loaded = load(source);
     editor.commands.setTextSelection(position('Text') + 4);
     expect(editor.commands.splitListItem('listItem')).toBe(true);
-    expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('- Text next' + local, '- Text' + dominant + '- next' + dominant));
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace(`- Text next${local}`, `- Text${dominant}- next${dominant}`));
   });
 }
 

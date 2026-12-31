@@ -2,6 +2,7 @@ import { type MdxNode, parseMdxWithRanges } from '@nibleaf/shared/mdx-tokens';
 import { authoredBlocks, readerBlocks } from '@nibleaf/shared/reader-blocks';
 import { MDX_BLOCK_TAGS } from '@nibleaf/shared/reader-markdown';
 import { Fragment, type Node as PMNode, Slice } from '@tiptap/pm/model';
+import { type LineEnding, readLineEndings, restoreLineEndings } from './line-endings';
 import type { LoadedPage } from './source-splice';
 
 const components = new Set(MDX_BLOCK_TAGS.map((name) => name.toLowerCase()));
@@ -81,6 +82,11 @@ function writtenLine(block: PMNode, written: string, offset: number) {
   return body.slice(offset).split('\n', 1)[0];
 }
 
+interface ChildEditOptions {
+  pageEnding?: LineEnding;
+  onSplit?: (normalized: PMNode) => void;
+}
+
 // Rewrite only the changed children of a uniquely identified component.
 // The editor can normalize entities, line wrapping and marks, so use block
 // positions from the authored Markdown instead of searching for visible text.
@@ -89,7 +95,7 @@ function editedChildren(
   doc: PMNode,
   serialize: (block: PMNode) => string,
   parse: (source: string) => PMNode,
-  onSplit?: (normalized: PMNode) => void,
+  { pageEnding, onSplit }: ChildEditOptions,
 ) {
   let before = loaded.doc;
   let after = doc;
@@ -152,8 +158,9 @@ function editedChildren(
       )
         return;
       const written = next.content.map(serialize).join('\n\n');
-      const eol = body.includes('\r\n') ? '\r\n' : '\n';
-      let replacement = written.replaceAll('\n', eol + indent);
+      const endings = readLineEndings(original, pageEnding ?? readLineEndings(source)?.dominant);
+      const reindent = (text: string) => restoreLineEndings(endings, text.replaceAll('\n', `\n${indent}`));
+      let replacement = reindent(written);
       const actual = readerBlocks(indent + replacement);
       const expected = readerBlocks(written);
       if (actual.length !== expected.length || actual.some((block, i) => block !== expected[i])) return;
@@ -176,7 +183,7 @@ function editedChildren(
           if (pos >= 0) {
             // Extra marker padding can absorb the next component into the list.
             const normalized = reopened.content.map(serialize).join('\n\n');
-            replacement = normalized.replaceAll('\n', eol + indent);
+            replacement = reindent(normalized);
             const blocks = readerBlocks(indent + replacement);
             if (blocks.length !== expected.length || blocks.some((block, i) => block !== expected[i])) return;
             onSplit(doc.replace(pos + at, pos + end.a, Slice.empty));
@@ -195,14 +202,13 @@ function isEditable(node: PMNode) {
   return ['paragraph', 'bulletList', 'orderedList'].includes(node.type.name);
 }
 
-/** Preserve the surrounding source for in-place typing. A structural change
- * (including moving or duplicating a block) uses the normal block writer. */
+/** Try literal edits first, then a local rewrite of paragraphs or lists. */
 export function editedComponentSource(
   loaded: LoadedPage,
   doc: PMNode,
   serialize: (block: PMNode) => string,
   parse: (source: string) => PMNode,
-  onSplit?: (normalized: PMNode) => void,
+  options: ChildEditOptions = {},
 ): string | undefined {
   if (!loaded.source.includes('<') || loaded.source.includes('[^')) return;
   const originals = new Map<PMNode, number>();
@@ -269,7 +275,7 @@ export function editedComponentSource(
     for (let i = 0; i < before.childCount; i++) if (!visit(before.child(i), after.child(i), after)) return false;
     return true;
   };
-  if (!visit(loaded.doc, doc) || !edits.length) return editedChildren(loaded, doc, serialize, parse, onSplit);
+  if (!visit(loaded.doc, doc) || !edits.length) return editedChildren(loaded, doc, serialize, parse, options);
   let cursor = 0;
   let output = '';
   for (const edit of edits) {

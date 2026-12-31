@@ -1861,6 +1861,7 @@ function independentEdits(
       wrap(after.node),
       serialize,
       parse,
+      { pageEnding: endings?.dominant ?? '\n' },
     );
     if (candidate !== undefined) {
       kept = true;
@@ -1908,8 +1909,10 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
     let expected = doc;
     const candidate = exceedsUtf8Bytes(source, SPLICE_MAX_BYTES)
       ? undefined
-      : (editedComponentSource(loaded, doc, serialize, parse, (normalized) => {
-          expected = normalized;
+      : (editedComponentSource(loaded, doc, serialize, parse, {
+          onSplit(normalized) {
+            expected = normalized;
+          },
         }) ?? independentEdits(loaded, doc, storage, parse, serialize));
     if (candidate !== undefined && !exceedsUtf8Bytes(candidate, SPLICE_MAX_BYTES)) {
       const parsed = parse(candidate);
