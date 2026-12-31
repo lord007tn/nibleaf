@@ -19,7 +19,7 @@ overrides:
   # Keep vulnerable transitive tooling out of clean installs. Remove an
   # override once every upstream dependency accepts the fixed version.
   ip-address: 10.3.1
-  js-yaml@>=4.0.0 <4.3.2: 4.3.2
+  js-yaml@>=4.0.0 <4.3.3: 4.3.3
   linkify-it@>=5.0.0 <5.0.2: 5.0.2
   postcss: 8.5.23
   qs: 6.16.1
@@ -54,7 +54,7 @@ overrides:
   markdown-it@>=14.0.0 <14.3.3: 14.3.3
   markdown-it-image-lazy-loading@2.0.1>image-size: 2.0.3
   mysql2: 3.25.0
-  minimatch@>=10.0.0 <11.0.10: 11.0.10
+  minimatch@>=10.0.0 <11.0.25: 11.0.25
   next@>=16.0.0 <16.4.5: 16.4.5
   proxy-addr@>=2.0.0 <2.0.8: 2.0.8
   remark-mdx-frontmatter>toml: 5.0.1
@@ -65,7 +65,7 @@ overrides:
   source-map-js@>=1.0.0 <1.2.2: 1.2.2
   vite@8.2.4>rolldown: 1.2.7
   vite@>=8.3.0 <8.3.8: 8.3.8
-  ws@>=8.0.0 <8.23.0: 8.23.0
+  ws@>=8.0.0 <8.23.4: 8.23.4
   zod@>=4.0.0 <4.6.7: 4.6.7
 patchedDependencies:
   markdown-it-image-lazy-loading@2.0.1:

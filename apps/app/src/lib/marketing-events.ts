@@ -20,7 +20,7 @@ type MarketingEventProperties = {
   };
   free_tool_started: {
     input_mode: 'html';
-    page_path: '/tools/rtl-documentation-readiness';
+    page_path: '/tools/rtl-documentation-readiness' | '/ar/tools/rtl-documentation-readiness';
     product: 'nibleaf';
     rubric_version: string;
     tool_slug: 'rtl-documentation-readiness';
@@ -73,7 +73,7 @@ function allowlistedProperties<E extends MarketingEventName>(event: E, value: Ma
     return z
       .strictObject({
         input_mode: z.literal('html'),
-        page_path: z.literal('/tools/rtl-documentation-readiness'),
+        page_path: z.enum(['/tools/rtl-documentation-readiness', '/ar/tools/rtl-documentation-readiness']),
         product: z.literal('nibleaf'),
         rubric_version: z.string().regex(/^\d+\.\d+\.\d+$/u),
         tool_slug: z.literal('rtl-documentation-readiness'),

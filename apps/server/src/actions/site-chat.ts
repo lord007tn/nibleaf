@@ -229,6 +229,8 @@ interface ChatTurnInput {
   body: SiteChatBody;
   signal: AbortSignal;
   reader: ReaderDimensions;
+  /** See `ChatTurnCapture.network`. */
+  network?: string;
 }
 
 /** The reader's browser, as the app server forwards it. */
@@ -281,7 +283,7 @@ const openChatTurn = async (context: PublishedAnswerContext, conversationId: str
   return { ok: true as const, runtime, reservation, quota };
 };
 
-async function* chatTurnEvents({ context, body, signal, reader }: ChatTurnInput): AsyncGenerator<StreamChunk> {
+async function* chatTurnEvents({ context, body, signal, reader, network }: ChatTurnInput): AsyncGenerator<StreamChunk> {
   const projectId = context.scope.projectId;
   const threadId = body.conversationId;
   const runId = randomUUID();
@@ -589,6 +591,7 @@ async function* chatTurnEvents({ context, body, signal, reader }: ChatTurnInput)
       utilityCost,
       suggesting,
       tenant,
+      network,
       emit,
     });
   }
@@ -610,6 +613,7 @@ const finishTurn = async ({
   utilityCost,
   suggesting,
   tenant,
+  network,
   emit,
 }: {
   context: PublishedAnswerContext;
@@ -627,6 +631,7 @@ const finishTurn = async ({
   /** Suggestions still settling (stopped with the turn); their usage counts. */
   suggesting: Promise<unknown>;
   tenant: Promise<string | null>;
+  network?: string;
   emit: EmitChatEvents;
 }): Promise<void> => {
   const projectId = context.scope.projectId;
@@ -699,7 +704,7 @@ const finishTurn = async ({
     consent,
     consentRequired: aiChatConsentRequired(context.snapshot.project.config),
     captureSetting: context.request.configuration.aiConversationCapture,
-    ...(body.sessionId ? { sessionId: body.sessionId } : {}),
+    ...(network ? { network } : {}),
     ...(page ? { pagePath: page.path } : {}),
     status: outcome.status,
     ...(outcome.noAnswerReason ? { noAnswerReason: outcome.noAnswerReason } : {}),
@@ -750,12 +755,13 @@ export const getSiteChatPolicy = async (identifier: string, lang?: string, versi
 /** Stream one reader chat turn as AG-UI server-sent events. Publication and
  * reader access are resolved first so unknown/private sites stay 404; every
  * later refusal (quota, budgets, provider) is reported in-band. */
-export const chatSite = async (identifier: string, body: SiteChatBody): Promise<Response> => {
+export const chatSite = async (identifier: string, body: SiteChatBody, network?: string): Promise<Response> => {
   const context = await resolvePublishedAnswerContext(identifier, body.lang, body.version);
   const request = getContext<HonoEnv>().req.raw;
   const abortController = new AbortController();
   request.signal.addEventListener('abort', () => abortController.abort(), { once: true });
-  return toServerSentEventsResponse(chatTurnEvents({ context, body, signal: abortController.signal, reader: readerDimensions(request.headers) }), {
+  const reader = readerDimensions(request.headers);
+  return toServerSentEventsResponse(chatTurnEvents({ context, body, signal: abortController.signal, reader, network }), {
     abortController,
     headers: { 'Cache-Control': 'private, no-store, no-transform', Vary: 'Cookie, Authorization', 'X-Accel-Buffering': 'no' },
   });
