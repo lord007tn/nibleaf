@@ -38,6 +38,6 @@ export const marketingFaqs: PricingCopy['faq']['items'] = [
   },
   {
     q: 'How does search work?',
-    a: `Built-in Orama full-text and fuzzy search works without an AI key. Section links, recent queries, cross-language results, retry states, optional hybrid retrieval (Qdrant plus an embedding connection), Ask AI reader chat with citations and follow-ups, and site AI connections to OpenAI or OpenRouter are available on Nibleaf Cloud and in self-hosted v0.2.1. ${readerSetup} ${draftSource}`,
+    a: `Built-in Orama full-text and fuzzy search works without an AI key. Section links, recent queries, cross-language results, retry states, optional hybrid retrieval (Qdrant plus an embedding connection), Ask AI reader chat with citations and follow-ups, and site AI connections to OpenAI or OpenRouter are available on Nibleaf Cloud and in self-hosted releases since v0.2.1. ${readerSetup} ${draftSource}`,
   },
 ];

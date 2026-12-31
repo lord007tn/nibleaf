@@ -89,15 +89,17 @@ export function compose({ version, from, to, repo, intro, commits, summary, gene
   ];
   // The engine adds its own compare footer; the unified layout owns that link.
   const changelog = generated.replace(/^##### .*\[View changes on GitHub\].*$/gm, '').trim();
-  const render = (changes) => `${[
-    `**${version}** · ${summary.changes} changes from ${summary.contributors.length} contributor${summary.contributors.length === 1 ? '' : 's'}`,
-    '## Highlights',
-    intro,
-    ...(fixes.length ? ['## Fixes', fixes.join('\n')] : []),
-    `<details><summary>Full changelog</summary>\n\n${changes}\n\n**Full Changelog**: https://github.com/${repo}/compare/${from}...${to}\n\n</details>`,
-    '## Contributors',
-    summary.contributors.map((p) => `- ${p.label}${p.first ? ' (first-time contributor)' : ''}`).join('\n') || 'No human contributors in this range.',
-  ].join('\n\n')}\n`;
+  const render = (changes) =>
+    `${[
+      `**${version}** · ${summary.changes} changes from ${summary.contributors.length} contributor${summary.contributors.length === 1 ? '' : 's'}`,
+      '## Highlights',
+      intro,
+      ...(fixes.length ? ['## Fixes', fixes.join('\n')] : []),
+      `<details><summary>Full changelog</summary>\n\n${changes}\n\n**Full Changelog**: https://github.com/${repo}/compare/${from}...${to}\n\n</details>`,
+      '## Contributors',
+      summary.contributors.map((p) => `- ${p.label}${p.first ? ' (first-time contributor)' : ''}`).join('\n') ||
+        'No human contributors in this range.',
+    ].join('\n\n')}\n`;
   const body = render(changelog);
   // GitHub rejects bodies above 125,000 characters (github.com/cli/cli/issues/7705).
   const limit = 125_000;

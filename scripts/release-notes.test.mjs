@@ -105,15 +105,23 @@ test('large engine inputs split at shared boundaries and retain both ends exactl
     assert.equal(command, 'log');
     return 'ع'.repeat(entries.length * 220_000);
   };
-  const result = generateChanges('base', 'd', (from, to) => {
-    assert.ok(between(from, to).length <= 2);
-    return between(from, to).join('\n');
-  }, git);
+  const result = generateChanges(
+    'base',
+    'd',
+    (from, to) => {
+      assert.ok(between(from, to).length <= 2);
+      return between(from, to).join('\n');
+    },
+    git,
+  );
   assert.deepEqual(result.split(/\s+/), ['d', 'c', 'b', 'a']);
 });
 
 test('oversized release notes keep reviewed actions, fixes, compare and authors, trimming only complete generated lines', () => {
-  const intro = highlights('## v0.3.0\n### Highlights\nNew sites.\n### Upgrade actions\n[Upgrade](guide) and [limitations](limits).\n### Added\nMore.', 'v0.3.0');
+  const intro = highlights(
+    '## v0.3.0\n### Highlights\nNew sites.\n### Upgrade actions\n[Upgrade](guide) and [limitations](limits).\n### Added\nMore.',
+    'v0.3.0',
+  );
   const body = compose({
     version: 'v0.3.0',
     from: 'v0.2.1',
@@ -122,7 +130,7 @@ test('oversized release notes keep reviewed actions, fixes, compare and authors,
     intro,
     commits: [commit('Alice', 'a@x')],
     summary: { changes: 1, contributors: [{ label: '@alice' }] },
-    generated: '### Features\n\n' + '- A complete change 📚 (#1)\n'.repeat(7000),
+    generated: `### Features\n\n${'- A complete change 📚 (#1)\n'.repeat(7000)}`,
   });
   assert.ok(body.length <= 125_000);
   assert.match(body, /New sites\.\n\n## Upgrade actions\n\n\[Upgrade\]\(guide\) and \[limitations\]\(limits\)\./);

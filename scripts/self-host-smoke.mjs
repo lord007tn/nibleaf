@@ -31,7 +31,7 @@ Object.assign(env, {
   EMAIL_DELIVERY_REQUIRED: 'false',
   WORKBENCH_USER: 'fixture',
   WORKBENCH_PASS: 'fixture-workbench',
-  NIBLEAF_VERSION: 'v0.2.1',
+  NIBLEAF_VERSION: JSON.parse(await readFile('release/self-host.json', 'utf8')).version,
   INTEGRATION_CREDENTIAL_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
 });
 const override = join(directory, 'ports.yml');
@@ -144,7 +144,7 @@ try {
   console.log(
     JSON.stringify({
       project,
-      image: 'v0.2.1',
+      image: env.NIBLEAF_VERSION,
       app: 200,
       worker: 'ok',
       analytics: 'ok',

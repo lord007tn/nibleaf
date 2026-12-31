@@ -3,7 +3,7 @@ title: 'Nibleaf v0.2.0 release notes'
 description: 'What Nibleaf v0.2.0 contains and what it needs. It was never published as a release; v0.2.1 supersedes it.'
 audience: 'self-hosted operators, evaluators, and documentation teams choosing a Nibleaf release'
 content_type: 'reference'
-last_reviewed: '2026-11-08'
+last_reviewed: '2027-01-01'
 verified_against: 'CHANGELOG.md v0.2.0, release/self-host.json, docker-compose.prod.yml, docker-compose.search.yml, and scripts/install.sh'
 lang: 'en'
 dir: 'ltr'
@@ -13,7 +13,7 @@ translation_key: 'releases/v0-2-0'
 **v0.2.0 was never published as a release.** Its
 `ghcr.io/lord007tn/nibleaf:v0.2.0` image was built, but no v0.2.0 tag or GitHub
 release was made. [v0.2.1](/releases/v0-2-1) supersedes it and includes everything
-on this page, so install or upgrade to v0.2.1 instead. The full list of changes,
+on this page. The full list of changes,
 with pull request numbers, is in the repository's `CHANGELOG.md`.
 
 ## What ships in v0.2.0
@@ -69,7 +69,7 @@ boundaries.
 
 ## Install or upgrade
 
-Install or upgrade to v0.2.1 instead. Its [release notes](/releases/v0-2-1) cover
+See [v0.3.0](/releases/v0-3-0) for new installations. The v0.2.1 [release notes](/releases/v0-2-1) cover
 new installations, upgrades from v0.1.2, and upgrades from the v0.2.0 image.
 
 - **From v0.1.2:** changing only the image tag does not work. Follow the
@@ -86,5 +86,4 @@ The feature list records this release/source baseline. Later merges added
 workspace-owned OpenAI/OpenRouter connections, streaming Ask AI chat, support
 MCP writes and OAuth, redesigned reader search, and expanded analytics. Their
 current operator guides describe the source implementation; they are not a
-promise that the v0.2.0 image contains those later changes. The pinned production
-Compose file still has no ClickHouse service.
+promise that the v0.2.0 image contains those later changes. Production Compose adds optional ClickHouse in v0.3.0.

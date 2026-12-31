@@ -3,7 +3,7 @@ title: 'تشغيل تحليلات ClickHouse'
 description: 'إعداد أوضاع التحليلات وترقيات المخطط والخصوصية ومدد الاحتفاظ واستعادة البيانات بأمان.'
 audience: 'مشغّلو Nibleaf المستضاف ذاتياً'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
+last_reviewed: '2027-01-01'
 verified_against: 'packages/clickhouse/src/initialization.ts and analytics insights contract'
 lang: 'ar'
 dir: 'rtl'
@@ -15,13 +15,10 @@ translation_key: 'self-hosting/clickhouse-analytics'
 
 ## قبل البدء
 
-تصف هذه الصفحة تحليلات المصدر الحالي، بما فيها جداول التقارير والمحادثات
-المضافة في نوفمبر. لا يتضمن ملف Compose الإنتاجي المثبّت للإصدار v0.2.1
-**خدمة ClickHouse أو تعيينات بيئة التحليلات أو ملف التعريف `analytics-tools`**.
-ضبط `ANALYTICS_MODE` في `.env` وحده لا يؤثر فيه. جهّز ClickHouse وصورة متوافقة
-مراجعة ومرّر إعدادات التحليلات إلى API والعامل. يتضمن التشغيل السريع من المصدر
-وCoolify الخدمة وملف تعريف الترحيل. احتفظ بملف الإصدار المثبّت واستخدم ملف تجاوز
-مستقلاً للتعيينات المخصّصة.
+يتضمن ملف Compose لبيئة الإنتاج في v0.3.0 خدمة ClickHouse اختيارية. أبقِ `ANALYTICS_MODE=disabled`
+حتى تضبط قيمة سرّية خاصة لـ `ANALYTICS_HASH_SALT` وتحدّد صلاحيات الوصول.
+للخدمة المضمّنة اضبط `CLICKHOUSE_PASSWORD` و`COMPOSE_PROFILES=analytics`.
+أما إذا كنت تستخدم ClickHouse خارجيًا، فاترك ملف التعريف معطّلًا ونفّذ الترحيل على خدمتك.
 
 ## اختيار الوضع
 
@@ -63,7 +60,7 @@ pnpm analytics:reconcile -- --project="$PROJECT_ID"
 إذا استخدمت هوية مخصصة للترقية، عطّل الترقية عند البدء وشغّل:
 
 ```bash
-# Source quickstart only; use the Coolify deployment job for its Compose file.
+# Bundled ClickHouse only; use the Coolify deployment job for its Compose file.
 docker compose --profile analytics-tools run --rm analytics-migrate
 # Or from a source checkout with POSTGRES_URL and ClickHouse writer credentials:
 pnpm --filter @nibleaf/clickhouse migrate

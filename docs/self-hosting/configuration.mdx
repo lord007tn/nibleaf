@@ -3,7 +3,7 @@ title: 'Configure a production deployment'
 description: 'Set public origins, independent secrets, object storage, email, domain routing, proxy trust, and operator access for self-hosted Nibleaf.'
 audience: 'self-hosted Nibleaf operators'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
+last_reviewed: '2027-01-01'
 verified_against: '.env.production.example and docker-compose.prod.yml'
 lang: 'en'
 dir: 'ltr'
@@ -14,10 +14,9 @@ Copy `.env.production.example` from the release you are deploying. It is the
 authoritative setting template. Pin an image, set browser-reachable public
 origins, generate independent secrets, and keep internal services private.
 
-The pinned v0.2.1 production Compose file does not include ClickHouse or pass
-its variables. The analytics table below describes current-source settings;
-provision the service and explicit API/worker environment mappings before using
-it. A variable in `.env` is not automatically passed to a container. See
+In v0.3.0, production Compose passes analytics settings to the API and worker.
+Analytics starts disabled. Use the optional `analytics` profile for bundled
+ClickHouse or configure an external service. Check the
 [release wiring](/reference/environment-variables#check-release-wiring-before-applying-settings).
 
 ## Set the public origins

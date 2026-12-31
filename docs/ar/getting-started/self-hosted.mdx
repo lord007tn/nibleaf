@@ -3,26 +3,23 @@ title: 'ثبّت Nibleaf على خادم Linux واحد'
 description: 'ثبّت إصدار Nibleaf المثبّت باستخدام برنامج التثبيت الموجّه أو Docker Compose، ثم تحقق من عمليات الترحيل والتسجيل والتخزين والنشر.'
 audience: 'المشغّلون الذين يقيّمون Nibleaf المستضاف ذاتيًا أو يثبتونه'
 content_type: 'tutorial'
-last_reviewed: '2026-11-07'
+last_reviewed: '2027-01-01'
 verified_against: 'scripts/install.sh, docker-compose.prod.yml, .env.production.example, and apps/worker/src/processors/email.ts'
 lang: 'ar'
 dir: 'rtl'
 translation_key: 'getting-started/self-hosted'
 ---
 
-يسحب برنامج التثبيت الموجّه صورة v0.2.1 المثبّتة لمعمارية `linux/amd64`، دون
-ترجمة Nibleaf على الخادم. جرّب التثبيت الأول على مضيف يمكن الاستغناء عنه.
-لا يتضمن ملف Compose الإنتاجي Qdrant أو ClickHouse؛ يعمل البحث المنشور العادي
-دونهما. تبقى الميزات الاختيارية، مثل مفاتيح ذكاء مساحة العمل ومحادثة Ask AI
-وتسجيل دخول MCP عبر OAuth، معطّلة حتى تضبطها وفق أدلتها.
+للتثبيت الجديد، تأكّد من نشر [الإصدار v0.3.0](https://github.com/lord007tn/nibleaf/releases/tag/v0.3.0)
+قبل استخدام هذه الأوامر. يسحب المثبّت صورة `linux/amd64`. يعمل البحث العادي دون
+ملف تعريف ClickHouse الاختياري أو ملف Qdrant الإضافي. يحتاج «اسأل المساعد» وMCP إلى إعداد منفصل.
 
-ينشئ هذا الدليل تثبيتاً جديداً. احتفظ بأسرار وبيانات أي تثبيت قائم واتبع
-[النسخ والترقية](/ar/self-hosting/backups-upgrades)، أو
-[الترقية من v0.1.2 إلى v0.2.1](/ar/self-hosting/upgrade-v0-2)، بدلاً منه.
+إذا كنت تستخدم Nibleaf، فاتبع [دليل الترقية من v0.2.1](/ar/self-hosting/upgrade-v0-3).
+وإذا كنت تستخدم v0.1.2، [فرَقِّ إلى v0.2.1 أولًا](/ar/self-hosting/upgrade-v0-2).
 
 ## المتطلبات الأساسية
 
-جهّز خادم Linux بمعمارية `amd64` (`x86_64`) مع Docker Engine وDocker Compose v2
+جهّز خادم Linux بمعمارية `amd64` (`x86_64`) مع Docker Engine وDocker Compose 2.23.1 أو أحدث
 و`curl` و`sed` وOpenSSL. تحتاج جلسة SSH تفاعلية وصلاحية استخدام Docker.
 يدعم الإصدار المنشور `linux/amd64` فقط.
 
@@ -47,11 +44,11 @@ openssl version
 في `release/self-host.json` قبل تنفيذه. عند اختلاف البصمة يتوقف الأمر ولا يُثبَّت شيء؛ لا تتجاوز الفحص:
 
 ```bash
-( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.2.1/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "b653c9e51106ff0d6778ad65163ebbed08c57c5dbc7c2ac869a31e9c32778032" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
+( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.3.0/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "a0ac2344406d1b63af09488572f331a48cd3b8885d1954ff11c874a7fe665863" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
 ```
 
 يسأل البرنامج عن العناوين العامة والبريد، وينشئ أسراراً جديدة، ويكتب `.env`
-بصلاحيات 600، ويتحقق من ملف Compose ثم يبدأ الخدمات. أبقِ وسم الصورة v0.2.1
+بصلاحيات 600، ويتحقق من ملف Compose ثم يبدأ الخدمات. أبقِ وسم الصورة v0.3.0
 للتثبيت المثبّت. يرفض وجود تثبيت أو وحدات Compose سابقة؛ لا تحذفها لتجاوز
 الفحص، بل استخدم دليل الترقية.
 
@@ -99,7 +96,7 @@ cd nibleaf
 حتى لا يزوّدك فرع `main` المتغيّر بقالب مختلف:
 
 ```bash
-git clone --branch v0.2.1 --depth 1 https://github.com/lord007tn/nibleaf.git
+git clone --branch v0.3.0 --depth 1 https://github.com/lord007tn/nibleaf.git
 cd nibleaf
 cp .env.production.example .env
 chmod 600 .env
@@ -174,19 +171,12 @@ docker compose logs --since=10m worker | grep -E 'email sent|email delivery fail
 `"name":"send-email"`، واقرأ الحقل `error` فيه. صحّح إعدادات البريد في `.env`، ونفّذ
 `docker compose up -d`، ثم اطلب رمزاً جديداً.
 
-في v0.2.1، يعرض طلب التسليم الفاشل خطأً في صفحة التسجيل. وفي `main` منذ
-[#459](https://github.com/lord007tn/nibleaf/pull/459)، تفتح إضافة الرسالة إلى طابور المهام
-بنجاح شاشة إدخال الرمز حتى إذا فشل المزوّد لاحقاً.
+في v0.3.0، تظهر شاشة الرمز عند إضافة الرسالة إلى طابور المهام. تحقّق من وصولها على حدة.
 
 ### أنشئ الموقع الأول
 
 أدخل الرمز، أو استخدم تسجيل الدخول عبر Google، لإنشاء المالك الأول. انشر
-صفحتين، وافتحهما بعد تسجيل الخروج، وابحث عن الثانية. مع التخزين الخارجي، ارفع صورة أيضاً
-وتحقق من رابطها. ومع التخزين المضمّن في v0.2.1، تجاوز فحصَي الصورة.
-
-**مشكلة معروفة في v0.2.1:** يفشل رفع الصور مع التخزين المضمّن. يعرض المحرّر رسالة
-تفيد بتعذّر رفع الصورة. لا يعني هذا العَرَض وحده أن تثبيتك معطّل. راجع
-[فشل عمليات الرفع في المتصفح](/ar/self-hosting/troubleshooting#فشل-عمليات-الرفع-في-المتصفح).
+صفحتين، وافتحهما بعد تسجيل الخروج، وابحث عن الثانية. ارفع صورة سواء استخدمت التخزين المضمّن أم الخارجي، ثم انشر مجددًا وتحقّق من ظهورها بعد تسجيل الخروج.
 
 عند الفشل احتفظ بـ`.env` والوحدات، واقرأ الخطأ الأول واستخدم
 [استكشاف الأخطاء](/ar/self-hosting/troubleshooting). لا تعِد تشغيل المثبّت لإصلاح

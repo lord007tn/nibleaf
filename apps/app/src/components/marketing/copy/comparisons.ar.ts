@@ -74,7 +74,7 @@ const ONE_VERSION = { 1: 'إصدار منشور واحد' } as const;
 const MONTHS = { 2: 'شهرين' } as const;
 const gitbookFreeUsers = ONE_USER[GITBOOK_FACTS.free.users];
 
-const AVAILABLE = `على Nibleaf Cloud وفي الإصدار ${release} للاستضافة الذاتية`;
+const AVAILABLE = `على Nibleaf Cloud وفي إصدارات الاستضافة الذاتية منذ ${release}`;
 
 const ASK_AI = `يتوفر «اسأل المساعد» مع المصادر وأسئلة المتابعة، واتصال الموقع عبر OpenAI أو OpenRouter وMCP والرؤى ${AVAILABLE}. ${draftSource} فعّل «اسأل المساعد» للقرّاء على حدة بأحد المصدرين. عند الاستضافة الذاتية، يلزم Qdrant للإجابات واختيار الاتصال، والتشفير لحفظ المفاتيح، وClickHouse للرؤى.`;
 

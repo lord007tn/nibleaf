@@ -166,7 +166,7 @@ case $PROJECT_NAME in ''|[!a-z0-9]*|*[!a-z0-9_-]*) fail 'COMPOSE_PROJECT_NAME mu
 for _file in .env compose.yaml compose.yml docker-compose.yaml docker-compose.yml docker-compose.prod.yml; do
   if [ -e "$INSTALL_DIR/$_file" ] || [ -L "$INSTALL_DIR/$_file" ]; then
     [ -z "${NIBLEAF_ANSWERS_FILE:-}" ] || fail 'Existing installation. Use the upgrade guide.'
-    fail "Existing installation in $INSTALL_DIR. Use https://docs.nibleaf.com/self-hosting/upgrade-v0-2; no files were changed."
+    fail "Existing installation in $INSTALL_DIR. Use https://docs.nibleaf.com/self-hosting/backups-upgrades#upgrade-a-pinned-release; no files were changed."
   fi
 done
 CONTAINERS=$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT_NAME") || fail 'Could not inspect existing Compose containers.'
@@ -174,7 +174,7 @@ VOLUMES=$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJEC
 # Also catch retained volumes whose Compose labels are missing.
 NAMED_VOLUMES=$(docker volume ls -q --filter "name=^${PROJECT_NAME}_") || fail 'Could not inspect existing volumes.'
 if [ -n "$CONTAINERS$VOLUMES$NAMED_VOLUMES" ]; then
-  fail "Existing Compose project or volumes for $PROJECT_NAME. Use https://docs.nibleaf.com/self-hosting/upgrade-v0-2; nothing was changed."
+  fail "Existing Compose project or volumes for $PROJECT_NAME. Use https://docs.nibleaf.com/self-hosting/backups-upgrades#upgrade-a-pinned-release; nothing was changed."
 fi
 APP_URL=${NIBLEAF_APP_URL:-$(prompt 'Public dashboard URL (https://docs.example.com)' '' NIBLEAF_APP_URL)}
 STORAGE_PUBLIC_ENDPOINT=${NIBLEAF_STORAGE_PUBLIC_ENDPOINT:-$(prompt 'Public storage URL (https://storage.example.com)' '' NIBLEAF_STORAGE_PUBLIC_ENDPOINT)}
@@ -295,7 +295,7 @@ say 'Nibleaf is running.'
 if [ -z "${NIBLEAF_ANSWERS_FILE:-}" ]; then
   say "Dashboard: $APP_URL"
   say "Configuration: $INSTALL_DIR/.env (mode 600)"
-say "Reverse proxy targets: dashboard -> 127.0.0.1:4310; storage -> maxio:9000 (or publish it to loopback)."
+  say "Reverse proxy targets: dashboard -> 127.0.0.1:4310; storage -> maxio:9000 (or publish it to loopback)."
   say "Check status: cd '$INSTALL_DIR' && docker compose ps"
 fi
 if [ "$EMAIL_DELIVERY_REQUIRED" = false ]; then

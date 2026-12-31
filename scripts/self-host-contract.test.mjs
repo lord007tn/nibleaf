@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { assertManifestMatches, buildSelfHostRelease } from './self-host-release.mjs';
 
-test('published v0.2.1 inputs remain checksum-identical while next-release templates evolve', async () => {
+test('self-host release snapshots match the manifest checksums', async () => {
   const release = await buildSelfHostRelease();
   assertManifestMatches(release);
 });
@@ -42,12 +42,12 @@ test('smoke refuses retained data and never prints Docker environment or service
   const script = await readFile('scripts/self-host-smoke.mjs', 'utf8');
   assert.ok(script.indexOf('assertUnusedProject(project)') < script.indexOf('await mkdtemp'));
   assert.doesNotMatch(script, /console\.error|throw error|console\.log\(dc/);
-  assert.match(script, /image: 'v0\.2\.1'/);
+  assert.match(script, /image: env\.NIBLEAF_VERSION/);
   const restore = await readFile('scripts/self-host-restore.test.mjs', 'utf8');
   assert.ok(restore.indexOf("assertUnusedProject('nibleaf-selfhost')") < restore.indexOf("dc('up'"));
 });
 
-test('next-release Compose forwards documented export/MCP values and includes bounded analytics', async () => {
+test('production Compose forwards documented export/MCP values and includes bounded analytics', async () => {
   const example = await readFile('.env.production.example', 'utf8');
   const keys = [...example.matchAll(/^(EXPORT_\w+|MCP_WRITE_RATE_LIMIT_PER_MIN|MCP_PUBLISH_RATE_LIMIT_PER_HOUR|PUBLISHED_FILES_CHECK)=/gm)].map(
     (match) => match[1],
