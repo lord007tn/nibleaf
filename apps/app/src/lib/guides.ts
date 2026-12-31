@@ -1,3 +1,5 @@
+import { docusaurusGuide, gitbookGuide, readmeGuide } from '@/components/marketing/copy/migration-guides';
+
 export type GuideLocale = 'ar' | 'en';
 
 export interface GuidePillar {
@@ -110,6 +112,45 @@ export const GUIDES: GuideEntry[] = [
       ar: 'احصر الروابط ودرّب التحويلات وقارن الصفحات وثبّت الكتابة ونفّذ التحويل مع شرط تراجع.',
     },
     next: { en: 'Run the included redirect-map verifier before DNS changes.', ar: 'شغّل مدقق خريطة التحويلات قبل تغيير DNS.' },
+  },
+  {
+    id: 'migrate-from-docusaurus',
+    pillar: 'migration',
+    job: 'migrate',
+    language: 'bilingual',
+    href: { en: docusaurusGuide.en.href, ar: docusaurusGuide.ar.href },
+    title: { en: docusaurusGuide.en.label, ar: docusaurusGuide.ar.label },
+    summary: {
+      en: 'Bring your docs folder into Nibleaf through Git, and see what you rebuild by hand.',
+      ar: 'انقل مجلد docs إلى Nibleaf عبر Git، واعرف ما ستعيد بناءه يدويًا.',
+    },
+    next: { en: 'List the page addresses of your current site.', ar: 'أعدّ قائمة بعناوين صفحات موقعك الحالي.' },
+  },
+  {
+    id: 'migrate-from-gitbook',
+    pillar: 'migration',
+    job: 'migrate',
+    language: 'bilingual',
+    href: { en: gitbookGuide.en.href, ar: gitbookGuide.ar.href },
+    title: { en: gitbookGuide.en.label, ar: gitbookGuide.ar.label },
+    summary: {
+      en: 'Import a space from its Git Sync repository after a preview, and see what is kept, changed, and lost.',
+      ar: 'استورد مساحة من مستودع Git Sync بعد معاينة، واعرف ما يبقى وما يتغيّر وما يُفقد.',
+    },
+    next: { en: 'Plan one import for each space.', ar: 'خطّط لاستيراد واحد لكل مساحة.' },
+  },
+  {
+    id: 'migrate-from-readme',
+    pillar: 'migration',
+    job: 'migrate',
+    language: 'bilingual',
+    href: { en: readmeGuide.en.href, ar: readmeGuide.ar.href },
+    title: { en: readmeGuide.en.label, ar: readmeGuide.ar.label },
+    summary: {
+      en: 'Export your guides as Markdown, prepare the files by hand, and import them as a draft.',
+      ar: 'صدّر أدلتك كملفات Markdown، وجهّز الملفات يدويًا، ثم استوردها كمسودة.',
+    },
+    next: { en: 'Try a few pages first if you have hundreds.', ar: 'إذا كانت لديك مئات الصفحات، فجرّب بضع صفحات أولًا.' },
   },
   {
     id: 'information-architecture',

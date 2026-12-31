@@ -25,7 +25,7 @@ export const load = async () => {
 
 export const Page = PrivacyPage;
 
-const LAST_UPDATED = 'August 23, 2026';
+const LAST_UPDATED = 'September 9, 2026';
 
 const SECTIONS: { heading: string; body: string }[] = [
   {
