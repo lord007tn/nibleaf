@@ -12,6 +12,10 @@ manifest remains the authority for the latest published artifact.
   down by moderators no longer name an address. If neither `ABUSE_EMAIL` nor
   `SUPPORT_EMAIL` is set, the published footer no longer shows **Report abuse**. Set `TERMS_URL` and `PRIVACY_URL` to link
   to your own HTTPS pages at sign-in and sign-up.
+- **Upgrade action** — The app, admin and API now read forwarding headers only from trusted proxies. If your proxy or CDN connects to Nibleaf from a public address, set `TRUSTED_PROXY_ADDRESSES` to its addresses or CIDR ranges on each receiving service. Until you list the proxy in `TRUSTED_PROXY_ADDRESSES`, the service ignores the forwarded client address, host and scheme. Visitors then share one rate limit, and redirects and links may use `http://`. If the app or admin connects to the API from a public address, add its outgoing address to `TRUSTED_PROXY_ADDRESSES` on the API. Look for a one-time warning naming this setting or readers seeing “Too many requests”.
+
+- **Source Compose upgrade** — The source `docker-compose.yml` publishes the app and API ports only on `127.0.0.1`. If you access either port from another machine or your proxy runs on another host or a separate container network, change that port’s binding in `docker-compose.yml` to a reachable address. Adding a different host IP under `ports` in a standard override file adds a second binding and keeps the original. Port bindings for production, installer and Coolify deployments are unchanged.
+
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 - Docusaurus notes, labelled tabs and heading links now display without converting their source. Git sync and publish checks flag omitted components, shared content, replaced labels and duplicate heading IDs. A heading that ends with `{#word}` now uses `word` as its link id and no longer shows it. Links to the old generated id of such a heading need updating.
 - English and Arabic comparison pages show the product and a passage of Arabic with code. The GitBook and Mintlify
