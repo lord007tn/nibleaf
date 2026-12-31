@@ -2,6 +2,7 @@ import { ExternalLink } from 'lucide-react';
 import { MarketingShell, primaryButton } from '@/components/cloud-marketing';
 import { checkedOn } from '@/lib/comparison-facts';
 import { docusaurusGuide } from './copy/migration-guides';
+import { MixedDirectionExample } from './mixed-direction-example';
 
 const platforms = [
   {
@@ -129,6 +130,8 @@ export function DocumentationPlatformsPage({ stars = 0 }: { stars?: number }) {
             </table>
           </div>
         </section>
+
+        <MixedDirectionExample lang="en" />
 
         <section className="border-border border-y bg-card/40">
           <div className="mx-auto max-w-4xl px-6 py-16">

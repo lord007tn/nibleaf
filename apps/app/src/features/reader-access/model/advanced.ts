@@ -147,10 +147,7 @@ const FIELD_CHECKS: Record<JwtField, (value: string) => JwtProblem | undefined> 
     if (!value) return;
     const parsed = parseJson(value);
     if (!parsed.ok) return 'json';
-    const mapping = parsed.value;
-    const isStringRecord =
-      typeof mapping === 'object' && mapping !== null && !Array.isArray(mapping) && Object.values(mapping).every((item) => typeof item === 'string');
-    return isStringRecord ? undefined : 'invalid';
+    return jwtAccessConfigBody.shape.claimMapping.safeParse(parsed.value).success ? undefined : 'invalid';
   },
 };
 
@@ -253,6 +250,7 @@ const AUDIT_ACTION_KEYS: Record<string, MessageKey> = {
   AUDIENCE_DELETED: 'settings.authentication.reader.audit.action.audienceDeleted',
   READER_INVITED: 'settings.authentication.reader.audit.action.readerInvited',
   READER_UPDATED: 'settings.authentication.reader.audit.action.readerUpdated',
+  PORTAL_SUBJECT_UNLINKED: 'settings.visibility.jwt.unlinked',
   READER_REVOKED: 'settings.authentication.reader.audit.action.readerRevoked',
   READER_RESTORED: 'settings.authentication.reader.audit.action.readerRestored',
   READERS_RESTORED: 'settings.authentication.reader.audit.action.readersRestored',

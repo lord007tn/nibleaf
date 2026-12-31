@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./asset-path": "./src/asset-path.ts",
     "./operator-settings": "./src/operator-settings.mjs",
     "./operator-support": "./src/operator-support.ts",
     "./asset-references": "./src/asset-references.ts",
@@ -15,6 +16,7 @@
     "./callouts": "./src/callouts.ts",
     "./docusaurus": "./src/docusaurus.ts",
     "./reader-markdown": "./src/reader-markdown.ts",
+    "./trusted-proxy": "./src/trusted-proxy.ts",
     "./client-ip": "./src/client-ip.ts",
     "./legal": "./src/legal.ts",
     "./languages": "./src/languages.ts",

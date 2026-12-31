@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@/errors';
 import type { HonoEnv } from '@/lib/hono/context';
 
-vi.mock('@nibleaf/auth/server', () => ({ auth: { api: { getSession: vi.fn() } } }));
+vi.mock('@nibleaf/auth/server', () => ({ auth: { api: { getSession: vi.fn(async () => null) } } }));
 vi.mock('@nibleaf/bullmq', () => ({ createJob: vi.fn(async () => undefined), QueueNames: { EMAIL: 'email', SEARCH: 'search' } }));
 vi.mock('@nibleaf/email', () => ({ renderReaderInvitationEmail: vi.fn() }));
 vi.mock('@/env', () => ({ env: { APP_URL: 'https://docs.example.invalid' } }));
@@ -122,21 +122,238 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
         claimMapping: { staff: audience.id },
       },
     });
-    const assertion = await new SignJWT({ groups, email: identity.email })
-      .setProtectedHeader({ alg: 'ES256', kid: 'synthetic' })
-      .setIssuer(issuer)
-      .setAudience('docs')
-      .setSubject(identity.subject)
-      .setIssuedAt()
-      .setExpirationTime('2m')
-      .setJti(randomUUID())
-      .sign(privateKey);
+    const sign = (includeEmail = true) =>
+      new SignJWT({ groups, ...(includeEmail ? { email: identity.email } : {}) })
+        .setProtectedHeader({ alg: 'ES256', kid: 'synthetic' })
+        .setIssuer(issuer)
+        .setAudience('docs')
+        .setSubject(identity.subject)
+        .setIssuedAt()
+        .setExpirationTime('2m')
+        .setJti(randomUUID())
+        .sign(privateKey);
 
+    const assertion = await sign();
     const app = new Hono<HonoEnv>();
     app.onError((error, ctx) => (error instanceof AppError ? ctx.json(error.toJSON(), error.status) : ctx.json({ error: error.message }, 500)));
-    app.post('/jwt', async (ctx) => ctx.json(await readerAccess.jwtReaderHandoff(ctx, project.id, assertion)));
-    return { project, provider, assertion, identity, exchange: () => app.request('/jwt', { method: 'POST' }) };
+    app.post('/jwt', async (ctx) => ctx.json(await readerAccess.jwtReaderHandoff(ctx, project.id, await ctx.req.text())));
+    app.post('/activate', async (ctx) => ctx.json(await readerAccess.activateReaderInvitation(ctx, await ctx.req.text())));
+    return {
+      project,
+      provider,
+      assertion,
+      identity,
+      sign,
+      activate: (body: string) => app.request('/activate', { method: 'POST', body }),
+      exchange: (body = assertion) => app.request('/jwt', { method: 'POST', body }),
+    };
   };
+
+  it('signs in both first arrivals for the same reader', async () => {
+    const { project, exchange, sign } = await jwtFixture();
+    const second = await sign();
+    // Both reads can finish, but neither insert can start until release.
+    const held = await hold((tx) => tx.$executeRaw`LOCK TABLE "reader" IN SHARE MODE`);
+    const responses = Promise.all([exchange(), exchange(second)]);
+    try {
+      await waitForBlocked(2, held.pid);
+    } finally {
+      await held.release();
+    }
+    expect((await responses).map((r) => r.status)).toEqual([200, 200]);
+    const where = { projectId: project.id };
+    expect(await db.prisma.reader.count({ where })).toBe(1);
+    expect(await db.prisma.readerSession.count({ where: { ...where, revokedAt: null } })).toBe(2);
+  });
+
+  it.each(['subject', 'replacement', 'email', 'unchanged'])('checks previous links and sessions on portal sign-in (%s)', async (change) => {
+    const { project, provider, identity, exchange, activate } = await jwtFixture();
+    const projectId = project.id;
+    const reader = await db.prisma.reader.create({
+      data: {
+        projectId,
+        email: change === 'email' ? 'previous@example.invalid' : identity.email,
+        externalSubject:
+          change === 'subject' ? null : readerAccess.jwtReaderIdentity(provider.issuer, change === 'replacement' ? 'previous' : identity.subject),
+      },
+    });
+    const link = async () => {
+      const token = randomUUID();
+      await db.prisma.readerInvitation.create({
+        data: { projectId, readerId: reader.id, tokenHash: sha256(token), createdById: 'admin', expiresAt: new Date(Date.now() + 60_000) },
+      });
+      return token;
+    };
+    const viewer = (r: Response) =>
+      readerAccess.resolveViewerAccess(projectId, 'READERS', new Headers({ cookie: r.headers.get('set-cookie')?.split(';')[0] ?? '' }));
+    const previous = await activate(await link());
+    expect(await viewer(previous)).toMatchObject({ kind: 'reader' });
+    const spare = await link();
+    const current = await exchange();
+    expect(await viewer(current)).toMatchObject({ kind: 'reader' });
+    expect(await db.prisma.reader.count({ where: { projectId } })).toBe(1);
+    expect(Boolean(await viewer(previous))).toBe(change === 'unchanged');
+    expect((await activate(spare)).status).toBe(change === 'unchanged' ? 200 : 404);
+  });
+
+  it.each(['subject', 'email'])('accepts concurrent portal updates to the same %s', async (change) => {
+    const { project, provider, identity, exchange, sign } = await jwtFixture();
+    const projectId = project.id;
+    const { id } = await db.prisma.reader.create({
+      data: {
+        projectId,
+        email: change === 'email' ? 'old@example.invalid' : identity.email,
+        externalSubject: change === 'subject' ? null : readerAccess.jwtReaderIdentity(provider.issuer, identity.subject),
+      },
+    });
+    const second = await sign();
+    const held = await hold((tx) => tx.$queryRaw`SELECT "id" FROM "reader" WHERE "id"=${id} FOR UPDATE`);
+    const responses = Promise.all([exchange(), exchange(second)]);
+    try {
+      await waitForBlocked(2, held.pid);
+    } finally {
+      await held.release();
+    }
+    expect((await responses).map((r) => r.status)).toEqual([200, 200]);
+    expect(await db.prisma.readerSession.count({ where: { readerId: id, revokedAt: null } })).toBe(2);
+  });
+
+  it.each(['subject', 'email'])('preserves revocation of the %s holder', async (field) => {
+    const { project, provider, identity, exchange, assertion } = await jwtFixture();
+    const projectId = project.id;
+    const revoked = { revokedAt: new Date(), status: 'REVOKED' };
+    const subject = await db.prisma.reader.create({
+      data: {
+        projectId,
+        externalSubject: readerAccess.jwtReaderIdentity(provider.issuer, identity.subject),
+        ...(field === 'subject' ? revoked : {}),
+      },
+    });
+    const email = await db.prisma.reader.create({ data: { projectId, email: identity.email, ...(field === 'email' ? revoked : {}) } });
+    await expect(readerAccess.testJwtAccess(projectId, assertion)).rejects.toMatchObject({
+      details: { revokedReader: field === 'subject' ? subject.id : identity.email },
+    });
+    await expect(readerAccess.unlinkPortalSubject(projectId, subject.id, 'admin', assertion)).rejects.toMatchObject({ status: 409 });
+    expect(await db.prisma.reader.findUnique({ where: { id: subject.id } })).toEqual(subject);
+    expect(await db.prisma.reader.findUnique({ where: { id: email.id } })).toEqual(email);
+    expect((await exchange()).status).toBe(400);
+  });
+
+  it('uses the locked portal identity for session changes', async () => {
+    const { project, provider, identity, exchange } = await jwtFixture();
+    const projectId = project.id;
+    const externalSubject = readerAccess.jwtReaderIdentity(provider.issuer, identity.subject);
+    let scanned = false;
+    let resume!: () => void;
+    const paused = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    // Pause only the first exchange after its real PostgreSQL lock query.
+    const transaction = db.prisma.$transaction.bind(db.prisma);
+    const gate = vi.spyOn(db.prisma, '$transaction').mockImplementationOnce((write, options) =>
+      transaction(
+        (tx) =>
+          write(
+            new Proxy(tx, {
+              get(target, key) {
+                if (key !== '$queryRaw') return Reflect.get(target, key);
+                return async (sql: TemplateStringsArray, ...args: unknown[]) => {
+                  const rows = await tx.$queryRaw(sql, ...args);
+                  if (sql.join('?').includes('FROM "reader"')) {
+                    scanned = true;
+                    await paused;
+                  }
+                  return rows;
+                };
+              },
+            }),
+          ),
+        options,
+      ),
+    );
+    const pending = exchange();
+    try {
+      await vi.waitFor(() => expect(scanned).toBe(true));
+      const { id } = await db.prisma.reader.create({ data: { projectId, email: identity.email, externalSubject } });
+      const held = await hold(async (tx) => {
+        await tx.reader.update({ where: { id }, data: { email: 'changed@example.invalid' } });
+        await tx.readerSession.create({
+          data: { projectId, readerId: id, tokenHash: sha256(randomUUID()), expiresAt: new Date(Date.now() + 60_000) },
+        });
+      });
+      try {
+        resume();
+        await waitForBlocked(1, held.pid);
+      } finally {
+        await held.release();
+      }
+      const response = await pending;
+      expect(response.status).toBe(200);
+      const headers = new Headers({ cookie: response.headers.get('set-cookie')?.split(';')[0] ?? '' });
+      expect(await readerAccess.resolveViewerAccess(projectId, 'READERS', headers)).toMatchObject({ readerId: id });
+      expect(await db.prisma.readerSession.count({ where: { readerId: id, revokedAt: null } })).toBe(1);
+    } finally {
+      resume();
+      gate.mockRestore();
+      await pending;
+    }
+  });
+
+  it('keeps the email and sessions when the portal omits email', async () => {
+    const { project, identity, exchange, sign } = await jwtFixture();
+    expect((await exchange()).status).toBe(200);
+    expect((await exchange(await sign(false))).status).toBe(200);
+    const where = { projectId: project.id };
+    expect(await db.prisma.reader.findFirst({ where })).toMatchObject({ email: identity.email });
+    expect(await db.prisma.readerSession.count({ where: { ...where, revokedAt: null } })).toBe(2);
+  });
+
+  it('respects a committed revocation when unlinking', async () => {
+    const { project, provider, identity, assertion } = await jwtFixture();
+    const projectId = project.id;
+    const externalSubject = readerAccess.jwtReaderIdentity(provider.issuer, identity.subject);
+    const subject = await db.prisma.reader.create({ data: { projectId, externalSubject } });
+    const target = await db.prisma.reader.create({ data: { projectId, email: identity.email } });
+    const revokedAt = new Date();
+    const held = await hold((tx) => tx.reader.update({ where: { id: subject.id }, data: { revokedAt, status: 'REVOKED' } }));
+    const unlink = readerAccess.unlinkPortalSubject(projectId, subject.id, 'admin', assertion).catch((error: unknown) => error);
+    try {
+      await waitForBlocked(1, held.pid);
+    } finally {
+      await held.release();
+    }
+    expect(await unlink).toMatchObject({ status: 409 });
+    expect(await db.prisma.reader.findUnique({ where: { id: subject.id } })).toMatchObject({ externalSubject, revokedAt, status: 'REVOKED' });
+    expect(await db.prisma.reader.findUnique({ where: { id: target.id } })).toEqual(target);
+    expect(await db.prisma.readerAuditLog.count({ where: { projectId } })).toBe(0);
+  });
+
+  it('lets an Admin unlink the conflicting portal subject and records the change', async () => {
+    const { project, provider, identity, exchange, sign } = await jwtFixture();
+    const projectId = project.id;
+    const externalSubject = readerAccess.jwtReaderIdentity(provider.issuer, identity.subject);
+    const original = await db.prisma.reader.create({ data: { projectId, externalSubject } });
+    const target = await db.prisma.reader.create({ data: { projectId, email: identity.email } });
+    expect((await exchange()).status).toBe(400);
+    const sample = await sign();
+    await expect(readerAccess.testJwtAccess(projectId, sample)).rejects.toMatchObject({
+      details: { reason: 'jwt_two_readers', readerId: original.id },
+    });
+    const other = await fixture();
+    const outside = await db.prisma.reader.create({ data: { projectId: other.project.id, externalSubject } });
+    await expect(readerAccess.unlinkPortalSubject(projectId, outside.id, 'admin', sample)).rejects.toMatchObject({ status: 409 });
+    expect(await db.prisma.reader.findUnique({ where: { id: outside.id } })).toEqual(outside);
+    await expect(readerAccess.unlinkPortalSubject(projectId, target.id, 'admin', sample)).rejects.toMatchObject({ status: 409 });
+    await readerAccess.unlinkPortalSubject(projectId, original.id, 'admin', sample);
+    await expect(readerAccess.unlinkPortalSubject(projectId, original.id, 'admin', sample)).rejects.toMatchObject({ status: 409 });
+    expect(await db.prisma.reader.findUnique({ where: { id: original.id } })).toMatchObject({ externalSubject: null });
+    expect(await db.prisma.readerAuditLog.findFirst({ where: { projectId, readerId: original.id } })).toMatchObject({
+      actorUserId: 'admin',
+      action: 'PORTAL_SUBJECT_UNLINKED',
+      metadata: { field: 'subject' },
+    });
+    expect(await (await exchange(sample)).json()).toMatchObject({ readerId: target.id });
+  });
 
   it('completes a valid JWT exchange with exactly one session', async () => {
     // The exchange compares the locked row's updatedAt with the Prisma read of
@@ -304,6 +521,20 @@ describe.skipIf(process.env.READER_ACCESS_POSTGRES !== '1')('reader access revoc
     await db.prisma.readerSession.create({ data: { ...owned, tokenHash: sha256(randomUUID()) } });
     return { projectId: project.id, readerId: reader.id, email: reader.email as string, link };
   };
+  it('lists failed delivery only for the current invitation', async () => {
+    const { projectId, readerId, link } = await readerWithLink();
+    await db.prisma.readerInvitation.update({ where: { id: link.id }, data: { deliveryFailedAt: new Date() } });
+    const listed = async () => (await readerAccess.listReaderAccess(projectId)).readers[0];
+    expect(await listed()).toMatchObject({ invitationDeliveryFailed: true });
+    const resent = await readerAccess.resendReaderInvitation(projectId, readerId, 'admin');
+    const { createJob } = await import('@nibleaf/bullmq');
+    expect(createJob).toHaveBeenLastCalledWith(
+      'email',
+      expect.objectContaining({ data: expect.objectContaining({ readerInvitationId: resent.invitation.id }) }),
+    );
+    expect(await listed()).toMatchObject({ invitationDeliveryFailed: false });
+  });
+
   const usableLinks = (readerId: string) => db.prisma.readerInvitation.findMany({ where: { readerId, acceptedAt: null, revokedAt: null } });
   const liveSessions = (readerId: string) => db.prisma.readerSession.count({ where: { readerId, revokedAt: null } });
   /** Hold the reader's unused link, so whatever cancels it waits here. */
