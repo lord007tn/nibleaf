@@ -1068,14 +1068,24 @@ export const jwtReaderHandoff = async (ctx: Context<HonoEnv>, projectId: string,
       });
       return id;
     });
-  const readerId = await exchange().catch((error: unknown) => {
+  const isReaderConflict = (error: unknown) => {
     const failure = error as Prisma.PrismaClientKnownRequestError;
-    if (failure?.code !== 'P2002' || failure.meta?.modelName !== 'Reader') throw error;
-    return exchange();
-  });
+    return failure?.code === 'P2002' && failure.meta?.modelName === 'Reader';
+  };
+  let reason = 'two_readers';
+  const readerId = await exchange()
+    .catch((error: unknown) => {
+      if (!isReaderConflict(error)) throw error;
+      return exchange();
+    })
+    .catch((retryError: unknown) => {
+      if (!isReaderConflict(retryError)) throw retryError;
+      reason = 'reader_conflict';
+      return null;
+    });
   if (!readerId) {
     // The caller learns nothing about who is on the site; Test JWT tells an Admin why.
-    await logAudit({ projectId, action: 'JWT_REJECTED', metadata: { reason: 'two_readers' }, ipHash: fingerprint.ipHash });
+    await logAudit({ projectId, action: 'JWT_REJECTED', metadata: { reason }, ipHash: fingerprint.ipHash });
     throw badRequest('The JWT assertion is invalid or expired.');
   }
   setSessionCookie(ctx, projectId, sessionToken, expiresAt);

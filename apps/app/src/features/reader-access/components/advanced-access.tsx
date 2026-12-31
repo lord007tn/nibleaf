@@ -284,12 +284,14 @@ function AudiencesSection({ projectId, data, status }: Props) {
 // ─── JWT portal handoff ─────────────────────────────────────────────────────
 
 function ClaimMapping({
+  describedBy,
   audiences,
   disabled,
   value,
   onChange,
   children,
 }: {
+  describedBy?: string;
   audiences: ReaderAccessData['audiences'];
   disabled: boolean;
   value: string;
@@ -333,6 +335,7 @@ function ClaimMapping({
       >
         <SelectTrigger
           aria-label={id === null ? t('settings.visibility.audiences.name') : key}
+          aria-describedby={unknown ? describedBy : undefined}
           aria-invalid={unknown || undefined}
           className="min-w-0 flex-1"
           disabled={disabled || (id === null && (!key || mapping.has(key)))}
@@ -542,7 +545,13 @@ function JwtSection({ projectId, data, status, onInvalid }: Props & { onInvalid:
               >
                 {({ controlProps, value, onValueChange }) =>
                   item.name === 'claimMapping' ? (
-                    <ClaimMapping audiences={data.audiences} disabled={manage.disabled} value={value} onChange={onValueChange}>
+                    <ClaimMapping
+                      describedBy={controlProps['aria-describedby']}
+                      audiences={data.audiences}
+                      disabled={manage.disabled}
+                      value={value}
+                      onChange={onValueChange}
+                    >
                       <Textarea
                         {...controlProps}
                         className="min-h-24 font-mono text-xs"

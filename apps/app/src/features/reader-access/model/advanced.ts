@@ -147,10 +147,7 @@ const FIELD_CHECKS: Record<JwtField, (value: string) => JwtProblem | undefined> 
     if (!value) return;
     const parsed = parseJson(value);
     if (!parsed.ok) return 'json';
-    const mapping = parsed.value;
-    const isStringRecord =
-      typeof mapping === 'object' && mapping !== null && !Array.isArray(mapping) && Object.values(mapping).every((item) => typeof item === 'string');
-    return isStringRecord ? undefined : 'invalid';
+    return jwtAccessConfigBody.shape.claimMapping.safeParse(parsed.value).success ? undefined : 'invalid';
   },
 };
 
