@@ -22,7 +22,7 @@
     "@nibleaf/logger": "workspace:*",
     "@nibleaf/usage": "workspace:*",
     "@t3-oss/env-core": "^0.13.11",
-    "bullmq": "^6.9.0",
+    "bullmq": "^6.9.3",
     "ioredis": "^6.2.0",
     "zod": "^4.6.7"
   },
