@@ -273,6 +273,31 @@ describe('a GitBook space', () => {
     ]);
   });
 
+  it('omits conditions before reading titles or expanding includes and counts nested blocks', async () => {
+    files({
+      'README.md': '# Home {% if a %}SECRET\n{% include "missing.md" %}{% if b %}SECRET{% endif %}{% endif %}\nPublic',
+      'next.md': '# Next\n{% include ".gitbook/includes/part.md" %}',
+      '.gitbook/includes/part.md': '{% if c %}SECRET{% else %}SECRET{% endif %}',
+    });
+    const report = await preview();
+    const result = await importPages();
+    expect(JSON.stringify([report, result])).not.toContain('SECRET');
+    expect(result.pages.some(({ content }) => content.includes('Public'))).toBe(true);
+    expect(result.summary.warnings.filter((line) => /conditional/i.test(line))).toEqual([expect.stringMatching(/3.*README.md.*next.md/)]);
+    expect(report.blocks).toContainEqual({ kind: 'condition', count: 3, page: 'README.md, next.md' });
+  });
+
+  it.each([
+    ['metadata', '---\nsearchKeywords: [one]\n---\n# Page', /covers/i],
+    ['variables', '<code class="expression">space.vars.version</code>', /variable/i],
+    ['images', '<picture><source media="(prefers-color-scheme: dark)" srcset="b.png"><img src="a.png"></picture>', /dark/i],
+  ] as const)('reports %s once in the result and preview', async (kind, source, label) => {
+    files({ 'one.md': source, 'two.md': source });
+    const warnings = (await importPages()).summary.warnings.filter((line) => label.test(line));
+    expect(warnings).toEqual([expect.stringMatching(/2.*one.md.*two.md/)]);
+    expect((await preview()).blocks).toContainEqual({ kind, count: 2, page: 'one.md, two.md' });
+  });
+
   it('hides the pages under a page with a condition too, and names all of them in one line each', async () => {
     files({
       'SUMMARY.md': '* [Home](README.md)\n* [Beta](beta.md)\n  * [Setup](beta/setup.md)\n    * [Keys](beta/keys.md)\n* [Open](open.md)\n',

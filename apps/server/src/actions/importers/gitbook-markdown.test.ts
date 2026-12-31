@@ -454,13 +454,28 @@ describe('convertGitBookMarkdown', () => {
     expect(convert(source).content).toBe(source);
   });
 
-  it('unwraps unknown and conditional blocks and reports them', () => {
-    const { content, warnings } = convert('{% if visitor.claims.plan %}\nPro\n{% endif %}\n{% mystery a="b" %}\nKept\n{% endmystery %}');
-    expect(content).toBe('Pro\n\nKept');
-    expect(warnings).toEqual([
-      'Adaptive-content conditions ({% if %}) were removed; all conditional content is now visible to every reader.',
-      'Unsupported GitBook block "{% mystery %}" was removed; its content was kept.',
-    ]);
+  it.each([
+    'one{% elif b %}two{% elsif c %}three{% else %}four',
+    'one{% if b %}two{% endif %}three',
+    '\n- one\n- two\n\n| a |\n|---|\n| secret |\n',
+    '\n~~~md\n{% endif %}\n~~~\nsecret',
+  ])('leaves out the entire conditional block around %s', (body) => {
+    expect(convert('Before{% if visitor.claims.plan %}' + body + '{% endif %}After').content).toBe('BeforeAfter');
+  });
+
+  it('leaves out everything after an unclosed condition', () => {
+    expect(convert('Before{% if a %}one{% if b %}two{% endif %}three').content).toBe('Before');
+  });
+
+  it('keeps conditions in code examples as written', () => {
+    const source = '~~~md\n{% if a %}one{% else %}two{% endif %}\n~~~';
+    expect(convert(source).content).toBe(source);
+  });
+
+  it('still unwraps unknown blocks and reports them', () => {
+    const { content, warnings } = convert('{% mystery a="b" %}\nKept\n{% endmystery %}');
+    expect(content).toBe('Kept');
+    expect(warnings).toEqual(['Unsupported GitBook block "{% mystery %}" was removed; its content was kept.']);
   });
 
   it('reports missing files and OpenAPI blocks', () => {
