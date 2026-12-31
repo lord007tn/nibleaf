@@ -2,8 +2,9 @@ import type { SelfHostingCopy } from './types';
 
 export const selfHostingEn: SelfHostingCopy = {
   meta: {
-    title: 'Nibleaf self-hosting status and deployment architecture',
-    description: 'Install Nibleaf with the public Docker Compose release, then configure DNS, TLS, backups, and monitoring for your environment.',
+    title: 'Self-hosted knowledge base and documentation | Nibleaf',
+    description:
+      'Run a public knowledge base, help center or team wiki on your own server with Docker Compose. See the requirements, limits and export options.',
     breadcrumb: ['Home', 'Self-hosting'],
   },
   header: {
@@ -18,6 +19,20 @@ export const selfHostingEn: SelfHostingCopy = {
       'The production Compose file keeps PostgreSQL, cache, workers, and storage on the internal network.',
     ],
     guide: { label: 'Follow the deployment guide', href: '/blog/self-host-documentation-site-docker-compose' },
+  },
+  requirements: {
+    title: 'What your server needs',
+    items: [
+      { title: 'Server', body: 'Linux on amd64 (x86_64), with Docker Engine and Docker Compose v2. The published image does not support ARM.' },
+      { title: 'Addresses', body: 'One hostname for the dashboard, another for file storage, and a reverse proxy that handles TLS.' },
+      { title: 'Sign-in', body: 'Postmark or an SMTP server to email sign-in codes. Google sign-in works instead if you set it up.' },
+      { title: 'Backups', body: 'Space for database and file backups, and somewhere outside the server to keep them.' },
+      {
+        title: 'Optional services',
+        body: 'Qdrant for Ask AI, and ClickHouse for search and reader insights. Publishing and built-in search work without them.',
+      },
+    ],
+    link: { label: 'Read the installation guide', href: 'https://docs.nibleaf.com/getting-started/self-hosted' },
   },
   architecture: {
     title: 'What the deployment contains',
@@ -38,6 +53,31 @@ export const selfHostingEn: SelfHostingCopy = {
       {
         title: 'Ingress and DNS',
         body: 'TLS, the main application hostname, project subdomains, and custom domains depend on correctly configured ingress and DNS records.',
+      },
+    ],
+  },
+  buyer: {
+    title: 'Before you choose self-hosting',
+    items: [
+      {
+        title: 'What you can run',
+        body: 'Publish a public knowledge base, help center or product guide. For an internal wiki, let only your team read the site.',
+        link: { label: 'Choose who can read your site', href: 'https://docs.nibleaf.com/secure-access/private-reader-access' },
+      },
+      {
+        title: 'Your first publish',
+        body: 'After the installer finishes, sign in, create a site, write two pages and select Publish. Then open the site signed out and search for a phrase from the second page.',
+        link: { label: 'Publish your changes', href: 'https://docs.nibleaf.com/use-nibleaf/publishing' },
+      },
+      {
+        title: 'Limits',
+        body: 'Several people can’t type in the same page at once, and there is no SAML or SCIM. You run the server, so monitoring, upgrades and recovery are yours.',
+        link: { label: 'Read the known limitations', href: 'https://docs.nibleaf.com/reference/known-limitations' },
+      },
+      {
+        title: 'If you leave',
+        body: 'Export your published pages as Markdown files or a static HTML site. Comments, analytics and team members are not in the export.',
+        link: { label: 'Export your docs', href: 'https://docs.nibleaf.com/use-nibleaf/exports' },
       },
     ],
   },

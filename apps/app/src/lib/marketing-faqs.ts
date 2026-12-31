@@ -18,6 +18,18 @@ export const marketingFaqs: { q: string; a: string }[] = [
     a: 'No page or seat plan cap is published for the beta. Fair-use safeguards, feature limits, and operator quotas still apply, including AI request/token budgets and import/export limits.',
   },
   {
+    q: 'Can I use Nibleaf for a public knowledge base or an internal wiki?',
+    a: 'Yes, with either option. A new site is public, so anyone can read your knowledge base. For an internal wiki, let only your team read the site.',
+  },
+  {
+    q: 'What does a self-hosted server need?',
+    a: 'A Linux amd64 server with Docker Engine and Docker Compose v2, one hostname for the dashboard and another for storage, a reverse proxy that handles TLS, and a way to sign in: Postmark or SMTP for emailed codes, or Google.',
+  },
+  {
+    q: 'How do I take my content with me if I leave?',
+    a: 'Export your published pages as Markdown files or a static HTML site. You can also download your draft pages as Markdown. Comments, analytics and team members are not in the export.',
+  },
+  {
     q: 'Can I use my own object storage?',
     a: 'When you self-host, the instance operator can configure S3-compatible object storage. This is an instance-level integration; workspace-level bring-your-own storage on Nibleaf Cloud is not promised here.',
   },

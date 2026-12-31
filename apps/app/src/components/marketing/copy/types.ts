@@ -234,12 +234,20 @@ export interface PricingCopy {
   finalCta: { title: string; body: string; primary: Cta; secondary: Cta };
 }
 
+/** What to know before choosing: uses, the first publish, limits and leaving. */
+export interface BuyerDetails {
+  title: string;
+  items: { title: string; body: string; link?: Cta }[];
+}
+
 /** `/self-hosting` and `/ar/self-hosting`. */
 export interface SelfHostingCopy {
   meta: MarketingPageMeta;
   header: { eyebrow: string; title: string; body: string; checksTitle: string; checks: string[]; guide: Cta };
   /** Four items, shown with the application, data, storage and ingress icons in that order. */
+  requirements: { title: string; items: { title: string; body: string }[]; link: Cta };
   architecture: { title: string; body: string; items: { title: string; body: string }[] };
+  buyer: BuyerDetails;
   verify: { title: string; paragraphs: string[] };
 }
 
@@ -248,6 +256,7 @@ export interface CloudCopy {
   meta: MarketingPageMeta;
   header: { eyebrow: string; title: string; body: string; primaryCta: Cta; secondaryCta: Cta };
   included: { eyebrow: string; title: string; items: LandingCopy['more']['items'] };
+  buyer: BuyerDetails;
   selfHost: { title: string; body: string; cta: Cta };
 }
 

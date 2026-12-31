@@ -6,6 +6,8 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- The self-hosting and Cloud pages, in English and Arabic, now cover the first publish, limits and how to export your content. The self-hosting page lists what a server needs, and the pricing page links to the Docker Compose article.
+
 - **Self-hosting upgrade:** Update your Compose file and run `docker compose up -d`.
   Until you set `SUPPORT_EMAIL`,
   suspended accounts, new sign-in emails and publishing errors for sites taken

@@ -6,9 +6,8 @@ import type { CloudCopy } from './types';
 // shows: «المرحلة التجريبية» (beta), «بطاقة دفع», «الاستضافة الذاتية».
 export const cloudAr: CloudCopy = {
   meta: {
-    title: 'Nibleaf Cloud: مواقع توثيق مستضافة',
-    description:
-      'استضافة مُدارة لـ Nibleaf، نتولى فيها إدارة لوحة التحكم وقاعدة البيانات والتخزين وإجراء التحديثات نيابةً عنك. مجانية خلال المرحلة التجريبية، بلا بطاقة دفع عند التسجيل.',
+    title: 'Nibleaf Cloud: توثيق وقاعدة معرفة مستضافة',
+    description: 'انشر قاعدة معرفة عامة أو مركز مساعدة أو ويكي لفريقك دون أن تشغّل خادمًا. مجاني خلال المرحلة التجريبية، بلا بطاقة دفع عند التسجيل.',
     breadcrumb: ['الرئيسية', 'السحابة'],
   },
   header: {
@@ -19,6 +18,31 @@ export const cloudAr: CloudCopy = {
     secondaryCta: { label: 'اطّلع على الأسعار', href: '/ar/pricing' },
   },
   included: { eyebrow: 'المزايا المضمّنة', title: 'ما تحصل عليه في Nibleaf Cloud', items: landingAr.more.items },
+  buyer: {
+    title: 'قبل أن تبدأ على السحابة',
+    items: [
+      {
+        title: 'ما يمكنك نشره',
+        body: 'انشر قاعدة معرفة عامة أو مركز مساعدة أو دليلًا لمنتجك. وإذا أردت ويكي داخليًا، فاجعل قراءة الموقع متاحة لفريقك وحده.',
+        link: { label: 'اختر من يستطيع قراءة موقعك', href: 'https://docs.nibleaf.com/ar/secure-access/private-reader-access' },
+      },
+      {
+        title: 'أول نشر',
+        body: 'سجّل ببريدك الإلكتروني أو بحساب Google، وسمِّ موقعك، واكتب صفحتين، ثم اختر «نشر». يستغرق الدليل نحو 10 دقائق.',
+        link: { label: 'اتبع دليل الموقع الأول', href: 'https://docs.nibleaf.com/ar/getting-started/cloud' },
+      },
+      {
+        title: 'القيود',
+        body: 'لا يستطيع عدة أشخاص الكتابة في الصفحة نفسها في الوقت نفسه، ولا يتوفر SAML أو SCIM. ولإجابات المساعد والاستيراد والتصدير حدود استخدام. ولا تتضمن المرحلة التجريبية ضمانًا لاستمرار الخدمة أو للدعم.',
+        link: { label: 'اقرأ القيود المعروفة', href: 'https://docs.nibleaf.com/ar/reference/known-limitations' },
+      },
+      {
+        title: 'إذا قررت المغادرة',
+        body: 'صدّر صفحاتك المنشورة ملفات Markdown أو مستند PDF أو موقع HTML ثابتًا. لا يشمل التصدير التعليقات ولا التحليلات ولا أعضاء الفريق.',
+        link: { label: 'صدّر وثائقك', href: 'https://docs.nibleaf.com/ar/use-nibleaf/exports' },
+      },
+    ],
+  },
   selfHost: {
     title: landingAr.paths.title,
     body: 'تفضّل خوادمك الخاصة؟ ثبّت الإصدار المرخّص بموجب AGPL-3.0 باستخدام Docker Compose. وتتاح المزايا الجديدة في الاستضافة الذاتية عند طرح إصدار يشملها.',

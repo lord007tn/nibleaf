@@ -6,8 +6,8 @@ import type { SelfHostingCopy } from './types';
 // «نطاق مخصّص»; "deploy" is «التشغيل» so it never reads as «النشر» (publish).
 export const selfHostingAr: SelfHostingCopy = {
   meta: {
-    title: 'استضافة Nibleaf ذاتيًا: الحالة ومعمارية التشغيل',
-    description: 'ثبّت Nibleaf بإصدار Docker Compose العام، ثم اضبط DNS وTLS والنسخ الاحتياطية والمراقبة بما يناسب بيئتك.',
+    title: 'قاعدة معرفة وتوثيق باستضافة ذاتية | Nibleaf',
+    description: 'شغّل قاعدة معرفة عامة أو مركز مساعدة أو ويكي لفريقك على خادمك باستخدام Docker Compose. اطّلع على المتطلبات والقيود وخيارات التصدير.',
     breadcrumb: ['الرئيسية', 'الاستضافة الذاتية'],
   },
   header: {
@@ -22,6 +22,20 @@ export const selfHostingAr: SelfHostingCopy = {
       'يُبقي ملف Compose الخاص بالإنتاج PostgreSQL والذاكرة المؤقتة والعمليات الخلفية والتخزين على الشبكة الداخلية.',
     ],
     guide: { label: 'اتّبع دليل الاستضافة الذاتية خطوة بخطوة', href: '/blog/self-host-documentation-site-docker-compose-ar' },
+  },
+  requirements: {
+    title: 'ما يحتاج إليه خادمك',
+    items: [
+      { title: 'الخادم', body: 'نظام Linux بمعمارية amd64 (x86_64)، مع Docker Engine وDocker Compose v2. لا تدعم الصورة المنشورة معمارية ARM.' },
+      { title: 'العناوين', body: 'اسم نطاق للوحة التحكم، وآخر لتخزين الملفات، ووكيل عكسي يتولى TLS.' },
+      { title: 'تسجيل الدخول', body: 'خدمة Postmark أو خادم SMTP لإرسال رموز الدخول بالبريد. ويمكنك ضبط تسجيل الدخول عبر Google بدلًا من ذلك.' },
+      { title: 'النسخ الاحتياطية', body: 'مساحة للنسخ الاحتياطية من قاعدة البيانات والملفات، ومكان خارج الخادم لحفظها.' },
+      {
+        title: 'خدمات اختيارية',
+        body: 'خدمة Qdrant لميزة «اسأل المساعد»، وخدمة ClickHouse لتحليلات البحث والقرّاء. يعمل النشر والبحث المدمج دونهما.',
+      },
+    ],
+    link: { label: 'اقرأ دليل التثبيت', href: 'https://docs.nibleaf.com/ar/getting-started/self-hosted' },
   },
   architecture: {
     title: 'ما الذي تتضمنه المنظومة',
@@ -42,6 +56,31 @@ export const selfHostingAr: SelfHostingCopy = {
       {
         title: 'بوابة الدخول وDNS',
         body: 'يعتمد TLS، واسم النطاق الرئيسي للتطبيق، والنطاقات الفرعية للمشاريع، والنطاقات المخصّصة، على ضبط بوابة الدخول (Ingress) وسجلات DNS ضبطًا صحيحًا.',
+      },
+    ],
+  },
+  buyer: {
+    title: 'قبل أن تختار الاستضافة الذاتية',
+    items: [
+      {
+        title: 'ما يمكنك تشغيله',
+        body: 'انشر قاعدة معرفة عامة أو مركز مساعدة أو دليلًا لمنتجك. وإذا أردت ويكي داخليًا، فاجعل قراءة الموقع متاحة لفريقك وحده.',
+        link: { label: 'اختر من يستطيع قراءة موقعك', href: 'https://docs.nibleaf.com/ar/secure-access/private-reader-access' },
+      },
+      {
+        title: 'أول نشر',
+        body: 'بعد انتهاء المُثبِّت، سجّل الدخول وأنشئ موقعًا واكتب صفحتين، ثم اختر «نشر». بعد ذلك افتح الموقع دون تسجيل الدخول، وابحث عن عبارة من الصفحة الثانية.',
+        link: { label: 'انشر تغييراتك', href: 'https://docs.nibleaf.com/ar/use-nibleaf/publishing' },
+      },
+      {
+        title: 'القيود',
+        body: 'لا يستطيع عدة أشخاص الكتابة في الصفحة نفسها في الوقت نفسه، ولا يتوفر SAML أو SCIM. وأنت من يشغّل الخادم، فتتولى المراقبة والترقيات والاستعادة.',
+        link: { label: 'اقرأ القيود المعروفة', href: 'https://docs.nibleaf.com/ar/reference/known-limitations' },
+      },
+      {
+        title: 'إذا قررت المغادرة',
+        body: 'صدّر صفحاتك المنشورة ملفات Markdown أو موقع HTML ثابتًا. لا يشمل التصدير التعليقات ولا التحليلات ولا أعضاء الفريق.',
+        link: { label: 'صدّر وثائقك', href: 'https://docs.nibleaf.com/ar/use-nibleaf/exports' },
       },
     ],
   },
