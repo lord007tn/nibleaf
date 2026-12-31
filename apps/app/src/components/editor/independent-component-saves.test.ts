@@ -67,3 +67,7 @@ it('preserves independent edits on either side of a paragraph that requires the 
     }
   }
 }, 30_000);
+it('keeps the following paragraph inside a note when an indented example contains tags', () => {
+  const loaded = load('<Note>\n\n    <Tip>\n    Example\n    </Tip>\n\nStill inside\n\n</Note>');
+  expect(loaded.doc.firstChild?.lastChild?.textContent).toBe('Still inside');
+});
