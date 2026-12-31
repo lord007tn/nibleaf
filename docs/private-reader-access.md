@@ -187,9 +187,9 @@ Your portal's address must also be allowed to call Nibleaf from a browser:
   `https://www.nibleaf.com`, and `https://admin.nibleaf.com`; those defaults
   aren't in your `.env`, so include the ones you rely on. The source
   `docker-compose.yml` always sets the value to `APP_URL` and ignores `CORS_ALLOWED_ORIGINS` in `.env`,
-  so set it on `server` in `docker-compose.override.yml` (see
-  [Readers see “Too many requests”](/self-hosting/troubleshooting#readers-see-too-many-requests)
-  for how override files are loaded):
+  so set it on `server` in `docker-compose.override.yml` next to `docker-compose.yml`.
+  `docker compose` loads the override automatically when it discovers the default file. If you specify files explicitly, use
+  `-f docker-compose.yml -f docker-compose.override.yml` in that order.
 
 ```yaml
 # docker-compose.override.yml, next to the source docker-compose.yml

@@ -173,9 +173,9 @@ Content-Type: application/json
   `https://nibleaf.com` و`https://www.nibleaf.com` و`https://admin.nibleaf.com`؛
   وهذه القيم الافتراضية ليست في ملف `.env`، لذا أدرج ما تعتمد عليه منها. أما ملف
   المصدر `docker-compose.yml` فيضبط القيمة دائمًا على `APP_URL` ويتجاهل `CORS_ALLOWED_ORIGINS` في `.env`،
-  لذا اضبطها على خدمة `server` في `docker-compose.override.yml` (راجع
-  [يرى القرّاء رسالة «طلبات كثيرة جدًا»](/ar/self-hosting/troubleshooting#يرى-القرّاء-رسالة-طلبات-كثيرة-جدًا)
-  لمعرفة طريقة تحميل ملفات التجاوز):
+  لذا اضبطها على خدمة `server` في `docker-compose.override.yml` بجوار `docker-compose.yml`.
+  يحمّل `docker compose` ملف التجاوز تلقائيًا عند استخدام الملف الافتراضي. إذا حدّدت الملفات بنفسك، فاستخدم
+  `-f docker-compose.yml -f docker-compose.override.yml` بهذا الترتيب.
 
 ```yaml
 # docker-compose.override.yml, next to the source docker-compose.yml
