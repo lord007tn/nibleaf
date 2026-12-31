@@ -73,16 +73,21 @@ The public changelog no longer shows a page count, and the public API response n
 ### Upgrade actions
 
 - **Upgrade from v0.2.1 in one step.** Follow the [backup and upgrade guide](https://docs.nibleaf.com/self-hosting/backups-upgrades).
+  If you build from source, run `export COMPOSE_FILE=docker-compose.yml`
+  in the deployment shell and stop writers with `docker compose stop app server worker`.
   Back up Postgres, object storage, configuration and keys together, plus
   ClickHouse if enabled. Test the restore in isolation and verify the records.
   To capture writes made during the test, pause all writes and take a final
-  backup immediately before upgrading.
+  backup immediately before upgrading. For this final backup, skip
+  `docker compose up -d` at the end of the backup instructions. Keep
+  writers stopped until you start the new version.
 - **Stop the old application before starting v0.3.0.** With the
   production Compose file, run `docker compose pull`, then
   `docker compose --profile admin stop app admin server worker`. Confirm the
   services processing publish jobs (workers) have stopped before running
   `docker compose up -d` or `docker compose --profile admin up -d` with the admin panel.
-  With the source `docker-compose.yml`, run `docker compose build`,
+  For source builds, use the v0.3.0 source tree and skip the guide’s production
+  file download. Run `docker compose build`,
   `docker compose stop app server worker`, then `docker compose up -d`.
   An old worker can publish later edits instead
   of the reviewed pages. The new worker refuses manual publishes queued on

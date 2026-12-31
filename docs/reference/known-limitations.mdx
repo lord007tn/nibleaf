@@ -295,7 +295,7 @@ ChatGPT and claude.ai connectors, needs the instance to be served over HTTPS
 The provider settings are in **Settings → Ask AI**. Connection storage and
 selection are project-bound. Configure the site you intend to use;
 do not assume another project in the same organization inherits the key.
-AI assist in the editor uses the site’s selected connection, or the server’s OpenRouter key when the site has none. The server’s daily limit applies to both. Model-catalog verification proves neither account credit nor the quality
+AI assist in the editor uses the site’s selected connection. If the connection is missing or fails its checks, the editor can use the server’s OpenRouter key. Disabling AI for the site prevents this fallback. The server’s daily limit applies to both connections. Model-catalog verification proves neither account credit nor the quality
 of an answer on your corpus. Chat can briefly show streamed wording before
 final validation removes it.
 
