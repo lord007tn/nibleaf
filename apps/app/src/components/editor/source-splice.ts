@@ -1,6 +1,7 @@
 import { exceedsUtf8Bytes } from '@nibleaf/shared/page-limits';
 import { createDocument, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { editedComponentSource } from './component-child-source';
 import { type LoadedMarkdown, markdownToEmit } from './editor-change-origin';
 import { type FootnoteLabels, footnoteLabels, LABELS_AS_WRITTEN } from './footnote-labels';
 import { FOOTNOTE_LINE, labelKey } from './footnote-source';
@@ -1813,6 +1814,27 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
   if (!loaded || written === '' || markdown === loaded.source) return asWritten;
   const { source } = loaded;
   if (source.slice(0, source.length - finalLineEnding(source).length) === loaded.serialized) return asWritten;
+  try {
+    const { doc, schema } = editor.state;
+    const parse = (text: string) => createDocument(storage.parser.parse(normalizeLineEndings(text)), schema);
+    const candidate = exceedsUtf8Bytes(source, SPLICE_MAX_BYTES)
+      ? undefined
+      : editedComponentSource(loaded, doc, (block) => storage.serializeBlocks(schema.topNodeType.create(null, block)).markdown, parse);
+    if (candidate !== undefined && !exceedsUtf8Bytes(candidate, SPLICE_MAX_BYTES)) {
+      const parsed = parse(candidate);
+      const comparable = (node: PMNode) =>
+        storage
+          .serializeBlocks(node)
+          .markdown.split('\n')
+          .map((line) => line.trimEnd())
+          .join('\n');
+      if (comparable(parsed) === comparable(doc)) {
+        return { markdown: candidate, rewritten: NOTHING_REWRITTEN };
+      }
+    }
+  } catch {
+    // A failed candidate must still get the usual top-level source splice.
+  }
   try {
     const { doc, schema } = editor.state;
     const saved = storage.serializeBlocks(doc);
