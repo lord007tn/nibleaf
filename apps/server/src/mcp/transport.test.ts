@@ -316,3 +316,27 @@ describe('MCP write payload sizing', () => {
     expect(Buffer.byteLength(body)).toBeLessThan(MAX_MCP_REQUEST_BODY_BYTES);
   });
 });
+
+vi.mock('@/middlewares/app', () => ({ default: new Hono() }));
+it('uses the direct host and scheme at the server entry for a public peer', async () => {
+  const { default: server } = await import('../server');
+  server.post('/test-mcp', handleMcpRequest);
+  const call = (remoteAddress: string) =>
+    server.request(
+      '/test-mcp',
+      {
+        method: 'POST',
+        headers: {
+          host: 'api.nibleaf.test',
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          'x-forwarded-host': 'other.test',
+          'x-forwarded-proto': 'unsupported',
+        },
+        body: initializeBody,
+      },
+      { incoming: { socket: { remoteAddress } } },
+    );
+  expect((await call('203.0.113.1')).status).toBe(200);
+  expect((await call('172.18.0.2')).status).toBe(400);
+});
