@@ -70,6 +70,16 @@ TLS. For R2, S3, Backblaze B2, or another compatible provider, make the endpoint
 region, path-style behavior, credentials, bucket, CORS origins, and public URL
 agree. Upload and open a real image before inviting writers.
 
+### If images break after an upgrade
+
+Readers can open an uploaded file only if the published site uses it
+([details](/private-reader-access#files-that-only-hidden-pages-use)). Each site starts
+to follow this at its next publish. If images that should show go missing after that,
+set `PUBLISHED_FILES_CHECK=report` on the API service and restart it. Readers can then
+open every file again, and the API log names the site and the file each time the check
+would have refused one, at most once an hour for each file. Report what you find, then
+set it back to `enforce`, the default.
+
 ## Configure sign-up and mail
 
 Sign-in uses email codes, or Google when `GOOGLE_CLIENT_ID` and
@@ -80,6 +90,13 @@ health check cannot prove delivery.
 `EMAIL_DELIVERY_REQUIRED` defaults to `true`, and the worker health check returns 503
 while no provider is configured. Set it to `false` only for an instance that signs in
 through Google: without a provider, the first owner cannot receive an email code.
+
+Set `SUPPORT_EMAIL` to the address people should write to when they need help, such
+as `support@example.com`. It adds **Email support** to the account menu and a line on
+the sign-in code screens. Left empty, neither appears. Run
+`docker compose up -d` after changing it. It requires an image newer than v0.2.1
+and the Compose file released with that image; an older Compose file does not pass
+the setting to the app.
 
 After creating the intended owners, set `DISABLE_SIGNUP=true` if registration
 should close. Existing accounts can still sign in.

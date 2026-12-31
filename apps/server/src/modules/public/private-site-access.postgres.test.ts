@@ -500,17 +500,65 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
       expect(data.snapshot.pages.map((page) => page.title)).toEqual(['Guide ar']);
     });
 
-    it.each(['a visitor', 'a member'])('answers %s like the published site once the site is taken down', async (who) => {
-      const { projectId, token, memberId } = await previewOfDraft();
+    it('refuses every preview that can not be opened in the same way', async () => {
+      const { project, memberId } = await createSite('preview-refusals');
+      const projectId = project.id;
+      await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
+      await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
+      const { token } = await storePreview(projectId, memberId);
+      const answer = async (address = token, headers: Record<string, string> = {}) => {
+        const response = await openPreview(address, headers);
+        return { status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() };
+      };
+      const change = (data: Prisma.GitPreviewUpdateInput) => db.prisma.gitPreview.update({ where: { token }, data });
+      expect((await answer()).status).toBe(200);
+
+      const unknown = await answer(randomBytes(24).toString('base64url'));
+      expect(unknown).toMatchObject({ status: 404, headers: { 'cache-control': 'private, no-store' } });
+      expect(await answer('not-a-token')).toEqual(unknown);
+      for (const status of ['SUPERSEDED', 'FAILED', 'BUILDING']) {
+        await change({ status });
+        expect(await answer(), status).toEqual(unknown);
+      }
+      await change({ status: 'READY', completedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000) });
+      expect(await answer(), 'expired').toEqual(unknown);
+      await db.prisma.project.update({ where: { id: projectId }, data: { accessMode: 'WORKSPACE' } });
+      expect(await answer(), 'expired, private').toEqual(unknown);
+
+      // A live preview of a private site differs only in the reason, which the page needs to offer signing in.
+      await change({ completedAt: new Date() });
+      const signedOut = await answer();
+      expect({ ...signedOut, body: unknown.body }).toEqual(unknown);
+      expect(JSON.parse(signedOut.body)).toEqual({ error: { ...JSON.parse(unknown.body).error, details: { reason: 'private' } } });
+
+      await db.prisma.project.update({ where: { id: projectId }, data: { takedownAt: new Date() } });
+      expect(await answer(), 'taken down').toEqual(unknown);
+      expect(await answer(token, { 'x-test-user': memberId }), 'taken down, member').toEqual(unknown);
+    });
+
+    it('serves the files its visible pages use until the site is taken down, and refuses all others alike', async () => {
+      const { projectId, token } = await previewOfDraft();
+      const files = Object.fromEntries(['visible-guide', 'hidden-alpha'].map((name) => [name, `projects/${projectId}/assets/${randomUUID()}.png`]));
+      const stored = await db.prisma.gitPreview.findUniqueOrThrow({ where: { token } });
+      let text = JSON.stringify(stored.snapshot);
+      for (const [name, key] of Object.entries(files)) {
+        await db.prisma.asset.create({ data: { projectId, key, url: `/api/public/assets/${key}`, contentType: 'image/png', size: 11 } });
+        text = text.replaceAll(`/api/public/assets/${name}.png`, `/api/public/assets/${key}`);
+      }
+      await db.prisma.gitPreview.update({ where: { token }, data: { snapshot: JSON.parse(text) as Prisma.InputJsonValue } });
+      const open = (key: string | undefined, by = token) => app.request(`/api/public/git/previews/${by}/files/${key}`);
+      const answer = async (response: Response) => [response.status, Object.fromEntries(response.headers), await response.text()];
+
+      const shown = await open(files['visible-guide']);
+      expect(shown.status).toBe(200);
+      expect(shown.headers.get('cache-control')).toBe('private, no-store');
+      const refused = await answer(await open(files['hidden-alpha']));
+      expect(refused[0]).toBe(404);
+      expect(await answer(await open(`projects/${projectId}/assets/missing.png`))).toEqual(refused);
+      expect(await answer(await open(files['visible-guide'], 'x'.repeat(32)))).toEqual(refused);
       await db.prisma.project.update({ where: { id: projectId }, data: { takedownAt: new Date() } });
       sites.invalidatePublishedSiteConfig(projectId);
-      const headers: Record<string, string> = who === 'a member' ? { 'x-test-user': memberId } : {};
-      const published = await app.request(`/api/public/sites/${projectId}/page?path=guide`, { headers });
-      const preview = await openPreview(token, headers);
-      expect(published.status).toBe(404);
-      expect(preview.status).toBe(404);
-      expect(preview.headers.get('cache-control')).toBe('private, no-store');
-      expect(await preview.json()).toEqual(await published.json());
+      expect(await answer(await open(files['visible-guide']))).toEqual(refused);
     });
   });
 
@@ -539,6 +587,45 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
     await db.prisma.project.update({ where: { id: site.projectId }, data: { config: {} } });
     sites.invalidatePublishedSiteConfig(site.projectId);
     expect((await request(`/api/public/assets/${logoKey}`, 'anonymous')).status).toBe(404);
+  });
+
+  it('serves readers only the files a publish uses where they can reach them, and members every file', async () => {
+    const { buildAssetReferencesSync } = await import('@nibleaf/shared/asset-references');
+    const { project, assetKey, memberId } = await createSite('files');
+    const hiddenKey = `projects/${project.id}/assets/${randomUUID()}.png`;
+    await db.prisma.asset.create({
+      data: { projectId: project.id, key: hiddenKey, url: `/api/public/assets/${hiddenKey}`, contentType: 'image/png', size: 11 },
+    });
+    await db.prisma.project.update({ where: { id: project.id }, data: { accessMode: 'PUBLIC' } });
+    const open = (key: string, headers: Record<string, string> = {}) => app.request(`/api/public/assets/${key}`, { headers });
+    // The first publish has no list of its files, as every publish from before it.
+    expect((await open(hiddenKey)).status).toBe(200);
+
+    const source = snapshot(project.id, 'files', assetKey);
+    const hidden = source.pages[1];
+    if (!hidden) throw new Error('The fixture has two pages.');
+    Object.assign(hidden, { hidden: true, content: `![](/api/public/assets/${hiddenKey})` });
+    const references = buildAssetReferencesSync(source, () => undefined);
+    await db.prisma.deployment.create({
+      data: {
+        projectId: project.id,
+        version: 2,
+        status: 'READY',
+        completedAt: new Date(),
+        pagesCount: 2,
+        snapshot: source as unknown as Prisma.InputJsonValue,
+        assetReferenceIndex: references as unknown as Prisma.InputJsonValue,
+        assetReferenceBytes: references.weight,
+      },
+    });
+    sites.invalidatePublishedSiteConfig(project.id);
+    const refused = await open(hiddenKey);
+    expect(refused.status).toBe(404);
+    expect(refused.headers.get('cache-control')).toBe('private, no-store');
+    expect((await open(assetKey)).headers.get('cache-control')).toBe('public, max-age=86400');
+    const member = await open(hiddenKey, { 'x-test-user': memberId });
+    expect(member.status).toBe(200);
+    expect(member.headers.get('cache-control')).toBe('private, no-store');
   });
 
   it('gives a page-scoped reader the Markdown and llms documents of exactly their pages', async () => {

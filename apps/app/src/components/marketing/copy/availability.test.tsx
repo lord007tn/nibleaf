@@ -61,7 +61,7 @@ const copySources = [
   ...readdirSync(path.join(repoRoot, copyDir))
     .filter((file) => /\.tsx?$/.test(file) && !file.includes('.test.') && file !== 'availability.ts')
     .map((file) => `${copyDir}/${file}`),
-  'apps/app/src/components/marketing/cloud-page.tsx',
+  'apps/app/src/components/marketing/cloud-view.tsx',
   'apps/app/src/components/marketing/pricing.tsx',
   'apps/app/src/components/marketing/comparison-view.tsx',
   'apps/app/src/lib/comparison-data.ts',

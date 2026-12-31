@@ -41,6 +41,10 @@ Check who can read imported pages before you publish.
 - A GitBook import drops the conditions that limit who can see a page, so everyone who
   can read your site can read that page, unless you
   [set up audiences](#limit-readers-to-some-pages) for those pages in Nibleaf.
+- If your Mintlify files mention `public` or reader groups, Nibleaf hides pages
+  unless the page or its group is explicitly public and no restriction applies.
+  If no file mentions either setting, Nibleaf cannot detect sign-in, so check
+  reader access before you publish.
 - A Ghost import leaves out cards that signed-out visitors cannot see, skips
   the affected posts’ descriptions and lists up to 20 titles in the import summary.
 
@@ -274,7 +278,20 @@ nothing from its content. Direct requests for the content, such as a file or
 
 Who can open an uploaded file depends on what they may read:
 
-- Someone who can read the whole site can open any file of the site.
+- Your team can open any file of the site.
+- A reader who can read the whole site can open the files that the published site uses.
 - A reader limited to some pages can open a file only if one of those pages, or the
   site's own design, such as its logo, uses it.
 - The logo and icon on the sign-in page are public.
+
+## Files that only hidden pages use
+
+On public and private sites, readers can open an uploaded file only if the published
+site uses it: on a page they can open, in the API reference, or in the site's own design.
+Files that only hidden or deleted pages use get a "not found" response. Your team can
+still open every file in the dashboard.
+
+This starts the next time you publish the site. A copy in a browser or cache can last up
+to a day. Links from outside your docs, such as in a README or an email, stop working
+when no visible page uses the file. To keep such a link working, use the file on a page
+that readers can open.

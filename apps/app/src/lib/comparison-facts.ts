@@ -8,7 +8,7 @@ import { PRICING_FACTS } from '@/components/marketing/copy/pricing-facts';
  */
 
 /** The day the competitor pricing pages were last checked. */
-const PRICES_CHECKED_ON = '2026-12-27';
+const PRICES_CHECKED_ON = '2026-12-29';
 
 export const MINTLIFY_FACTS = {
   freeEditors: 5,
@@ -44,7 +44,7 @@ export const usd = (amount: number): string => `$${amount}`;
 /** `5,000`: Western digits in both languages. */
 export const count = (value: number): string => value.toLocaleString('en-US');
 
-/** `December 27, 2026`, or `27 ديسمبر 2026`. */
+/** `December 29, 2026`, or `29 ديسمبر 2026`. */
 export const checkedOn = (lang: 'en' | 'ar'): string =>
   new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
     new Date(PRICES_CHECKED_ON),

@@ -75,6 +75,8 @@ x-service-env: &service-env
   STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-https://storage.nibleaf.com/nibleaf}
   STORAGE_CORS_ALLOWED_ORIGINS: ${STORAGE_CORS_ALLOWED_ORIGINS:-https://nibleaf.com,https://www.nibleaf.com,https://admin.nibleaf.com}
   STORAGE_AUTO_CORS: ${STORAGE_AUTO_CORS:-true}
+  # Set to report if images go missing from published sites (see .env.example).
+  PUBLISHED_FILES_CHECK: ${PUBLISHED_FILES_CHECK:-enforce}
   STORAGE_REQUIRED_FOR_HEALTH: ${STORAGE_REQUIRED_FOR_HEALTH:-false}
   BETTER_AUTH_SECRET: ${SERVICE_HEX_64_NIBLEAF:?set SERVICE_HEX_64_NIBLEAF}
   BETTER_AUTH_URL: ${BETTER_AUTH_URL:-https://nibleaf.com}
@@ -95,6 +97,7 @@ x-service-env: &service-env
   APP_URL: ${APP_URL:-https://nibleaf.com}
   ADMIN_URL: ${ADMIN_URL:-https://admin.nibleaf.com}
   SITE_BASE_DOMAIN: ${SITE_BASE_DOMAIN:-nibleaf.com}
+  SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
   # Dedicated DNS-only ingress target. Do not use the Cloudflare-proxied apex:
   # third-party hostnames can otherwise be claimed by a former SaaS provider at
   # the shared edge even after their DNS CNAME is changed.

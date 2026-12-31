@@ -36,6 +36,7 @@ ENV VITE_API_URL=http://nibleaf-runtime-api.invalid
 ENV VITE_APP_URL=https://nibleaf-runtime-app.invalid
 ENV VITE_ADMIN_URL=https://nibleaf-runtime-admin.invalid
 ENV VITE_SITE_BASE_DOMAIN=nibleaf-runtime-site.invalid
+ENV VITE_SUPPORT_EMAIL=nibleaf-runtime-support.invalid
 # The app build exceeds a 4 GiB V8 heap as the editor, docs renderer, and SSR
 # bundles are optimized together. Keep this aligned with the 5-6 GiB build
 # requirement documented in docker-compose.yml.
