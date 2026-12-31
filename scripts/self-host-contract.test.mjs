@@ -49,7 +49,9 @@ test('smoke refuses retained data and never prints Docker environment or service
 
 test('next-release Compose forwards documented export/MCP values and includes bounded analytics', async () => {
   const example = await readFile('.env.production.example', 'utf8');
-  const keys = [...example.matchAll(/^(EXPORT_\w+|MCP_WRITE_RATE_LIMIT_PER_MIN|MCP_PUBLISH_RATE_LIMIT_PER_HOUR)=/gm)].map((match) => match[1]);
+  const keys = [...example.matchAll(/^(EXPORT_\w+|MCP_WRITE_RATE_LIMIT_PER_MIN|MCP_PUBLISH_RATE_LIMIT_PER_HOUR|PUBLISHED_FILES_CHECK)=/gm)].map(
+    (match) => match[1],
+  );
   const env = {
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('COMPOSE_'))),
     POSTGRES_PASSWORD: 'fixture',

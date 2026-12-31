@@ -24,6 +24,8 @@ function getPlatforms(): Platform[] {
       name: 'Nibleaf',
       sources: [
         { href: '/ar/pricing', label: t('marketing.arabicSeo.source.pricing') },
+        { href: 'https://docs.nibleaf.com/ar/use-nibleaf/arabic-rtl', label: 'الكتابة بالعربية' },
+        { href: 'https://docs.nibleaf.com/ar/use-nibleaf/migration', label: 'استيراد التوثيق' },
         { href: 'https://github.com/lord007tn/nibleaf', label: t('marketing.arabicSeo.source.public') },
       ],
       summary: t('marketing.arabicSeo.platform.nibleaf.summary'),

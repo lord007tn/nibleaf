@@ -9,7 +9,7 @@ describe('marketing sitemap', () => {
     expect(lastmodByPath).toEqual({
       '/': '2026-12-29',
       '/ar': '2026-12-29',
-      '/documentation-platforms': '2026-12-27',
+      '/documentation-platforms': '2026-12-29',
       '/ar/documentation-platforms': '2026-12-29',
       '/ar/guides': '2026-12-27',
       '/cloud': '2026-11-07',
@@ -19,6 +19,7 @@ describe('marketing sitemap', () => {
       '/self-hosting': '2026-12-27',
       '/ar/self-hosting': '2026-12-27',
       '/about': '2026-11-07',
+      '/ar/about': '2026-12-29',
       '/contact': '2026-08-15',
       '/ar/contact': '2026-12-29',
       '/developers': '2026-12-29',

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getClickHouseClient } from './client';
+import { distinctVisitors } from './events';
 import { keys } from './keys';
 
 const scope = {
@@ -23,6 +24,7 @@ export const aiTurnRowSchema = z
     visibility: z.enum(['public', 'private']),
     consent_state: z.enum(['denied', 'granted', 'not_required', 'unknown']),
     content_captured: z.union([z.literal(0), z.literal(1)]),
+    // A `visitorKey`. Rows from before it hold a plain hash of the browser's session id, or null.
     session_hash: z.string().length(64).nullable(),
     page_path: z.string(),
     status: z.enum(['answered', 'no_answer', 'failed', 'cancelled']),
@@ -189,7 +191,7 @@ const archiveParams = (s: AiConversationScope, q: AiReadQuery) => ({
 const usageWhere = `${archiveWhere} AND occurred_at>=parseDateTime64BestEffort({since:String})
  AND ({language:String}='' OR language={language:String})`;
 const turnsWhere = `${usageWhere} AND actor_type='human'`;
-const feedbackSource = `SELECT conversation_id,turn_id,rating,reason,updated_at FROM ai_conversation_feedback FINAL
+const feedbackSource = `SELECT conversation_id,turn_id,rating,reason,updated_at,expires_at FROM ai_conversation_feedback FINAL
  WHERE ${archiveWhere} AND created_at>=parseDateTime64BestEffort({since:String}) AND rating!=''`;
 const archiveRows = async <T>(query: string, queryParams: Record<string, unknown>) => {
   const result = await getClickHouseClient('reader').query({ query, query_params: queryParams, format: 'JSONEachRow' });
@@ -342,8 +344,12 @@ export const queryAiContentGaps = async (s: AiConversationScope, q: AiReadQuery)
 };
 /** Questions readers got no good answer to, for the website overview. Unlike
  * `queryAiContentGaps` this counts conversations, not turns, so one reader
- * asking three times isn't demand. `citedPageIds` holds the first page each
- * answer rated down cited (at most 3 distinct; '' is an answer without one). */
+ * asking three times isn't demand. A browser chooses its conversation ids, so
+ * `visitors` counts them only for conversations saved before the server derived
+ * visitor keys (see `distinctVisitors`). `citedPageIds` holds the first page each
+ * answer rated down cited (at most 3 distinct; '' is an answer without one).
+ * `expiresInMs` is how long the row may be kept: until the first of its turns or
+ * ratings expires, on the database's clock. */
 export const queryAiQuestionProblems = async (s: AiConversationScope, limit: number) => {
   const failing = "(t.status='no_answer' OR f.rating='down')";
   const rows = await archiveRows<{
@@ -353,8 +359,10 @@ export const queryAiQuestionProblems = async (s: AiConversationScope, limit: num
     unanswered: Count;
     notHelpful: Count;
     conversations: Count;
+    visitors: Count;
     conversationId: string;
     citedPageIds: string[];
+    expiresInMs: Count;
   }>(
     `SELECT t.question_key AS key,
  argMaxIf(substringUTF8(if(t.rewritten_query!='',t.rewritten_query,t.question),1,1000),t.occurred_at,${failing}) AS question,
@@ -362,13 +370,15 @@ export const queryAiQuestionProblems = async (s: AiConversationScope, limit: num
  uniqExactIf(t.conversation_id,t.status='no_answer') AS unanswered,
  uniqExactIf(t.conversation_id,f.rating='down') AS notHelpful,
  uniqExactIf(t.conversation_id,${failing}) AS conversations,
+ ${distinctVisitors('t.session_hash', 't.conversation_id', failing)} AS visitors,
  argMaxIf(t.conversation_id,t.occurred_at,${failing}) AS conversationId,
- groupUniqArrayIf(3)(JSONExtractString(t.citations,1,'pageId'),f.rating='down') AS citedPageIds
- FROM (SELECT conversation_id,turn_id,question_key,question,rewritten_query,language,status,occurred_at,citations FROM ai_conversation_turns FINAL
+ groupUniqArrayIf(3)(JSONExtractString(t.citations,1,'pageId'),f.rating='down') AS citedPageIds,
+ dateDiff('millisecond',now64(3),min(if(f.rating='',t.expires_at,least(t.expires_at,f.expires_at)))) AS expiresInMs
+ FROM (SELECT conversation_id,turn_id,session_hash,question_key,question,rewritten_query,language,status,occurred_at,citations,expires_at FROM ai_conversation_turns FINAL
  WHERE ${turnsWhere} AND content_captured=1 AND question_key!=toFixedString('',64)) AS t
  LEFT JOIN (${feedbackSource}) AS f ON t.turn_id=f.turn_id
  GROUP BY t.question_key HAVING conversations>0
- ORDER BY conversations DESC,key LIMIT {limit:UInt64} SETTINGS max_execution_time=5`,
+ ORDER BY visitors DESC,conversations DESC,key LIMIT {limit:UInt64} SETTINGS max_execution_time=5`,
     { ...archiveParams(s, { range: '30d' }), limit },
   );
   return rows.map((r) => ({
@@ -376,7 +386,9 @@ export const queryAiQuestionProblems = async (s: AiConversationScope, limit: num
     unanswered: Number(r.unanswered),
     notHelpful: Number(r.notHelpful),
     conversations: Number(r.conversations),
+    visitors: Number(r.visitors),
     citedPageIds: [...r.citedPageIds].sort(),
+    expiresInMs: Number(r.expiresInMs),
   }));
 };
 export const emptyAiSummary = (range: '7d' | '30d' | '90d' = '30d') => ({

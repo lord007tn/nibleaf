@@ -7,6 +7,17 @@ import { rateLimit } from './rate-limit';
 describe('rate-limit retry guidance', () => {
   afterEach(() => vi.useRealTimers());
 
+  it('does not resolve a recipient key after the address cap refuses a request', async () => {
+    const key = vi.fn(() => 'recipient');
+    const app = new Hono<HonoEnv>();
+    app.onError(errorMiddleware({ isDevelopment: false }));
+    app.use('*', rateLimit({ windowMs: 300_000, max: 1 }, { windowMs: 300_000, max: 3, key }));
+    app.get('/', (ctx) => ctx.json({ ok: true }));
+    expect((await app.request('/')).status).toBe(200);
+    expect((await app.request('/')).status).toBe(429);
+    expect(key).toHaveBeenCalledTimes(1);
+  });
+
   it('reports the remaining window and permits requests after it expires', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-17T12:00:00Z'));

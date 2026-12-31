@@ -1,6 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createJob, QUEUE_CONFIGS, QueueNames } from '@nibleaf/bullmq';
-import { type GitConnection, type GitFileState, type Prisma, prisma } from '@nibleaf/database';
+import { type GitConnection, type GitFileState, type GitPullRequest, type Prisma, prisma } from '@nibleaf/database';
+import { scanDocusaurus } from '@nibleaf/shared/docusaurus';
 import type { SiteSnapshot } from '@nibleaf/shared/site';
 import {
   buildThemeRepository,
@@ -35,6 +36,7 @@ import {
 import { decryptGitSecret, encryptGitSecret, gitCredentialFingerprint } from './crypto';
 import { GitHubProvider } from './github';
 import { gitBlobSha, untrustedAgreements } from './older-agreements';
+import { isLivePreview, LISTED_PREVIEW, listedPreview, newestPreviews } from './preview-lifetime';
 import { gitPreviewSnapshot } from './preview-snapshot';
 import { conflictSnapshotMatches, neverImported, reconcileOwnedFile, repositoryOurs } from './reconcile';
 import type { GitProviderClient, RemoteFile, RemotePullRequest } from './types';
@@ -896,25 +898,61 @@ const pullRequestBody = (
 
 const previewSnapshot = async (connection: { projectId: string }) => gitPreviewSnapshot(await getCurrentSnapshot(connection.projectId));
 
-const upsertPreview = async (
-  connection: { id: string; projectId: string; importBranchId: string | null },
-  sourceSha: string,
-  pullRequest: { id: string } | null,
-) => {
-  const existing = await prisma.gitPreview.findUnique({ where: { connectionId_sourceSha: { connectionId: connection.id, sourceSha } } });
-  if (existing?.status === 'READY') return existing;
-  const preview =
-    existing ??
-    (await prisma.gitPreview.create({
-      data: { projectId: connection.projectId, connectionId: connection.id, pullRequestId: pullRequest?.id, sourceSha, token: previewToken() },
-    }));
+/** Ends every live preview of a pull request, except `keepId`. */
+const retirePreviews = (tx: Prisma.TransactionClient, pullRequestId: string, keepId?: string) =>
+  tx.gitPreview.updateMany({ where: { pullRequestId, status: 'READY', id: { not: keepId } }, data: { status: 'SUPERSEDED' } });
+
+/**
+ * The live preview of a pull request's commit, made now if there is none. A
+ * pull request has one live preview: a new one ends those before it once it is
+ * ready, so a failed build leaves the last good one. A link that has ended is
+ * never used again: the commit's next preview is a new row with a new token.
+ * Another pull request's previews are never touched, at the same commit too.
+ */
+const upsertPreview = async (connection: { id: string; projectId: string }, sourceSha: string, pullRequest: { id: string; state: string }) => {
+  // Saving the pull request as closed has ended its previews.
+  if (pullRequest.state === 'closed') return null;
+  // A connection has one row for each `sourceSha`, but a commit can have several previews: of two pull requests, or
+  // after one has ended. So the commit is stored with the pull request and a part of its own; older rows hold it bare.
+  const scope = `${sourceSha}:${pullRequest.id}:`;
+  const newest = await newestPreviews([pullRequest.id]);
+  // Only the newest can be used again: an older ready one, left by an earlier version, has ended.
+  const existing = await prisma.gitPreview.findFirst({
+    where: { id: { in: [...newest] }, OR: [{ sourceSha }, { sourceSha: { startsWith: scope } }] },
+    select: { id: true, status: true, url: true, completedAt: true, createdAt: true },
+  });
+  if (existing && isLivePreview(existing, pullRequest, newest)) {
+    // Earlier ones can be left from a version that did not end them.
+    await retirePreviews(prisma, pullRequest.id, existing.id);
+    return existing;
+  }
+  const preview = await prisma.gitPreview.create({
+    data: {
+      projectId: connection.projectId,
+      connectionId: connection.id,
+      pullRequestId: pullRequest.id,
+      sourceSha: `${scope}${randomUUID()}`,
+      token: previewToken(),
+      status: 'BUILDING',
+      startedAt: new Date(),
+    },
+  });
   try {
-    await prisma.gitPreview.update({ where: { id: preview.id }, data: { status: 'BUILDING', startedAt: new Date(), error: null } });
     const snapshot = await previewSnapshot(connection);
-    const url = `/git-preview/${preview.token}`;
-    return await prisma.gitPreview.update({
-      where: { id: preview.id },
-      data: { status: 'READY', snapshot: snapshot as unknown as Prisma.InputJsonValue, url, completedAt: new Date() },
+    return await prisma.$transaction(async (tx) => {
+      // Closing takes this row first too, so a pull request that closes meanwhile is seen here or retires this preview.
+      const [pull] = await tx.$queryRaw<Array<{ state: string }>>`SELECT "state" FROM "git_pull_request" WHERE "id" = ${pullRequest.id} FOR UPDATE`;
+      await retirePreviews(tx, pullRequest.id);
+      const open = pull !== undefined && pull.state !== 'closed';
+      return tx.gitPreview.update({
+        where: { id: preview.id },
+        data: {
+          status: open ? 'READY' : 'SUPERSEDED',
+          snapshot: snapshot as unknown as Prisma.InputJsonValue,
+          url: open ? `/git-preview/${preview.token}` : null,
+          completedAt: new Date(),
+        },
+      });
     });
   } catch (error) {
     await prisma.gitPreview.update({
@@ -922,6 +960,56 @@ const upsertPreview = async (
       data: { status: 'FAILED', error: (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR), completedAt: new Date() },
     });
     throw error;
+  }
+};
+
+/** How many times a sync asks GitHub about a pull request that keeps changing meanwhile. */
+const MAX_PULL_REQUEST_READS = 5;
+
+/**
+ * Stores what GitHub answers about a pull request, unless the stored row has
+ * changed since GitHub was asked: a close recorded meanwhile is newer than the
+ * answer, which is then dropped and GitHub asked again. `stored` is the row as
+ * it was before `answer` was asked for. A close leaves no trace while there is no
+ * row, so GitHub is asked again after making one. Saving a closed pull request
+ * ends its previews, and one that reopens starts without any.
+ */
+const savePullRequest = async (
+  connection: { id: string; repository: string },
+  provider: GitProviderClient,
+  stored: GitPullRequest | null,
+  answer: RemotePullRequest,
+  sha = '',
+): Promise<GitPullRequest> => {
+  const { number } = answer;
+  let seen = stored?.number === number ? stored : null;
+  let remote = answer;
+  for (let read = 1; ; read++) {
+    const data = {
+      url: remote.url,
+      title: remote.title,
+      state: remote.state,
+      draft: remote.draft,
+      baseBranch: remote.baseBranch,
+      headBranch: remote.headBranch,
+      headSha: remote.headSha || sha,
+    };
+    if (seen) {
+      const { id, state, lastSyncedAt } = seen;
+      const saved = await prisma.$transaction(async (tx) => {
+        const { count } = await tx.gitPullRequest.updateMany({ where: { id, state, lastSyncedAt }, data: { ...data, lastSyncedAt: new Date() } });
+        if (count === 0) return null;
+        if (state === 'closed' || data.state === 'closed') await retirePreviews(tx, id);
+        return tx.gitPullRequest.findUniqueOrThrow({ where: { id } });
+      });
+      if (saved) return saved;
+    }
+    if (read === MAX_PULL_REQUEST_READS) throw conflict('The pull request kept changing on GitHub during the sync. Run the sync again.');
+    const where = { connectionId_number: { connectionId: connection.id, number } };
+    seen =
+      (await prisma.gitPullRequest.findUnique({ where })) ??
+      (await prisma.gitPullRequest.create({ data: { ...data, connectionId: connection.id, number } }));
+    remote = await provider.getPullRequest(connection.repository, number);
   }
 };
 
@@ -934,37 +1022,18 @@ const upsertPullRequest = async (
 ) => {
   const request = (operation.request ?? {}) as unknown as QueueGitInput;
   if (request.createPullRequest !== true) return null;
-  const remote = await provider.upsertDraftPullRequest({
+  const stored = await prisma.gitPullRequest.findUnique({
+    where: { connectionId_headBranch: { connectionId: connection.id, headBranch: operation.headBranch } },
+  });
+  const answer = await provider.upsertDraftPullRequest({
     repository: connection.repository,
     baseBranch: operation.baseBranch,
     headBranch: operation.headBranch,
     title: request.pullRequestTitle?.trim() || operation.commitMessage || 'Update documentation',
     body: pullRequestBody(operation, request, changes),
   });
-  const pull = await prisma.gitPullRequest.upsert({
-    where: { connectionId_number: { connectionId: connection.id, number: remote.number } },
-    create: {
-      connectionId: connection.id,
-      number: remote.number,
-      url: remote.url,
-      title: remote.title,
-      state: remote.state,
-      draft: remote.draft,
-      baseBranch: remote.baseBranch,
-      headBranch: remote.headBranch,
-      headSha: remote.headSha || sha,
-    },
-    update: {
-      url: remote.url,
-      title: remote.title,
-      state: remote.state,
-      draft: remote.draft,
-      baseBranch: remote.baseBranch,
-      headSha: remote.headSha || sha,
-      lastSyncedAt: new Date(),
-    },
-  });
-  return { pull, publicRepository: remote.publicRepository };
+  const pull = await savePullRequest(connection, provider, stored, answer, sha);
+  return { pull, publicRepository: answer.publicRepository };
 };
 
 /** How many times one operation re-runs itself because pages changed under it. */
@@ -1429,6 +1498,14 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     const pagePaths = new Set(entries.flatMap((entry) => (entry.ownership === 'SHARED' ? [entry.path] : [])));
     const pushed = operation.kind === 'PUSH' ? await upsertPullRequest(operation, connection, provider, finalSha, changes) : null;
     const notices = new Map(entries.flatMap((entry) => (entry.flags && target.get(entry.path) != null ? [[entry.path, entry.flags] as const] : [])));
+    const warningFields = (path: string) => {
+      const raw = target.get(path);
+      if (!raw || !pagePaths.has(path)) return {};
+      const { body } = readGitFile(raw);
+      const offset = raw.slice(0, raw.length - body.length).split('\n').length - 1;
+      const warnings = scanDocusaurus(body).warnings.map(({ code, line }) => ({ code, line: line + offset }));
+      return warnings.length ? { warnings } : {};
+    };
     const visibility = (path: string) => notices.get(path) ?? (pagePaths.has(path) ? gitVisibility(target.get(path) ?? '') : {});
     const pulled = new Set(contentChanges.map(({ path }) => path));
     for (const [path, flags] of notices) if (flags.restrictionRemoved) pulled.add(path);
@@ -1441,6 +1518,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
             ...change,
             page: pagePaths.has(change.path),
             ...notes.get(change.path),
+            ...warningFields(change.path),
             ...flags,
             ...(pushed?.publicRepository && flags.hidden && { publicRepository: true }),
           };
@@ -1449,39 +1527,20 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       ...[...pulled].flatMap((path) => {
         if (listed.has(path) || skipped.has(path)) return [];
         const flags = visibility(path);
-        return notes.has(path) || flags.hidden || flags.noindex ? [{ path, status: 'pulled', page: true, ...notes.get(path), ...flags }] : [];
+        const fields = warningFields(path);
+        return notes.has(path) || flags.hidden || flags.noindex || fields.warnings
+          ? [{ path, status: 'pulled', page: true, ...notes.get(path), ...fields, ...flags }]
+          : [];
       }),
       ...[...skipped].map((path) => ({ path, status: 'skipped', reason: 'too-large', page: true })),
     ];
 
     let pull = pushed?.pull ?? null;
     if (operation.kind === 'PULL' && request.pullRequestNumber) {
-      const remotePull: RemotePullRequest = await provider.getPullRequest(connection.repository, request.pullRequestNumber);
-      pull = await prisma.gitPullRequest.upsert({
-        where: { connectionId_number: { connectionId: connection.id, number: remotePull.number } },
-        create: {
-          connectionId: connection.id,
-          number: remotePull.number,
-          url: remotePull.url,
-          title: remotePull.title,
-          state: remotePull.state,
-          draft: remotePull.draft,
-          baseBranch: remotePull.baseBranch,
-          headBranch: remotePull.headBranch,
-          headSha: remotePull.headSha,
-        },
-        update: {
-          url: remotePull.url,
-          title: remotePull.title,
-          state: remotePull.state,
-          draft: remotePull.draft,
-          baseBranch: remotePull.baseBranch,
-          headBranch: remotePull.headBranch,
-          headSha: remotePull.headSha,
-          lastSyncedAt: new Date(),
-        },
-      });
-      finalSha = remotePull.headSha;
+      const number = request.pullRequestNumber;
+      const stored = await prisma.gitPullRequest.findUnique({ where: { connectionId_number: { connectionId: connection.id, number } } });
+      pull = await savePullRequest(connection, provider, stored, await provider.getPullRequest(connection.repository, number));
+      finalSha = pull.headSha ?? finalSha;
     }
     const preview = pull ? await upsertPreview(connection, finalSha, pull) : null;
     if (operation.kind === 'PUSH' && pull && preview?.url) {
@@ -1589,29 +1648,54 @@ export const getGitWorkspaceStatus = async (projectId: string) => {
     where: { projectId },
     include: {
       operations: { orderBy: { createdAt: 'desc' }, take: 20, include: { conflicts: { orderBy: { path: 'asc' } } } },
-      pullRequests: { orderBy: { updatedAt: 'desc' }, take: 10, include: { previews: { orderBy: { createdAt: 'desc' }, take: 1 } } },
+      pullRequests: {
+        orderBy: { updatedAt: 'desc' },
+        take: 10,
+        include: { previews: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: LISTED_PREVIEW } },
+      },
       files: { orderBy: { path: 'asc' }, select: { path: true, pageId: true, updatedAt: true } },
       auditEvents: { orderBy: { createdAt: 'desc' }, take: 30 },
     },
   });
-  return connection ? redactConnection(connection) : null;
+  if (!connection) return null;
+  const newest = await newestPreviews(connection.pullRequests.map((pull) => pull.id));
+  const pullRequests = connection.pullRequests.map((pull) => ({
+    ...pull,
+    previews: pull.previews.map((preview) => listedPreview(preview, pull, newest)),
+  }));
+  return redactConnection({ ...connection, pullRequests });
 };
 
-/** A ready pull-request preview. The link is posted on the pull request, which
+/** A live pull-request preview. The link is posted on the pull request, which
  *  may sit in a public repository, so a preview of a site that is not public
  *  (Team only or Invited readers) opens only for a signed-in member of the site.
  *  Readers never see unpublished drafts. What the published site would not
  *  serve is left out here as well as when the preview is stored: older previews
- *  hold it, and a page or language can be withdrawn later. */
+ *  hold it, and a page or language can be withdrawn later.
+ *
+ *  Every refusal is the same answer, so it does not tell a link that has ended
+ *  from one that never was. Only a private site's live preview says more: its
+ *  page offers signing in. */
 export const getReadyGitPreview = async (token: string, headers: Headers) => {
   if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) throw notFound('git preview');
   const preview = await prisma.gitPreview.findUnique({
     where: { token },
-    select: { status: true, snapshot: true, completedAt: true, projectId: true, project: { select: { accessMode: true, takedownAt: true } } },
+    select: {
+      id: true,
+      status: true,
+      snapshot: true,
+      completedAt: true,
+      createdAt: true,
+      pullRequest: { select: { id: true, state: true } },
+      projectId: true,
+      project: { select: { accessMode: true, takedownAt: true } },
+    },
   });
-  if (preview?.status !== 'READY' || !preview.snapshot) throw notFound('git preview');
-  // A site taken down by moderation answers here as its published address does, to members too.
-  if (preview.project.takedownAt) throw notFound('site', { identifier: preview.projectId, reason: 'takedown' });
+  if (!preview?.snapshot) throw notFound('git preview');
+  const newest = await newestPreviews(preview.pullRequest ? [preview.pullRequest.id] : []);
+  if (!isLivePreview(preview, preview.pullRequest, newest)) throw notFound('git preview');
+  // A site taken down by moderation serves none, to members too.
+  if (preview.project.takedownAt) throw notFound('git preview');
   if (preview.project.accessMode !== 'PUBLIC' && !(await isSiteMemberRequest(preview.projectId, headers))) {
     throw notFound('git preview', { reason: 'private' });
   }

@@ -25,6 +25,7 @@ import {
 import { deliveryCacheHeaders } from '@/lib/delivery-cache';
 import type { HonoEnv } from '@/lib/hono/context';
 import { validator } from '@/lib/hono/validate';
+import { resolveClientKey } from '@/middlewares/rate-limit';
 import { crawlerBatchSchema, enqueueCrawlerHit, hasInternalAnalyticsProof } from './crawler-hits';
 import og from './og';
 import sitesRoutes from './routes';
@@ -65,6 +66,12 @@ const textDocument = (ctx: Context<HonoEnv>, doc: SiteTextDocument, contentType:
     ...deliveryCacheHeaders(doc.isPrivate || Boolean(doc.noindex), PUBLIC_CACHE),
     ...(doc.isPrivate || doc.noindex ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}),
   });
+
+/** The reader's network, to count different visitors. Undefined when the server can't tell. */
+const visitorNetwork = (ctx: Context<HonoEnv>): string | undefined => {
+  const key = resolveClientKey(ctx);
+  return key === 'unknown' ? undefined : key;
+};
 
 const app = new Hono<HonoEnv>()
   .route('/', og)
@@ -149,7 +156,7 @@ const app = new Hono<HonoEnv>()
     const { q, limit, lang, prefer, version, sessionId, consentState } = ctx.req.valid('query');
     ctx.header('Cache-Control', 'private, no-store');
     ctx.header('Vary', 'Cookie, Authorization');
-    const data = await searchSite(ctx.req.param('id'), q, lang, limit, version, { sessionId, consentState }, prefer);
+    const data = await searchSite(ctx.req.param('id'), q, lang, limit, version, { sessionId, consentState, network: visitorNetwork(ctx) }, prefer);
     ctx.header('Server-Timing', `search;dur=${(performance.now() - startedAt).toFixed(1)}`);
     return ctx.json({ data }, 200);
   })
@@ -167,7 +174,9 @@ const app = new Hono<HonoEnv>()
     ctx.header('Vary', 'Cookie, Authorization');
     return ctx.json({ data: await getSiteChatPolicy(ctx.req.param('id'), lang, version) }, 200);
   })
-  .post('/:id/chat', ...sitesRoutes.chat, validator('json', siteChatBody), async (ctx) => chatSite(ctx.req.param('id'), ctx.req.valid('json')))
+  .post('/:id/chat', ...sitesRoutes.chat, validator('json', siteChatBody), async (ctx) =>
+    chatSite(ctx.req.param('id'), ctx.req.valid('json'), visitorNetwork(ctx)),
+  )
   .put('/:id/chat/feedback', ...sitesRoutes.chatFeedback, validator('json', siteChatFeedbackBody), async (ctx) => {
     ctx.header('Cache-Control', 'private, no-store');
     return ctx.json({ data: await submitSiteChatFeedback(ctx.req.param('id'), ctx.req.valid('json')) }, 200);

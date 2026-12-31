@@ -10,9 +10,11 @@ import {
 } from '@nibleaf/bullmq/jobs/analytics';
 import {
   type AnalyticsEventEnvelope,
+  boundedEventDate,
   clickHouseHealth,
   keys as clickHouseKeys,
   clickHouseWritesEnabled,
+  DISABLED_HASH_SALT,
   insertAnalyticsEvents,
   insertUsageEvents,
   listActiveAnalyticsProjects,
@@ -94,7 +96,8 @@ async function insertTrackedEvent(event: AnalyticsEventEnvelope, checkpointId: s
         country: event.country,
         device: event.device,
         language: 'language' in payload ? (payload.language ?? null) : null,
-        createdAt: new Date(event.occurredAt),
+        // Again here: a job queued by an older build can hold a date far ahead, and this table keeps no arrival time.
+        createdAt: boundedEventDate(new Date(event.occurredAt), new Date(event.receivedAt)),
       };
       await prisma.analyticsEvent.upsert({ where: { id: event.eventId }, create: relationalEvent, update: {} });
     }
@@ -250,7 +253,7 @@ async function upgradeLegacyEvent(data: LegacyTrackAnalyticsEventJobData, jobId:
   return legacyAnalyticsJobToEnvelope(data, {
     tenantId: project.dataTenantId,
     jobId,
-    hashSalt: config.ANALYTICS_HASH_SALT ?? 'disabled-relational-mode',
+    hashSalt: config.ANALYTICS_HASH_SALT ?? DISABLED_HASH_SALT,
     privacy: {
       visibility: project.accessMode === 'PUBLIC' && projectConfig?.visibility !== 'private' ? 'public' : 'private',
       allowCampaignDimensions: projectConfig?.analytics?.campaignDimensions === true,
