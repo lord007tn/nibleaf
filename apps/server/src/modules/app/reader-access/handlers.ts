@@ -27,6 +27,7 @@ import {
   setProjectAccessMode,
   setReaderEmailDomains,
   testJwtAccess,
+  unlinkPortalSubject,
   updateAudience,
   updateReader,
 } from '@/actions/reader-access';
@@ -123,6 +124,19 @@ const app = new Hono<HonoEnv>()
     ctx.json(
       {
         data: await updateReader(ctx.req.param('projectId') as string, ctx.req.param('readerId'), getContextUserOrThrow().id, ctx.req.valid('json')),
+      },
+      200,
+    ),
+  )
+  .post('/readers/:readerId/unlink-subject', ...routes.unlinkSubject, validator('json', readerJwtHandoffBody), async (ctx) =>
+    ctx.json(
+      {
+        data: await unlinkPortalSubject(
+          ctx.req.param('projectId') as string,
+          ctx.req.param('readerId'),
+          getContextUserOrThrow().id,
+          ctx.req.valid('json').token,
+        ),
       },
       200,
     ),

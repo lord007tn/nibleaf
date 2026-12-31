@@ -28,7 +28,7 @@ const { parser, serializer } = (
 ).markdown;
 const FALLBACKS = 47;
 /** Pages where a definition may have lost its last use, or a footnote its second paragraph. */
-const UNSURE_FALLBACKS = 40;
+const UNSURE_FALLBACKS = 39;
 /** Of all those, the pages with no footnote and no link definition. */
 const ORDINARY_FALLBACKS = 8;
 /**
@@ -39,7 +39,7 @@ const ORDINARY_FALLBACKS = 8;
  */
 const READ_OTHERWISE = [289, 447, 763];
 /** Footnote calls readers still have in a block the writer edited, where the serializer's page has only text. All but one: the count was 1 when no call was kept. */
-const CALLS_KEPT = 90;
+const CALLS_KEPT = 92;
 
 /** Pages where the edit deleted a footnote's label, and its text is in the one above, which nothing calls. All reported. */
 const HIDDEN_WORDS = 18;

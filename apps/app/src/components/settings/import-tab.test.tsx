@@ -41,6 +41,7 @@ vi.mock('@/services/api', () => ({
     app: {
       projects: {
         ':projectId': {
+          deployments: { changes: { $get: async () => Response.json({ data: { hasRealContent: false } }) } },
           settings: { import: { ghost: { $post: mocks.ghost }, mintlify: { $post: mocks.mintlify }, gitbook: { $post: mocks.gitbook } } },
         },
       },

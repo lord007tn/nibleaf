@@ -1,3 +1,4 @@
+import { trustedProxyAddresses } from '@nibleaf/shared/trusted-proxy';
 import { createEnv } from '@t3-oss/env-core';
 import { z } from 'zod';
 
@@ -8,6 +9,7 @@ import { z } from 'zod';
  */
 export const envExtras = createEnv({
   server: {
+    TRUSTED_PROXY_ADDRESSES: trustedProxyAddresses,
     /** Per-IP request budget for /api/public/* (requests per minute). */
     RATE_LIMIT_PUBLIC_PER_MIN: z.coerce.number().int().positive().default(300),
     /** Expensive grounded-answer budget per caller, enforced in addition to the
@@ -56,14 +58,9 @@ export const envExtras = createEnv({
       .optional()
       .transform((value) => value?.toUpperCase()),
     /** Count every address after the client in X-Forwarded-For, private ones included.
-     *  Use the same count on app and API. Raising this past
-     *  your real proxy depth lets clients spoof their rate-limit identity. */
+     *  Use the same count on app and API. */
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(8).default(0),
-    /** Shared secret between the app's SSR proxy and this API. When set, the
-     *  `x-nibleaf-client-ip` rate-limit hint is only honoured on requests that
-     *  also carry a matching `x-nibleaf-internal` header — without it a browser
-     *  could spoof the hint through the app's /api proxy into fresh buckets.
-     *  Unset (default) the hint is ignored entirely, which is the safe default. */
+    /** SSR address hints require both a trusted peer and a matching secret. */
     INTERNAL_API_SECRET: z.string().optional(),
   },
   runtimeEnv: process.env,

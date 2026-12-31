@@ -15,6 +15,15 @@ describe('marketingHtmlToMarkdown', () => {
     expect(markdown).not.toContain('Footer');
   });
 
+  it('keeps the light picture of a themed pair', () => {
+    const markdown = marketingHtmlToMarkdown(
+      '<main><picture class="block dark:hidden"><img src="/light.webp" alt="Editor"></picture>' +
+        '<picture class="hidden dark:block"><img src="/dark.webp" alt="Editor"></picture></main>',
+      'https://nibleaf.com/',
+    );
+    expect(markdown).toBe('![Editor](https://nibleaf.com/light.webp)\n');
+  });
+
   it('keeps labels in icon-only cells without repeating logos or exposing hidden icons', () => {
     const markdown = marketingHtmlToMarkdown(
       '<main><h1><svg aria-label="Nibleaf"></svg>Nibleaf</h1><table><tr><th><svg aria-label="Plan"></svg>Plan</th></tr>' +

@@ -8,9 +8,14 @@ import { protectPrivateDeliveryFailureResponse } from './lib/delivery-cache';
 import type { HonoEnv } from './lib/hono/context';
 import middlewares from './middlewares/app';
 import { observabilityMiddleware } from './middlewares/observability';
+import { prepareForwardingHeaders } from './middlewares/rate-limit';
 
 const baseApp = new Hono<HonoEnv>({ strict: false });
 
+baseApp.use('*', async (ctx, next) => {
+  prepareForwardingHeaders(ctx);
+  await next();
+});
 baseApp.use('*', requestId());
 baseApp.use(contextStorage());
 baseApp.use('*', observabilityMiddleware());
