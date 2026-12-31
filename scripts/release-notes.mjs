@@ -29,7 +29,8 @@ export function highlights(markdown, version, dry, warn = console.error) {
     throw new Error(
       `Add 1–3 user-facing sentences under ### Highlights in CHANGELOG.md section ## ${version}${dry ? ' (or ## Unreleased for a dry run)' : ''}. Highlights must not be empty or contain HTML comments.`,
     );
-  return text;
+  const actions = section[2].match(/^### Upgrade actions\s*\r?\n([\s\S]*?)(?=^### |$(?![\s\S]))/m)?.[1].trim();
+  return actions ? `${text}\n\n## Upgrade actions\n\n${actions}` : text;
 }
 
 export function parseLog(log) {
@@ -88,19 +89,39 @@ export function compose({ version, from, to, repo, intro, commits, summary, gene
   ];
   // The engine adds its own compare footer; the unified layout owns that link.
   const changelog = generated.replace(/^##### .*\[View changes on GitHub\].*$/gm, '').trim();
-  return `${[
+  const render = (changes) => `${[
     `**${version}** · ${summary.changes} changes from ${summary.contributors.length} contributor${summary.contributors.length === 1 ? '' : 's'}`,
     '## Highlights',
     intro,
     ...(fixes.length ? ['## Fixes', fixes.join('\n')] : []),
-    `<details><summary>Full changelog</summary>\n\n${changelog}\n\n**Full Changelog**: https://github.com/${repo}/compare/${from}...${to}\n\n</details>`,
+    `<details><summary>Full changelog</summary>\n\n${changes}\n\n**Full Changelog**: https://github.com/${repo}/compare/${from}...${to}\n\n</details>`,
     '## Contributors',
     summary.contributors.map((p) => `- ${p.label}${p.first ? ' (first-time contributor)' : ''}`).join('\n') || 'No human contributors in this range.',
   ].join('\n\n')}\n`;
+  const body = render(changelog);
+  // GitHub rejects bodies above 125,000 characters (github.com/cli/cli/issues/7705).
+  const limit = 125_000;
+  if (body.length <= limit) return body;
+  const notice = 'This list was shortened to fit GitHub. Follow the comparison below for all changes.';
+  const budget = limit - render(notice).length - 2;
+  if (budget < 0) throw new Error('Release notes exceed the GitHub limit even without the generated changelog.');
+  const end = changelog.lastIndexOf('\n', budget);
+  return render(end > 0 ? `${changelog.slice(0, end).trimEnd()}\n\n${notice}` : notice);
 }
 
 const run = (command, args) => execFileSync(command, args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 const git = (...args) => run('git', args).trim();
+
+// changelogen 0.5.7 reads this exact log with execSync's 1 MiB buffer.
+// Split only at ancestors so the two ranges cover each commit once, including merges.
+export function generateChanges(from, to, generate, gitCommand = git) {
+  const log = gitCommand('log', `${from}...${to}`, '--pretty=----%n%s|%h|%an|%ae%n%b', '--name-status');
+  if (Buffer.byteLength(log) < 1_000_000) return generate(from, to);
+  const ancestors = gitCommand('rev-list', '--first-parent', '--ancestry-path', `${from}..${to}`).split('\n');
+  if (ancestors.length < 2) throw new Error('A single release range exceeds the changelogen buffer and cannot be split safely.');
+  const middle = ancestors[Math.floor(ancestors.length / 2)];
+  return [generateChanges(middle, to, generate, gitCommand), generateChanges(from, middle, generate, gitCommand)].join('\n\n');
+}
 
 export function previousTag(toOid, prerelease, gitCommand = git) {
   return gitCommand('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', ...(prerelease ? [] : ['--exclude', 'v*-*']), `${toOid}^`);
@@ -172,14 +193,17 @@ function main() {
   const summary = summarize(commits, previous, logins, accountTypes);
   const temp = mkdtempSync(join(tmpdir(), 'release-notes-'));
   try {
-    const raw = join(temp, 'changelog.md');
     // --output returns before changelogithub's publishing path; --dry would skip writing the file.
     const pnpmPath = process.env.npm_execpath;
     if (!pnpmPath) throw new Error('Run this command through pnpm release:notes or pnpm release:notes:dry.');
-    const args = ['release:notes:engine', '--from', fromOid, '--to', toOid, '--output', raw];
-    if (/\.(?:c?js|mjs)$/.test(pnpmPath)) run(process.execPath, [pnpmPath, ...args]);
-    else run(pnpmPath, args);
-    const body = compose({ version, from, to, repo, intro, commits, summary, generated: readFileSync(raw, 'utf8') });
+    const generated = generateChanges(fromOid, toOid, (start, end) => {
+      const raw = join(temp, `changelog-${end}.md`);
+      const args = ['release:notes:engine', '--from', start, '--to', end, '--output', raw];
+      if (/\.(?:c?js|mjs)$/.test(pnpmPath)) run(process.execPath, [pnpmPath, ...args]);
+      else run(pnpmPath, args);
+      return readFileSync(raw, 'utf8');
+    });
+    const body = compose({ version, from, to, repo, intro, commits, summary, generated });
     if (values.output) writeFileSync(values.output, body);
     process.stdout.write(body);
     const file = join(temp, 'notes.md');
