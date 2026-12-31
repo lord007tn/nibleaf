@@ -75,6 +75,8 @@ works can enter their email address on the site's sign-in page to get a code. To
 new link, open the reader's menu under **People with access** and select
 **Resend invitation**. Earlier unused links stop working.
 
+If you see **Invitation not delivered**, choose **Resend invitation** beside it.
+
 You can also let people in without an invitation:
 
 - **A whole email domain:** enter it in **Allowed email domains** and select
@@ -126,10 +128,11 @@ Portal sign-in works only while the site is set to **Invited readers**. Create t
 - **JWKS URL** or **Public JWKS:** your public signing keys, as an HTTPS address or as
   pasted text. Use one of them. Never paste a private key or shared secret.
 - **Groups claim:** the name of the claim that lists the reader's groups.
-- **Claim mapping:** which group gets which Nibleaf audience, as JSON, such as
-  `{"customer": "audience_id"}`. The dashboard doesn't show audience IDs. An Admin who is
-  signed in can copy each one from `data.audiences[].id` in the reply of
-  `GET /api/app/projects/{projectId}/reader-access`.
+- **Claim mapping:** Enter the group name and choose the audience by name.
+  If an audience is unknown, choose a replacement or delete the mapping.
+
+If **Test JWT** reports two readers, check the reader shown before choosing **Unlink portal ID**.
+A portal sign-in that changes a reader's portal ID or email ends that reader's earlier invitation links and sessions.
 
 Then test the settings before you turn them on:
 
