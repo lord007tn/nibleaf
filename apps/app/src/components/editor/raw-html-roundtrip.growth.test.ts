@@ -305,7 +305,7 @@ describe.runIf(growthTestsEnabled)('pages that end in an unclosed block, growth'
   });
 
   it('prepares a page of escaped script tags in one pass', () => {
-    const [small, large] = growthMs(parse, escapedScripts(1000), escapedScripts(4000), { budgetMs: 10_000 });
+    const [small, large] = growthMs(parse, escapedScripts(1000), escapedScripts(4000), { budgetMs: 10_000, samples: 5, largeRuns: 4 });
     expect(large).toBeLessThanOrEqual(linearGrowthLimit(small));
   });
 
@@ -316,7 +316,11 @@ describe.runIf(growthTestsEnabled)('pages that end in an unclosed block, growth'
 
   // The end of the page's content is found once, not from each fence.
   it('prepares list items of unclosed fences, then whitespace lines, in one pass', () => {
-    const [small, large] = growthMs(parse, itemFencesThenWhitespace(1000), itemFencesThenWhitespace(4000), { budgetMs: 10_000 });
+    const [small, large] = growthMs(parse, itemFencesThenWhitespace(1000), itemFencesThenWhitespace(4000), {
+      budgetMs: 10_000,
+      samples: 5,
+      largeRuns: 4,
+    });
     expect(large).toBeLessThanOrEqual(linearGrowthLimit(small));
   });
 });
