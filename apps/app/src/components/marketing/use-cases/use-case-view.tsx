@@ -179,7 +179,7 @@ export function UseCaseView({
           <div className={`${section} grid gap-9 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16`}>
             <Heading id="article-template-title" copy={copy.template} />
             {/* Prose, so it follows the page direction. */}
-            <pre className="min-w-0 whitespace-pre-wrap break-words rounded-xl border border-border bg-card p-5 font-mono text-sm leading-7 sm:p-6">
+            <pre className="min-w-0 whitespace-pre-wrap break-words rounded-xl border border-border bg-card p-5 font-mono text-sm leading-7 sm:p-6 rtl:font-sans">
               {copy.template.markdown}
             </pre>
           </div>
