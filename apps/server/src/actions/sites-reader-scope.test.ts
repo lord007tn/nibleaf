@@ -69,7 +69,7 @@ vi.mock('@/lib/ai-search/runtime', () => ({
 vi.mock('@/lib/search-cache', () => ({ getCachedIndex: mocks.getCachedIndex }));
 vi.mock('./analytics', () => ({ trackProjectEvent: vi.fn(), trackProjectEvents: vi.fn(async () => undefined) }));
 vi.mock('./notifications', () => ({ createNotificationsForOrgMembers: vi.fn() }));
-vi.mock('./reader-access', () => ({ resolveViewerAccess: mocks.resolveViewerAccess }));
+vi.mock('./reader-access', () => ({ resolveViewerAccess: mocks.resolveViewerAccess, isSiteMemberOrThrow: vi.fn(async () => false) }));
 
 vi.mock('@nibleaf/bullmq', () => ({ createJob: vi.fn(async () => undefined), QueueNames: { PUBLISH: 'publish' } }));
 vi.mock('./projects', () => ({ assertProjectInOrg: vi.fn(async () => ({ takedownAt: null })) }));
@@ -171,6 +171,8 @@ const assetMetadata = (row: { id: string; version: number } | null) =>
         assetSourcePages: null,
       }
     : null;
+
+const assetAccess = (key: string) => getProjectAssetAccess('project-1', { id: key, key }, new Headers());
 
 const pageReader = (...ids: string[]) => ({ kind: 'reader', readerId: 'reader-1', allowedPageIds: new Set(ids) });
 const siteReader = { kind: 'reader', readerId: 'reader-1', allowedPageIds: null };
@@ -332,22 +334,24 @@ describe('private asset authorization', () => {
         assetSourcePages: target.assetSourcePages,
       }),
     });
+    // The list of files readers can reach is part of the index, so it goes back with it.
+    if (stored) expect(rollback).toMatchObject({ assetReferenceIndex: { readerKeys: expect.arrayContaining([key('child-shot.png')]) } });
     // Main activates this copied row in the worker; the private base creates it READY.
     const activated = { ...rollback, status: 'READY' };
     mocks.deploymentFindFirst.mockResolvedValue(activated);
     mocks.deploymentFindUnique.mockResolvedValue(activated);
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
-    await expect(getProjectAssetAccess('project-1', key('parent-chart.png'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('child-shot.png'))).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('parent-chart.png'))).resolves.toBeNull();
   });
 
   const key = (name: string) => `projects/project-1/assets/${name}`;
 
   it('allows an asset referenced by a granted page', async () => {
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('child-shot.png'))).resolves.toMatchObject({ kind: 'reader' });
   });
 
   it('loads only the stored reference index for asset requests', async () => {
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('child-shot.png'))).resolves.toMatchObject({ kind: 'reader' });
     expect(mocks.deploymentFindUnique.mock.calls.every(([args]) => args.select.assetReferenceIndex === true && !args.select.snapshot)).toBe(true);
   });
 
@@ -360,7 +364,7 @@ describe('private asset authorization', () => {
       assetSourcePages: 3,
     });
     mocks.deploymentFindUnique.mockResolvedValue({ snapshot });
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('child-shot.png'))).resolves.toMatchObject({ kind: 'reader' });
     invalidatePublishedSiteConfig('project-1');
     mocks.deploymentFindFirst.mockResolvedValue({
       id: 'legacy-large',
@@ -370,22 +374,22 @@ describe('private asset authorization', () => {
       assetSourcePages: 50_000,
     });
     mocks.deploymentFindUnique.mockClear();
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('child-shot.png'))).resolves.toBeNull();
     expect(mocks.deploymentFindUnique).not.toHaveBeenCalled();
     mocks.resolveViewerAccess.mockResolvedValue(siteReader);
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('child-shot.png'))).resolves.toMatchObject({ kind: 'reader' });
   });
 
   it('retries a null chrome stamp without retaining it in either cache', async () => {
     const live = liveChrome({ banner: { message: 'x'.repeat(9 * 1024 * 1024) }, logo: { light: `/api/public/assets/${key('logo.svg')}` } });
     mocks.projectFindUnique.mockResolvedValue(live);
-    await expect(getProjectAssetAccess('project-1', key('logo.svg'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('logo.svg'))).resolves.toBeNull();
     live.config = { logo: { light: `/api/public/assets/${key('logo.svg')}` } };
-    await expect(getProjectAssetAccess('project-1', key('logo.svg'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('logo.svg'))).resolves.toMatchObject({ kind: 'reader' });
   });
 
   it('allows a shared site chrome asset', async () => {
-    await expect(getProjectAssetAccess('project-1', key('logo.svg'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('logo.svg'))).resolves.toMatchObject({ kind: 'reader' });
   });
 
   it.each(['seo', 'navbar', 'banner'])('allows localized shared assets in %s', async (field) => {
@@ -396,7 +400,7 @@ describe('private asset authorization', () => {
       languages: [{ code: 'en', enabled: true, config: { [field]: config[field as keyof typeof config] }, projectTranslations: [] }],
     };
     mocks.projectFindUnique.mockResolvedValue(live);
-    await expect(getProjectAssetAccess('project-1', key('localized.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('localized.png'))).resolves.toMatchObject({ kind: 'reader' });
   });
 
   it('allows assets in the effective add-on configuration', async () => {
@@ -410,12 +414,12 @@ describe('private asset authorization', () => {
         },
       ],
     });
-    await expect(getProjectAssetAccess('project-1', key('addon.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('addon.png'))).resolves.toMatchObject({ kind: 'reader' });
   });
 
   it.each(['%2f', '%2F'])('normalizes encoded asset references: %s', async (slash) => {
     mocks.projectFindUnique.mockResolvedValue(liveChrome({ logo: { light: `/api/public/assets/${key('encoded.png').replaceAll('/', slash)}` } }));
-    await expect(getProjectAssetAccess('project-1', key('encoded.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('encoded.png'))).resolves.toMatchObject({ kind: 'reader' });
   });
 
   it('extracts page references once for repeated asset requests and isolates grant sets', async () => {
@@ -431,16 +435,16 @@ describe('private asset authorization', () => {
         snapshot: { ...snapshot, pages: [...snapshot.pages.filter((item) => item.id !== 'child'), child] },
       }),
     );
-    await getProjectAssetAccess('project-1', key('child-shot.png'), new Headers());
-    await getProjectAssetAccess('project-1', key('logo.svg'), new Headers());
+    await assetAccess(key('child-shot.png'));
+    await assetAccess(key('logo.svg'));
     expect(content).toHaveBeenCalledTimes(1);
     expect(mocks.deploymentFindFirst).toHaveBeenCalledTimes(1);
     mocks.resolveViewerAccess.mockResolvedValue(pageReader('child', 'other'));
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('child-shot.png'))).resolves.toMatchObject({ kind: 'reader' });
     expect(content).toHaveBeenCalledTimes(1);
     mocks.resolveViewerAccess.mockResolvedValue(pageReader('parent'));
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toBeNull();
-    await expect(getProjectAssetAccess('project-1', key('parent-chart.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('child-shot.png'))).resolves.toBeNull();
+    await expect(assetAccess(key('parent-chart.png'))).resolves.toMatchObject({ kind: 'reader' });
   });
 
   it('reuses the deployment index across more than one hundred different readers without sharing grants', async () => {
@@ -455,10 +459,10 @@ describe('private asset authorization', () => {
     mocks.deploymentFindUnique.mockResolvedValue(withIndex({ snapshot: { ...snapshot, pages: [child, ...others] } }));
     for (const other of others) {
       mocks.resolveViewerAccess.mockResolvedValue(pageReader('child', other.id));
-      await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+      await expect(assetAccess(key('child-shot.png'))).resolves.toMatchObject({ kind: 'reader' });
     }
     mocks.resolveViewerAccess.mockResolvedValue(pageReader('other-0'));
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('child-shot.png'))).resolves.toBeNull();
     expect(content).toHaveBeenCalledTimes(1);
   });
 
@@ -467,21 +471,21 @@ describe('private asset authorization', () => {
       item.id === 'parent' ? { ...item, icon: '/api/public/assets/projects/project-1/assets/parent-icon.png' } : item,
     );
     mocks.deploymentFindUnique.mockResolvedValue(withIndex({ snapshot: { ...snapshot, pages } }));
-    await expect(getProjectAssetAccess('project-1', key('parent-icon.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
-    await expect(getProjectAssetAccess('project-1', key('parent-chart.png'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('parent-icon.png'))).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('parent-chart.png'))).resolves.toBeNull();
     mocks.resolveViewerAccess.mockResolvedValue(pageReader('other'));
-    await expect(getProjectAssetAccess('project-1', key('parent-icon.png'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('parent-icon.png'))).resolves.toBeNull();
   });
 
   it('retries a transient deployment lookup failure immediately', async () => {
     mocks.deploymentFindFirst.mockRejectedValueOnce(new Error('temporary database failure'));
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toBeNull();
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('child-shot.png'))).resolves.toBeNull();
+    await expect(assetAccess(key('child-shot.png'))).resolves.toMatchObject({ kind: 'reader' });
     expect(mocks.deploymentFindFirst).toHaveBeenCalledTimes(2);
   });
 
   it('serves a newly published image immediately on a cached-deployment miss', async () => {
-    await getProjectAssetAccess('project-1', key('child-shot.png'), new Headers());
+    await assetAccess(key('child-shot.png'));
     mocks.deploymentFindFirst.mockImplementation(async () => assetMetadata({ id: 'just-published', version: 4 }));
     mocks.deploymentFindUnique.mockResolvedValue(
       withIndex({
@@ -492,14 +496,14 @@ describe('private asset authorization', () => {
       }),
     );
     await expect(getSitePage('project-1', 'guide')).resolves.toMatchObject({ page: { id: 'child' } });
-    await expect(getProjectAssetAccess('project-1', key('just-published.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('just-published.png'))).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('child-shot.png'))).resolves.toBeNull();
   });
 
   it('does not keep a first publication hidden behind a cached no-deployment result', async () => {
     mocks.deploymentFindFirst.mockImplementationOnce(async () => assetMetadata(null));
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toBeNull();
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('child-shot.png'))).resolves.toBeNull();
+    await expect(assetAccess(key('child-shot.png'))).resolves.toMatchObject({ kind: 'reader' });
   });
 
   it.each([512, 513])('allows an explicitly granted shared image with %s references on an oversized deployment', async (count) => {
@@ -523,11 +527,11 @@ describe('private asset authorization', () => {
       }),
     );
     mocks.resolveViewerAccess.mockResolvedValue(pageReader(`shared-${count - 1}`));
-    await expect(getProjectAssetAccess('project-1', key('shared-diagram.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('shared-diagram.png'))).resolves.toMatchObject({ kind: 'reader' });
     mocks.resolveViewerAccess.mockResolvedValue(pageReader('other'));
-    await expect(getProjectAssetAccess('project-1', key('shared-diagram.png'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('shared-diagram.png'))).resolves.toBeNull();
     mocks.resolveViewerAccess.mockResolvedValue(pageReader(`shared-${count - 1}`));
-    await expect(getProjectAssetAccess('project-1', key('shared-diagram.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('shared-diagram.png'))).resolves.toMatchObject({ kind: 'reader' });
   });
 
   it('serves two passes of 33 valid and 129 missing keys from the same extracted page references', async () => {
@@ -543,10 +547,10 @@ describe('private asset authorization', () => {
     try {
       for (let pass = 0; pass < 2; pass++) {
         for (let index = 0; index < 33; index++) {
-          await expect(getProjectAssetAccess('project-1', key(`evict-${index}.png`), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+          await expect(assetAccess(key(`evict-${index}.png`))).resolves.toMatchObject({ kind: 'reader' });
         }
         for (let index = 0; index < 129; index++) {
-          await expect(getProjectAssetAccess('project-1', key(`missing-${index}.png`), new Headers())).resolves.toBeNull();
+          await expect(assetAccess(key(`missing-${index}.png`))).resolves.toBeNull();
         }
         expect(content).toHaveBeenCalledTimes(1);
         expect(
@@ -554,7 +558,7 @@ describe('private asset authorization', () => {
         ).toHaveLength(0);
       }
       mocks.resolveViewerAccess.mockResolvedValue(pageReader('other'));
-      await expect(getProjectAssetAccess('project-1', key('evict-0.png'), new Headers())).resolves.toBeNull();
+      await expect(assetAccess(key('evict-0.png'))).resolves.toBeNull();
       expect(content).toHaveBeenCalledTimes(1);
     } finally {
       serialize.mockRestore();
@@ -571,13 +575,13 @@ describe('private asset authorization', () => {
     const serialize = vi.spyOn(JSON, 'stringify');
     mocks.deploymentFindUnique.mockResolvedValue(withIndex({ snapshot: { ...snapshot, pages: [large] } }));
     try {
-      await expect(getProjectAssetAccess('project-1', key('huge-20000.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+      await expect(assetAccess(key('huge-20000.png'))).resolves.toMatchObject({ kind: 'reader' });
       const serialized = serialize.mock.calls.filter(([value]) => value === large).length;
       expect(serialized).toBe(0);
-      await expect(getProjectAssetAccess('project-1', key('huge-19999.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+      await expect(assetAccess(key('huge-19999.png'))).resolves.toMatchObject({ kind: 'reader' });
       expect(serialize.mock.calls.filter(([value]) => value === large)).toHaveLength(serialized);
       mocks.resolveViewerAccess.mockResolvedValue(pageReader('other'));
-      await expect(getProjectAssetAccess('project-1', key('huge-20000.png'), new Headers())).resolves.toBeNull();
+      await expect(assetAccess(key('huge-20000.png'))).resolves.toBeNull();
     } finally {
       serialize.mockRestore();
     }
@@ -593,8 +597,8 @@ describe('private asset authorization', () => {
       },
     };
     mocks.deploymentFindUnique.mockResolvedValue(withIndex({ snapshot: { ...snapshot, pages: [child] } }));
-    await expect(getProjectAssetAccess('project-1', key('object-key.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
-    await expect(getProjectAssetAccess('project-1', key('object-key.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('object-key.png'))).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('object-key.png'))).resolves.toMatchObject({ kind: 'reader' });
     expect(content).toHaveBeenCalledTimes(1);
   });
 
@@ -607,11 +611,11 @@ describe('private asset authorization', () => {
       },
     };
     mocks.deploymentFindUnique.mockResolvedValue(withIndex({ snapshot: { ...snapshot, project } }));
-    await expect(getProjectAssetAccess('project-1', key('logo.svg'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('logo.svg'))).resolves.toMatchObject({ kind: 'reader' });
     const reads = config.mock.calls.length;
     expect(reads).toBeGreaterThan(0);
     invalidatePublishedSiteConfig('project-1');
-    await expect(getProjectAssetAccess('project-1', key('logo.svg'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('logo.svg'))).resolves.toMatchObject({ kind: 'reader' });
     expect(config).toHaveBeenCalledTimes(reads);
   });
 
@@ -629,8 +633,8 @@ describe('private asset authorization', () => {
     const find = vi.spyOn(pages, 'find');
     mocks.deploymentFindUnique.mockResolvedValue(withIndex({ snapshot: { ...snapshot, pages } }));
     mocks.resolveViewerAccess.mockResolvedValue(pageReader('ancestor-999'));
-    await expect(getProjectAssetAccess('project-1', key('root-nav.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
-    await expect(getProjectAssetAccess('project-1', key('root-nav.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('root-nav.png'))).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('root-nav.png'))).resolves.toMatchObject({ kind: 'reader' });
     expect(find).not.toHaveBeenCalled();
   });
 
@@ -646,32 +650,32 @@ describe('private asset authorization', () => {
     for (let index = 0; index < 64; index++) {
       invalidatePublishedSiteConfig('project-1');
       mocks.deploymentFindFirst.mockImplementation(async () => assetMetadata({ id: `active-deployment-${index}`, version: index }));
-      await getProjectAssetAccess('project-1', key('child-shot.png'), new Headers());
+      await assetAccess(key('child-shot.png'));
     }
     invalidatePublishedSiteConfig('project-1');
     mocks.deploymentFindFirst.mockImplementation(async () => assetMetadata({ id: 'active-deployment-0', version: 0 }));
-    await getProjectAssetAccess('project-1', key('child-shot.png'), new Headers());
+    await assetAccess(key('child-shot.png'));
     expect(content).toHaveBeenCalledTimes(1);
   });
 
   it('refreshes references after a chrome invalidation', async () => {
-    await expect(getProjectAssetAccess('project-1', key('logo.svg'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('logo.svg'))).resolves.toMatchObject({ kind: 'reader' });
     mocks.projectFindUnique.mockResolvedValue(liveChrome({ logo: { light: '/api/public/assets/projects/project-1/assets/replacement.png' } }));
     invalidatePublishedSiteConfig('project-1');
-    await expect(getProjectAssetAccess('project-1', key('replacement.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
-    await expect(getProjectAssetAccess('project-1', key('logo.svg'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('replacement.png'))).resolves.toMatchObject({ kind: 'reader' });
+    await expect(assetAccess(key('logo.svg'))).resolves.toBeNull();
   });
 
   it('refreshes the deployment lookup and chrome after fifteen seconds', async () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
     try {
-      await getProjectAssetAccess('project-1', key('child-shot.png'), new Headers());
+      await assetAccess(key('child-shot.png'));
       now.mockReturnValue(16_001);
       mocks.deploymentFindFirst.mockImplementation(async () => assetMetadata({ id: 'deployment-new', version: 4 }));
       mocks.deploymentFindUnique.mockResolvedValue(withIndex({ snapshot: { ...snapshot, pages: [] } }));
       mocks.projectFindUnique.mockResolvedValue(liveChrome({ logo: { light: '/api/public/assets/projects/project-1/assets/fresh.png' } }));
-      await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toBeNull();
-      await expect(getProjectAssetAccess('project-1', key('fresh.png'), new Headers())).resolves.toMatchObject({ kind: 'reader' });
+      await expect(assetAccess(key('child-shot.png'))).resolves.toBeNull();
+      await expect(assetAccess(key('fresh.png'))).resolves.toMatchObject({ kind: 'reader' });
       expect(mocks.deploymentFindFirst).toHaveBeenCalledTimes(3);
     } finally {
       now.mockRestore();
@@ -679,40 +683,39 @@ describe('private asset authorization', () => {
   });
 
   it('refuses assets referenced only by ungranted pages, including their metadata', async () => {
-    await expect(getProjectAssetAccess('project-1', key('parent-chart.png'), new Headers())).resolves.toBeNull();
-    await expect(getProjectAssetAccess('project-1', key('parent-og.png'), new Headers())).resolves.toBeNull();
-    await expect(getProjectAssetAccess('project-1', key('unreferenced.pdf'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('parent-chart.png'))).resolves.toBeNull();
+    await expect(assetAccess(key('parent-og.png'))).resolves.toBeNull();
+    await expect(assetAccess(key('unreferenced.pdf'))).resolves.toBeNull();
   });
 
   it('does not match a key that is only a prefix of a referenced key', async () => {
-    await expect(getProjectAssetAccess('project-1', key('child-shot'), new Headers())).resolves.toBeNull();
-    await expect(getProjectAssetAccess('project-1', key('child-shot.p'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('child-shot'))).resolves.toBeNull();
+    await expect(assetAccess(key('child-shot.p'))).resolves.toBeNull();
   });
 
   it('refuses every asset when the reader has no effective grant', async () => {
     mocks.resolveViewerAccess.mockResolvedValue(pageReader());
-    await expect(getProjectAssetAccess('project-1', key('logo.svg'), new Headers())).resolves.toBeNull();
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('logo.svg'))).resolves.toBeNull();
+    await expect(assetAccess(key('child-shot.png'))).resolves.toBeNull();
   });
 
-  it('keeps every asset available to site-wide viewers', async () => {
+  it('keeps every asset available to site-wide viewers while the live publish has no list of files', async () => {
     mocks.resolveViewerAccess.mockResolvedValue(siteReader);
-    await expect(getProjectAssetAccess('project-1', key('unreferenced.pdf'), new Headers())).resolves.toEqual(siteReader);
-    expect(mocks.deploymentFindFirst).not.toHaveBeenCalled();
+    await expect(assetAccess(key('unreferenced.pdf'))).resolves.toEqual(siteReader);
   });
 
   it('refuses a viewer without access and a taken-down project', async () => {
     mocks.resolveViewerAccess.mockResolvedValue(null);
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('child-shot.png'))).resolves.toBeNull();
     invalidatePublishedSiteConfig('project-1');
     mocks.projectFindUnique.mockResolvedValue({ ...liveChrome(), takedownAt: new Date() });
     mocks.resolveViewerAccess.mockResolvedValue(siteReader);
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('child-shot.png'))).resolves.toBeNull();
   });
 
   it('refuses page-scoped access when the site has no live deployment', async () => {
     mocks.deploymentFindFirst.mockImplementation(async () => assetMetadata(null));
-    await expect(getProjectAssetAccess('project-1', key('child-shot.png'), new Headers())).resolves.toBeNull();
+    await expect(assetAccess(key('child-shot.png'))).resolves.toBeNull();
   });
 });
 

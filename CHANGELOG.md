@@ -6,6 +6,8 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
+
 - Admins can choose audiences by name, unlink a conflicting portal ID in **Test JWT**, and see which invitations were not delivered.
 - Concurrent first portal sign-ins for the same reader now share one reader record.
 - A portal sign-in that changes a reader's subject or email now ends that reader's earlier invitation links and sessions.
@@ -26,9 +28,11 @@ restricted pages and lists their files.
 
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
 
-The Contact and Nibleaf Cloud pages are now available in Arabic, at `/ar/contact`
-and `/ar/cloud`. The language switch on each page opens the same page in the
-other language.
+The About, Contact and Nibleaf Cloud pages are now available in Arabic, at
+`/ar/about`, `/ar/contact` and `/ar/cloud`. The language switch on each page opens
+the same page in the other language. The Arabic home page now links to the
+pricing questions in Arabic. Arabic articles now have the Arabic header, menu and
+footer. Their links, and the documentation links, open Arabic pages directly.
 
 The developer page links directly to MCP client setup. English and Arabic
 comparisons now link to import, GitHub sync and Arabic writing guides.
@@ -205,6 +209,17 @@ the canonical path without guessing from draft content.
 
 ### Fixed
 
+- A pull request preview link now ends after 30 days, when the preview of a newer commit is
+  ready, or when the pull request closes. Reopening makes a new link at the next sync.
+  **Settings → Git** shows an ended preview as expired.
+- **Readers can't open files that only hidden or deleted pages use.** Anyone with the
+  address of such an image or file could still open it. Now it gets a "not found"
+  response, while your team can still open every file. This starts for each site at its
+  next publish, and copies in browsers and caches can last up to a day. Links from outside
+  your docs, such as in a README or an email, stop working when no visible page uses the
+  file. Self-hosted: if images go missing after a publish, set
+  `PUBLISHED_FILES_CHECK=report` on the API service to serve every file again and log what
+  the check would refuse (#1172).
 - Pull request previews no longer include hidden pages or languages that are turned off, or pages
   deleted after the preview was made. They stop when a site is taken down, and their links are
   no longer written to the request log.

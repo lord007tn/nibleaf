@@ -57,6 +57,8 @@ describe('machine-readable marketing copy', () => {
       '/ar/use-cases/api-docs.md',
       '/cloud.md',
       '/ar/cloud.md',
+      '/about.md',
+      '/ar/about.md',
       '/contact.md',
       '/ar/contact.md',
       '/blog.md',
