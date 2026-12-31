@@ -3,7 +3,7 @@ import { createDocument, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { type LoadedMarkdown, markdownToEmit } from './editor-change-origin';
 import { type FootnoteLabels, footnoteLabels, LABELS_AS_WRITTEN } from './footnote-labels';
-import { FOOTNOTE_LINE } from './footnote-source';
+import { FOOTNOTE_LINE, labelKey } from './footnote-source';
 import { finalLineEnding, matchLines, normalizeLineEndings, readLineEndings } from './line-endings';
 import type { SerializedBlocks } from './markdown-output';
 
@@ -161,9 +161,6 @@ const lineBreaks = (text: string): number => text.split('\n').length - 1;
 
 /** What a line says, without its Markdown: the same for `* _a_` and `- *a*`, `| a   |` and `| a |`. */
 const lineKey = (line: string): string => line.replace(/^\s*\d+[.)]\s/, '').replace(/[^\p{L}\p{N}]+/gu, '');
-
-/** Labels are the same whatever their case and spaces. */
-const labelKey = (label: string): string => label.trim().replace(/\s+/g, ' ').toLowerCase().toUpperCase();
 
 const isFootnote = (label: string): boolean => label.startsWith('^');
 
@@ -976,11 +973,11 @@ const wordEnds = (word: string, isEdited: boolean): string[] => {
   return ends;
 };
 
-/** A token of an edited block, whether it is after a footnote's label there, and whether it was cut off a joined word. */
+/** A token of an edited block, the label it is after there, and whether it was cut off a joined word. */
 interface SaidToken {
   token: string;
   block: number;
-  isInFootnote: boolean;
+  label?: string;
   isJoined: boolean;
 }
 /** A token of an edited group, and the place it is at now. */
@@ -996,13 +993,14 @@ interface MovedText {
   /** The blocks that hold what a group said, in order: its own, and not one that says the same. */
   blocksOf(group: number): readonly number[];
   /**
-   * Of the groups readers were shown (all but `own`). `hiddenIn`: the `hiding` blocks with a
-   * footnote that says the first or the last word now, when readers are not shown it where it
+   * Of the groups readers were shown (all but `own`). `hiddenIn`: the blocks with one of the
+   * `hiding` footnotes that says the first or the last word now, when readers are not shown it where it
    * was, and it was not just edited there. `stillShown`: those of symbols alone (`→`) that
    * still open a paragraph, whatever a footnote says.
    */
   followShown(
-    hiding: ReadonlySet<number>,
+    hiding: ReadonlySet<string>,
+    footnotes: ReadonlySet<string>,
     own: ReadonlySet<number>,
   ): { hiddenIn: ReadonlyMap<number, readonly number[]>; stillShown: ReadonlySet<number> };
   /** The block where the last word of a footnote is now joined to another text. */
@@ -1026,14 +1024,10 @@ function followText(source: GroupedSource, runs: readonly EditedRun[], edited: r
   );
   const then = countOf(loaded.flatMap((texts) => texts.flatMap(({ opening, tokens }) => opening.concat(tokens))));
   const current = runs.map(({ blocks }) =>
-    blocks.map((block) => {
-      const texts = saidIn(edited[block]?.text ?? '');
-      return {
-        block,
-        labels: texts.flatMap(({ label }) => label ?? []),
-        tokens: texts.flatMap(({ label, opening, tokens }) => opening.concat(tokens).map((token) => ({ token, isInFootnote: label !== undefined }))),
-      };
-    }),
+    blocks.map((block) => ({
+      block,
+      tokens: saidIn(edited[block]?.text ?? '').flatMap(({ label, opening, tokens }) => opening.concat(tokens).map((token) => ({ token, label }))),
+    })),
   );
   const before = countOf(current.flatMap((texts) => texts.flatMap(({ tokens }) => tokens.map(({ token }) => token))));
 
@@ -1051,10 +1045,10 @@ function followText(source: GroupedSource, runs: readonly EditedRun[], edited: r
     const cut = wordCutter(new Set(words.flatMap((own) => own.at(-1) ?? [])), new Set(words.flatMap((own) => own[0] ?? [])), texts.length);
     const start = said.length;
     for (const { block, tokens } of current[run] ?? [])
-      for (const { token, isInFootnote } of tokens) {
+      for (const { token, label } of tokens) {
         const parts = isWord(token) && (before.get(token) ?? 0) > (then.get(token) ?? 0) ? cut(token) : [token];
         for (const part of parts) {
-          said.push({ token: part, block, isInFootnote, isJoined: parts.length > 1 });
+          said.push({ token: part, block, label, isJoined: parts.length > 1 });
           now.set(part, (now.get(part) ?? 0) + 1);
         }
       }
@@ -1116,26 +1110,36 @@ function followText(source: GroupedSource, runs: readonly EditedRun[], edited: r
     found.set(group, inOrder);
     return inOrder;
   };
-  const followShown: MovedText['followShown'] = (hiding, own) => {
-    const blockOf = new Map(current.flatMap((texts) => texts.flatMap(({ block, labels }) => labels.map((label) => [label, block] as const))));
-    const isHidden = (at: SaidToken | undefined) => at?.isInFootnote === true && hiding.has(at.block);
+  const followShown: MovedText['followShown'] = (hiding, footnotes, own) => {
+    // A footnote ends where the next one starts, not where its text only looks like a label.
+    const hiddenPlaces = new Set<number>();
+    let inside: string | undefined;
+    for (const [place, { block, label }] of said.entries()) {
+      if (block !== said[place - 1]?.block) inside = undefined;
+      if (label !== undefined && footnotes.has(label)) inside = label;
+      if (inside !== undefined && hiding.has(inside)) hiddenPlaces.add(place);
+    }
+    const isHidden = (place: number | undefined) => place !== undefined && hiddenPlaces.has(place);
+    const defined = new Set(source.definitions.map(({ label }) => label));
     const hiddenIn = new Map<number, readonly number[]>();
     const stillShown = new Set<number>();
     for (const [run, texts] of loaded.entries()) {
       const { from, to } = saidBy[run] ?? { from: 0, to: 0 };
       const seen: number[] = [];
       const unseen: number[] = [];
-      for (let place = from; place < to; place++) (isHidden(said[place]) ? unseen : seen).push(place);
+      for (let place = from; place < to; place++) (isHidden(place) ? unseen : seen).push(place);
       if (unseen.length === 0) continue;
       const wasUnseen: string[] = [];
       const shown: Array<LoadedToken & { group: number; isGone: boolean; opens?: boolean }> = [];
+      let was: { group: number; label?: string } | undefined;
       for (const { label, group, tokens, places } of texts) {
-        const isUnseen = label !== undefined && hiding.has(blockOf.get(label) ?? -1);
+        if (was?.group !== group || label === undefined || defined.has(label)) was = { group, label };
+        const isUnseen = was.label !== undefined && hiding.has(was.label);
         for (const [offset, token] of tokens.entries())
           if (isUnseen) wasUnseen.push(token);
           else {
-            const at = said[places[offset] ?? -1];
-            shown.push({ token, group, place: places[offset], isGone: !at || isHidden(at) });
+            const place = places[offset];
+            shown.push({ token, group, place, isGone: place === undefined || isHidden(place) });
           }
       }
       // What readers were shown and still are: a footnote that says it too may have been matched before it.
@@ -1192,7 +1196,7 @@ function followText(source: GroupedSource, runs: readonly EditedRun[], edited: r
       // The word at the same place first, then the next one that says the same.
       for (const { gone, places } of candidates)
         for (const { place } of gone)
-          if (place !== undefined && isHidden(said[place]) && !taken.has(place)) {
+          if (place !== undefined && isHidden(place) && !taken.has(place)) {
             taken.add(place);
             places.add(place);
           }
@@ -1296,7 +1300,7 @@ function brokenFootnotes(
   for (const index of kept.keys()) for (const label of source.uses[index]?.named ?? []) if (!saying.has(label)) saying.set(label, new Set());
   const hidden = hiddenFootnotes(source);
   const withFootnote = new Set([...source.definitionsIn].flatMap(([index, own]) => (own.some(({ label }) => footnotes.has(label)) ? [index] : [])));
-  const { hiddenIn, stillShown } = moved.followShown(hiding, withFootnote);
+  const { hiddenIn, stillShown } = moved.followShown(hiding, footnotes, withFootnote);
   for (const [at, run] of runs.entries()) {
     const isPaired = run.groups.reduce((sum, index) => sum + (source.groups[index]?.count ?? 0), 0) === run.blocks.length;
     const isLostHere = new Set(lost[at]);
@@ -1382,9 +1386,9 @@ interface SettledDefinitions {
   ends: ReadonlyMap<number, number>;
   /** The footnotes that stay in edited blocks. */
   footnotes: ReadonlySet<string>;
-  /** The edited blocks with a footnote that is not surely shown to readers: text joined to it is hidden with it. */
-  hiding: ReadonlySet<number>;
-  /** Those of them that may have taken text in, by what is gone around them (`mayHide`). */
+  /** The footnotes in edited blocks that are not surely shown to readers: text joined to one is hidden with it. */
+  hiding: ReadonlySet<string>;
+  /** The blocks of those that may have taken text in, by what is gone around them (`mayHide`). */
   joined: ReadonlySet<number>;
   /** The footnotes nothing calls any more, now text. */
   asText: ReadonlySet<string>;
@@ -1448,10 +1452,10 @@ function settleDefinitions(
     }
     const footnotes = new Set([...restored.labels].filter((label) => !asText.has(label)));
     const isUnsure = ({ label }: FootnotePart) => label !== undefined && footnotes.has(label) && !stillUsed.has(label);
-    const hiding = new Set<number>();
+    const hiding = new Set<string>();
     const joined = new Set<number>();
     for (const [block, parts] of restored.parts) {
-      if (parts.some(isUnsure)) hiding.add(block);
+      for (const part of parts) if (part.label !== undefined && isUnsure(part)) hiding.add(part.label);
       if (parts.some((part) => part.mayHide && isUnsure(part))) joined.add(block);
     }
     return {

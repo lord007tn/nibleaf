@@ -6,6 +6,8 @@
  * backslash in it. The page gets the author's back, or the serializer's where it is text.
  */
 
+import { labelKey } from './footnote-source';
+
 /** Unicode's private use characters: one the page does not have starts each made-up label. */
 const PRIVATE = /[\uE000-\uF8FF]/g;
 const [FIRST, LAST] = [0xe0_00, 0xf8_ff];
@@ -117,7 +119,7 @@ export function footnoteLabels(source: string, serialized: string): FootnoteLabe
   if (defined.size === 0) return LABELS_AS_WRITTEN;
   const sameText = new Map<string, Set<string>>();
   for (const { label } of all) {
-    const text = writtenLabel(label).toLowerCase();
+    const text = labelKey(writtenLabel(label));
     const same = sameText.get(text);
     if (same) same.add(label);
     else sameText.set(text, new Set([label]));
@@ -127,7 +129,7 @@ export function footnoteLabels(source: string, serialized: string): FootnoteLabe
   const candidates: Array<{ label: string; written: string; madeUp: string }> = [];
   for (const label of defined) {
     const written = writtenLabel(label);
-    if (sameText.get(written.toLowerCase())?.size !== 1) continue;
+    if (sameText.get(labelKey(written))?.size !== 1) continue;
     while (onPage.has(String.fromCharCode(code))) code++;
     if (code > LAST) break;
     // Its letters stay in it: lines are paired by what they say.
