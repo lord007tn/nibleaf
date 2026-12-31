@@ -21,7 +21,7 @@ describe('friendlyAuthError', () => {
     expect(friendlyAuthError({ code }, t, 'Invalid code')).toBe(`t:${key}`);
   });
   it('tells a suspended or banned account to contact support instead of blaming the code', () => {
-    const suspended = { status: 403, message: 'This account has been suspended. Contact support@nibleaf.com if you believe this is a mistake.' };
+    const suspended = { status: 403, message: 'This account has been suspended.' };
     expect(friendlyAuthError(suspended, t, 'Invalid code')).toBe('t:auth.error.suspended');
     expect(friendlyAuthError({ status: 403, code: 'BANNED_USER', message: 'You have been banned from this application' }, t, 'Invalid code')).toBe(
       't:auth.error.suspended',

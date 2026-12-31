@@ -10,6 +10,7 @@ import type { PublishCheck } from '@/hooks/api/types';
 import { useFormatters } from '@/lib/format';
 import { languageName } from '@/lib/language-name';
 import { markdownLimitMessage } from '@/lib/markdown-limit-message';
+import { mdxWarningLabels } from '@/lib/mdx-warnings';
 import { IntentionalMentions, type Mention, MentionsToReview, PagePath } from './api-mentions';
 import { CheckRow, CheckRowSkeleton, ROW_ACTION, ROW_STEP, ShowMore } from './check-row';
 import { RetryLine } from './retry-line';
@@ -39,6 +40,10 @@ const CHECK_META: Record<CheckCode, { title: MessageKey; hint: MessageKey; order
   'unreadable-slug': { title: 'publish.checks.unreadableSlug', hint: 'publish.checks.unreadableSlugHint', order: 11 },
   'home-untranslated': { title: 'publish.checks.homeUntranslated', hint: 'publish.checks.homeUntranslatedHint', order: 12 },
   'blog-root-group': { title: 'publish.checks.blogRootGroup', hint: 'publish.checks.blogRootGroupHint', order: 13 },
+  'mdx-component': { title: mdxWarningLabels['mdx-component'], hint: 'publish.checks.mdxHint', order: 15 },
+  'mdx-partial': { title: mdxWarningLabels['mdx-partial'], hint: 'publish.checks.mdxHint', order: 16 },
+  'mdx-label': { title: mdxWarningLabels['mdx-label'], hint: 'publish.checks.mdxHint', order: 17 },
+  'mdx-heading': { title: mdxWarningLabels['mdx-heading'], hint: 'publish.checks.mdxHint', order: 18 },
   'markdown-parse-limit': { title: 'publish.checks.markdownLimit', hint: 'publish.checks.markdownLimitHint', order: 14 },
 };
 
@@ -392,6 +397,7 @@ const homeLanding = (detail: string): { language: string; landing: string; key: 
 function CheckDetails({ code, details, tooLong = [] }: { code: CheckCode; details: string[]; tooLong?: string[] }) {
   const { locale, t } = useLocale();
   if (details.length === 0 || code === 'unreadable-slug') return null;
+  if (code in mdxWarningLabels) return <span>{details.map((line) => t('publish.checks.mdxLine', { line })).join(', ')}</span>;
   if (code === 'markdown-parse-limit') {
     const overflow = parseMarkdownParseOverflow(details[0] ?? '');
     return overflow ? <span>{markdownLimitMessage(t, locale, overflow)}</span> : null;

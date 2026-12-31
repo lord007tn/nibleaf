@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createJob, QUEUE_CONFIGS, QueueNames } from '@nibleaf/bullmq';
 import { type GitConnection, type GitFileState, type GitPullRequest, type Prisma, prisma } from '@nibleaf/database';
+import { scanDocusaurus } from '@nibleaf/shared/docusaurus';
 import type { SiteSnapshot } from '@nibleaf/shared/site';
 import {
   buildThemeRepository,
@@ -1497,6 +1498,14 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     const pagePaths = new Set(entries.flatMap((entry) => (entry.ownership === 'SHARED' ? [entry.path] : [])));
     const pushed = operation.kind === 'PUSH' ? await upsertPullRequest(operation, connection, provider, finalSha, changes) : null;
     const notices = new Map(entries.flatMap((entry) => (entry.flags && target.get(entry.path) != null ? [[entry.path, entry.flags] as const] : [])));
+    const warningFields = (path: string) => {
+      const raw = target.get(path);
+      if (!raw || !pagePaths.has(path)) return {};
+      const { body } = readGitFile(raw);
+      const offset = raw.slice(0, raw.length - body.length).split('\n').length - 1;
+      const warnings = scanDocusaurus(body).warnings.map(({ code, line }) => ({ code, line: line + offset }));
+      return warnings.length ? { warnings } : {};
+    };
     const visibility = (path: string) => notices.get(path) ?? (pagePaths.has(path) ? gitVisibility(target.get(path) ?? '') : {});
     const pulled = new Set(contentChanges.map(({ path }) => path));
     for (const [path, flags] of notices) if (flags.restrictionRemoved) pulled.add(path);
@@ -1509,6 +1518,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
             ...change,
             page: pagePaths.has(change.path),
             ...notes.get(change.path),
+            ...warningFields(change.path),
             ...flags,
             ...(pushed?.publicRepository && flags.hidden && { publicRepository: true }),
           };
@@ -1517,7 +1527,10 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       ...[...pulled].flatMap((path) => {
         if (listed.has(path) || skipped.has(path)) return [];
         const flags = visibility(path);
-        return notes.has(path) || flags.hidden || flags.noindex ? [{ path, status: 'pulled', page: true, ...notes.get(path), ...flags }] : [];
+        const fields = warningFields(path);
+        return notes.has(path) || flags.hidden || flags.noindex || fields.warnings
+          ? [{ path, status: 'pulled', page: true, ...notes.get(path), ...fields, ...flags }]
+          : [];
       }),
       ...[...skipped].map((path) => ({ path, status: 'skipped', reason: 'too-large', page: true })),
     ];

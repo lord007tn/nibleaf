@@ -633,7 +633,9 @@ const authInstance = betterAuth({
           const target = await prisma.user.findUnique({ where: { id: session.userId }, select: { suspendedAt: true } });
           if (target?.suspendedAt) {
             throw new APIError('FORBIDDEN', {
-              message: 'This account has been suspended. Contact support@nibleaf.com if you believe this is a mistake.',
+              message: env.SUPPORT_EMAIL
+                ? `This account has been suspended. Contact ${env.SUPPORT_EMAIL} if you believe this is a mistake.`
+                : 'This account has been suspended.',
             });
           }
           return { data: session };
@@ -665,7 +667,11 @@ const authInstance = betterAuth({
             }
             await sendMail(
               user.email,
-              await renderNewSignInEmail({ ipAddress: session.ipAddress ?? undefined, language: resolveRequestLocale(context?.headers) }),
+              await renderNewSignInEmail({
+                supportEmail: env.SUPPORT_EMAIL,
+                ipAddress: session.ipAddress ?? undefined,
+                language: resolveRequestLocale(context?.headers),
+              }),
             );
           } catch {
             // never block sign-in
