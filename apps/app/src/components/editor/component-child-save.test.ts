@@ -295,3 +295,19 @@ it('checks generated edits at the start, middle and end of paragraphs and code s
   }
   expect(cases).toBe(786);
 }, 60_000);
+it.each([
+  ['another note', 'Te&#120;t here\n\n<Note>\n  Text here\n</Note>', '<Note>\n  Text here\n</Note>'],
+  ['the same note', '<Note>\nTe&#120;t here\n\nText here\n</Note>', 'Text here\n</Note>'],
+  ['an unknown block', '<Note>\nTe&#120;t here\n\n<Unknown>\n  Text here\n</Unknown>\n</Note>', '<Unknown>\n  Text here\n</Unknown>'],
+])('keeps the later copy in %s untouched when a space is typed after a decoded entity', (_name, source, untouched) => {
+  const loaded = load(source);
+  let start = -1;
+  loaded.doc.descendants((node, pos) => {
+    if (node.text === 'Text here' && start === -1) start = pos;
+  });
+  expect(start).toBeGreaterThan(0);
+  editor.view.dispatch(editor.state.tr.insertText(' ', start + 'Text here'.length));
+  const { markdown } = emitPreservingSource(editor, loaded);
+  expect(markdown).toContain(untouched);
+  expect(markdown).toBe(baseline(loaded).markdown);
+});
