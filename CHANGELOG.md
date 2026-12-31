@@ -6,10 +6,11 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
-- **Self-hosting upgrade:** Update your Compose file. Until you set `SUPPORT_EMAIL`,
+- **Self-hosting upgrade:** Update your Compose file and run `docker compose up -d`.
+  Until you set `SUPPORT_EMAIL`,
   suspended accounts, new sign-in emails and publishing errors for sites taken
-  down by moderators no longer name an address. **Report abuse** needs
-  `ABUSE_EMAIL` or `SUPPORT_EMAIL`. Set `TERMS_URL` and `PRIVACY_URL` to link
+  down by moderators no longer name an address. If neither `ABUSE_EMAIL` nor
+  `SUPPORT_EMAIL` is set, the published footer no longer shows **Report abuse**. Set `TERMS_URL` and `PRIVACY_URL` to link
   to your own HTTPS pages at sign-in and sign-up.
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 
