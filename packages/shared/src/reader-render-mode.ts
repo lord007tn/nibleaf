@@ -11,12 +11,13 @@ import { needsRichMarkdown } from './reader-rich';
 export const readerRenderMode = (content: string): { rich: boolean; math: boolean; usage: MarkdownCodeUsage | null; budget: MarkdownParseBudget } => {
   const budget = markdownParseBudget(content);
   if (budget.whole) return { rich: false, math: false, usage: null, budget };
-  const usage = markdownCodeUsage(normalizeMdxBlocks(budget.content));
+  const normalized = normalizeMdxBlocks(budget.content);
+  const usage = markdownCodeUsage(normalized);
   if (usage) return { rich: usage.rich, math: usage.math, usage, budget };
   // Past the parser's bounds no scan can promise to see math as the renderer
   // will (normalization alone can join `ma{/* */}th-inline` into a class), so
   // a rich page gets KaTeX, as every rich page did on main. Such pages are
   // rare (over 400,000 characters or very marker-dense).
-  const rich = needsRichMarkdown(budget.content);
+  const rich = needsRichMarkdown(normalized);
   return { rich, math: rich, usage, budget };
 };
