@@ -2459,16 +2459,6 @@
   "site_changelogsubtitle": "Every update shipped to these docs.",
   "site_changelogempty": "No releases yet.",
   "site_changelogrelease": "Release",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "{count} page",
-        "form=*": "{count} pages"
-      }
-    }
-  ],
   "site_feedbackquestion": "Was this page helpful?",
   "site_feedbackyes": "Yes",
   "site_feedbackno": "No",
