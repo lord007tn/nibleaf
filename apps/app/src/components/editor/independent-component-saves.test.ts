@@ -13,13 +13,16 @@ function load(source: string) {
   return { source, serialized: getMarkdown(editor), doc: editor.state.doc };
 }
 
-function type(target: string, text: string) {
+function position(target: string) {
   let from = -1;
   editor.state.doc.descendants((node, pos) => {
-    if (from === -1 && node.text?.startsWith(target)) from = pos;
+    if (from === -1 && node.text?.includes(target)) from = pos + node.text.indexOf(target);
   });
   expect(from).toBeGreaterThan(0);
-  editor.view.dispatch(editor.state.tr.insertText(text, from));
+  return from;
+}
+function type(target: string, text: string) {
+  editor.view.dispatch(editor.state.tr.insertText(text, position(target)));
 }
 
 const unknown = '<Note>\n    Text\n\n    <Unknown>\n      foo\n    </Unknown>\n</Note>';
@@ -42,16 +45,13 @@ it('saves a tab edit independently of a paragraph with a link', () => {
   expect(emitPreservingSource(editor, original).markdown).toBe(source.replace('Read', 'Please Read').replace('Text', 'New Text'));
 });
 
-// The ordinary writer is authoritative for the edited paragraph. For the
-// damaged layouts in #1245, keep the original tree except for the typed text.
+// Both edits have independent expected bytes from the original page.
 it('preserves independent edits on either side of a paragraph that requires the regular writer', () => {
-  for (const paragraph of ['Lead **bold**', 'Lead _italic_', 'Lead [link](/guide)', 'Lead `code`']) {
+  for (const paragraph of ['Lead **bold**', 'Lead *italic*', 'Lead [link](/guide)', 'Lead `code`']) {
     for (const block of [unknown, nested, tabs, list]) {
       for (const position of [0, 1]) {
         for (const ending of ['\n', '\r\n']) {
-          const originalParagraph = load(paragraph);
-          type('Lead', 'New ');
-          const written = emitPreservingSource(editor, originalParagraph).markdown;
+          const written = paragraph.replace('Lead', 'New Lead');
           const component = block.replaceAll('\n', ending);
           const page = (left: string, right: string) => (position ? [left, right] : [right, left]).join('\n\n');
           const source = page(paragraph, component);
@@ -70,4 +70,61 @@ it('preserves independent edits on either side of a paragraph that requires the 
 it('keeps the following paragraph inside a note when an indented example contains tags', () => {
   const loaded = load('<Note>\n\n    <Tip>\n    Example\n    </Tip>\n\nStill inside\n\n</Note>');
   expect(loaded.doc.firstChild?.lastChild?.textContent).toBe('Still inside');
+});
+// Enter and mark changes still use the page writer. These bytes were
+// captured with the editor on main at 1e7fa7bbf, including its literal
+// wrapper in the code sample. The final paragraph must remain inside.
+const tipWrapper =
+  '<div data-callout="" data-variant="tip" data-mdx-source-open="%3CTip%3E%0A" data-mdx-source-close="%0A%3C%2FTip%3E" data-mdx-source-original="%7B%7D">';
+it.each([
+  ['<Note>', '</Note>'],
+  ['<Tabs>\n  <Tab>', '  </Tab>\n</Tabs>'],
+])('keeps the last paragraph inside %s after Enter, formatting or typing nearby', (open, close) => {
+  const source = `${open}\n    Intro **b**\n    <Tip>\n    Inner\n    </Tip>\n\nLast one\n${close}\n\nAfter **bold**`;
+  for (const split of [true, false]) {
+    const loaded = load(source);
+    const start = position('Last one');
+    if (split) {
+      editor.commands.setTextSelection(start + 5);
+      expect(editor.commands.splitBlock()).toBe(true);
+    } else {
+      editor.commands.setTextSelection({ from: start, to: start + 4 });
+      expect(editor.commands.toggleBold()).toBe(true);
+    }
+    const last = split ? 'Last \n\none' : '**Last** one';
+    const expected = [
+      open.replace('\n  ', '\n'),
+      '```',
+      'Intro **b**',
+      tipWrapper,
+      '',
+      'Inner',
+      '</div>',
+      '```',
+      '',
+      last,
+      close.trimStart(),
+      '',
+      'After **bold**',
+    ].join('\n');
+    expect.soft(emitPreservingSource(editor, loaded).markdown).toBe(expected);
+  }
+  const indented = source.replace('Last', '    Last');
+  const loaded = load(indented);
+  type('Inner', 'New ');
+  type('After', 'New ');
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(indented.replace('Inner', 'New Inner').replace('After', 'New After'));
+});
+
+it('keeps bold text and a link after a nested tip when typing before them', () => {
+  const source = '<Note>\n    <Tip>\n    Inner\n    </Tip>\n    Last **bold** and [link](/guide)\n</Note>';
+  const loaded = load(source);
+  type('Last', 'New ');
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('Last', 'New Last'));
+});
+
+it.each(['5 < 10', '<https://example.test>', '`<Note>`'])('uses the ordinary writer for %s without components', (literal) => {
+  const loaded = load(`Lead **bold**\n\n${literal}\r\n\r\n_other_`);
+  type('Lead', 'New ');
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(`New Lead **bold**\r\n\n${literal.replace(' < ', ' &lt; ')}\r\n\r\n*other*`);
 });
