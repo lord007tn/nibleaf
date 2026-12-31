@@ -16,6 +16,7 @@ manifest remains the authority for the latest published artifact.
 
 - **Source Compose upgrade.** The source `docker-compose.yml` publishes the app and API ports only on `127.0.0.1`. If you access either port from another machine or your proxy runs on another host or a separate container network, change that port’s binding in `docker-compose.yml` to a reachable address. Adding a different host IP under `ports` in a standard override file adds a second binding and keeps the original. Port bindings for production, installer and Coolify deployments are unchanged.
 - Links to uploaded files now open the file even when the site, language or version adds a prefix to page addresses.
+- New GitBook imports leave out conditional text. If a page still has conditions the import cannot read, it is imported hidden and named in the preview and result. GitBook imports also flag missing covers, tags, search keywords, variable values and image settings. Existing sites are unchanged. Mintlify imports flag skipped redirects and remind you to check dashboard access restrictions before publishing.
 
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network. If many people are refused at once, check that your proxy forwards visitor addresses.
 - Docusaurus notes, labelled tabs and heading links now display without converting their source. Git sync and publish checks flag omitted components, shared content, replaced labels and duplicate heading IDs. A heading that ends with `{#word}` now uses `word` as its link id and no longer shows it. Links to the old generated id of such a heading need updating.
@@ -44,6 +45,8 @@ the published site. It imports search exclusions, names affected files in Recent
 operations and writes visibility settings back to Git. Only the dashboard can
 show a hidden page or restore indexing. The older one-way Git import also hides
 restricted pages and lists their files.
+
+- The guides hub lists the guides for moving from Docusaurus, GitBook and ReadMe, in English and Arabic. Both platform guides show how to set text direction and what readers see when a translation is missing. Long page titles and descriptions are shorter, and article and privacy page dates match their last change.
 
 - English and Arabic comparisons clarify GitBook’s team fees. Both platform guides link to instructions for importing documentation and writing in Arabic.
 

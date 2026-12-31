@@ -62,6 +62,19 @@ describe('competitor facts', () => {
     expect(lost(roundupsAr)).toMatchObject({ outcome: 'lost', text: expect.stringMatching(/لوحة تحكم Mintlify فقط.*قبل النشر/) });
   });
 
+  it('names the omissions reported by the import in both languages', () => {
+    for (const [pages, preview, hidden, count] of [
+      [roundups, /preview/i, /conditional text.*left out.*hidden/i, /result.*how many/i],
+      [roundupsAr, /المعاينة/, /يُستبعد النص المشروط.*مخفية/, /نتيجة الاستيراد عددها/],
+    ] as const) {
+      const row = (provider: string, item: string) =>
+        pages.find(({ slug }) => slug === provider)?.migration?.rows.find((entry) => entry.item === item)?.text;
+      expect(row('gitbook', 'covers')).toMatch(preview);
+      expect(row('gitbook', 'conditions')).toMatch(hidden);
+      expect(row('mintlify', 'redirects')).toMatch(count);
+    }
+  });
+
   it('says that a Mintlify import over the limit stops', () => {
     const answer = (pages: typeof comparisons) => pages.find(({ slug }) => slug === 'nibleaf-vs-mintlify')?.faqs[3]?.a;
     expect(answer(comparisons)).toContain('A larger import stops, and your draft stays as it was.');

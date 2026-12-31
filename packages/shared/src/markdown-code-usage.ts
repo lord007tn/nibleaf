@@ -19,6 +19,29 @@ import remarkMath from 'remark-math';
 // The renderer's math delimiters, read as its line-based check reads them.
 import { containsMath, decodeNumericReferences, MATH_CLASS } from './reader-rich';
 
+const withinParseBudget = (markdown: string) => {
+  if (markdown.length > MARKDOWN_PARSE_MAX_LENGTH) return false;
+  let markers = 0;
+  for (let index = 0; index < markdown.length; index += 1) {
+    if (MARKERS.has(markdown[index] as string) && ++markers > MAX_MARKERS) return false;
+  }
+  return true;
+};
+
+// Offsets in the original source, using the same grammar as the reader.
+export const markdownCodeRanges = (source: string, inlineOnly = false) => {
+  if (!withinParseBudget(source)) return null;
+  const ranges: [number, number][] = [];
+  const walk = (node: Nodes) => {
+    if (node.type === 'inlineCode' || (!inlineOnly && node.type === 'code')) {
+      const start = node.position?.start.offset,
+        end = node.position?.end.offset;
+      if (start !== undefined && end !== undefined) ranges.push([start, end]);
+    } else if ('children' in node) for (const child of node.children) walk(child);
+  };
+  walk(fromMarkdown(source, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }));
+  return ranges;
+};
 export interface MarkdownCodeUsage {
   /** Lower-cased code block languages, plus `language-*` classes in raw HTML. */
   languages: string[];
@@ -57,11 +80,7 @@ const hasMathNode = (node: { type: string; children?: unknown[] }): boolean =>
 /** Null when the document is too large or marker-dense to parse safely. */
 export const markdownCodeUsage = (markdown: string): MarkdownCodeUsage | null => {
   if (typeof markdown !== 'string') return { languages: [], rich: false, math: false };
-  if (markdown.length > MARKDOWN_PARSE_MAX_LENGTH) return null;
-  let markers = 0;
-  for (let index = 0; index < markdown.length; index += 1) {
-    if (MARKERS.has(markdown[index] as string) && ++markers > MAX_MARKERS) return null;
-  }
+  if (!withinParseBudget(markdown)) return null;
   const languages = new Set<string>();
   let rich = false;
   // Raw HTML that rehype-katex renders (`<code class="math-inline">`).

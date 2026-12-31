@@ -17,7 +17,7 @@ export interface MarketingPageMeta {
 
 export const LANDING_META: Record<MarketingLang, MarketingPageMeta> = {
   en: {
-    title: 'Nibleaf: open-source docs and help center in English and Arabic',
+    title: 'Nibleaf: open-source docs & help center in English & Arabic',
     description: 'Open-source docs and help center in English and Arabic, with AI answers that cite your docs. Free cloud beta, or self-host it.',
     ogImagePath: '/brand/raster/social/nibleaf-og-home.png',
     ogImageAlt:

@@ -271,6 +271,32 @@ describe('Mintlify reader access', () => {
   const page = (slug: string) => mem.rows.find((row) => row.kind === 'PAGE' && row.slug === slug);
   const file = (path: string, settings = '') => mem.repoFiles.set(`${path}.mdx`, settings ? `---\n${settings}\n---\nText` : 'Text');
 
+  it.each(['docs.json', 'mint.json'])('names the redirects left out of %s', async (name) => {
+    mem.repoFiles.set(
+      name,
+      JSON.stringify({
+        navigation: { pages: ['intro'] },
+        redirects: [
+          { source: '/a', destination: '/b' },
+          { source: '/c', destination: '/d' },
+        ],
+      }),
+    );
+    file('intro');
+    const { warnings } = await runImport();
+    expect(warnings.filter((line) => /redirect/i.test(line))).toEqual([expect.stringContaining('2')]);
+    expect(warnings.join()).toContain(name);
+  });
+
+  it('always warns about dashboard restrictions, even without repository settings', async () => {
+    setNavigation({ pages: ['intro'] });
+    file('intro');
+    const { warnings } = await runImport();
+    expect(warnings.filter((line) => /dashboard/i.test(line))).toEqual([expect.stringMatching(/repository.*\. Check.*before publishing/i)]);
+    expect(page('intro')).toBeDefined();
+    expect(page('intro')?.hidden).toBeFalsy();
+  });
+
   it.each([true, false])('detects an unlisted restriction with replacement %s', async (replaceExisting) => {
     setNavigation({ pages: ['intro', 'billing'] });
     file('intro');
@@ -866,7 +892,10 @@ describe('mintlify importNodes slug collisions', () => {
       const pages = mem.rows.filter((row) => row.kind === 'PAGE');
       expect(pages).toHaveLength(1);
       expect(pages[0]?.content).toBe(`# Intro\n\n${literal}\n\n![Real](${hosted})`);
-      expect(summary.warnings).toEqual(['Replaced the existing draft navigation only after the complete Mintlify import succeeded.']);
+      expect(summary.warnings).toEqual([
+        expect.stringMatching(/Mintlify dashboard/),
+        'Replaced the existing draft navigation only after the complete Mintlify import succeeded.',
+      ]);
     }
     expect(findImportedAsset).toHaveBeenCalledTimes(2);
     expect(storeAsset).not.toHaveBeenCalled();
