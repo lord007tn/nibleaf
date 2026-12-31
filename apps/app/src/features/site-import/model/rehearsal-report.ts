@@ -45,6 +45,8 @@ const REDIRECT_NOTES = {
 const BLOCK_NOTES = {
   openapi: 'settings.import.rehearsal.openapi',
   condition: 'settings.import.rehearsal.condition',
+  unclosed: 'settings.import.rehearsal.unclosed',
+  unmatched: 'settings.import.rehearsal.unmatched',
   metadata: 'settings.import.rehearsal.metadata',
   variables: 'settings.import.rehearsal.variables',
   images: 'settings.import.rehearsal.imageSettings',
@@ -190,7 +192,11 @@ export const rehearsalSections = (report: ImportRehearsal, { t, number, dateTime
       id: 'blocks',
       title: t('settings.import.rehearsal.blocks'),
       urgent: false,
-      rows: report.blocks.map(({ page, kind, name, count }) => ({ code: name, notes: [t(BLOCK_NOTES[kind], { count: count ?? 1 })], file: page })),
+      rows: report.blocks.map(({ page, kind, name, count }) =>
+        kind === 'unclosed' || kind === 'unmatched'
+          ? { notes: [t(BLOCK_NOTES[kind], { file: name ? `${name} (${page})` : page })] }
+          : { code: name, notes: [t(BLOCK_NOTES[kind], { count: count ?? 1 })], file: page },
+      ),
       total: total('blocks'),
     },
     {

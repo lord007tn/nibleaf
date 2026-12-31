@@ -23,6 +23,8 @@ export type ImportRehearsalBlock = {
   kind:
     | 'openapi'
     | 'condition'
+    | 'unclosed'
+    | 'unmatched'
     | 'metadata'
     | 'variables'
     | 'images'

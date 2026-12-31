@@ -31,6 +31,8 @@ const PRIORITY_BLOCKS: ReadonlyArray<ImportRehearsalBlock['kind']> = [
   'parent_condition',
   'limited_include',
   'condition',
+  'unclosed',
+  'unmatched',
   'no_index',
   'metadata',
   'images',
@@ -247,11 +249,7 @@ export const rehearseGitBookImport = async ({
   const priority = built.blocks
     .filter(({ kind }) => rank(kind) >= 0)
     .sort((a, b) => rank(a.kind) - rank(b.kind))
-    .map((block) =>
-      block.count !== undefined
-        ? block
-        : { ...block, page: namedFile(block.page), ...(block.name === undefined ? {} : { name: namedFile(block.name) }) },
-    );
+    .map((block) => ({ ...block, page: namedFile(block.page), ...(block.name === undefined ? {} : { name: namedFile(block.name) }) }));
   const ordinary = built.blocks.filter(({ kind }) => rank(kind) < 0);
   const blocks = [...priority, ...ordinary.slice(0, Math.max(0, IMPORT_REHEARSAL_LIST_LIMIT - priority.length))];
   if (blocks.length < built.blocks.length) truncated.blocks = built.blocks.length;

@@ -96,14 +96,20 @@ describe('import preview sections', () => {
     ]);
   });
 
-  it('shows the grouped omission count and example files in both languages', () => {
-    const preview = report({ blocks: [{ page: 'a.md, b.md', kind: 'condition', count: 4 }] });
+  it('shows the omission count per page in both languages', () => {
+    const preview = report({ blocks: [{ page: 'a.md', kind: 'condition', count: 4 }] });
     for (const locale of ['en', 'ar'] as const) {
       const row = rehearsalSections(preview, wording(locale))[0]?.rows[0];
-      expect(row?.file).toBe('a.md, b.md');
+      expect(row?.file).toBe('a.md');
       expect(row?.notes[0]).toContain('(4)');
       expect(rehearsalMarkdown(preview, wording(locale))).toContain('\\(4\\)');
     }
+  });
+
+  it('names both files for an unfinished condition in reusable content', () => {
+    const preview = report({ blocks: [{ kind: 'unclosed', name: 'part.md', page: 'home.md' }] });
+    expect(rehearsalSections(preview, wording())[0]?.rows[0]?.notes[0]).toMatch(/part.md .*home.md.*never closed/);
+    expect(rehearsalSections(preview, wording('ar'))[0]?.rows[0]?.notes[0]).toContain('part.md (home.md)');
   });
 
   it('names pages with a visitor condition and pages kept out of search, with what happens to them', () => {

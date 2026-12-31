@@ -91,9 +91,11 @@ It is quickest to change text in the files with search and replace. Then decide 
 to do about [page addresses](#page-addresses-and-old-links), and push.
 
 > [!WARNING]
+> Before importing, search the source files for `{% if` and check that each block ends with `{% endif %}`.
 > The GitBook import leaves out every branch of a `{% if %}` block, including
 > `{% else %}`. If the block never closes, the rest of that file is left out.
-> The preview and summary show how many blocks were left out and name up to three files. A page with an
+> Expressions that use visitor data are also left out. The preview lists each affected page.
+> The summary names up to three examples and every file with an unfinished condition. A page with an
 > `if` condition at the top of its file is imported as hidden, and readers can't open it.
 > If another page includes that file, its text is left out there.
 

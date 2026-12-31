@@ -496,6 +496,13 @@ describe('convertGitBookMarkdown', () => {
     expect(parseGitBookFrontmatter("---\ntags: []\ncover: ''\nkeywords: []\n---\nBody").meta).toEqual({});
   });
 
+  it('keeps fenced examples in a hint and leaves out surrounding conditional prose', () => {
+    const source = '{% hint %}\n\n~~~md\n{% if x %}example{% endif %}\n~~~\n\n    {% if x %}SECRET{% endif %}\n{% endhint %}';
+    const { content } = convert(source);
+    expect(content).toContain('{% if x %}example{% endif %}');
+    expect(content).not.toContain('SECRET');
+  });
+
   it('keeps conditions in code examples as written', () => {
     const source = '~~~md\n{% if a %}one{% else %}two{% endif %}\n~~~';
     expect(convert(source).content).toBe(source);
