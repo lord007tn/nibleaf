@@ -5,6 +5,8 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- On pages up to 64 KiB, typing in a formatted paragraph separated from a note or tab by a blank line can now leave the component intact. Pages with front matter, definitions, footnotes, adjacent blocks or paragraph splits still use the usual save process.
+
 ## v0.3.0
 
 ### Highlights
