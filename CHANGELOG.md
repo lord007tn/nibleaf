@@ -436,6 +436,8 @@ the canonical path without guessing from draft content.
   Nibleaf still keeps only the title, description and icon at the top of each file
   (#1105, #1121).
 
+- The self-hosting and Cloud pages, in English and Arabic, now cover the first publish, limits and how to export your content. The self-hosting page lists the main server requirements, and the pricing page links to the Docker Compose article.
+
 ## v0.2.1
 
 For later images without pnpm, use [the current operator commands](https://docs.nibleaf.com/self-hosting/search-ai); the commands in this section remain specific to v0.2.1.
