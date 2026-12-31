@@ -6,20 +6,20 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
-- **Self-hosting upgrade:** Update your Compose file and run `docker compose up -d`.
+- **Self-hosting upgrade.** Update your Compose file and follow the [upgrade actions](#upgrade-actions) below before starting the new services.
   Until you set `SUPPORT_EMAIL`,
   suspended accounts, new sign-in emails and publishing errors for sites taken
   down by moderators no longer name an address. If neither `ABUSE_EMAIL` nor
   `SUPPORT_EMAIL` is set, the published footer no longer shows **Report abuse**. Set `TERMS_URL` and `PRIVACY_URL` to link
   to your own HTTPS pages at sign-in and sign-up.
-- **Upgrade action** — The app, admin and API now read forwarding headers only from trusted proxies. If your proxy or CDN connects to Nibleaf from a public address, set `TRUSTED_PROXY_ADDRESSES` to its addresses or CIDR ranges on each receiving service. Until you list the proxy in `TRUSTED_PROXY_ADDRESSES`, the service ignores the forwarded client address, host and scheme. Visitors then share one rate limit, and redirects and links may use `http://`. If the app or admin connects to the API from a public address, add its outgoing address to `TRUSTED_PROXY_ADDRESSES` on the API. Look for a one-time warning naming this setting or readers seeing “Too many requests”.
+- **Check your proxy.** The app, admin and API now read forwarding headers only from trusted proxies. By default they trust loopback, private, link-local, unique-local and carrier-grade NAT addresses. An invalid entry in `TRUSTED_PROXY_ADDRESSES` stops startup. If your proxy or CDN connects to Nibleaf from a public address, set `TRUSTED_PROXY_ADDRESSES` to its addresses or CIDR ranges on each receiving service. Until you list the proxy in `TRUSTED_PROXY_ADDRESSES`, the service ignores the forwarded client address, host and scheme. Visitors then share one rate limit, and redirects and links may use `http://`. If the app or admin connects to the API from a public address, add its outgoing address to `TRUSTED_PROXY_ADDRESSES` on the API. Look for a one-time warning naming this setting or readers seeing “Too many requests”.
 
-- **Source Compose upgrade** — The source `docker-compose.yml` publishes the app and API ports only on `127.0.0.1`. If you access either port from another machine or your proxy runs on another host or a separate container network, change that port’s binding in `docker-compose.yml` to a reachable address. Adding a different host IP under `ports` in a standard override file adds a second binding and keeps the original. Port bindings for production, installer and Coolify deployments are unchanged.
+- **Source Compose upgrade.** The source `docker-compose.yml` publishes the app and API ports only on `127.0.0.1`. If you access either port from another machine or your proxy runs on another host or a separate container network, change that port’s binding in `docker-compose.yml` to a reachable address. Adding a different host IP under `ports` in a standard override file adds a second binding and keeps the original. Port bindings for production, installer and Coolify deployments are unchanged.
 - Patched the raw HTML parser for GHSA-wp8c-jm64-5g84 by moving `parse5` 7.3.0 to 8.1.1.
 - Links to uploaded files now open the file even when the site, language or version adds a prefix to page addresses.
 - New GitBook imports leave out conditional text. If a page still has conditions the import cannot read, it is imported hidden and named in the preview and result. GitBook imports also flag missing covers, tags, search keywords, variable values and image settings. Existing sites are unchanged. Mintlify imports flag skipped redirects and remind you to check dashboard access restrictions before publishing.
 
-- Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
+- Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network. If many people are refused at once, check that your proxy forwards visitor addresses.
 - Docusaurus notes, labelled tabs and heading links now display without converting their source. Git sync and publish checks flag omitted components, shared content, replaced labels and duplicate heading IDs. A heading that ends with `{#word}` now uses `word` as its link id and no longer shows it. Links to the old generated id of such a heading need updating.
 - English and Arabic comparison pages show the product and a passage of Arabic with code. The GitBook and Mintlify
   alternatives pages list what an import moves, changes and loses.
@@ -33,7 +33,7 @@ manifest remains the authority for the latest published artifact.
 - Admins can choose audiences by name, unlink a conflicting portal ID in **Test JWT**, and see which invitations were not delivered.
 - Concurrent first portal sign-ins for the same reader now share one reader record.
 - A portal sign-in that changes a reader's subject or email now ends that reader's earlier invitation links and sessions.
-- **Upgrade:** Apply the nullable `reader_invitation.deliveryFailedAt` migration before updating the server and worker. Older versions ignore the column.
+- **Upgrade:** Apply the nullable `reader_invitation.deliveryFailedAt` migration before updating the server and worker. Older versions ignore the column. The normal Compose upgrade runs this migration automatically.
 
 - On pages up to 64 KiB, typing or deleting plain text in a note or tab can now leave neighboring samples and formatting intact.
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
@@ -70,6 +70,60 @@ Server status explains how to fix a missing AI search index, a model mismatch,
 or a search service using the wrong collection.
 
 The public changelog no longer shows a page count, and the public API response no longer has the `pages` field. Static HTML and PDF exports leave out the files of hidden pages and the languages that are switched off. The Markdown export still contains everything.
+
+### Upgrade actions
+
+- **Upgrade from v0.2.1 in one step.** Follow the [backup and upgrade guide](https://docs.nibleaf.com/self-hosting/backups-upgrades).
+  If you build from source, run `export COMPOSE_FILE=docker-compose.yml`
+  in the deployment shell and stop writers with `docker compose stop app server worker`.
+  Back up Postgres, object storage, configuration and keys together, plus
+  ClickHouse if enabled. Test the restore in isolation and verify the records.
+  To capture writes made during the test, pause all writes and take a final
+  backup immediately before upgrading. For this final backup, skip
+  `docker compose up -d` at the end of the backup instructions. Keep
+  writers stopped until you start the new version.
+- **Stop the old application before starting v0.3.0.** With the
+  production Compose file, run `docker compose pull`, then
+  `docker compose --profile admin stop app admin server worker`. Confirm the
+  services processing publish jobs (workers) have stopped before running
+  `docker compose up -d` or `docker compose --profile admin up -d` with the admin panel.
+  For source builds, use the v0.3.0 source tree and skip the guide’s production
+  file download. Run `docker compose build`,
+  `docker compose stop app server worker`, then `docker compose up -d`.
+  An old worker can publish later edits instead
+  of the reviewed pages. The new worker refuses manual publishes queued on
+  v0.2.1. Review and submit those again. Verify live pages before resuming
+  writes (#1084).
+- **Returning to v0.2.1 requires a restore.** This upgrade runs 30 database
+  migrations. Stop all writes and restore the final pre-upgrade backup before
+  starting v0.2.1. Never run it against the migrated database. Restoring the
+  backup loses all changes made after it was taken.
+- **Reload open Add-ons and Publish tabs.** Enable the help panel only once
+  you are sure you will stay on v0.3.0 (#1065).
+- **Changing the AI search embedding model?** Set a new
+  `QDRANT_COLLECTION_VERSION` even if the dimensions stay the same. Sites
+  using their own AI key must save their connection again. Rebuild and verify
+  the new index before switching traffic. Otherwise unchanged pages can keep
+  embeddings from the old model (#1100).
+- **After upgrading, also check these changes.** Run search commands through
+  `/app/docker-entrypoint.sh`. If a site shares an organization with other sites
+  and reads its API reference from a repository, refresh the source, check it
+  and publish again. Do not merge an open Nibleaf pull request that deletes
+  docs you never imported. Select **Sync latest changes** and commit again.
+  On sites with groups, check the sidebar order, home page and previous and
+  next links. They can change without a new publish.
+- **Check `TRUSTED_PROXY_HOPS` if requests pass through multiple proxies.**
+  Count every address after the visitor in `X-Forwarded-For`, including private
+  addresses. v0.2.1 skipped trailing private addresses. Set the same value
+  on the app and API. See [how to count them](https://docs.nibleaf.com/self-hosting/troubleshooting#readers-see-too-many-requests).
+- **Check existing sample sites.** The search exclusion below also applies to
+  untouched samples with a recorded automatic first publish and no verified
+  domain. Older sites without that record can still appear in search.
+- **Check [unfinished imports](https://docs.nibleaf.com/self-hosting/troubleshooting)**
+  left by v0.2.1 before publishing. These versions can still go live.
+- **Check pending exports.** HTML and PDF use the reader settings in effect
+  when you request the export. Jobs queued before upgrading use the settings
+  saved with the published version.
 
 ### Getting started
 
@@ -150,10 +204,7 @@ the canonical path without guessing from draft content.
   under Settings → Add-ons; every other page and website still refuses framing.
   Private docs show only a link. `X-Frame-Options` is now set by the app server
   for pages and by the route rules for files and the API proxy: if a proxy of
-  yours adds that header itself, the panel stays blocked. **Release this at least
-  one version after the Add-ons page fix (#1006), never in the same one:** a
-  dashboard tab opened before that fix fails on Settings → Add-ons as soon as the
-  server lists this add-on, until the tab is reloaded.
+  yours adds that header itself, the panel stays blocked.
 - **A redirect rule to a full address opens it as a new page.** A rule whose
   target is a complete `https://` address, even on the same website, now always
   loads that page from the server instead of switching to it inside the open one.
@@ -250,7 +301,7 @@ the canonical path without guessing from draft content.
   response, while your team can still open every file. This starts for each site at its
   next publish, and copies in browsers and caches can last up to a day. Links from outside
   your docs, such as in a README or an email, stop working when no visible page uses the
-  file. Self-hosted: if images go missing after a publish, set
+  file. The API defaults to `PUBLISHED_FILES_CHECK=enforce`. If images go missing after a publish, set
   `PUBLISHED_FILES_CHECK=report` on the API service to serve every file again and log what
   the check would refuse (#1172).
 - **New browser ids no longer make a search or question look repeated.** Nibleaf counted
@@ -259,7 +310,8 @@ the canonical path without guessing from draft content.
   address is never stored. Searches and questions recorded earlier count as before, so
   nothing disappears from your lists. If you self-host, make sure your proxy forwards
   visitor addresses and `ANALYTICS_HASH_SALT` is your own secret, not the sample value,
-  or new terms stay hidden and new questions aren't listed as repeated (#1026).
+  or new terms stay hidden and new questions aren't listed as repeated (#1026). Keep your existing private salt.
+  If the salt is blank, ClickHouse analytics drops events.
 - A page problem you dismissed no longer comes back because of a vote with a date in the
   future. An event dated more than five minutes ahead now gets the server's time (#1028).
 - A site's **Overview** reads the questions readers asked at most once every 30 seconds,
@@ -296,7 +348,7 @@ the canonical path without guessing from draft content.
 - **Self-hosting:** a new optional setting, `SUPPORT_EMAIL`, tells people where to
   write for help. It adds **Email support** to the account menu and a line on the
   sign-in code screens. When upgrading, replace the Compose file so the setting
-  reaches the app, then set it in `.env` if you want it; without it nothing changes.
+  reaches the app, then set it in `.env`. Without it, these places show no address.
 - A portal token whose subject belongs to one reader and whose email belongs to another
   is now refused before any reader or session is changed. It used to fail with a server
   error, while **Test JWT** called it accepted. **Test JWT** now gives the reason, and
@@ -352,8 +404,7 @@ the canonical path without guessing from draft content.
   starter page of a new site stays when it has comments, page access, a translation
   review or page history. A GitBook or Mintlify import that replaces the draft now
   stops when one of these was added to a page after the preview, or while the import
-  was running; preview or import again (#1015, #1030). Anything added to the temporary
-  version an import fills is still deleted if that import fails or stops (#1076).
+  was running; preview or import again (#1015, #1030).
 - **Importing again no longer shows pages you hid.** A page or group hidden in
   Nibleaf stays hidden when the source still has it at its address, also with
   **Replace the current draft with this repository** on. A page imported to another
