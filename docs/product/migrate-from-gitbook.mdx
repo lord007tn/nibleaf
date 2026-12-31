@@ -98,7 +98,7 @@ to do about [page addresses](#page-addresses-and-old-links), and push.
 > Before importing, search the source files for `{% if` and check that each block ends with `{% endif %}`.
 > The GitBook import leaves out every branch of a `{% if %}` block, including
 > `{% else %}`. If the block never closes, the rest of that file is left out.
-> Expressions that use visitor data are also left out. The preview lists each affected page.
+> Expressions that use visitor data are also left out, even in page titles. The preview lists each affected page.
 > If the import cannot read a condition that remains on a page, it imports the page hidden.
 > The preview and summary name the file. Review the page and remove anything readers should not see before showing it.
 > The summary names up to three examples and every file with an unfinished condition. A page with an
