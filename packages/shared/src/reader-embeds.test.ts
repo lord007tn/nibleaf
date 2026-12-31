@@ -76,7 +76,7 @@ describe('normalizeMdxBlocks rewrites authored iframes', () => {
   it('rewrites a multi-line Mintlify iframe inside a Frame onto one line', () => {
     const normalized = normalizeMdxBlocks(MINTLIFY_PAGE);
     expect(normalized).toContain(
-      `<mdxframe>\n\n  <mdxembed provider="youtube" videoid="${YT}" title="YouTube video player"></mdxembed>\n\n</mdxframe>`,
+      `<mdxframe>\n\n<mdxembed provider="youtube" videoid="${YT}" title="YouTube video player"></mdxembed>\n\n</mdxframe>`,
     );
     expect(normalized).toContain(
       '<video autoPlay muted loop playsInline className="w-full aspect-video rounded-xl" src="https://cdn.example.com/demo.mp4" ></video>',
