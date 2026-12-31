@@ -37,6 +37,23 @@ it('keeps an untouched note byte for byte after typing beside bold text on a mix
   expect(emitPreservingSource(editor, original).markdown).toBe(source.replace('Lead', 'New Lead'));
 });
 
+for (const [name, page, block] of [
+  ['CRLF page with LF', '\r\n', '\n'],
+  ['LF page with CRLF', '\n', '\r\n'],
+] as const) {
+  it.each([
+    ['table', ['| one | b |', '| --- | --- |', '| c | d |', '| e | f |'], '| one | b |', '| New one | b |'],
+    // Repeated text makes the editor write the block instead of replacing a unique literal.
+    ['code block', ['```text', 'one', 'two', 'one', '```'], 'one', 'New one'],
+  ] as const)(`${name} lines keeps untouched endings in an edited %s`, (_kind, lines, before, after) => {
+    const source = ['<Note>', 'Text', '</Note>', '', 'Plain', '', lines.join(block), ''].join(page);
+    const original = load(source);
+    type('one', 'New ');
+    const expected = source.replace(before + block, after + page);
+    expect(emitPreservingSource(editor, original).markdown).toBe(expected);
+  });
+}
+
 it('saves a tab edit independently of a paragraph with a link', () => {
   const source = `${tabs}\n\nRead [more](/guide)\n\n${unknown}`;
   const original = load(source);
