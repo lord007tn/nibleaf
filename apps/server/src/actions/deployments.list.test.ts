@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ deploymentFindMany: vi.fn() }));
+const mocks = vi.hoisted(() => ({ deploymentFindMany: vi.fn(), supportEmail: undefined as string | undefined }));
 
 vi.mock('@nibleaf/bullmq', () => ({ createJob: vi.fn(), QueueNames: { PUBLISH: 'publish' } }));
 vi.mock('@nibleaf/database', () => ({
@@ -11,7 +11,21 @@ vi.mock('@nibleaf/database', () => ({
   prisma: { deployment: { findMany: mocks.deploymentFindMany } },
 }));
 
-import { listDeployments } from './deployments';
+vi.mock('@nibleaf/shared/operator-support', () => ({
+  get supportEmail() {
+    return mocks.supportEmail;
+  },
+}));
+
+import { assertNotTakenDown, listDeployments } from './deployments';
+
+it.each([undefined, 'help@example.test'])('refuses a taken-down site with only the configured contact %s', (address) => {
+  mocks.supportEmail = address;
+  const reason = 'This site has been taken down by the platform moderators and cannot be published.';
+  expect(() => assertNotTakenDown({ id: 'project-1', takedownAt: new Date() })).toThrow(
+    expect.objectContaining({ status: 400, message: address ? `${reason} Contact ${address}.` : reason }),
+  );
+});
 
 describe('listDeployments', () => {
   beforeEach(() => {

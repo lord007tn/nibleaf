@@ -64,6 +64,8 @@ x-service-env: &service-env
   # Set to report if images go missing from published sites (see .env.example).
   PUBLISHED_FILES_CHECK: ${PUBLISHED_FILES_CHECK:-enforce}
   STORAGE_REQUIRED_FOR_HEALTH: ${STORAGE_REQUIRED_FOR_HEALTH:-false}
+  TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
+  TRUSTED_PROXY_ADDRESSES: ${TRUSTED_PROXY_ADDRESSES:-}
   INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-change-me-in-production-32chars-minimum}
   BETTER_AUTH_URL: ${APP_URL:-http://localhost:4310}
@@ -85,6 +87,9 @@ x-service-env: &service-env
   MARKETING_GA4_ID: ${MARKETING_GA4_ID:-}
   SITE_BASE_DOMAIN: ${SITE_BASE_DOMAIN:-}
   SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+  ABUSE_EMAIL: ${ABUSE_EMAIL:-}
+  TERMS_URL: ${TERMS_URL:-}
+  PRIVACY_URL: ${PRIVACY_URL:-}
   CUSTOM_DOMAIN_CNAME_TARGET: ${CUSTOM_DOMAIN_CNAME_TARGET:-}
   CUSTOM_DOMAIN_PROVIDER: ${CUSTOM_DOMAIN_PROVIDER:-ingress}
   CLOUDFLARE_SAAS_ZONE_ID: ${CLOUDFLARE_SAAS_ZONE_ID:-}
@@ -247,7 +252,7 @@ services:
     init: true
     environment: *service-env
     ports:
-      - "${API_PORT:-4311}:4311"
+      - "127.0.0.1:${API_PORT:-4311}:4311"
     depends_on:
       postgres:
         condition: service_healthy
@@ -297,7 +302,7 @@ services:
       <<: *service-env
       PORT: "4310"
     ports:
-      - "${APP_PORT:-4310}:4310"
+      - "127.0.0.1:${APP_PORT:-4310}:4310"
     depends_on:
       server:
         condition: service_healthy
