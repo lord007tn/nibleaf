@@ -467,6 +467,35 @@ describe('convertGitBookMarkdown', () => {
     expect(convert('Before{% if a %}one{% if b %}two{% endif %}three').content).toBe('Before');
   });
 
+  it('keeps code spans to their paragraph', () => {
+    expect(convert('Press the ` key.\n\n{% if a %}\nSECRET\n{% endif %}\n\nRun `npm i`.').content).toBe('Press the ` key.\n\nRun `npm i`.');
+  });
+  it.each(['{% if a }SECRET{% endif %}', '{% if a == "{%" %}SECRET{% endif %}', '{% if a SECRET'])(
+    'omits an unreadable condition through the end of the file: %s',
+    (input) => {
+      expect(convert(`Public\n${input}`).content).toBe('Public');
+    },
+  );
+  it.each(['- item\n  - nested\n\n', '- item\n\n', '{% hint %}\n\n', '{% tabs %}\n{% tab title="x" %}\n\n'])(
+    'omits indented conditions in a container: %s',
+    (before) => {
+      expect(convert(`${before}    {% if a %}\n    SECRET\n    {% endif %}`).content).not.toContain('SECRET');
+    },
+  );
+  it.each([
+    '<pre><code>{% if a %}</code></pre>',
+    '{% raw %}{% if a %}{% endraw %}',
+    '\\{% if a %}',
+    'Example\n\n    {% if a %}\n    literal\n    {% endif %}',
+    '- item\n\nAfter\n\n    {% if a %}',
+  ])('preserves literal examples: %s', (source) => {
+    const text = `${source}\n\nPublic`;
+    expect(convert(text).content).toBe(text);
+  });
+  it('ignores empty page settings', () => {
+    expect(parseGitBookFrontmatter("---\ntags: []\ncover: ''\nkeywords: []\n---\nBody").meta).toEqual({});
+  });
+
   it('keeps conditions in code examples as written', () => {
     const source = '~~~md\n{% if a %}one{% else %}two{% endif %}\n~~~';
     expect(convert(source).content).toBe(source);

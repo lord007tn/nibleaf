@@ -291,7 +291,7 @@ describe('Mintlify reader access', () => {
     setNavigation({ pages: ['intro'] });
     file('intro');
     const { warnings } = await runImport();
-    expect(warnings.filter((line) => /dashboard/i.test(line))).toEqual([expect.stringMatching(/repository.*before publishing/i)]);
+    expect(warnings.filter((line) => /dashboard/i.test(line))).toEqual([expect.stringMatching(/repository.*\. Check.*before publishing/i)]);
     expect(page('intro')).toBeDefined();
     expect(page('intro')?.hidden).toBeFalsy();
   });

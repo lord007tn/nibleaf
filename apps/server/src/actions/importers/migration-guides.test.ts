@@ -285,7 +285,10 @@ describe('a GitBook space', () => {
     expect(JSON.stringify([report, result])).not.toContain('SECRET');
     expect(result.pages.some(({ content }) => content.includes('Public'))).toBe(true);
     expect(result.summary.warnings.filter((line) => /conditional/i.test(line))).toEqual([expect.stringMatching(/3.*README.md.*next.md/)]);
-    expect(report.blocks).toContainEqual({ kind: 'condition', count: 3, page: 'README.md, next.md' });
+    expect(report.blocks).toEqual([
+      { kind: 'condition', count: 2, page: 'README.md' },
+      { kind: 'condition', count: 1, page: 'next.md' },
+    ]);
   });
 
   it.each([
@@ -296,16 +299,64 @@ describe('a GitBook space', () => {
     files({ 'one.md': source, 'two.md': source });
     const warnings = (await importPages()).summary.warnings.filter((line) => label.test(line));
     expect(warnings).toEqual([expect.stringMatching(/2.*one.md.*two.md/)]);
-    expect((await preview()).blocks).toContainEqual({ kind, count: 2, page: 'one.md, two.md' });
+    expect((await preview()).blocks).toEqual([
+      { kind, count: 1, page: 'one.md' },
+      { kind, count: 1, page: 'two.md' },
+    ]);
   });
 
   it('limits examples to three files and ignores examples inside fences', async () => {
     const body = '{% if a %}Secret{% endif %}';
     files({ 'a.md': body, 'b.md': body, 'c.md': body, 'd.md': body, 'example.md': `~~~md\n${body}\n~~~` });
-    expect((await preview()).blocks).toEqual([{ kind: 'condition', count: 4, page: 'a.md, b.md, c.md' }]);
+    expect((await preview()).blocks.map(({ page }) => page)).toEqual(['a.md', 'b.md', 'c.md', 'd.md']);
     expect((await importPages()).summary.warnings.filter((line) => /conditional/i.test(line))).toEqual([
-      expect.stringMatching(/4.*a.md, b.md, c.md$/),
+      expect.stringMatching(/4.*a.md, b.md, c.md and 1 more/),
     ]);
+  });
+
+  it('counts visitor expressions and preserves ordinary variables', async () => {
+    files({
+      'one.md': '<code class="expression">visitor.claims.pro ? "SECRET" : ""</code>',
+      'two.md': '<code class="expression">space.vars.version</code>',
+    });
+    const result = await importPages();
+    expect(JSON.stringify(result)).not.toContain('SECRET');
+    expect((await preview()).blocks).toEqual([
+      { page: 'one.md', kind: 'condition', count: 1 },
+      { page: 'two.md', kind: 'variables', count: 1 },
+    ]);
+  });
+
+  it('names every unfinished condition and the page using an unfinished include', async () => {
+    const body = '{% if a %}SECRET';
+    files({
+      'a.md': body,
+      'b.md': body,
+      'c.md': body,
+      'd.md': '{% if a }SECRET{% endif %}',
+      'e.md': '{% include ".gitbook/includes/x.md" %}\nPublic',
+      '.gitbook/includes/x.md': body,
+    });
+    const result = await importPages();
+    expect(JSON.stringify(result)).not.toContain('SECRET');
+    expect(at(result, 'e').content).toContain('Public');
+    const lines = result.summary.warnings.filter((line) => line.includes('never closed'));
+    for (const file of ['a.md', 'b.md', 'c.md', 'd.md']) expect(lines).toContainEqual(expect.stringContaining(file));
+    expect(lines).toContainEqual(expect.stringMatching(/includes\/x.md.*e.md/));
+    expect((await preview()).blocks.filter((b) => b.kind === 'unclosed')).toHaveLength(5);
+  });
+
+  it('reports unmatched branch tags and keeps surrounding prose', async () => {
+    files({ 'one.md': 'Before {% else %}middle{% endif %} after' });
+    const result = await importPages();
+    expect(at(result, 'one').content).toMatch(/Before.*middle.*after/);
+    expect(result.summary.warnings).toContainEqual(expect.stringMatching(/one.md.*opening/i));
+  });
+
+  it('reports a condition found only after expanding a reusable file', async () => {
+    files({ 'one.md': '{% include ".gitbook/includes/x.md" %}\nUse `{% if x %}` to start a condition.', '.gitbook/includes/x.md': 'stray `' });
+    const result = await importPages();
+    expect(result.summary.warnings).toContainEqual(expect.stringMatching(/one.md.*never closed/));
   });
 
   it('hides the pages under a page with a condition too, and names all of them in one line each', async () => {
