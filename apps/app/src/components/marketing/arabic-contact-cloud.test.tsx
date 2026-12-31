@@ -73,6 +73,7 @@ describe.each(pages)('/ar%s', (english) => {
       blocks: [...main.querySelectorAll('h1, h2, h3, p, a')].map((node) => node.tagName),
       links: [...main.querySelectorAll('a')].map((link) => {
         const href = (link.getAttribute('href') ?? '').split('?')[0] ?? '';
+        if (href.startsWith('https://docs.nibleaf.com/')) return href.replace(/\.com\/(?!ar\/)/, '.com/ar/');
         return href.startsWith('/') ? (marketingCounterpart(href) ?? href) : href;
       }),
     });

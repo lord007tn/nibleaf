@@ -46,6 +46,8 @@ restricted pages and lists their files.
 
 - English and Arabic comparisons clarify GitBook’s team fees. Both platform guides link to instructions for importing documentation and writing in Arabic.
 
+- The support teams page shows what customers see when your docs don't cover a question, and offers an article template to copy. The API page shows a sample endpoint description. Both are in English and Arabic.
+
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
 
 The About, Contact and Nibleaf Cloud pages are now available in Arabic, at
@@ -435,6 +437,8 @@ the canonical path without guessing from draft content.
   deleting the repository's files. Check the first pull request before merging it:
   Nibleaf still keeps only the title, description and icon at the top of each file
   (#1105, #1121).
+
+- The self-hosting and Cloud pages, in English and Arabic, now cover the first publish, limits and how to export your content. The self-hosting page lists the main server requirements, and the pricing page links to the Docker Compose article.
 
 ## v0.2.1
 

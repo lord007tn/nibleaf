@@ -1,5 +1,6 @@
 import { ArrowRight, Boxes, DatabaseBackup, Network, PackageCheck } from 'lucide-react';
 import type { MarketingLang, SelfHostingCopy } from './copy/types';
+import { BuyerDetails } from './site/buyer-details';
 import { isolateLatin } from './site/isolate-latin';
 import { Eyebrow, outlineButton } from './site/primitives';
 
@@ -38,6 +39,23 @@ export function SelfHostingView({ copy, lang }: { copy: SelfHostingCopy; lang: M
         </div>
       </section>
 
+      <section className="mx-auto max-w-5xl px-6 pt-20" aria-labelledby="server-requirements">
+        <h2 className={`font-semibold text-3xl tracking-tight ${arabicHeading}`} id="server-requirements">
+          {copy.requirements.title}
+        </h2>
+        <dl className="mt-8 grid gap-x-10 gap-y-6 sm:grid-cols-2">
+          {copy.requirements.items.map((item) => (
+            <div key={item.title}>
+              <dt className="font-semibold">{item.title}</dt>
+              <dd className="mt-1 text-muted-foreground text-sm leading-7">{t(item.body)}</dd>
+            </div>
+          ))}
+        </dl>
+        <a className={`${outlineButton} mt-8`} href={copy.requirements.link.href}>
+          {copy.requirements.link.label} <ArrowRight aria-hidden="true" className="size-4 rtl:rotate-180" />
+        </a>
+      </section>
+
       <section className="mx-auto max-w-5xl px-6 py-20" aria-labelledby="deployment-architecture">
         <h2 className={`font-semibold text-3xl tracking-tight ${arabicHeading}`} id="deployment-architecture">
           {copy.architecture.title}
@@ -55,6 +73,10 @@ export function SelfHostingView({ copy, lang }: { copy: SelfHostingCopy; lang: M
             );
           })}
         </div>
+      </section>
+
+      <section className="mx-auto max-w-5xl px-6 pb-20">
+        <BuyerDetails copy={copy.buyer} lang={lang} />
       </section>
 
       <section className="border-border border-y bg-card/40">
