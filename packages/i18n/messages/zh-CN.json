@@ -2336,15 +2336,6 @@
   "site_changelogsubtitle": "每个更新都会发送到这些文档。",
   "site_changelogempty": "暂无发布记录。",
   "site_changelogrelease": "发布",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=*": "{count} 个页面"
-      }
-    }
-  ],
   "site_feedbackquestion": "此页面有帮助吗？",
   "site_feedbackyes": "是的",
   "site_feedbackno": "否",

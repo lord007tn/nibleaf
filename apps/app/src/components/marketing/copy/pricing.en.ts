@@ -8,7 +8,7 @@ const { license, selfHostedRelease: release, interfaceLocales, supportEmail } = 
 
 export const pricingEn: PricingCopy = {
   meta: {
-    title: 'Nibleaf pricing: free cloud beta and self-hosting status',
+    title: 'Nibleaf pricing: free cloud beta or self-hosting',
     description: `Nibleaf Cloud is free during the beta, with no card at sign-up. The ${license} release can be self-hosted with Docker Compose.`,
     breadcrumb: ['Home', 'Pricing'],
   },
@@ -38,6 +38,7 @@ export const pricingEn: PricingCopy = {
       { label: 'Guided Docker Compose installer', href: 'https://docs.nibleaf.com/getting-started/self-hosted' },
       'PostgreSQL and S3-compatible storage',
       'Docker Compose and Coolify configurations',
+      { label: 'Step-by-step Docker Compose article', href: '/blog/self-host-documentation-site-docker-compose' },
       'Public source and release deployment configuration',
       'You manage DNS, TLS, backups, and upgrades',
     ],

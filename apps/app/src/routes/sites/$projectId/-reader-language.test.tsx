@@ -382,7 +382,7 @@ describe('reader language and access', () => {
     await vi.waitFor(() => expect(container.router.state.location.href).toBe('/sites/docs/next/moved-page'));
   });
 
-  it('reads the changelog in the site’s default Arabic, with UTC dates and Arabic counts', async () => {
+  it('reads the changelog in the site’s default Arabic, with UTC dates and no page count', async () => {
     // CI runs in UTC; a Riyadh clock (UTC+3) is where a local-time month moves on.
     vi.stubEnv('TZ', 'Asia/Riyadh');
     onTestFinished(() => {
@@ -401,8 +401,8 @@ describe('reader language and access', () => {
     });
     mocks.listChangelog.mockResolvedValue([
       // 22:30 UTC on 30 September is already October in Riyadh; the reader still files it under September.
-      { version: 3, title: 'Release 3', date: '2026-09-30T22:30:00.000Z', pages: 2 },
-      { version: 2, title: 'Release 2', date: '2026-08-01T00:00:00.000Z', pages: 11 },
+      { version: 3, title: 'Release 3', date: '2026-09-30T22:30:00.000Z' },
+      { version: 2, title: 'Release 2', date: '2026-08-01T00:00:00.000Z' },
     ]);
     const container = await renderReader('/sites/docs/changelog', 'article');
     expect(container.querySelector('main h1')?.textContent).toBe('سجل التغييرات');
@@ -412,8 +412,7 @@ describe('reader language and access', () => {
       expect.any(String),
     ]);
     expect(container.querySelector('#release-v3 time')?.getAttribute('dateTime')).toBe('2026-09-30T22:30:00.000Z');
-    expect(container.querySelector('#release-v3')?.textContent).toContain('صفحتان');
-    expect(container.querySelector('#release-v2')?.textContent).toContain('11 صفحة');
+    expect(container.querySelector('#release-v3')?.textContent).toBe('v3Release 3إصدار30 سبتمبر 2026');
   });
 
   it('keeps a reader on the changelog when they switch language there', async () => {

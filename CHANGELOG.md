@@ -6,6 +6,67 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- **Self-hosting upgrade.** Update your Compose file and follow the [upgrade actions](#upgrade-actions) below before starting the new services.
+  Until you set `SUPPORT_EMAIL`,
+  suspended accounts, new sign-in emails and publishing errors for sites taken
+  down by moderators no longer name an address. If neither `ABUSE_EMAIL` nor
+  `SUPPORT_EMAIL` is set, the published footer no longer shows **Report abuse**. Set `TERMS_URL` and `PRIVACY_URL` to link
+  to your own HTTPS pages at sign-in and sign-up.
+- **Check your proxy.** The app, admin and API now read forwarding headers only from trusted proxies. By default they trust loopback, private, link-local, unique-local and carrier-grade NAT addresses. An invalid entry in `TRUSTED_PROXY_ADDRESSES` stops startup. If your proxy or CDN connects to Nibleaf from a public address, set `TRUSTED_PROXY_ADDRESSES` to its addresses or CIDR ranges on each receiving service. Until you list the proxy in `TRUSTED_PROXY_ADDRESSES`, the service ignores the forwarded client address, host and scheme. Visitors then share one rate limit, and redirects and links may use `http://`. If the app or admin connects to the API from a public address, add its outgoing address to `TRUSTED_PROXY_ADDRESSES` on the API. Look for a one-time warning naming this setting or readers seeing “Too many requests”.
+
+- **Source Compose upgrade.** The source `docker-compose.yml` publishes the app and API ports only on `127.0.0.1`. If you access either port from another machine or your proxy runs on another host or a separate container network, change that port’s binding in `docker-compose.yml` to a reachable address. Adding a different host IP under `ports` in a standard override file adds a second binding and keeps the original. Port bindings for production, installer and Coolify deployments are unchanged.
+- Links to uploaded files now open the file even when the site, language or version adds a prefix to page addresses.
+
+- Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network. If many people are refused at once, check that your proxy forwards visitor addresses.
+- Docusaurus notes, labelled tabs and heading links now display without converting their source. Git sync and publish checks flag omitted components, shared content, replaced labels and duplicate heading IDs. A heading that ends with `{#word}` now uses `word` as its link id and no longer shows it. Links to the old generated id of such a heading need updating.
+- English and Arabic comparison pages show the product and a passage of Arabic with code. The GitBook and Mintlify
+  alternatives pages list what an import moves, changes and loses.
+- The import page now says before you start that private repositories can't be imported yet and how many pages one import takes. On a site that already has pages, it recommends importing into a new site.
+- The summary of a Mintlify import with versions no longer shows the name of the import's temporary version.
+
+- The English and Arabic home pages no longer say Ask AI suggests articles when it can’t answer. It says so and shows your support link if you’ve added one.
+
+- The RTL documentation readiness grader now offers all 27 checks, results and reproduction steps in Arabic.
+
+- Admins can choose audiences by name, unlink a conflicting portal ID in **Test JWT**, and see which invitations were not delivered.
+- Concurrent first portal sign-ins for the same reader now share one reader record.
+- A portal sign-in that changes a reader's subject or email now ends that reader's earlier invitation links and sessions.
+- **Upgrade:** Apply the nullable `reader_invitation.deliveryFailedAt` migration before updating the server and worker. Older versions ignore the column. The normal Compose upgrade runs this migration automatically.
+
+- On pages up to 64 KiB, typing or deleting plain text in a note or tab can now leave neighboring samples and formatting intact.
+- Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
+- Mintlify imports now hide restricted pages, keep pages out of search when requested, and list the affected files. Check earlier imports before publishing. Nibleaf cannot detect sign-in if no file mentions it.
+
+The guided installer can read answers from a private file with `NIBLEAF_ANSWERS_FILE` for unattended installations.
+
+Git sync keeps hidden, draft, unpublished, unlisted and conditional pages out of
+the published site. It imports search exclusions, names affected files in Recent
+operations and writes visibility settings back to Git. Only the dashboard can
+show a hidden page or restore indexing. The older one-way Git import also hides
+restricted pages and lists their files.
+
+- English and Arabic comparisons clarify GitBook’s team fees. Both platform guides link to instructions for importing documentation and writing in Arabic.
+
+- The support teams page shows what customers see when your docs don't cover a question, and offers an article template to copy. The API page shows a sample endpoint description. Both are in English and Arabic.
+
+- English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
+
+The About, Contact and Nibleaf Cloud pages are now available in Arabic, at
+`/ar/about`, `/ar/contact` and `/ar/cloud`. The language switch on each page opens
+the same page in the other language. The Arabic home page now links to the
+pricing questions in Arabic. Arabic articles now have the Arabic header, menu and
+footer. Their links, and the documentation links, open Arabic pages directly.
+
+The developer page links directly to MCP client setup. English and Arabic
+comparisons now link to import, GitHub sync and Arabic writing guides.
+The AI reading list includes support and API documentation use cases in both languages.
+
+Search question checks now time out so a stalled check cannot block other sites.
+Server status explains how to fix a missing AI search index, a model mismatch,
+or a search service using the wrong collection.
+
+The public changelog no longer shows a page count, and the public API response no longer has the `pages` field. Static HTML and PDF exports leave out the files of hidden pages and the languages that are switched off. The Markdown export still contains everything.
+
 ### Upgrade actions
 
 - **Upgrade from v0.2.1 in one step.** Follow the [backup and upgrade guide](https://docs.nibleaf.com/self-hosting/backups-upgrades).
@@ -42,107 +103,18 @@ manifest remains the authority for the latest published artifact.
   docs you never imported. Select **Sync latest changes** and commit again.
   On sites with groups, check the sidebar order, home page and previous and
   next links. They can change without a new publish.
-
-### Server settings and reader access
-
-- **Check your proxy before restarting.** The app, admin and API trust forwarding
-  headers from loopback, private, link-local, unique-local and carrier-grade NAT
-  addresses by default. For a proxy or CDN connecting from a public address,
-  set `TRUSTED_PROXY_ADDRESSES` on each receiving service to its comma-separated
-  addresses or CIDR ranges. Include public outgoing addresses of the app and
-  admin on the API. Invalid entries stop startup. An unlisted public proxy
-  triggers a warning in the log. Its visitors can share a rate limit and see
-  “Too many requests”, and links or redirects can use the wrong host or HTTP.
 - **Check `TRUSTED_PROXY_HOPS` if requests pass through multiple proxies.**
   Count every address after the visitor in `X-Forwarded-For`, including private
   addresses. v0.2.1 skipped trailing private addresses. Set the same value
   on the app and API. See [how to count them](https://docs.nibleaf.com/self-hosting/troubleshooting#readers-see-too-many-requests).
-- **Source Compose users:** the app and API ports in `docker-compose.yml` now
-  bind only to `127.0.0.1`. If your proxy connects from another host or network,
-  change the binding to an address it can reach. Production, installer and
-  Coolify port bindings are unchanged.
-- **Update your Compose configuration.** Without `SUPPORT_EMAIL`, members
-  have no email support link in the account menu or contact address on code
-  screens, suspension notices, new sign-in emails or takedown publishing errors.
-  **Report abuse** uses `ABUSE_EMAIL`, then `SUPPORT_EMAIL`, and disappears
-  when both are empty. Set `TERMS_URL` and `PRIVACY_URL` to your HTTPS pages
-  or sign-in and sign-up will link to the built-in pages.
-- **Check file links after publishing.** The API defaults to
-  `PUBLISHED_FILES_CHECK=enforce`, which refuses files unused by visible pages.
-  Use `report` to serve those files and log what would be refused while you
-  check broken links. Links to uploads now keep their address across site,
-  version and language prefixes.
-- **Keep your existing private `ANALYTICS_HASH_SALT`.** Replace a sample value
-  with your own secret and verify that the proxy forwards visitor addresses.
-  Repeated searches and questions now count once per network per day. Earlier
-  counts stay unchanged. With the sample salt, new search terms stay hidden
-  and new questions are not listed as repeated. With a blank salt, ClickHouse
-  analytics drops events.
-- **Sign-up and sign-in codes.** Limits now apply separately to each email
-  address and each network, so colleagues sharing an office connection can
-  sign up together. If many people are refused at once, check that your
-  proxy forwards visitor addresses.
-- **Reader invitations.** The normal Compose upgrade applies the migration
-  that records failed deliveries before the server and worker start. No
-  manual database change is needed. If you manage migrations separately,
-  apply them first. A portal sign-in that matches two different readers
-  is refused. Sending another invitation leaves only one working link.
-- **Check existing sites.** Untouched public samples with a recorded automatic
-  first publish and no verified domain now ask search engines to skip them.
-  Older sites without that record stay discoverable unless you restrict them.
-  Check for [unfinished imports](https://docs.nibleaf.com/self-hosting/troubleshooting)
-  left by v0.2.1 before publishing. They can still go live.
-- **Exports.** New HTML and PDF downloads use reader settings at the time
-  the export is requested. Jobs queued before upgrading use the published
-  settings. Markdown includes the entire published version. The reader
-  changelog drops the page count and its API drops the `pages` field.
-- **Imports.** New GitBook imports omit conditional text and visitor expressions.
-  They hide pages with unresolved conditions and list omissions in the preview
-  and result. Mintlify reports skipped redirects. Check restrictions set only
-  in the Mintlify dashboard before publishing.
-
-### Other changes
-
-- Docusaurus notes, labelled tabs and heading links now display without converting their source. Git sync and publish checks flag omitted components, shared content, replaced labels and duplicate heading IDs. A heading that ends with `{#word}` now uses `word` as its link id and no longer shows it. Links to the old generated id of such a heading need updating.
-- English and Arabic comparison pages show the product and a passage of Arabic with code. The GitBook and Mintlify
-  alternatives pages list what an import moves, changes and loses.
-- The import page now says before you start that private repositories can't be imported yet and how many pages one import takes. On a site that already has pages, it recommends importing into a new site.
-- The summary of a Mintlify import with versions no longer shows the name of the import's temporary version.
-
-- The RTL documentation readiness grader now offers all 27 checks, results and reproduction steps in Arabic.
-
-- Admins can choose audiences by name, unlink a conflicting portal ID in **Test JWT**, and see which invitations were not delivered.
-- Concurrent first portal sign-ins for the same reader now share one reader record.
-- A portal sign-in that changes a reader's subject or email now ends that reader's earlier invitation links and sessions.
-
-- Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
-- Mintlify imports now hide restricted pages, keep pages out of search when requested, and list the affected files. Check earlier imports before publishing. Nibleaf cannot detect sign-in if no file mentions it.
-
-The guided installer can read answers from a private file with `NIBLEAF_ANSWERS_FILE` for unattended installations.
-
-Git sync keeps hidden, draft, unpublished, unlisted and conditional pages out of
-the published site. It imports search exclusions, names affected files in Recent
-operations and writes visibility settings back to Git. Only the dashboard can
-show a hidden page or restore indexing. The older one-way Git import also hides
-restricted pages and lists their files.
-
-- English and Arabic comparisons clarify GitBook’s team fees. Both platform guides link to instructions for importing documentation and writing in Arabic.
-
-- English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
-
-The About, Contact and Nibleaf Cloud pages are now available in Arabic, at
-`/ar/about`, `/ar/contact` and `/ar/cloud`. The language switch on each page opens
-the same page in the other language. The Arabic home page now links to the
-pricing questions in Arabic. Arabic articles now have the Arabic header, menu and
-footer. Their links, and the documentation links, open Arabic pages directly.
-
-The developer page links directly to MCP client setup. English and Arabic
-comparisons now link to import, GitHub sync and Arabic writing guides.
-The AI reading list includes support and API documentation use cases in both languages.
-
-Search question checks now time out so a stalled check cannot block other sites.
-Server status explains how to fix a missing AI search index, a model mismatch,
-or a search service using the wrong collection.
+- **Check existing sample sites.** The search exclusion below also applies to
+  untouched samples with a recorded automatic first publish and no verified
+  domain. Older sites without that record can still appear in search.
+- **Check [unfinished imports](https://docs.nibleaf.com/self-hosting/troubleshooting)**
+  left by v0.2.1 before publishing. These versions can still go live.
+- **Check pending exports.** HTML and PDF use the reader settings in effect
+  when you request the export. Jobs queued before upgrading use the settings
+  saved with the published version.
 
 ### Getting started
 
@@ -152,10 +124,6 @@ a custom domain or publish a new version. Imports now recognize the untouched
 first sample page in every signup language.
 
 ### Editor
-
-Editing a footnote whose label contains a backslash keeps it intact. The editor
-reports text moving into or out of an unreferenced footnote even when other
-parts of the page change in the same save.
 
 Editing the text of a footnote in the visual editor keeps it a footnote.
 It used to become plain text on the published page, along with the footnotes
@@ -169,6 +137,10 @@ before it sends a suggestion the author has not been told about.
 
 The editor now also says so when Enter or a joined paragraph shows readers the text
 of a footnote that nothing on the page refers to, or hides other text in it.
+It does so whatever else was edited on the page.
+
+A footnote whose label has a backslash, such as `[^a\]b]`, stays a footnote when it is edited.
+A paragraph that says only `+`, `1.` or `1)`, or starts with `1)` and a space, is no longer saved as a list.
 
 ### Publishing
 
@@ -320,7 +292,7 @@ the canonical path without guessing from draft content.
   response, while your team can still open every file. This starts for each site at its
   next publish, and copies in browsers and caches can last up to a day. Links from outside
   your docs, such as in a README or an email, stop working when no visible page uses the
-  file. Self-hosted: if images go missing after a publish, set
+  file. The API defaults to `PUBLISHED_FILES_CHECK=enforce`. If images go missing after a publish, set
   `PUBLISHED_FILES_CHECK=report` on the API service to serve every file again and log what
   the check would refuse (#1172).
 - **New browser ids no longer make a search or question look repeated.** Nibleaf counted
@@ -329,7 +301,8 @@ the canonical path without guessing from draft content.
   address is never stored. Searches and questions recorded earlier count as before, so
   nothing disappears from your lists. If you self-host, make sure your proxy forwards
   visitor addresses and `ANALYTICS_HASH_SALT` is your own secret, not the sample value,
-  or new terms stay hidden and new questions aren't listed as repeated (#1026).
+  or new terms stay hidden and new questions aren't listed as repeated (#1026). Keep your existing private salt.
+  If the salt is blank, ClickHouse analytics drops events.
 - A page problem you dismissed no longer comes back because of a vote with a date in the
   future. An event dated more than five minutes ahead now gets the server's time (#1028).
 - A site's **Overview** reads the questions readers asked at most once every 30 seconds,
@@ -511,6 +484,8 @@ the canonical path without guessing from draft content.
   deleting the repository's files. Check the first pull request before merging it:
   Nibleaf still keeps only the title, description and icon at the top of each file
   (#1105, #1121).
+
+- The self-hosting and Cloud pages, in English and Arabic, now cover the first publish, limits and how to export your content. The self-hosting page lists the main server requirements, and the pricing page links to the Docker Compose article.
 
 ## v0.2.1
 

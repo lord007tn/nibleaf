@@ -492,3 +492,38 @@ export const buildMdxTree = (tokens: readonly MdxToken[]): MdxNode[] => {
   while (stack.length > 0) unwind(stack.pop() as Frame);
   return root;
 };
+
+/** Half-open offsets in the original page. String slices use UTF-16, files use UTF-8. */
+export interface MdxSourceRange {
+  start: number;
+  end: number;
+  byteStart: number;
+  byteEnd: number;
+}
+
+/** The tree retains every source fragment, including unmatched tags. Walk those
+ * fragments once in order so identical siblings get distinct locations. Keep
+ * the mapping separate so ordinary projections pay no cost and nodes stay plain. */
+export function parseMdxWithRanges(source: string, components: ReadonlySet<string>) {
+  const nodes = buildMdxTree(tokenizeMdx(source, components));
+  const ranges = new Map<MdxNode, MdxSourceRange>();
+  const encoder = new TextEncoder();
+  let offset = 0;
+  let bytes = 0;
+  const advance = (raw: string) => {
+    offset += raw.length;
+    bytes += encoder.encode(raw).length;
+  };
+  const visit = (node: MdxNode) => {
+    const start = offset;
+    const byteStart = bytes;
+    if (node.kind === 'element') {
+      advance(node.raw);
+      node.children.forEach(visit);
+      advance(node.closeRaw);
+    } else advance(node.value);
+    ranges.set(node, { start, end: offset, byteStart, byteEnd: bytes });
+  };
+  nodes.forEach(visit);
+  return { nodes, ranges };
+}

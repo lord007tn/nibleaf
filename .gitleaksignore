@@ -65,3 +65,9 @@ f6899e7b0bae325eb9af2a571f4df9a89f561fd6:.github/assets/git-workflow-operations/
 f6899e7b0bae325eb9af2a571f4df9a89f561fd6:.github/assets/git-workflow-operations/evidence.json:generic-api-key:888
 f6899e7b0bae325eb9af2a571f4df9a89f561fd6:.github/assets/git-workflow-operations/evidence.json:generic-api-key:909
 f6899e7b0bae325eb9af2a571f4df9a89f561fd6:.github/assets/git-workflow-operations/evidence.json:generic-api-key:925
+
+# False positives: the placeholder "YOUR_API_KEY" in the sample curl request on the
+# marketing API page (PR #1250). Later commits use the shell variable $API_KEY; these
+# fingerprints only cover the commit that added the placeholder.
+1eac5eeab40025ec6dbd77949c06ba978c8e0c32:apps/app/src/components/marketing/copy/use-cases.ar.ts:curl-auth-header:441
+1eac5eeab40025ec6dbd77949c06ba978c8e0c32:apps/app/src/components/marketing/copy/use-cases.en.ts:curl-auth-header:453

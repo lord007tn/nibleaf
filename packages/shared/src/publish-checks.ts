@@ -23,6 +23,7 @@
  */
 import { createHash } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
+import { PUBLIC_FILES } from './asset-path';
 import { collectPageContentFacts, type PageContentFacts } from './page-content-facts';
 import { publicLanguages, type SiteSnapshot, type SnapshotPage } from './site';
 import { createLinkResolver } from './site-links';
@@ -121,6 +122,7 @@ export function findBrokenInternalLinks(snapshot: SiteSnapshot): BrokenInternalL
   for (const page of snapshot.pages) {
     if (page.kind !== 'PAGE' || page.hidden || !served.has(page.languageCode)) continue;
     for (const href of new Set(factsOf(page.content).links)) {
+      if (href.startsWith(PUBLIC_FILES)) continue;
       // Over-long links are rejected before any resolution work (the reader 404s them).
       if (sitePathTooLong(href)) broken.push({ page, href, reason: 'path-too-long' });
       else if (resolveLink(href, page) === false) broken.push({ page, href });

@@ -62,7 +62,7 @@ export const landingEn: LandingCopy = {
       body: 'Readers ask in their own words and get an answer built only from your published docs, with links to the exact sections it used.',
       bullets: [
         'Replies in the reader’s language, including Arabic and questions that mix Arabic and English',
-        'Says when it can’t answer, and suggests articles or your support link instead of guessing',
+        'Says when it can’t find an answer in your docs, and shows your support link if you’ve added one',
         'Offers related questions, and readers can rate every answer',
       ],
       cta: { label: 'Insights and AI-assistant fixes for support teams', href: '/use-cases/support-teams' },
@@ -279,7 +279,7 @@ export const landingEn: LandingCopy = {
       {
         featured: true,
         q: 'Does Ask AI make things up?',
-        a: 'It answers only from your published docs and cites the sections it used. When it isn’t confident, it says so and suggests articles or your support link instead. AI models can still make mistakes, which is why readers always see the sources.',
+        a: 'It answers only from your published docs and cites the sections it used. When your docs don’t cover a question, it says so and shows your support link if you’ve added one. AI models can still make mistakes, which is why readers always see the sources.',
       },
       {
         q: 'Can I leave and take my content?',

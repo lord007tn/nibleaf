@@ -3,7 +3,7 @@ title: 'Known limitations and product boundaries'
 description: 'Check what can be lost when editing, syncing or restoring a site and how to work around known problems in Nibleaf v0.3.0.'
 audience: 'technical evaluators, operators, and documentation leads'
 content_type: 'reference'
-last_reviewed: '2026-12-31'
+last_reviewed: '2027-01-01'
 verified_against: 'Nibleaf v0.3.0 release preparation, open issues and main source'
 lang: 'en'
 dir: 'ltr'
@@ -14,9 +14,13 @@ Before editing, importing or upgrading Nibleaf v0.3.0, check the limits below. K
 
 ## Writing and editing
 
-On pages with components, visual edits could already change untouched content before v0.3.0. This release protects typing and deletion within a one-line plain paragraph or an indented code line when both versions fit in 64 KiB and the editor can verify the change. One unsupported edit removes that protection for the entire save. This includes bold, italic, links, inline code, joining or splitting paragraphs with Backspace or Enter, replacing blocks, and editing headings, lists, quotes or table cells. Larger pages, footnote references and ambiguous edits can also fall back to the old behavior. The editor also saves the old way if the same line appears again later on the page. For any other edit on such a page, choose **Edit as Markdown (advanced)** before you change anything, and check the preview before publishing. [#1245](https://github.com/lord007tn/nibleaf/issues/1245)
+In v0.3.0, the editor keeps the rest of the page intact when you type or delete text in a component’s one-line plain paragraph or indented code line. A single formatting change, paragraph split or join, or edit to a repeated line can still make the editor save the whole page the old way and change text you never touched. Pages with footnotes or over 64 KiB also use the old save. For those pages or edits, choose **Edit as Markdown (advanced)** before making any changes and check the preview before publishing. [#1245](https://github.com/lord007tn/nibleaf/issues/1245)
 
-After Shift+Enter, text such as `---` can disappear and turn the preceding line into a heading. Other markers can start a list. Use **Edit as Markdown (advanced)** to escape literal markers and check the preview. [#1216](https://github.com/lord007tn/nibleaf/issues/1216)
+An unclosed `Icon` or `File` on its own line can hide the rest of the page from readers even though search still finds it. End each tag with `/>` and check the preview. [#1261](https://github.com/lord007tn/nibleaf/issues/1261)
+
+After a line break within a paragraph, punctuation can disappear or turn text into a heading or list. Use **Edit as Markdown (advanced)** to escape literal punctuation and check the preview. [#1216](https://github.com/lord007tn/nibleaf/issues/1216)
+
+Inserting about 64 KiB at once in a code block can freeze the editor for tens of seconds while it detects the language. Ordinary typing is unaffected, but choose the language before pasting a long listing. [#1259](https://github.com/lord007tn/nibleaf/issues/1259)
 
 Moving a footnote reference several paragraphs away can silently break its link. After moving or deleting a reference, check every footnote in the preview before publishing. [#1104](https://github.com/lord007tn/nibleaf/issues/1104)
 
@@ -52,7 +56,11 @@ Imports can hide many restricted pages at once. Review who should have access an
 
 The GitBook preview report, the older Git import and import warnings can repeat source addresses, including tokens inside them. Remove secrets from the source before importing and redact reports before sharing. [#1073](https://github.com/lord007tn/nibleaf/issues/1073)
 
-GitBook imports omit conditional text and visitor expressions and hide pages with unresolved conditions. Check the omissions in the preview and results. For Mintlify, review skipped redirects and access rules set only in its dashboard before publishing.
+GitBook imports leave out conditional text and expressions that use visitor data. If a condition cannot be read, the page is imported hidden. Check the preview and summary before showing it.
+
+The GitBook preview and summary flag missing covers, tags, search keywords, variable values and image settings. Replace variables with their values before importing. Check image sizes and how the images look in dark mode.
+
+Mintlify imports report skipped redirects. Recreate them and check access rules set only in the Mintlify dashboard before publishing.
 
 GitBook preview omits some lost edits, access details and image failures. Replacement can also block promotion of other versions. Download the JSON report and compare drafts, permissions, images and links on a test site. [#1032](https://github.com/lord007tn/nibleaf/issues/1032)
 
@@ -221,7 +229,7 @@ replacement for synchronized Postgres and object-storage backups.
 
 The [original Markdown ZIP](#publishing-and-versions) includes drafts.
 
-HTML and PDF use the reader settings in effect when you request the export. Earlier queued exports use the published settings. Markdown includes the entire published version. This includes hidden pages and languages that are switched off. Check the contents before sharing.
+PDF and static HTML include only pages readers can open when you request the export. Jobs queued before the upgrade use the settings saved at publication. Markdown includes the entire published version, even hidden pages and languages you switched off. Check the archive before sharing it.
 
 Portable exports start from the latest `READY` deployment and cover Markdown,
 PDF, or static HTML. They do not preserve drafts, workspace identities, comments,

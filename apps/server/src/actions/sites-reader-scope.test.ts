@@ -300,9 +300,10 @@ describe('site-wide release history for a page-scoped reader', () => {
     expect(mocks.deploymentFindMany).not.toHaveBeenCalled();
   });
 
-  it('serves the changelog to site-wide readers', async () => {
+  it('serves the changelog to site-wide readers, without a page count', async () => {
     mocks.resolveViewerAccess.mockResolvedValue(siteReader);
-    await expect(getSiteChangelog('project-1')).resolves.toEqual([expect.objectContaining({ version: 3, title: 'Add plan' })]);
+    // The count of a publish includes its hidden pages, so nothing here may carry it.
+    await expect(getSiteChangelog('project-1')).resolves.toEqual([{ version: 3, date: new Date('2026-08-01T00:00:00.000Z'), title: 'Add plan' }]);
   });
 });
 

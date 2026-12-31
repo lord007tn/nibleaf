@@ -91,6 +91,12 @@ describe('/ar/pricing', () => {
     expect(html).toContain(`<bdi>${PRICING_FACTS.supportEmail}</bdi>`);
   });
 
+  it('links the server requirements answer to the full list, in the page language', () => {
+    const link = (page: string) => [...parseHTML(page).document.querySelectorAll('#faq details a')].map((anchor) => anchor.getAttribute('href'));
+    expect(link(english)).toEqual(['https://docs.nibleaf.com/getting-started/self-hosted']);
+    expect(link(html)).toEqual(['https://docs.nibleaf.com/ar/getting-started/self-hosted']);
+  });
+
   it('writes Arabic copy throughout', () => {
     const strings = [
       pricingAr.header.title,
