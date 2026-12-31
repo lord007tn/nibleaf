@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readerTree } from '@nibleaf/shared/testing/reader-tree';
+import { readerBlocks, readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { Editor } from '@tiptap/core';
 import { afterAll, expect, it } from 'vitest';
 import { emitPreservingSource } from './source-splice';
@@ -242,4 +242,28 @@ it.each(['Tip', 'Note'])('retries the literal save when Enter at the start of a 
   enterBefore('Alpha');
   const expected = source.replace('  Alpha', '\nAlpha');
   expect(emitPreservingSource(editor, loaded).markdown).toBe(tag === 'Note' ? expected.replace('Deep', 'New Deep') : expected);
+});
+
+it.each([
+  ['heading', '## Text'],
+  ['list', '- Text\n- another'],
+  ['quote', '> Text'],
+  ['callout', '<Note>\nText\n</Note>'],
+  ['table', '| Column |\n| --- |\n| Text |'],
+  ['one-line note', '<Note>Text</Note>'],
+  ['code', '\n```js\nText\n  nested\n```\n'],
+])('preserves the sample after editing a %s', (_name, body) => {
+  for (const offset of [0, 2, 4]) {
+    for (const value of ['x', '&', '\u0639']) {
+      const source = page(body);
+      const loaded = load(source);
+      editor.view.dispatch(editor.state.tr.insertText(value, position('Text') + offset));
+      const written = getMarkdown(editor);
+      const saved = emitPreservingSource(editor, loaded).markdown;
+      expect(saved).toContain(sibling);
+      const next = 'Text'.slice(0, offset) + value + 'Text'.slice(offset);
+      expect(readerBlocks(saved)).toEqual(readerBlocks(source.replace('Text', next)));
+      expect(load(saved).serialized).toBe(written);
+    }
+  }
 });
