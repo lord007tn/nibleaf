@@ -159,6 +159,7 @@ export default defineConfig(({ mode }) => {
       // development. Route imported media directly to the API at that layer.
       proxy: {
         '/api/public/assets': { target: apiTarget, changeOrigin: true },
+        '/api/public/git/previews': { target: apiTarget, changeOrigin: true },
         ...Object.fromEntries(OAUTH_DISCOVERY_PREFIXES.map((prefix) => [prefix, { target: apiTarget, changeOrigin: true }])),
       },
     },
@@ -206,6 +207,7 @@ export default defineConfig(({ mode }) => {
           // Nitro otherwise treats dotted asset keys as app/static paths before
           // the broad API proxy, leaving imported images as published-site 404s.
           '/api/public/assets/**': { proxy: `${apiTarget}/api/public/assets/**` },
+          '/api/public/git/previews/**': { proxy: `${apiTarget}/api/public/git/previews/**` },
           // H3 forwards request.body as a stream, including Content-Length and
           // cookies. Do not buffer PUTs here or impose a global body-size increase:
           // only the authenticated asset upload handler admits up to 50 MiB.

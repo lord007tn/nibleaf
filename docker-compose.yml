@@ -61,6 +61,8 @@ x-service-env: &service-env
   STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-http://localhost:9300/nibleaf}
   STORAGE_CORS_ALLOWED_ORIGINS: ${STORAGE_CORS_ALLOWED_ORIGINS:-${APP_URL:-http://localhost:4310}}
   STORAGE_AUTO_CORS: ${STORAGE_AUTO_CORS:-true}
+  # Set to report if images go missing from published sites (see .env.example).
+  PUBLISHED_FILES_CHECK: ${PUBLISHED_FILES_CHECK:-enforce}
   STORAGE_REQUIRED_FOR_HEALTH: ${STORAGE_REQUIRED_FOR_HEALTH:-false}
   INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-change-me-in-production-32chars-minimum}
