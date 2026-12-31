@@ -776,6 +776,24 @@ describe('advanced access', () => {
     expect(region()).toBeNull();
   });
 
+  it.each(['unknown', 'empty'])('focuses and describes the invalid mapping on Enter (%s)', async (issue) => {
+    await render();
+    await openAdvanced();
+    const mapping = field('settings.visibility.jwt.claimMapping');
+    const details = mapping.closest('details');
+    await type(mapping, issue === 'unknown' ? '{"staff":"gone"}' : '{"":"gone"}');
+    const issuer = field('settings.visibility.jwt.issuer');
+    issuer.focus();
+    await pressEnterIn(issuer);
+    const target = issue === 'unknown' ? container.querySelector<HTMLElement>('[aria-label="staff"]') : mapping;
+    expect(details?.open).toBe(issue === 'empty');
+    expect(document.activeElement).toBe(target);
+    expect(errorOf(target as HTMLElement)).toBe(
+      issue === 'unknown' ? 'settings.visibility.jwt.replaceUnknown' : 'settings.visibility.jwt.error.invalid',
+    );
+    expect(mocks.m.saveJwt.mutateAsync).not.toHaveBeenCalled();
+  });
+
   it('picks audiences by name, distinguishes duplicates and retains unknown mappings', async () => {
     mocks.data = readerData({
       jwt: { ...JWT, claimMapping: { customer: 'gone', staff: 'a' } },
