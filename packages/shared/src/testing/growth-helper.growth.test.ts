@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { constantGrowthLimit, growthMs, growthMsAsync, growthTestsEnabled, linearGrowthLimit, superlinearGrowthLimit } from './growth';
 
 /** Work proportional to the input's length. */
@@ -29,6 +29,22 @@ const constant = (input: string) => input.charCodeAt(0);
 // The bounds have to catch what they are for, on this runner, or every test
 // using them could pass a regression. Margins are wide (minMs) so these never flake.
 describe.runIf(growthTestsEnabled)('growth bounds', () => {
+  it('still recognizes linear work when two large samples are interrupted', () => {
+    let now = 0;
+    let largeCalls = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const [small, large] = growthMs((size) => {
+        now += size;
+        // Two warmups, then a scheduler pause in each of the first two measured calls.
+        if (size === 20 && [3, 4].includes(++largeCalls)) now += 40;
+      }, 5, 20);
+      expect(large).toBeLessThanOrEqual(linearGrowthLimit(small));
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('pass linear work and fail quadratic work', () => {
     const [linearSmall, linearLarge] = growthMs(linear, 'a'.repeat(50_000), 'a'.repeat(200_000));
     expect(linearLarge).toBeLessThanOrEqual(linearGrowthLimit(linearSmall));
