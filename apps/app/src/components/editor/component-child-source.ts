@@ -113,6 +113,11 @@ export function editedComponentSource(loaded: LoadedPage, doc: PMNode, serialize
       if (parent?.childCount !== 1 || value.slice(start, tail).includes('\n')) return false;
       const replacement = writtenLine(parent, serialize(parent), line.offset);
       if (replacement === undefined || replacement.includes('\n')) return false;
+      // Opaque children can contain the same words without a corresponding
+      // editor text node. The first match may belong to one of them, and
+      // the whitespace-tolerant reparse cannot distinguish a moved space.
+      const literal = loaded.source.slice(line.start, line.end);
+      if (loaded.source.indexOf(literal, line.start + 1) !== -1) return false;
       const from = loaded.source.lastIndexOf('\n', line.start - 1) + 1;
       const to = loaded.source.indexOf('\n', line.end);
       const prefix = loaded.source.slice(from, line.start);
@@ -120,7 +125,10 @@ export function editedComponentSource(loaded: LoadedPage, doc: PMNode, serialize
       // Compare only the edited line: a neighboring line in the editor's
       // code block may be a placeholder which must never reach the reader.
       const code = parent.type.name === 'codeBlock';
-      const actual = readerBlocks((code ? prefix : prefix.trimStart()) + replacement + suffix);
+      // A list note can be a paragraph in the editor but code in the reader.
+      // Keep the actual indentation whenever it could expose writer escapes.
+      const margin = code || replacement !== value ? prefix : prefix.trimStart();
+      const actual = readerBlocks(margin + replacement + suffix);
       const expected = readerBlocks(code ? `~~~\n${replacement}\n~~~` : replacement);
       if (actual.length !== expected.length || actual.some((block, i) => block !== expected[i])) return false;
       edits.push({ start: line.start, end: line.end, value: replacement });

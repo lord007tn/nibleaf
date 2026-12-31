@@ -221,7 +221,12 @@ it.each([
   '<Tabs>\n<Tab title="A">\n  Text here\n</Tab>\n<Tab title="B">\n  Text here\n</Tab>\n</Tabs>',
   '<Note>\n<Unknown>\n  Text here\n</Unknown>\n\nText here\n</Note>',
 ])('never puts a trailing space into an earlier copy of the edited text in %s', (source) => {
-  const { saved } = changeText(source, 'Text here', 9, 0, ' ');
+  const { loaded, saved } = changeText(source, 'Text here', 9, 0, ' ');
+  if (source.startsWith('<Note>')) {
+    expect(saved).toContain('<Unknown>\n  Text here\n</Unknown>');
+    expect(saved).toBe(baseline(loaded).markdown);
+    return;
+  }
   const last = source.lastIndexOf('Text here');
   expect(saved.slice(0, last)).toBe(source.slice(0, last));
   expect(saved.slice(last)).toBe(source.slice(last).replace('Text here', 'Text here '));
@@ -267,15 +272,26 @@ it('checks generated edits at the start, middle and end of paragraphs and code s
         const label = JSON.stringify({ page, offset, removed, added });
         if (ordinary.includes(page)) {
           const original = baseline(loaded).markdown;
-          if (saved !== original) expect(readerBlocks(saved), label).toEqual(readerBlocks(original));
+          if (saved !== original) expect.soft(readerBlocks(saved), label).toEqual(readerBlocks(original));
         } else {
           expect(visible, label).toBeDefined();
           const expected = readerBlocks(page).map((block) => block.replace(target, () => JSON.stringify(visible).slice(1, -1)));
-          expect(readerBlocks(saved), label).toEqual(expected);
+          expect.soft(readerBlocks(saved), label).toEqual(expected);
         }
         cases++;
       }
     }
   }
-  expect(cases).toBe(750);
+  // Delete each literal punctuation character as well. In the indented
+  // sample these are data, including the opening angle and the backtick.
+  for (const character of punctuation) {
+    for (const at of [0, 2, 4]) {
+      const initial = 'Text'.slice(0, at) + character + 'Text'.slice(at);
+      const { saved, visible } = changeText(tabs.replace('Text', initial), initial, at, 1, '');
+      expect(visible).toBe('Text');
+      expect(readerBlocks(saved)).toEqual(readerBlocks(tabs));
+      cases++;
+    }
+  }
+  expect(cases).toBe(786);
 }, 60_000);
