@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@nibleaf/database';
+import type { SiteSnapshot } from '@nibleaf/shared/site';
+import { unzipSync } from 'fflate';
 import { expect, it, vi } from 'vitest';
 
-vi.mock('@nibleaf/bullmq', () => ({ QueueNames: { EMAIL: 'email' }, createJob: vi.fn(async () => undefined) }));
+vi.mock('@nibleaf/bullmq', () => ({ QueueNames: { EMAIL: 'email', SEARCH: 'search' }, createJob: vi.fn(async () => undefined) }));
 vi.mock('@nibleaf/email', () => ({
   renderDeploymentEmail: vi.fn(async () => ({ subject: 'Synthetic', html: '', text: '' })),
   resolveEmailLanguage: () => 'en',
 }));
 
+import { renderMarkdownZip, renderStaticHtml, selectPublishedAssets, selectStaticHtmlAssets } from '../exports/render';
+import { handlePublishJobs } from '../processors/publish';
 import { notifyDeployment } from './notify';
 import { recordPublishReady } from './publish-activation';
 import { buildDeploymentAssetReferences } from './publish-asset-references';
@@ -137,6 +141,70 @@ it.skipIf(process.env.ACTIVATION_INTEGRATION !== '1')('lists a stored file with 
     });
     expect(references.readerKeys).toEqual(expect.arrayContaining(stored));
   } finally {
+    await prisma.project.deleteMany({ where: { organizationId: organization.id } });
+    await prisma.organization.delete({ where: { id: organization.id } });
+    await prisma.$disconnect();
+  }
+});
+
+it.skipIf(process.env.ACTIVATION_INTEGRATION !== '1')('keeps the files of Trash and of an unfinished import out of every export', async () => {
+  const run = randomUUID();
+  const key = (name: string) => `projects/${run}/assets/${name}`;
+  const image = (name: string) => `![](/api/public/assets/${key(name)})`;
+  const organization = await prisma.organization.create({
+    data: { name: 'Synthetic export QA', projects: { create: { id: run, name: 'Synthetic', slug: run } } },
+  });
+  try {
+    const language = await prisma.language.create({ data: { projectId: run, code: 'en', label: 'English', isDefault: true } });
+    const main = await prisma.branch.create({ data: { projectId: run, name: 'main', isDefault: true } });
+    const staging = await prisma.branch.create({ data: { projectId: run, name: 'import', importStagingAt: new Date() } });
+    const page = (branchId: string, name: string, hidden = false) => ({
+      projectId: run,
+      languageId: language.id,
+      branchId,
+      title: name,
+      slug: name,
+      path: name,
+      hidden,
+      content: image(`${name}.png`),
+    });
+    await prisma.page.createMany({ data: [page(main.id, 'visible'), page(main.id, 'hidden', true), page(staging.id, 'staging')] });
+    await prisma.pageTrash.create({
+      data: {
+        projectId: run,
+        branchId: main.id,
+        languageId: language.id,
+        rootPageId: 'trash',
+        position: 0,
+        title: 'trash',
+        expiresAt: new Date(Date.now() + 86_400_000),
+        payload: { pages: [page(main.id, 'trash')] },
+      },
+    });
+    const names = ['visible', 'hidden', 'staging', 'trash'].map((name) => key(`${name}.png`));
+    await prisma.asset.createMany({
+      data: names.map((name) => ({ projectId: run, key: name, url: `/api/public/assets/${name}`, contentType: 'image/png', size: 1 })),
+    });
+    const deployment = await prisma.deployment.create({ data: { projectId: run, version: 1 } });
+    await handlePublishJobs({ id: run, data: { deploymentId: deployment.id, projectId: run, auto: true } } as Parameters<
+      typeof handlePublishJobs
+    >[0]);
+
+    const { snapshot } = await prisma.deployment.findUniqueOrThrow({ where: { id: deployment.id } });
+    const published = snapshot as unknown as SiteSnapshot;
+    const manifest = await prisma.asset.findMany({ where: { projectId: run }, select: { key: true, url: true, contentType: true, size: true } });
+    const files = (bytes: Uint8Array) =>
+      Object.keys(unzipSync(bytes))
+        .filter((name) => name.startsWith('assets/'))
+        .sort();
+    const load = (selected: typeof manifest) => selected.map((asset) => ({ ...asset, bytes: new Uint8Array([1]) }));
+    expect(files(renderStaticHtml(published, load(selectStaticHtmlAssets(published, manifest))).bytes)).toEqual(['assets/visible.png']);
+    expect(files(renderMarkdownZip(published, load(selectPublishedAssets(published, manifest, 1024))).bytes)).toEqual([
+      'assets/hidden.png',
+      'assets/visible.png',
+    ]);
+  } finally {
+    await prisma.platformEvent.deleteMany({ where: { projectId: run } });
     await prisma.project.deleteMany({ where: { organizationId: organization.id } });
     await prisma.organization.delete({ where: { id: organization.id } });
     await prisma.$disconnect();
