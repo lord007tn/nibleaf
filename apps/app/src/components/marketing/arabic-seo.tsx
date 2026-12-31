@@ -292,7 +292,7 @@ export function ArabicDocumentationPlatformsPage() {
               </a>
               <a
                 className="inline-flex h-11 items-center rounded-md border border-background/30 px-5 font-medium text-sm hover:bg-background/10"
-                href="/tools/rtl-documentation-readiness"
+                href="/ar/tools/rtl-documentation-readiness"
                 onClick={() => sendMarketingCtaEvent({ destination: 'rtl_tool', language: 'ar', placement: 'final' })}
               >
                 {t('marketing.arabicSeo.cta.checkExistingHtml')}
