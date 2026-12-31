@@ -6,7 +6,7 @@ import { editedComponentSource } from './component-child-source';
 import { type LoadedMarkdown, markdownToEmit } from './editor-change-origin';
 import { type FootnoteLabels, footnoteLabels, LABELS_AS_WRITTEN } from './footnote-labels';
 import { FOOTNOTE_LINE, labelKey } from './footnote-source';
-import { finalLineEnding, matchLines, normalizeLineEndings, readLineEndings } from './line-endings';
+import { finalLineEnding, matchLines, normalizeLineEndings, readLineEndings, restoreLineEndings } from './line-endings';
 import type { SerializedBlocks } from './markdown-output';
 
 /*
@@ -1862,9 +1862,21 @@ function independentEdits(
       serialize,
       parse,
     );
-    if (candidate !== undefined) kept = true;
-    else rewritten = true;
-    parts[from] = (candidate ?? after.text.replaceAll('\n', endings?.dominant ?? '\n')) + ending;
+    if (candidate !== undefined) {
+      kept = true;
+      parts[from] = candidate + ending;
+    } else {
+      rewritten = true;
+      // Match unchanged lines only within this block. New lines use the page's usual ending.
+      const block = endings && {
+        source: original,
+        normalized: normalizeLineEndings(original),
+        lines: lines.slice(from, to),
+        endings: endings.endings.slice(from, to - 1),
+        dominant: endings.dominant,
+      };
+      parts[from] = restoreLineEndings(block, after.text) + ending;
+    }
     parts.fill('', from + 1, to);
   }
   if (!kept || !rewritten) return;
