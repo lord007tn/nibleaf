@@ -68,7 +68,7 @@ const sharedTerms = (left: ReadonlySet<string>, right: ReadonlySet<string>): num
 const evidenceOf = (counts: [ReaderProblemEvidence['type'], number][]): ReaderProblemEvidence[] =>
   counts.filter(([, count]) => count > 0).map(([type, count]) => ({ type, count }));
 
-/** Every term here already failed at least twice across two or more visits, so all are repeated problems. */
+/** Every term here already failed at least twice for two or more visitors, so all are repeated problems. */
 export const searchSignals = (rows: { termId: string; term: string; zeroResults: number; noClicks: number }[]): Signal[] =>
   rows.map((row) => ({
     kind: 'search',
@@ -97,6 +97,8 @@ export const questionSignals = (
     unanswered: number;
     notHelpful: number;
     conversations: number;
+    /** Visitors the server told apart, plus older conversations, which it could not. */
+    visitors: number;
     conversationId: string;
     /** First page cited by each answer rated down; '' for an answer without a citation. */
     citedPageIds: string[];
@@ -108,7 +110,7 @@ export const questionSignals = (
     key: row.key,
     text: row.question,
     language: row.language || null,
-    recurring: row.conversations >= 2,
+    recurring: row.visitors >= 2,
     count: row.conversations,
     votes: 0,
     evidence: evidenceOf([
