@@ -60,11 +60,11 @@ export const BLOG_MANIFEST = [
   {
     slug: 'customer-support-knowledge-base-ar',
     title: 'ابنِ قاعدة معرفة لدعم العملاء من الأسئلة المتكررة',
-    metaTitle: 'سير عمل قاعدة معرفة لدعم العملاء | Nibleaf',
-    description: 'حوّل أسئلة الدعم المتكررة إلى مقالات مساعدة قابلة للبحث، مع قالب عملي ومراجعة تحريرية وتكافؤ العربية وفحص أول نشر.',
+    metaTitle: 'قاعدة معرفة لدعم العملاء: مثال كامل | Nibleaf',
+    description: 'أنشئ مركز مساعدة من أسئلة الدعم المتكررة. مثال كامل من اختيار الأسئلة وكتابة أول مقالة إلى مراجعة النسخة العربية قبل النشر.',
     language: 'ar',
     datePublished: '2026-11-02',
-    dateModified: '2026-12-29',
+    dateModified: '2026-12-31',
     tags: ['حالات الاستخدام', 'الدعم', 'قاعدة المعرفة'],
     related: [
       'customer-support-knowledge-base',
