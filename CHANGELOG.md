@@ -13,10 +13,14 @@ manifest remains the authority for the latest published artifact.
   ClickHouse if enabled. Test the restore in isolation and verify the records.
   To capture writes made during the test, pause all writes and take a final
   backup immediately before upgrading.
-- **Stop the old application before starting v0.3.0.** After `docker compose pull`,
-  run `docker compose --profile admin stop app admin server worker`. Confirm
-  all old services that process publish jobs (workers) have stopped before
-  running `docker compose up -d` (or `docker compose --profile admin up -d` with the admin panel). An old worker can publish later edits instead
+- **Stop the old application before starting v0.3.0.** With the
+  production Compose file, run `docker compose pull`, then
+  `docker compose --profile admin stop app admin server worker`. Confirm the
+  services processing publish jobs (workers) have stopped before running
+  `docker compose up -d` or `docker compose --profile admin up -d` with the admin panel.
+  With the source `docker-compose.yml`, run `docker compose build`,
+  `docker compose stop app server worker`, then `docker compose up -d`.
+  An old worker can publish later edits instead
   of the reviewed pages. The new worker refuses manual publishes queued on
   v0.2.1. Review and submit those again. Verify live pages before resuming
   writes (#1084).
@@ -31,6 +35,13 @@ manifest remains the authority for the latest published artifact.
   using their own AI key must save their connection again. Rebuild and verify
   the new index before switching traffic. Otherwise unchanged pages can keep
   embeddings from the old model (#1100).
+- **After upgrading, also check these changes.** Run search commands through
+  `/app/docker-entrypoint.sh`. If a site shares an organization with other sites
+  and reads its API reference from a repository, refresh the source, check it
+  and publish again. Do not merge an open Nibleaf pull request that deletes
+  docs you never imported. Select **Sync latest changes** and commit again.
+  On sites with groups, check the sidebar order, home page and previous and
+  next links. They can change without a new publish.
 
 ### Server settings and reader access
 
@@ -42,6 +53,10 @@ manifest remains the authority for the latest published artifact.
   admin on the API. Invalid entries stop startup. An unlisted public proxy
   triggers a warning in the log. Its visitors can share a rate limit and see
   “Too many requests”, and links or redirects can use the wrong host or HTTP.
+- **Check `TRUSTED_PROXY_HOPS` if requests pass through multiple proxies.**
+  Count every address after the visitor in `X-Forwarded-For`, including private
+  addresses. v0.2.1 skipped trailing private addresses. Set the same value
+  on the app and API. See [how to count them](https://docs.nibleaf.com/self-hosting/troubleshooting#readers-see-too-many-requests).
 - **Source Compose users:** the app and API ports in `docker-compose.yml` now
   bind only to `127.0.0.1`. If your proxy connects from another host or network,
   change the binding to an address it can reach. Production, installer and
@@ -60,12 +75,13 @@ manifest remains the authority for the latest published artifact.
 - **Keep your existing private `ANALYTICS_HASH_SALT`.** Replace a sample value
   with your own secret and verify that the proxy forwards visitor addresses.
   Repeated searches and questions now count once per network per day. Earlier
-  counts stay unchanged. Without a usable salt, new search terms can disappear
-  and questions may never appear as repeated.
-- **Sign-up and sign-in codes.** In production, each email address can request three codes
-  in five minutes. Each network can request 20 in five minutes and 60 in an
-  hour. Checks allow three attempts per address on that network in five
-  minutes, with network totals of 40 in five minutes and 120 in an hour.
+  counts stay unchanged. With the sample salt, new search terms stay hidden
+  and new questions are not listed as repeated. With a blank salt, ClickHouse
+  analytics drops events.
+- **Sign-up and sign-in codes.** Limits now apply separately to each email
+  address and each network, so colleagues sharing an office connection can
+  sign up together. If many people are refused at once, check that your
+  proxy forwards visitor addresses.
 - **Reader invitations.** The normal Compose upgrade applies the migration
   that records failed deliveries before the server and worker start. No
   manual database change is needed. If you manage migrations separately,
@@ -350,7 +366,7 @@ the canonical path without guessing from draft content.
 - **Self-hosting:** a new optional setting, `SUPPORT_EMAIL`, tells people where to
   write for help. It adds **Email support** to the account menu and a line on the
   sign-in code screens. When upgrading, replace the Compose file so the setting
-  reaches the app, then set it in `.env` if you want it; without it nothing changes.
+  reaches the app, then set it in `.env`. Without it, these places show no address.
 - A portal token whose subject belongs to one reader and whose email belongs to another
   is now refused before any reader or session is changed. It used to fail with a server
   error, while **Test JWT** called it accepted. **Test JWT** now gives the reason, and

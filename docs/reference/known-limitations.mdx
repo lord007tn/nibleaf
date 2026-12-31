@@ -14,7 +14,9 @@ Before editing, importing or upgrading Nibleaf v0.3.0, check the limits below. K
 
 ## Writing and editing
 
-On pages with components, visual edits could already change untouched content before v0.3.0. This release protects typing and deletion within a one-line plain paragraph or an indented code line when both versions fit in 64 KiB and the editor can verify the change. One unsupported edit removes that protection for the entire save. This includes bold, italic, links, inline code, joining or splitting paragraphs with Backspace or Enter, replacing blocks, and editing headings, lists, quotes or table cells. Larger pages, footnote references and ambiguous edits can also fall back to the old behavior. Use **Edit as Markdown (advanced)** and check the preview before publishing. [#1245](https://github.com/lord007tn/nibleaf/issues/1245)
+On pages with components, visual edits could already change untouched content before v0.3.0. This release protects typing and deletion within a one-line plain paragraph or an indented code line when both versions fit in 64 KiB and the editor can verify the change. One unsupported edit removes that protection for the entire save. This includes bold, italic, links, inline code, joining or splitting paragraphs with Backspace or Enter, replacing blocks, and editing headings, lists, quotes or table cells. Larger pages, footnote references and ambiguous edits can also fall back to the old behavior. The editor also saves the old way if the same line appears again later on the page. For any other edit on such a page, choose **Edit as Markdown (advanced)** before you change anything, and check the preview before publishing. [#1245](https://github.com/lord007tn/nibleaf/issues/1245)
+
+After Shift+Enter, text such as `---` can disappear and turn the preceding line into a heading. Other markers can start a list. Use **Edit as Markdown (advanced)** to escape literal markers and check the preview. [#1216](https://github.com/lord007tn/nibleaf/issues/1216)
 
 Moving a footnote reference several paragraphs away can silently break its link. After moving or deleting a reference, check every footnote in the preview before publishing. [#1104](https://github.com/lord007tn/nibleaf/issues/1104)
 
@@ -22,7 +24,7 @@ A list item that starts with an HTML block or a component can lose its nesting o
 
 Saving bold or italic HTML can strip attributes and lose custom formatting. The text stays. Keep a source copy and edit outside the visual editor if the styling matters. [#575](https://github.com/lord007tn/nibleaf/issues/575)
 
-Outside Frame, the editor can read a backslash before a quote differently from the published page. Use a different pair of enclosing quotes and compare the saved value with the original. [#814](https://github.com/lord007tn/nibleaf/issues/814)
+Outside Frame, the editor can read a backslash before a quote differently from the published page. Remove the backslash. If the value contains one kind of quote, enclose it in the other kind, then compare the saved value with the original. [#814](https://github.com/lord007tn/nibleaf/issues/814)
 
 A component with an expression containing tags or quotes can open as plain source or save incorrectly. Use simple quoted values or keep editing the source externally. [#714](https://github.com/lord007tn/nibleaf/issues/714)
 
@@ -44,17 +46,17 @@ An unfinished `import-…` version left **before upgrading** can still go live. 
 
 Mintlify can overwrite existing versions, including main, before the import succeeds. Those changes can go live during the import and remain if it fails. Import into an empty site first. [#1081](https://github.com/lord007tn/nibleaf/issues/1081)
 
-The older one-way Git import ignores instructions to exclude a page from search engines. Turn on **Hide from search engines** for each affected page before publishing. [#1174](https://github.com/lord007tn/nibleaf/issues/1174)
+Mintlify imports can follow links to files excluded by `.mintignore` and expose them when you publish. Import from a copy without those files and review the page tree before publishing. [#1185](https://github.com/lord007tn/nibleaf/issues/1185)
 
 Imports can hide many restricted pages at once. Review who should have access and show approved pages individually, since there is no bulk action. [#1197](https://github.com/lord007tn/nibleaf/issues/1197)
 
-Import errors and preview reports can expose source addresses and access tokens. Remove secrets from the source before importing and redact reports before sharing. [#1073](https://github.com/lord007tn/nibleaf/issues/1073)
+The GitBook preview report, the older Git import and import warnings can repeat source addresses, including tokens inside them. Remove secrets from the source before importing and redact reports before sharing. [#1073](https://github.com/lord007tn/nibleaf/issues/1073)
 
 GitBook imports omit conditional text and visitor expressions and hide pages with unresolved conditions. Check the omissions in the preview and results. For Mintlify, review skipped redirects and access rules set only in its dashboard before publishing.
 
 GitBook preview omits some lost edits, access details and image failures. Replacement can also block promotion of other versions. Download the JSON report and compare drafts, permissions, images and links on a test site. [#1032](https://github.com/lord007tn/nibleaf/issues/1032)
 
-The first push from Nibleaf can rewrite untouched Docusaurus files, rename `.md` to `.mdx` and drop settings such as `slug` and `sidebar_position`. Follow the [Docusaurus guide](/product/migrate-from-docusaurus), use a separate repository and review every change before merging. [#1108](https://github.com/lord007tn/nibleaf/issues/1108)
+The first push from Nibleaf can rewrite untouched Docusaurus files, rename `.md` to `.mdx` and drop settings such as `slug` and `sidebar_position`. Follow the [Docusaurus guide](/product/migrate-from-docusaurus), use a separate repository and review every change before merging. [#1135](https://github.com/lord007tn/nibleaf/issues/1135)
 
 The reader displays standalone Docusaurus notes, labelled tabs and explicit heading IDs without conversion. Git sync and publish checks flag omitted components and shared content, replaced labels and duplicate heading IDs, but nested notes can show as text and some missing components go unreported. Preview the page and replace missing content before publishing. [#1221](https://github.com/lord007tn/nibleaf/issues/1221)
 
@@ -64,13 +66,19 @@ The older one-way Git import silently stops at 500 Markdown files. Count the fil
 
 **Connect GitHub** syncs only the default version and language. A folder named after another site language can stop the whole sync. Move it outside the selected content path, sync again and add those translations by hand. [#1114](https://github.com/lord007tn/nibleaf/issues/1114)
 
-Git sync skips new files over 2 MB and names them in **Recent operations**. Split them before syncing again. [#1121](https://github.com/lord007tn/nibleaf/issues/1121)
+Git sync skips new files over 2 MB and names them in **Recent operations**. If an imported file grows over 2 MB, the whole sync stops. Split large files before syncing again.
 
 A starter page can take an incoming folder’s address, adding `-2` to the folder and changing every child link. Change the starter page’s address before syncing. [#1113](https://github.com/lord007tn/nibleaf/issues/1113)
 
 A folder’s index can become a separate page ending in `-2`. Give the page a unique name and update links in both directions. [#1111](https://github.com/lord007tn/nibleaf/issues/1111)
 
 Git sync ignores Docusaurus sidebar labels, group names and ordering. Rebuild the navigation in the page tree and check it after each sync. [#1110](https://github.com/lord007tn/nibleaf/issues/1110)
+
+GitBook page group names disappear from page addresses without a preview warning. Compare old and new addresses and add redirects before switching sites. [#1139](https://github.com/lord007tn/nibleaf/issues/1139)
+
+GitBook attachments still link to GitHub without warning, so host them elsewhere and update the links before making the repository private or deleting it. [#1142](https://github.com/lord007tn/nibleaf/issues/1142)
+
+There is no ReadMe importer, so convert ReadMe tables to Markdown before importing through GitBook to avoid losing cells. [#1147](https://github.com/lord007tn/nibleaf/issues/1147)
 
 When a GitBook page and group share an address, each import can duplicate a whole section with another numbered suffix. Give each a distinct address before importing again. [#1017](https://github.com/lord007tn/nibleaf/issues/1017)
 
@@ -213,7 +221,7 @@ replacement for synchronized Postgres and object-storage backups.
 
 The [original Markdown ZIP](#publishing-and-versions) includes drafts.
 
-HTML and PDF use the reader settings in effect when you request the export. Earlier queued exports use the published settings. Markdown includes the entire published version. Members can still download exports after moderators take down a site. Check the contents before sharing.
+HTML and PDF use the reader settings in effect when you request the export. Earlier queued exports use the published settings. Markdown includes the entire published version. This includes hidden pages and languages that are switched off. Check the contents before sharing.
 
 Portable exports start from the latest `READY` deployment and cover Markdown,
 PDF, or static HTML. They do not preserve drafts, workspace identities, comments,
@@ -279,8 +287,7 @@ ChatGPT and claude.ai connectors, needs the instance to be served over HTTPS
 The provider settings are in **Settings → Ask AI**. Connection storage and
 selection are project-bound. Configure the site you intend to use;
 do not assume another project in the same organization inherits the key.
-Editor drafting still uses the instance OpenRouter key and its separate daily
-limit. Model-catalog verification proves neither account credit nor the quality
+AI assist in the editor uses the site’s selected connection, or the server’s OpenRouter key when the site has none. The server’s daily limit applies to both. Model-catalog verification proves neither account credit nor the quality
 of an answer on your corpus. Chat can briefly show streamed wording before
 final validation removes it.
 
