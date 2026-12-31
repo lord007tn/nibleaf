@@ -240,9 +240,10 @@ describe('a GitBook space', () => {
     await expect(importPages()).rejects.toMatchObject({ code: 'import:incomplete' });
   });
 
-  it('drops covers and tags without saying so', async () => {
-    const everything = JSON.stringify([await importPages(), await preview()]).toLowerCase();
-    for (const lost of ['cover', 'tags']) expect(everything).not.toContain(lost);
+  it('leaves covers and tags out of pages and names the affected files', async () => {
+    const { pages, summary } = await importPages();
+    for (const lost of ['cover', 'tags']) expect(JSON.stringify(pages).toLowerCase()).not.toContain(lost);
+    expect(summary.warnings).toContainEqual(expect.stringMatching(/Covers, tags.*2.*README.md, getting-started\/install.md/));
   });
 
   it('hides a page that GitBook shows only to some visitors, so its address does not open, and names it', async () => {
@@ -271,6 +272,126 @@ describe('a GitBook space', () => {
     expect(result.summary.warnings.filter((warning) => warning.includes('Hide from search engines'))).toEqual([
       expect.stringContaining('guides/beta.md, reference/errors.md'),
     ]);
+  });
+
+  it('omits conditions before reading titles or expanding includes and counts nested blocks', async () => {
+    files({
+      'README.md': '# Home {% if a %}SECRET\n{% include "missing.md" %}{% if b %}SECRET{% endif %}{% endif %}\nPublic',
+      'next.md': '# Next\n{% include ".gitbook/includes/part.md" %}',
+      '.gitbook/includes/part.md': '{% if c %}SECRET{% else %}SECRET{% endif %}',
+    });
+    const report = await preview();
+    const result = await importPages();
+    expect(JSON.stringify([report, result])).not.toContain('SECRET');
+    expect(result.pages.some(({ content }) => content.includes('Public'))).toBe(true);
+    expect(result.summary.warnings.filter((line) => /conditional/i.test(line))).toEqual([expect.stringMatching(/3.*README.md.*next.md/)]);
+    expect(report.blocks).toEqual([
+      { kind: 'condition', count: 2, page: 'README.md' },
+      { kind: 'condition', count: 1, page: 'next.md' },
+    ]);
+  });
+
+  it.each([
+    ['metadata', '---\nsearchKeywords: [one]\n---\n# Page', /covers/i],
+    ['variables', '<code class="expression">space.vars.version</code>', /variable/i],
+    ['images', '<picture><source media="(prefers-color-scheme: dark)" srcset="b.png"><img src="a.png"></picture>', /dark/i],
+  ] as const)('reports %s once in the result and preview', async (kind, source, label) => {
+    files({ 'one.md': source, 'two.md': source });
+    const warnings = (await importPages()).summary.warnings.filter((line) => label.test(line));
+    expect(warnings).toEqual([expect.stringMatching(/2.*one.md.*two.md/)]);
+    expect((await preview()).blocks).toEqual([
+      { kind, count: 1, page: 'one.md' },
+      { kind, count: 1, page: 'two.md' },
+    ]);
+  });
+
+  it('limits examples to three files and ignores examples inside fences', async () => {
+    const body = '{% if a %}Secret{% endif %}';
+    files({ 'a.md': body, 'b.md': body, 'c.md': body, 'd.md': body, 'example.md': `~~~md\n${body}\n~~~` });
+    expect((await preview()).blocks.map(({ page }) => page)).toEqual(['a.md', 'b.md', 'c.md', 'd.md']);
+    expect((await importPages()).summary.warnings.filter((line) => /conditional/i.test(line))).toEqual([
+      expect.stringMatching(/4.*a.md, b.md, c.md and 1 more/),
+    ]);
+  });
+
+  it('keeps ordinary variables visible alongside prose about visitors', async () => {
+    files({
+      'a.md':
+        'A visitor sees <code class="expression">space.vars.version</code> and <code class="expression" title="Visitor count">space.vars.total</code>',
+    });
+    const result = await importPages();
+    expect(at(result, 'a').hidden).toBeFalsy();
+    expect((await preview()).blocks).toEqual([{ kind: 'variables', page: 'a.md', count: 1 }]);
+  });
+
+  it.each(['Public', '<code class="expression">space.vars.more</code>'])(
+    'reports variables in a page title once per page with body %s',
+    async (body) => {
+      files({ 'a.md': `# Version <code class="expression">space.vars.version</code>\n\n${body}` });
+      const result = await importPages();
+      expect(at(result, 'a').title).toBe('Version space.vars.version');
+      expect(result.summary.warnings.filter((line) => /variables/i.test(line))).toEqual([expect.stringMatching(/\(1\).*a.md/)]);
+      expect((await preview()).blocks).toEqual([{ kind: 'variables', page: 'a.md', count: 1 }]);
+    },
+  );
+
+  it('omits encoded visitor expressions before lifting the title', async () => {
+    files({ 'a.md': '# Version <code class="expression">vis&#105;tor.claims ? "PRIVATE" : ""</code>\n\nPublic' });
+    const result = await importPages();
+    expect(at(result, 'a').title).toBe('Version');
+    expect((await preview()).blocks).toEqual([{ kind: 'condition', page: 'a.md', count: 1 }]);
+  });
+
+  it('checks unresolved title conditions before removing markup', async () => {
+    files({ 'a.md': '# Version &lt;code class="expression"&gt;visitor.claims&lt;/code&gt;\n\nPublic' });
+    expect(at(await importPages(), 'a').hidden).toBe(true);
+    expect((await preview()).blocks).toContainEqual({ kind: 'unreadable_condition', page: 'a.md' });
+  });
+
+  it('counts visitor expressions and preserves ordinary variables', async () => {
+    files({
+      'one.md': '<code class="expression">visitor.claims.pro ? "SECRET" : ""</code>',
+      'two.md': '<code class="expression">space.vars.version</code>',
+    });
+    const result = await importPages();
+    expect(JSON.stringify(result)).not.toContain('SECRET');
+    expect(result.summary.warnings).toContainEqual(expect.stringMatching(/conditional blocks.*expressions.*\(1\).*one.md/i));
+    expect((await preview()).blocks).toEqual([
+      { page: 'one.md', kind: 'condition', count: 1 },
+      { page: 'two.md', kind: 'variables', count: 1 },
+    ]);
+  });
+
+  it('names every unfinished condition and the page using an unfinished include', async () => {
+    const body = '{% if a %}SECRET';
+    files({
+      'a.md': body,
+      'b.md': body,
+      'c.md': body,
+      'd.md': '{% if a }SECRET{% endif %}',
+      'e.md': '{% include ".gitbook/includes/x.md" %}\nPublic',
+      '.gitbook/includes/x.md': body,
+    });
+    const result = await importPages();
+    expect(JSON.stringify(result)).not.toContain('SECRET');
+    expect(at(result, 'e').content).toContain('Public');
+    const lines = result.summary.warnings.filter((line) => line.includes('never closed'));
+    for (const file of ['a.md', 'b.md', 'c.md', 'd.md']) expect(lines).toContainEqual(expect.stringContaining(file));
+    expect(lines).toContainEqual(expect.stringMatching(/includes\/x.md.*e.md/));
+    expect((await preview()).blocks.filter((b) => b.kind === 'unclosed')).toHaveLength(5);
+  });
+
+  it('reports unmatched branch tags and keeps surrounding prose', async () => {
+    files({ 'one.md': 'Before {% else %}middle{% endif %} after' });
+    const result = await importPages();
+    expect(at(result, 'one').content).toMatch(/Before.*middle.*after/);
+    expect(result.summary.warnings).toContainEqual(expect.stringMatching(/one.md.*opening/i));
+  });
+
+  it('reports a condition found only after expanding a reusable file', async () => {
+    files({ 'one.md': '{% include ".gitbook/includes/x.md" %}\nUse `{% if x %}` to start a condition.', '.gitbook/includes/x.md': 'stray `' });
+    const result = await importPages();
+    expect(result.summary.warnings).toContainEqual(expect.stringMatching(/one.md.*never closed/));
   });
 
   it('hides the pages under a page with a condition too, and names all of them in one line each', async () => {
@@ -469,9 +590,13 @@ describe('a GitBook space', () => {
     ]);
     expect(report.blocks).toEqual([
       { page: 'guides/beta.md', kind: 'page_condition' },
+      { page: 'guides/webhooks/README.md', kind: 'condition', count: 1 },
       { page: 'guides/beta.md', kind: 'no_index' },
+      { page: 'README.md', kind: 'metadata', count: 1 },
+      { page: 'getting-started/install.md', kind: 'metadata', count: 1 },
+      { page: 'getting-started/install.md', kind: 'images', count: 1 },
+      { page: 'getting-started/install.md', kind: 'variables', count: 1 },
       { page: 'getting-started/configure.md', kind: 'embed', name: 'https://www.figma.com/file/abc/relay' },
-      { page: 'guides/webhooks/README.md', kind: 'condition' },
       { page: 'guides/webhooks/README.md', kind: 'openapi', name: 'POST /events' },
       { page: 'guides/webhooks/README.md', kind: 'openapi', name: 'GET /hooks' },
     ]);
@@ -596,5 +721,40 @@ describe('a ReadMe export through the GitBook import', () => {
     expect(result.summary.fidelityIssues).toBeUndefined();
     expect(brokenLinks(result)).toEqual([]);
     expect((await preview()).links).toEqual([]);
+  });
+});
+
+describe('GitBook page visibility and reusable files', () => {
+  it.each([
+    '&#123;% if x %}text',
+    '{&#37; elif x %}text',
+    '&#x7B;% endif %}text',
+    '<pre><code>{% if x %}text</code></pre>',
+    '{% raw %}{% else %}text{% endraw %}',
+    '&lt;code class="expression"&gt;visitor.claims ? "text" : ""&lt;/code&gt;',
+  ])('hides and names pages with remaining conditions: %s', async (source) => {
+    files({ 'a.md': source });
+    const result = await importPages();
+    expect(at(result, 'a').hidden).toBe(true);
+    expect(at(result, 'a').content).toContain('text');
+    expect(result.summary.warnings).toContainEqual(expect.stringMatching(/a.md.*condition.*expression.*hidden/i));
+    expect((await preview()).blocks).toContainEqual({ kind: 'unreadable_condition', page: 'a.md' });
+  });
+  it('keeps Markdown condition examples visible', async () => {
+    files({ 'a.md': '`{% if x %}`\n\n    {% if y %}\n\n~~~\n{% else %}\n~~~' });
+    expect(at(await importPages(), 'a').hidden).toBeFalsy();
+  });
+  it.each([
+    '{% step %}\n## One\n\n    BODY\n{% endstep %}',
+    '<details>\n\n    BODY\n</details>',
+    '{% column %}\n\n    BODY\n{% endcolumn %}',
+    '    BODY',
+    '\tBODY',
+  ])('expands indented includes and stops for missing files: %s', async (source) => {
+    const body = source.replace('BODY', '{% include "inc.md" %}');
+    files({ 'a.md': body, 'inc.md': 'Included text' });
+    expect(at(await importPages(), 'a').content).toContain('Included text');
+    files({ 'a.md': body });
+    await expect(importPages()).rejects.toMatchObject({ code: 'import:incomplete' });
   });
 });

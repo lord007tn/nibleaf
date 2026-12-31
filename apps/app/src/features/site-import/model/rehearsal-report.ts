@@ -45,6 +45,12 @@ const REDIRECT_NOTES = {
 const BLOCK_NOTES = {
   openapi: 'settings.import.rehearsal.openapi',
   condition: 'settings.import.rehearsal.condition',
+  unreadable_condition: 'settings.import.rehearsal.unreadableCondition',
+  unclosed: 'settings.import.rehearsal.unclosed',
+  unmatched: 'settings.import.rehearsal.unmatched',
+  metadata: 'settings.import.rehearsal.metadata',
+  variables: 'settings.import.rehearsal.variables',
+  images: 'settings.import.rehearsal.imageSettings',
   unsupported: 'settings.import.rehearsal.unsupported',
   embed: 'settings.import.rehearsal.embed',
   nested_include: 'settings.import.rehearsal.nestedInclude',
@@ -187,7 +193,11 @@ export const rehearsalSections = (report: ImportRehearsal, { t, number, dateTime
       id: 'blocks',
       title: t('settings.import.rehearsal.blocks'),
       urgent: false,
-      rows: report.blocks.map(({ page, kind, name }) => ({ code: name, notes: [t(BLOCK_NOTES[kind])], file: page })),
+      rows: report.blocks.map(({ page, kind, name, count }) =>
+        kind === 'unreadable_condition' || kind === 'unclosed' || kind === 'unmatched'
+          ? { notes: [t(BLOCK_NOTES[kind], { file: name ? `${name} (${page})` : page })] }
+          : { code: name, notes: [t(BLOCK_NOTES[kind], { count: count ?? 1 })], file: page },
+      ),
       total: total('blocks'),
     },
     {
