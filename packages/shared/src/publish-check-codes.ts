@@ -27,6 +27,10 @@ export const PUBLISH_CHECK_CODES = [
   'home-untranslated',
   'blog-root-group',
   'markdown-parse-limit',
+  'mdx-component',
+  'mdx-partial',
+  'mdx-label',
+  'mdx-heading',
   'api-mention',
 ] as const;
 

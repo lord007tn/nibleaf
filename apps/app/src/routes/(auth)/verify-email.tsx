@@ -204,7 +204,7 @@ function VerifyEmailPage() {
           >
             {t('auth.verify.resend')}
           </Button>
-          <CodeHelp className="mt-3" />
+          <CodeHelp className="mt-3" error={shownError} />
         </>
       ) : (
         <form

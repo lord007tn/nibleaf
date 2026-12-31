@@ -63,6 +63,12 @@ Caddy keeps the original `Host` header, which signed storage addresses need. Wit
 Caddy as the only proxy, leave `TRUSTED_PROXY_HOPS=0`. The example does not cover
 project hosts under `SITE_BASE_DOMAIN` or custom domains.
 
+The app, admin and API read forwarding headers only from a trusted proxy. They trust loopback, private, link-local, unique-local and carrier-grade NAT addresses by default. If your proxy or CDN connects from a public address, add its addresses to `TRUSTED_PROXY_ADDRESSES` on each receiving service. Until you list the proxy in `TRUSTED_PROXY_ADDRESSES`, the service ignores the forwarded client address, host and scheme. Visitors then share one rate limit, and redirects and links may use `http://`. If the app or admin connects to the API from a public address, add its outgoing address to `TRUSTED_PROXY_ADDRESSES` on the API.
+
+Docker Desktop, rootless Docker and Docker’s IPv6 userland proxy can present the private bridge gateway as the peer on a published port. Bind the app and API ports to `127.0.0.1` or leave them unpublished behind the reverse proxy.
+
+The source `docker-compose.yml` publishes the app and API ports only on `127.0.0.1`. If you access either port from another machine or your proxy runs on another host or a separate container network, change that port’s binding in `docker-compose.yml` to a reachable address. Adding a different host IP under `ports` in a standard override file adds a second binding and keeps the original. Port bindings for production, installer and Coolify deployments are unchanged.
+
 ## Verify DNS and TLS
 
 Test every intended origin independently:

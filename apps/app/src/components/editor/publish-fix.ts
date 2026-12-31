@@ -5,6 +5,7 @@ import { isLocatablePublishCheck, type LOCATABLE_PUBLISH_CHECK_CODES, type Publi
 import { readerEmbedSource } from '@nibleaf/shared/reader-embeds';
 import { videoPageUrl } from '@nibleaf/shared/video-embeds';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { mdxWarningLabels } from '@/lib/mdx-warnings';
 
 /*
  * A publish check's Fix, on the editor's side (P1-ED-002). The publish sheet
@@ -48,6 +49,10 @@ const PAGE_LEVEL_TARGETS: Partial<Record<PublishCheckCode, PageLevelTarget>> = {
   'unreadable-slug': 'address',
   'home-untranslated': null,
   'blog-root-group': null,
+  'mdx-component': 'body',
+  'mdx-partial': 'body',
+  'mdx-label': 'body',
+  'mdx-heading': 'body',
   'markdown-parse-limit': 'body',
 };
 
@@ -71,6 +76,7 @@ export const FIX_LABELS: Record<PublishCheckCode, MessageKey> = {
   'video-poster-hidden': 'editor.fix.label.videoPosterHidden',
   'home-untranslated': 'editor.fix.label.homeUntranslated',
   'blog-root-group': 'editor.fix.label.blogRootGroup',
+  ...mdxWarningLabels,
   'markdown-parse-limit': 'publish.checks.markdownLimit',
 };
 

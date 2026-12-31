@@ -20,6 +20,7 @@ import { DirtyStateReporter } from '@/components/project-settings/shared';
 import { SecretInput } from '@/components/secret-input';
 import { FormField } from '@/components/ui/form-field';
 import type { ReaderAccessData } from '@/hooks/api';
+import { ApiResponseError } from '@/hooks/api/client-helpers';
 import { friendlyErrorMessage } from '@/hooks/api/errors';
 import { isolate } from '@/lib/bidi';
 import { useFormatters } from '@/lib/format';
@@ -35,6 +36,7 @@ import {
   useEmergencyRevoke,
   useSaveJwtConfig,
   useTestJwt,
+  useUnlinkPortalSubject,
 } from '../api/hooks';
 import { decisionProps, manageDecision } from '../model/access';
 import {
@@ -281,6 +283,119 @@ function AudiencesSection({ projectId, data, status }: Props) {
 
 // ─── JWT portal handoff ─────────────────────────────────────────────────────
 
+function ClaimMapping({
+  describedBy,
+  audiences,
+  disabled,
+  value,
+  onChange,
+  children,
+}: {
+  describedBy?: string;
+  audiences: ReaderAccessData['audiences'];
+  disabled: boolean;
+  value: string;
+  onChange: (value: string) => void;
+  children: React.ReactNode;
+}) {
+  const t = useT();
+  const [group, setGroup] = useState('');
+  const problem = jwtFieldProblem('claimMapping', value);
+  const mapping = new Map(Object.entries<string>(problem || !value.trim() ? {} : JSON.parse(value)));
+  const save = () => onChange(JSON.stringify(Object.fromEntries(mapping), null, 2));
+  const options = audiences.map(({ id, name }) => ({
+    value: id,
+    label: audiences.some((other) => other.id !== id && other.name === name) ? `${name} (${id})` : name,
+  }));
+  const picker = (key: string, id: string | null) => {
+    const unknown = id !== null && !options.some((item) => item.value === id);
+    const items = unknown
+      ? [
+          {
+            value: id,
+            label: (
+              <span>
+                {t('settings.visibility.jwt.unknownAudience')} <bdi className="inline-block max-w-full break-all">({id})</bdi>
+              </span>
+            ),
+          },
+          ...options,
+        ]
+      : options;
+    return (
+      <Select
+        items={items}
+        value={id}
+        onValueChange={(next) => {
+          if (!next) return;
+          mapping.set(key, next);
+          save();
+          if (id === null) setGroup('');
+        }}
+      >
+        <SelectTrigger
+          aria-label={id === null ? t('settings.visibility.audiences.name') : key}
+          aria-describedby={unknown ? describedBy : undefined}
+          aria-invalid={unknown || undefined}
+          className="min-w-0 flex-1"
+          disabled={disabled || (id === null && (!key || mapping.has(key)))}
+        >
+          <SelectValue className="wrap-anywhere" placeholder={t('settings.visibility.audiences.name')} />
+        </SelectTrigger>
+        <SelectContent>
+          {items.map((item) => (
+            <SelectItem disabled={unknown && item.value === id} key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    );
+  };
+  return (
+    <div className="@container flex min-w-0 flex-col gap-2">
+      {[...mapping].map(([key, id]) => (
+        <div className="flex flex-wrap items-center gap-2" key={key}>
+          <span className="w-full break-all text-start text-sm @md:w-1/3">
+            <bdi>{key}</bdi>
+          </span>
+          {picker(key, id)}
+          <Button
+            disabled={disabled}
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              mapping.delete(key);
+              save();
+            }}
+          >
+            {t('common.delete')}
+          </Button>
+        </div>
+      ))}
+      {!problem && audiences.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          <Input
+            aria-label={t('settings.visibility.jwt.group')}
+            className="w-full @md:w-1/3"
+            disabled={disabled}
+            dir="auto"
+            maxLength={200}
+            placeholder={t('settings.visibility.jwt.group')}
+            value={group}
+            onChange={(event) => setGroup(event.target.value)}
+          />
+          {picker(group.trim(), null)}
+        </div>
+      )}
+      <details open={problem ? true : undefined}>
+        <summary className="cursor-pointer text-muted-foreground text-sm">JSON</summary>
+        {children}
+      </details>
+    </div>
+  );
+}
+
 /** Each JWT text field: its label, an example in the field, and whether it is a multi-line JSON box. */
 const JWT_FIELDS: ReadonlyArray<{
   name: JwtField;
@@ -300,7 +415,7 @@ const JWT_FIELDS: ReadonlyArray<{
     multiline: true,
   },
   { name: 'groupsClaim', label: 'settings.visibility.jwt.groupsClaim', placeholder: 'groups' },
-  { name: 'claimMapping', label: 'settings.visibility.jwt.claimMapping', placeholder: '{"customer": "audience_id"}', multiline: true },
+  { name: 'claimMapping', label: 'settings.visibility.jwt.claimMapping', placeholder: '', multiline: true },
 ];
 
 /**
@@ -340,6 +455,10 @@ function JwtSection({ projectId, data, status, onInvalid }: Props & { onInvalid:
           const message = problemText(field, problem);
           if (message) form.setFieldMeta(field, (meta) => withServerError(meta, message));
         }
+        return 'invalid';
+      }
+      if (Object.values(request.body.claimMapping).some((id) => !data.audiences.some((audience) => audience.id === id))) {
+        form.setFieldMeta('claimMapping', (meta) => withServerError(meta, t('settings.visibility.jwt.replaceUnknown')));
         return 'invalid';
       }
       try {
@@ -425,7 +544,25 @@ function JwtSection({ projectId, data, status, onInvalid }: Props & { onInvalid:
                 layout={item.multiline ? 'stacked' : 'inline'}
               >
                 {({ controlProps, value, onValueChange }) =>
-                  item.multiline ? (
+                  item.name === 'claimMapping' ? (
+                    <ClaimMapping
+                      describedBy={controlProps['aria-describedby']}
+                      audiences={data.audiences}
+                      disabled={manage.disabled}
+                      value={value}
+                      onChange={onValueChange}
+                    >
+                      <Textarea
+                        {...controlProps}
+                        className="min-h-24 font-mono text-xs"
+                        dir="ltr"
+                        disabled={manage.disabled}
+                        onChange={(event) => onValueChange(event.target.value)}
+                        spellCheck={false}
+                        value={value}
+                      />
+                    </ClaimMapping>
+                  ) : item.multiline ? (
                     <Textarea
                       {...controlProps}
                       className="min-h-24 font-mono text-xs"
@@ -496,6 +633,9 @@ function JwtSection({ projectId, data, status, onInvalid }: Props & { onInvalid:
 function JwtTester({ projectId, disabled }: { projectId: string; disabled: boolean }) {
   const t = useT();
   const test = useTestJwt(projectId);
+  const unlink = useUnlinkPortalSubject(projectId);
+  const [conflict, setConflict] = useState<{ readerId: string; name: string; target: string; revoked?: string; noEmail: boolean }>();
+  const [confirm, setConfirm] = useState(false);
   const [token, setToken] = useState('');
   return (
     <SettingsRow label={t('settings.authentication.reader.jwtTest')} layout="stacked">
@@ -505,16 +645,20 @@ function JwtTester({ projectId, disabled }: { projectId: string; disabled: boole
           <SecretInput
             {...ids.controlProps}
             className="text-xs"
-            disabled={disabled}
+            disabled={disabled || test.isPending}
             name="reader-jwt-test-token"
-            onChange={(event) => setToken(event.target.value)}
+            onChange={(event) => {
+              setConflict(undefined);
+              setToken(event.target.value);
+            }}
             placeholder={t('settings.authentication.reader.jwtTestPlaceholder')}
             value={token}
           />
           <Button
             disabled={disabled || !token.trim()}
             loading={test.isPending}
-            onClick={() =>
+            onClick={() => {
+              setConflict(undefined);
               void test.mutateAsync(token).then(
                 ({ enabled, audiences }) => {
                   const names = { audiences: audiences.map((audience) => isolate(audience.name)).join(', ') };
@@ -522,14 +666,68 @@ function JwtTester({ projectId, disabled }: { projectId: string; disabled: boole
                   if (enabled) toast.success(t('settings.authentication.reader.jwtValid', names));
                   else toast.warning(t('settings.authentication.reader.jwtValidOff', names));
                 },
-                (error: unknown) => toast.error(friendlyErrorMessage(t, error, 'settings.authentication.reader.jwtInvalid')),
-              )
-            }
+                (error: unknown) => {
+                  const details = error instanceof ApiResponseError ? error.details : undefined;
+                  if (details?.reason === 'jwt_two_readers' && typeof details.readerId === 'string' && typeof details.targetEmail === 'string') {
+                    setConflict({
+                      readerId: details.readerId,
+                      target: details.targetEmail,
+                      revoked: typeof details.revokedReader === 'string' ? details.revokedReader : undefined,
+                      noEmail: !details.readerEmail,
+                      name: typeof details.readerEmail === 'string' ? details.readerEmail : details.readerId,
+                    });
+                    return;
+                  }
+                  toast.error(friendlyErrorMessage(t, error, 'settings.authentication.reader.jwtInvalid'));
+                },
+              );
+            }}
             type="button"
             variant="outline"
           >
             {t('settings.authentication.reader.jwtTest')}
           </Button>
+          {conflict?.revoked ? (
+            <p role="alert" className="text-sm">
+              {t('settings.visibility.jwt.revokedConflict', { name: isolate(conflict.revoked) })}
+            </p>
+          ) : (
+            conflict && (
+              <>
+                <p className="text-sm" role="alert">
+                  {t('settings.authentication.reader.jwtTwoReaders')}
+                </p>
+                <Button
+                  className="h-auto max-w-full whitespace-normal break-all"
+                  disabled={disabled}
+                  type="button"
+                  variant="outline"
+                  onClick={() => setConfirm(true)}
+                >
+                  {t('settings.visibility.jwt.unlink', { name: isolate(conflict.name) })}
+                </Button>
+                <ActionDialog
+                  title={t('settings.visibility.jwt.unlink', { name: isolate(conflict.name) })}
+                  description={t(conflict.noEmail ? 'settings.visibility.jwt.noIdentifier' : 'settings.visibility.jwt.unlinkWarning', {
+                    name: isolate(conflict.target),
+                  })}
+                  destructive
+                  cancelLabel={t('common.cancel')}
+                  confirmLabel={t('settings.visibility.jwt.unlinkAction')}
+                  fallbackErrorMessage={t('settings.saveError')}
+                  open={confirm}
+                  onOpenChange={setConfirm}
+                  onConfirm={async () => {
+                    await unlink.mutateAsync({ readerId: conflict.readerId, token });
+                    setConfirm(false);
+                    setConflict(undefined);
+                    setToken('');
+                    toast.success(t('settings.visibility.jwt.unlinked'));
+                  }}
+                />
+              </>
+            )
+          )}
         </div>
       )}
     </SettingsRow>

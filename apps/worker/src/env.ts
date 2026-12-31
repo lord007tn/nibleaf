@@ -2,6 +2,7 @@ import { keys as bullmq } from '@nibleaf/bullmq/keys';
 import { keys as database } from '@nibleaf/database/keys';
 import { keys as qdrant } from '@nibleaf/qdrant/keys';
 import { keys as search } from '@nibleaf/search/keys';
+import { supportEmail } from '@nibleaf/shared/operator-support';
 import { keys as storage } from '@nibleaf/storage/keys';
 import { createEnv } from '@t3-oss/env-core';
 import { z } from 'zod';
@@ -9,6 +10,7 @@ import { z } from 'zod';
 const parsedEnv = createEnv({
   extends: [bullmq(), database(), qdrant(), search(), storage()],
   server: {
+    SUPPORT_EMAIL: z.string().optional(),
     INTEGRATION_CREDENTIAL_ENCRYPTION_KEY: z.string().optional(),
     AI_CONVERSATION_ENCRYPTION_KEY: z
       .string()
@@ -45,7 +47,7 @@ const parsedEnv = createEnv({
     GIT_WORKER_SECRET: z.string().min(32).optional(),
     OPENROUTER_API_KEY: z.string().optional(),
   },
-  runtimeEnv: process.env,
+  runtimeEnv: { ...process.env, SUPPORT_EMAIL: supportEmail },
   emptyStringAsUndefined: true,
 });
 

@@ -42,6 +42,7 @@ vi.mock('@/services/api', () => ({
     app: {
       projects: {
         ':projectId': {
+          deployments: { changes: { $get: async () => json(200, { data: { hasRealContent: false } }) } },
           settings: {
             import: {
               ghost: { $post: mocks.ghost },

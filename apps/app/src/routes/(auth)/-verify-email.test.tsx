@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'ar',
-  supportEmail: undefined as string | undefined,
   checkLink: vi.fn(),
   send: vi.fn(),
   verify: vi.fn(),
@@ -30,9 +29,6 @@ vi.mock('@/env', () => ({
   env: {
     VITE_APP_URL: 'https://docs.example.test',
     VITE_GITHUB_URL: 'https://github.com/example/nibleaf',
-    get VITE_SUPPORT_EMAIL() {
-      return mocks.supportEmail;
-    },
   },
 }));
 // The auth surfaces translate through AUTH_MESSAGES (MKT-001); give them the
@@ -78,7 +74,7 @@ describe('verify email recovery', () => {
 
   beforeEach(() => {
     mocks.locale = 'en';
-    mocks.supportEmail = undefined;
+    vi.stubEnv('VITE_SUPPORT_EMAIL', undefined);
     mocks.search = {};
     mocks.checkLink.mockResolvedValue({ error: { code: 'INVALID_TOKEN' } });
     mocks.send.mockResolvedValue({ error: null });
@@ -89,6 +85,7 @@ describe('verify email recovery', () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await act(async () => root.unmount());
     container.remove();
     window.localStorage.clear();
@@ -109,7 +106,7 @@ describe('verify email recovery', () => {
 
   it('names the support address after the spam hint when the operator set one', async () => {
     mocks.search = { email: 'writer@example.test' };
-    mocks.supportEmail = 'help@example.test';
+    vi.stubEnv('VITE_SUPPORT_EMAIL', 'help@example.test');
     await render();
     const link = container.querySelector<HTMLAnchorElement>('a[href^="mailto:"]');
     expect(link?.getAttribute('href')).toBe('mailto:help@example.test');
@@ -119,7 +116,7 @@ describe('verify email recovery', () => {
 
   it.each([undefined, '', 'help', 'Support <help@example.test>'])('adds no support line for %j', async (value) => {
     mocks.search = { email: 'writer@example.test' };
-    mocks.supportEmail = value;
+    vi.stubEnv('VITE_SUPPORT_EMAIL', value);
     await render();
     expect(container.textContent).toContain('No code? Check your spam folder.');
     expect(container.textContent).not.toContain('For help');

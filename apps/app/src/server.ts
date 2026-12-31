@@ -136,7 +136,7 @@ function serveSelfHostingArtifact(pathname: string, bare: string): Response | nu
 // render shares the container's one rate-limit bucket. We capture the visitor's
 // IP per request (AsyncLocalStorage) and stamp it as `x-nibleaf-client-ip` on
 // fetches to our own /api proxy; the API only honours the header when its direct
-// peer is a private address (see apps/server/src/middlewares/rate-limit.ts).
+// peer is trusted and the internal secret matches.
 
 interface PublishedRequestAuth {
   ip: string | null;

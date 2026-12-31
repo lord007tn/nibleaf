@@ -11,6 +11,22 @@ import { postmarkPrivacyOptions } from './email-options';
 
 const log = createLogger({ processor: 'email' });
 
+const recordDelivery = async (job: Job<SendEmailJobData>, deliveryFailedAt: Date | null) => {
+  const id = job.data.readerInvitationId;
+  if (!id) return;
+  try {
+    await prisma.readerInvitation.updateMany({ where: { id }, data: { deliveryFailedAt } });
+  } catch {
+    // A bookkeeping failure must not send an already delivered email twice.
+    log.error({ jobId: job.id }, 'Could not update invitation delivery');
+  }
+};
+
+// BullMQ rejects a deferred failure before calling the processor.
+export const recordDeferredEmailFailure = async (job: Job<SendEmailJobData> | undefined) => {
+  if (job?.deferredFailure) await recordDelivery(job, new Date());
+};
+
 /**
  * Deliver an email. Postmark is preferred when configured; SMTP remains a
  * generic fallback for self-hosters. Required delivery fails closed when no
@@ -64,6 +80,7 @@ export async function handleEmailJobs(job: Job<SendEmailJobData>): Promise<{ sen
         ...(env.POSTMARK_MESSAGE_STREAM ? { MessageStream: env.POSTMARK_MESSAGE_STREAM } : {}),
       });
       log.info({ jobId: job.id, messageId: response.MessageID, provider: 'postmark' }, 'email sent');
+      await recordDelivery(job, null);
       return { sent: true };
     }
 
@@ -72,6 +89,7 @@ export async function handleEmailJobs(job: Job<SendEmailJobData>): Promise<{ sen
         throw new Error('Email delivery is required, but neither POSTMARK_API_KEY nor SMTP_URL is configured.');
       }
 
+      await recordDelivery(job, new Date());
       log.info({ jobId: job.id }, 'email delivery is optional and no provider is configured');
       return { sent: false };
     }
@@ -83,8 +101,10 @@ export async function handleEmailJobs(job: Job<SendEmailJobData>): Promise<{ sen
     const transport = nodemailer.createTransport(env.SMTP_URL);
     const response = await transport.sendMail({ from: env.EMAIL_FROM, to, subject, html, text });
     log.info({ jobId: job.id, messageId: response.messageId, provider: 'smtp' }, 'email sent');
+    await recordDelivery(job, null);
     return { sent: true };
   } catch (error) {
+    if (job.data.readerInvitationId && job.attemptsMade + 1 >= (job.opts.attempts || 1)) await recordDelivery(job, new Date());
     log.error({ jobId: job.id, provider: delivery.provider ?? 'none' }, 'email delivery failed');
     throw error;
   }
