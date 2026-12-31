@@ -180,7 +180,7 @@ function editedChildren(
           doc.descendants((node, offset) => {
             if (node === after.child(first)) pos = offset;
           });
-          if (pos >= 0) {
+          if (pos >= 0 && doc.resolve(pos + at).parentOffset === 0) {
             // Extra marker padding can absorb the next component into the list.
             const normalized = reopened.content.map(serialize).join('\n\n');
             replacement = reindent(normalized);
