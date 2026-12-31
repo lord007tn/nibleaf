@@ -19,6 +19,8 @@ manifest remains the authority for the latest published artifact.
 - The import page now says before you start that private repositories can't be imported yet and how many pages one import takes. On a site that already has pages, it recommends importing into a new site.
 - The summary of a Mintlify import with versions no longer shows the name of the import's temporary version.
 
+- The English and Arabic home pages no longer say Ask AI suggests articles when it can’t answer. It says so and shows your support link if you’ve added one.
+
 - The RTL documentation readiness grader now offers all 27 checks, results and reproduction steps in Arabic.
 
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.

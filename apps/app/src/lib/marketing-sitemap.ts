@@ -10,8 +10,8 @@ export interface MarketingSitemapEntry {
  * (rolled forward only when that page materially changes). Blog URLs are
  * appended from the article frontmatter registry. */
 export const MARKETING_SITEMAP: MarketingSitemapEntry[] = [
-  { path: '/', lastmod: '2026-12-29' },
-  { path: '/ar', lastmod: '2026-12-29' },
+  { path: '/', lastmod: '2026-12-31' },
+  { path: '/ar', lastmod: '2026-12-31' },
   { path: '/documentation-platforms', lastmod: '2026-12-29' },
   { path: '/ar/documentation-platforms', lastmod: '2026-12-29' },
   { path: '/guides', lastmod: '2026-12-27' },
