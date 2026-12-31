@@ -32,4 +32,11 @@ describe('nibleafPublicOpenApi', () => {
       }
     }
   });
+
+  it('describes a release without a page count', () => {
+    const response = document.paths['/api/public/sites/{siteId}/changelog'].get.responses[200];
+    const release = response.content['application/json'].schema.properties.data.items;
+    expect(release.required).toEqual(['version', 'date', 'title']);
+    expect(Object.keys(release.properties)).toEqual(['version', 'date', 'title']);
+  });
 });
