@@ -118,7 +118,7 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
             question: 'Can I share a note with someone outside my company?',
             answer: 'I couldn’t find a clear answer in the docs. Try searching with different words, or contact support for help.',
             support: 'The customer also sees a “Contact support” link if you’ve added one.',
-            after: 'If you save questions, this one appears under “Content gaps”, where you can start an article from it.',
+            after: 'If this question is saved, you’ll find it under “Content gaps”, where you can start an article from it.',
           },
           caption: 'Example for a fictional notes app.',
         },
@@ -152,7 +152,7 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
           person: 'You',
           assistant: 'AI assistant',
           turns: [
-            { from: 'person', text: 'What did Arabic readers search for this week and not find?' },
+            { from: 'person', text: 'Which Arabic search terms returned no results this week?' },
             { from: 'assistant', text: '«تغيير البريد الإلكتروني» returned no results, and no Arabic article covers it. Should I draft one?' },
             { from: 'person', text: 'Yes, in Arabic.' },
             {
@@ -182,7 +182,7 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
     ],
     template: {
       title: 'An article template to copy',
-      body: 'Copy it into a new page with “Edit as Markdown (advanced)”, then replace the text in brackets.',
+      body: 'Copy it into a new page with “Edit as Markdown (advanced)”, then replace the text in brackets and the example support address.',
       markdown: `# How do I [task]?
 
 **Who this is for:** [role, plan or product version]
