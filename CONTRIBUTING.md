@@ -126,17 +126,19 @@ With full Git history and an authenticated `gh` session (CI uses its existing
 `GITHUB_TOKEN`), preview without publishing:
 
 ```bash
-pnpm release:notes:dry -- --from v0.1.2 --to origin/main --version v0.2.1
+pnpm release:notes:dry -- --from v0.2.1 --to HEAD --version v0.3.0
 ```
 
 Use `--output notes.md` to save the composed Markdown. The same command runs in
-CI on Linux in a temporary checkout with sample Highlights prose, using HEAD
-instead of origin/main. That smoke run exercises GitHub account/release reads,
+CI on Linux in a temporary checkout with sample Highlights prose, using a shorter
+commit range. That smoke run exercises GitHub account/release reads,
 `gh api --paginate --slurp`, and the nested pinned engine call without publishing.
 Its temporary prose is a fixture, not reviewed release copy. The existing
 read-only `GITHUB_TOKEN` is used; permissions are not widened. Non-conventional
-commits warn in the log. The
-folded full changelog lists conventional commits; counts cover all non-bot
+commits warn in the log. The notes include the reviewed Upgrade actions section when present.
+Large ranges are split at commit boundaries for the pinned engine. If the
+body exceeds GitHub’s 125,000-character limit, the folded list stops at a
+complete line and links to the full comparison. Counts cover all non-bot
 commits. The short Fixes section includes fix commits with PR numbers; direct
 fix commits remain in the full changelog. Contributors include human co-authors, resolve GitHub logins across
 email addresses, exclude bots and AI identities, and mark people absent from

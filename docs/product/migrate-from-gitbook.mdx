@@ -28,7 +28,8 @@ them, so you would have to rebuild them by hand.
 
 If you exceed one of these limits, the import stops and brings in nothing:
 
-- 500 pages in one import. The names of page groups in `SUMMARY.md` don't count.
+- 500 pages and groups in one import. The names of page groups in `SUMMARY.md` don't
+  count. Without a `SUMMARY.md`, a folder that has no `README.md` counts as a group.
 - 4,000 files, and 32 MiB of text in total
 - 2 MiB for each file, and for each page with its reusable content
 - 10,000 uses of reusable content, 64 MiB of text from them, and 5 levels of
@@ -42,7 +43,9 @@ after the first 2,000.
 ## Before you start
 
 - You need to be the site's Owner or an Admin.
-- Use a new Nibleaf site, so you can practice without touching live docs.
+- Import into a new Nibleaf site. If a site already has pages, the import can change them.
+- The import reads public GitHub repositories. Private repositories can't be imported
+  yet. If a page isn't for everyone, leave it out of the import.
 - Keep your GitBook site running, and make a list of its page addresses.
 - Plan one import for each space. An import fills only the default version and
   default language of your site.
@@ -71,8 +74,9 @@ Sync writes, from a public repository on GitHub.
 5. For each page you deleted, also delete its line in `SUMMARY.md`, its redirects in
    `.gitbook.yaml`, and the links to it in other pages. If its line stays in
    `SUMMARY.md`, you can't import.
-6. Create a second repository, make it public, and push the clean folder to it. Anyone
-   can read a public repository, also its earlier versions.
+6. Create a second repository that is public, only for the pages that everyone may read,
+   and push the clean folder to it. Keep the first one private. Anyone can read a public
+   repository, also its earlier versions.
 
 If you already use Git Sync, also on GitLab, start at step 3.
 
@@ -91,8 +95,13 @@ It is quickest to change text in the files with search and replace. Then decide 
 to do about [page addresses](#page-addresses-and-old-links), and push.
 
 > [!WARNING]
-> The import removes conditions inside a page, so every reader sees the text in
-> `{% if %}` blocks. Search the files for `{% if` before you import. A page with an
+> Before importing, search the source files for `{% if` and check that each block ends with `{% endif %}`.
+> The GitBook import leaves out every branch of a `{% if %}` block, including
+> `{% else %}`. If the block never closes, the rest of that file is left out.
+> Expressions that use visitor data are also left out, even in page titles. The preview lists each affected page.
+> If the import cannot read a condition that remains on a page, it imports the page hidden.
+> The preview and summary name the file. Review the page and remove anything readers should not see before showing it.
+> The summary names up to three examples and every file with an unfinished condition. A page with an
 > `if` condition at the top of its file is imported as hidden, and readers can't open it.
 > If another page includes that file, its text is left out there.
 
@@ -121,14 +130,14 @@ Read the preview from top to bottom:
 | **Redirects** | What happens to each redirect in `.gitbook.yaml`. | Fix the ones that aren't added, and the ones to a page imported as hidden. |
 | **Images to check** | The image is missing, or is on another site and wasn't checked. | Add missing images to the repository. |
 | **Broken links** | No file matches the link, the heading isn't on that page, or the link leads to a page imported as hidden. | Fix the link. |
-| **Content that changes** | A block becomes a link or plain text, or a condition is removed. Pages imported as hidden, text left out for the same reason, and pages kept out of search come first. | See the table below. |
+| **Content that changes** | A block becomes a link or plain text, or conditional text is left out. Pages imported as hidden, text left out for the same reason, and pages kept out of search come first. | See the table below. |
 | **Not imported** | Links to other sites, repeated entries, and files that aren't in `SUMMARY.md`. | Add the pages you need to `SUMMARY.md`. |
 
 Each list shows up to 2,000 rows, and says how many there are if some are left out. Pages
 imported as hidden, text left out of a page, and pages kept out of search are always all shown.
 
-The preview doesn't tell you about page groups in addresses, variables, attached
-files, covers, or tags. The table below does.
+The preview and summary flag missing page details, variable values and image settings.
+See the table below for page groups in addresses and attached files.
 
 If you see **Could not preview this repository** and the repository, branch, and
 folder are right, search your files for broken character codes, from `&#xD800;` to
@@ -193,7 +202,7 @@ space, so give each `README.md` its own title in `SUMMARY.md`.
 | Pages shown only to some visitors (`if` at the top of the file), and every page listed under them in `SUMMARY.md` | Changed. They are imported as hidden, whatever the condition says. The same happens to any file whose settings at the top can't be read, because they may hold a condition. Where another page includes such a file as reusable content, its text is left out. The preview and the summary name all of these. | Set who can read the page in **Settings → Visibility & access** before you turn off **Hidden** in **Page settings**. On a public site, everyone can read a page that isn't hidden. |
 | Pages kept out of search (`noIndex`, `noRobotsIndex`) | Kept out. **Hide from search engines** is turned on, which also keeps the page out of your site's search and AI answers. GitBook's `noRobotsIndex` covers search engines only. The preview and the summary name the pages. | Nothing. To let people find a page again, turn the setting off in **Page settings**. |
 | Page layout | Wide pages stay wide. A page that hides GitBook's page list hides **On this page** instead. | Check **Page settings**. |
-| Covers, tags, and search keywords | Lost, with no warning. | Put a cover image in the page if you need it. |
+| Covers, tags, and search keywords | Left out. | Put a cover image in the page if you need it. |
 | Hints | Kept. | Nothing. |
 | Tabs, steps, columns, expandable text, cards, buttons, and updates | Kept. Update tags are lost. In cards and buttons, formatting and links inside the text are lost. | Check cards that had links in their text. |
 | Code blocks | Kept with their title. Line numbers and wrapping settings are lost. | Nothing. |
@@ -201,8 +210,8 @@ space, so give each `README.md` its own title in `SUMMARY.md`.
 | Images | Copied to Nibleaf with their caption. Sizes and separate images for dark mode are lost. | Check large images. |
 | Attached files | Changed. The card links to the file in your GitHub repository, and you get no warning. | Keep the repository public, or host the file elsewhere and change the link. |
 | Reusable content | Changed. Its text is copied into each page, so you edit each copy separately. | Nothing. |
-| Variables | Changed. Readers see the name, such as `space.vars.version`, and you get no warning. | Before you import, replace each one with its value. |
-| Conditions inside a page | Changed. Every reader sees the content. | Delete what not everyone may see. |
+| Variables | Changed. Readers see the name, such as `space.vars.version`. | Before you import, replace each one with its value. |
+| Conditions inside a page | All branches are left out. | Check who can read the page before adding text back. |
 | API operations | Changed. Each becomes a card. The card has a link only if the block has the address of the file. | Upload the OpenAPI file in **Settings → API Reference**, and link to it. |
 | API schemas | Lost. Readers see nothing in their place. | Upload the OpenAPI file, or write the schema as a table. |
 | Embeds | YouTube, Vimeo, Loom, and Wistia videos still play. Others become a link. | Nothing. |

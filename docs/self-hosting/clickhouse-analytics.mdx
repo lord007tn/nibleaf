@@ -3,7 +3,7 @@ title: 'Operate ClickHouse analytics'
 description: 'Configure analytics modes, schema migrations, privacy, retention, and recovery.'
 audience: 'documentation owners and self-hosted operators'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
+last_reviewed: '2027-01-01'
 verified_against: 'packages/clickhouse/src/initialization.ts and analytics insights contract'
 lang: 'en'
 dir: 'ltr'
@@ -16,13 +16,10 @@ must not be interpreted as zero. The reader never connects to ClickHouse.
 
 ## Before you start
 
-This page describes current-source analytics, including the November insights
-and chat tables. The pinned v0.2.1 production Compose file has **no ClickHouse
-service, no analytics environment mappings, and no `analytics-tools` profile**.
-Setting `ANALYTICS_MODE` in its `.env` alone has no effect. Provision ClickHouse
-and a reviewed compatible image, and pass the analytics settings to API and
-worker. Source quickstart and Coolify include the service and migration profile.
-Keep the pinned release file intact and use a separate override for custom wiring.
+Production Compose in v0.3.0 includes optional ClickHouse. Keep `ANALYTICS_MODE=disabled`
+until you have set a private `ANALYTICS_HASH_SALT` and configured access.
+For bundled storage set `CLICKHOUSE_PASSWORD` and `COMPOSE_PROFILES=analytics`.
+For external ClickHouse keep that profile off and migrate on your own service.
 
 ## Choose a mode
 
@@ -67,7 +64,7 @@ well before that ceiling and never launch an overlapping manual migration.
 For a dedicated migration identity, disable boot migrations and run:
 
 ```bash
-# Source quickstart only; use the Coolify deployment job for its Compose file.
+# Bundled ClickHouse only; use the Coolify deployment job for its Compose file.
 docker compose --profile analytics-tools run --rm analytics-migrate
 # Or from a source checkout with POSTGRES_URL and ClickHouse writer credentials:
 pnpm --filter @nibleaf/clickhouse migrate

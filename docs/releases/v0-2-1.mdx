@@ -3,26 +3,24 @@ title: 'Nibleaf v0.2.1 release notes'
 description: 'See what ships in Nibleaf v0.2.1, which capabilities need configuration, and how to install it or upgrade from v0.1.2.'
 audience: 'self-hosted operators, evaluators, and documentation teams choosing a Nibleaf release'
 content_type: 'reference'
-last_reviewed: '2026-11-08'
+last_reviewed: '2027-01-01'
 verified_against: 'CHANGELOG.md v0.2.1, release/self-host.json, docker-compose.prod.yml, docker-compose.search.yml, .env.production.example, and scripts/install.sh'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'releases/v0-2-1'
 ---
 
-v0.2.1 is the self-host release pinned in the committed manifest. The guided
-installer, the production Compose file, and the pinned
-`ghcr.io/lord007tn/nibleaf:v0.2.1` image all point to it. It is the first
+The November 2026 release pinned `ghcr.io/lord007tn/nibleaf:v0.2.1`. It is the first
 published release since v0.1.2. v0.2.0 was built as an image but never published
 as a release, so v0.2.1 includes everything in the
 [v0.2.0 notes](/releases/v0-2-0) and supersedes them. The full list of changes,
 with pull request numbers, is in the repository's `CHANGELOG.md` and on the
 GitHub release page.
 
-v0.2.1 also includes security hardening. All self-hosted installations should
-upgrade.
+v0.2.1 also includes security hardening. All self-hosted installations should upgrade.
 
-For later images without pnpm, use [the current operator commands](/self-hosting/search-ai); the commands below remain specific to v0.2.1.
+For v0.3.0, see the [upgrade guide](/self-hosting/upgrade-v0-3) and [new operator commands](/self-hosting/search-ai).
+The commands below apply only to v0.2.1.
 
 ## What ships in v0.2.1
 
@@ -94,14 +92,12 @@ boundaries.
 
 ## Known issue
 
-Image uploads from the browser fail with the bundled storage. The fix is merged on
-`main` and is not in a release yet. Check the release notes before you upgrade. See
+In v0.2.1, browser image uploads fail with bundled storage. This is fixed in v0.3.0. See
 [Uploads fail in the browser](/self-hosting/troubleshooting#uploads-fail-in-the-browser).
 
 ## Install or upgrade
 
-- **New installation:** follow [self-hosted installation](/getting-started/self-hosted).
-  Its command verifies the v0.2.1 installer's SHA-256 digest before it runs.
+- For the original installer and checksums, use the [v0.2.1 assets](https://github.com/lord007tn/nibleaf/releases/tag/v0.2.1).
 - **From v0.1.2:** changing only the image tag does not work. Follow the
   [upgrade guide](/self-hosting/upgrade-v0-2), which migrates recurring job
   schedules in two steps and covers the backup, the Compose file, and the new

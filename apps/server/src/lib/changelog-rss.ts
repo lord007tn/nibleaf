@@ -2,7 +2,6 @@ export interface ChangelogRssEntry {
   version: number;
   date: Date | string | null;
   title: string;
-  pages: number;
 }
 
 const escapeXml = (value: string): string =>

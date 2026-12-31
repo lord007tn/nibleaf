@@ -1,0 +1,50 @@
+---
+title: 'Nibleaf v0.3.0 release notes'
+description: 'Manage several sites, recover drafts, review translations and upgrade a self-hosted installation from v0.2.1.'
+audience: 'self-hosted operators and documentation teams'
+content_type: 'reference'
+last_reviewed: '2027-01-01'
+verified_against: 'CHANGELOG.md, release/self-host.json, docker-compose.prod.yml, scripts/install.sh'
+lang: 'en'
+dir: 'ltr'
+translation_key: 'releases/v0-3-0'
+---
+
+One organization can now manage multiple documentation sites. Writers can restore
+a draft, see which translations need review and publish a correction to one page
+while other changes stay in draft.
+
+## Choose your installation path
+
+- **New server.** Check the [v0.3.0 release assets](https://github.com/lord007tn/nibleaf/releases/tag/v0.3.0)
+  before following the [installation guide](/getting-started/self-hosted).
+  The installer targets `ghcr.io/lord007tn/nibleaf:v0.3.0` on `linux/amd64`.
+- **Running v0.2.1.** Follow the [direct upgrade guide](/self-hosting/upgrade-v0-3).
+  Stop old writers and keep a tested backup. The 30 database migrations change
+  access records. Going back requires restoring that backup.
+- **Running v0.1.2.** [Migrate the schedules and reach v0.2.1](/self-hosting/upgrade-v0-2)
+  before starting this upgrade.
+
+## What changes for your team
+
+- Give each member access to specific sites. Private sites can accept requests
+  for access and let readers sign in by email code.
+- Compare revisions in History or recover a deleted page from Trash within
+  30 days. The visual editor preserves more of the Markdown you leave untouched.
+- Preview a GitBook import. Check hidden pages, redirects and links before publishing.
+- Review a translation against its source page. The Publish panel also shows
+  where readers’ search questions lead and which pages mention changed API names.
+- Readers can open a translated page at `/ar/guides/start`. Old `?lang=ar` links
+  redirect automatically. No new publish is required.
+- After the upgrade window, add a help panel to your product to open public
+  documentation beside the screen a reader is using.
+
+## What changes on the server
+
+Uploads to bundled maxio now pass through the API. The installer can read a
+private answers file. Production Compose includes optional [ClickHouse analytics](/self-hosting/clickhouse-analytics),
+disabled by default. [Hybrid search](/self-hosting/search-ai) still needs the separate Qdrant overlay.
+Use [Server status](/self-hosting/server-status) to check services and migrations.
+
+Read the [known limitations](/reference/known-limitations) and
+[full changelog](https://github.com/lord007tn/nibleaf/blob/v0.3.0/CHANGELOG.md).

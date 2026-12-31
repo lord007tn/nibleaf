@@ -47,6 +47,8 @@ export function marketingHtmlToMarkdown(html: string, canonicalUrl: string): str
   content.querySelectorAll('script, style, noscript, button, [aria-hidden="true"]').forEach((node) => {
     node.remove();
   });
+  // A themed picture is rendered once per theme and CSS hides one; keep the light one.
+  for (const picture of content.querySelectorAll('picture[class~="dark:block"]')) picture.remove();
   for (const icon of content.querySelectorAll('svg')) {
     const cell = icon.closest('td, th');
     if (!cell || cell.textContent?.trim()) {

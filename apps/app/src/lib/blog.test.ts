@@ -57,6 +57,33 @@ it.each([
   }
 });
 
+it('points the launch post to the current Mintlify comparisons in a dated note, before its first paragraph', () => {
+  const opening = sourceBySlug
+    .get('introducing-nibleaf-open-source-mintlify-alternative')
+    ?.split('Nibleaf is an open-source documentation platform')[0];
+  expect(opening).toContain('29 December 2026');
+  expect(opening).toContain('](/alternatives/mintlify)');
+  expect(opening).toContain('](/compare/nibleaf-vs-mintlify)');
+});
+
+it('links the English right-to-left guide to the English platform guide', () => {
+  expect(sourceBySlug.get('arabic-documentation-rtl')).toContain('](/documentation-platforms)');
+});
+
+// The day the article's text last changed.
+it.each([
+  ['docs-should-live-in-plain-markdown', '2027-01-01'],
+  ['docs-should-live-in-plain-markdown-ar', '2026-12-29'],
+  ['documentation-migration-seo-cutover-lab', '2026-12-29'],
+  ['documentation-migration-seo-cutover-lab-ar', '2026-12-29'],
+  ['open-source-documentation-tools', '2027-01-01'],
+  ['open-source-documentation-tools-ar', '2026-12-29'],
+  ['introducing-nibleaf-open-source-mintlify-alternative', '2027-01-01'],
+])('dates the last change to %s in its front matter and the manifest', (slug, date) => {
+  expect(sourceEntries.find((entry) => entry.slug === slug)?.dateModified).toBe(date);
+  expect(BLOG_ENTRIES.find((entry) => entry.slug === slug)?.dateModified).toBe(date);
+});
+
 describe('blog metadata manifest', () => {
   it('matches every MDX frontmatter object so cards, sitemap, JSON-LD, and article content cannot drift', () => {
     expect(BLOG_ENTRIES).toEqual(sourceEntries);

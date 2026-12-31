@@ -3,7 +3,7 @@ title: 'Connect MCP clients securely'
 description: 'Enable the project-bound Nibleaf MCP endpoint, connect clients by OAuth sign-in or personal keys, and operate write safety, audit, rate limits, and rollback.'
 audience: 'self-hosted Nibleaf operators and project administrators'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
+last_reviewed: '2027-01-01'
 verified_against: 'apps/server/src/mcp, packages/auth/src/mcp-oauth.ts, packages/shared/src/mcp.ts, migrations 20261106090000_mcp_write_audit_idempotency, 20261106120000_mcp_oauth, 20261106130000_mcp_audit_actor_index and 20261106130100_mcp_audit_oauth_grant_index, better-auth, @better-auth/mcp and @better-auth/cimd 1.7.18, and the official Model Context Protocol server SDK 2.0.0'
 lang: 'en'
 dir: 'ltr'
@@ -29,7 +29,7 @@ tool catalog, see the [AI assistant (MCP) reference](/reference/mcp).
 
 ## Check your release first
 
-This page describes the support-writer tools and OAuth, which ship in v0.2.1.
+This page describes the support-writer tools and OAuth, available since v0.2.1.
 The v0.2.0 image shipped only the read-only MCP surface. Apply the release's
 migrations before enabling the new capabilities. The bundled Compose files
 (`docker-compose.yml`, `docker-compose.prod.yml` and `docker-compose.coolify.yml`)

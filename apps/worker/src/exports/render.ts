@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { logger } from '@nibleaf/logger';
+import { assetKeysIn } from '@nibleaf/shared/asset-references';
 import { type CalloutType, normalizeType } from '@nibleaf/shared/callouts';
 import { pageDescription } from '@nibleaf/shared/markdown-text';
 import { replaceTags } from '@nibleaf/shared/markup-scan';
@@ -11,6 +12,7 @@ import {
   extractHeadings,
   isPageTranslation,
   publicLanguages,
+  publicSiteSnapshot,
   type SiteSnapshot,
   type SnapshotLanguage,
   type SnapshotPage,
@@ -53,6 +55,25 @@ export const selectPublishedAssets = (snapshot: SiteSnapshot, manifest: ExportAs
   const declaredBytes = referenced.reduce((total, asset) => total + asset.size, 0);
   if (declaredBytes > maxBytes) throw new Error(`Export assets exceed the ${maxBytes}-byte limit.`);
   return referenced;
+};
+
+/** The part of a published version that readers can open: no hidden page, no
+ * group, and no language that is switched off. HTML and PDF are made from it. */
+export const readerSnapshot = (snapshot: SiteSnapshot): SiteSnapshot => {
+  const served = publicSiteSnapshot(snapshot);
+  return { ...served, pages: served.pages.filter((page) => page.kind === 'PAGE' && !page.hidden) };
+};
+
+/** The files an HTML or PDF export needs: those its own pages or the site
+ * settings use, read as the live site reads them. Unlike the live site, these
+ * exports have no groups and no API reference, so their files stay out. */
+export const selectReaderAssets = (snapshot: SiteSnapshot, manifest: ExportAssetManifestItem[]): ExportAssetManifestItem[] => {
+  const { pages, project } = readerSnapshot(snapshot);
+  const used = assetKeysIn(
+    [pages, project],
+    manifest.map((asset) => asset.key),
+  );
+  return manifest.filter((asset) => used.has(asset.key));
 };
 
 export interface RenderedArtifact {
@@ -611,7 +632,9 @@ const robotsTxt = (snapshot: SiteSnapshot): string => {
   return 'User-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: *\nAllow: /\nSitemap: /sitemap.xml\n';
 };
 
-export const renderStaticHtml = (snapshot: SiteSnapshot, assets: ExportAsset[]): RenderedArtifact => {
+export const renderStaticHtml = (published: SiteSnapshot, assets: ExportAsset[]): RenderedArtifact => {
+  const snapshot = readerSnapshot(published);
+  const { pages } = snapshot;
   const files: Record<string, Uint8Array> = {
     'theme/theme.css': strToU8(exportThemeCss(snapshot)),
   };
@@ -619,11 +642,9 @@ export const renderStaticHtml = (snapshot: SiteSnapshot, assets: ExportAsset[]):
   // the live reader and PDF export by omitting hidden pages entirely, including
   // from the bundled client-side search index. Markdown ZIP remains the format
   // that intentionally preserves hidden source with `hidden: true` frontmatter.
-  const servedLanguages = new Set(publicLanguages(snapshot.project.languages).map((language) => language.code));
-  const pages = snapshot.pages.filter((page) => page.kind === 'PAGE' && !page.hidden && servedLanguages.has(page.languageCode));
   for (const page of pages) files[outputPath(snapshot, page)] = strToU8(pageDocument(snapshot, page, assets));
   for (const asset of assets) files[assetName(asset)] = asset.bytes;
-  const first = pages.find((page) => !page.hidden) ?? pages[0];
+  const [first] = pages;
   files['index.html'] = strToU8(
     first
       ? `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${escapeHtml(outputPath(snapshot, first))}"><a href="${escapeHtml(outputPath(snapshot, first))}">${escapeHtml(snapshot.project.name)}</a>`
@@ -696,13 +717,14 @@ export const renderMarkdownZip = (snapshot: SiteSnapshot, assets: ExportAsset[])
 };
 
 export const renderPdfHtml = (
-  snapshot: SiteSnapshot,
+  published: SiteSnapshot,
   assets: ExportAsset[],
   options: { pages?: SnapshotPage[]; includeCover?: boolean; internalLinkPrefix?: string } = {},
 ): string => {
+  const snapshot = readerSnapshot(published);
   const assetsByUrl = new Map(assets.map((asset) => [asset.url, asset]));
   const assetData = new Map<string, string>();
-  const pages = (options.pages ?? snapshot.pages).filter((page) => page.kind === 'PAGE' && !page.hidden);
+  const pages = options.pages ?? snapshot.pages;
   const content = pages
     .map((page) => {
       const direction = snapshot.project.languages.find((language) => language.code === page.languageCode)?.direction ?? 'LTR';

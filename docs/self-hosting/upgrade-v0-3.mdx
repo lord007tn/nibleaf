@@ -1,0 +1,162 @@
+---
+title: 'Upgrade from v0.2.1 to v0.3.0'
+description: 'Back up one Nibleaf server, update Compose and proxy settings, run migrations, and check the site before reopening.'
+audience: 'self-hosted operators running v0.2.1'
+content_type: 'how-to'
+last_reviewed: '2027-01-01'
+verified_against: 'docker-compose.prod.yml, .env.production.example, docker-entrypoint.sh, packages/database/prisma/migrations, scripts/release-acceptance.mjs'
+lang: 'en'
+dir: 'ltr'
+translation_key: 'self-hosting/upgrade-v0-3'
+---
+
+Upgrade directly from v0.2.1 in one maintenance window. No intermediate image
+is needed for the help panel. **Do not run the installer again.** If you run
+v0.1.2, [migrate the schedules and reach v0.2.1 first](/self-hosting/upgrade-v0-2).
+
+These commands assume Linux, Docker Compose 2.23.1 or newer and the directory
+containing the installer’s `.env` and `docker-compose.yml`. Use a fresh shell.
+For a repository install, use `docker-compose.prod.yml` as the base filename and
+set `export COMPOSE_FILE=docker-compose.prod.yml`. Keep the same project name,
+volumes, profiles and ordered `-f` files on every command. Stop on any error.
+
+## 1. Prepare a way back
+
+Record the running image and digest, volume names, site owners, who can open
+each site, invitations, join links and a few pages and uploads you can check.
+Save your Compose files, proxy configuration, `.env` and keys privately off the server.
+
+```bash
+docker compose ps -a
+docker compose images
+docker compose config --volumes
+```
+
+Use [Back up and test a restore](/self-hosting/backups-upgrades). Save a PostgreSQL
+dump and the stopped maxio volume together. For R2 or S3, take a matching bucket
+snapshot instead. Back up any ClickHouse and Qdrant data and settings separately.
+Restore into an isolated project with unused volumes and its own bucket. Open
+the restored records and files. Rehearse this upgrade there before changing the live site.
+
+## 2. Check the release files
+
+Wait for the [v0.3.0 assets](https://github.com/lord007tn/nibleaf/releases/tag/v0.3.0).
+Download into a new directory alongside the old file. Continue only if the
+checksum passes. Review the differences locally, including any custom ports.
+
+```bash
+(
+  set -eu
+  mkdir -m 700 release-v0.3.0
+  cd release-v0.3.0
+  url=https://github.com/lord007tn/nibleaf/releases/download/v0.3.0
+  curl -fsSLO "$url/docker-compose.yml"
+  curl -fsSLO "$url/SHA256SUMS"
+  grep '  docker-compose.yml$' SHA256SUMS | sha256sum -c -
+)
+```
+
+If you use [hybrid search](/self-hosting/search-ai), get the matching
+[search overlay](https://github.com/lord007tn/nibleaf/blob/v0.3.0/docker-compose.search.yml)
+from the tag. Keep your model, alias, dimensions and explicit limits. The default
+`SEARCH_CHAT_MAX_CONVERSATION_TOKENS` rises from 60000 to 150000. An unchanged
+index needs no routine rebuild. If changing models, choose a new collection version,
+save site connections again and verify the rebuilt index before switching.
+
+## 3. Stop writes and update the configuration
+
+Pause traffic and external writers. Wait for imports, Git sync, uploads,
+exports and publishes to finish. Take a **final** backup as in step 1.
+Skip the final `docker compose up -d` in the backup instructions. Keep the old
+services stopped. Confirm that no old worker is running.
+
+```bash
+docker compose --profile admin stop app admin server worker
+docker compose --profile admin ps -a
+```
+
+Replace only the base Compose file with the verified copy. Restore your local
+overrides, including the storage proxy port if you enabled it. Edit the existing
+`.env`. Keep all passwords and encryption keys, including `INTERNAL_API_SECRET`
+shared by the app, API and worker. Set `NIBLEAF_VERSION=v0.3.0`.
+
+- **Reverse proxy.** Trusted proxy checks are on by default. List public proxy
+  or CDN addresses or CIDR ranges in `TRUSTED_PROXY_ADDRESSES` on each receiving
+  service. Include public outgoing app and admin addresses on the API. Recount
+  `TRUSTED_PROXY_HOPS` on the app and API. Count every address after the visitor
+  in `X-Forwarded-For`, including private ones. Use zero if none follow the visitor.
+  Check the [proxy examples](/self-hosting/troubleshooting#readers-see-too-many-requests).
+- **Contact.** Set `SUPPORT_EMAIL` for support and `ABUSE_EMAIL` for reports.
+  Reports fall back to support. With neither address, the report link disappears.
+  `TERMS_URL` and `PRIVACY_URL` accept your own HTTPS pages.
+- **Files.** Keep `PUBLISHED_FILES_CHECK=enforce`. After the next publish, test
+  file links from outside the site too. If images disappear, `report` on the API
+  serves every file and logs refusals. Return to `enforce` after correcting the links.
+- **Analytics.** Keep your private `ANALYTICS_HASH_SALT`. If missing, generate
+  it once with `openssl rand -hex 32` and save it securely. New installations
+  generate it automatically. Production Compose now passes analytics, export
+  settings and MCP write and publish limits. Review values previously ignored.
+- **Offline servers.** Set `RELEASE_CHECK_ENABLED=false` to turn off GitHub release checks.
+
+Leave `ANALYTICS_MODE=disabled` and the `analytics` profile off if you do not use
+ClickHouse. For an existing external service keep its endpoint and credentials
+and apply the separate [ClickHouse migration](/self-hosting/clickhouse-analytics).
+To add bundled analytics later, set `CLICKHOUSE_PASSWORD`, configure grants and
+enable `COMPOSE_PROFILES=analytics` alongside your existing profiles. Before enabling capture, run the migration.
+
+```bash
+docker compose --profile analytics-tools run --rm analytics-migrate
+```
+
+## 4. Start v0.3.0 once
+
+Review `docker compose config` privately. Check the image, project, volumes and
+storage endpoint. If you use the admin panel, include `--profile admin` on pull
+and startup. Leave traffic paused.
+
+```bash
+(
+  set -eu
+  docker compose pull
+  docker compose up -d
+)
+docker compose ps -a
+docker compose logs migrate
+```
+
+Expect `migrate` to exit with code 0 before the API and worker start. It applies
+30 PostgreSQL migrations, from join links through invitation delivery. They also
+assign site permissions, separate site data and add page history, Trash, translation
+reviews and proposals. Check the count on a standard v0.2.1 upgrade.
+
+```bash
+docker compose exec -T postgres psql -U nibleaf -d nibleaf -Atc "SELECT count(*) FROM _prisma_migrations WHERE migration_name BETWEEN '20261108150000_join_links' AND '20261229074500_reader_invitation_delivery' AND finished_at IS NOT NULL AND rolled_back_at IS NULL"
+```
+
+## 5. Check before reopening
+
+- Check the running image digest, [Server status](/self-hosting/server-status),
+  API and worker health, email delivery and scheduled jobs. Reload dashboard tabs,
+  especially Add-ons and Publish. Test both an existing session and a new sign-in.
+- Compare owners, site permissions and private reader access with your list.
+  Check canceled invitations and revoked join links. The migration marks an
+  organization without an owner for repair. Stop if the following query returns
+  any IDs and resolve ownership before reopening.
+
+```bash
+docker compose exec -T postgres psql -U nibleaf -d nibleaf -c 'SELECT id FROM organization WHERE "needsRepair"'
+```
+
+- Read old pages and files. On a test site, upload a new image, publish, search
+  and open the result signed out. Check navigation, redirects, Git sync and
+  any private pages with and without permission. Review queued publishes again
+  if refused. Wait until you intend to stay on v0.3.0 before enabling the help panel.
+
+## If a check fails
+
+Keep writes stopped. Save the logs privately and keep the failed database and
+volumes for diagnosis. If no migration ran, restore the old configuration and
+image. If any migration started or you are unsure, **do not start v0.2.1 on
+that database**. Changing the image cannot undo data changes. Restore the
+final matching backup into clean targets with the old image and keys, verify
+records and files, then switch traffic. Changes after the backup will be lost.

@@ -248,12 +248,11 @@ export function nibleafPublicOpenApi(origin: string) {
                   type: 'array',
                   items: {
                     type: 'object',
-                    required: ['version', 'date', 'title', 'pages'],
+                    required: ['version', 'date', 'title'],
                     properties: {
                       version: { type: 'integer' },
                       date: { type: 'string', format: 'date-time' },
                       title: { type: 'string' },
-                      pages: { type: 'integer', minimum: 0 },
                     },
                   },
                 },

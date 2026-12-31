@@ -1,9 +1,18 @@
 import { type Prisma, prisma } from '@nibleaf/database';
+import { settings_import_mintlify_dashboard as dashboardMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_dashboard';
+import { settings_import_mintlify_keptdefault } from '@nibleaf/i18n/messages/settings_import_mintlify_keptdefault';
+import { settings_import_mintlify_redirects as redirectsMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_redirects';
 import { slugify } from '@nibleaf/shared';
 import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
 import { badRequest, ImportError } from '@/errors';
 import { importDocumentSchema } from '@/validators/importers';
-import { captureImportDraft, createImportReplacementBranch, createImportVersionBranch, promoteImportReplacementBranch } from '../branches';
+import {
+  captureImportDraft,
+  createImportReplacementBranch,
+  createImportVersionBranch,
+  getDefaultBranch,
+  promoteImportReplacementBranch,
+} from '../branches';
 import { importTransactionFailure } from '../import-draft';
 import { createImportHistory, type ImportHistory, importHistoryWarnings } from '../import-overwrite';
 import { discardImportStaging } from '../import-staging';
@@ -51,7 +60,7 @@ import { emptySummary, type ImporterSource, type ImportSummary, startImportProgr
 export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
   id: 'mintlify',
 
-  async run({ organizationId, projectId, userId, input, progress = startImportProgress() }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, locale, input, progress = startImportProgress() }): Promise<ImportSummary> {
     await assertProjectInOrg(organizationId, projectId);
     const draft = await captureImportDraft(projectId);
     // Read settings after the fingerprint: a change during this read or the
@@ -112,6 +121,10 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     const staged = new Map<string, string>();
     try {
       const summary = emptySummary();
+      summary.warnings.push(dashboardMessage({}, { locale }));
+      if (Array.isArray(config.redirects) && config.redirects.length) {
+        summary.warnings.push(redirectsMessage({ count: config.redirects.length, file: configName }, { locale }));
+      }
       // Nav page paths are relative to the config file's directory.
       const baseDir = configPath.includes('/') ? `${configPath.slice(0, configPath.lastIndexOf('/'))}/` : '';
       const currentTarget = await defaultImportTarget(projectId);
@@ -268,9 +281,9 @@ const ensureVersionTarget = async (
       if (!collision) {
         state.defaultName = version.name;
       } else {
-        summary.warnings.push(
-          `Kept the existing default version "${state.defaultName}" because a separate "${version.name}" version already exists.`,
-        );
+        // The site's own default, not `state.defaultName`: that can be this import's temporary version, which nobody can see.
+        const { name: current } = await getDefaultBranch(projectId);
+        summary.warnings.push(settings_import_mintlify_keptdefault({ version: version.name, current }));
         return { ...defaultTarget, branchId: collision, history };
       }
     }

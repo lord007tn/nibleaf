@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { assertManifestMatches, buildSelfHostRelease } from './self-host-release.mjs';
 
-test('published v0.2.1 inputs remain checksum-identical while next-release templates evolve', async () => {
+test('self-host release snapshots match the manifest checksums', async () => {
   const release = await buildSelfHostRelease();
   assertManifestMatches(release);
 });
@@ -42,12 +42,12 @@ test('smoke refuses retained data and never prints Docker environment or service
   const script = await readFile('scripts/self-host-smoke.mjs', 'utf8');
   assert.ok(script.indexOf('assertUnusedProject(project)') < script.indexOf('await mkdtemp'));
   assert.doesNotMatch(script, /console\.error|throw error|console\.log\(dc/);
-  assert.match(script, /image: 'v0\.2\.1'/);
+  assert.match(script, /image: env\.NIBLEAF_VERSION/);
   const restore = await readFile('scripts/self-host-restore.test.mjs', 'utf8');
   assert.ok(restore.indexOf("assertUnusedProject('nibleaf-selfhost')") < restore.indexOf("dc('up'"));
 });
 
-test('next-release Compose forwards documented export/MCP values and includes bounded analytics', async () => {
+test('production Compose forwards documented export/MCP values and includes bounded analytics', async () => {
   const example = await readFile('.env.production.example', 'utf8');
   const keys = [...example.matchAll(/^(EXPORT_\w+|MCP_WRITE_RATE_LIMIT_PER_MIN|MCP_PUBLISH_RATE_LIMIT_PER_HOUR|PUBLISHED_FILES_CHECK)=/gm)].map(
     (match) => match[1],
@@ -63,6 +63,7 @@ test('next-release Compose forwards documented export/MCP values and includes bo
     CLICKHOUSE_PASSWORD: 'fixture',
     ANALYTICS_MODE: 'clickhouse',
     INTERNAL_API_SECRET: 'fixture-internal',
+    TRUSTED_PROXY_ADDRESSES: '192.0.2.1,2001:db8::/48',
     ANALYTICS_CONCURRENCY: '3',
     ANALYTICS_HASH_SALT: 'fixture-salt',
     CLICKHOUSE_URL: 'http://fixture-clickhouse:8123',
@@ -104,6 +105,7 @@ test('next-release Compose forwards documented export/MCP values and includes bo
       { env, encoding: 'utf8' },
     ),
   );
+  for (const name of ['app', 'server']) assert.equal(config.services[name].environment.TRUSTED_PROXY_ADDRESSES, env.TRUSTED_PROXY_ADDRESSES);
   for (const service of ['server', 'worker', 'app', 'admin', 'analytics-migrate']) {
     const actual = config.services[service].environment;
     for (const key of keys) assert.equal(actual[key], env[key], `${service}.${key}`);
@@ -153,6 +155,7 @@ test('next-release Compose forwards documented export/MCP values and includes bo
 test('operator proxy guidance counts private hops and links to the troubleshooting table', async () => {
   for (const path of ['.env.example', '.env.production.example', 'docker-compose.prod.yml', 'docker-compose.coolify.yml']) {
     const source = await readFile(path, 'utf8');
+    assert.match(source, /^TRUSTED_PROXY_ADDRESSES=$|^ {2}TRUSTED_PROXY_ADDRESSES: \$\{TRUSTED_PROXY_ADDRESSES:-\}$/m);
     assert.match(source, /Count every address after the client in X-Forwarded-For, private ones included/);
     assert.match(source, /troubleshooting#readers-see-too-many-requests/);
     assert.doesNotMatch(source, /Private (?:proxy )?hops are skipped automatically/);

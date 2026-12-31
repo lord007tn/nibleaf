@@ -1,3 +1,5 @@
+import { supportEmail } from './support-email';
+
 interface AuthErrorLike {
   code?: string;
   message?: string;
@@ -9,6 +11,7 @@ type AuthErrorKey =
   | 'auth.otp.tooManyAttempts'
   | 'auth.otp.codeLocked'
   | 'auth.error.suspended'
+  | 'auth.otp.emailSupport'
   | 'auth.error.serverError'
   | 'auth.legal.termsRequired'
   | 'auth.legal.signupClosed';
@@ -39,17 +42,25 @@ export function isAccountSuspendedError(error: AuthErrorLike | null | undefined)
 /**
  * One policy for every auth screen. Better Auth's `error.message` is English,
  * technical copy, so the screen shows localized text chosen from the error's
- * code/status: a suspended account is told to contact support, rate limits say
+ * code/status: a suspension can include a support address, rate limits say
  * to wait, server failures say the problem is on our side (not the person's
  * connection: a request that never arrived throws instead, and callers show
  * `auth.error.tryAgain` for that), and anything else gets the operation's own
  * `fallback` (for example "That code is invalid or expired").
  */
-export function friendlyAuthError(error: AuthErrorLike | null | undefined, t: (key: AuthErrorKey) => string, fallback: string): string {
+export function friendlyAuthError(
+  error: AuthErrorLike | null | undefined,
+  t: (key: AuthErrorKey, variables?: { email: string }) => string,
+  fallback: string,
+): string {
   const code = errorCode(error);
   if (code === 'TERMS_REQUIRED') return t('auth.legal.termsRequired');
   if (code === 'SIGNUP_CLOSED') return t('auth.legal.signupClosed');
-  if (isAccountSuspendedError(error)) return t('auth.error.suspended');
+  if (isAccountSuspendedError(error)) {
+    const email = supportEmail();
+    const message = t('auth.error.suspended');
+    return email ? `${message} ${t('auth.otp.emailSupport', { email })}` : message;
+  }
   if (isCodeLockedError(error)) return t('auth.otp.codeLocked');
   if (error?.status === 429 || code.includes('TOO_MANY')) return t('auth.otp.tooManyAttempts');
   // The email queue's stable code already has an operation-specific fallback ("Could not send a code").
@@ -146,7 +157,11 @@ export function otpFailure(
  * in use". Those get their own message instead of "the code is invalid", so a
  * writer isn't sent to request codes that can never work.
  */
-export function friendlyEmailChangeError(error: AuthErrorLike | null | undefined, t: (key: EmailChangeErrorKey) => string, fallback: string): string {
+export function friendlyEmailChangeError(
+  error: AuthErrorLike | null | undefined,
+  t: (key: EmailChangeErrorKey, variables?: { email: string }) => string,
+  fallback: string,
+): string {
   const code = errorCode(error);
   const message = error?.message ?? '';
   if (code === 'INVALID_EMAIL') return t('validation.emailInvalid');

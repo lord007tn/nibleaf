@@ -109,7 +109,7 @@ export const readImportComponentTag = (source: string, start: number): { end: nu
 
 /** The same block maps markdown-it gives the editor, including nested containers.
  * Only block parsing is needed: do not parse every prose link just to find code. */
-export const importCodeLines = (source: string): boolean[] => {
+export const importCodeLines = (source: string, includeIndented = true): boolean[] => {
   const normalized = source.replace(/\r\n?/g, '\n').replaceAll('\u0000', '\uFFFD');
   const tokens: Token[] = [];
   markdown.block.parse(normalized, markdown, {}, tokens);
@@ -195,7 +195,7 @@ export const importCodeLines = (source: string): boolean[] => {
     return Boolean(fence);
   });
   for (const token of tokens) {
-    if ((token.type === 'fence' || token.type === 'code_block') && token.map) {
+    if ((token.type === 'fence' || (includeIndented && token.type === 'code_block')) && token.map) {
       // A closing MDX fence can look like a new, unclosed Markdown fence after
       // an HTML block swallowed its opener. Do not extend that false range.
       if (lines[token.map[0]] && (!eligibleOpeners.has(token.map[0]) || componentOpeners.has(token.map[0]))) continue;
@@ -206,8 +206,10 @@ export const importCodeLines = (source: string): boolean[] => {
 };
 
 /** Hide whole code blocks before importer passes; restore their exact source bytes. */
-export const protectImportCode = (source: string) => {
-  const code = importCodeLines(source);
+export const protectImportCode = (
+  source: string,
+  { code = importCodeLines(source), protectSpans = (text: string) => protectMarkdownCode(text, { fences: false }) } = {},
+) => {
   const lines = source.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? [];
   let prefix = `\uE000${randomUUID()}:`;
   while (source.includes(prefix)) prefix = `\uE000${randomUUID()}:`;
@@ -225,7 +227,7 @@ export const protectImportCode = (source: string) => {
     blocks.set(key, literal);
     output.push(key, /[\r\n]$/.test(literal) ? '\n' : '');
   }
-  const inline = protectMarkdownCode(output.join(''), { fences: false });
+  const inline = protectSpans(output.join(''));
   const placeholder = new RegExp(`${prefix}(\\d+)\uE001\\n?`, 'g');
   return {
     content: inline.content,

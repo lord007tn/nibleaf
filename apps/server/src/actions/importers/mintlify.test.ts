@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { MintlifyImportBody } from '@nibleaf/validators';
 import { unzipSync } from 'fflate';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_IMPORT_FILES, parseFrontmatter } from './content';
 import { type ImportSummary, startImportProgress } from './types';
 
@@ -78,8 +78,9 @@ vi.mock('@nibleaf/database', () => ({
 }));
 vi.mock('../branches', () => ({
   captureImportDraft: vi.fn(async () => 'draft-before-source-read'),
-  createImportVersionBranch: vi.fn(async () => ({ id: 'other-version' })),
-  createImportReplacementBranch: vi.fn(async () => ({ id: 'import-branch' })),
+  createImportVersionBranch: vi.fn(async () => ({ id: 'other-version', name: 'import-mintlify-0b1c2d3e' })),
+  createImportReplacementBranch: vi.fn(async () => ({ id: 'import-branch', name: 'import-mintlify-9f8e7d6c' })),
+  getDefaultBranch: vi.fn(async () => ({ id: 'main-version', name: 'main' })),
   promoteImportReplacementBranch: vi.fn(async () => ({})),
 }));
 vi.mock('../languages', () => ({
@@ -198,7 +199,7 @@ vi.mock('./persistence', () => ({
 import { prisma } from '@nibleaf/database';
 import { AppError } from '@/errors';
 import { findImportedAsset, storeAsset } from '../assets';
-import { promoteImportReplacementBranch } from '../branches';
+import { getDefaultBranch, promoteImportReplacementBranch } from '../branches';
 import * as github from './github';
 import { importFailure } from './import-failure';
 import { mintlifyImporter } from './mintlify';
@@ -269,6 +270,32 @@ describe('unlisted Mintlify files', () => {
 describe('Mintlify reader access', () => {
   const page = (slug: string) => mem.rows.find((row) => row.kind === 'PAGE' && row.slug === slug);
   const file = (path: string, settings = '') => mem.repoFiles.set(`${path}.mdx`, settings ? `---\n${settings}\n---\nText` : 'Text');
+
+  it.each(['docs.json', 'mint.json'])('names the redirects left out of %s', async (name) => {
+    mem.repoFiles.set(
+      name,
+      JSON.stringify({
+        navigation: { pages: ['intro'] },
+        redirects: [
+          { source: '/a', destination: '/b' },
+          { source: '/c', destination: '/d' },
+        ],
+      }),
+    );
+    file('intro');
+    const { warnings } = await runImport();
+    expect(warnings.filter((line) => /redirect/i.test(line))).toEqual([expect.stringContaining('2')]);
+    expect(warnings.join()).toContain(name);
+  });
+
+  it('always warns about dashboard restrictions, even without repository settings', async () => {
+    setNavigation({ pages: ['intro'] });
+    file('intro');
+    const { warnings } = await runImport();
+    expect(warnings.filter((line) => /dashboard/i.test(line))).toEqual([expect.stringMatching(/repository.*\. Check.*before publishing/i)]);
+    expect(page('intro')).toBeDefined();
+    expect(page('intro')?.hidden).toBeFalsy();
+  });
 
   it.each([true, false])('detects an unlisted restriction with replacement %s', async (replaceExisting) => {
     setNavigation({ pages: ['intro', 'billing'] });
@@ -865,7 +892,10 @@ describe('mintlify importNodes slug collisions', () => {
       const pages = mem.rows.filter((row) => row.kind === 'PAGE');
       expect(pages).toHaveLength(1);
       expect(pages[0]?.content).toBe(`# Intro\n\n${literal}\n\n![Real](${hosted})`);
-      expect(summary.warnings).toEqual(['Replaced the existing draft navigation only after the complete Mintlify import succeeded.']);
+      expect(summary.warnings).toEqual([
+        expect.stringMatching(/Mintlify dashboard/),
+        'Replaced the existing draft navigation only after the complete Mintlify import succeeded.',
+      ]);
     }
     expect(findImportedAsset).toHaveBeenCalledTimes(2);
     expect(storeAsset).not.toHaveBeenCalled();
@@ -1046,6 +1076,67 @@ describe('mintlify language import', () => {
       { kind: 'update', code: 'en', position: 1, isDefault: true, enabled: true },
       { kind: 'update', code: 'ar', position: 0, enabled: false },
     ]);
+  });
+});
+
+describe('a source version the site already has', () => {
+  const versions = [
+    { version: 'v2', default: true, pages: ['intro'] },
+    { version: 'v1', pages: ['old'] },
+  ];
+  const siteHas = (name?: string) =>
+    vi
+      .mocked(prisma.branch.findFirst)
+      .mockImplementation((async ({ where }: { where: { name: string } }) => (where.name === name ? { id: `site-${name}` } : null)) as never);
+  beforeEach(() => {
+    for (const page of ['intro', 'old']) mem.repoFiles.set(`${page}.mdx`, `# ${page}`);
+  });
+  afterEach(() => siteHas(undefined));
+
+  it.each([true, false])(
+    'names the site’s default version and the source’s, never the temporary one (replaceExisting: %s)',
+    async (replaceExisting) => {
+      siteHas('v2');
+      setNavigation({ versions });
+      const summary = await runImport({ replaceExisting });
+      expect(summary.warnings).toContain('Imported "v2" into the version with that name. "main" is still the default version.');
+      expect(JSON.stringify(summary)).not.toContain('import-mintlify-');
+    },
+  );
+
+  it('names a default version that was renamed by its current name', async () => {
+    siteHas('v2');
+    vi.mocked(getDefaultBranch).mockResolvedValueOnce({ id: 'main-version', name: 'stable' } as never);
+    setNavigation({ versions });
+    const summary = await runImport();
+    expect(summary.warnings).toContain('Imported "v2" into the version with that name. "stable" is still the default version.');
+  });
+
+  it('shows no temporary name when the source’s version is named like the site’s default', async () => {
+    siteHas('main');
+    setNavigation({ versions: [{ version: 'main', default: true, pages: ['intro'] }, versions[1]] });
+    const summary = await runImport();
+    expect(summary.warnings.filter((warning) => warning.includes('"main" is still the default version'))).toHaveLength(1);
+    expect(JSON.stringify(summary)).not.toContain('import-mintlify-');
+  });
+
+  it('does so for every language', async () => {
+    siteHas('v2');
+    setNavigation({
+      languages: [
+        { language: 'en', default: true, versions },
+        { language: 'ar', versions: [{ version: 'v2', default: true, pages: ['ar/intro'] }] },
+      ],
+    });
+    mem.repoFiles.set('ar/intro.mdx', '# مقدمة');
+    const summary = await runImport();
+    expect(summary.warnings.filter((warning) => warning.includes('"main" is still the default version'))).toHaveLength(2);
+    expect(JSON.stringify(summary)).not.toContain('import-mintlify-');
+  });
+
+  it('leaves the temporary names out when nothing collides', async () => {
+    setNavigation({ versions });
+    expect(JSON.stringify(await runImport())).not.toContain('import-mintlify-');
   });
 });
 

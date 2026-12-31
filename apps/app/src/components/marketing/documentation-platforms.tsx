@@ -2,6 +2,8 @@ import { ExternalLink } from 'lucide-react';
 import { MarketingShell, primaryButton } from '@/components/cloud-marketing';
 import { checkedOn } from '@/lib/comparison-facts';
 import { docusaurusGuide } from './copy/migration-guides';
+import { MixedDirectionExample } from './mixed-direction-example';
+import { PlatformExamples } from './platform-examples';
 
 const platforms = [
   {
@@ -130,6 +132,8 @@ export function DocumentationPlatformsPage({ stars = 0 }: { stars?: number }) {
           </div>
         </section>
 
+        <MixedDirectionExample lang="en" />
+
         <section className="border-border border-y bg-card/40">
           <div className="mx-auto max-w-4xl px-6 py-16">
             <h2 className="font-semibold text-3xl tracking-tight">Read the evidence and test the caveat</h2>
@@ -185,6 +189,8 @@ export function DocumentationPlatformsPage({ stars = 0 }: { stars?: number }) {
             </p>
           </div>
         </section>
+
+        <PlatformExamples lang="en" />
 
         <section className="mx-auto max-w-5xl px-6 pb-24">
           <div className="rounded-2xl bg-foreground px-8 py-14 text-center text-background">
