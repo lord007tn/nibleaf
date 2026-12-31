@@ -6,6 +6,19 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- **Self-hosting upgrade:** Update your Compose file and run `docker compose up -d`.
+  Until you set `SUPPORT_EMAIL`,
+  suspended accounts, new sign-in emails and publishing errors for sites taken
+  down by moderators no longer name an address. If neither `ABUSE_EMAIL` nor
+  `SUPPORT_EMAIL` is set, the published footer no longer shows **Report abuse**. Set `TERMS_URL` and `PRIVACY_URL` to link
+  to your own HTTPS pages at sign-in and sign-up.
+- Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
+- Docusaurus notes, labelled tabs and heading links now display without converting their source. Git sync and publish checks flag omitted components, shared content, replaced labels and duplicate heading IDs. A heading that ends with `{#word}` now uses `word` as its link id and no longer shows it. Links to the old generated id of such a heading need updating.
+- English and Arabic comparison pages show the product and a passage of Arabic with code. The GitBook and Mintlify
+  alternatives pages list what an import moves, changes and loses.
+- The import page now says before you start that private repositories can't be imported yet and how many pages one import takes. On a site that already has pages, it recommends importing into a new site.
+- The summary of a Mintlify import with versions no longer shows the name of the import's temporary version.
+
 - The RTL documentation readiness grader now offers all 27 checks, results and reproduction steps in Arabic.
 
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
@@ -207,6 +220,26 @@ the canonical path without guessing from draft content.
 - A pull request preview link now ends after 30 days, when the preview of a newer commit is
   ready, or when the pull request closes. Reopening makes a new link at the next sync.
   **Settings → Git** shows an ended preview as expired.
+- **Readers can't open files that only hidden or deleted pages use.** Anyone with the
+  address of such an image or file could still open it. Now it gets a "not found"
+  response, while your team can still open every file. This starts for each site at its
+  next publish, and copies in browsers and caches can last up to a day. Links from outside
+  your docs, such as in a README or an email, stop working when no visible page uses the
+  file. Self-hosted: if images go missing after a publish, set
+  `PUBLISHED_FILES_CHECK=report` on the API service to serve every file again and log what
+  the check would refuse (#1172).
+- **New browser ids no longer make a search or question look repeated.** Nibleaf counted
+  ids that the visitor's browser sends. From this version on, a search term or question
+  counts once per visitor network and day, using a daily hash of the network address; the
+  address is never stored. Searches and questions recorded earlier count as before, so
+  nothing disappears from your lists. If you self-host, make sure your proxy forwards
+  visitor addresses and `ANALYTICS_HASH_SALT` is your own secret, not the sample value,
+  or new terms stay hidden and new questions aren't listed as repeated (#1026).
+- A page problem you dismissed no longer comes back because of a vote with a date in the
+  future. An event dated more than five minutes ahead now gets the server's time (#1028).
+- A site's **Overview** reads the questions readers asked at most once every 30 seconds,
+  so opening it often puts less load on ClickHouse. Dismissed problems and deleted
+  conversations still disappear at once (#1027).
 - Pull request previews no longer include hidden pages or languages that are turned off, or pages
   deleted after the preview was made. They stop when a site is taken down, and their links are
   no longer written to the request log.

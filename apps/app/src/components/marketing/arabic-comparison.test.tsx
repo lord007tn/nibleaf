@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Markdown } from '@/components/markdown';
 import { BLOG_ENTRIES } from '@/lib/blog';
 import { comparisons, type FeatureCell, nibleafPricing, roundups } from '@/lib/comparison-data';
 import { comparisonsAr, nibleafPricingAr, roundupsAr } from '@/lib/comparison-data.ar';
@@ -8,10 +11,12 @@ import { publishedDocs } from '@/lib/marketing-docs.test-utils';
 import { marketingHtmlToMarkdown } from '@/lib/marketing-markdown';
 import { marketingSitemapEntries } from '@/lib/marketing-sitemap';
 import { ArabicAlternativesPage, ArabicComparePage } from './arabic-comparison-page';
+import { ArabicDocumentationPlatformsPage } from './arabic-seo';
 import { BlogIndexPage } from './blog';
 import { AlternativesPage, ComparePage } from './comparison-page';
 import { comparisonPageAr } from './copy/comparison-page.ar';
 import { comparisonPageEn } from './copy/comparison-page.en';
+import { DocumentationPlatformsPage } from './documentation-platforms';
 
 const render = (page: React.ReactElement) => {
   const root = document.createElement('div');
@@ -146,8 +151,135 @@ describe('Arabic comparison pages', () => {
       const text = paragraph.textContent ?? '';
       if (!/[\u0600-\u06ff]/u.test(text)) continue;
       const bare = paragraph.cloneNode(true) as Element;
-      for (const isolated of bare.querySelectorAll('bdi')) isolated.remove();
+      for (const isolated of bare.querySelectorAll('bdi, code[dir="ltr"]')) isolated.remove();
       expect(bare.textContent, text).not.toMatch(/[A-Za-z$]/);
+    }
+  });
+});
+
+const ARABIC = /[\u0600-\u06ff]/u;
+
+describe('product pictures', () => {
+  it.each(pages)('shows one capture on %s and on %s, described in the language of the page', (arabicPath, englishPath, arabic, english) => {
+    for (const [lang, root] of [
+      ['ar', arabic()],
+      ['en', english()],
+    ] as const) {
+      const figures = root.querySelectorAll('main figure');
+      expect(figures).toHaveLength(1);
+      const images = [...root.querySelectorAll('main figure img')];
+      expect(images.length).toBeGreaterThan(0);
+      for (const image of images) {
+        const alt = image.getAttribute('alt') ?? '';
+        expect(alt.length).toBeGreaterThan(20);
+        expect(ARABIC.test(alt), alt).toBe(lang === 'ar');
+        // The file names carry the language of the capture.
+        expect(image.getAttribute('src')).toContain(`-${lang}-`);
+        expect(Number(image.getAttribute('width'))).toBeGreaterThan(0);
+        expect(Number(image.getAttribute('height'))).toBeGreaterThan(0);
+        expect(image.getAttribute('loading')).toBe('lazy');
+      }
+      const path = lang === 'ar' ? arabicPath : englishPath;
+      const pictures = marketingHtmlToMarkdown(root.outerHTML, `https://nibleaf.com${path}`).match(/!\[[^\]]*\]\([^)]*\)/gu);
+      expect(pictures).toHaveLength(1);
+      expect(pictures?.[0]).not.toContain('-dark-');
+      const caption = figures[0]?.querySelector('figcaption')?.textContent ?? '';
+      expect(caption).not.toBe('');
+      expect(ARABIC.test(caption), caption).toBe(lang === 'ar');
+    }
+  });
+});
+
+describe('Arabic text with code', () => {
+  beforeAll(async () => {
+    await import('@/components/markdown-rich');
+  }, 30_000);
+
+  const withExample = [
+    ...pages.flatMap(([path, englishPath, arabic, english]) => [[path, arabic] as const, [englishPath, english] as const]),
+    ['/ar/documentation-platforms', () => render(<ArabicDocumentationPlatformsPage />)] as const,
+    ['/documentation-platforms', () => render(<DocumentationPlatformsPage />)] as const,
+  ];
+
+  /** The direction and text of every paragraph and code element, in order. */
+  const directions = (root: Element | null) =>
+    [...(root?.querySelectorAll('p, pre, code') ?? [])].map((node) => [
+      node.tagName,
+      node.getAttribute('dir'),
+      (node.textContent ?? '').replaceAll(/\s+/gu, ' ').trim(),
+    ]);
+
+  // The passage is in the Arabic installation guide, so the example shows real documentation.
+  const guide = readFileSync(join(import.meta.dirname, '../../../../../docs/ar/getting-started/self-hosted.mdx'), 'utf8').replaceAll('\r\n', '\n');
+  const passage = /```bash\nuname -m\n[\s\S]*?```\n\n[^\n]+(?:\n[^\n]+)*/u.exec(guide)?.[0] ?? '';
+
+  it.each(withExample)('is laid out on %s as the reader lays out the same Markdown', (_path, page) => {
+    const example = page().querySelector('main [data-example="arabic-code"]');
+    expect(example?.getAttribute('lang')).toBe('ar');
+    expect(example?.getAttribute('dir')).toBe('rtl');
+    expect(example?.querySelector('pre')?.getAttribute('dir')).toBe('ltr');
+    expect(example?.querySelectorAll('p code[dir="ltr"]').length).toBeGreaterThan(0);
+    const reader = render(<Markdown content={passage} site={{ projectId: 'docs', lang: 'ar' }} />);
+    expect(directions(example ?? null)).toEqual(directions(reader));
+  });
+});
+
+describe('moving from GitBook or Mintlify', () => {
+  const migrating = pages.filter(([path]) => /alternatives\/(?:gitbook|mintlify)$/.test(path));
+  const rows = (root: HTMLElement) =>
+    [...root.querySelectorAll('main #migration [data-outcome]')].map((list) => ({
+      outcome: list.getAttribute('data-outcome'),
+      items: [...list.querySelectorAll('li')].map((row) => row.getAttribute('data-item')),
+    }));
+
+  it.each(migrating)('opens %s and %s with the licence and self-hosting', (_path, _englishPath, arabic, english) => {
+    for (const root of [arabic(), english()]) {
+      const opening = root.querySelector('main h1 + p')?.textContent ?? '';
+      expect(opening).toContain('AGPL-3.0');
+      expect(opening).toContain('Docker Compose');
+    }
+  });
+
+  it.each(migrating)('lists what moves, changes and is lost on %s as on %s', (_path, _englishPath, arabic, english) => {
+    const expected = rows(english());
+    expect(expected.map(({ outcome }) => outcome)).toEqual(['moves', 'changes', 'lost']);
+    for (const { items } of expected) {
+      expect(items.length).toBeGreaterThan(0);
+      expect(items).not.toContain(null);
+    }
+    expect(rows(arabic())).toEqual(expected);
+  });
+
+  it.each(migrating)('puts the import section of %s and %s before the list of alternatives', (_path, _englishPath, arabic, english) => {
+    for (const root of [arabic(), english()]) {
+      const sections = [...root.querySelectorAll('main figure, main #migration, main ol')].map((node) => node.id || node.tagName);
+      expect(sections).toEqual(['FIGURE', 'migration', 'OL']);
+    }
+  });
+
+  it.each(migrating)('links the migration guide from the block on %s and %s', (path, _englishPath, arabic, english) => {
+    const guide = path.endsWith('gitbook') ? 'migrate-from-gitbook' : 'migration';
+    for (const [root, prefix] of [
+      [arabic(), 'ar/'],
+      [english(), ''],
+    ] as const) {
+      const links = [...root.querySelectorAll('main #migration a')].map((link) => link.getAttribute('href'));
+      expect(links).toEqual([`https://docs.nibleaf.com/${prefix}use-nibleaf/${guide}`]);
+    }
+  });
+
+  it('shows on the GitBook pages, left to right, a redirect the import is tested with', () => {
+    const importerTest = readFileSync(
+      join(import.meta.dirname, '../../../../server/src/actions/importers/migration-guides.test.ts'),
+      'utf8',
+    ).replaceAll('\\n', '\n');
+    const gitbook = migrating.find(([path]) => path.endsWith('gitbook'));
+    for (const root of [gitbook?.[2](), gitbook?.[3]()]) {
+      const example = root?.querySelector('main #migration pre');
+      expect(example?.getAttribute('dir')).toBe('ltr');
+      // The scrolling box as well, or an Arabic page opens it at the end of the line.
+      expect(example?.parentElement?.getAttribute('dir')).toBe('ltr');
+      expect(importerTest).toContain(example?.textContent);
     }
   });
 });

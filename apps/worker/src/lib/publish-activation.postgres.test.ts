@@ -10,6 +10,7 @@ vi.mock('@nibleaf/email', () => ({
 
 import { notifyDeployment } from './notify';
 import { recordPublishReady } from './publish-activation';
+import { buildDeploymentAssetReferences } from './publish-asset-references';
 
 // Explicit opt-in: CI supplies its disposable migrated PostgreSQL service.
 it.skipIf(process.env.ACTIVATION_INTEGRATION !== '1')(
@@ -100,3 +101,44 @@ it.skipIf(process.env.ACTIVATION_INTEGRATION !== '1')(
   },
   30_000,
 );
+
+it.skipIf(process.env.ACTIVATION_INTEGRATION !== '1')('lists a stored file with an unusual name among the files readers can reach', async () => {
+  const run = randomUUID();
+  const key = (name: string) => `projects/${run}/assets/${name}`;
+  const organization = await prisma.organization.create({
+    data: { name: 'Synthetic files QA', projects: { create: { id: run, name: 'Synthetic', slug: run } } },
+  });
+  try {
+    const stored = [key('imports/gitbook-0123456789abcdef01234567-screenshot-10-30.45 pm'), key('plain.png')];
+    await prisma.asset.createMany({ data: stored.map((name) => ({ projectId: run, key: name, url: name, contentType: 'image/png', size: 1 })) });
+    const references = await buildDeploymentAssetReferences({
+      project: { id: run, name: '', slug: '', description: null, icon: null, config: null, languages: [], versions: [] },
+      pages: [
+        {
+          id: 'one',
+          parentId: null,
+          versionId: 'v',
+          updatedAt: '',
+          languageCode: 'en',
+          kind: 'PAGE',
+          title: '',
+          slug: '',
+          path: '',
+          icon: null,
+          description: null,
+          content: stored.map((name) => `![](</api/public/assets/${name}>)`).join(' '),
+          config: null,
+          translationKey: null,
+          position: 0,
+          hidden: false,
+        },
+      ],
+      generatedAt: '',
+    });
+    expect(references.readerKeys).toEqual(expect.arrayContaining(stored));
+  } finally {
+    await prisma.project.deleteMany({ where: { organizationId: organization.id } });
+    await prisma.organization.delete({ where: { id: organization.id } });
+    await prisma.$disconnect();
+  }
+});

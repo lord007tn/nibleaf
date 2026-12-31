@@ -1,3 +1,4 @@
+import { type DefaultTreeAdapterTypes, parseFragment } from 'parse5';
 import type { SiteSnapshot, SnapshotPage, SnapshotPageConfig, SnapshotProject } from './site';
 
 export class AssetReferenceBudgetExceeded extends Error {
@@ -47,13 +48,24 @@ export type PublishedAssetReferences = {
   entries: [string, number[], number[]][];
   chromeKeys: string[];
   chromeBase: SnapshotProject;
+  /** The files readers can reach: used by a visible page (in any language or
+   *  version, also one that is switched off), the API reference or a published
+   *  redirect. Sorted. Absent when it could not be made, and in publishes from
+   *  before it existed: then nobody can tell, and every file stays readable. */
+  readerKeys?: string[];
   weight: number;
 };
 export const MAX_PUBLISHED_ASSET_INDEX_BYTES = 16 * 1024 * 1024;
 const MAX_BINDINGS = 1_000_000;
+/** Limits for the readers' file list alone. Past them a publish goes through without the list. */
+const MAX_READER_KEY_CHARACTERS = 4 * 1024 * 1024;
+const MAX_OPENAPI_WORK = 64 * 1024 * 1024;
+/** No stored name is this long: storage takes keys of at most 1,024 bytes, and
+ *  the longest one Nibleaf makes (an import's) has about 700 characters. */
+const MAX_NAME = 2048;
 const REFERENCE = /projects\/[A-Za-z0-9._~%+-]+\/assets\/[A-Za-z0-9._~%+/@!=;:$&-]+/g;
 
-const decode = (text: string): string =>
+const decodePercent = (text: string): string =>
   text.replace(/(?:%[0-9a-f]{2})+/gi, (part) => {
     try {
       return decodeURIComponent(part);
@@ -62,24 +74,206 @@ const decode = (text: string): string =>
     }
   });
 
-/** Yield work before executing it. Drivers reserve global tokens outside the request callback. */
-function* references(value: unknown, accept: (key: string) => void): Generator<number> {
-  yield 1;
-  if (typeof value === 'string') {
-    yield value.length;
-    for (const match of decode(value).matchAll(REFERENCE)) {
-      yield match[0].length + 1;
-      if (match[0].length > 2048) throw new AssetReferenceBudgetExceeded();
-      accept(match[0]);
-      yield 1;
-    }
-  } else if (value && typeof value === 'object') {
-    for (const key of Object.keys(value)) {
-      yield* references(key, accept);
-      yield* references((value as Record<string, unknown>)[key], accept);
+/** Named character references by name, as the HTML parser reads them. A name it does not know stands for itself. */
+const namedReferences = new Map<string, string>();
+/** More than the names HTML has (about 2,200), so only made-up ones run into it. */
+const MAX_NAMES = 4096;
+const namedReference = (name: string): string => {
+  let text = namedReferences.get(name);
+  if (text === undefined) {
+    const [element] = parseFragment(`<a title="&${name};">`).childNodes;
+    text = (element as DefaultTreeAdapterTypes.Element).attrs[0]?.value ?? `&${name};`;
+    if (namedReferences.size >= MAX_NAMES) namedReferences.clear();
+    namedReferences.set(name, text);
+  }
+  return text;
+};
+/** As a browser reads them: numbers of any length, with or without the semicolon. */
+const decodeReferences = (text: string): string => {
+  const names = new Set<string>();
+  return text.replace(
+    /&(?:#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?|([A-Za-z][A-Za-z0-9]{1,31});|(amp|AMP|gt|GT|lt|LT|quot|QUOT)(?![A-Za-z0-9=]))/g,
+    (reference, hex?: string, decimal?: string, name?: string, legacy?: string) => {
+      const named = name ?? legacy;
+      if (named) return names.add(named).size > MAX_NAMES ? reference : namedReference(named);
+      const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
+      return code > 0 && code <= 0x10_ff_ff ? String.fromCodePoint(code) : reference;
+    },
+  );
+};
+
+const unescapeBackslashes = (text: string): string => text.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+
+/** Only the path of a resolved address is read, so any host does. */
+const ANY_SITE = 'https://site.invalid/';
+/** What can't be inside an address: spaces, quotes and brackets. */
+const ADDRESS = /[^\s"'<>()[\]{}|`,]+/g;
+const MAX_ADDRESS = 4096;
+
+/** The path a browser requests for each address in the text, percent-decoded
+ *  once as the file route does. The URL parser resolves dot segments and
+ *  backslashes. An address inside another one (`?src=/api/…`) is read too. */
+function* requestedPaths(text: string): Generator<string> {
+  for (const [run] of text.matchAll(ADDRESS)) {
+    if (run.length > MAX_ADDRESS || !(run.includes('assets') || run.includes('%'))) continue;
+    const starts = new Set([0, run.indexOf('/'), run.search(/https?:/i)]);
+    for (let at = run.indexOf('='); at >= 0 && starts.size < 8; at = run.indexOf('=', at + 1)) starts.add(at + 1);
+    for (const start of starts) {
+      if (start < 0) continue;
+      const url = URL.parse(run.slice(start), ANY_SITE);
+      if (url?.pathname.includes('assets') || url?.pathname.includes('%')) yield decodePercent(url.pathname);
     }
   }
 }
+
+/** The texts to look for file names in: the text with character references,
+ *  percent-encoding and backslash escapes (Markdown, JSON) undone, with and
+ *  without the last step because a backslash can also end an address, and then
+ *  the paths a browser would request. A browser drops tabs and line breaks
+ *  inside an address, so the text is read without them too; between addresses
+ *  they still separate, in the text as it is. */
+function* readings(text: string): Generator<string> {
+  const plain = text.includes('&') ? decodeReferences(text) : text;
+  const versions = plain.includes('\\') ? [plain, unescapeBackslashes(plain)] : [plain];
+  const joined = plain.replace(/[\t\n\r]+/g, '');
+  if (joined !== plain && joined.includes('assets')) versions.push(joined);
+  for (const version of versions) yield decodePercent(version);
+  if (!text.includes('assets') && !joined.includes('assets') && !plain.includes('%')) return;
+  for (const version of versions) yield* requestedPaths(version);
+}
+
+/** The names a match can stand for. Punctuation after an address can also be the
+ *  end of a stored name (`photo.png@2x`), so the match is kept as it is and
+ *  shorter readings are added: without what trails the last letter or digit, and
+ *  cut where a parameter or a new clause can begin. */
+const candidates = (match: string): Set<string> => {
+  const found = new Set<string>();
+  const add = (text: string) => {
+    let end = text.length;
+    while (end > 0 && !/[A-Za-z0-9]/.test(text[end - 1] ?? '')) end--;
+    found.add(text.slice(0, end));
+  };
+  found.add(match);
+  add(match);
+  const name = match.indexOf('/assets/') + '/assets/'.length;
+  let cuts = 0;
+  for (let at = name; at < match.length && cuts < 8; at++) {
+    if (!'&;:!=$'.includes(match[at] ?? '')) continue;
+    cuts++;
+    add(match.slice(0, at));
+  }
+  return found;
+};
+
+/** How an imported file's name goes on from the hash of its source. Files from
+ *  one source can share the hash, so only hash and file name together name one. */
+const IMPORTED = /^imports\/[a-z0-9-]*?([0-9a-f]{24}-.+)$/s;
+
+/** The part of a stored name that no other file shares: the random id of an
+ *  upload, or an imported file's source hash with its file name. Null for a name without one. */
+const uniqueId = (key: string): string | null => {
+  const name = key.slice(key.indexOf('/assets/') + '/assets/'.length);
+  return (IMPORTED.exec(name) ?? /^([A-Za-z0-9_-]{20})(?=[-.])/.exec(name))?.[1] ?? null;
+};
+
+/** Punctuation that can close a sentence or emphasis right after a name. */
+const CLOSING = new Set('.,:;!*_~/');
+/** What can't continue a name or address. */
+const DELIMITER = /[\s"'`<>()[\]{}?#&|\\]/;
+/** Whether the text at `at` is this name, whole, and not the start of a longer
+ *  one: after closing punctuation comes a delimiter or the end of the text. The
+ *  work over a whole text is linear: a name is never only punctuation, so the
+ *  punctuation after one occurrence is not read again after another. */
+const isNameAt = (text: string, name: string, at: number): boolean => {
+  if (!text.startsWith(name, at)) return false;
+  let end = at + name.length;
+  while (CLOSING.has(text.charAt(end))) end++;
+  return end === text.length || DELIMITER.test(text.charAt(end));
+};
+
+/** The safety net for an address no reading above gets right: a file counts as
+ *  used where its unique id stands in the text. Where the text could name two
+ *  imported files, it names neither: only their address tells them apart. */
+class StoredFiles {
+  /** By the 20 characters of an upload's id or the 24 of an import's hash. */
+  private readonly byStart = new Map<string, { id: string; key: string }[]>();
+  constructor(stored: readonly string[]) {
+    for (const key of stored) {
+      const id = uniqueId(key);
+      if (!id) continue;
+      const start = id.slice(0, 24);
+      const same = this.byStart.get(start);
+      if (same) same.push({ id, key });
+      else this.byStart.set(start, [{ id, key }]);
+    }
+  }
+  *find(text: string, accept: (key: string) => void): Generator<number> {
+    if (this.byStart.size === 0) return;
+    for (const { 0: run, index } of text.matchAll(/[A-Za-z0-9_-]{20,}/g)) {
+      yield run.length * 2;
+      for (let at = 0; at + 20 <= run.length; at++) {
+        for (const file of this.byStart.get(run.slice(at, at + 20)) ?? []) accept(file.key);
+        const imported = this.byStart.get(run.slice(at, at + 24))?.filter(({ id }) => isNameAt(text, id, index + at));
+        if (imported?.length === 1 && imported[0]) accept(imported[0].key);
+      }
+    }
+  }
+}
+
+/** Yield work before executing it. Drivers reserve global tokens outside the request callback. */
+function* references(value: unknown, accept: (key: string) => void, stored?: StoredFiles): Generator<number> {
+  yield 1;
+  if (typeof value === 'string') {
+    yield value.length;
+    for (const text of readings(value)) {
+      yield 1;
+      for (const match of text.matchAll(REFERENCE)) {
+        yield match[0].length + 1;
+        // What goes on past the longest name is no stored file, but can begin with one (`a.png&…`).
+        for (const key of candidates(match[0].slice(0, MAX_NAME))) accept(key);
+        yield 1;
+      }
+      if (stored) yield* stored.find(text, accept);
+    }
+  } else if (value && typeof value === 'object') {
+    for (const key of Object.keys(value)) {
+      yield* references(key, accept, stored);
+      yield* references((value as Record<string, unknown>)[key], accept, stored);
+    }
+  }
+}
+
+/** Which of the site's stored files a value uses, by the same reading as the published index. */
+export const assetKeysIn = (value: unknown, stored: readonly string[]): Set<string> => {
+  const known = new Set(stored);
+  const used = new Set<string>();
+  const accept = (key: string) => {
+    if (known.has(key)) used.add(key);
+  };
+  for (const _work of references(value, accept, new StoredFiles(stored)));
+  return used;
+};
+
+/** Every reading of all text in a value, for {@link mentionsAsset}. */
+export const assetReferenceText = (value: unknown): string => {
+  const texts = new Set<string>();
+  const walk = (item: unknown): void => {
+    if (typeof item === 'string') for (const text of readings(item)) texts.add(text);
+    else if (item && typeof item === 'object') for (const [key, child] of Object.entries(item)) [key, child].forEach(walk);
+  };
+  walk(value);
+  return [...texts].join('\n');
+};
+
+/** Whether text from {@link assetReferenceText} holds a stored file's whole name,
+ *  or the random id of an upload. */
+export const mentionsAsset = (text: string, key: string): boolean => {
+  const id = uniqueId(key);
+  if (id?.length === 20) return text.includes(id);
+  const name = id ?? key;
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) if (isNameAt(text, name, at)) return true;
+  return false;
+};
 
 /** Only the presentation fields the navigation tree reads. */
 const navigationConfig = (config: SnapshotPageConfig | null): SnapshotPageConfig | null => {
@@ -126,8 +320,31 @@ export const serializedAssetReferenceValue = (value: unknown, spend: (units: num
   return JSON.stringify(value);
 };
 
-/** Produced once by the publish worker, separate from the public snapshot. Arrays are already sorted for lookup. */
-export function* assetReferenceIndexBuild(snapshot: SiteSnapshot, maxWork = 256 * 1024 * 1024): Generator<number, PublishedAssetReferences> {
+/** Files named by the API reference and the published redirects, or null past the limits. */
+function* sharedReaderKeys(snapshot: SiteSnapshot, stored: StoredFiles): Generator<number, Set<string> | null> {
+  const found = new Set<string>();
+  const redirects = (snapshot.project.config as { redirects?: unknown } | null)?.redirects;
+  let spent = 0;
+  try {
+    for (const work of references([snapshot.openapi ?? null, redirects ?? null], (key) => found.add(Array.from(key).join('')), stored)) {
+      spent += work;
+      if (spent > MAX_OPENAPI_WORK) return null;
+      yield work;
+    }
+  } catch (error) {
+    if (error instanceof AssetReferenceBudgetExceeded) return null;
+    throw error;
+  }
+  return found;
+}
+
+/** Produced once by the publish worker, separate from the public snapshot. Arrays are already sorted for lookup.
+ *  `stored` holds the site's stored file names; null when they could not be read. */
+export function* assetReferenceIndexBuild(
+  snapshot: SiteSnapshot,
+  maxWork = 256 * 1024 * 1024,
+  stored: readonly string[] | null = [],
+): Generator<number, PublishedAssetReferences> {
   let remaining = maxWork;
   function* charge(units: number): Generator<number> {
     remaining -= units;
@@ -144,6 +361,8 @@ export function* assetReferenceIndexBuild(snapshot: SiteSnapshot, maxWork = 256 
   yield* charge(Math.ceil(pageIds.length * Math.log2(pageIds.length + 1)) * 32);
   pageIds.sort();
   const positions = new Map(pageIds.map((id, position) => [id, position]));
+  const files = new StoredFiles(stored ?? []);
+  const readerKeys = stored ? yield* sharedReaderKeys(snapshot, files) : null;
   const parents: number[] = [];
   const entries = new Map<string, [string, number[], number[]]>();
   let bindings = 0;
@@ -151,9 +370,11 @@ export function* assetReferenceIndexBuild(snapshot: SiteSnapshot, maxWork = 256 
     const page = pagesById.get(id);
     if (!page) throw new Error('Published page is missing');
     parents.push(page.parentId ? (positions.get(page.parentId) ?? -1) : -1);
+    // Readers see a group only in the navigation, never its text or its page settings.
+    const navigation = navigationOnly(page);
     for (const [value, kind] of [
-      [page, 1],
-      [navigationOnly(page), 2],
+      [page.kind === 'GROUP' ? navigation : page, 1],
+      [navigation, 2],
     ] as const) {
       const accept = (key: string) => {
         let entry = entries.get(key);
@@ -166,8 +387,9 @@ export function* assetReferenceIndexBuild(snapshot: SiteSnapshot, maxWork = 256 
           if (++bindings > MAX_BINDINGS) throw new AssetReferenceBudgetExceeded();
           entry[kind].push(position);
         }
+        if (!page.hidden) readerKeys?.add(entry[0]);
       };
-      for (const work of references(value, accept)) yield* charge(work);
+      for (const work of references(value, accept, files)) yield* charge(work);
     }
   }
   const chrome = new Set<string>();
@@ -198,7 +420,13 @@ export function* assetReferenceIndexBuild(snapshot: SiteSnapshot, maxWork = 256 
   // Two bytes per UTF-16 code unit approximate hydrated strings; the extra terms cover array/object slots.
   index.weight = JSON.stringify(index).length * 2 + sorted.length * 96 + pageIds.length * 24;
   if (index.weight > MAX_PUBLISHED_ASSET_INDEX_BYTES) throw new AssetReferenceBudgetExceeded();
-  return index;
+  if (!readerKeys) return index;
+  const list = [...readerKeys];
+  const characters = list.reduce((sum, key) => sum + key.length, 0);
+  const weight = index.weight + characters * 2 + list.length * 24;
+  if (characters > MAX_READER_KEY_CHARACTERS || weight > MAX_PUBLISHED_ASSET_INDEX_BYTES) return index;
+  yield characters;
+  return { ...index, readerKeys: list.sort(), weight };
 }
 
 export const buildAssetReferencesSync = (snapshot: SiteSnapshot, spend: (units: number) => void, maxWork?: number): PublishedAssetReferences => {
