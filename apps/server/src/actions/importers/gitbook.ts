@@ -7,6 +7,7 @@ import { settings_import_rehearsal_imagesettings as imagesMessage } from '@nible
 import { settings_import_rehearsal_metadata as metadataMessage } from '@nibleaf/i18n/messages/settings_import_rehearsal_metadata';
 import { settings_import_rehearsal_unclosed as unclosedMessage } from '@nibleaf/i18n/messages/settings_import_rehearsal_unclosed';
 import { settings_import_rehearsal_unmatched as unmatchedMessage } from '@nibleaf/i18n/messages/settings_import_rehearsal_unmatched';
+import { settings_import_rehearsal_unreadablecondition as unreadableConditionMessage } from '@nibleaf/i18n/messages/settings_import_rehearsal_unreadablecondition';
 import { settings_import_rehearsal_variables as variablesMessage } from '@nibleaf/i18n/messages/settings_import_rehearsal_variables';
 import type { ImportRehearsal, ImportRehearsalBlock, ImportRehearsalBlocker, ImportRehearsalSkipped } from '@nibleaf/shared/import-rehearsal';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
@@ -45,6 +46,7 @@ import {
   extractGitBookTitle,
   findGitBookSpaceLinks,
   type GitBookPageMeta,
+  hasUnreadableConditions,
   omitGitBookConditions,
   parseGitBookFrontmatter,
 } from './gitbook-markdown';
@@ -552,7 +554,6 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
     const limited = space.limited.get(filePath);
     if (limited) built.blocks.push({ page: filePath, kind: limited });
     if (meta.noindex) built.blocks.push({ page: filePath, kind: 'no_index' });
-    const hidden = limited !== undefined || meta.hidden === true;
     const unreadable = meta.unreadable === true;
     const note = (kind: keyof typeof omissions, count = 1) => {
       const entry = context.omissions.get(kind) ?? { count: 0, total: 0, files: [] };
@@ -608,6 +609,12 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
         return resolved ? encodeMarkdownUrl(space.rawUrl(resolved)) : undefined;
       },
     });
+    const remaining = hasUnreadableConditions(converted.content);
+    const hidden = limited !== undefined || meta.hidden === true || remaining;
+    if (remaining) {
+      built.blocks.push({ kind: 'unreadable_condition', page: filePath });
+      summary.warnings.push(unreadableConditionMessage({ file: namedFile(filePath) }, { locale: context.locale }));
+    }
     if (conditions) note('condition', conditions);
     summary.warnings.push(...converted.warnings.map((warning) => `${path}: ${warning}`));
     for (const change of converted.changes) {

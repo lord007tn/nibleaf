@@ -1829,6 +1829,7 @@
   "settings_import_rehearsal_variables": "Variabel menampilkan namanya. Ganti dengan nilainya di halaman berikut ({count}).",
   "settings_import_rehearsal_imagesettings": "Ukuran gambar atau gambar khusus mode gelap dilewati. Periksa halaman berikut ({count}).",
   "settings_import_mintlify_redirects": "Pengalihan dari {file} yang dilewati ({count}). Tambahkan sebelum menerbitkan.",
+  "settings_import_rehearsal_unreadablecondition": "{file} masih berisi tag kondisi yang tidak dapat dibaca saat diimpor. Halaman diimpor dalam keadaan tersembunyi. Periksa halaman, hapus bagian yang tidak boleh dilihat pembaca, lalu tampilkan halaman.",
   "settings_import_rehearsal_unclosed": "Ada kondisi yang tidak ditutup di {file}, sehingga semua teks setelahnya dilewati.",
   "settings_import_rehearsal_unmatched": "Ada cabang atau tag penutup tanpa kondisi pembuka di {file}. Periksa teks di sekitarnya.",
   "settings_import_mintlify_dashboard": "Pembatasan yang hanya diatur di dasbor Mintlify tidak ada di repositori dan tidak diimpor. Periksa halaman mana yang perlu dibatasi sebelum menerbitkan.",

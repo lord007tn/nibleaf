@@ -206,7 +206,10 @@ export const importCodeLines = (source: string, includeIndented = true): boolean
 };
 
 /** Hide whole code blocks before importer passes; restore their exact source bytes. */
-export const protectImportCode = (source: string, { inlineByParagraph = false, code = importCodeLines(source) } = {}) => {
+export const protectImportCode = (
+  source: string,
+  { code = importCodeLines(source), protectSpans = (text: string) => protectMarkdownCode(text, { fences: false }) } = {},
+) => {
   const lines = source.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? [];
   let prefix = `\uE000${randomUUID()}:`;
   while (source.includes(prefix)) prefix = `\uE000${randomUUID()}:`;
@@ -224,7 +227,7 @@ export const protectImportCode = (source: string, { inlineByParagraph = false, c
     blocks.set(key, literal);
     output.push(key, /[\r\n]$/.test(literal) ? '\n' : '');
   }
-  const inline = protectMarkdownCode(output.join(''), { fences: false, inlineByParagraph });
+  const inline = protectSpans(output.join(''));
   const placeholder = new RegExp(`${prefix}(\\d+)\uE001\\n?`, 'g');
   return {
     content: inline.content,

@@ -106,6 +106,12 @@ describe('import preview sections', () => {
     }
   });
 
+  it('names pages imported hidden after conversion in both languages', () => {
+    const preview = report({ blocks: [{ kind: 'unreadable_condition', page: 'review.md' }] });
+    expect(rehearsalSections(preview, wording())[0]?.rows[0]?.notes[0]).toMatch(/review.md.*imported hidden/);
+    expect(rehearsalSections(preview, wording('ar'))[0]?.rows[0]?.notes[0]).toMatch(/review.md.*مخفية/);
+  });
+
   it('names both files for an unfinished condition in reusable content', () => {
     const preview = report({ blocks: [{ kind: 'unclosed', name: 'part.md', page: 'home.md' }] });
     expect(rehearsalSections(preview, wording())[0]?.rows[0]?.notes[0]).toMatch(/part.md .*home.md.*never closed/);

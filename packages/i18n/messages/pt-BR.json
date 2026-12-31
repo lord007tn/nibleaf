@@ -1902,6 +1902,7 @@
   "settings_import_rehearsal_variables": "As variáveis mostram seus nomes. Substitua-as pelos valores nestas páginas ({count}).",
   "settings_import_rehearsal_imagesettings": "Tamanhos de imagem ou imagens exclusivas do modo escuro foram omitidos. Confira estas páginas ({count}).",
   "settings_import_mintlify_redirects": "Redirecionamentos omitidos de {file} ({count}). Adicione-os antes de publicar.",
+  "settings_import_rehearsal_unreadablecondition": "Ainda há em {file} condições que a importação não conseguiu ler. A página foi importada como oculta. Revise a página, remova o que os leitores não devem ver e depois exiba a página.",
   "settings_import_rehearsal_unclosed": "Uma condição em {file} não foi fechada e tudo o que vem depois foi omitido.",
   "settings_import_rehearsal_unmatched": "Em {file}, há uma alternativa ou tag de fechamento sem condição inicial. Confira o texto ao redor.",
   "settings_import_mintlify_dashboard": "As restrições definidas apenas no painel da Mintlify não estão no repositório e não foram importadas. Confira quais páginas precisam de restrições antes de publicar.",

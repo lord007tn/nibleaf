@@ -1893,6 +1893,7 @@
   "settings_import_rehearsal_variables": "متغیرات کے نام نظر آتے ہیں۔ ان صفحات پر ناموں کی جگہ ان کی قدریں درج کریں ({count})۔",
   "settings_import_rehearsal_imagesettings": "تصاویر کے سائز یا ڈارک موڈ کی الگ تصاویر چھوڑ دی گئیں۔ یہ صفحات دیکھیں ({count})۔",
   "settings_import_mintlify_redirects": "{file} سے چھوڑے گئے ری ڈائریکٹ ({count})۔ شائع کرنے سے پہلے انہیں شامل کریں۔",
+  "settings_import_rehearsal_unreadablecondition": "{file} میں اب بھی شرط کے ایسے ٹیگ ہیں جو درآمد کے دوران پڑھے نہیں جا سکے۔ صفحہ پوشیدہ حالت میں درآمد ہوا ہے۔ اسے دیکھیں، جو کچھ قارئین کو نہیں دکھانا چاہیے اسے ہٹائیں، پھر صفحہ دکھائیں۔",
   "settings_import_rehearsal_unclosed": "{file} میں ایک شرط بند نہیں ہوئی، اس لیے اس کے بعد کا تمام مواد چھوڑ دیا گیا۔",
   "settings_import_rehearsal_unmatched": "{file} میں ایک شاخ یا اختتامی ٹیگ کی ابتدائی شرط غائب ہے۔ آس پاس کا متن دیکھیں۔",
   "settings_import_mintlify_dashboard": "صرف Mintlify ڈیش بورڈ میں لگائی گئی پابندیاں ریپوزٹری میں موجود نہیں اور درآمد نہیں ہوئیں۔ شائع کرنے سے پہلے دیکھیں کہ کن صفحات پر پابندیاں درکار ہیں۔",

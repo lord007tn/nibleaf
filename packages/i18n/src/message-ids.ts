@@ -2404,6 +2404,7 @@ export const MESSAGE_IDS = {
   'settings.import.rehearsal.blocks': 'settings_import_rehearsal_blocks',
   'settings.import.rehearsal.openapi': 'settings_import_rehearsal_openapi',
   'settings.import.rehearsal.condition': 'settings_import_rehearsal_condition',
+  'settings.import.rehearsal.unreadableCondition': 'settings_import_rehearsal_unreadablecondition',
   'settings.import.rehearsal.unclosed': 'settings_import_rehearsal_unclosed',
   'settings.import.rehearsal.unmatched': 'settings_import_rehearsal_unmatched',
   'settings.import.rehearsal.metadata': 'settings_import_rehearsal_metadata',

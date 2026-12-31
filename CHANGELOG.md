@@ -6,7 +6,7 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
-- New GitBook imports leave out conditional text and flag missing covers, tags, search keywords, variable values and image settings. Existing sites are unchanged. Mintlify imports flag skipped redirects and remind you to check dashboard access restrictions before publishing.
+- New GitBook imports leave out conditional text. If a page still has conditions the import cannot read, it is imported hidden and named in the preview and result. GitBook imports also flag missing covers, tags, search keywords, variable values and image settings. Existing sites are unchanged. Mintlify imports flag skipped redirects and remind you to check dashboard access restrictions before publishing.
 
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 

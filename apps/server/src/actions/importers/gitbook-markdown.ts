@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import { closesMarkdownFence, type MarkdownFence, openingMarkdownFence, protectMarkdownCode } from '@nibleaf/shared/markdown-code';
+import { markdownCodeRanges } from '@nibleaf/shared/markdown-code-usage';
 import { forwardIndexOf } from '@nibleaf/shared/markup-scan';
+import { normalizeMdxBlocks } from '@nibleaf/shared/reader-markdown';
 import { ImportError } from '../../errors';
 import { GitBookImportBudget } from './gitbook-budget';
 import { liquidPairs, liquidTokens, stripHeadingEnd } from './gitbook-tokens';
@@ -72,49 +74,144 @@ export const parseGitBookFrontmatter = (raw: string): { meta: GitBookPageMeta; b
   return { meta, body };
 };
 
-// Markdown-it already distinguishes list continuations from indented code.
-// GitBook also indents the contents of hints and tabs. Keep fences there.
-const protectGitBookCode = (source: string) => {
+const containers = new Set([
+  'hint',
+  'tabs',
+  'tab',
+  'stepper',
+  'step',
+  'columns',
+  'column',
+  'updates',
+  'update',
+  'content-ref',
+  'prompt',
+  'swagger',
+  'openapi',
+  'openapi-operation',
+  'openapi-schemas',
+  'openapi-webhook',
+]);
+const conditionTag = /{%\s*(?:-\s*)?(?:if|endif|else|elif|elsif)\b/i;
+const visitor = /\bvisitor\b/i;
+const expressionTag = /<code\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
+const maskRanges = (source: string, ranges: [number, number][]) => {
+  const prefix = `\uE002${randomUUID()}:`;
+  const marker = new RegExp(`${prefix}(\\d+)\uE003`, 'g');
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const [index, [start, end]] of ranges.entries()) {
+    parts.push(source.slice(cursor, start), `${prefix}${index}\uE003`);
+    cursor = end;
+  }
+  parts.push(source.slice(cursor));
+  return {
+    content: parts.join(''),
+    restore: (value: string) =>
+      value.replace(marker, (_, id: string) => {
+        const range = ranges[Number(id)];
+        return range ? source.slice(...range) : '';
+      }),
+  };
+};
+
+// Blank container delimiters so they separate paragraphs without moving offsets.
+const protectSpans = (text: string) => {
+  if (!text.includes('`')) return { content: text, restore: (value: string) => value };
+  const input = text.replace(/{%\s*-?\s*(?:end)?([\w-]+)[^{}]*?%}/g, (tag, name: string) => (containers.has(name) ? ' '.repeat(tag.length) : tag));
+  const ranges = markdownCodeRanges(input, true);
+  // Above the reader's parse budget, preserve examples conservatively. The
+  // final check will hide the page if any condition remains ambiguous.
+  return ranges ? maskRanges(text, ranges) : protectMarkdownCode(text, { fences: false, inlineByParagraph: true });
+};
+const conditionLines = (source: string) => {
   const code = importCodeLines(source);
-  if (/{%\s*(?:hint|tab)\b/i.test(source) && code.includes(true)) {
-    const fences = importCodeLines(source, false);
-    let depth = 0;
-    for (const [index, line] of source.split(/\r\n?|\n/).entries()) {
-      if (fences[index]) continue;
-      if (depth) code[index] = false;
-      if (code[index]) continue;
-      for (const tag of liquidTokens(line)) {
-        if (tag.name === 'hint' || tag.name === 'tab') depth++;
-        if (tag.name === 'endhint' || tag.name === 'endtab') depth = Math.max(0, depth - 1);
+  if (!code.includes(true) || !/{%|<details\b/i.test(source)) return code;
+  const fences = importCodeLines(source, false);
+  const tags = liquidTokens(source).filter((tag) => containers.has(tag.name.replace(/^end/, '')));
+  for (const match of source.matchAll(/<\/?details\b[^<>]*>/gi))
+    tags.push({ name: match[0][1] === '/' ? 'enddetails' : 'details', start: match.index, end: match.index + match[0].length, attributes: '' });
+  tags.sort((a, b) => a.start - b.start);
+  let depth = 0,
+    offset = 0,
+    index = 0;
+  for (const [line, raw] of (source.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? []).entries()) {
+    offset += raw.length;
+    if (depth && !fences[line]) code[line] = false;
+    while (index < tags.length && (tags[index]?.start ?? Number.POSITIVE_INFINITY) < offset) {
+      const tag = tags[index++];
+      if (tag && !code[line]) depth = Math.max(0, depth + (tag.name.startsWith('end') ? -1 : 1));
+    }
+  }
+  return code;
+};
+
+const protectGitBookCode = (source: string, omitting = false) => {
+  const markdown = protectImportCode(source, { code: omitting ? conditionLines(source) : importCodeLines(source), protectSpans });
+  const text = markdown.content;
+  const ranges: [number, number][] = [];
+  const stack: { kind: string; start: number; end: number }[] = [];
+  for (const match of text.matchAll(/<pre\b[^<>]*>\s*<code\b[^<>]*>|<\/code>\s*<\/pre>|{%\s*(?:end)?raw\s*%}/gi)) {
+    const tag = match[0];
+    const end = match.index + tag.length;
+    const kind = tag.startsWith('<') ? 'pre' : 'raw';
+    if (!/^<\/|^{%\s*end/i.test(tag)) stack.push({ kind, start: match.index, end });
+    else if (stack.at(-1)?.kind === kind) {
+      const open = stack.pop();
+      if (open) {
+        while ((ranges.at(-1)?.[0] ?? -1) > open.start) ranges.pop();
+        ranges.push(kind === 'raw' && !omitting ? [open.end, match.index] : [open.start, end]);
       }
     }
   }
-  const markdown = protectImportCode(source, { code, inlineByParagraph: true });
-  const text = markdown.content;
-  if (!text.includes('{%') && !text.includes('visitor.')) return markdown;
-  const literals: string[] = [];
-  const prefix = `\uE002${randomUUID()}:`;
-  const marker = new RegExp(`${prefix}(\\d+)\uE003`, 'g');
-  const output: string[] = [];
-  const openings = /<pre\b[^<>]*>\s*<code\b[^<>]*>|{%\s*raw\s*%}|\\{%[^{}]*?%}/gi;
-  let cursor = 0;
-  for (let match = openings.exec(text); match; match = openings.exec(text)) {
-    if (!match[0].startsWith('\\')) {
-      const close = match[0].startsWith('<') ? /<\/code>\s*<\/pre>/gi : /{%\s*endraw\s*%}/gi;
-      close.lastIndex = openings.lastIndex;
-      if (!close.exec(text)) break;
-      openings.lastIndex = close.lastIndex;
-    }
-    output.push(text.slice(cursor, match.index), `${prefix + literals.length}\uE003`);
-    cursor = openings.lastIndex;
-    literals.push(text.slice(match.index, cursor));
-  }
-  if (!literals.length) return markdown;
+  const literals = maskRanges(text, ranges);
+  const escaped = maskRanges(
+    literals.content,
+    Array.from(literals.content.matchAll(/\\{%[^{}]*?%}/g), (m) => [m.index, m.index + m[0].length]),
+  );
   return {
     blocks: markdown.blocks,
-    content: output.join('') + text.slice(cursor),
-    restore: (value: string) => markdown.restore(value.replace(marker, (_, n: string) => literals[Number(n)] ?? '')),
+    content: escaped.content,
+    restore: (value: string) => markdown.restore(literals.restore(escaped.restore(value))),
   };
+};
+const isExpression = (tag: string) => htmlAttribute(tag.slice(0, -1), 'class')?.split(/\s+/).includes('expression');
+const omitVisitorExpressions = (source: string, note: () => void) => {
+  if (!visitor.test(source)) return source;
+  const parts: string[] = [];
+  let start = -1,
+    depth = 0,
+    cursor = 0;
+  const tags = new RegExp(`${expressionTag.source}|</code\\s*>`, 'gi');
+  for (const match of source.matchAll(tags)) {
+    if (match[0].startsWith('</')) {
+      if (start < 0 || --depth > 0) continue;
+      const end = match.index + match[0].length;
+      if (visitor.test(decodeImportEntities(source.slice(start, end)))) {
+        parts.push(source.slice(cursor, start));
+        cursor = end;
+        note();
+      }
+      start = -1;
+    } else if (start >= 0) depth++;
+    else if (isExpression(match[0])) {
+      start = match.index;
+      depth = 1;
+    }
+  }
+  return parts.join('') + source.slice(cursor);
+};
+
+// Independently check the converted page using the reader's Markdown grammar.
+export const hasUnreadableConditions = (content: string) => {
+  if (!/{%|&|visitor/i.test(content)) return false;
+  const candidate = (value: string) => conditionTag.test(value) || (/<code\b/i.test(value) && /expression/i.test(value) && visitor.test(value));
+  if (!candidate(decodeImportEntities(content))) return false;
+  const source = normalizeMdxBlocks(content);
+  const ranges = markdownCodeRanges(source);
+  if (!ranges) return true;
+  const prose = decodeImportEntities(maskRanges(source, ranges).content);
+  return conditionTag.test(prose) || (visitor.test(prose) && [...prose.matchAll(expressionTag)].some((match) => isExpression(match[0])));
 };
 
 export type ConditionNote = (count: number, issue?: 'unclosed' | 'unmatched') => void;
@@ -122,13 +219,11 @@ export type ConditionNote = (count: number, issue?: 'unclosed' | 'unmatched') =>
 /** A malformed opening is as restrictive as an unfinished block. Check before
  * other Liquid tags can consume it, including after expanding reusable files. */
 export const omitGitBookConditions = (source: string, note?: ConditionNote): string => {
-  if (!/{%\s*(?:-\s*)?(?:if|endif|else|elif|elsif)\b|visitor\./i.test(source)) return source;
-  const code = protectGitBookCode(source);
+  if (!conditionTag.test(source) && !(visitor.test(source) && /<code\b/i.test(source))) return source;
+  const code = protectGitBookCode(source, true);
   let count = 0;
-  const text = replaceHtmlBlocks(code.content, /<code\b[^<>]*>/gi, '</code>', (whole, inner, open) => {
-    if (!htmlAttribute(open, 'class')?.split(/\s+/).includes('expression') || !/\bvisitor\./i.test(decodeImportEntities(inner))) return whole;
+  const text = omitVisitorExpressions(code.content, () => {
     count++;
-    return '';
   });
   const output: string[] = [];
   let cursor = 0;
@@ -287,30 +382,7 @@ const imageMarkdown = (alt: string, src: string): string =>
 const HINT_COMPONENT: Record<string, string> = { info: 'Info', success: 'Check', warning: 'Warning', danger: 'Danger', tip: 'Tip' };
 
 /** Liquid tags GitBook defines whose output has a direct Nibleaf mapping. */
-const KNOWN_TAGS = new Set([
-  'hint',
-  'tabs',
-  'tab',
-  'stepper',
-  'step',
-  'columns',
-  'column',
-  'updates',
-  'update',
-  'code',
-  'embed',
-  'video',
-  'file',
-  'content-ref',
-  'include',
-  'prompt',
-  'if',
-  'swagger',
-  'openapi',
-  'openapi-operation',
-  'openapi-schemas',
-  'openapi-webhook',
-]);
+const KNOWN_TAGS = new Set([...containers, 'code', 'embed', 'video', 'file', 'include', 'if']);
 
 export interface GitBookConversionContext {
   conditions?: ConditionNote;
@@ -475,7 +547,9 @@ export const convertGitBookMarkdown = (source: string, context: GitBookConversio
   const changes = new Map<string, GitBookBlockChange>();
   const changed = (change: GitBookBlockChange) => changes.set(`${change.kind}:${change.name ?? ''}`, change);
   const unmapped = (reference: string) => issues.push({ kind: 'embed', page: '', reference });
-  const protectedCode = protectGitBookCode(applyCodeAnnotations(omitGitBookConditions(source, context.conditions)));
+  const cleaned = applyCodeAnnotations(omitGitBookConditions(source, context.conditions));
+  const protectedCode =
+    conditionTag.test(cleaned) || /{%\s*raw\b|\\{%|<pre\b|<code\b/i.test(cleaned) ? protectGitBookCode(cleaned) : protectImportCode(cleaned);
   for (const [tag] of protectedCode.content.matchAll(/<(?:code|img|source)\b[^<>]*>/gi)) {
     if (/^<code\b/i.test(tag) && htmlAttribute(tag, 'class')?.split(/\s+/).includes('expression')) changed({ kind: 'variables' });
     if (
@@ -816,7 +890,7 @@ export const expandGitBookIncludes = async (
     limited?: (path: string) => void;
   } = {},
 ): Promise<string> => {
-  const protectedCode = protectGitBookCode(content);
+  const protectedCode = protectMarkdownCode(content, { maxFenceIndent: Number.POSITIVE_INFINITY });
   const matches = liquidTokens(protectedCode.content).filter((token) => token.name === 'include');
   if (matches.length === 0) return content;
   const replacements: string[] = [];

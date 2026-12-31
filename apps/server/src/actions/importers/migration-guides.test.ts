@@ -690,17 +690,21 @@ describe('a ReadMe export through the GitBook import', () => {
 });
 
 describe('GitBook page visibility and reusable files', () => {
-  it.each(['&#123;% if x %}text', '{&#37; elif x %}text', '&#x7B;% endif %}text'])(
-    'hides and names pages with remaining conditions: %s',
-    async (source) => {
-      files({ 'a.md': source });
-      const result = await importPages();
-      expect(at(result, 'a').hidden).toBe(true);
-      expect(at(result, 'a').content).toContain('text');
-      expect(result.summary.warnings).toContainEqual(expect.stringMatching(/a.md.*condition tags.*hidden/));
-      expect((await preview()).blocks).toContainEqual({ kind: 'unreadable_condition', page: 'a.md' });
-    },
-  );
+  it.each([
+    '&#123;% if x %}text',
+    '{&#37; elif x %}text',
+    '&#x7B;% endif %}text',
+    '<pre><code>{% if x %}text</code></pre>',
+    '{% raw %}{% else %}text{% endraw %}',
+    '<code class="expression">vis&#105;tor.claims ? "text" : ""</code>',
+  ])('hides and names pages with remaining conditions: %s', async (source) => {
+    files({ 'a.md': source });
+    const result = await importPages();
+    expect(at(result, 'a').hidden).toBe(true);
+    expect(at(result, 'a').content).toContain('text');
+    expect(result.summary.warnings).toContainEqual(expect.stringMatching(/a.md.*condition tags.*hidden/));
+    expect((await preview()).blocks).toContainEqual({ kind: 'unreadable_condition', page: 'a.md' });
+  });
   it('keeps Markdown condition examples visible', async () => {
     files({ 'a.md': '`{% if x %}`\n\n    {% if y %}\n\n~~~\n{% else %}\n~~~' });
     expect(at(await importPages(), 'a').hidden).toBeFalsy();

@@ -8,6 +8,7 @@ import {
   expandGitBookIncludes,
   extractGitBookTitle,
   findGitBookSpaceLinks,
+  hasUnreadableConditions,
   parseGitBookFrontmatter,
   plainGitBookText,
 } from './gitbook-markdown';
@@ -704,6 +705,11 @@ describe('GitBook source boundaries', () => {
   });
   it.each(['hint', 'tab'])('preserves indented code samples in %s', (kind) => {
     expect(convert(`{% ${kind} %}\n\n    <img src="q.png">\n\n{% end${kind} %}`).content).toContain('<img src="q.png">');
+  });
+  it('keeps ambiguous conditions hidden when a page exceeds the reader parse budget', () => {
+    const long = 'x'.repeat(400_001);
+    expect(hasUnreadableConditions(long)).toBe(false);
+    expect(hasUnreadableConditions(`${long}\n\n\`{% if x %}\``)).toBe(true);
   });
   it('removes raw wrappers and reports unsupported formatting', () => {
     const result = convert('{% raw %}{% if a %}example{% endraw %}');

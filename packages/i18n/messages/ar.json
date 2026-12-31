@@ -1959,6 +1959,7 @@
   "settings_import_rehearsal_variables": "تظهر أسماء المتغيّرات. استبدل بها قيمها في هذه الصفحات ({count}).",
   "settings_import_rehearsal_imagesettings": "استُبعدت مقاسات الصور أو الصور المخصّصة للوضع الداكن. راجع هذه الصفحات ({count}).",
   "settings_import_mintlify_redirects": "استُبعدت قواعد إعادة التوجيه من {file} ({count}). أضفها قبل النشر.",
+  "settings_import_rehearsal_unreadablecondition": "ما زالت في {file} وسوم شروط تعذّرت قراءتها أثناء الاستيراد. استُوردت الصفحة مخفية. راجعها واحذف ما لا ينبغي للقرّاء رؤيته، ثم أظهرها.",
   "settings_import_rehearsal_unclosed": "في {file} شرط لم يُغلق، لذا استُبعد كل ما يليه.",
   "settings_import_rehearsal_unmatched": "في {file} فرع أو وسم إغلاق بلا شرط افتتاحي. راجع النص المحيط به.",
   "settings_import_mintlify_dashboard": "لم تُستورد القيود التي ضبطتها في لوحة تحكّم Mintlify وحدها لأنها غير موجودة في المستودع. تحقّق من الصفحات التي تحتاج إلى تقييد الوصول إليها قبل النشر.",

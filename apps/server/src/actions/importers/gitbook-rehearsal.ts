@@ -31,6 +31,7 @@ const PRIORITY_BLOCKS: ReadonlyArray<ImportRehearsalBlock['kind']> = [
   'parent_condition',
   'limited_include',
   'condition',
+  'unreadable_condition',
   'unclosed',
   'unmatched',
   'no_index',

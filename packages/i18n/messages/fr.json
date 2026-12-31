@@ -1902,6 +1902,7 @@
   "settings_import_rehearsal_variables": "Les variables affichent leur nom. Remplacez-les par leur valeur sur ces pages ({count}).",
   "settings_import_rehearsal_imagesettings": "Les dimensions des images ou les images propres au mode sombre ont été omises. Vérifiez ces pages ({count}).",
   "settings_import_mintlify_redirects": "Redirections omises de {file} ({count}). Ajoutez-les avant de publier.",
+  "settings_import_rehearsal_unreadablecondition": "Il reste dans {file} des balises de condition illisibles lors de l’importation. La page a été importée masquée. Vérifiez-la, supprimez ce que les lecteurs ne doivent pas voir, puis affichez-la.",
   "settings_import_rehearsal_unclosed": "Une condition reste ouverte dans {file}. Tout ce qui suit a été omis.",
   "settings_import_rehearsal_unmatched": "Dans {file}, une branche ou une balise de fin n’a pas de condition initiale. Vérifiez le texte autour.",
   "settings_import_mintlify_dashboard": "Les restrictions définies uniquement dans le tableau de bord Mintlify sont absentes du dépôt et n’ont pas été importées. Vérifiez quelles pages nécessitent des restrictions avant de publier.",
