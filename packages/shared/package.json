@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./asset-path": "./src/asset-path.ts",
     "./operator-settings": "./src/operator-settings.mjs",
     "./operator-support": "./src/operator-support.ts",
     "./asset-references": "./src/asset-references.ts",
