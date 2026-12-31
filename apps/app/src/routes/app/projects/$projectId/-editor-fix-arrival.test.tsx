@@ -480,7 +480,7 @@ const COUNTED_BY_THE_CHECK: Array<{ name: string; code: PublishCheckCode; conten
     code: 'broken-internal-link',
     content: 'export const example = "[broken](/configuration)";\n\n[broken](/configuration)',
     target: '/configuration',
-    places: ['inside', 'broken'],
+    places: ['broken'],
   },
   {
     name: 'two images in one unsupported component',
@@ -801,7 +801,7 @@ const CONTAINERS: Array<{ container: string; wrap: (evidence: { md: string; html
 ];
 /**
  * Every pairing the check reports (it counts 1). The others are not findings at
- * all: in an ESM export the check reads only links, and a `<p>/</p>` inside an
+ * all: an ESM export is hidden from readers, and a `<p>/</p>` inside an
  * HTML block is not stray text to it.
  */
 const INSIDE_A_BLOCK = CONTAINERS.flatMap(({ container, wrap }) =>
@@ -895,8 +895,8 @@ describe('P1-ED-002: a finding inside a block the visual editor keeps as written
     expect(new Set(INSIDE_A_BLOCK.map(({ code }) => code))).toEqual(new Set(INSIDE_EVIDENCE.map(({ code }) => code)));
     expect(INSIDE_A_BLOCK.some(({ name }) => name.includes('MDX component'))).toBe(true);
     expect(INSIDE_A_BLOCK.some(({ name }) => name.includes('raw HTML'))).toBe(true);
-    expect(INSIDE_A_BLOCK.some(({ name }) => name.includes('ESM'))).toBe(true);
-    expect(INSIDE_A_BLOCK).toHaveLength(16);
+    expect(INSIDE_A_BLOCK.some(({ name }) => name.includes('ESM'))).toBe(false);
+    expect(INSIDE_A_BLOCK).toHaveLength(15);
   });
 
   it.each(INSIDE_A_BLOCK)(
