@@ -1,3 +1,4 @@
+import { supportEmail } from '@nibleaf/shared/operator-support';
 import { createEnv } from '@t3-oss/env-core';
 import { z } from 'zod';
 
@@ -12,6 +13,7 @@ const DEV_AUTH_SECRET = 'dev-secret-change-me-please-32chars-min';
 export const keys = () =>
   createEnv({
     server: {
+      SUPPORT_EMAIL: z.string().optional(),
       // In production the session-signing secret MUST be a strong, non-default
       // value — otherwise sessions are signed with a publicly known key. This
       // refine fails fast at boot (the unset env falls back to DEV_AUTH_SECRET,
@@ -42,6 +44,6 @@ export const keys = () =>
         .default('false')
         .transform((value) => value === 'true' || value === '1'),
     },
-    runtimeEnv: process.env,
+    runtimeEnv: { ...process.env, SUPPORT_EMAIL: supportEmail },
     emptyStringAsUndefined: true,
   });

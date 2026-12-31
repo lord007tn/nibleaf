@@ -6,8 +6,16 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- **Self-hosting upgrade:** Update your Compose file and run `docker compose up -d`.
+  Until you set `SUPPORT_EMAIL`,
+  suspended accounts, new sign-in emails and publishing errors for sites taken
+  down by moderators no longer name an address. If neither `ABUSE_EMAIL` nor
+  `SUPPORT_EMAIL` is set, the published footer no longer shows **Report abuse**. Set `TERMS_URL` and `PRIVACY_URL` to link
+  to your own HTTPS pages at sign-in and sign-up.
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 - Docusaurus notes, labelled tabs and heading links now display without converting their source. Git sync and publish checks flag omitted components, shared content, replaced labels and duplicate heading IDs. A heading that ends with `{#word}` now uses `word` as its link id and no longer shows it. Links to the old generated id of such a heading need updating.
+- English and Arabic comparison pages show the product and a passage of Arabic with code. The GitBook and Mintlify
+  alternatives pages list what an import moves, changes and loses.
 - The import page now says before you start that private repositories can't be imported yet and how many pages one import takes. On a site that already has pages, it recommends importing into a new site.
 - The summary of a Mintlify import with versions no longer shows the name of the import's temporary version.
 

@@ -1,8 +1,26 @@
 /** @vitest-environment jsdom */
 /** The footer's small print: "Privacy choices" joins it only when there is one. */
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MadeWithBadge } from './made-with-badge';
+
+beforeEach(() => {
+  vi.stubEnv('VITE_ABUSE_EMAIL', 'report@example.test');
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+it('reads the current abuse address or support fallback without changing the site', () => {
+  const render = () => renderToStaticMarkup(<MadeWithBadge lang="en" />);
+  vi.stubEnv('VITE_SUPPORT_EMAIL', 'help@example.test');
+  expect(render()).toContain('mailto:report@example.test');
+  vi.stubEnv('VITE_ABUSE_EMAIL', 'invalid');
+  expect(render()).toContain('mailto:help@example.test');
+  vi.stubEnv('VITE_SUPPORT_EMAIL', '');
+  expect(render()).not.toContain('Report abuse');
+  expect(separators(render())).toBe(0);
+});
 
 const separators = (html: string) => (html.match(/<span aria-hidden="true">·<\/span>/g) ?? []).length;
 
