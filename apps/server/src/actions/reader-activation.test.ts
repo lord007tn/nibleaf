@@ -9,11 +9,21 @@ type Row = Record<string, unknown>;
 /** A small in-memory model of the reader tables. Writes evaluate their `where`
  *  against current state, and an interactive transaction rolls back on error. */
 const db = vi.hoisted(() => {
-  const state = { readers: [] as Row[], invitations: [] as Row[], sessions: [] as Row[], audits: [] as Row[], providers: [] as Row[] };
+  const state = {
+    readers: [] as Row[],
+    invitations: [] as Row[],
+    sessions: [] as Row[],
+    audits: [] as Row[],
+    providers: [] as Row[],
+    replays: [] as Row[],
+  };
   const hooks: {
     beforeReaderWrite?: () => unknown;
     onSessionCreate?: () => void;
     afterJwtVerified?: () => unknown;
+    /** Claims of the verified token, over the defaults. */
+    claims?: Row;
+    auditFailure?: unknown;
     /** Errors thrown by the next interactive transactions, before their body runs. */
     transactionFailures: unknown[];
   } = { transactionFailures: [] };
@@ -37,6 +47,7 @@ const db = vi.hoisted(() => {
       if (expected === null) return actual === null || actual === undefined;
       if (expected && typeof expected === 'object' && !(expected instanceof Date)) {
         const condition = expected as Row;
+        if ('not' in condition) return actual !== condition.not && actual !== undefined;
         if ('gt' in condition) return actual instanceof Date && actual > (condition.gt as Date);
         if (field === 'reader') {
           const reader = state.readers.find((candidate) => candidate.id === row.readerId);
@@ -67,6 +78,7 @@ const db = vi.hoisted(() => {
     },
     reader: {
       findFirst: async ({ where }: { where: Row }) => state.readers.find((row) => matches(row, where)) ?? null,
+      findMany: async ({ where }: { where: Row }) => state.readers.filter((row) => matches(row, where)),
       update: async ({ where, data }: { where: Row; data: Row }) => {
         calls.push('reader.update');
         await runConcurrently(hooks.beforeReaderWrite);
@@ -84,8 +96,21 @@ const db = vi.hoisted(() => {
         return row;
       },
     },
-    audience: { count: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.length },
-    jwtReplay: { create: async () => ({}), deleteMany: async () => ({ count: 0 }) },
+    audience: {
+      count: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.length,
+      findMany: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id, name: `Name of ${id}` })),
+    },
+    project: {
+      update: async () => {
+        calls.push('project.update');
+        return {};
+      },
+    },
+    jwtReplay: {
+      findUnique: async () => (state.replays.length ? { id: 'replay-1' } : null),
+      create: async () => ({}),
+      deleteMany: async () => ({ count: 0 }),
+    },
     readerSession: {
       create: async ({ data }: { data: Row }) => {
         calls.push('readerSession.create');
@@ -97,7 +122,9 @@ const db = vi.hoisted(() => {
       updateMany: updateMany(state.sessions, 'readerSession.updateMany'),
     },
     readerAuditLog: {
+      findFirst: async () => null,
       create: async ({ data }: { data: Row }) => {
+        if (hooks.auditFailure) throw hooks.auditFailure;
         state.audits.push(data);
         return data;
       },
@@ -118,7 +145,23 @@ const db = vi.hoisted(() => {
           .filter((row) => row.projectId === values[0] && row.enabled === true)
           .map((row) => ({ id: row.id, updatedAt: row.updatedAt }));
       }
-      const table = sql.includes('"reader_invitation"') ? 'readerInvitation' : sql.includes('"reader_session"') ? 'readerSession' : null;
+      if (sql.includes('FROM "project"') && /FOR (NO KEY UPDATE|SHARE)$/.test(sql.trim())) {
+        calls.push('project.lock');
+        return [{ readerEmailDomains: ['partner.example'], readerAccessRequests: true }];
+      }
+      if (sql.includes('FROM "reader"') && sql.includes('"externalSubject"') && sql.includes('FOR UPDATE')) {
+        const [projectId, externalSubject, email] = values;
+        return state.readers
+          .filter((row) => row.projectId === projectId && (row.externalSubject === externalSubject || (email !== null && row.email === email)))
+          .map((row) => ({ ...row }));
+      }
+      const table = sql.includes('FROM "reader" ')
+        ? 'reader'
+        : sql.includes('"reader_invitation"')
+          ? 'readerInvitation'
+          : sql.includes('"reader_session"')
+            ? 'readerSession'
+            : null;
       // Rows are locked in id order and only a count comes back.
       if (!(table && /^\s*SELECT count\(\*\)::int AS "locked" FROM \([\s\S]*ORDER BY "id" FOR UPDATE\s*\) AS "locked_rows"\s*$/.test(sql))) {
         throw new Error(`unexpected query: ${sql}`);
@@ -161,12 +204,21 @@ vi.mock('@/lib/reader-jwt', async (importOriginal) => {
       const hook = db.hooks.afterJwtVerified;
       db.hooks.afterJwtVerified = undefined;
       await hook?.();
-      return { sub: 'subject-1', email: 'reader@example.com', groups: ['staff'], jti: 'jti-1', exp: Math.floor(Date.now() / 1000) + 60 };
+      const exp = Math.floor(Date.now() / 1000) + 60;
+      return { sub: 'subject-1', email: 'reader@example.com', groups: ['staff'], jti: 'jti-1', exp, ...db.hooks.claims };
     },
   };
 });
 
-import { activateReaderInvitation, emergencyRevoke, jwtReaderHandoff, revokeReader } from './reader-access';
+import {
+  activateReaderInvitation,
+  emergencyRevoke,
+  jwtReaderHandoff,
+  jwtReaderIdentity,
+  restoreReader,
+  revokeReader,
+  testJwtAccess,
+} from './reader-access';
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const TOKEN = 'invite-token';
@@ -193,8 +245,11 @@ beforeEach(() => {
   db.hooks.beforeReaderWrite = undefined;
   db.hooks.onSessionCreate = undefined;
   db.hooks.afterJwtVerified = undefined;
+  db.hooks.auditFailure = undefined;
+  db.hooks.claims = undefined;
   db.hooks.transactionFailures.splice(0);
   db.state.providers.splice(0);
+  db.state.replays.splice(0);
   db.state.providers.push({
     id: 'provider-1',
     projectId: 'project-1',
@@ -282,11 +337,16 @@ const deadlock = () => Object.assign(new Error('deadlock detected'), { code: 'P2
 const SWEEP_LIMITS = { timeout: 60_000, maxWait: 10_000 };
 
 describe('emergencyRevoke', () => {
-  it('commits the JWT provider disable first, then sweeps invitations and sessions in one transaction', async () => {
+  it('commits the JWT provider disable first, then the project, readers, invitations and sessions in one transaction', async () => {
     await emergencyRevoke('project-1', 'admin-1');
     expect(db.calls).toEqual([
       'jwtAccessProvider.updateMany',
       '$transaction',
+      'project.lock',
+      'project.update',
+      'jwtAccessProvider.updateMany',
+      'reader.lock',
+      'reader.updateMany',
       'readerInvitation.lock',
       'readerInvitation.updateMany',
       'readerSession.lock',
@@ -346,11 +406,21 @@ describe('revokeReader', () => {
 });
 
 describe('jwtReaderHandoff', () => {
-  it('creates a reader and one session inside a transaction that first locks the enabled provider', async () => {
+  it('refuses a repeated reader conflict after one retry', async () => {
+    const clash = Object.assign(new Error('Reader conflict'), { code: 'P2002', meta: { modelName: 'Reader' } });
+    db.hooks.transactionFailures.push(clash, clash);
+    const response = await exchange();
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('The JWT assertion is invalid or expired.');
+    expect(db.calls.filter((call) => call === '$transaction')).toHaveLength(2);
+    expect(liveSessions()).toHaveLength(0);
+  });
+
+  it('creates a reader and one session inside a transaction that first locks the project, then the enabled provider', async () => {
     const response = await exchange();
     expect(response.status).toBe(200);
     expect(response.headers.get('set-cookie')).toContain('nibleaf_reader_project-1=');
-    expect(db.calls).toEqual(['$transaction', 'jwtAccessProvider.lock', 'reader.create', 'readerSession.create']);
+    expect(db.calls).toEqual(['$transaction', 'project.lock', 'jwtAccessProvider.lock', 'reader.create', 'readerSession.create']);
     expect(liveSessions()).toEqual([expect.objectContaining({ source: 'JWT', readerId: 'reader-2' })]);
   });
 
@@ -392,5 +462,83 @@ describe('jwtReaderHandoff', () => {
     Object.assign(db.state.providers[0] as Row, { enabled: false });
     expect((await exchange()).status).toBe(404);
     expect(db.state.sessions).toHaveLength(0);
+  });
+});
+
+describe('restoreReader', () => {
+  it('restores nothing when its log entry cannot be written', async () => {
+    const revokedAt = new Date();
+    Object.assign(reader(), { status: 'REVOKED', revokedAt });
+    db.hooks.auditFailure = new Error('log unavailable');
+    await expect(restoreReader('project-1', 'reader-1', 'admin-1')).rejects.toThrow('log unavailable');
+    expect(reader()).toMatchObject({ status: 'REVOKED', revokedAt });
+  });
+});
+
+describe('testJwtAccess', () => {
+  it('names the audiences of a token the exchange would accept, and says whether the handoff is on', async () => {
+    const audiences = [{ id: 'audience-1', name: 'Name of audience-1' }];
+    await expect(testJwtAccess('project-1', 'assertion')).resolves.toEqual({ enabled: true, audiences });
+    Object.assign(db.state.providers[0] as Row, { enabled: false });
+    await expect(testJwtAccess('project-1', 'assertion')).resolves.toEqual({ enabled: false, audiences });
+  });
+
+  it('refuses a used token and a revoked reader, as the exchange does', async () => {
+    db.state.replays.push({ id: 'replay-1' });
+    await expect(testJwtAccess('project-1', 'assertion')).rejects.toMatchObject({ status: 409, details: { reason: 'jwt_used' } });
+    db.state.replays.splice(0);
+    Object.assign(reader(), { email: 'reader@example.com', revokedAt: new Date() });
+    await expect(testJwtAccess('project-1', 'assertion')).rejects.toMatchObject({ status: 400, details: { reason: 'jwt_reader_revoked' } });
+    expect((await exchange()).status).toBe(400);
+  });
+
+  it.each([
+    ['maps the token’s group to nothing', { partners: 'audience-1' }],
+    ['is empty', {}],
+  ])('refuses a correctly signed token when the claim mapping %s, as the exchange does', async (_case, claimMapping) => {
+    Object.assign(db.state.providers[0] as Row, { claimMapping });
+    const refusal = { status: 400, message: 'The JWT claims do not map to an authorized audience.' };
+    await expect(testJwtAccess('project-1', 'assertion')).rejects.toMatchObject(refusal);
+    const exchanged = await exchange();
+    expect(exchanged.status).toBe(refusal.status);
+    expect(await exchanged.text()).toContain(refusal.message);
+  });
+
+  it.each(['constructor', 'toString', '__proto__'])(
+    'ignores a group named %s that the claim mapping does not list, as the exchange does',
+    async (group) => {
+      db.hooks.claims = { groups: [group] };
+      await expect(testJwtAccess('project-1', 'assertion')).rejects.toMatchObject({ status: 400, details: { reason: 'jwt_no_audience' } });
+      const exchanged = await exchange();
+      expect(exchanged.status).toBe(400);
+      expect(await exchanged.text()).toContain('The JWT claims do not map to an authorized audience.');
+      expect(db.state.readers).toHaveLength(1);
+
+      // Beside a mapped group, it adds nothing and takes nothing away.
+      db.hooks.claims = { groups: [group, 'staff'] };
+      await expect(testJwtAccess('project-1', 'assertion')).resolves.toMatchObject({ audiences: [{ id: 'audience-1' }] });
+      expect((await exchange()).status).toBe(200);
+    },
+  );
+
+  it('refuses a token whose subject and email belong to two readers, and only the test says why', async () => {
+    Object.assign(reader(), {
+      email: 'old@example.com',
+      externalSubject: jwtReaderIdentity('https://idp.example.com', 'subject-1'),
+      status: 'ACTIVE',
+    });
+    db.state.readers.push({ id: 'reader-2', projectId: 'project-1', email: 'reader@example.com', status: 'INVITED', revokedAt: null });
+    const before = structuredClone(db.state.readers);
+
+    await expect(testJwtAccess('project-1', 'assertion')).rejects.toMatchObject({ status: 400, details: { reason: 'jwt_two_readers' } });
+    const exchanged = await exchange();
+    expect(exchanged.status).toBe(400);
+    const body = await exchanged.text();
+    expect(body).toContain('The JWT assertion is invalid or expired.');
+    expect(body).not.toMatch(/two|reader|email|subject/i);
+    expect(exchanged.headers.get('set-cookie')).toBeNull();
+    expect(db.state.readers).toEqual(before);
+    expect(db.state.sessions).toHaveLength(0);
+    expect(db.state.audits).toEqual([expect.objectContaining({ action: 'JWT_REJECTED', metadata: { reason: 'two_readers' } })]);
   });
 });

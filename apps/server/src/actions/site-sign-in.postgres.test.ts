@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Prisma } from '@nibleaf/database';
 import { Hono } from 'hono';
 import { contextStorage } from 'hono/context-storage';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HonoEnv } from '@/lib/hono/context';
 
@@ -429,6 +430,30 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('site email-code s
     await noCodeSent();
   });
 
+  it('checks the current reader email when granting a session', async () => {
+    const { project, reader, readerEmail } = await site('READERS');
+    await post(`sign-in/${project.id}/start`, { email: readerEmail });
+    const code = await nextCode();
+    let pending: ReturnType<typeof post> | undefined;
+    await db.prisma.$transaction(
+      async (tx) => {
+        const [holder] = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid FROM "reader" WHERE "id"=${reader.id} FOR UPDATE`;
+        pending = post(`sign-in/${project.id}/verify`, { email: readerEmail, code });
+        await vi.waitFor(
+          async () =>
+            expect(await tx.$queryRaw`SELECT pid FROM pg_stat_activity WHERE ${holder?.pid}::int=ANY(pg_blocking_pids(pid))`).toHaveLength(1),
+          { timeout: 4000 },
+        );
+        await tx.reader.update({ where: { id: reader.id }, data: { email: 'new@example.invalid' } });
+      },
+      { timeout: 10_000 },
+    );
+    const response = await pending;
+    expect(response?.status).toBe(400);
+    expect(response?.headers.getSetCookie()).toEqual([]);
+    expect(await db.prisma.readerSession.count({ where: { readerId: reader.id } })).toBe(0);
+  });
+
   it('refuses a code when the team member was suspended after it was sent', async () => {
     const { project, user, memberEmail } = await site('READERS');
     await post(`sign-in/${project.id}/start`, { email: memberEmail });
@@ -571,6 +596,252 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('site email-code s
     await readerAccess.revokeReader(project.id, reader.id, user.id);
     expect(await startAnswer(project.id, readerEmail)).toEqual({ status: 200, body: { data: { sent: true } } });
     await noCodeSent();
+  });
+
+  /** A customer portal: its signing key is configured on the site, mapped to the site's audience. */
+  const portal = async (projectId: string, audienceId: string) => {
+    const issuer = 'https://portal.example.invalid';
+    const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true });
+    await db.prisma.jwtAccessProvider.create({
+      data: {
+        projectId,
+        enabled: true,
+        issuer,
+        audience: 'docs',
+        publicJwks: { keys: [{ ...(await exportJWK(publicKey)), kid: 'portal', alg: 'ES256' }] } as Prisma.InputJsonValue,
+        claimMapping: { customer: audienceId },
+      },
+    });
+    const token = (subject: string, email: string) =>
+      new SignJWT({ groups: ['customer'], email })
+        .setProtectedHeader({ alg: 'ES256', kid: 'portal' })
+        .setIssuer(issuer)
+        .setAudience('docs')
+        .setSubject(subject)
+        .setIssuedAt()
+        .setExpirationTime('2m')
+        .setJti(randomUUID())
+        .sign(privateKey);
+    return {
+      enter: async (subject: string, email: string) => {
+        const response = await post(`jwt/${projectId}`, { token: await token(subject, email) });
+        return { status: response.status, cookie: response.headers.getSetCookie()[0]?.split(';')[0] ?? '' };
+      },
+    };
+  };
+
+  describe('after an emergency revocation', () => {
+    it('keeps an invited reader out: signed out, no new code, and a code sent before is refused', async () => {
+      const { project, user, readerEmail } = await site('READERS');
+      const { cookie } = await signIn(project.id, readerEmail);
+      expect((await readPage(project.id, cookie)).status).toBe(200);
+      await startAnswer(project.id, readerEmail);
+      const codeSentBefore = await nextCode();
+
+      await readerAccess.emergencyRevoke(project.id, user.id);
+
+      expect((await readPage(project.id, cookie)).status).toBe(404);
+      expect((await post(`sign-in/${project.id}/verify`, { email: readerEmail, code: codeSentBefore })).status).toBe(400);
+      expect(await startAnswer(project.id, readerEmail)).toEqual({ status: 200, body: { data: { sent: true } } });
+      await noCodeSent();
+    });
+
+    it('keeps an allowed domain out: readers who came through it, and addresses that never signed in', async () => {
+      const { project, user } = await site('READERS');
+      await readerAccess.setReaderEmailDomains(project.id, user.id, { domains: ['partner.example'] });
+      const email = `ana-${randomUUID()}@partner.example`;
+      const { cookie } = await signIn(project.id, email);
+      expect((await readPage(project.id, cookie)).status).toBe(200);
+
+      await readerAccess.emergencyRevoke(project.id, user.id);
+
+      expect((await readPage(project.id, cookie)).status).toBe(404);
+      for (const address of [email, `new-${randomUUID()}@partner.example`]) await startAnswer(project.id, address);
+      await noCodeSent();
+    });
+
+    it('keeps a portal reader out: by email code, and through the portal once it is turned on again', async () => {
+      const { project, user, audience } = await site('READERS');
+      const { enter } = await portal(project.id, audience.id);
+      const email = `customer-${randomUUID()}@example.invalid`;
+      const first = await enter('customer-1', email);
+      expect(first.status).toBe(200);
+      expect((await readPage(project.id, first.cookie)).status).toBe(200);
+
+      await readerAccess.emergencyRevoke(project.id, user.id);
+
+      expect((await readPage(project.id, first.cookie)).status).toBe(404);
+      expect((await enter('customer-1', email)).status).toBe(404);
+      await startAnswer(project.id, email);
+      await noCodeSent();
+      await db.prisma.jwtAccessProvider.update({ where: { projectId: project.id }, data: { enabled: true } });
+      expect((await enter('customer-1', email)).status).toBe(400);
+    });
+
+    it('keeps the team in, and stops taking access requests', async () => {
+      const { project, user, memberEmail } = await site('READERS');
+      await db.prisma.project.update({ where: { id: project.id }, data: { readerAccessRequests: true } });
+      const { cookie } = await signIn(project.id, memberEmail);
+
+      await readerAccess.emergencyRevoke(project.id, user.id);
+
+      expect((await readPage(project.id, cookie)).status).toBe(200);
+      expect((await signIn(project.id, memberEmail)).response.status).toBe(200);
+      expect((await db.prisma.project.findUniqueOrThrow({ where: { id: project.id } })).readerAccessRequests).toBe(false);
+    });
+
+    it('says what it turned off, and restores only the readers it revoked, one by one or together', async () => {
+      const { project, user, reader, readerEmail, audience } = await site('READERS');
+      const { enter } = await portal(project.id, audience.id);
+      await enter('customer-1', `customer-${randomUUID()}@example.invalid`);
+      const before = await readerAccess.inviteReader(project.id, user.id, { email: `before-${randomUUID()}@example.invalid` });
+      await readerAccess.revokeReader(project.id, before.reader.id, user.id);
+      await readerAccess.setReaderEmailDomains(project.id, user.id, { domains: ['partner.example'] });
+      const { cookie } = await signIn(project.id, readerEmail);
+
+      const turnedOff = { readers: 2, emailDomains: ['partner.example'], accessRequestsDisabled: false, jwtDisabled: true };
+      expect(await readerAccess.emergencyRevoke(project.id, user.id)).toMatchObject(turnedOff);
+      // Pressed again: nothing left to turn off, and the first record still counts.
+      await readerAccess.emergencyRevoke(project.id, user.id);
+      const after = await readerAccess.listReaderAccess(project.id);
+      const emergency = after.audit.filter((entry) => entry.action === 'EMERGENCY_REVOKE').at(-1);
+      expect(emergency?.metadata).toMatchObject(turnedOff);
+      expect(after.restorableEmergency).toEqual({ id: emergency?.id, createdAt: emergency?.createdAt, readers: 2 });
+      // How the emergency is recorded on a reader stays on the server.
+      expect(after.readers.map((item) => item.status)).toEqual(['REVOKED', 'REVOKED', 'REVOKED']);
+
+      await readerAccess.restoreReader(project.id, reader.id, user.id);
+      expect((await readPage(project.id, cookie)).status).toBe(404);
+      const again = await signIn(project.id, readerEmail);
+      expect((await readPage(project.id, again.cookie)).status).toBe(200);
+
+      const reviewed = { emergencyId: emergency?.id as string, readers: 1 };
+      expect(await readerAccess.restoreEmergencyRevokedReaders(project.id, user.id, reviewed)).toEqual({ readers: 1 });
+      const restored = await readerAccess.listReaderAccess(project.id);
+      expect(restored.restorableEmergency).toBeNull();
+      expect(restored.readers.filter((item) => item.revokedAt).map((item) => item.id)).toEqual([before.reader.id]);
+      expect(restored).toMatchObject({ readerEmailDomains: [], jwt: { enabled: false } });
+      expect((await readPage(project.id, again.cookie)).status).toBe(200);
+      // Another site's Admin can't restore this site's reader.
+      const other = await site('READERS');
+      await expect(readerAccess.restoreReader(other.project.id, before.reader.id, other.user.id)).rejects.toMatchObject({ status: 404 });
+    });
+
+    it.each(['an invitation', 'an approval', 'a restore'])(
+      'never lets %s through while it runs: it waits, and counts as given afterwards',
+      async (grant) => {
+        const { project, user, reader, readerEmail } = await site('READERS');
+        const email = `late-${randomUUID()}@example.invalid`;
+        const request = await db.prisma.readerAccessRequest.create({ data: { projectId: project.id, email } });
+        let give: () => Promise<unknown> = () => readerAccess.inviteReader(project.id, user.id, { email });
+        if (grant === 'an approval') {
+          const { approveReaderAccessRequest } = await import('./reader-access-requests');
+          give = () => approveReaderAccessRequest(project.id, request.id, user.id);
+        } else if (grant === 'a restore') {
+          const revoked = await db.prisma.reader.create({ data: { projectId: project.id, email, status: 'REVOKED', revokedAt: new Date() } });
+          give = () => readerAccess.restoreReader(project.id, revoked.id, user.id);
+        }
+        const { invitation } = await readerAccess.inviteReader(project.id, user.id, { email: readerEmail });
+        const blocked = async () => {
+          const [row] = await db.prisma.$queryRaw<Array<{ count: number }>>`
+          SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
+          return row?.count ?? 0;
+        };
+
+        // Holding an unused invitation stops the revocation after it has updated
+        // the readers, just before it ends their invitations.
+        let revocation: Promise<unknown> = Promise.resolve();
+        let giving: Promise<unknown> = Promise.resolve();
+        let given = false;
+        let givenDuringRevocation = false;
+        await db.prisma.$transaction(
+          async (tx) => {
+            await tx.$queryRaw`SELECT "id" FROM "reader_invitation" WHERE "id" = ${invitation.id} FOR UPDATE`;
+            revocation = readerAccess.emergencyRevoke(project.id, user.id);
+            await vi.waitFor(async () => expect(await blocked()).toBe(1), { timeout: 5000 });
+            giving = give().then(() => {
+              given = true;
+            });
+            await vi.waitFor(async () => expect(given || (await blocked()) === 2).toBe(true), { timeout: 5000 });
+            givenDuringRevocation = given;
+          },
+          { timeout: 15_000 },
+        );
+        await revocation;
+        await giving;
+
+        expect((await db.prisma.reader.findUniqueOrThrow({ where: { id: reader.id } })).revokedAt).not.toBeNull();
+        const { response } = await signIn(project.id, email);
+        expect({ givenDuringRevocation, signsIn: response.status === 200 }).toEqual({ givenDuringRevocation: false, signsIn: true });
+      },
+    );
+
+    it('wins over a first sign-in through an allowed domain that was already under way', async () => {
+      const { project, user } = await site('READERS');
+      await readerAccess.setReaderEmailDomains(project.id, user.id, { domains: ['partner.example'] });
+      const email = `late-${randomUUID()}@partner.example`;
+      await startAnswer(project.id, email);
+      const code = await nextCode();
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let held: () => void = () => undefined;
+      const holding = new Promise<void>((resolve) => {
+        held = resolve;
+      });
+      // An emergency revocation that has removed the domains and not committed yet.
+      const revocation = db.prisma.$transaction(
+        async (tx) => {
+          await tx.project.update({ where: { id: project.id }, data: { readerEmailDomains: [] } });
+          held();
+          await gate;
+        },
+        { timeout: 15_000 },
+      );
+      await holding;
+      const verifying = post(`sign-in/${project.id}/verify`, { email, code });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      release();
+      await revocation;
+      expect((await verifying).status).toBe(400);
+      expect(await db.prisma.reader.count({ where: { projectId: project.id, email } })).toBe(0);
+    });
+  });
+
+  it('ends a reader’s earlier sessions when they are invited again, so only the device that accepts is signed in', async () => {
+    const { project, user, readerEmail } = await site('READERS');
+    const deviceA = await signIn(project.id, readerEmail);
+    expect((await readPage(project.id, deviceA.cookie)).status).toBe(200);
+
+    const { activationUrl } = await readerAccess.inviteReader(project.id, user.id, { email: readerEmail });
+    const token = new URL(activationUrl).searchParams.get('token') as string;
+    const accepted = await post('accept', { token });
+    expect(accepted.status).toBe(200);
+    const deviceB = accepted.headers.getSetCookie()[0]?.split(';')[0] ?? '';
+
+    expect((await readPage(project.id, deviceB)).status).toBe(200);
+    expect((await readPage(project.id, deviceA.cookie)).status).toBe(404);
+  });
+
+  it('does not bring sessions back when a revoked reader is invited again and accepts', async () => {
+    const { project, user, reader, readerEmail } = await site('READERS');
+    const deviceA = await signIn(project.id, readerEmail);
+    await readerAccess.revokeReader(project.id, reader.id, user.id);
+    await readerAccess.inviteReader(project.id, user.id, { email: readerEmail });
+    const deviceB = await signIn(project.id, readerEmail);
+    expect((await readPage(project.id, deviceB.cookie)).status).toBe(200);
+    expect((await readPage(project.id, deviceA.cookie)).status).toBe(404);
+  });
+
+  it('applies a change of audiences to a signed-in reader at once', async () => {
+    const { project, user, reader, readerEmail } = await site('READERS');
+    const { cookie } = await signIn(project.id, readerEmail);
+    expect((await readPage(project.id, cookie)).status).toBe(200);
+    // An audience that grants no page.
+    const none = await db.prisma.audience.create({ data: { projectId: project.id, name: 'Nothing' } });
+    await readerAccess.updateReader(project.id, reader.id, user.id, { audienceIds: [none.id] });
+    expect((await readPage(project.id, cookie)).status).toBe(404);
   });
 
   it('stores allowed domains lowercased, without @, sorted and once each', async () => {

@@ -10,7 +10,7 @@ import {
   projectAddonRowsForDelivery,
   projectConfigWithAddons,
 } from '@nibleaf/shared/addons';
-import type { PublishedAssetReferences } from '@nibleaf/shared/asset-references';
+import { assetReferenceText, mentionsAsset, type PublishedAssetReferences } from '@nibleaf/shared/asset-references';
 import { pageDescription, pageExcerpt } from '@nibleaf/shared/markdown-text';
 import { displayTitle } from '@nibleaf/shared/page-title';
 import { isPublicMarkdownPage } from '@nibleaf/shared/public-markdown';
@@ -46,6 +46,7 @@ import {
 import { getContext } from 'hono/context-storage';
 import { env } from '@/env';
 import { AppError, notFound } from '@/errors';
+import { trustedChatConsent } from '@/lib/ai-search/chat-consent';
 import { readerQuestionStorage } from '@/lib/ai-search/conversation-archive';
 import { consumeAnswerQuota, recordAnswerServed } from '@/lib/ai-search/quota';
 import { answerPublishedSearch, answerSearchAvailable, publishedSearchAnswerHint, runPublishedSearch } from '@/lib/ai-search/runtime';
@@ -57,6 +58,7 @@ import { buildLlmsFullTxt, buildLlmsTxt } from '@/lib/llms-txt';
 import { LruCache, TtlCache } from '@/lib/lru';
 import { sanitizePublishedSiteActionUrls } from '@/lib/published-action-urls';
 import { overlayLiveConfigPreservingPublishedRedirects } from '@/lib/published-config';
+import { logUnusedFile, publishedFileList } from '@/lib/published-files';
 import { buildPublishedPageMarkdown } from '@/lib/published-markdown';
 import { filterPagesForReader } from '@/lib/reader-scope';
 import { getCachedIndex } from '@/lib/search-cache';
@@ -70,7 +72,8 @@ import { matchedSearchSection } from '@/lib/search-sections';
 import { trackProjectEvent, trackProjectEvents } from './analytics';
 import { stableHash } from './importers/content';
 import { createNotificationsForOrgMembers } from './notifications';
-import { resolveViewerAccess, type ViewerAccess } from './reader-access';
+import { isSiteMemberOrThrow, resolveViewerAccess, type ViewerAccess } from './reader-access';
+import { type StarterDeployment, starterDeploymentSelect, untouchedStarter } from './starter-indexing';
 
 /** Resolve a published site by its canonical project id. */
 const resolveProjectId = async (identifier: string): Promise<string> => {
@@ -82,13 +85,14 @@ const resolveProjectId = async (identifier: string): Promise<string> => {
 };
 
 interface PublishedSite {
+  starterNoindex: boolean;
   snapshot: SiteSnapshot;
   version: number;
   deploymentId: string;
   viewer: ViewerAccess;
 }
 
-type LiveDeployment = { id: string; version: number; frozen: SiteSnapshot };
+type LiveDeployment = StarterDeployment & { frozen: SiteSnapshot };
 
 /** The live, non-versioned site chrome fields read off the Project row. */
 interface LiveChromeRow {
@@ -296,7 +300,7 @@ const hasSiteWideAccess = (viewer: ViewerAccess): boolean => viewer.allowedPageI
 
 /** The live READY deployment and its frozen snapshot, or null when the project
  *  has nothing published. */
-const loadDeploymentSnapshot = async (deployment: { id: string; version: number } | null): Promise<LiveDeployment | null> => {
+const loadDeploymentSnapshot = async <T extends { id: string; version: number }>(deployment: T | null) => {
   if (!deployment) return null;
   let frozen = snapshotCache.get(deployment.id);
   if (!frozen) {
@@ -305,14 +309,14 @@ const loadDeploymentSnapshot = async (deployment: { id: string; version: number 
     frozen = row.snapshot as unknown as SiteSnapshot;
     snapshotCache.set(deployment.id, frozen);
   }
-  return { id: deployment.id, version: deployment.version, frozen };
+  return { ...deployment, frozen };
 };
 
 const findLiveDeployment = (projectId: string) =>
   prisma.deployment.findFirst({
     where: { projectId, status: 'READY' },
     orderBy: { version: 'desc' },
-    select: { id: true, version: true },
+    select: starterDeploymentSelect,
   });
 
 const loadLiveDeployment = async (projectId: string): Promise<LiveDeployment | null> => loadDeploymentSnapshot(await findLiveDeployment(projectId));
@@ -374,17 +378,88 @@ const findLiveDeploymentAfterMiss = (projectId: string, deploymentId: string) =>
   return lookup;
 };
 
-/** Authorize one stored project asset. Site-wide viewers may load any asset of
- *  the project. A page-scoped reader may load only an asset referenced by the
- *  site chrome or by a page they are allowed to read in the live deployment; a
- *  reader without any effective grant may load none. */
+/** The text of the settings readers see, once for each cached row and publish. */
+const settingsTexts = new WeakMap<LiveChromeRow, { deploymentId: string; text: string }>();
+
+/** Whether readers can reach a stored file in one publish: a page they can open,
+ *  the API reference, a redirect or the site settings use it. The settings are
+ *  the ones the reader renders (`overlayLiveChrome`), so a saved draft theme or
+ *  redirect counts only once it is published. Null when the publish has no list
+ *  of its files. */
+const publishReachesFile = async (projectId: string, deploymentId: string, live: LiveChromeRow, key: string): Promise<boolean | null> => {
+  const files = await publishedFileList(projectId, deploymentId);
+  if (!files) return null;
+  if (files.keys.has(key)) return true;
+  let settings = settingsTexts.get(live);
+  if (settings?.deploymentId !== deploymentId) {
+    settings = { deploymentId, text: assetReferenceText(overlayLiveChrome(files.settings, live)) };
+    settingsTexts.set(live, settings);
+  }
+  return mentionsAsset(settings.text, key);
+};
+
+/** Whether readers can reach a stored file now, or null when that can't be told. */
+const readersCanReachFile = async (projectId: string, live: LiveChromeRow, key: string): Promise<boolean | null> => {
+  let deployment = assetDeploymentHeads.get(projectId);
+  if (!deployment) {
+    const current = await findAssetDeployment(projectId);
+    if (!current) return null;
+    deployment = current;
+    assetDeploymentHeads.set(projectId, deployment);
+  }
+  const reached = await publishReachesFile(projectId, deployment.id, live, key);
+  if (reached !== false) return reached;
+  // The known publish can be 15 seconds old: a file that a newer one uses is not refused.
+  const newest = await findLiveDeploymentAfterMiss(projectId, deployment.id);
+  if (newest?.id === deployment.id) return false;
+  const fresh = newest && (await findAssetDeployment(projectId));
+  if (!fresh) return null;
+  assetDeploymentHeads.set(projectId, fresh);
+  return publishReachesFile(projectId, fresh.id, live, key);
+};
+
+/**
+ * A visitor who may read the whole site gets a file only when readers can reach
+ * it. Members of the site get every file, as `workspace` viewers, so a shared
+ * cache never keeps what only they may see. Any doubt or error serves the file:
+ * a broken image on a live site is worse than a late refusal.
+ */
+const wholeSiteFileAccess = async (
+  projectId: string,
+  live: LiveChromeRow,
+  asset: { id: string; key: string },
+  viewer: ViewerAccess,
+  headers: Headers,
+): Promise<ViewerAccess | null> => {
+  if (viewer.kind === 'workspace') return viewer;
+  try {
+    if ((await readersCanReachFile(projectId, live, asset.key)) !== false) return viewer;
+  } catch (err) {
+    logger.warn({ err, projectId }, 'Could not check whether readers can reach a file; it was served');
+    return viewer;
+  }
+  try {
+    if (await isSiteMemberOrThrow(projectId, headers)) return { kind: 'workspace', allowedPageIds: null };
+  } catch (err) {
+    // Served, but as to a member: readers can't reach the file, so no shared cache may keep it.
+    logger.warn({ err, projectId }, 'Could not check whether a visitor is a member of the site; the file was served');
+    return { kind: 'workspace', allowedPageIds: null };
+  }
+  const served = env.PUBLISHED_FILES_CHECK === 'report';
+  logUnusedFile(projectId, asset.id, served);
+  return served ? viewer : null;
+};
+
 /** Whether `key` is the logo or favicon a private site's sign-in screen shows
  *  to visitors who can't read the site yet. Only those exact configured
  *  branding files qualify; every other asset of the site stays private. */
 export const isPrivateSiteBrandingAsset = async (projectId: string, key: string): Promise<boolean> => {
   const live = await getLiveChrome(projectId).catch(() => null);
   if (!live || live.takedownAt || live.accessMode === 'PUBLIC') return false;
-  const branding = ((live.config ?? {}) as { branding?: Record<string, unknown> }).branding ?? {};
+  // The sign-in screen shows the branding readers see: with a versioned theme, the published one.
+  const deployment = await loadLiveDeployment(projectId).catch(() => null);
+  const config = deployment ? overlayLiveChrome(deployment.frozen.project, live).config : live.config;
+  const branding = ((config ?? {}) as { branding?: Record<string, unknown> }).branding ?? {};
   return [branding.logoLight, branding.logoDark, branding.favicon].some((value) => {
     if (typeof value !== 'string' || !value) return false;
     try {
@@ -395,11 +470,22 @@ export const isPrivateSiteBrandingAsset = async (projectId: string, key: string)
   });
 };
 
-export const getProjectAssetAccess = async (projectId: string, key: string, headers: Headers): Promise<ViewerAccess | null> => {
+/** Authorize one stored project asset. A member of the site may load any asset
+ *  of the project, and a visitor who may read the whole site any that readers
+ *  can reach (`wholeSiteFileAccess`). A page-scoped reader may load only an
+ *  asset referenced by the site chrome or by a page they are allowed to read in
+ *  the live deployment; a reader without any effective grant may load none. */
+export const getProjectAssetAccess = async (
+  projectId: string,
+  asset: { id: string; key: string },
+  headers: Headers,
+): Promise<ViewerAccess | null> => {
+  const { key } = asset;
   const live = await getLiveChrome(projectId).catch(() => null);
   if (!live || live.takedownAt) return null;
   const viewer = await resolveViewerAccess(projectId, live.accessMode, headers);
-  if (!viewer || hasSiteWideAccess(viewer)) return viewer;
+  if (!viewer) return null;
+  if (hasSiteWideAccess(viewer)) return wholeSiteFileAccess(projectId, live, asset, viewer, headers);
   const allowedPageIds = viewer.allowedPageIds;
   if (!allowedPageIds || allowedPageIds.size === 0) return null;
   let deployment = assetDeploymentHeads.get(projectId);
@@ -501,11 +587,16 @@ const getPublished = async (identifier: string): Promise<PublishedSite> => {
   if (!viewer) {
     throw notFound('site', { identifier: projectId, reason: 'private', gate: privateSiteGate(projectId, project, live.readerAccessRequests) });
   }
+  const config = project.config as SiteSeoConfig;
+  const starterNoindex = live.accessMode === 'PUBLIC' && config?.seo?.allowIndex !== false && (await untouchedStarter(projectId, deployment));
+  if (starterNoindex) {
+    project.config = { ...config, seo: { ...config?.seo, allowIndex: false } };
+  }
   const pages = filterPagesForReader(frozen.pages, viewer.allowedPageIds);
   // No page grant covers the API reference, so only site-wide viewers get it.
   const openapi = hasSiteWideAccess(viewer) ? frozen.openapi : null;
   const snapshot: SiteSnapshot = { ...frozen, project, pages, openapi };
-  return { snapshot: sanitizePublishedSiteActionUrls(snapshot), version: deployment.version, deploymentId: deployment.id, viewer };
+  return { starterNoindex, snapshot: sanitizePublishedSiteActionUrls(snapshot), version: deployment.version, deploymentId: deployment.id, viewer };
 };
 
 /** The live version as a reader with access to every page searches it, for checks
@@ -640,7 +731,8 @@ const publishedPage = ({ snapshot }: PublishedSite, path: string, lang?: string,
   const order = flattenNav(buildNavTree(pages, navLanguage));
   const index = order.findIndex((node) => node.path === page.path);
   const breadcrumbs = breadcrumbTrail(pages, page);
-  const siblingPages = pages.filter((candidate) => candidate.kind === 'PAGE' && candidate.parentId === page.parentId);
+  // Visible pages only, as in the navigation: a hidden one is no landing and doesn't count.
+  const siblingPages = pages.filter((candidate) => candidate.kind === 'PAGE' && !candidate.hidden && candidate.parentId === page.parentId);
   const category = resolvePageCategory(page, siblingPages.length)?.title;
   if (category && breadcrumbs.at(-2)?.title !== category) {
     const categoryLanding = siblingPages
@@ -754,12 +846,16 @@ interface Breadcrumb {
   section?: true;
 }
 
+/** The page and its parents, outermost first. A hidden parent is left out: its
+ *  title and address must not reach readers through another page. */
 const breadcrumbTrail = (pages: readonly SnapshotPage[], page: SnapshotPage): Breadcrumb[] => {
   const byId = new Map(pages.map((p) => [p.id, p]));
   const trail: Breadcrumb[] = [];
   let current: SnapshotPage | undefined = page;
   while (current) {
-    trail.unshift({ title: displayTitle(current), path: current.path, ...(current.kind === 'GROUP' ? { section: true as const } : {}) });
+    if (current === page || !current.hidden) {
+      trail.unshift({ title: displayTitle(current), path: current.path, ...(current.kind === 'GROUP' ? { section: true as const } : {}) });
+    }
     current = current.parentId ? byId.get(current.parentId) : undefined;
   }
   return trail;
@@ -774,7 +870,7 @@ export const searchSite = async (
   lang?: string,
   limit?: number,
   version?: string,
-  analytics: { sessionId?: string; consentState?: ConsentState } = {},
+  analytics: { sessionId?: string; consentState?: ConsentState; network?: string } = {},
   /** The reader's language: ranked first, without narrowing the search. */
   prefer?: string,
 ) => {
@@ -850,10 +946,13 @@ export const searchSite = async (
   // One project lookup for the whole request, outside the search response path.
   // Settled-search SQL collapses typeahead rather than dropping short queries.
   const headers = getContext<HonoEnv>().req.raw.headers;
+  // The same rule as Ask AI: a browser can't declare consent unnecessary on a site that asks for it.
+  const consent = trustedChatConsent(snapshot.project.config, analytics.consentState ?? 'unknown');
   void trackProjectEvents(snapshot.project.id, payloads, {
     source: 'public_site',
     consentState: analytics.consentState ?? 'unknown',
     sessionId: analytics.sessionId,
+    network: consent === 'granted' || consent === 'not_required' ? analytics.network : undefined,
     userAgent: headers.get('user-agent') ?? undefined,
   }).catch((error) => {
     logger.warn(
@@ -962,6 +1061,7 @@ export const getSiteChangelogRss = async (identifier: string): Promise<SiteTextD
       entries,
     }),
     isPrivate: config?.visibility === 'private',
+    noindex: config?.seo?.allowIndex === false,
   };
 };
 
@@ -1057,6 +1157,7 @@ const escapeXml = (value: string): string =>
 export interface SiteTextDocument {
   body: string;
   isPrivate: boolean;
+  noindex?: boolean;
 }
 
 type SiteSeoConfig = { visibility?: string; seo?: { allowIndex?: boolean } } | null;
@@ -1085,7 +1186,11 @@ export const getSiteSitemap = async (identifier: string): Promise<SiteTextDocume
   const isPrivate = config?.visibility === 'private';
   // A private or index-disabled site has an empty sitemap.
   if (isPrivate || config?.seo?.allowIndex === false) {
-    return { body: '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>', isPrivate };
+    return {
+      body: '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>',
+      isPrivate,
+      noindex: true,
+    };
   }
   const defaultCode = defaultLanguage(snapshot.project).code;
   // Languages whose own SEO disallows indexing are excluded entirely.
@@ -1120,13 +1225,15 @@ export const getSiteSitemap = async (identifier: string): Promise<SiteTextDocume
  *  sitemap is reachable at the app origin through the same-origin /api proxy
  *  (until per-site custom domains serve it from the domain root). */
 export const getSiteRobots = async (identifier: string): Promise<SiteTextDocument> => {
-  const { snapshot } = await getPublished(identifier);
+  const { snapshot, starterNoindex } = await getPublished(identifier);
+  // Crawlers must fetch the sample pages to see noindex. Do not advertise a sitemap.
+  if (starterNoindex) return { body: 'User-agent: *\nAllow: /\n', isPrivate: false, noindex: true };
   const projectId = snapshot.project.id;
   const config = seoConfigOf(snapshot);
   const isPrivate = config?.visibility === 'private';
   // A private or index-disabled site disallows all crawling and omits the sitemap.
   if (isPrivate || config?.seo?.allowIndex === false) {
-    return { body: 'User-agent: *\nDisallow: /\n', isPrivate };
+    return { body: 'User-agent: *\nDisallow: /\n', isPrivate, noindex: true };
   }
   return {
     body: `User-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: *\nAllow: /\nSitemap: ${env.APP_URL}/api/public/sites/${projectId}/sitemap.xml\n`,
@@ -1159,7 +1266,7 @@ export const getSiteLlmsTxt = async (identifier: string): Promise<SiteTextDocume
   if (isPrivate)
     return { body: buildLlmsTxt(publicSiteSnapshot(published), `${env.APP_URL}/sites/${published.project.id}`, { privateSite: true }), isPrivate };
   if (config?.seo?.allowIndex === false) {
-    return { body: '', isPrivate };
+    return { body: '', isPrivate, noindex: true };
   }
   const cacheKey = llmsCacheKey(deploymentId, published);
   const cached = llmsTxtCache.get(cacheKey);
@@ -1187,7 +1294,7 @@ export const getSiteLlmsFullTxt = async (identifier: string): Promise<SiteTextDo
     };
   }
   if (config?.seo?.allowIndex === false) {
-    return { body: '', isPrivate };
+    return { body: '', isPrivate, noindex: true };
   }
   const cacheKey = llmsCacheKey(deploymentId, published);
   const cached = llmsFullTxtCache.get(cacheKey);

@@ -11,7 +11,7 @@ import { StatusBadge } from '@nibleaf/design-system/components/ui/status-badge';
 import { Textarea } from '@nibleaf/design-system/components/ui/textarea';
 import { useT } from '@nibleaf/i18n/react';
 import { useStore } from '@tanstack/react-form';
-import { Mail, RefreshCw, Search, Users } from 'lucide-react';
+import { Mail, RefreshCw, RotateCcw, Search, Users } from 'lucide-react';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { DirtyStateReporter } from '@/components/project-settings/shared';
@@ -23,7 +23,14 @@ import { useFormatters } from '@/lib/format';
 import { SaveRegionSubmit, useSaveRegionForm } from '@/lib/forms/save-region';
 import { useServerDraftForm } from '@/lib/forms/use-server-draft';
 import type { SiteAdminState } from '@/lib/project-settings-access';
-import { useInviteManyReaders, useInviteOneReader, useResendInvitation, useRevokeReaderAccess, useSaveEmailDomains } from '../api/hooks';
+import {
+  useInviteManyReaders,
+  useInviteOneReader,
+  useResendInvitation,
+  useRestoreReaderAccess,
+  useRevokeReaderAccess,
+  useSaveEmailDomains,
+} from '../api/hooks';
 import { decisionProps, manageDecision } from '../model/access';
 import {
   emailDomainsProblem,
@@ -79,6 +86,10 @@ function InviteForm({ projectId, data, status }: Props) {
   const inviteOne = useInviteOneReader(projectId);
   const inviteMany = useInviteManyReaders(projectId);
   const [lastLink, setLastLink] = useState<{ email: string; link: string }>();
+  /** Invited just now, but the email could not be sent. */
+  const [notSent, setNotSent] = useState<string[]>([]);
+  /** Not invited, because inviting several people stopped part way. */
+  const [notInvited, setNotInvited] = useState<string[]>([]);
   const groups = useMemo(() => pageGroups(data.audiences), [data.audiences]);
   const scopeItems = useMemo(
     () => [
@@ -98,12 +109,22 @@ function InviteForm({ projectId, data, status }: Props) {
       try {
         if (request.kind === 'one') {
           const result = await inviteOne.mutateAsync({ email: request.email, audienceIds: request.audienceIds });
-          toast.success(t('settings.visibility.invite.sentOne', { email: isolate(request.email) }));
-          if (outcome.isCurrent()) setLastLink({ email: request.email, link: result.activationUrl });
+          const failed = result.delivery === 'failed';
+          if (!failed) toast.success(t('settings.visibility.invite.sentOne', { email: isolate(request.email) }));
+          if (outcome.isCurrent()) {
+            setLastLink({ email: request.email, link: result.activationUrl });
+            setNotSent(failed ? [request.email] : []);
+            setNotInvited([]);
+          }
         } else {
           const result = await inviteMany.mutateAsync({ emails: request.emails, audienceIds: request.audienceIds });
-          toast.success(t('settings.visibility.invite.sentMany', { count: result.invited }));
-          if (outcome.isCurrent()) setLastLink(undefined);
+          const sent = result.invited - result.notQueued.length;
+          if (sent > 0) toast.success(t('settings.visibility.invite.sentMany', { count: sent }));
+          if (outcome.isCurrent()) {
+            setLastLink(undefined);
+            setNotSent(result.notQueued);
+            setNotInvited(result.notInvited);
+          }
         }
         // Back to empty, except what was typed or chosen while it was sent.
         outcome.succeeded(empty);
@@ -178,6 +199,16 @@ function InviteForm({ projectId, data, status }: Props) {
             <Mail aria-hidden /> {t('settings.visibility.invite.submit')}
           </Button>
         </div>
+        {notSent.length > 0 ? (
+          <p className="text-destructive text-sm" role="alert">
+            {t('settings.visibility.invite.notSent', { emails: notSent.map(isolate).join(', ') })}
+          </p>
+        ) : null}
+        {notInvited.length > 0 ? (
+          <p className="text-destructive text-sm" role="alert">
+            {t('settings.visibility.invite.notInvited', { emails: notInvited.map(isolate).join(', ') })}
+          </p>
+        ) : null}
         {lastLink ? (
           <div className="flex flex-col gap-2" role="status">
             <p className="text-muted-foreground text-sm">{t('settings.visibility.invite.shareLink', { email: isolate(lastLink.email) })}</p>
@@ -288,14 +319,25 @@ export function ReaderListSection({ projectId, data, status }: Props) {
   const [removeOpen, setRemoveOpen] = useState(false);
   const resend = useResendInvitation(projectId);
   const revoke = useRevokeReaderAccess(projectId);
+  const restore = useRestoreReaderAccess(projectId);
   const groups = useMemo(() => pageGroups(data.audiences), [data.audiences]);
   const readers = filterReaders(data.readers, query);
   const nameOf = (reader: Reader) => readerName(reader) ?? t('settings.authentication.reader.portalReader');
 
   const resendTo = (reader: Reader) =>
     resend.mutateAsync(reader.id).then(
-      () => toast.success(t('settings.visibility.list.resent', { email: isolate(reader.email ?? '') })),
+      ({ delivery }) => {
+        const email = isolate(reader.email ?? '');
+        if (delivery === 'failed') toast.error(t('settings.visibility.invite.notSent', { emails: email }));
+        else toast.success(t('settings.visibility.list.resent', { email }));
+      },
       (error: unknown) => toast.error(friendlyErrorMessage(t, error, 'settings.visibility.invite.error')),
+    );
+
+  const restoreTo = (reader: Reader) =>
+    restore.mutateAsync(reader.id).then(
+      () => toast.success(t('settings.authentication.reader.restored', { name: isolate(nameOf(reader)) })),
+      (error: unknown) => toast.error(friendlyErrorMessage(t, error, 'settings.saveError')),
     );
 
   let list: ReactNode;
@@ -326,8 +368,10 @@ export function ReaderListSection({ projectId, data, status }: Props) {
               setRemoveOpen(true);
             }}
             onResend={() => void resendTo(reader)}
+            onRestore={() => void restoreTo(reader)}
             reader={reader}
             resending={resend.isPending && resend.variables === reader.id}
+            restoring={restore.isPending && restore.variables === reader.id}
             status={status}
           />
         ))}
@@ -384,7 +428,9 @@ function ReaderRow({
   groups,
   status,
   resending,
+  restoring,
   onResend,
+  onRestore,
   onRemove,
 }: {
   reader: Reader;
@@ -392,7 +438,9 @@ function ReaderRow({
   groups: string[];
   status: SiteAdminState;
   resending: boolean;
+  restoring: boolean;
   onResend: () => void;
+  onRestore: () => void;
   onRemove: () => void;
 }) {
   const t = useT();
@@ -404,7 +452,27 @@ function ReaderRow({
 
   return (
     <DataListItem
-      badges={<StatusBadge tone={badge.tone}>{t(badge.label)}</StatusBadge>}
+      badges={
+        <>
+          {(!reader.invitationDeliveryFailed || reader.status === 'ACTIVE') && <StatusBadge tone={badge.tone}>{t(badge.label)}</StatusBadge>}
+          {reader.invitationDeliveryFailed && (
+            <span className="inline-flex items-center gap-2">
+              <StatusBadge tone="warning">{t('settings.visibility.list.notDelivered')}</StatusBadge>
+              {reader.email && hasAccess(reader) ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto min-h-0 p-0 text-xs"
+                  disabled={manage.disabled || resendState.disabled}
+                  onClick={onResend}
+                >
+                  {t('settings.visibility.list.resend')}
+                </Button>
+              ) : null}
+            </span>
+          )}
+        </>
+      }
       meta={
         <>
           {reader.name && reader.email ? <span dir="ltr">{reader.email}</span> : null}
@@ -425,7 +493,7 @@ function ReaderRow({
       trailing={
         hasAccess(reader) ? (
           <RowActions label={t('settings.visibility.actionsFor', { name: isolate(name) })}>
-            {reader.email ? (
+            {reader.email && !reader.invitationDeliveryFailed ? (
               <RowActionsItem
                 disabled={manage.disabled || resendState.disabled}
                 disabledReason={resendState.reason ? t(resendState.reason) : undefined}
@@ -439,7 +507,13 @@ function ReaderRow({
               {t('settings.authentication.reader.revoke')}
             </RowActionsItem>
           </RowActions>
-        ) : undefined
+        ) : (
+          <RowActions label={t('settings.visibility.actionsFor', { name: isolate(name) })}>
+            <RowActionsItem disabled={manage.disabled || restoring} icon={<RotateCcw aria-hidden />} onSelect={onRestore}>
+              {t('settings.authentication.reader.restore')}
+            </RowActionsItem>
+          </RowActions>
+        )
       }
     />
   );

@@ -6,6 +6,16 @@ import { formatWait } from '@/lib/auth-errors';
 export const importMayStillRun = (error: unknown): boolean =>
   !(error instanceof ApiResponseError) || (error.code === undefined && (error.status >= 502 || error.status === 408));
 
+/** An import that ran out of time or met a problem on the server: what happened, whether anything changed, and what to do. */
+export const importStoppedMessage = (error: unknown): MessageKey | undefined => {
+  if (!(error instanceof ApiResponseError)) return undefined;
+  // Only an explicit "no" promises that nothing changed.
+  const unchanged = error.details?.mayHaveChanged === false;
+  if (error.code === 'import:timed_out') return unchanged ? 'settings.import.timedOut' : 'settings.import.timedOutCheck';
+  if (error.code === 'import:failed') return unchanged ? 'settings.import.failed' : 'settings.import.failedCheck';
+  return undefined;
+};
+
 const REASONS = {
   repository_not_found: 'settings.import.reason.repositoryNotFound',
   repository_or_folder_not_found: 'settings.import.reason.repositoryOrFolderNotFound',

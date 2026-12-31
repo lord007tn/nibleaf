@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { BLOG_ENTRIES, type BlogEntry } from './blog';
 import { articleHead } from './blog-seo';
+import { publishedDocs } from './marketing-docs.test-utils';
 
 const MDX_EXTENSION_RE = /\.mdx$/;
 type Frontmatter = Omit<BlogEntry, 'slug'>;
@@ -20,6 +21,15 @@ const sourceBySlug = new Map(
   Object.entries(sourceModules).map(([file, source]) => [file.split('/').pop()?.replace(MDX_EXTENSION_RE, '') ?? file, source]),
 );
 
+it('distinguishes team fees from site prices and keeps Mintlify Starter paid', () => {
+  const post = sourceBySlug.get('gitbook-vs-mintlify');
+  expect(post).toContain('## Pricing as of December 29, 2026');
+  expect(post).toContain('$12 per team member');
+  expect(post).toContain('$15 per team member');
+  expect(post).toContain('Starter and Pro cost $150 and $450');
+  expect(post).not.toMatch(/Essential|\$65\b|free Starter|Starter is free/i);
+});
+
 it.each(['docs-should-live-in-plain-markdown', 'gitbook-vs-mintlify'])(
   'attributes the custom frontend announcement to enterprise teams in %s',
   (slug) => {
@@ -30,6 +40,22 @@ it.each(['docs-should-live-in-plain-markdown', 'gitbook-vs-mintlify'])(
     expect(paragraph).toMatch(/enterprise teams/i);
   },
 );
+
+it.each([
+  ['open-source-documentation-tools', 'Docusaurus'],
+  ['docs-should-live-in-plain-markdown', 'Docusaurus'],
+  ['documentation-migration-seo-cutover-lab', 'Docusaurus'],
+  ['gitbook-vs-mintlify', 'GitBook'],
+] as const)('links each edition of %s to its published migration guide once', (slug, product) => {
+  const editions = sourceEntries.filter((entry) => entry.slug === slug || entry.translationOf === slug);
+  expect(editions.length).toBeGreaterThan(0);
+  for (const entry of editions) {
+    const arabic = entry.language === 'ar';
+    const guide = `https://docs.nibleaf.com/${arabic ? 'ar/' : ''}use-nibleaf/migrate-from-${product.toLowerCase()}`;
+    expect(publishedDocs.has(guide)).toBe(true);
+    expect(sourceBySlug.get(entry.slug)?.split(`[${arabic ? 'الانتقال من' : 'Move from'} ${product}](${guide})`)).toHaveLength(2);
+  }
+});
 
 describe('blog metadata manifest', () => {
   it('matches every MDX frontmatter object so cards, sitemap, JSON-LD, and article content cannot drift', () => {

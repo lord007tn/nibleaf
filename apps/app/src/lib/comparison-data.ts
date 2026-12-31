@@ -1,4 +1,5 @@
-import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, README_FACTS, usd } from '@/lib/comparison-facts';
+import { draftSource } from '@/components/marketing/copy/ai.en';
+import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, NIBLEAF_FACTS, README_FACTS, usd } from '@/lib/comparison-facts';
 import { ENTITY_SENTENCE } from '@/lib/marketing-seo';
 
 /**
@@ -68,8 +69,26 @@ export interface PickReasons {
   reasons: string[];
 }
 
+/** The product capture a page shows, in the page's language. */
+export type ComparisonImage = 'editor' | 'search' | 'reader';
+
+export type MigrationOutcome = 'moves' | 'changes' | 'lost';
+
+/**
+ * What an import from the competitor does, from the importers in
+ * apps/server/src/actions/importers, their tests and the migration guides in
+ * docs/product. File names and syntax are in backticks.
+ */
+export interface Migration {
+  source: string;
+  /** `item` keys the Arabic wording. */
+  rows: { item: string; outcome: MigrationOutcome; text: string }[];
+  redirect?: { text: string; file: string; code: string };
+}
+
 export interface Comparison {
   slug: string;
+  image: ComparisonImage;
   path: string;
   competitorName: string;
   competitorUrl: string;
@@ -97,6 +116,8 @@ interface AlternativeEntry {
 
 export interface AlternativesRoundup {
   slug: string;
+  image: ComparisonImage;
+  migration?: Migration;
   path: string;
   competitorName: string;
   competitorUrl: string;
@@ -181,12 +202,12 @@ const gitbookPricing: PricingTable = {
     },
     {
       plan: 'Premium',
-      price: `${usd(gitbookPremium.annual)} per site/month + ${usd(gitbookPerUser.annual)} per user/month (billed annually)`,
+      price: `${usd(gitbookPremium.annual)} per site/month + ${usd(gitbookPerUser.annual)} per team member/month (billed annually)`,
       includes: `AI Assistant with ${count(gitbookPremium.credits)} credits, advanced insights, search insights, user feedback and redirects.`,
     },
     {
       plan: 'Ultimate',
-      price: `${usd(gitbookUltimate.annual)} per site/month + ${usd(gitbookPerUser.annual)} per user/month (billed annually)`,
+      price: `${usd(gitbookUltimate.annual)} per site/month + ${usd(gitbookPerUser.annual)} per team member/month (billed annually)`,
       includes: `Premium features, authenticated access, adaptive content, Assistant customization and ${count(gitbookUltimate.credits)} credits.`,
     },
     {
@@ -195,7 +216,7 @@ const gitbookPricing: PricingTable = {
       includes: 'SAML SSO, white-glove migration, custom integrations, dedicated support.',
     },
   ],
-  note: `GitBook advertises ${WORDS[GITBOOK_FACTS.annualFreeMonths]} months free with annual billing. With monthly billing, Premium costs ${usd(gitbookPremium.monthly)} and Ultimate costs ${usd(gitbookUltimate.monthly)} per site per month, plus ${usd(gitbookPerUser.monthly)} per user per month.`,
+  note: `GitBook advertises ${WORDS[GITBOOK_FACTS.annualFreeMonths]} months free with annual billing. With monthly billing, Premium costs ${usd(gitbookPremium.monthly)} and Ultimate costs ${usd(gitbookUltimate.monthly)} per site per month, plus ${usd(gitbookPerUser.monthly)} per team member per month.`,
 };
 
 const readmePricing: PricingTable = {
@@ -238,8 +259,11 @@ const docusaurusPricing: PricingTable = {
   ],
 };
 
+const ASK_AI = `Ask AI with citations and follow-ups, site AI connections to OpenAI or OpenRouter, MCP and insights are available on Nibleaf Cloud and in self-hosted v0.2.1. ${draftSource} Enable Ask AI separately for readers with either source. Self-hosting needs Qdrant for answers and selecting a connection, encryption for saved keys and ClickHouse for insights.`;
+
 export const nibleafVsMintlify: Comparison = {
   slug: 'nibleaf-vs-mintlify',
+  image: 'editor',
   path: '/compare/nibleaf-vs-mintlify',
   competitorName: 'Mintlify',
   competitorUrl: 'https://www.mintlify.com',
@@ -325,7 +349,7 @@ export const nibleafVsMintlify: Comparison = {
     {
       feature: 'AI assistant & agent',
       nibleaf: partial(
-        'Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Ask AI needs a workspace or instance AI provider key, per-site opt-in, and the Qdrant service when self-hosting. Owner insights need optional ClickHouse when self-hosting. The editor writing assistant uses the instance key. The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters.',
+        `${ASK_AI} The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters.`,
       ),
       competitor: yes('Writing agent from Starter, Assistant from Pro'),
     },
@@ -369,7 +393,7 @@ export const nibleafVsMintlify: Comparison = {
     },
     {
       q: 'Can I migrate docs from Mintlify to Nibleaf?',
-      a: 'Yes. Nibleaf imports public GitHub repositories that contain docs.json or mint.json and maps navigation, pages, and site branding. The 500-node limit counts both groups and pages, and any remaining entries are skipped. Unsupported components stay in the imported MDX for manual review because Nibleaf cannot guarantee that Mintlify-specific rendering will carry over.',
+      a: 'Yes. Nibleaf imports public GitHub repositories that contain docs.json or mint.json and maps navigation, pages, and site branding. The 500-node limit counts both groups and pages. A larger import stops, and your draft stays as it was. Unsupported components stay in the imported MDX for manual review because Nibleaf cannot guarantee that Mintlify-specific rendering will carry over.',
     },
     {
       q: 'What does Nibleaf not have yet compared to Mintlify?',
@@ -380,6 +404,7 @@ export const nibleafVsMintlify: Comparison = {
 
 export const nibleafVsGitbook: Comparison = {
   slug: 'nibleaf-vs-gitbook',
+  image: 'editor',
   path: '/compare/nibleaf-vs-gitbook',
   competitorName: 'GitBook',
   competitorUrl: 'https://www.gitbook.com',
@@ -389,7 +414,7 @@ export const nibleafVsGitbook: Comparison = {
   heading: 'Nibleaf vs GitBook',
   breadcrumbName: 'Nibleaf vs GitBook',
   directAnswer: [
-    `GitBook offers a free site for ${gitbookFreeUsers}. Premium and Ultimate charge per site and per user. Nibleaf is a documentation platform with a free cloud beta, Markdown export, and Arabic/RTL support. GitBook also publishes its reader renderer under GPLv3, but its workspace and editor remain part of the hosted service.`,
+    `GitBook offers a free site for ${gitbookFreeUsers}. Premium and Ultimate charge per site and per team member. Nibleaf is a documentation platform with a free cloud beta, Markdown export, and Arabic/RTL support. GitBook also publishes its reader renderer under GPLv3, but its workspace and editor remain part of the hosted service.`,
     ENTITY_SENTENCE,
   ],
   competitorPricing: gitbookPricing,
@@ -413,7 +438,7 @@ export const nibleafVsGitbook: Comparison = {
       feature: 'No per-seat fees',
       nibleaf: yes('Cloud is free during beta'),
       competitor: no(
-        `${usd(gitbookPerUser.annual)} per user/month billed annually or ${usd(gitbookPerUser.monthly)} monthly on Premium and Ultimate`,
+        `${usd(gitbookPerUser.annual)} per team member/month billed annually or ${usd(gitbookPerUser.monthly)} monthly on Premium and Ultimate`,
       ),
     },
     {
@@ -453,9 +478,7 @@ export const nibleafVsGitbook: Comparison = {
     },
     {
       feature: 'AI search & assistant',
-      nibleaf: partial(
-        'Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Ask AI needs a workspace or instance AI provider key, per-site opt-in, and the Qdrant service when self-hosting. Owner insights need optional ClickHouse when self-hosting. The editor writing assistant uses the instance key.',
-      ),
+      nibleaf: partial(ASK_AI),
       competitor: yes('AI search and answers from Premium, with usage credits'),
     },
     { feature: 'SAML SSO', nibleaf: planned(), competitor: yes('Enterprise plan') },
@@ -479,7 +502,7 @@ export const nibleafVsGitbook: Comparison = {
   },
   verdict: [
     'GitBook is a capable hosted product with git sync, API playgrounds, and preview deployments on the free plan, plus reader authentication and AI features on higher tiers. Its published-site renderer is open source and can be self-hosted, but GitBook discourages that path and cannot guarantee support, maintenance, or updates and it does not include the hosted workspace and editor.',
-    'Nibleaf Cloud covers WYSIWYG editing over Markdown, versioned publishing, search, custom domains, analytics, Arabic/RTL, GitHub pull-request previews, private readers, and Scalar OpenAPI references. Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Ask AI needs a workspace or instance AI provider key, per-site opt-in, and the Qdrant service when self-hosting. Owner insights need optional ClickHouse when self-hosting. The editor writing assistant uses the instance key. The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters. If you need two-way GitLab sync, adaptive content, a fully operated hosted assistant, or SAML today, GitBook is the safer fit.',
+    `Nibleaf Cloud covers WYSIWYG editing over Markdown, versioned publishing, search, custom domains, analytics, Arabic/RTL, GitHub pull-request previews, private readers, and Scalar OpenAPI references. ${ASK_AI} The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters. If you need two-way GitLab sync, adaptive content, a fully operated hosted assistant, or SAML today, GitBook is the safer fit.`,
   ],
   faqs: [
     {
@@ -488,7 +511,7 @@ export const nibleafVsGitbook: Comparison = {
     },
     {
       q: 'How much does GitBook cost?',
-      a: `As of ${AS_OF}, GitBook Free includes ${gitbookFreeUsers} and a custom domain. With annual billing, Premium costs ${usd(gitbookPremium.annual)} and Ultimate costs ${usd(gitbookUltimate.annual)} per site per month, plus ${usd(gitbookPerUser.annual)} per user per month. Enterprise pricing is custom.`,
+      a: `As of ${AS_OF}, GitBook Free includes ${gitbookFreeUsers} and a custom domain. With annual billing, Premium costs ${usd(gitbookPremium.annual)} and Ultimate costs ${usd(gitbookUltimate.annual)} per site per month, plus ${usd(gitbookPerUser.annual)} per team member per month. Enterprise pricing is custom.`,
     },
     {
       q: 'Can I self-host GitBook?',
@@ -507,6 +530,7 @@ export const nibleafVsGitbook: Comparison = {
 
 const nibleafVsDocusaurus: Comparison = {
   slug: 'nibleaf-vs-docusaurus',
+  image: 'editor',
   path: '/compare/nibleaf-vs-docusaurus',
   competitorName: 'Docusaurus',
   competitorUrl: 'https://docusaurus.io',
@@ -630,7 +654,7 @@ const nibleafAlternativeEntry = (_vs: string): AlternativeEntry => ({
   name: 'Nibleaf',
   url: '/',
   isNibleaf: true,
-  description: `${ENTITY_SENTENCE} Full disclosure: Nibleaf is our product. The product includes two-way GitHub authoring, pull-request previews, private reader access, and Scalar-powered OpenAPI references. Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Ask AI needs a workspace or instance AI provider key, per-site opt-in, and the Qdrant service when self-hosting. Owner insights need optional ClickHouse when self-hosting. The editor writing assistant uses the instance key. The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters. It still lacks SAML/SCIM and adaptive content.`,
+  description: `${ENTITY_SENTENCE} Full disclosure: Nibleaf is our product. The product includes two-way GitHub authoring, pull-request previews, private reader access, and Scalar-powered OpenAPI references. ${ASK_AI} The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters. It still lacks SAML/SCIM and adaptive content.`,
   bestFor: 'Teams that want a managed browser editor, Markdown export, and first-class Arabic/RTL during the free cloud beta.',
 });
 
@@ -673,8 +697,71 @@ const mintlifyEntry: AlternativeEntry = {
   bestFor: 'API-heavy startup docs where AI tooling and an API playground matter most.',
 };
 
+const OPEN_SOURCE = `Nibleaf is open source under ${NIBLEAF_FACTS.license}. You can run the whole product on your own server with Docker Compose.`;
+
+const mintlifyMigration: Migration = {
+  source: `Nibleaf reads \`docs.json\` or \`mint.json\` from a public GitHub repository, up to ${NIBLEAF_FACTS.importNodeLimit} groups and pages in an import. It stops if the navigation lists a page that has no file in the repository. There is no preview, so import into a new site first.`,
+  rows: [
+    { item: 'pages', outcome: 'moves', text: 'Pages and navigation groups' },
+    { item: 'languages', outcome: 'moves', text: 'Languages and versions' },
+    { item: 'images', outcome: 'moves', text: 'Images in the repository' },
+    { item: 'branding', outcome: 'moves', text: 'Primary color, logo, favicon and navigation links, where your Nibleaf site has none yet' },
+    { item: 'addresses', outcome: 'changes', text: 'Page addresses are built from the names of the navigation groups and the file' },
+    { item: 'components', outcome: 'changes', text: 'Tabs, steps and accordions become plain text, under a heading if they have a title' },
+    { item: 'restricted', outcome: 'changes', text: 'Pages that the repository marks as restricted are hidden from all readers' },
+    {
+      item: 'dashboardAccess',
+      outcome: 'lost',
+      text: 'Restrictions set only in Mintlify’s dashboard. Check who can read those pages before you publish',
+    },
+    { item: 'redirects', outcome: 'lost', text: 'Redirects, with no warning' },
+    {
+      item: 'api',
+      outcome: 'lost',
+      text: 'API pages generated from an OpenAPI file',
+    },
+    {
+      item: 'snippets',
+      outcome: 'lost',
+      text: 'Reusable snippets are not expanded, and custom React components are not rendered. Text inside a component still shows',
+    },
+  ],
+};
+
+const gitbookMigration: Migration = {
+  source: `Nibleaf reads a GitBook space from its public Git Sync repository on GitHub, up to ${NIBLEAF_FACTS.importNodeLimit} pages and groups in one import. Before you import, a preview lists broken links, redirects and content that changes. It does not mention page groups in addresses, variables, attached files, covers or tags.`,
+  rows: [
+    { item: 'pages', outcome: 'moves', text: 'Pages, subpages and their order' },
+    { item: 'blocks', outcome: 'moves', text: 'Hints, tabs, steps, code blocks and formulas' },
+    { item: 'images', outcome: 'moves', text: 'Images and their captions' },
+    { item: 'links', outcome: 'moves', text: 'Links between pages' },
+    { item: 'redirects', outcome: 'moves', text: 'Up to 100 redirects in `.gitbook.yaml`, if your Nibleaf site has none yet' },
+    { item: 'addresses', outcome: 'changes', text: 'Page addresses lose the name of the page group' },
+    {
+      item: 'conditions',
+      outcome: 'changes',
+      text: 'Pages with an `if` condition are hidden, but every reader sees the text in `{% if %}` blocks',
+    },
+    { item: 'reusable', outcome: 'changes', text: 'Reusable content is copied into each page that uses it, unless its file has an `if` condition' },
+    { item: 'variables', outcome: 'changes', text: 'Variables show their name instead of their value' },
+    { item: 'api', outcome: 'changes', text: 'API operations become cards' },
+    { item: 'schemas', outcome: 'lost', text: 'API schemas' },
+    { item: 'covers', outcome: 'lost', text: 'Covers, tags and search keywords, with no warning' },
+    { item: 'imageSizes', outcome: 'lost', text: 'Image sizes and separate images for dark mode' },
+    { item: 'site', outcome: 'lost', text: 'Comments, change requests, site design and your domain' },
+  ],
+  redirect: {
+    text: 'To keep an old address working, add it to `.gitbook.yaml` before you import:',
+    file: '.gitbook.yaml',
+    // migration-guides.test.ts imports this file.
+    code: 'redirects:\n  getting-started/install: getting-started/install.md\n',
+  },
+};
+
 const mintlifyAlternatives: AlternativesRoundup = {
   slug: 'mintlify',
+  image: 'search',
+  migration: mintlifyMigration,
   path: '/alternatives/mintlify',
   competitorName: 'Mintlify',
   competitorUrl: 'https://www.mintlify.com',
@@ -683,6 +770,7 @@ const mintlifyAlternatives: AlternativesRoundup = {
   heading: 'Mintlify alternatives',
   breadcrumbName: 'Mintlify alternatives',
   directAnswer: [
+    OPEN_SOURCE,
     'The best Mintlify alternative depends on the workflow. Nibleaf offers a WYSIWYG Markdown editor, Arabic/RTL support, a free cloud beta, and a public self-hosted release. Docusaurus and Starlight are static generators, Scalar is API-first, and GitBook is another hosted editor.',
     ENTITY_SENTENCE,
   ],
@@ -710,6 +798,8 @@ const mintlifyAlternatives: AlternativesRoundup = {
 
 const gitbookAlternatives: AlternativesRoundup = {
   slug: 'gitbook',
+  image: 'editor',
+  migration: gitbookMigration,
   path: '/alternatives/gitbook',
   competitorName: 'GitBook',
   competitorUrl: 'https://www.gitbook.com',
@@ -718,6 +808,7 @@ const gitbookAlternatives: AlternativesRoundup = {
   heading: 'GitBook alternatives',
   breadcrumbName: 'GitBook alternatives',
   directAnswer: [
+    OPEN_SOURCE,
     'If you like GitBook’s block editor but want a different ownership or pricing model, compare the authoring workflow first. Nibleaf provides a browser editor and Markdown export, Docusaurus and Starlight are static docs-as-code options, Scalar is API-first, and Mintlify is the closest hosted developer-docs platform. GitBook itself also offers a self-hostable GPLv3 reader renderer, though not its full workspace.',
     ENTITY_SENTENCE,
   ],
@@ -738,13 +829,14 @@ const gitbookAlternatives: AlternativesRoundup = {
     },
     {
       q: 'What does Nibleaf lack compared to GitBook?',
-      a: 'Nibleaf’s gaps include two-way GitLab authoring, adaptive content, and SAML SSO. Ask AI reader chat with section citations and follow-ups, workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in self-hosted v0.2.1. Ask AI needs a workspace or instance AI provider key, per-site opt-in, and the Qdrant service when self-hosting. Owner insights need optional ClickHouse when self-hosting. The editor writing assistant uses the instance key. The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters.',
+      a: `Nibleaf’s gaps include two-way GitLab authoring, adaptive content, and SAML SSO. ${ASK_AI} The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters.`,
     },
   ],
 };
 
 const readmeAlternatives: AlternativesRoundup = {
   slug: 'readme',
+  image: 'reader',
   path: '/alternatives/readme',
   competitorName: 'ReadMe',
   competitorUrl: 'https://readme.com',

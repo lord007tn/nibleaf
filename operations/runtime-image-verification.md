@@ -79,8 +79,8 @@ docker build --pull --no-cache-filter runner --target runner --progress=plain --
 node scripts/runtime-image-audit.mjs nibleaf-runtime:local output/runtime-image/inventory.json
 ```
 
-Set `APP_URL`, `ADMIN_URL`, `API_URL`, and `SITE_BASE_DOMAIN` on the running
-web containers. The image resolves its reserved Vite markers at startup; these
+Set `APP_URL`, `ADMIN_URL`, `API_URL`, `SITE_BASE_DOMAIN`, and the optional
+`SUPPORT_EMAIL`, `ABUSE_EMAIL`, `TERMS_URL` and `PRIVACY_URL` on the running web containers. The image resolves its reserved Vite markers at startup; these
 are runtime settings, not Docker build arguments. The service UID needs write
 access to its generated web output; configuration fails clearly on read-only or
 unwritable output. Keep the normal entrypoint and web wrapper so incomplete

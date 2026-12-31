@@ -23,7 +23,7 @@ export function articleHead(entry: BlogEntry, translation?: BlogEntry) {
         inLanguage: language,
         mainEntityOfPage: canonicalHref(path),
         image: canonicalHref(imagePath),
-        author: { '@type': 'Organization', name: 'Nibleaf', url: canonicalHref('/about') },
+        author: { '@type': 'Organization', name: 'Nibleaf', url: canonicalHref(arabic ? '/ar/about' : '/about') },
         publisher: {
           '@type': 'Organization',
           name: 'Nibleaf',

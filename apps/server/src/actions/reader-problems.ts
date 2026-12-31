@@ -6,6 +6,7 @@ import {
   queryFailedSearchTerms,
   queryPageFeedbackVotes,
   resolveInsightsMeta,
+  withAiConversationCache,
   withInsightsCache,
 } from '@nibleaf/clickhouse';
 import { type Prisma, prisma } from '@nibleaf/database';
@@ -76,11 +77,12 @@ const readSearchTerms = async (project: Project) => {
   return meta.availability === 'unavailable' ? skipped('unavailable') : { status: 'available' as const, rows: terms };
 };
 
-/** Read every time: the insights cache notices a deleted website but not a
- * deleted conversation, and a deleted question must not come back from it. */
 const readQuestions = async (project: Project) => {
   if (keys().ANALYTICS_MODE === 'disabled') return { status: 'not_configured' as const, rows: [] };
-  const rows = await queryAiQuestionProblems({ tenantId: project.dataTenantId, projectId: project.id }, READ_LIMIT);
+  const scope = { tenantId: project.dataTenantId, projectId: project.id };
+  const rows = await withAiConversationCache(scope, JSON.stringify(['AiQuestionProblems', READ_LIMIT]), () =>
+    queryAiQuestionProblems(scope, READ_LIMIT),
+  );
   // Questions saved before saving stopped stay listed, as in Reader questions.
   const config = project.config as { search?: { aiConversationCapture?: boolean } } | null;
   const status: Sources['questions'] =
@@ -90,13 +92,14 @@ const readQuestions = async (project: Project) => {
 
 const readFeedback = async (project: Project) => {
   if (!clickHouseReadsEnabled(keys().ANALYTICS_MODE)) {
-    const since = new Date(Date.now() - WINDOW_DAYS * DAY_MS);
-    return { status: 'available' as const, rows: await relationalPageFeedbackVotes(project.id, since, READ_LIMIT) };
+    const until = new Date();
+    const since = new Date(until.getTime() - WINDOW_DAYS * DAY_MS);
+    return { status: 'available' as const, rows: await relationalPageFeedbackVotes(project.id, { since, until }, READ_LIMIT) };
   }
   const { meta, pages, morePaths } = await withInsightsCache(insightsScope(project), JSON.stringify(['PageFeedbackVotes']), async (input) => {
     const known = await prisma.page.groupBy({
       by: ['path'],
-      where: { projectId: project.id, kind: 'PAGE' },
+      where: { projectId: project.id, kind: 'PAGE', branch: { importStagingAt: null } },
       orderBy: { path: 'asc' },
       take: PATH_LIMIT + 1,
     });
@@ -123,7 +126,7 @@ const pagesByPath = async (projectId: string, paths: string[]): Promise<Map<stri
   // Counting per path keeps this to one row each, however many languages and versions share it.
   const groups = await prisma.page.groupBy({
     by: ['path'],
-    where: { projectId, kind: 'PAGE', path: { in: paths } },
+    where: { projectId, kind: 'PAGE', path: { in: paths }, branch: { importStagingAt: null } },
     _count: { _all: true },
     _min: { id: true },
   });

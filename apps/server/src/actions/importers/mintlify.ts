@@ -1,21 +1,32 @@
 import { type Prisma, prisma } from '@nibleaf/database';
+import { settings_import_mintlify_keptdefault } from '@nibleaf/i18n/messages/settings_import_mintlify_keptdefault';
 import { slugify } from '@nibleaf/shared';
 import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
 import { badRequest, ImportError } from '@/errors';
 import { importDocumentSchema } from '@/validators/importers';
-import { captureImportDraft, createImportReplacementBranch, promoteImportReplacementBranch } from '../branches';
+import {
+  captureImportDraft,
+  createImportReplacementBranch,
+  createImportVersionBranch,
+  getDefaultBranch,
+  promoteImportReplacementBranch,
+} from '../branches';
 import { importTransactionFailure } from '../import-draft';
 import { createImportHistory, type ImportHistory, importHistoryWarnings } from '../import-overwrite';
+import { discardImportStaging } from '../import-staging';
 import { createLanguage, updateLanguage } from '../languages';
 import { assertProjectInOrg } from '../projects';
-import { deriveTitle, MAX_IMPORT_FILES, parseFrontmatter, stableHash } from './content';
+import { deriveTitle, MAX_IMPORT_FILES, stableHash } from './content';
 import { type ImportDestinations, ImportFinalPaths } from './final-paths';
 import { RemoteAssetMigrator } from './ghost-assets';
 import { getGitHubDefaultBranch, getGitHubSnapshot, getGitHubTextFile, githubRawUrl } from './github';
+import { cleanUpImport } from './import-failure';
+import { MintlifyAccess } from './mintlify-access';
 import { resolveMintlifyConfigAsset, rewriteMintlifyAssetReferences } from './mintlify-assets';
 import { buildMintlifyRouteMap, mintlifyInternalLinkTargets, normalizedSourcePath, rewriteMintlifyInternalLinks } from './mintlify-links';
 import {
   findMintlifyConfigPath,
+  hasMintlifyPublicGroup,
   type MintlifyLanguageNavigation,
   mapMintlifyConfig,
   mergeConfigPreservingExisting,
@@ -25,7 +36,7 @@ import {
   partitionMintlifyVersions,
 } from './mintlify-mapping';
 import { normalizeMintlifyMdx } from './mintlify-mdx';
-import { repositoryFileDetails, resolveMintlifyReferences } from './mintlify-references';
+import { resolveMintlifyReferences } from './mintlify-references';
 import {
   defaultImportTarget,
   ensureGroupPage,
@@ -34,7 +45,8 @@ import {
   reserveImportPage,
   writeImportPageContent,
 } from './persistence';
-import { emptySummary, type ImporterSource, type ImportSummary } from './types';
+import { repositoryFileDetails, repositoryFileName } from './repository-file';
+import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
 
 /**
  * Mintlify importer: pull a public GitHub docs repo (docs.json 2024+ schema or
@@ -46,13 +58,14 @@ import { emptySummary, type ImporterSource, type ImportSummary } from './types';
 export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
   id: 'mintlify',
 
-  async run({ organizationId, projectId, userId, input }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, input, progress = startImportProgress() }): Promise<ImportSummary> {
     await assertProjectInOrg(organizationId, projectId);
     const draft = await captureImportDraft(projectId);
     // Read settings after the fingerprint: a change during this read or the
     // download must invalidate promotion rather than restore stale settings.
     const project = await assertProjectInOrg(organizationId, projectId);
 
+    progress.stage = 'source';
     const [owner, name] = input.repo.split('/');
     if (!owner || !name) {
       throw badRequest('Use the form owner/repo.');
@@ -61,10 +74,11 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     const { revision: branch, files: tree } = await getGitHubSnapshot(owner, name, ref);
     const blobs = new Set(tree.filter((item) => item.type === 'blob').map((item) => item.path));
     const textCache = new Map<string, Promise<string | null>>();
+    const fetchText = (filePath: string, signal?: AbortSignal) => getGitHubTextFile(owner, name, branch, filePath, undefined, signal);
     const loadText = (filePath: string) => {
       const cached = textCache.get(filePath);
       if (cached) return cached;
-      const pending = getGitHubTextFile(owner, name, branch, filePath);
+      const pending = fetchText(filePath);
       textCache.set(filePath, pending);
       return pending;
     };
@@ -73,11 +87,12 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     if (!configPath) {
       throw badRequest('No docs.json or mint.json found — is this a Mintlify docs repository?', { reason: 'mintlify_config_missing' });
     }
+    const configName = repositoryFileName(configPath, 'the configuration file');
     const rawConfig = await loadText(configPath);
     if (rawConfig === null) {
       throw new ImportError({
         code: 'import:incomplete',
-        message: `Could not download ${configPath} from the repository.`,
+        message: `Could not download ${configName} from the repository.`,
         details: repositoryFileDetails(configPath),
       });
     }
@@ -87,7 +102,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     } catch (error) {
       throw new ImportError({
         code: 'import:invalid_document',
-        message: `Could not parse ${configPath} — it is not valid JSON.`,
+        message: `Could not parse ${configName} — it is not valid JSON.`,
         details: { reason: 'invalid_json', ...repositoryFileDetails(configPath) },
         cause: error,
       });
@@ -95,11 +110,13 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     const resolvedConfig = await resolveMintlifyReferences(parsedConfig, configPath, blobs, loadText);
     const checkedConfig = importDocumentSchema.safeParse(resolvedConfig);
     if (!checkedConfig.success) {
-      throw new ImportError({ code: 'import:invalid_document', message: `${configPath} must contain a JSON object.` });
+      throw new ImportError({ code: 'import:invalid_document', message: `${configName} must contain a JSON object.` });
     }
     const config = checkedConfig.data;
+    progress.stage = 'pages';
 
     const replacementBranch = await createImportReplacementBranch(projectId, 'mintlify', input.replaceExisting !== true);
+    const staged = new Map<string, string>();
     try {
       const summary = emptySummary();
       // Nav page paths are relative to the config file's directory.
@@ -107,11 +124,12 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       const currentTarget = await defaultImportTarget(projectId);
       const defaultLanguage = await prisma.language.findUniqueOrThrow({ where: { id: currentTarget.languageId }, select: { code: true } });
       const languageResult = parseMintlifyLanguages(config);
+      const access = new MintlifyAccess(loadText, hasMintlifyPublicGroup(config.navigation));
       const repository = {
         owner,
         name,
         branch,
-        loadText,
+        access,
         sourceUrl: input.sourceUrl,
         defaultLanguageCode: defaultLanguage.code,
         configuredLanguages: languageResult.languages.map(({ code }) => code),
@@ -120,11 +138,24 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       const defaultTarget = { ...currentTarget, branchId: replacementBranch.id };
       const assets = new RemoteAssetMigrator(projectId, 'mintlify');
       const history = createImportHistory(userId);
-      const state: ImportState = { pages: 0, versions: new Set(), paths: new ImportFinalPaths(), routes: new Map(), prepare: [], write: [], history };
+      const state: ImportState = {
+        reserve: [],
+        pages: 0,
+        versions: new Set(),
+        staged,
+        defaultName: replacementBranch.name,
+        paths: new ImportFinalPaths(),
+        routes: new Map(),
+        prepare: [],
+        write: [],
+        history,
+      };
       summary.warnings.push(...languageResult.warnings);
       let chromeNodes: NavNode[];
 
       if (languageResult.languages.length > 0) {
+        // Languages are the site's own: they are saved right away, not with the pages.
+        progress.mayHaveChanged = true;
         chromeNodes = languageResult.languages.find((language) => language.isDefault)?.nodes ?? languageResult.languages[0]?.nodes ?? [];
         const orderedLanguages = languageResult.languages
           .map((language, position) => ({ language, position }))
@@ -154,11 +185,17 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         const { nodes, warnings: navWarnings } = parseMintlifyNavigation(config);
         summary.warnings.push(...navWarnings);
         if (nodes.length === 0) {
-          throw badRequest(`${configPath} has an empty navigation — nothing to import.`, { reason: 'no_pages' });
+          throw badRequest(`${configName} has an empty navigation — nothing to import.`, { reason: 'no_pages' });
         }
         chromeNodes = nodes;
+        // So are the pages of a version the site already has.
+        progress.mayHaveChanged = partitionMintlifyVersions(nodes).versions.length > 0;
         await importNavigation(nodes, defaultTarget, undefined, input.replaceExisting !== true, repository, baseDir, blobs, assets, summary, state);
       }
+      // A setting on the last page can change the default for the whole site.
+      await access.detectSignIn((path) => pageFile(baseDir, path, blobs), blobs, baseDir, fetchText);
+      for (const reserve of state.reserve) await reserve();
+      summary.warnings.unshift(...access.warnings());
       await state.paths.resolve();
       for (const prepare of state.prepare) prepare();
       for (const write of state.write) await write();
@@ -186,13 +223,14 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         const { merged, set, kept } = mergeConfigPreservingExisting(existing, patch);
         if (set.length > 0) {
           replacementConfig = merged as Prisma.InputJsonValue;
-          summary.warnings.push(`Applied site settings from ${configPath}: ${set.join(', ')}.`);
+          summary.warnings.push(`Applied site settings from ${configName}: ${set.join(', ')}.`);
         }
         if (kept.length > 0) {
           summary.warnings.push(`Kept your existing settings for: ${kept.join(', ')}.`);
         }
       }
 
+      progress.stage = 'promote';
       await promoteImportReplacementBranch(
         projectId,
         replacementBranch.id,
@@ -201,16 +239,26 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         input.replaceExisting !== true,
         undefined,
         history,
+        staged,
       );
       summary.warnings.push(...importHistoryWarnings(history));
       summary.warnings.push('Replaced the existing draft navigation only after the complete Mintlify import succeeded.');
 
       return summary;
     } catch (error) {
-      await prisma.branch.deleteMany({ where: { id: replacementBranch.id, projectId, isDefault: false } }).catch(() => undefined);
+      await cleanUpImport({ projectId, importer: 'mintlify', progress }, 1 + staged.size, () =>
+        discardImportStaging(projectId, replacementBranch.id, staged.values()),
+      );
       return importTransactionFailure(error);
     }
   },
+};
+
+/** The version pages for `name` go to: one this import is filling, or one the site already has. */
+const findVersion = async (projectId: string, name: string, defaultTarget: ImportTarget, state: ImportState): Promise<string | undefined> => {
+  const own = state.defaultName === name ? defaultTarget.branchId : state.staged.get(name);
+  if (own) return own;
+  return (await prisma.branch.findFirst({ where: { projectId, name, importStagingAt: null }, select: { id: true } }))?.id;
 };
 
 const ensureVersionTarget = async (
@@ -218,27 +266,31 @@ const ensureVersionTarget = async (
   defaultTarget: ImportTarget,
   version: { name: string; isDefault: boolean },
   summary: ImportSummary,
-  history: ImportHistory,
+  state: ImportState,
 ): Promise<ImportTarget> => {
+  const { history } = state;
   if (version.isDefault) {
-    const branch = await prisma.branch.findUnique({ where: { id: defaultTarget.branchId }, select: { id: true, name: true } });
-    if (!branch) throw badRequest('The project needs a default documentation version before content can be imported.');
-    if (branch.name !== version.name) {
-      const collision = await prisma.branch.findFirst({ where: { projectId, name: version.name }, select: { id: true } });
+    if (state.defaultName !== version.name) {
+      const collision = await findVersion(projectId, version.name, defaultTarget, state);
       if (!collision) {
-        await prisma.branch.update({ where: { id: branch.id }, data: { name: version.name }, select: { id: true } });
-      } else if (collision.id !== branch.id) {
-        summary.warnings.push(`Kept the existing default version "${branch.name}" because a separate "${version.name}" version already exists.`);
-        return { ...defaultTarget, branchId: collision.id, history };
+        state.defaultName = version.name;
+      } else {
+        // The site's own default, not `state.defaultName`: that can be this import's temporary version, which nobody can see.
+        const { name: current } = await getDefaultBranch(projectId);
+        summary.warnings.push(settings_import_mintlify_keptdefault({ version: version.name, current }));
+        return { ...defaultTarget, branchId: collision, history };
       }
     }
     return defaultTarget;
   }
-  const branch =
-    (await prisma.branch.findFirst({ where: { projectId, name: version.name }, select: { id: true } })) ??
-    (await prisma.branch.create({ data: { projectId, name: version.name, isDefault: false }, select: { id: true } }));
-  // Every version but the default is written in place, where people can edit it, not through the import branch.
-  return { ...defaultTarget, branchId: branch.id, history };
+  let branchId = await findVersion(projectId, version.name, defaultTarget, state);
+  if (!branchId) {
+    // Staged under a name of its own, so a retry never finds it by the source's name.
+    branchId = (await createImportVersionBranch(projectId, defaultTarget.branchId, 'mintlify')).id;
+    state.staged.set(version.name, branchId);
+  }
+  // A version the site already has is written in place, where people can edit it.
+  return { ...defaultTarget, branchId, history };
 };
 
 const importNavigation = async (
@@ -254,6 +306,7 @@ const importNavigation = async (
   state: ImportState,
   languageNavigation: readonly MintlifyLanguageNavigation[] = [],
 ) => {
+  repository.access.navigation(sourceNodes, { hidden: languageNavigation.find((language) => language.code === languageCode)?.enabled === false });
   const { unversioned, versions } = partitionMintlifyVersions(sourceNodes);
   const partitions =
     versions.length === 0
@@ -265,7 +318,7 @@ const importNavigation = async (
               state.versions.add(version.name);
               return {
                 nodes: version.isDefault ? [...unversioned, ...version.nodes] : [...version.nodes],
-                target: await ensureVersionTarget(defaultTarget.projectId, defaultTarget, version, summary, state.history),
+                target: await ensureVersionTarget(defaultTarget.projectId, defaultTarget, version, summary, state),
                 versionName: version.name,
               };
             }),
@@ -297,21 +350,23 @@ const importNavigation = async (
       }
       for (const [source, destination] of currentRoutes) routeMap.set(source, destination);
     });
-    await importNodes(
-      partition.nodes,
-      null,
-      repository,
-      baseDir,
-      blobs,
-      partition.target,
-      assets,
-      routeMap,
-      summary,
-      state,
-      languageCode,
-      languageRoutes,
-      destinations,
-      '',
+    state.reserve.push(() =>
+      importNodes(
+        partition.nodes,
+        null,
+        repository,
+        baseDir,
+        blobs,
+        partition.target,
+        assets,
+        routeMap,
+        summary,
+        state,
+        languageCode,
+        languageRoutes,
+        destinations,
+        '',
+      ),
     );
   }
 };
@@ -354,8 +409,13 @@ const ensureLanguageTarget = async (
 };
 
 interface ImportState {
+  reserve: Array<() => Promise<void>>;
   pages: number;
   versions: Set<string>;
+  /** The versions this import adds: the source's name and the staging version that gets it at the end. */
+  staged: Map<string, string>;
+  /** What the source calls the version that goes to main. */
+  defaultName: string;
   paths: ImportFinalPaths;
   routes: Map<string, Map<string, ReadonlyMap<string, string>>>;
   prepare: Array<() => void>;
@@ -371,12 +431,17 @@ interface RepoRef {
   owner: string;
   name: string;
   branch: string;
-  loadText(filePath: string): Promise<string | null>;
+  access: MintlifyAccess;
 }
 
 const stripLanguagePrefix = (path: string, languageCode: string): string => {
   const prefix = `${languageCode.toLowerCase()}/`;
   return path.toLowerCase().startsWith(prefix) ? path.slice(prefix.length) : path;
+};
+
+const pageFile = (baseDir: string, path: string, blobs: ReadonlySet<string>) => {
+  const candidates = [`${baseDir}${path}.mdx`, `${baseDir}${path}.md`];
+  return candidates.find((candidate) => blobs.has(candidate));
 };
 
 const navPagePaths = (nodes: readonly NavNode[]): Set<string> => {
@@ -401,11 +466,13 @@ const addLinkedPages = async (
 ): Promise<void> => {
   const linkedPages = await discoverLinkedPages(nodes, repo, baseDir, blobs, languageCode);
   if (linkedPages.length === 0) return;
+  const children: NavNode[] = linkedPages.map((path) => ({ kind: 'page', path }));
+  repo.access.navigation(children);
   nodes.push({
     kind: 'group',
     title: siteT(languageCode)('importAdditionalPages'),
     origin: 'group',
-    children: linkedPages.map((path) => ({ kind: 'page', path })),
+    children,
   });
   summary.warnings.push(
     `Imported ${linkedPages.length} linked page${linkedPages.length === 1 ? ' that was' : 's that were'} not listed in ${languageCode ? `${languageCode} ` : ''}Mintlify navigation.`,
@@ -429,12 +496,11 @@ const discoverLinkedPages = async (
   for (let index = 0; index < queue.length && known.size < MAX_IMPORT_FILES; index++) {
     const sourcePath = queue[index];
     if (!sourcePath) continue;
-    const candidates = [`${baseDir}${sourcePath}.mdx`, `${baseDir}${sourcePath}.md`];
-    const filePath = candidates.find((candidate) => blobs.has(candidate));
+    const filePath = pageFile(baseDir, sourcePath, blobs);
     if (!filePath) continue;
-    const raw = await repo.loadText(filePath);
-    if (raw === null) continue;
-    const { body } = parseFrontmatter(raw);
+    const page = await repo.access.page(filePath);
+    if (!page) continue;
+    const { body } = page;
     for (const target of mintlifyInternalLinkTargets(
       body,
       sourcePath,
@@ -445,10 +511,9 @@ const discoverLinkedPages = async (
       routes,
     )) {
       if (known.has(target)) continue;
-      const targetFile = [`${baseDir}${target}.mdx`, `${baseDir}${target}.md`].find((candidate) => blobs.has(candidate));
+      const targetFile = pageFile(baseDir, target, blobs);
       if (!targetFile) continue;
-      const targetRaw = await repo.loadText(targetFile);
-      const targetLanguage = targetRaw === null ? undefined : parseFrontmatter(targetRaw).meta.lang;
+      const targetLanguage = (await repo.access.page(targetFile))?.meta.lang;
       // A translation link is not an instruction to copy that page into this
       // language. Explicit navigation remains authoritative in importNodes.
       if (targetLanguage && targetLanguage.toLowerCase() !== currentLanguage.toLowerCase()) continue;
@@ -529,28 +594,27 @@ const importNodes = async (
       continue;
     }
 
-    const candidates = [`${baseDir}${node.path}.mdx`, `${baseDir}${node.path}.md`];
-    const filePath = candidates.find((candidate) => blobs.has(candidate));
+    const filePath = pageFile(baseDir, node.path, blobs);
     if (!filePath) {
       throw new ImportError({
         code: 'import:incomplete',
         message: 'A Mintlify navigation page is missing; the draft was preserved. Check the navigation path and try again.',
-        details: { path: node.path },
+        details: repositoryFileDetails(node.path),
       });
     }
-    const raw = await repo.loadText(filePath);
-    if (raw === null) {
+    const page = await repo.access.page(filePath);
+    if (!page) {
       throw new ImportError({
         code: 'import:incomplete',
         message: 'A Mintlify page could not be downloaded; the draft was preserved. Try again.',
-        details: { path: filePath },
+        details: repositoryFileDetails(filePath),
       });
     }
     state.pages++;
 
     // MDX imports as-is (the editor/renderer handles Mintlify-style components);
     // only the frontmatter is stripped into title/description/icon.
-    const { meta, body } = parseFrontmatter(raw);
+    const { meta, body, data, unreadable } = page;
     if (languageCode && meta.lang && meta.lang.toLowerCase() !== languageCode.toLowerCase()) {
       summary.warnings.push(`Page "${node.path}" declares lang "${meta.lang}" but is navigated under "${languageCode}".`);
     }
@@ -568,6 +632,7 @@ const importNodes = async (
     }
     usedSlugs.set(slug, node.path);
     const { outcome, id } = await reserveImportPage(target, {
+      ...repo.access.fields(node.path, filePath, data),
       parentId,
       slug,
       title: (node.title ?? deriveTitle(meta, body, fileBase)).slice(0, 200),
@@ -590,6 +655,7 @@ const importNodes = async (
     });
     destinations.documents.set(normalizedSourcePath(node.path), id);
     state.write.push(async () => {
+      if (unreadable !== undefined) return writeImportPageContent(target, id, unreadable);
       const linkedBody = rewriteMintlifyInternalLinks(body, node.path, routeMap, {
         languageCode: languageCode ?? repo.defaultLanguageCode,
         languageRoutes,

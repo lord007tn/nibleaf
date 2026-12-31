@@ -23,6 +23,7 @@ import {
 import { snapshotPage } from '@/lib/page-history';
 import { nextSiblingSlug } from '@/lib/sibling-slug';
 import { assertBranchInProject, getDefaultBranch } from './branches';
+import { versionImporting } from './import-draft';
 import { assertLanguageInProject, getDefaultLanguage } from './languages';
 import { logFirstContentEdit } from './platform-events';
 
@@ -57,12 +58,22 @@ export const listPages = async (projectId: string, languageId?: string, branchId
   });
 };
 
+/** One page people can work on; a page of a version an import is still filling is refused. */
 export const getPage = async (projectId: string, id: string) => {
-  const page = await prisma.page.findFirst({ where: { id, projectId } });
-  if (!page) {
+  const found = await prisma.page.findFirst({ where: { id, projectId }, include: { branch: { select: { importStagingAt: true } } } });
+  if (!found) {
     throw notFound('page', { id });
   }
+  const { branch, ...page } = found;
+  if (branch?.importStagingAt) throw versionImporting();
   return page;
+};
+
+/** The same refusals without reading the page. */
+export const assertPageOpen = async (projectId: string, id: string) => {
+  const page = await prisma.page.findFirst({ where: { id, projectId }, select: { branch: { select: { importStagingAt: true } } } });
+  if (!page) throw notFound('page', { id });
+  if (page.branch?.importStagingAt) throw versionImporting();
 };
 
 /** How much of the body the generated description is built from, before and
@@ -100,12 +111,13 @@ const withoutFrontmatter = (content: string): string => {
  *  `revision` is the page revision the text was generated from. */
 export const getPageSearchDescription = async (projectId: string, id: string) => {
   const [revisionRow, project] = await Promise.all([
-    prisma.page.findFirst({ where: { id, projectId }, select: { updatedAt: true } }),
+    prisma.page.findFirst({ where: { id, projectId }, select: { updatedAt: true, branch: { select: { importStagingAt: true } } } }),
     prisma.project.findUnique({ where: { id: projectId }, select: { config: true, updatedAt: true } }),
   ]);
   if (!revisionRow) {
     throw notFound('page', { id });
   }
+  if (revisionRow.branch?.importStagingAt) throw versionImporting();
   const projectRevision = project?.updatedAt.toISOString() ?? '';
   const cacheKey = (revision: string) => `${projectId}:${id}:${revision}:${projectRevision}`;
   const known = searchDescriptionCache.get(cacheKey(revisionRow.updatedAt.toISOString()));
@@ -166,15 +178,18 @@ const parentInfo = async (
   db: Prisma.TransactionClient,
   projectId: string,
   parentId: string | null,
-): Promise<{ path: string | null; languageId: string | null; branchId: string | null }> => {
+): Promise<{ path: string | null; languageId: string | null; branchId: string | null; importing: boolean }> => {
   if (!parentId) {
-    return { path: null, languageId: null, branchId: null };
+    return { path: null, languageId: null, branchId: null, importing: false };
   }
-  const parent = await db.page.findFirst({ where: { id: parentId, projectId }, select: { path: true, languageId: true, branchId: true } });
+  const parent = await db.page.findFirst({
+    where: { id: parentId, projectId },
+    select: { path: true, languageId: true, branchId: true, branch: { select: { importStagingAt: true } } },
+  });
   if (!parent) {
     throw notFound('page', { id: parentId });
   }
-  return { path: parent.path, languageId: parent.languageId, branchId: parent.branchId };
+  return { path: parent.path, languageId: parent.languageId, branchId: parent.branchId, importing: Boolean(parent.branch?.importStagingAt) };
 };
 
 const assertNoParentCycle = (pages: Map<string, PageTreeNode>, id: string, parentId: string | null): void => {
@@ -263,7 +278,13 @@ const assertGroupTitled = (kind: string, title: string) => {
   if (kind === 'GROUP' && !title.trim()) throw badRequest('A group needs a title.', { field: 'title' });
 };
 
-export const createPage = async (projectId: string, body: CreatePageBody, userId?: string) => {
+export const createPage = async (
+  projectId: string,
+  body: CreatePageBody,
+  userId?: string,
+  /** Set by an import adding pages to the version it is filling. */
+  { importing = false, hidden }: { importing?: boolean; hidden?: boolean } = {},
+) => {
   assertPageContentFits(body.content);
   assertGroupTitled(body.kind ?? 'PAGE', body.title);
   assertSupportedIcons({ icon: body.icon, categoryIcon: body.config?.categoryIcon });
@@ -272,11 +293,12 @@ export const createPage = async (projectId: string, body: CreatePageBody, userId
       await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR NO KEY UPDATE`;
       const parentId = body.parentId ?? null;
       const parent = await parentInfo(tx, projectId, parentId);
+      if (parent.importing && !importing) throw versionImporting();
       // A child inherits its parent's branch + language; otherwise use the requested
       // ones or the project's required defaults.
       const branchId =
         parent.branchId ??
-        (body.branchId ? (await assertBranchInProject(projectId, body.branchId, tx)).id : (await getDefaultBranch(projectId, tx)).id);
+        (body.branchId ? (await assertBranchInProject(projectId, body.branchId, tx, { importing })).id : (await getDefaultBranch(projectId, tx)).id);
       const languageId =
         parent.languageId ??
         (body.languageId ? (await assertLanguageInProject(projectId, body.languageId, tx)).id : (await getDefaultLanguage(projectId, tx)).id);
@@ -289,6 +311,7 @@ export const createPage = async (projectId: string, body: CreatePageBody, userId
           languageId,
           parentId,
           kind: body.kind ?? 'PAGE',
+          hidden,
           title: body.title,
           slug,
           path: joinPath(parent.path, slug),
@@ -340,8 +363,12 @@ export const duplicatePage = async (projectId: string, id: string, interfaceLoca
     async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR NO KEY UPDATE`;
       await tx.$queryRaw`SELECT 1 FROM "page" WHERE "projectId" = ${projectId} ORDER BY id FOR NO KEY UPDATE`;
-      const source = await tx.page.findFirst({ where: { id, projectId }, include: { language: { select: { code: true } } } });
+      const source = await tx.page.findFirst({
+        where: { id, projectId },
+        include: { language: { select: { code: true } }, branch: { select: { importStagingAt: true } } },
+      });
       if (!source) throw notFound('page', { id });
+      if (source.branch?.importStagingAt) throw versionImporting();
       assertPageContentFits(source.content);
       const scope = { projectId, branchId: source.branchId, languageId: source.languageId, parentId: source.parentId };
       const locale = resolveLocale(source.language.code) ?? resolveLocale(interfaceLocale) ?? DEFAULT_LOCALE;
@@ -638,10 +665,24 @@ const settleLanguageMoves = (tree: Map<string, ReorderRow>, before: Map<string, 
 };
 
 const planReorder = async (projectId: string, request: ReorderPagesBody, tx: Prisma.TransactionClient) => {
-  const pages = await tx.page.findMany({
+  const rows = await tx.page.findMany({
     where: { projectId },
-    select: { id: true, parentId: true, branchId: true, languageId: true, position: true, slug: true, translationKey: true, path: true },
+    select: {
+      id: true,
+      parentId: true,
+      branchId: true,
+      languageId: true,
+      position: true,
+      slug: true,
+      translationKey: true,
+      path: true,
+      branch: { select: { importStagingAt: true } },
+    },
   });
+  const requested = new Set('pageId' in request ? [request.pageId] : request.items.map((item) => item.id));
+  if (rows.some((row) => requested.has(row.id) && row.branch?.importStagingAt)) throw versionImporting();
+  // The mark moves while an import runs, so it stays out of what a retry compares.
+  const pages = rows.map(({ branch: _branch, ...page }) => page);
   const byPage = new Map(pages.map((page) => [page.id, page]));
   let body: BulkReorderPagesBody;
   let moveBranchId: string | undefined;

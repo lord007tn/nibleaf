@@ -5,6 +5,7 @@ import { AppError } from '@/errors';
 import type { ApiKeyContext, AuthSession, MembershipContext, ProjectContext, SessionUser } from '@/types/auth';
 
 type HonoVariables = RequestIdVariables & {
+  socketPeer?: string | null;
   user: SessionUser | null;
   session: AuthSession | null;
   /** Current organization (workspace) id, resolved from session or api key. */
@@ -15,6 +16,7 @@ type HonoVariables = RequestIdVariables & {
   membership: MembershipContext | null;
   /** Present when the request is authenticated via an SDK API key. */
   apiKey: ApiKeyContext | null;
+  otp?: { email: string | null; type: unknown };
   /** Interface locale selected by Paraglide or resolved from Accept-Language. */
   locale: Locale;
 };

@@ -1,0 +1,5 @@
+redirects:
+  docs/install: Getting Started/install.md
+  docs/webhooks: Getting Started/webhooks/README.md
+  docs/retries: Getting Started/webhooks/retries.md
+  docs/limits: Guides/limits.md

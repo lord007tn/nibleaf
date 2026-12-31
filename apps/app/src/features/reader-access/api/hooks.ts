@@ -19,6 +19,8 @@ import {
   usePages,
   useReaderAccess,
   useResendReaderInvitation,
+  useRestoreEmergencyRevokedReaders,
+  useRestoreReader,
   useRevokeReader,
   useTestReaderJwt,
   useUpdateReaderAccessMode,
@@ -48,6 +50,9 @@ export const useResendInvitation = (projectId: string) => useResendReaderInvitat
 /** Removes a reader's access and ends their sessions. Server-confirmed, from an `ActionDialog`. */
 export const useRevokeReaderAccess = (projectId: string) => useRevokeReader(projectId);
 
+/** Lets a revoked reader sign in again, with the audiences they had. Server-confirmed. */
+export const useRestoreReaderAccess = (projectId: string) => useRestoreReader(projectId);
+
 /** Saves the allowed email domains (a form save). The response is the stored, normalized list. */
 export const useSaveEmailDomains = (projectId: string) => useUpdateReaderEmailDomains(projectId);
 
@@ -69,8 +74,13 @@ export const useDeleteAudience = (projectId: string) => useDeleteReaderAudience(
 /** Saves the JWT handoff configuration (a form save). */
 export const useSaveJwtConfig = (projectId: string) => useUpdateReaderJwt(projectId);
 
+export { useUnlinkPortalSubject } from '@/hooks/api/reader-access';
+
 /** Checks a test JWT against the saved configuration; nothing is stored. */
 export const useTestJwt = (projectId: string) => useTestReaderJwt(projectId);
 
-/** Ends every reader session and turns JWT handoff off. Server-confirmed, from an `ActionDialog`. */
+/** Restores the readers of the emergency revocation the person reviewed. Server-confirmed, from an `ActionDialog`. */
+export const useEmergencyRestore = (projectId: string) => useRestoreEmergencyRevokedReaders(projectId);
+
+/** Revokes every reader and turns off the ways in that need no invitation. Server-confirmed, from an `ActionDialog`. */
 export const useEmergencyRevoke = (projectId: string) => useEmergencyRevokeReaderAccess(projectId);

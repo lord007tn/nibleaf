@@ -25,6 +25,12 @@ vi.mock('@nibleaf/i18n/react', async () => {
     String((mocks.locale === 'ar' ? ar : en)[MESSAGE_IDS[key] as keyof typeof en]).replace(/\{(\w+)\}/g, (_, name) => variables?.[name] ?? '');
   return { useT: () => t, useLocale: () => ({ t, locale: mocks.locale }) };
 });
+vi.mock('@/env', () => ({
+  env: {
+    VITE_APP_URL: 'https://docs.example.test',
+    VITE_GITHUB_URL: 'https://github.com/example/nibleaf',
+  },
+}));
 // The auth surfaces translate through AUTH_MESSAGES (MKT-001); give them the
 // same translator and locale as the @nibleaf/i18n/react mock above.
 vi.mock('@/lib/auth-messages', async () => {
@@ -68,6 +74,7 @@ describe('verify email recovery', () => {
 
   beforeEach(() => {
     mocks.locale = 'en';
+    vi.stubEnv('VITE_SUPPORT_EMAIL', undefined);
     mocks.search = {};
     mocks.checkLink.mockResolvedValue({ error: { code: 'INVALID_TOKEN' } });
     mocks.send.mockResolvedValue({ error: null });
@@ -78,6 +85,7 @@ describe('verify email recovery', () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await act(async () => root.unmount());
     container.remove();
     window.localStorage.clear();
@@ -95,6 +103,25 @@ describe('verify email recovery', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
   }
+
+  it('names the support address after the spam hint when the operator set one', async () => {
+    mocks.search = { email: 'writer@example.test' };
+    vi.stubEnv('VITE_SUPPORT_EMAIL', 'help@example.test');
+    await render();
+    const link = container.querySelector<HTMLAnchorElement>('a[href^="mailto:"]');
+    expect(link?.getAttribute('href')).toBe('mailto:help@example.test');
+    expect(link?.textContent).toBe('help@example.test');
+    expect(container.textContent).toContain('No code? Check your spam folder.For help, email help@example.test.');
+  });
+
+  it.each([undefined, '', 'help', 'Support <help@example.test>'])('adds no support line for %j', async (value) => {
+    mocks.search = { email: 'writer@example.test' };
+    vi.stubEnv('VITE_SUPPORT_EMAIL', value);
+    await render();
+    expect(container.textContent).toContain('No code? Check your spam folder.');
+    expect(container.textContent).not.toContain('For help');
+    expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
+  });
 
   it('turns a failed link with a known address into a code form, and the resent code verifies', async () => {
     mocks.search = { token: 'expired', email: 'writer@example.test', invite: 'inv-1' };

@@ -96,6 +96,13 @@ describe('published changelog RSS endpoint', () => {
 });
 
 describe('published page Markdown endpoint', () => {
+  it('keeps unavailable Markdown out of search', async () => {
+    mocks.getSitePageMarkdown.mockRejectedValueOnce(new AppError({ code: 'database:not_found', message: 'Missing' }));
+    const response = await app.request('/sites/project/markdown?path=guide');
+    expect(response.status).toBe(404);
+    expect(response.headers.get('x-robots-tag')).toContain('noindex');
+  });
+
   it('serves public snapshot Markdown without making it credential-dependent', async () => {
     mocks.getSitePageMarkdown.mockResolvedValueOnce({ body: '# Introduction\n\nStart here.\n', isPrivate: false });
     const response = await app.request('/sites/project/markdown?path=getting-started%2Fintroduction&lang=en');
@@ -144,7 +151,7 @@ describe('reader AI chat endpoints', () => {
     mocks.chatSite.mockResolvedValueOnce(new Response('data: {"type":"RUN_STARTED"}\n\n', { headers: { 'content-type': 'text/event-stream' } }));
     const response = await app.request('/sites/project/chat', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.7' },
       body: JSON.stringify({ conversationId, question: 'How do I install it?', lang: 'ar' }),
     });
     expect(response.status).toBe(200);
@@ -153,6 +160,7 @@ describe('reader AI chat endpoints', () => {
     expect(mocks.chatSite).toHaveBeenCalledWith(
       'project',
       expect.objectContaining({ question: 'How do I install it?', history: [], consent: 'unknown' }),
+      '203.0.113.7',
     );
   });
 
@@ -238,7 +246,7 @@ describe('reader search timing', () => {
   it('exposes API duration without changing response shape or private cache policy', async () => {
     const data = { hits: [], searchId: 'search-1', runtime: 'legacy-fallback', capabilities: { answer: false } };
     mocks.searchSite.mockResolvedValueOnce(data);
-    const response = await app.request('/sites/project/search?q=custom%20domain&prefer=ar');
+    const response = await app.request('/sites/project/search?q=custom%20domain&prefer=ar', { headers: { 'x-forwarded-for': '203.0.113.7' } });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ data });
     expect(response.headers.get('server-timing')).toMatch(/^search;dur=\d+\.\d$/);
@@ -250,7 +258,7 @@ describe('reader search timing', () => {
       undefined,
       undefined,
       undefined,
-      { consentState: 'unknown', sessionId: undefined },
+      { consentState: 'unknown', sessionId: undefined, network: '203.0.113.7' },
       'ar',
     );
   });

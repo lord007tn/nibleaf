@@ -75,6 +75,8 @@ x-service-env: &service-env
   STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-https://storage.nibleaf.com/nibleaf}
   STORAGE_CORS_ALLOWED_ORIGINS: ${STORAGE_CORS_ALLOWED_ORIGINS:-https://nibleaf.com,https://www.nibleaf.com,https://admin.nibleaf.com}
   STORAGE_AUTO_CORS: ${STORAGE_AUTO_CORS:-true}
+  # Set to report if images go missing from published sites (see .env.example).
+  PUBLISHED_FILES_CHECK: ${PUBLISHED_FILES_CHECK:-enforce}
   STORAGE_REQUIRED_FOR_HEALTH: ${STORAGE_REQUIRED_FOR_HEALTH:-false}
   BETTER_AUTH_SECRET: ${SERVICE_HEX_64_NIBLEAF:?set SERVICE_HEX_64_NIBLEAF}
   BETTER_AUTH_URL: ${BETTER_AUTH_URL:-https://nibleaf.com}
@@ -95,6 +97,10 @@ x-service-env: &service-env
   APP_URL: ${APP_URL:-https://nibleaf.com}
   ADMIN_URL: ${ADMIN_URL:-https://admin.nibleaf.com}
   SITE_BASE_DOMAIN: ${SITE_BASE_DOMAIN:-nibleaf.com}
+  SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+  ABUSE_EMAIL: ${ABUSE_EMAIL:-}
+  TERMS_URL: ${TERMS_URL:-}
+  PRIVACY_URL: ${PRIVACY_URL:-}
   # Dedicated DNS-only ingress target. Do not use the Cloudflare-proxied apex:
   # third-party hostnames can otherwise be claimed by a former SaaS provider at
   # the shared edge even after their DNS CNAME is changed.
@@ -127,9 +133,10 @@ x-service-env: &service-env
   AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-}
   RATE_LIMIT_PUBLIC_PER_MIN: ${RATE_LIMIT_PUBLIC_PER_MIN:-}
   # Count every address after the client in X-Forwarded-For, private ones included.
-  # Too high can trust a forged address. Use the same value on app and API.
+  # Use the same count on the app and API.
   # https://docs.nibleaf.com/self-hosting/troubleshooting#readers-see-too-many-requests
   TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
+  TRUSTED_PROXY_ADDRESSES: ${TRUSTED_PROXY_ADDRESSES:-}
   DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
   # Set to false on servers without internet access.
   RELEASE_CHECK_ENABLED: ${RELEASE_CHECK_ENABLED:-true}
@@ -176,7 +183,8 @@ services:
     volumes:
       - nibleaf-coolify-pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      # Over TCP: the image's first-time setup server answers only on the Unix socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
       timeout: 5s
       retries: 10

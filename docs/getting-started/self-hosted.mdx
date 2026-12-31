@@ -46,10 +46,10 @@ architecture or required tools are missing.
 
 The following command downloads the versioned installer and verifies its SHA-256
 hash from `release/self-host.json` before execution. If the hash differs, the
-shell stops; do not bypass it:
+command stops and nothing is installed; do not bypass the check:
 
 ```bash
-set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.2.1/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "b653c9e51106ff0d6778ad65163ebbed08c57c5dbc7c2ac869a31e9c32778032" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh"
+( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.2.1/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "b653c9e51106ff0d6778ad65163ebbed08c57c5dbc7c2ac869a31e9c32778032" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
 ```
 
 The installer asks for public origins and mail settings, generates fresh secrets,
@@ -67,6 +67,33 @@ cd nibleaf
 
 It contains `docker-compose.yml` and `.env`; subsequent `docker compose` commands
 find the file automatically. Go to verification below.
+
+### Unattended installation
+
+From v0.3.0, export `NIBLEAF_ANSWERS_FILE` with the absolute path of a private file
+(`chmod 600`) before running that release's verified installer. Remove it afterward.
+Write one literal `NAME=value` per line in any order, without shell quotes.
+Blank lines and lines starting with `#` are ignored. Use `NAME=` to accept a default.
+Unknown names, duplicates and conflicts with the environment stop installation.
+
+| Name | Required for | Value |
+| --- | --- | --- |
+| `NIBLEAF_INSTALL_DIR` | All paths | Directory, defaults to `$PWD/nibleaf` |
+| `NIBLEAF_APP_URL` | New install | Dashboard URL |
+| `NIBLEAF_STORAGE_PUBLIC_ENDPOINT` | New install | Public storage URL |
+| `SITE_BASE_DOMAIN` | New install | Site domain, empty to omit |
+| `CUSTOM_DOMAIN_CNAME_TARGET` | New install | CNAME target, defaults to site domain |
+| `NIBLEAF_VERSION` | New install | Image tag, defaults to the release |
+| `ENABLE_EMAIL` | New install | `yes` (default) or `no` |
+| `EMAIL_FROM` | Email enabled | Sender address |
+| `EMAIL_PROVIDER` | Email enabled | `smtp` or `postmark` (default) |
+| `SMTP_URL` | SMTP | SMTP connection URL |
+| `POSTMARK_API_KEY` | Postmark | Server token |
+| `POSTMARK_MESSAGE_STREAM` | Postmark | Message stream, defaults to `outbound` |
+| `CONFIRM_NO_EMAIL` | Email disabled | Explicit `yes` to configure Google sign-in separately |
+
+The directory, both URLs and image tag may come from the environment instead.
+An existing installation or retained volumes stop setup before mail settings are needed.
 
 ## Install manually instead
 

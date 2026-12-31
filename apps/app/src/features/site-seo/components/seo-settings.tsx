@@ -217,7 +217,9 @@ function SeoForm({ project }: { project: Project }) {
           {(field) => (
             <FormField<boolean>
               control="switch"
-              description={t('settings.seo.allowIndex.hint')}
+              description={t(
+                project.untouchedStarter && !activeLanguage && field.state.value ? 'settings.seo.allowIndex.starter' : 'settings.seo.allowIndex.hint',
+              )}
               field={field}
               label={t('settings.seo.allowIndex.title')}
             >

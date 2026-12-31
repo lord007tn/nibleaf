@@ -57,14 +57,14 @@ export const exportProjectMarkdown = async (projectId: string): Promise<ProjectE
     where: { id: projectId },
     include: {
       languages: { orderBy: { position: 'asc' } },
-      branches: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], omit: { forkBaseline: true } },
+      branches: { where: { importStagingAt: null }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], omit: { forkBaseline: true } },
     },
   });
   if (!project) {
     throw notFound('project', { projectId });
   }
   const pages = await prisma.page.findMany({
-    where: { projectId },
+    where: { projectId, branch: { importStagingAt: null } },
     orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
     include: { language: { select: { code: true } }, branch: { select: { name: true } } },
   });

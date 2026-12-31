@@ -7,6 +7,7 @@ import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { TermsNotice } from '@/components/terms-notice';
 import { formatWait, friendlyAuthError, otpFailure, rateLimitWait } from '@/lib/auth-errors';
 import { useAuthLocale } from '@/lib/auth-messages';
+import { supportEmail } from '@/lib/support-email';
 import { authClient } from '@/services/auth-client';
 
 const CODE_LENGTH = 6;
@@ -46,7 +47,7 @@ export function useEmailCode({
 }) {
   const { t, locale } = useAuthLocale();
   const [otp, setOtp] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
+  const [step, setStep] = useState<'details' | 'sent' | 'limited'>('details');
   // Which request is running, so only the button that started it shows a spinner.
   const [busy, setBusy] = useState<'send' | 'resend' | 'verify' | null>(null);
   const inFlight = useRef(false);
@@ -89,14 +90,18 @@ export function useEmailCode({
         const result = await authClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' }, wait.fetchOptions);
         if (result.error) {
           const failure = otpFailure(result.error, wait.retryAfter(), t, t('auth.otp.sendError'), locale);
-          if (kind === 'resend') setCodeError(failure.message);
+          if (kind === 'send' && result.error.status === 429) {
+            setStep('limited');
+            setCodeError(failure.message);
+            focusCode();
+          } else if (kind === 'resend') setCodeError(failure.message);
           else setError(failure.message);
           if (failure.waitSeconds) startCountdown(failure.waitSeconds);
           return;
         }
         setOtp('');
         setNeedsNewCode(false);
-        setCodeSent(true);
+        setStep('sent');
         startCountdown();
         if (kind === 'resend') focusCode();
       } catch {
@@ -107,7 +112,7 @@ export function useEmailCode({
   };
 
   const back = () => {
-    setCodeSent(false);
+    setStep('details');
     setOtp('');
     setError(null);
     setCodeError(null);
@@ -152,7 +157,8 @@ export function useEmailCode({
   return {
     otp,
     setOtp,
-    codeSent,
+    codeSent: step !== 'details',
+    sent: step === 'sent',
     busy,
     error,
     setError,
@@ -193,12 +199,12 @@ export function ResendStatus({ resendIn }: { resendIn: number }) {
 }
 
 /** "We sent a 6-digit code to", then the address on its own line: left-to-right, isolated, and broken only when it can't fit. */
-function CodeSentTo({ email, className }: { email: string; className?: string }) {
+function CodeSentTo({ email, sent }: { email: string; sent: boolean }) {
   const { t } = useAuthLocale();
   const webmail = webmailFor(email);
   return (
-    <div className={className ?? 'mb-6 text-center text-muted-foreground text-sm lg:text-start'}>
-      <p>{t('auth.otp.sentTo')}</p>
+    <div className="mb-6 text-center text-muted-foreground text-sm lg:text-start">
+      {sent && <p>{t('auth.otp.sentTo')}</p>}
       <p className="font-medium text-foreground">
         <span className="[overflow-wrap:anywhere] [unicode-bidi:isolate]" data-slot="code-email" dir="ltr">
           {email}
@@ -278,6 +284,32 @@ export function AuthCodeField({
   );
 }
 
+/** What to do when no code arrives: the spam hint, then the operator's support address when there is one. */
+export function CodeHelp({ className, error }: { className?: string; error?: string | null }) {
+  const { t } = useAuthLocale();
+  const address = supportEmail();
+  if (address && error?.includes(address)) return null;
+  const [before, after] = address ? t('auth.otp.emailSupport', { email: address }).split(address) : [];
+  return (
+    <div className={`text-center text-muted-foreground text-xs ${className ?? ''}`}>
+      <p>{t('auth.otp.checkSpam')}</p>
+      {address ? (
+        <p className="mt-1">
+          {before}
+          <a
+            className="rounded-sm underline underline-offset-2 [overflow-wrap:anywhere] [unicode-bidi:isolate] hover:text-primary focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+            dir="ltr"
+            href={`mailto:${address}`}
+          >
+            {address}
+          </a>
+          {after}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** The code step's form: boxes, the main button (Resend once the code is spent), and change-details / resend. */
 export function EmailCodeStep({
   code,
@@ -302,7 +334,7 @@ export function EmailCodeStep({
   return (
     <>
       <ResendStatus resendIn={code.resendIn} />
-      <CodeSentTo email={email} />
+      <CodeSentTo email={email} sent={code.sent} />
       <form
         className="flex flex-col gap-4"
         noValidate
@@ -314,7 +346,8 @@ export function EmailCodeStep({
         <AuthCodeField
           disabled={code.busy !== null || code.needsNewCode}
           error={code.codeError}
-          hint={t('auth.otp.hint')}
+          // At most two lines of help: the support line takes this one's place (the email also says when the code expires).
+          hint={supportEmail() ? undefined : t('auth.otp.hint')}
           id="otp"
           inputRef={code.codeInput}
           label={t('auth.otp.label')}
@@ -348,7 +381,7 @@ export function EmailCodeStep({
             </Button>
           )}
         </div>
-        <p className="text-center text-muted-foreground text-xs">{t('auth.otp.checkSpam')}</p>
+        <CodeHelp error={code.codeError} />
       </form>
     </>
   );

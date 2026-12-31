@@ -13,16 +13,45 @@ export const comparisonPageAr: ComparisonPageCopy = {
     disclosure: (asOf) =>
       `الإفصاح: نحن نبني Nibleaf، لذلك لنا مصلحة تجارية واضحة. راجعنا كل سعر على صفحة الأسعار الرسمية في ${asOf}، ووضعنا رابطًا إلى مصدره. ونذكر بوضوح ما لا يقدّمه Nibleaf بعد.`,
     availability: [
-      'ما زال Nibleaf Cloud في المرحلة التجريبية. يتوفر ',
+      'ما زال ',
+      { label: 'Nibleaf Cloud', href: 'https://docs.nibleaf.com/ar/getting-started/cloud' },
+      ' في المرحلة التجريبية. يتوفر ',
       { label: '«اسأل المساعد»', href: 'https://docs.nibleaf.com/ar/self-hosting/search-ai' },
-      ' ومفاتيح OpenAI/OpenRouter لمساحة العمل وMCP للدعم ورؤى أصحاب الوثائق على Nibleaf Cloud وفي ',
+      ' واتصال الموقع عبر OpenAI أو OpenRouter و',
+      { label: 'MCP للدعم', href: 'https://docs.nibleaf.com/ar/self-hosting/mcp' },
+      ' ورؤى أصحاب الوثائق على Nibleaf Cloud وفي ',
       { label: `الإصدار ${release} للاستضافة الذاتية`, href: 'https://docs.nibleaf.com/ar/getting-started/self-hosted' },
       '. وتحتاج الخدمات الاختيارية إلى إعداد من مشغّل الخادم. اقرأ ',
       { label: 'حدود الإصدار', href: '/blog/nibleaf-august-2026-source-release-ar' },
       ' و',
       { label: 'دليل سير عمل التكاملات', href: '/blog/nibleaf-integrations-ar' },
-      ' قبل أن تختار.',
+      ' قبل أن تختار. تعرّف على كيفية ',
+      { label: 'استيراد التوثيق', href: 'https://docs.nibleaf.com/ar/use-nibleaf/migration' },
+      '، ',
+      { label: 'والمزامنة مع GitHub', href: 'https://docs.nibleaf.com/ar/use-nibleaf/git-authoring' },
+      '، و',
+      { label: 'الكتابة بالعربية من اليمين إلى اليسار', href: 'https://docs.nibleaf.com/ar/use-nibleaf/arabic-rtl' },
+      '.',
     ],
+  },
+  images: {
+    editor: {
+      alt: 'محرّر Nibleaf وفيه صفحة عربية مفتوحة وقائمة كتل مثل النص والعناوين والقوائم. ويعرض الشريط الجانبي الصفحات الإنجليزية والعربية.',
+      caption: 'محرّر Nibleaf، وفيه صفحات تجريبية بالعربية والإنجليزية.',
+    },
+    search: {
+      alt: 'نافذة البحث في موقع وثائق لكلمة «دفتر»، تعرض كل صفحة مطابقة والأقسام المطابقة تحتها.',
+      caption: 'البحث في موقع منشور عبر Nibleaf، وفيه صفحات تجريبية.',
+    },
+    reader: {
+      alt: 'صفحة وثائق عربية منشورة عبر Nibleaf من اليمين إلى اليسار، وقائمة الصفحات على اليمين وعناوين الصفحة على اليسار.',
+      caption: 'صفحة تجريبية منشورة عبر Nibleaf.',
+    },
+  },
+  migration: {
+    title: (competitor) => `الانتقال من ${competitor} إلى Nibleaf`,
+    outcomes: { moves: 'ما يُنقل', changes: 'ما يتغيّر', lost: 'ما يُفقد' },
+    guide: 'قبل الاستيراد، اقرأ ',
   },
   guide: {
     label: 'مقارنة ذات صلة',

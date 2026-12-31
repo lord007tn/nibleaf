@@ -5,7 +5,7 @@ import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-r
 import { Mail } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AuthCodeField } from '@/components/auth-email-code';
+import { AuthCodeField, CodeHelp } from '@/components/auth-email-code';
 import { AuthLayout } from '@/layouts/auth';
 import { friendlyAuthError, isCodeLockedError } from '@/lib/auth-errors';
 import { useAuthT } from '@/lib/auth-messages';
@@ -204,7 +204,7 @@ function VerifyEmailPage() {
           >
             {t('auth.verify.resend')}
           </Button>
-          <p className="mt-3 text-center text-muted-foreground text-xs">{t('auth.otp.checkSpam')}</p>
+          <CodeHelp className="mt-3" error={shownError} />
         </>
       ) : (
         <form

@@ -2,8 +2,9 @@ import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { primaryButton } from '@/components/cloud-marketing';
 import { arabicSeoText } from '@/components/marketing/arabic-seo-messages';
 import { sendMarketingCtaEvent } from '@/lib/marketing-analytics';
-
 import { ArabicShell } from './arabic-shell';
+import { docusaurusGuide } from './copy/migration-guides';
+import { MixedDirectionExample } from './mixed-direction-example';
 
 interface Platform {
   name: string;
@@ -24,6 +25,8 @@ function getPlatforms(): Platform[] {
       name: 'Nibleaf',
       sources: [
         { href: '/ar/pricing', label: t('marketing.arabicSeo.source.pricing') },
+        { href: 'https://docs.nibleaf.com/ar/use-nibleaf/arabic-rtl', label: 'الكتابة بالعربية' },
+        { href: 'https://docs.nibleaf.com/ar/use-nibleaf/migration', label: 'استيراد التوثيق' },
         { href: 'https://github.com/lord007tn/nibleaf', label: t('marketing.arabicSeo.source.public') },
       ],
       summary: t('marketing.arabicSeo.platform.nibleaf.summary'),
@@ -68,7 +71,10 @@ function getPlatforms(): Platform[] {
     },
     {
       name: 'Docusaurus',
-      sources: [{ href: 'https://docusaurus.io/docs/i18n/introduction', label: t('marketing.arabicSeo.source.officialDocs') }],
+      sources: [
+        { href: 'https://docusaurus.io/docs/i18n/introduction', label: t('marketing.arabicSeo.source.officialDocs') },
+        { ...docusaurusGuide.ar, label: 'دليل Nibleaf للانتقال من Docusaurus' },
+      ],
       summary: t('marketing.arabicSeo.platform.docusaurus.summary'),
       bestFor: t('marketing.arabicSeo.platform.docusaurus.bestFor'),
       arabic: t('marketing.arabicSeo.platform.docusaurus.arabic'),
@@ -148,6 +154,8 @@ export function ArabicDocumentationPlatformsPage() {
             </table>
           </div>
         </section>
+
+        <MixedDirectionExample lang="ar" />
 
         <section className="border-border border-y bg-card/40">
           <div className="mx-auto max-w-4xl px-6 py-16">
@@ -284,7 +292,7 @@ export function ArabicDocumentationPlatformsPage() {
               </a>
               <a
                 className="inline-flex h-11 items-center rounded-md border border-background/30 px-5 font-medium text-sm hover:bg-background/10"
-                href="/tools/rtl-documentation-readiness"
+                href="/ar/tools/rtl-documentation-readiness"
                 onClick={() => sendMarketingCtaEvent({ destination: 'rtl_tool', language: 'ar', placement: 'final' })}
               >
                 {t('marketing.arabicSeo.cta.checkExistingHtml')}

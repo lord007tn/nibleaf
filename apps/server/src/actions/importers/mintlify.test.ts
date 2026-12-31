@@ -3,9 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { MintlifyImportBody } from '@nibleaf/validators';
 import { unzipSync } from 'fflate';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_IMPORT_FILES } from './content';
-import type { ImportSummary } from './types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_IMPORT_FILES, parseFrontmatter } from './content';
+import { type ImportSummary, startImportProgress } from './types';
 
 /**
  * Importer-level tests for the Mintlify nav walk (slug collisions, hash
@@ -27,6 +27,8 @@ const mem = vi.hoisted(() => ({
     translationKey?: string;
     description?: string;
     icon?: string;
+    hidden?: boolean;
+    noindex?: true;
     config?: unknown;
     position?: number;
   }>,
@@ -47,6 +49,11 @@ const mem = vi.hoisted(() => ({
   },
 }));
 
+const log = vi.hoisted(() => vi.fn());
+vi.mock('@nibleaf/logger', async (original) => ({
+  ...(await original<typeof import('@nibleaf/logger')>()),
+  createLogger: () => ({ error: log, warn: log }),
+}));
 vi.mock('@nibleaf/database', () => ({
   prisma: {
     page: {
@@ -59,7 +66,7 @@ vi.mock('@nibleaf/database', () => ({
         return mem.rows.filter((row) => !where.id || where.id.in.includes(row.id)).map((row) => ({ id: row.id, path: path(row.id), kind: row.kind }));
       },
     },
-    branch: { deleteMany: vi.fn(async () => ({ count: 1 })) },
+    branch: { findFirst: vi.fn(async () => null), deleteMany: vi.fn(async () => ({ count: 1 })) },
     project: { update: vi.fn(async () => ({})) },
     language: {
       findUniqueOrThrow: vi.fn(async () => ({ code: 'en' })),
@@ -71,7 +78,9 @@ vi.mock('@nibleaf/database', () => ({
 }));
 vi.mock('../branches', () => ({
   captureImportDraft: vi.fn(async () => 'draft-before-source-read'),
-  createImportReplacementBranch: vi.fn(async () => ({ id: 'import-branch' })),
+  createImportVersionBranch: vi.fn(async () => ({ id: 'other-version', name: 'import-mintlify-0b1c2d3e' })),
+  createImportReplacementBranch: vi.fn(async () => ({ id: 'import-branch', name: 'import-mintlify-9f8e7d6c' })),
+  getDefaultBranch: vi.fn(async () => ({ id: 'main-version', name: 'main' })),
   promoteImportReplacementBranch: vi.fn(async () => ({})),
 }));
 vi.mock('../languages', () => ({
@@ -145,6 +154,8 @@ vi.mock('./persistence', () => ({
       translationKey?: string;
       description?: string;
       icon?: string;
+      hidden?: boolean;
+      noindex?: true;
       config?: unknown;
       position?: number;
     },
@@ -153,6 +164,8 @@ vi.mock('./persistence', () => ({
       (row) => row.languageId === target.languageId && row.kind === 'PAGE' && row.parentId === page.parentId && row.slug === page.slug,
     );
     if (found) {
+      if (page.hidden !== undefined) found.hidden = page.hidden;
+      if (page.noindex !== undefined) found.noindex = page.noindex;
       found.title = page.title;
       found.content = page.content;
       found.translationKey = page.translationKey;
@@ -174,6 +187,8 @@ vi.mock('./persistence', () => ({
       translationKey: page.translationKey,
       description: page.description,
       icon: page.icon,
+      hidden: page.hidden,
+      noindex: page.noindex,
       config: page.config,
       position: page.position,
     });
@@ -182,9 +197,13 @@ vi.mock('./persistence', () => ({
 }));
 
 import { prisma } from '@nibleaf/database';
+import { AppError } from '@/errors';
 import { findImportedAsset, storeAsset } from '../assets';
-import { promoteImportReplacementBranch } from '../branches';
+import { getDefaultBranch, promoteImportReplacementBranch } from '../branches';
+import * as github from './github';
+import { importFailure } from './import-failure';
 import { mintlifyImporter } from './mintlify';
+import { MintlifyAccess } from './mintlify-access';
 
 // Some tests here work through large generated case sets or whole documentation
 // corpora. On a loaded CI runner such tests have taken ~28x as long as on a laptop
@@ -206,6 +225,402 @@ const setNavigation = (navigation: unknown): void => {
 beforeEach(() => {
   vi.clearAllMocks();
   mem.reset();
+});
+
+describe('unlisted Mintlify files', () => {
+  const scan = (count: number, read: (file: string) => Promise<string | null>) => {
+    const access = new MintlifyAccess(read, false);
+    const files = new Set([
+      ...Array.from({ length: count }, (_, i) => `${i}.md`),
+      '.git/info.md',
+      'sub/.draft/x.md',
+      'node_modules/a.md',
+      'sub/node_modules/b.md',
+    ]);
+    return access.detectSignIn(() => undefined, files, '', read).then(() => access);
+  };
+  it('stops after ten seconds and counts pending and unscheduled reads', async () => {
+    vi.useFakeTimers();
+    try {
+      const read = vi.fn(async () => new Promise<string>((resolve) => setTimeout(() => resolve('Text'), 20_000)));
+      const task = scan(23, read);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(read).toHaveBeenCalledTimes(10);
+      expect((await task).warnings()[0]).toContain('settings: 23.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('stops at three failed reads', async () => {
+    const read = vi.fn(async () => null);
+    expect((await scan(32, read)).warnings()[0]).toContain('settings: 32.');
+    expect(read.mock.calls.length).toBeLessThanOrEqual(10);
+  });
+  it('finds a sign in the last batch', async () => {
+    const access = await scan(23, async (path) => (path === '22.md' ? '---\npublic: true\n---\n' : 'Text'));
+    expect(access.fields('intro', 'intro.md', {}).hidden).toBe(true);
+  });
+  it('reads only eligible files once', async () => {
+    const read = vi.fn(async () => 'Text');
+    await scan(3, read);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('Mintlify reader access', () => {
+  const page = (slug: string) => mem.rows.find((row) => row.kind === 'PAGE' && row.slug === slug);
+  const file = (path: string, settings = '') => mem.repoFiles.set(`${path}.mdx`, settings ? `---\n${settings}\n---\nText` : 'Text');
+
+  it.each([true, false])('detects an unlisted restriction with replacement %s', async (replaceExisting) => {
+    setNavigation({ pages: ['intro', 'billing'] });
+    file('intro');
+    file('billing');
+    file('runbook', 'groups: ["admin"]');
+    await runImport({ replaceExisting });
+    expect(page('intro')?.hidden).toBe(true);
+    expect(page('billing')?.hidden).toBe(true);
+    expect(page('runbook')).toBeUndefined();
+  });
+
+  it('counts a restriction on a linked page skipped for its language', async () => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('intro.mdx', '[More](more)');
+    file('more', 'lang: ar\npublic: false');
+    await runImport();
+    expect(page('more')).toBeUndefined();
+    expect(page('intro')?.hidden).toBe(true);
+  });
+
+  it.each(['1.10', '2.0', '007', '0x10', '2026-01-01', 'true', 'null'])('keeps scalar spelling %s like the original reader', async (value) => {
+    setNavigation({ languages: [{ language: 'en', pages: ['intro'] }] });
+    file('intro', ['title', 'description', 'icon', 'tag', 'translation_key'].map((key) => `${key}: ${value}`).join('\n'));
+    const { meta } = parseFrontmatter(mem.repoFiles.get('intro.mdx') ?? '');
+    await runImport();
+    expect(page('intro')).toMatchObject({
+      title: meta.title,
+      description: meta.description,
+      icon: meta.icon,
+      config: { tag: value },
+      translationKey: value,
+    });
+  });
+
+  it('scans only Markdown under the config folder and warns about a failed optional read', async () => {
+    mem.repoFiles.set('docs/docs.json', JSON.stringify({ navigation: { pages: ['intro'] } }));
+    file('docs/intro');
+    file('outside', 'groups: []');
+    file('docs/unread');
+    const read = vi.spyOn(github, 'getGitHubTextFile').mockImplementation(async (_owner, _repo, _branch, path) => {
+      if (path === 'docs/unread.mdx') throw new Error('SECRET');
+      return mem.repoFiles.get(path) ?? null;
+    });
+    try {
+      const { warnings } = await runImport();
+      expect(page('intro')?.hidden).toBeUndefined();
+      expect(warnings[0]).toContain('settings: 1.');
+      expect(warnings.join(' ')).not.toContain('SECRET');
+      expect(read.mock.calls.map((call) => call[3])).not.toContain('outside.mdx');
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it('warns without hiding when extra files exceed the scan budget', async () => {
+    setNavigation({ pages: ['intro'] });
+    file('intro');
+    for (let i = 0; i < MAX_IMPORT_FILES + 2; i++) file(`extra${i}`);
+    const { warnings } = await runImport({ replaceExisting: true });
+    expect(page('intro')?.hidden).toBeUndefined();
+    expect(warnings[0]).toContain('settings: 3.');
+  });
+
+  const secret = '<Visibility for="signed-in">\nSECRET\n</Visibility>';
+  it.each([
+    ['numbered list', `1. \`\`\`bash\n   npm i\n   \`\`\`\n\n${secret}`],
+    ['bullet list', `- \`\`\`js\n  npm i\n  \`\`\`\n\n${secret}`],
+    ['stray ticks', `The \` key.\n\n${secret}\n\nThe \` key.`],
+    ['tick before inline code', `The \` key.\n${secret.replace('SECRET', '`x` SECRET')}`],
+    ['indented example', `    \`\`\`js\n\n${secret}`],
+    ['deeply indented fence', `\`\`\`js\n        \`\`\`\n\`\`\`\n\n${secret}`],
+    ['JSX comment', secret.replace('SECRET', '{/* </Visibility> */} SECRET')],
+    ['HTML comment', secret.replace('SECRET', '<!-- </Visibility> --> SECRET')],
+    ['attribute', secret.replace('SECRET', '<Card title="</Visibility>">SECRET</Card>')],
+    ['space and case', secret.replace('<Visibility', '< vISIbility')],
+    ['code example', `~~~mdx\n${secret}\n~~~`],
+    ['unmatched closing', 'SECRET</Visibility>'],
+  ])('removes restricted text or hides the page for %s', async (_, body) => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('intro.mdx', body);
+    const { warnings } = await runImport();
+    const row = page('intro');
+    expect(row).toBeDefined();
+    if (row?.content?.includes('SECRET')) {
+      expect(row.hidden).toBe(true);
+      expect(warnings.join(' ')).toMatch(/could not separate.*intro.mdx/);
+    }
+    expect(warnings.join(' ')).toContain('intro.mdx');
+  });
+
+  it.each([
+    ['Plain `text`.\n\nMore.', 'Plain `text`.\n\nMore.'],
+    ['<Visibility for="signed-out">Hello</Visibility>', 'Hello'],
+  ])('keeps public text %s', async (raw, expected) => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('intro.mdx', raw);
+    await runImport();
+    expect(page('intro')?.content).toBe(expected);
+    expect(page('intro')?.hidden).toBeUndefined();
+  });
+
+  it.each(['title: [Guide] Setup\n---\n\n```yaml\ngroups: [admin]\n```', 'bad: [\n\npublic: false', `bad: [\n${'line\n'.repeat(49)}groups: []`])(
+    'ignores settings outside broken front matter %s',
+    async (text) => {
+      setNavigation({ pages: ['intro', 'broken'] });
+      file('intro');
+      mem.repoFiles.set('broken.mdx', `---\n${text}`);
+      await runImport();
+      expect(page('intro')?.hidden).toBeUndefined();
+      expect(page('broken')?.hidden).toBe(true);
+    },
+  );
+
+  it('ends display metadata at an empty settings block', async () => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('intro.mdx', '---\n---\n<Visibility for="signed-in">\ndescription: SECRET\n---\n</Visibility>');
+    await runImport();
+    expect(page('intro')?.description).toBeUndefined();
+  });
+
+  it('keeps only anonymous content and code examples before finding links', async () => {
+    setNavigation({ pages: ['intro'] });
+    const fence = '~~~mdx\n<Visibility for="signed-out">Example</Visibility>\n~~~';
+    mem.repoFiles.set(
+      'intro.mdx',
+      [
+        fence,
+        '<Visibility for="humans">Read<Visibility for="signed-in">SECRET [staff](staff)</Visibility></Visibility>',
+        '<Visibility for="signed-out">Welcome</Visibility>',
+        '<Visibility for={{ groups: { excludes: ["partner"] } }}>Other</Visibility>',
+        '<Visibility for={{ groups: ["staff"] }}>SECRET</Visibility>',
+        '<Visibility for={unknown}>SECRET</Visibility>',
+        '<Visibility for="agents">SECRET</Visibility>',
+        '<Visibility for="humans">SECRET',
+      ].join('\n\n'),
+    );
+    file('staff');
+    const { warnings } = await runImport();
+    expect(page('intro')?.hidden).toBeUndefined();
+    expect(page('staff')).toBeUndefined();
+    for (const text of [fence, 'Read', 'Welcome', 'Other']) expect(page('intro')?.content).toContain(text);
+    expect(page('intro')?.content).not.toContain('SECRET');
+    expect(warnings[0]).toMatch(/Left out.*intro.mdx/);
+  });
+
+  it('inherits flags through languages, versions, tabs, wrappers, page objects and nested groups', async () => {
+    setNavigation({
+      languages: [
+        {
+          language: 'en',
+          default: true,
+          versions: [
+            {
+              version: 'v1',
+              default: true,
+              tabs: [
+                { tab: 'Closed', hidden: 'true', pages: ['tab'] },
+                {
+                  tab: 'Open',
+                  Public: 'TRUE',
+                  groups: [
+                    {
+                      group: 'Outer',
+                      pages: [
+                        { group: 'Inner', pages: ['open', { page: 'limited', public: 'false' }] },
+                        { hidden: 'yes', pages: ['wrapper'] },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+            { version: 'v2', hidden: true, pages: ['version'] },
+          ],
+        },
+        { language: 'ar', Hidden: 'true', pages: ['ar/language'] },
+      ],
+    });
+    for (const path of ['open', 'limited', 'wrapper', 'tab', 'version', 'ar/language']) file(path, 'public: true');
+    file('open');
+    await runImport();
+    expect(page('open')?.hidden).toBeUndefined();
+    expect(page('limited')?.hidden).toBe(true);
+    for (const slug of ['wrapper', 'tab', 'version', 'language']) expect(page(slug)).toMatchObject({ hidden: true, noindex: true });
+  });
+
+  it('reads BOM, CRLF and quoted settings and notices an unreadable access key', async () => {
+    setNavigation({ pages: ['intro', 'broken', 'hidden', 'private', 'group'] });
+    file('intro');
+    file('broken', '"Groups": [SECRET');
+    file('hidden', 'Hidden: "true"');
+    mem.repoFiles.set('private.mdx', '\uFEFF---\r\nPublic: "false"\r\nnoindex: "true"\r\n---\r\nText');
+    file('group', 'Groups: []');
+    const { warnings } = await runImport();
+    for (const slug of ['intro', 'broken', 'hidden', 'private', 'group']) expect(page(slug)?.hidden).toBe(true);
+    expect(page('private')?.noindex).toBe(true);
+    expect(page('hidden')?.noindex).toBe(true);
+    expect(warnings.join(' ')).not.toContain('SECRET');
+  });
+
+  it('counts a broken access key alone without processing its contents', async () => {
+    setNavigation({ pages: ['intro'] });
+    file('intro');
+    file('other', "'Public': [SECRET");
+    await runImport();
+    expect(page('intro')?.hidden).toBe(true);
+  });
+
+  it('names each file once and stops at twenty names', async () => {
+    const paths = Array.from({ length: 22 }, (_, i) => `file${i}`);
+    setNavigation({
+      groups: [
+        { group: 'One', pages: paths },
+        { group: 'Two', pages: ['file0'] },
+      ],
+    });
+    for (const path of paths) file(path, 'groups: []');
+    const { warnings } = await runImport();
+    expect(warnings[0]).toMatch(/Files \(22\).*and 2 more/);
+    expect(warnings[0]).not.toContain('file20.mdx');
+  });
+
+  it('separates hidden pages from search exclusions', async () => {
+    setNavigation({ groups: [{ group: 'Docs', pages: ['intro', 'hidden', 'search', { group: 'Old', hidden: true, pages: ['older'] }] }] });
+    file('intro');
+    file('hidden', 'hidden: true');
+    file('older');
+    file('search', 'noindex: true');
+    const { warnings } = await runImport();
+    expect(page('intro')?.hidden).toBeUndefined();
+    expect(page('hidden')).toMatchObject({ hidden: true, noindex: true });
+    expect(page('older')).toMatchObject({ hidden: true, noindex: true });
+    expect(page('search')?.hidden).toBeUndefined();
+    expect(page('search')?.noindex).toBe(true);
+    expect(warnings.join(' ')).toContain('search.mdx');
+    expect(warnings.join(' ')).toContain('older.mdx');
+  });
+
+  it('leaves all pages visible on a public site with ordinary groups', async () => {
+    setNavigation({ tabs: [{ tab: 'Docs', groups: [{ group: 'Start', pages: ['one', 'two'] }] }] });
+    file('one');
+    file('two');
+    await runImport();
+    expect(mem.rows.filter((row) => row.kind === 'PAGE').map((row) => row.hidden)).toEqual([undefined, undefined]);
+  });
+
+  it('recognizes a sign-in setting even on a group with no imported pages', async () => {
+    setNavigation({
+      groups: [
+        { group: 'Empty', public: true, pages: [] },
+        { group: 'Docs', pages: ['other'] },
+      ],
+    });
+    file('other');
+    await runImport();
+    expect(page('other')?.hidden).toBe(true);
+  });
+
+  it('keeps restrictions in either direction across nested public and private groups', async () => {
+    setNavigation({
+      groups: [
+        { group: 'Open', public: true, pages: ['open', 'limited', 'empty', 'single', 'staff', 'private'] },
+        { group: 'Private', public: false, pages: [{ group: 'Nested', pages: ['child', 'override'] }] },
+      ],
+    });
+    file('open');
+    file('limited', 'groups: ["admin"]');
+    file('empty', 'groups: []');
+    file('single', 'groups: admin');
+    file('staff', 'public: true\ngroups:\n  - admin\n  - support');
+    file('private', 'public: false');
+    file('child');
+    file('override', 'public: true');
+    const { warnings } = await runImport();
+    expect(page('open')?.hidden).toBeUndefined();
+    for (const name of ['limited', 'empty', 'single', 'staff', 'private', 'child', 'override']) {
+      expect(page(name)?.hidden).toBe(true);
+      expect(warnings.join(' ')).toContain(`${name}.mdx`);
+    }
+    expect(warnings.join(' ')).not.toContain('admin');
+  });
+
+  it('applies sign-in to earlier languages and versions when only one page is marked public', async () => {
+    setNavigation({
+      languages: [
+        { language: 'en', default: true, versions: [{ version: 'v2', default: true, pages: ['intro'] }] },
+        { language: 'ar', pages: ['ar/other', 'ar/open'] },
+      ],
+    });
+    file('intro');
+    file('ar/other');
+    file('ar/open', 'public: true');
+    const { warnings } = await runImport();
+    expect(page('intro')?.hidden).toBe(true);
+    expect(page('other')?.hidden).toBe(true);
+    expect(page('open')?.hidden).toBeUndefined();
+    expect(warnings[0]).toMatch(/2 pages.*sign-in/);
+  });
+
+  it('keeps existing restrictions even when a later import explicitly makes the page public', async () => {
+    setNavigation({ pages: ['intro'] });
+    file('intro', 'hidden: true');
+    await runImport();
+    file('intro', 'public: true\nhidden: false\nnoindex: false');
+    expect((await runImport()).updated).toBe(1);
+    expect(page('intro')).toMatchObject({ hidden: true, noindex: true });
+  });
+
+  it('finds sign-in on a linked page and names only safe files before other warnings', async () => {
+    setNavigation({ pages: ['intro', 'private@SECRET'] });
+    mem.repoFiles.set('intro.mdx', '[See more](more)');
+    file('private@SECRET', 'hidden: true');
+    file('more', 'groups: []');
+    const { warnings } = await runImport();
+    expect(page('intro')?.hidden).toBe(true);
+    expect(page('more')?.hidden).toBe(true);
+    expect(warnings[0]).toContain('sign-in');
+    expect(warnings[1]).toContain('more.mdx');
+    expect(warnings.join(' ')).not.toContain('SECRET');
+  });
+
+  it('uses a group alone as sign-in evidence and keeps a restricted root hidden everywhere', async () => {
+    setNavigation({
+      groups: [
+        { group: 'Public', public: true, pages: ['open', 'repeat'] },
+        { group: 'Limited', public: false, root: 'repeat', pages: ['child'] },
+        { group: 'Other', pages: ['other'] },
+      ],
+    });
+    for (const path of ['open', 'repeat', 'child', 'other']) file(path);
+    await runImport({ replaceExisting: true });
+    expect(page('open')?.hidden).toBeUndefined();
+    expect(page('other')?.hidden).toBe(true);
+    expect(mem.rows.filter((row) => row.slug === 'repeat').map((row) => row.hidden)).toEqual([true, true]);
+  });
+
+  it.each(['title: SECRET\n[bad\n---', 'title: SECRET', '- SECRET\n---', 'null\n---'])(
+    'does not interpret unreadable settings (%s)',
+    async (settings) => {
+      setNavigation({ pages: ['broken'] });
+      mem.repoFiles.set('broken.mdx', `---\n${settings}\n[SECRET](other)\n![SECRET](missing.png)`);
+      file('other');
+      const result = await runImport();
+      expect(page('broken')?.hidden).toBe(true);
+      expect(page('broken')?.title).not.toContain('SECRET');
+      expect(page('other')).toBeUndefined();
+      expect(JSON.stringify(result)).not.toContain('SECRET');
+      expect(result.warnings[0]).toContain('broken.mdx');
+    },
+  );
 });
 
 describe('Mintlify replacement safety', () => {
@@ -230,6 +645,7 @@ describe('Mintlify replacement safety', () => {
       true,
       undefined,
       expect.anything(),
+      new Map(),
     );
   });
 
@@ -254,12 +670,16 @@ describe('Mintlify replacement safety', () => {
 
     expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
     expect(prisma.branch.deleteMany).toHaveBeenCalledWith({
-      where: { id: 'import-branch', projectId: 'project', isDefault: false },
+      where: { id: { in: ['import-branch'] }, projectId: 'project', isDefault: false, importStagingAt: { not: null } },
     });
   });
 
   it.each([
-    ['runs out of time', { code: 'P2028' }, { code: 'import:busy', status: 503 }],
+    [
+      'runs out of time',
+      { code: 'P2028', message: 'A query cannot be executed on an expired transaction.' },
+      { code: 'import:timed_out', status: 503 },
+    ],
     ['meets another write', { code: 'P2034' }, { code: 'database:conflict', status: 409 }],
   ])('says what to do when writing a page %s', async (_case, thrown, answer) => {
     setNavigation([{ group: 'Docs', pages: ['intro'] }]);
@@ -267,6 +687,20 @@ describe('Mintlify replacement safety', () => {
     mem.writeError = Object.assign(new Error('Transaction failed'), thrown);
     await expect(runImport()).rejects.toMatchObject(answer);
     expect(prisma.branch.deleteMany).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['one set of pages', [{ group: 'Docs', pages: ['intro'] }], false],
+    ['languages', { languages: [{ language: 'en', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, true],
+    ['versions', { versions: [{ version: 'v2', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, true],
+  ])('knows whether the site may have changed when a source with %s fails', async (_case, navigation, mayHaveChanged) => {
+    setNavigation(navigation);
+    mem.repoFiles.set('intro.mdx', '# Intro');
+    mem.writeError = new Error('write failed');
+    const progress = startImportProgress();
+    const input = { repo: 'acme/docs', branch: 'main' } as MintlifyImportBody;
+    await expect(mintlifyImporter.run({ organizationId: 'org', projectId: 'project', input, progress })).rejects.toThrow();
+    expect(progress).toEqual({ stage: 'pages', mayHaveChanged });
   });
 
   it('uses explicit navigation as the exact source of truth for a replacement import', async () => {
@@ -326,7 +760,8 @@ it('re-imports the current repository docs with identical language, routes, meta
 describe('mintlify importNodes slug collisions', () => {
   it('discovers app destinations before source files without loading a stray page', async () => {
     setNavigation({ languages: [{ language: 'en', pages: ['intro', 'api/next'] }] });
-    mem.repoFiles.set('intro.mdx', '[Next](https://nibleaf.com/pages/next)');
+    // Establish sign-in so the separate access scan need not read the unrelated file.
+    mem.repoFiles.set('intro.mdx', '---\npublic: true\n---\n[Next](https://nibleaf.com/pages/next)');
     mem.repoFiles.set('api/next.mdx', '# Intended next page');
     mem.repoFiles.set('next.mdx', '# Unrelated stray page');
     const reads = vi.spyOn(mem.repoFiles, 'get');
@@ -615,6 +1050,67 @@ describe('mintlify language import', () => {
   });
 });
 
+describe('a source version the site already has', () => {
+  const versions = [
+    { version: 'v2', default: true, pages: ['intro'] },
+    { version: 'v1', pages: ['old'] },
+  ];
+  const siteHas = (name?: string) =>
+    vi
+      .mocked(prisma.branch.findFirst)
+      .mockImplementation((async ({ where }: { where: { name: string } }) => (where.name === name ? { id: `site-${name}` } : null)) as never);
+  beforeEach(() => {
+    for (const page of ['intro', 'old']) mem.repoFiles.set(`${page}.mdx`, `# ${page}`);
+  });
+  afterEach(() => siteHas(undefined));
+
+  it.each([true, false])(
+    'names the site’s default version and the source’s, never the temporary one (replaceExisting: %s)',
+    async (replaceExisting) => {
+      siteHas('v2');
+      setNavigation({ versions });
+      const summary = await runImport({ replaceExisting });
+      expect(summary.warnings).toContain('Imported "v2" into the version with that name. "main" is still the default version.');
+      expect(JSON.stringify(summary)).not.toContain('import-mintlify-');
+    },
+  );
+
+  it('names a default version that was renamed by its current name', async () => {
+    siteHas('v2');
+    vi.mocked(getDefaultBranch).mockResolvedValueOnce({ id: 'main-version', name: 'stable' } as never);
+    setNavigation({ versions });
+    const summary = await runImport();
+    expect(summary.warnings).toContain('Imported "v2" into the version with that name. "stable" is still the default version.');
+  });
+
+  it('shows no temporary name when the source’s version is named like the site’s default', async () => {
+    siteHas('main');
+    setNavigation({ versions: [{ version: 'main', default: true, pages: ['intro'] }, versions[1]] });
+    const summary = await runImport();
+    expect(summary.warnings.filter((warning) => warning.includes('"main" is still the default version'))).toHaveLength(1);
+    expect(JSON.stringify(summary)).not.toContain('import-mintlify-');
+  });
+
+  it('does so for every language', async () => {
+    siteHas('v2');
+    setNavigation({
+      languages: [
+        { language: 'en', default: true, versions },
+        { language: 'ar', versions: [{ version: 'v2', default: true, pages: ['ar/intro'] }] },
+      ],
+    });
+    mem.repoFiles.set('ar/intro.mdx', '# مقدمة');
+    const summary = await runImport();
+    expect(summary.warnings.filter((warning) => warning.includes('"main" is still the default version'))).toHaveLength(2);
+    expect(JSON.stringify(summary)).not.toContain('import-mintlify-');
+  });
+
+  it('leaves the temporary names out when nothing collides', async () => {
+    setNavigation({ versions });
+    expect(JSON.stringify(await runImport())).not.toContain('import-mintlify-');
+  });
+});
+
 describe('mintlify import cap', () => {
   it('counts GROUP nodes against the cap and refuses to promote an incomplete tree', async () => {
     const total = MAX_IMPORT_FILES + 1; // 251 groups of one page each = 502 potential nodes
@@ -632,4 +1128,73 @@ describe('mintlify import cap', () => {
     expect(mem.rows).toHaveLength(MAX_IMPORT_FILES);
     expect(promoteImportReplacementBranch).not.toHaveBeenCalled();
   });
+});
+
+it.each([
+  [
+    'the database refuses',
+    () => vi.mocked(prisma.branch.deleteMany).mockRejectedValueOnce(Object.assign(new Error('Gone: SECRET'), { code: 'P1001' })),
+    1,
+  ],
+  ['the temporary version is not found', () => vi.mocked(prisma.branch.deleteMany).mockResolvedValueOnce({ count: 0 }), 0],
+])('does not promise that nothing changed when the clean-up cannot be confirmed: %s', async (_case, cleanUp, logged) => {
+  const progress = startImportProgress();
+  setNavigation([{ group: 'Docs', pages: ['intro'] }]);
+  mem.repoFiles.set('intro.mdx', '# Intro');
+  mem.writeError = new Error('write failed');
+  cleanUp();
+  const error = await mintlifyImporter
+    .run({ organizationId: 'org', projectId: 'project', progress, input: { repo: 'acme/docs', branch: 'main' } as MintlifyImportBody })
+    .catch((caught: unknown) => caught);
+  expect(error).toMatchObject({ message: 'write failed' });
+  expect(progress).toEqual({ stage: 'pages', mayHaveChanged: true });
+  // The real discardImportStaging ran: only it asks for the mark.
+  expect(prisma.branch.deleteMany).toHaveBeenCalledWith({ where: expect.objectContaining({ importStagingAt: { not: null } }) });
+  expect(log).toHaveBeenCalledTimes(logged);
+  if (logged) {
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: 'project', importer: 'mintlify', stage: 'clean-up', cause: expect.objectContaining({ code: 'P1001' }) }),
+      expect.any(String),
+    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain('SECRET');
+  }
+  expect(importFailure(error, { projectId: 'project', importer: 'mintlify', progress })).toMatchObject({
+    code: 'import:failed',
+    details: { mayHaveChanged: true },
+  });
+});
+
+it('keeps an address or token in the navigation out of the answer', async () => {
+  setNavigation([{ group: 'Docs', pages: ['guide?token=SECRET'] }]);
+  const error = await runImport().catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(AppError);
+  expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
+});
+
+it.each([
+  ['is malformed', '{'],
+  ['is not an object', '[]'],
+  ['has no pages', '{"navigation":[]}'],
+  ['names a file that is missing', '{"navigation":{"$ref":"./missing?.json"}}'],
+  ['cannot be downloaded', null],
+])('keeps the path of a configuration that %s out of the answer', async (_case, content) => {
+  mem.repoFiles.set('private?token=SECRET/docs.json', content ?? '{}');
+  if (content === null) vi.spyOn(github, 'getGitHubTextFile').mockResolvedValueOnce(null);
+  const error = await runImport().catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(AppError);
+  // The message is also what the server writes at debug level.
+  expect((error as AppError).message).not.toContain('SECRET');
+  expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
+});
+
+it('keeps the name of a page that cannot be downloaded out of the answer', async () => {
+  setNavigation([{ group: 'Docs', pages: ['private?token=SECRET'] }]);
+  mem.repoFiles.set('private?token=SECRET.mdx', '# Page');
+  vi.spyOn(github, 'getGitHubTextFile').mockImplementation(async (...args) =>
+    args[3].endsWith('.mdx') ? null : (mem.repoFiles.get(args[3]) ?? null),
+  );
+  const error = await runImport().catch((caught: unknown) => caught);
+  vi.restoreAllMocks();
+  expect(error).toMatchObject({ code: 'import:incomplete' });
+  expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
 });

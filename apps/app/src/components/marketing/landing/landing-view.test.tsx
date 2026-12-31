@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { publishedDocs } from '@/lib/marketing-docs.test-utils';
+import { ArabicPricingPage } from '../arabic-pricing-page';
 import { landingAr } from '../copy/landing.ar';
 import { landingEn } from '../copy/landing.en';
 import { getUseCaseCards } from '../use-cases/use-case-cards';
@@ -30,9 +32,22 @@ describe('marketing landing page', () => {
     const root = render(Page);
     const featured = copy.faq.items.filter((item) => item.featured);
     expect(featured).toHaveLength(3);
+    for (const product of ['gitbook', 'docusaurus']) {
+      const guide = `https://docs.nibleaf.com/${lang === 'ar' ? 'ar/' : ''}use-nibleaf/migrate-from-${product}`;
+      expect(publishedDocs.has(guide)).toBe(true);
+      expect(root.querySelectorAll(`#faq details a[href="${guide}"]`)).toHaveLength(1);
+    }
     expect([...root.querySelectorAll('#faq details summary')].map((summary) => summary.textContent)).toEqual(featured.map((item) => item.q));
     for (const link of copy.faq.moreLinks) expect(root.querySelector(`#faq a[href="${link.href}"]`)?.textContent).toBe(link.label);
-    expect(copy.faq.moreLinks.map((link) => link.href)).toEqual(['/pricing#faq', lang === 'ar' ? '/ar/blog' : '/blog']);
+    expect(copy.faq.moreLinks.map((link) => link.href)).toEqual(lang === 'ar' ? ['/ar/pricing#faq', '/ar/blog'] : ['/pricing#faq', '/blog']);
+  });
+
+  it('sends Arabic readers to the Arabic pricing questions', () => {
+    const link = render(ArabicLandingPage).querySelector('#faq a[href="/ar/pricing#faq"]');
+    expect(link).not.toBeNull();
+    expect(link?.textContent).not.toContain('الإنجليزية');
+    // The address opens at the questions, not at the top of the page.
+    expect(render(ArabicPricingPage).querySelectorAll('#faq details').length).toBeGreaterThan(0);
   });
 
   it.each(pages)('links out to pricing, comparisons, use cases and the blog (%s)', (lang, Page, copy) => {

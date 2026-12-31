@@ -87,9 +87,15 @@ export const signInIdentity = async (projectId: string, email: string): Promise<
 const readerForAllowedDomain = async (projectId: string, email: string): Promise<string> => {
   const audienceId = await ensureSiteAudience(projectId);
   try {
-    const created = await prisma.reader.create({
-      data: { projectId, email, audiences: { create: [{ audienceId }] } },
-      select: { id: true },
+    // The domain must still be allowed when the reader is added. The shared lock
+    // makes an emergency revocation wait for this reader and revoke it, or
+    // commit first, in which case the domain is gone.
+    const created = await prisma.$transaction(async (tx) => {
+      const domain = email.slice(email.lastIndexOf('@') + 1);
+      const [allowed] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "project" WHERE "id" = ${projectId} AND ${domain} = ANY("readerEmailDomains") FOR SHARE`;
+      if (!allowed) throw invalidCode();
+      return tx.reader.create({ data: { projectId, email, audiences: { create: [{ audienceId }] } }, select: { id: true } });
     });
     await logAudit({ projectId, readerId: created.id, action: 'READER_ADDED_BY_DOMAIN' });
     return created.id;
@@ -238,8 +244,8 @@ export const verifySiteSignIn = async (ctx: Context<HonoEnv>, projectId: string,
     // write is conditional on the reader not being revoked, so a revocation that
     // commits first wins and one that commits after revokes this session too.
     await prisma.$transaction(async (tx) => {
-      await tx.reader.updateMany({ where: { id: readerId, projectId, revokedAt: null, activatedAt: null }, data: { activatedAt: now } });
-      const activated = await tx.reader.updateMany({ where: { id: readerId, projectId, revokedAt: null }, data: { status: 'ACTIVE' } });
+      await tx.reader.updateMany({ where: { id: readerId, projectId, email, revokedAt: null, activatedAt: null }, data: { activatedAt: now } });
+      const activated = await tx.reader.updateMany({ where: { id: readerId, projectId, email, revokedAt: null }, data: { status: 'ACTIVE' } });
       if (activated.count !== 1) throw invalidCode();
       await tx.readerSession.create({
         data: { projectId, readerId, tokenHash: sha256(token), source: 'EMAIL_CODE', expiresAt, ...fingerprint },

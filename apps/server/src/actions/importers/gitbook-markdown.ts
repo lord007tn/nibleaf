@@ -1,7 +1,6 @@
 import { posix } from 'node:path';
 import { closesMarkdownFence, type MarkdownFence, openingMarkdownFence, protectMarkdownCode } from '@nibleaf/shared/markdown-code';
 import { forwardIndexOf } from '@nibleaf/shared/markup-scan';
-import { parse as parseYaml } from 'yaml';
 import { ImportError } from '../../errors';
 import { GitBookImportBudget } from './gitbook-budget';
 import { liquidPairs, liquidTokens, stripHeadingEnd } from './gitbook-tokens';
@@ -13,8 +12,10 @@ import {
   isImportMediaUrl,
   normalizeImportFidelity,
 } from './import-fidelity';
+import { readImportFrontmatter } from './import-frontmatter';
 import { importCodeLines, importParagraphEnds, protectImportCode } from './import-markdown-code';
 import { markdownReferences, replaceImportReferences } from './import-references';
+import { repositoryFileDetails } from './repository-file';
 
 /**
  * GitBook Git Sync Markdown → Nibleaf Markdown/MDX. GitBook stores its blocks
@@ -30,6 +31,12 @@ export interface GitBookPageMeta {
   description?: string;
   icon?: string;
   hidden?: boolean;
+  /** The page has an `if` condition, so GitBook shows it only to some visitors, or it may have one: see `unreadable`. */
+  limited?: boolean;
+  /** The front matter can't be read. Nothing in the file may be processed or repeated anywhere. */
+  unreadable?: boolean;
+  /** GitBook keeps the page out of search engines, and with `noIndex` also out of its own search. */
+  noindex?: boolean;
   mode?: 'wide';
   hideToc?: boolean;
 }
@@ -37,22 +44,19 @@ export interface GitBookPageMeta {
 const isDict = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** GitBook frontmatter is real YAML (folded descriptions, nested `layout`), so
- * the shared line-based reader is not enough here. */
+ * the shared line-based reader is not enough here. A file whose front matter can't
+ * be read (never closed, not valid YAML, or not a mapping) may have a condition in
+ * it: it counts as limited, and `body` is all its text after the opening line. */
 export const parseGitBookFrontmatter = (raw: string): { meta: GitBookPageMeta; body: string } => {
-  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
-  if (!match) return { meta: {}, body: raw };
-  const body = raw.slice(match[0].length);
-  let data: unknown;
-  try {
-    data = parseYaml(match[1] ?? '');
-  } catch {
-    return { meta: {}, body };
-  }
-  if (!isDict(data)) return { meta: {}, body };
+  const { data, body } = readImportFrontmatter(raw);
+  if (!data) return { meta: { limited: true, unreadable: true }, body };
   const meta: GitBookPageMeta = {};
   if (typeof data.description === 'string' && data.description.trim()) meta.description = data.description.trim().replace(/\s+/g, ' ');
   if (typeof data.icon === 'string' && data.icon.trim()) meta.icon = data.icon.trim();
   if (data.hidden === true) meta.hidden = true;
+  // Any condition counts, also an empty one: Nibleaf can't tell who may see the page.
+  if (Object.keys(data).some((key) => key.toLowerCase() === 'if')) meta.limited = true;
+  if (data.noIndex === true || data.noRobotsIndex === true) meta.noindex = true;
   const layout = isDict(data.layout) ? data.layout : {};
   if (layout.width === 'wide') meta.mode = 'wide';
   if (isDict(layout.tableOfContents) && layout.tableOfContents.visible === false) meta.hideToc = true;
@@ -669,6 +673,15 @@ const rebaseGitBookReferences = (content: string, fromDirectory: string, toDirec
   );
 };
 
+/** The file an include asks for, and the page that holds it. Either can carry a
+ *  token, so each is named only when it is a plain path. */
+const missingInclude = (reference: string, sourceFile: string) => {
+  const { path } = repositoryFileDetails(reference);
+  const { path: holder } = repositoryFileDetails(sourceFile);
+  if (path === undefined) return holder === undefined ? {} : { path: holder };
+  return holder === undefined ? { path } : { path, sourceFile: holder };
+};
+
 /**
  * Inline GitBook reusable content (`{% include ".gitbook/includes/x.md" %}`).
  * Paths resolve relative to the including file; nested includes are expanded up
@@ -676,7 +689,9 @@ const rebaseGitBookReferences = (content: string, fromDirectory: string, toDirec
  * Relative links and images inside included content are rebased onto the
  * including file. `resolve` maps a reference to a repo path. A missing file
  * stops the import, unless `notes.missing` takes note of it (a preview lists them
- * all); `notes.nested` hears of each include that was cut.
+ * all); `notes.nested` hears of each include that was cut. A file that GitBook
+ * shows only to some visitors, by its own condition or by `notes.isLimited`, is
+ * left out, and `notes.limited` hears of it.
  */
 export const expandGitBookIncludes = async (
   content: string,
@@ -686,7 +701,12 @@ export const expandGitBookIncludes = async (
   warnings: string[],
   stack: readonly string[] = [sourceFile],
   budget = new GitBookImportBudget(),
-  notes: { missing?: (reference: string, sourceFile: string) => void; nested?: (path: string) => void } = {},
+  notes: {
+    missing?: (reference: string, sourceFile: string) => void;
+    nested?: (path: string) => void;
+    isLimited?: (path: string) => boolean;
+    limited?: (path: string) => void;
+  } = {},
 ): Promise<string> => {
   const protectedCode = protectMarkdownCode(content, { maxFenceIndent: Number.POSITIVE_INFINITY });
   const matches = liquidTokens(protectedCode.content).filter((token) => token.name === 'include');
@@ -708,7 +728,7 @@ export const expandGitBookIncludes = async (
       throw new ImportError({
         code: 'import:incomplete',
         message: 'GitBook source content is missing; the draft was preserved.',
-        details: { path: reference.slice(0, 200), sourceFile },
+        details: missingInclude(reference, sourceFile),
       });
     }
     if (stack.includes(path)) {
@@ -724,9 +744,14 @@ export const expandGitBookIncludes = async (
       throw new ImportError({
         code: 'import:incomplete',
         message: 'GitBook source content is missing; the draft was preserved.',
-        details: { path: reference.slice(0, 200), sourceFile },
+        details: missingInclude(reference, sourceFile),
       });
-    const { body } = parseGitBookFrontmatter(raw);
+    const { meta, body } = parseGitBookFrontmatter(raw);
+    if (meta.limited || notes.isLimited?.(path)) {
+      notes.limited?.(path);
+      replacements.push('');
+      continue;
+    }
     const expanded = await expandGitBookIncludes(body.trim(), path, resolve, load, warnings, [...stack, path], budget, notes);
     const rebased = rebaseGitBookReferences(expanded, posix.dirname(path), posix.dirname(sourceFile));
     budget.expansion(rebased);

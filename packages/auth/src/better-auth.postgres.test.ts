@@ -85,6 +85,7 @@ const run = randomUUID();
 const addressFor = (label: string) => `${label}-${run}@nibleaf.test`;
 
 interface RequestOptions {
+  locale?: string;
   body?: unknown;
   cookie?: string;
   origin?: string;
@@ -101,8 +102,9 @@ interface SessionBody {
 describe.skipIf(process.env.AUTH_INTEGRATION !== '1')('Better Auth on PostgreSQL', () => {
   let auth: typeof import('./server')['auth'];
 
-  const send = (path: string, { body, cookie, origin }: RequestOptions = {}) => {
+  const send = (path: string, { body, cookie, origin, locale }: RequestOptions = {}) => {
     const headers = new Headers();
+    if (locale) headers.set('x-nibleaf-locale', locale);
     if (cookie) {
       headers.set('cookie', cookie);
     }
@@ -143,8 +145,9 @@ describe.skipIf(process.env.AUTH_INTEGRATION !== '1')('Better Auth on PostgreSQL
   };
 
   /** Runs the real social sign-in and callback; only Google's token endpoint is stubbed. */
-  const signInWithGoogle = async (sub: string, email: string, acceptTerms: boolean | null = true) => {
+  const signInWithGoogle = async (sub: string, email: string, acceptTerms: boolean | null = true, locale?: string) => {
     const started = await send('/sign-in/social', {
+      locale,
       body: { callbackURL: '/app', provider: 'google', additionalData: acceptTerms === null ? {} : { acceptTerms } },
     });
     expect(started.status).toBe(200);
@@ -624,7 +627,7 @@ describe.skipIf(process.env.AUTH_INTEGRATION !== '1')('Better Auth on PostgreSQL
   it('creates a Google account and finds the same user on the next sign-in', async () => {
     const email = addressFor('google');
     const sub = `google-${run}`;
-    const first = await signInWithGoogle(sub, email);
+    const first = await signInWithGoogle(sub, email, true, 'ar');
     expectSignedInRedirect(first);
     const user = await readSession(sessionCookie(first));
     expect(user?.user.email).toBe(email);
@@ -632,6 +635,16 @@ describe.skipIf(process.env.AUTH_INTEGRATION !== '1')('Better Auth on PostgreSQL
     expect(account?.userId).toBe(user?.user.id);
     expect(await prisma.member.count({ where: { role: 'owner', userId: user?.user.id } })).toBe(1);
 
+    const owner = await prisma.member.findFirstOrThrow({ where: { userId: user?.user.id, role: 'owner' } });
+    const starter = await prisma.project.findFirstOrThrow({
+      where: { organizationId: owner.organizationId },
+      include: { languages: true, pages: true, starterBaselines: true },
+    });
+    expect(starter.name).toBe('توثيق المنتج');
+    expect(starter.languages).toMatchObject([{ code: 'ar', direction: 'RTL', label: 'العربية', isDefault: true }]);
+    expect(starter.pages.map((page) => page.title).sort()).toEqual(['مرحباً', 'البدء', 'الأدلة', 'دليلك الأول'].sort());
+    expect(starter.starterBaselines).toHaveLength(4);
+    expect(starter.starterBaselines.every((row) => row.starterKey.startsWith('ar/'))).toBe(true);
     const acceptance = await prisma.user.findUniqueOrThrow({ where: { email } });
     expect(acceptance.termsAcceptedAt).toBeInstanceOf(Date);
     expect(acceptance.termsVersion).toBe(TERMS_VERSION);

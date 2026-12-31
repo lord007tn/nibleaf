@@ -1,7 +1,7 @@
 import { themeRepositoryOwnershipForPath } from '@nibleaf/shared/theme-repository';
 import { Octokit, RequestError } from 'octokit';
 import { AppError } from '@/errors';
-import type { GitCommitInput, GitProviderClient, RemotePullRequest } from './types';
+import type { GitCommitInput, GitProviderClient, RemoteFile, RemotePullRequest } from './types';
 
 const BLOB_FETCH_CONCURRENCY = 8;
 const MAX_BLOB_SIZE = 2_000_000;
@@ -15,7 +15,7 @@ interface GitHubPull {
   title: string;
   state: string;
   draft?: boolean | null;
-  base: { ref: string };
+  base: { ref: string; repo?: { private: boolean } };
   head: { ref: string; sha: string };
 }
 
@@ -63,6 +63,7 @@ const repoParts = (repository: string): [string, string] => {
 };
 
 const asPullRequest = (value: GitHubPull): RemotePullRequest => ({
+  ...(value.base.repo?.private === false && { publicRepository: true }),
   number: value.number,
   url: value.html_url,
   title: value.title,
@@ -140,10 +141,36 @@ export class GitHubProvider implements GitProviderClient {
   }
 
   async listThemeRepositoryFiles(repository: string, ref: string, contentPath: string) {
-    return this.listFiles(repository, ref, (entry) => themeRepositoryOwnershipForPath(entry.path, contentPath) !== null, 2500, 'theme repository');
+    return this.listFiles(
+      repository,
+      ref,
+      (entry) => themeRepositoryOwnershipForPath(entry.path, contentPath) !== null,
+      2500,
+      'theme repository',
+      (path) => themeRepositoryOwnershipForPath(path, contentPath) === 'SHARED',
+    );
   }
 
-  private async listFiles(repository: string, ref: string, include: (entry: GitHubTreeFile) => boolean, limit: number, label: string) {
+  async listFileVersions(repository: string, ref: string) {
+    const [owner, repo] = repoParts(repository);
+    const response = await this.request(
+      () => this.client.rest.git.getTree({ owner, repo, tree_sha: ref, recursive: 'true' }),
+      'Could not list the GitHub repository.',
+    );
+    if (response.data.truncated) return null;
+    return new Map(
+      response.data.tree.flatMap((entry) => (entry.type === 'blob' && entry.path && entry.sha ? [[entry.path, entry.sha] as const] : [])),
+    );
+  }
+
+  private async listFiles(
+    repository: string,
+    ref: string,
+    include: (entry: GitHubTreeFile) => boolean,
+    limit: number,
+    label: string,
+    skipTooLarge: (path: string) => boolean = () => true,
+  ): Promise<RemoteFile[]> {
     const [owner, repo] = repoParts(repository);
     const response = await this.request(
       () => this.client.rest.git.getTree({ owner, repo, tree_sha: ref, recursive: 'true' }),
@@ -152,17 +179,19 @@ export class GitHubProvider implements GitProviderClient {
     if (response.data.truncated) {
       throw new GitHubProviderError('The repository tree is too large for safe Git sync. Narrow the content path.');
     }
-    const entries = response.data.tree
+    const listed = response.data.tree
       .flatMap((entry) =>
         entry.type === 'blob' && entry.path && entry.sha
           ? [{ path: entry.path, sha: entry.sha, type: entry.type, ...(entry.size === undefined ? {} : { size: entry.size }) }]
           : [],
       )
       .filter(include);
-    const unknownSize = entries.find((entry) => entry.size === undefined);
+    const unknownSize = listed.find((entry) => entry.size === undefined);
     if (unknownSize) throw new GitHubProviderError(`Git sync cannot safely size ${unknownSize.path}. Refresh the repository tree and try again.`);
-    const oversized = entries.find((entry) => (entry.size ?? 0) > MAX_BLOB_SIZE);
-    if (oversized) throw new GitHubProviderError(`Git sync cannot read ${oversized.path}: files must be 2 MiB or smaller.`);
+    const isOversized = (entry: GitHubTreeFile) => (entry.size ?? 0) > MAX_BLOB_SIZE;
+    const oversized = listed.find((entry) => isOversized(entry) && !skipTooLarge(entry.path));
+    const entries = listed.filter((entry) => !isOversized(entry));
+    if (oversized) throw new GitHubProviderError(`Git sync cannot read ${oversized.path}: files must be 2 MB or smaller.`);
     const totalSize = entries.reduce((total, entry) => total + (entry.size ?? 0), 0);
     if (totalSize > MAX_TOTAL_BLOB_SIZE) {
       throw new GitHubProviderError('Git sync is limited to 64 MiB of managed text per connection. Narrow the content path.');
@@ -174,11 +203,12 @@ export class GitHubProvider implements GitProviderClient {
     // blobs. Fetch a small parallel window instead of bursting all requests at
     // GitHub at once, which otherwise triggers secondary rate limits and holds
     // thousands of response bodies in memory.
-    return mapWithConcurrency(entries, BLOB_FETCH_CONCURRENCY, async (entry) => ({
+    const files = await mapWithConcurrency(entries, BLOB_FETCH_CONCURRENCY, async (entry) => ({
       path: entry.path,
       sha: entry.sha,
       content: await this.getBlob(repository, entry.sha),
     }));
+    return [...files, ...listed.filter(isOversized).map(({ path, sha }) => ({ path, sha, content: '', tooLarge: true as const }))];
   }
 
   private async createBlob(repository: string, content: string) {
@@ -196,14 +226,13 @@ export class GitHubProvider implements GitProviderClient {
       () => this.client.rest.git.getCommit({ owner, repo, commit_sha: input.baseSha }),
       'Could not read the base GitHub commit.',
     );
-    const entries = await Promise.all(
-      input.files.map(async (file) => ({
-        path: file.path,
-        mode: '100644' as const,
-        type: 'blob' as const,
-        sha: file.content === null ? null : await this.createBlob(input.repository, file.content),
-      })),
-    );
+    // The first commit after an import can hold hundreds of files.
+    const entries = await mapWithConcurrency(input.files, BLOB_FETCH_CONCURRENCY, async (file) => ({
+      path: file.path,
+      mode: '100644' as const,
+      type: 'blob' as const,
+      sha: file.content === null ? null : await this.createBlob(input.repository, file.content),
+    }));
     const tree = await this.request(
       () => this.client.rest.git.createTree({ owner, repo, base_tree: base.data.tree.sha, tree: entries }),
       'Could not create the GitHub tree.',

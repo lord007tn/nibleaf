@@ -16,7 +16,9 @@
  * availability on Nibleaf Cloud is worded only through `availability.ts`.
  */
 
+import type { ComparisonImage, MigrationOutcome } from '@/lib/comparison-data';
 import type { RolloutCapability } from './availability';
+import type { ContactKey } from './contact-addresses';
 
 export type MarketingLang = 'en' | 'ar';
 
@@ -30,7 +32,7 @@ interface NavLink extends Cta {
 }
 
 /** Keys into the media manifest (`media/manifest.ts`). Copy supplies the alt text. */
-export type MarketingMediaKey = 'hero-chat' | 'chat' | 'search' | 'insights' | 'mcp' | 'editor' | 'arabic' | 'themes';
+export type MarketingMediaKey = 'hero-chat' | 'chat' | 'search' | 'insights' | 'mcp' | 'editor' | 'arabic' | 'themes' | 'reader';
 
 export interface MediaRef {
   key: MarketingMediaKey;
@@ -153,7 +155,7 @@ export interface LandingCopy {
    * The landing page shows only the `featured` questions (P2-MKT-005); `moreLinks` point to where the
    * rest are answered.
    */
-  faq: { eyebrow: string; title: string; items: { q: string; a: string; featured?: true }[]; moreLinks: Cta[] };
+  faq: { eyebrow: string; title: string; items: { q: string; a: string; featured?: true; guides?: (Cta & { intro: string })[] }[]; moreLinks: Cta[] };
   blog: { eyebrow: string; title: string; allLink: Cta; readingTime: (minutes: number) => string };
   finalCta: { title: string; body: string; primary: Cta; secondary: Cta };
 }
@@ -242,6 +244,40 @@ export interface SelfHostingCopy {
   verify: { title: string; paragraphs: string[] };
 }
 
+/** `/cloud` and `/ar/cloud`. The feature list is the landing page's own, in the same language. */
+export interface CloudCopy {
+  meta: MarketingPageMeta;
+  header: { eyebrow: string; title: string; body: string; primaryCta: Cta; secondaryCta: Cta };
+  included: { eyebrow: string; title: string; items: LandingCopy['more']['items'] };
+  selfHost: { title: string; body: string; cta: Cta };
+}
+
+/** The About page's values, in the order `about-view.tsx` shows them. */
+export type AboutValueKey = 'source' | 'content' | 'languages' | 'cloud';
+
+/** `/about` and `/ar/about`. */
+export interface AboutCopy {
+  meta: MarketingPageMeta;
+  header: { eyebrow: string; title: string; body: string };
+  mission: { title: string; paragraphs: string[] };
+  values: { title: string; items: Record<AboutValueKey, { title: string; body: string }> };
+  stack: { title: string; paragraphs: string[] };
+  finalCta: { title: string; body: string; primary: Cta; secondary: Cta };
+}
+
+/** `/contact` and `/ar/contact`. The addresses are in `contact-addresses.ts`. */
+export interface ContactCopy {
+  meta: MarketingPageMeta;
+  /** The page's name in its ContactPage structured data. */
+  structuredDataName: string;
+  header: { eyebrow: string; title: string; body: string };
+  options: { title: string; items: Record<ContactKey, { title: string; body: string; linkLabel: string }> };
+  context: { title: string; paragraphs: string[] };
+  /** `emailSubject` fills in the subject of the message the link opens. */
+  corrections: { title: string; paragraphs: string[]; linkLabel: string; emailSubject: string };
+  selfHosting: { title: string; body: string; cta: Cta };
+}
+
 /** Title, description and breadcrumb names of a page that exists in both marketing languages. */
 export interface MarketingPageMeta {
   title: string;
@@ -276,6 +312,10 @@ export type ComparisonSourceKey =
  */
 export interface ComparisonPageCopy {
   hero: { compareEyebrow: string; alternativesEyebrow: string; disclosure: (asOf: string) => string; availability: RichText };
+  /** The capture each page shows; the page's data picks one. */
+  images: Record<ComparisonImage, Omit<MediaRef, 'key'>>;
+  /** On the alternatives pages of tools with an importer. */
+  migration: { title: (competitor: string) => string; outcomes: Record<MigrationOutcome, string>; guide: string };
   /** Shown on the GitBook and Mintlify pages. */
   guide: { label: string; text: RichText };
   alternatives: { title: string; ourProduct: string; bestFor: string };

@@ -1,6 +1,8 @@
+import { draftSource, readerSetup } from './ai.ar';
 import { arabicReadingTime } from './arabic-reading-time';
 import { availabilityNote, groupAvailabilityNote, heroAvailabilityNote } from './availability';
 import { LANDING_META } from './landing-meta';
+import { docusaurusGuide, gitbookGuide } from './migration-guides';
 import type { LandingCopy } from './types';
 
 // Written as Arabic, not translated line by line. Facts match landing.en.ts;
@@ -15,7 +17,7 @@ export const landingAr: LandingCopy = {
       'اكتب في محرر بصري وانشر موقع توثيق سهل البحث. يسأل قرّاؤك فتصلهم إجابة بالذكاء الاصطناعي تُحيل إلى القسم الذي جاءت منه. ثم اعرف ما لم يجدوه وأكمل النقص، حتى من Claude أو ChatGPT.',
     primaryCta: { label: 'ابدأ مجانًا', href: '/sign-up' },
     secondaryCta: { label: 'استضفه على خوادمك', href: '/ar/self-hosting' },
-    tertiaryLink: { label: 'تصفّح وثائقنا، المنشورة على Nibleaf نفسه', href: 'https://docs.nibleaf.com?lang=ar' },
+    tertiaryLink: { label: 'تصفّح وثائقنا، المنشورة على Nibleaf نفسه', href: 'https://docs.nibleaf.com/ar/getting-started/introduction' },
     assurances: ['مجاني خلال المرحلة التجريبية، بلا بطاقة دفع', 'مفتوح المصدر بترخيص AGPL-3.0', 'العربية والإنجليزية، من اليمين إلى اليسار'],
     availabilityNote: heroAvailabilityNote('ar'),
     media: {
@@ -43,7 +45,7 @@ export const landingAr: LandingCopy = {
         icon: 'support',
         title: 'نستخدمه بأنفسنا',
         body: 'وثائق Nibleaf نفسها تُكتب وتُنشر على Nibleaf.',
-        href: 'https://docs.nibleaf.com?lang=ar',
+        href: 'https://docs.nibleaf.com/ar/getting-started/introduction',
       },
       {
         icon: 'exports',
@@ -65,7 +67,7 @@ export const landingAr: LandingCopy = {
       ],
       cta: { label: 'الرؤى وربط المساعدات الذكية لفرق الدعم', href: '/ar/use-cases/support-teams' },
       noteLabel: 'المتطلبات والتوفر',
-      note: `يحتاج إلى مفتاح من مزوّد ذكاء اصطناعي: مفتاح OpenAI أو OpenRouter الخاص بمساحة عملك، أو مفتاح يوفّره مشغّل الخادم. تفعّله لكل موقع على حدة، ويشغّل أصحاب الاستضافة الذاتية أيضًا خدمة البحث الاختيارية Qdrant. ${availabilityNote('askAi', 'ar')}`,
+      note: `${readerSetup} ${availabilityNote('askAi', 'ar')}`,
       media: {
         key: 'chat',
         alt: 'لوحة «اسأل المساعد» بالعربية وقد سُئلت عن الصفحة المفتوحة «تثبيت أداة Acme Notes لسطر الأوامر»، فتجيب بخطوات مرقّمة ومصادر تسمّي الأقسام التي أُخذت منها.',
@@ -192,7 +194,7 @@ export const landingAr: LandingCopy = {
       {
         icon: 'key',
         title: 'مفتاحك الخاص',
-        body: 'اربط مفتاح OpenAI أو OpenRouter لمساحة عملك، ويُحفظ مشفّرًا.',
+        body: 'اربط موقعك بخدمة OpenAI أو OpenRouter. يشفّر Nibleaf المفتاح عند حفظه.',
         availability: 'bringYourOwnKey',
       },
     ],
@@ -276,7 +278,7 @@ export const landingAr: LandingCopy = {
       },
       {
         q: 'ماذا يحتاج «اسأل المساعد»، ومن يدفع كلفة الذكاء الاصطناعي؟',
-        a: `يحتاج إلى مفتاح من مزوّد ذكاء اصطناعي، ويُفعَّل لكل موقع على حدة. إن استخدمت مفتاح OpenAI أو OpenRouter الخاص بمساحة عملك، وهو يُحفظ مشفّرًا، فمزوّدك يحاسبك على تلك الطلبات مباشرة. ويمكن لمشغّل الخادم أن يوفّر مفتاحه أيضًا. وتضبط حدود يومية عدد الإجابات والرموز المستهلكة، ويشغّل أصحاب الاستضافة الذاتية أيضًا خدمة البحث الاختيارية Qdrant. أما مساعد الكتابة في المحرر فمنفصل ولا يستخدم مفتاح مساحة عملك. ${availabilityNote('askAi', 'ar')}`,
+        a: `${readerSetup} ${draftSource} يحاسبك المزوّد مباشرةً عند استخدام اتصال الموقع. وتخضع الإجابات والرموز لحدود يومية. ${availabilityNote('askAi', 'ar')}`,
       },
       {
         featured: true,
@@ -290,6 +292,10 @@ export const landingAr: LandingCopy = {
       {
         featured: true,
         q: 'هل أستطيع الاستيراد من Mintlify أو GitBook؟',
+        guides: [
+          { ...gitbookGuide.ar, intro: 'لخطوات الاستيراد، راجع' },
+          { ...docusaurusGuide.ar, intro: 'تنتقل صفحات Docusaurus عبر Git. راجع' },
+        ],
         a: `نعم، من مستودع عام على GitHub: مستودع وثائق Mintlify، أو مستودع GitBook مُعدّ بميزة Git Sync. تنتقل الصفحات والتنقل والصور، فراجع المكوّنات المخصّصة بعد الاستيراد. ويمكنك أيضًا استيراد ملفات التصدير من Ghost. ${groupAvailabilityNote('ميزة استيراد GitBook', ['gitbookImport'], 'ar') ?? ''}`,
       },
       {
@@ -303,11 +309,11 @@ export const landingAr: LandingCopy = {
       {
         featured: true,
         q: 'ماذا يحدث لبيانات قرّائي؟',
-        a: `لا تحفظ تحليلات القرّاء عناوين IP. وإذا كان موقعك يطلب موافقة القرّاء، فلا تُربط زياراتهم ببعضها إلا بعد موافقتهم. ولا تُحفظ كلمات البحث إلا إذا فعّلت ذلك، ولا تظهر الكلمة إلا بعد أن تبحث عنها زيارتان مختلفتان على الأقل. ويرسل المساعد الأسئلة والمقاطع المطابقة إلى مزوّد الذكاء الاصطناعي الذي تختاره، وفق شروط ذلك المزوّد. ويمكنك إيقاف حفظ محادثات المساعد. ${groupAvailabilityNote('منظومة التحليلات الموصوفة هنا', ['readerAnalytics'], 'ar') ?? ''}`,
+        a: `لا تحفظ تحليلات القرّاء عناوين IP. وإذا كان موقعك يطلب موافقة القرّاء، فلا تُربط زياراتهم ببعضها إلا بعد موافقتهم. ولا تُحفظ كلمات البحث إلا إذا فعّلت ذلك، ولا تظهر الكلمة إلا بعد البحث عنها من شبكتين مختلفتين أو في يومين مختلفين على الأقل. ويرسل المساعد الأسئلة والمقاطع المطابقة إلى مزوّد الذكاء الاصطناعي المُعدّ للموقع، وفق شروط ذلك المزوّد. ويمكنك إيقاف حفظ محادثات المساعد. ${groupAvailabilityNote('منظومة التحليلات الموصوفة هنا', ['readerAnalytics'], 'ar') ?? ''}`,
       },
     ],
     moreLinks: [
-      { label: 'أسئلة أخرى في صفحة الأسعار (بالإنجليزية)', href: '/pricing#faq' },
+      { label: 'أسئلة أخرى في صفحة الأسعار', href: '/ar/pricing#faq' },
       { label: 'اقرأ المدونة', href: '/ar/blog' },
     ],
   },

@@ -71,14 +71,21 @@ does not reach a container unless Compose passes it in `environment` or
 | `STORAGE_PUBLIC_URL` | Recommended | Empty | Public asset base, often a bucket or CDN URL. |
 | `STORAGE_CORS_ALLOWED_ORIGINS` | No | `APP_URL` | Browser origins allowed to upload directly. |
 | `STORAGE_AUTO_CORS` | No | `true` | Let Nibleaf configure supported bucket CORS automatically. |
+| `PUBLISHED_FILES_CHECK` | No | `enforce` | `enforce` refuses readers a file that the published site does not use. `report` serves it and only logs it. The server refuses to start with any other value. See [If images break after an upgrade](/self-hosting/configuration#if-images-break-after-an-upgrade). |
 | `MAXIO_SECURE_COOKIES` | No | `true` | Require HTTPS for bundled maxio console cookies. |
 
 ## Authentication and email
+
+An invalid `SUPPORT_EMAIL`, `ABUSE_EMAIL`, `TERMS_URL` or `PRIVACY_URL` is ignored with a warning in the log. An invalid legal link falls back to the built-in page.
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `DISABLE_SIGNUP` | No | `false` | Close new registration while preserving existing sign-in. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | For Google sign-in | Empty | OAuth client credentials. |
+| `SUPPORT_EMAIL` | No | Empty | Plain address for the account menu, code screens, suspended accounts, new sign-in emails and publishing errors after a takedown. Requires an image newer than v0.2.1. |
+| `ABUSE_EMAIL` | No | Empty | Plain address for **Report abuse**. Falls back to `SUPPORT_EMAIL`. Without either address the link is hidden. |
+| `TERMS_URL` | No | Empty | Absolute HTTPS URL for your terms. Defaults to the built-in page. |
+| `PRIVACY_URL` | No | Empty | Absolute HTTPS URL for your privacy policy. Defaults to the built-in page. |
 | `EMAIL_FROM` | For delivery | `nibleaf@localhost` | Provider-verified sender. |
 | `POSTMARK_API_KEY` | For Postmark | Empty | Server token; preferred when set. |
 | `POSTMARK_MESSAGE_STREAM` | No | Empty | Postmark stream. |
@@ -105,7 +112,8 @@ Both variables must be present and non-blank after trimming surrounding whitespa
 | `MARKETING_GTM_ID` | No | Empty | Preferred GTM container ID for public instance marketing pages. It is public metadata and loads only after explicit visitor consent. Configure the GA4 Google tag in GTM with automatic pageviews disabled; Nibleaf pushes one manual `page_view` per accepted route plus allowlisted events. This variable takes precedence over `MARKETING_GA4_ID`. |
 | `MARKETING_GA4_ID` | No | Empty | Legacy direct-GA4 fallback for existing self-hosters. It loads only after explicit consent and is ignored when `MARKETING_GTM_ID` is configured. |
 | `RATE_LIMIT_PUBLIC_PER_MIN` | No | `300` | Public site-serving requests per address per minute. |
-| `TRUSTED_PROXY_HOPS` | No | `0` | Number of addresses after the client in `X-Forwarded-For`, private ones included. Set the same value on the app and API; see [how to count them](/self-hosting/troubleshooting#readers-see-too-many-requests). |
+| `TRUSTED_PROXY_ADDRESSES` | No | Empty | Additional IPv4 or IPv6 addresses or CIDR ranges, separated by commas. The app, admin and API read forwarding headers only from a trusted proxy. They trust loopback, private, link-local, unique-local and carrier-grade NAT addresses by default. If your proxy or CDN connects from a public address, add its addresses to `TRUSTED_PROXY_ADDRESSES` on each receiving service. If the app or admin connects to the API from a public address, add its outgoing address to `TRUSTED_PROXY_ADDRESSES` on the API. Leave empty for the defaults only. An invalid entry stops startup. Using `0.0.0.0/0` removes the protection for IPv4 and `::/0` does so for both families. |
+| `TRUSTED_PROXY_HOPS` | No | `0` | Count every address after the client in `X-Forwarded-For` from a trusted proxy, including private addresses. Set the same value on the app and API; see [how to count them](/self-hosting/troubleshooting#readers-see-too-many-requests). |
 | `RELEASE_CHECK_ENABLED` | No | `true` | Lets [Server status](/self-hosting/server-status#turn-off-update-checks) ask GitHub for the latest release when a server admin opens it. Set `false` on servers without internet access. |
 
 ### GTM container contract
@@ -280,6 +288,10 @@ repeat the workflow checks in [production readiness](/self-hosting/production).
 | `VITE_ADMIN_URL` | `https://admin.nibleaf.com` | App build-time admin URL; localhost:4315 in development. |
 | `VITE_GITHUB_URL` | `https://github.com/lord007tn/nibleaf` | App build-time repository link. |
 | `VITE_SITE_BASE_DOMAIN` | `unset` | Optional app build-time project-domain value. |
+| `VITE_SUPPORT_EMAIL` | `unset` | Optional app build-time support address. The container image uses `SUPPORT_EMAIL` instead. |
+| `VITE_ABUSE_EMAIL` | `unset` | Build-time equivalent of `ABUSE_EMAIL` outside the container image. |
+| `VITE_TERMS_URL` | `unset` | Build-time equivalent of `TERMS_URL` outside the container image. |
+| `VITE_PRIVACY_URL` | `unset` | Build-time equivalent of `PRIVACY_URL` outside the container image. |
 
 ## Check release wiring before applying settings
 

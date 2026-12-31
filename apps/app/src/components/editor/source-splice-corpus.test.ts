@@ -2,6 +2,7 @@
 import { lostReaderWords, readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { createDocument, Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import type { FootnoteDefinition, Nodes } from 'mdast';
 import { afterAll, expect, it, vi } from 'vitest';
 import { applyCorpusEdits, type DifferentialEditor, serializerCorpus } from './__fixtures__/serializer-corpus';
 import { markdownToEmit } from './editor-change-origin';
@@ -16,7 +17,7 @@ import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-edito
  * a change to one is looked at, and pinned again when it is meant.
  *
  * The published reader reads footnotes and the editor does not, so its parser is asked too:
- * no word of the serializer's page is hidden from readers, no text turns up after a footnote,
+ * no word of the serializer's page is hidden from readers in silence, no text turns up after a footnote,
  * and no definition outlives what used it.
  */
 
@@ -25,23 +26,23 @@ afterAll(() => editor.destroy());
 const { parser, serializer } = (
   editor.storage as unknown as { markdown: { parser: { parse(source: string): string }; serializer: { serialize(doc: PMNode): string } } }
 ).markdown;
-const FALLBACKS = 50;
-/** Pages where a footnote the editor reads as a link was written as one: always saved as before. */
-const FOOTNOTE_FALLBACKS = 54;
+const FALLBACKS = 47;
 /** Pages where a definition may have lost its last use, or a footnote its second paragraph. */
 const UNSURE_FALLBACKS = 40;
 /** Of all those, the pages with no footnote and no link definition. */
 const ORDINARY_FALLBACKS = 8;
 /**
  * Kept pages that do not read back as the serializer's page does, which itself does not read
- * back as the editor's. The edited block is written the same in both: `x\~~_y_z~~` (447) and
- * `**Aw**ords` (763), whose marks are then text. Another block differs, and the kept source
+ * back as the editor's. The edited block is written the same in both: `snake\**_case\**_name`
+ * (289), `x\~~_y_z~~` (447) and `**Aw**ords` (763), whose marks are then text. Another block differs, and the kept source
  * is the one that reads as the editor has it.
  */
-const READ_OTHERWISE = [447, 763];
+const READ_OTHERWISE = [289, 447, 763];
 /** Footnote calls readers still have in a block the writer edited, where the serializer's page has only text. All but one: the count was 1 when no call was kept. */
-const CALLS_KEPT = 55;
-const LINK_LIKE_FOOTNOTE = /\[\^[^\]]+\]\(/;
+const CALLS_KEPT = 90;
+
+/** Pages where the edit deleted a footnote's label, and its text is in the one above, which nothing calls. All reported. */
+const HIDDEN_WORDS = 18;
 
 /** The labels readers follow and define, footnotes' starting with `^`, and the text right after a footnote's marker. */
 const readerLabels = (markdown: string) => {
@@ -68,6 +69,67 @@ const readerCalls = (markdown: string) => {
   return calls;
 };
 
+const words = (text: string): string[] => text.match(/[\p{L}\p{N}]{2,}/gu) ?? [];
+const textOf = (node: Nodes): string => [...readerNodes(node)].map((child) => ('value' in child ? child.value : '')).join(' ');
+
+/** By footnote, its text: also of one nothing calls. */
+const definitionsOf = (markdown: string) => {
+  const found = new Map<string, FootnoteDefinition>();
+  for (const node of readerNodes(readerTree(markdown)))
+    if (node.type === 'footnoteDefinition' && !found.has(node.identifier)) found.set(node.identifier, node);
+  return found;
+};
+
+/** How often each word is on the page outside every footnote. */
+const wordsOutside = (markdown: string) => {
+  const counts = new Map<string, number>();
+  const visit = (node: Nodes) => {
+    if (node.type === 'footnoteDefinition') return;
+    if ('value' in node) for (const word of words(node.value)) counts.set(word, (counts.get(word) ?? 0) + 1);
+    if ('children' in node) for (const child of node.children) visit(child);
+  };
+  visit(readerTree(markdown));
+  return counts;
+};
+
+const squashed = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '');
+const timesIn = (text: string, part: string) => (part === '' ? 0 : text.split(part).length - 1);
+/** The page's text outside every footnote, with nothing between its words: one joined to another is still in it. */
+const textOutside = (markdown: string) => {
+  const visit = (node: Nodes): string => {
+    if (node.type === 'footnoteDefinition') return '';
+    return 'value' in node ? node.value : 'children' in node ? node.children.map(visit).join('') : '';
+  };
+  return squashed(visit(readerTree(markdown)));
+};
+
+/** The first paragraph of each footnote of `source` that is on the page of `saved` as text and was not before, also of one letter or joined to other text. */
+const footnotesShown = (source: string, saved: string): Array<{ label: string; text: string }> => {
+  const after = definitionsOf(saved);
+  const gone = [...definitionsOf(source)].filter(([label]) => !after.has(label));
+  if (gone.length === 0) return [];
+  const before = textOutside(source);
+  const now = textOutside(saved);
+  return gone.flatMap(([label, { children }]) => {
+    const text = squashed(children.slice(0, 1).map(textOf).join(' '));
+    return timesIn(now, text) > timesIn(before, text) ? [{ label, text }] : [];
+  });
+};
+
+/** The footnotes of `source`, and later paragraphs of them, whose words are ordinary text in `saved`, whatever became of their labels. */
+const footnotesAsText = (source: string, saved: string) => {
+  const after = definitionsOf(saved);
+  const before = wordsOutside(source);
+  const now = wordsOutside(saved);
+  const isShown = (text: string) => words(text).some((word) => (now.get(word) ?? 0) > (before.get(word) ?? 0));
+  return [...definitionsOf(source)].flatMap(([label, { children }]) => {
+    const left = after.get(label);
+    if (!left) return isShown(children.map(textOf).join(' ')) ? [label] : [];
+    const isLess = left.children.length < children.length;
+    return isLess && isShown(children.slice(1).map(textOf).join(' ')) ? [`${label}, a later paragraph`] : [];
+  });
+};
+
 /** The footnote calls in the blocks of `markdown` that are not in `source` as they are. */
 const callsInEdited = (markdown: string, source: string) =>
   readerTree(markdown)
@@ -85,10 +147,10 @@ it('every page reads as the one saved before, and few fall back to it', () => {
   const strangers: string[] = [];
   let kept = 0;
   let fellBack = 0;
-  let footnotes = 0;
   let unsure = 0;
   let ordinary = 0;
   let callsKept = 0;
+  let hiddenWords = 0;
   for (const { index, source, edits } of serializerCorpus(undefined, undefined, { references: true })) {
     seedMarkdown(editor, source);
     const loaded = { source, serialized: getMarkdown(editor), doc: editor.state.doc };
@@ -96,14 +158,22 @@ it('every page reads as the one saved before, and few fall back to it', () => {
     const saved = getMarkdown(editor);
     const before = markdownToEmit(loaded, saved);
     const parse = vi.spyOn(parser, 'parse');
-    const { markdown } = emitPreservingSource(editor, loaded);
+    const { markdown, rewritten } = emitPreservingSource(editor, loaded);
     const tried = parse.mock.calls[0]?.[0];
     parse.mockRestore();
+    // A footnote that is only text now is never so in silence (#1058), called or not, whatever its label is now.
+    if (rewritten.length === 0) expect(footnotesAsText(source, markdown), `page ${index}`).toEqual([]);
+    // And what is shown now is in the notice for that footnote.
+    expect(
+      footnotesShown(source, markdown).filter(
+        ({ label, text }) => !rewritten.some((part) => part.before.toLowerCase().includes(`[^${label}]:`) && textOutside(part.after).includes(text)),
+      ),
+      `page ${index}`,
+    ).toEqual([]);
     if (markdown === before) {
       const isRejected = tried !== undefined && tried !== before;
       const isSkipped = tried === undefined && before !== source && source.trimEnd() !== loaded.serialized.trimEnd();
       if (isRejected) fellBack += 1;
-      else if (isSkipped && LINK_LIKE_FOOTNOTE.test(before)) footnotes += 1;
       else if (isSkipped) unsure += 1;
       if ((isRejected || isSkipped) && readerLabels(source).defined.size === 0) ordinary += 1;
       continue;
@@ -111,7 +181,16 @@ it('every page reads as the one saved before, and few fall back to it', () => {
     kept += 1;
     const loadedLabels = readerLabels(source);
     const labels = readerLabels(markdown);
-    expect(lostReaderWords([before, source], markdown), `page ${index}`).toEqual([]);
+    // Words are hidden only in a footnote nothing calls that took them in, which is said.
+    const hidden = lostReaderWords([before, source], markdown);
+    if (hidden.length > 0) {
+      hiddenWords += 1;
+      const reported = rewritten.map((part) => `${part.before}\n${part.after}`).join('\n');
+      expect(
+        hidden.filter((word) => !words(reported).includes(word)),
+        `page ${index}`,
+      ).toEqual([]);
+    }
     // A call is kept, and never made.
     const loadedCalls = readerCalls(source);
     expect(
@@ -142,13 +221,13 @@ it('every page reads as the one saved before, and few fall back to it', () => {
       if (block !== reread[at] && (block !== held[at] || held.length !== shown.length)) strangers.push(`page ${index}, block ${at}: ${block}`);
   }
   expect(kept).toBeGreaterThan(400);
-  expect({ otherwise, strangers, fellBack, footnotes, unsure, ordinary, callsKept }).toEqual({
+  expect({ otherwise, strangers, fellBack, unsure, ordinary, callsKept, hiddenWords }).toEqual({
     otherwise: READ_OTHERWISE,
     strangers: [],
     fellBack: FALLBACKS,
-    footnotes: FOOTNOTE_FALLBACKS,
     unsure: UNSURE_FALLBACKS,
     ordinary: ORDINARY_FALLBACKS,
     callsKept: CALLS_KEPT,
+    hiddenWords: HIDDEN_WORDS,
   });
 }, 180_000);

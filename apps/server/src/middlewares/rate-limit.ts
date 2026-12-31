@@ -1,8 +1,10 @@
 import { timingSafeEqual } from 'node:crypto';
-import { getConnInfo } from '@hono/node-server/conninfo';
+import { isIPv6, SocketAddress } from 'node:net';
+import type { HttpBindings } from '@hono/node-server';
+import { filterForwardingHeaders } from '@nibleaf/shared/trusted-proxy';
 import type { Context, MiddlewareHandler } from 'hono';
 import { AppError } from '@/errors';
-import { clientIpFromForwardedFor, isPrivateIp } from '@/lib/client-ip';
+import { clientIpFromForwardedFor, normalizeIp } from '@/lib/client-ip';
 import { envExtras } from '@/lib/env-extras';
 import type { HonoEnv } from '@/lib/hono/context';
 
@@ -11,10 +13,12 @@ interface RateLimitOptions {
   windowMs: number;
   /** Maximum number of requests allowed per client within the window. */
   max: number;
-  /** Called on a refusal, at most once per client per window (so a flood can't
-   *  amplify it), before the 429 is sent. Its failures are ignored. */
+  /** Match Better Auth's reset after a full window without an accepted request. */
+  resetAfterLast?: boolean;
   /** Override the default trusted client-IP bucket, e.g. for authenticated user limits. */
   key?: (ctx: Context<HonoEnv>) => string;
+  /** Called on a refusal, at most once per client per window (so a flood can't
+   *  amplify it), before the 429 is sent. Its failures are ignored. */
   onLimited?: (ctx: Context<HonoEnv>) => Promise<void> | void;
 }
 
@@ -33,36 +37,36 @@ const secretMatches = (candidate: string | undefined, secret: string): boolean =
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
-/** The direct TCP peer of this request, or null when the runtime exposes no
- *  socket info (e.g. tests invoking app.fetch directly). */
-const socketAddress = (ctx: Context<HonoEnv>): string | null => {
-  try {
-    return getConnInfo(ctx).remote.address ?? null;
-  } catch {
-    return null;
-  }
+// Hono's Node adapter reads incoming.socket.remoteAddress. Direct Fetch
+// calls have no Node bindings.
+const socketAddress = (ctx: Context<HonoEnv>) => {
+  const bindings = ctx.env as (HttpBindings & { server?: HttpBindings }) | undefined;
+  const socket = (bindings?.server ?? bindings)?.incoming?.socket;
+  return socket ? (socket.remoteAddress ?? null) : undefined;
 };
+
+export function prepareForwardingHeaders(ctx: Context<HonoEnv>) {
+  const cached = ctx.get('socketPeer');
+  if (cached !== undefined) return cached;
+  const peer = socketAddress(ctx);
+  filterForwardingHeaders(ctx.req.raw.headers, peer, envExtras.TRUSTED_PROXY_ADDRESSES);
+  ctx.set('socketPeer', peer ?? null);
+  return peer ?? null;
+}
 
 /**
  * Resolve the rate-limit bucket key for a request. Priority:
- *  1. `x-nibleaf-client-ip` — set by our own app SSR proxy, which knows the
- *     real visitor IP (SSR loader fetches otherwise all originate from the app
- *     container's address and would share one bucket). The app's nitro /api
- *     proxy forwards browser-supplied headers, so a private peer alone is NOT
- *     proof the hint came from our SSR code — the hint is only honoured when
- *     INTERNAL_API_SECRET is configured AND the request carries the matching
- *     `x-nibleaf-internal` header (plus a private direct peer).
- *  2. `x-forwarded-for` — first public hop (see lib/client-ip.ts).
+ *  1. `x-nibleaf-client-ip` from a trusted app peer with the matching internal secret.
+ *  2. `x-forwarded-for` — configured trust boundary (see lib/client-ip.ts).
  *  3. The actual socket remote address (direct connections / dev).
- * Never a shared constant: worst case is 'unknown', which only happens when a
- * runtime has neither headers nor socket info.
+ * Requests on sockets without an address share the 'unknown' key.
  */
-const resolveClientKey = (ctx: Context<HonoEnv>): string => {
-  const peer = socketAddress(ctx);
+const clientAddress = (ctx: Context<HonoEnv>): string => {
+  const peer = prepareForwardingHeaders(ctx);
   const hinted = ctx.req.header('x-nibleaf-client-ip')?.trim();
   const secret = envExtras.INTERNAL_API_SECRET;
   const trustedInternal = Boolean(secret) && secretMatches(ctx.req.header('x-nibleaf-internal'), secret as string);
-  if (hinted && trustedInternal && peer && isPrivateIp(peer)) {
+  if (hinted && trustedInternal && peer && envExtras.TRUSTED_PROXY_ADDRESSES(peer)) {
     return hinted;
   }
   const forwarded = clientIpFromForwardedFor(ctx.req.header('x-forwarded-for'), envExtras.TRUSTED_PROXY_HOPS);
@@ -72,6 +76,20 @@ const resolveClientKey = (ctx: Context<HonoEnv>): string => {
   return peer ?? 'unknown';
 };
 
+/** Share one budget per IPv6 /64, including compressed forms. Node formats
+ * mapped addresses with a dotted IPv4 tail even for hexadecimal input. */
+export const resolveClientKey = (ctx: Context<HonoEnv>): string => {
+  const ip = normalizeIp(clientAddress(ctx));
+  if (!isIPv6(ip)) return ip;
+  const address = new SocketAddress({ address: ip, family: 'ipv6' }).address;
+  if (address.startsWith('::ffff:') && address.includes('.')) return address.slice(7);
+  const [left, right] = address.split('::');
+  const head = left ? left.split(':') : [];
+  const tail = right ? right.split(':') : [];
+  const groups = [...head, ...new Array(8 - head.length - tail.length).fill('0'), ...tail];
+  return `${groups.slice(0, 4).join(':')}::/64`;
+};
+
 /**
  * Lightweight in-memory sliding-window rate limiter (no external deps).
  *
@@ -79,7 +97,7 @@ const resolveClientKey = (ctx: Context<HonoEnv>): string => {
  * own counters, so the effective limit scales with instance count. Use a
  * Redis-backed limiter for accurate enforcement across a multi-instance deployment.
  */
-export const rateLimit = ({ windowMs, max, onLimited, key: bucketKey = resolveClientKey }: RateLimitOptions): MiddlewareHandler<HonoEnv> => {
+const createWindow = ({ windowMs, max, resetAfterLast, onLimited, key: bucketKey = resolveClientKey }: RateLimitOptions) => {
   const hits = new Map<string, number[]>();
   /** When each client's refusal was last reported to `onLimited`. */
   const reported = new Map<string, number>();
@@ -101,22 +119,13 @@ export const rateLimit = ({ windowMs, max, onLimited, key: bucketKey = resolveCl
   };
   setInterval(sweep, Math.max(windowMs, 30_000)).unref();
 
-  return async (ctx, next) => {
+  return (ctx: Context<HonoEnv>, now: number) => {
     const key = bucketKey(ctx);
-    const now = Date.now();
     const cutoff = now - windowMs;
-
-    // Bound the map even between sweeps: evict the oldest-tracked bucket, not the new one.
-    if (!hits.has(key) && hits.size >= MAX_TRACKED_KEYS) {
-      const oldest = hits.keys().next();
-      if (!oldest.done) {
-        hits.delete(oldest.value);
-      }
-    }
 
     const recent = (hits.get(key) ?? []).filter((ts) => ts > cutoff);
     if (recent.length >= max) {
-      hits.set(key, recent);
+      let report: Promise<unknown> | undefined;
       if (onLimited && (reported.get(key) ?? 0) <= cutoff) {
         if (!reported.has(key) && reported.size >= MAX_TRACKED_KEYS) {
           const oldest = reported.keys().next();
@@ -125,18 +134,48 @@ export const rateLimit = ({ windowMs, max, onLimited, key: bucketKey = resolveCl
           }
         }
         reported.set(key, now);
-        await Promise.resolve()
+        report = Promise.resolve()
           .then(() => onLimited(ctx))
           .catch(() => undefined);
       }
       const retrySeconds = Math.max(1, Math.ceil(((recent[0] ?? now) + windowMs - now) / 1000));
-      ctx.header('Retry-After', String(retrySeconds));
-      throw new AppError({ code: 'http:rate_limited', message: 'Too many requests, please slow down.' });
+      return { retrySeconds, report };
     }
 
-    recent.push(now);
-    hits.set(key, recent);
+    return () => {
+      // Bound the map even between sweeps: evict the oldest-tracked bucket, not the new one.
+      if (!hits.has(key) && hits.size >= MAX_TRACKED_KEYS) {
+        const oldest = hits.keys().next();
+        if (!oldest.done) {
+          hits.delete(oldest.value);
+        }
+      }
 
+      // An idle window expires all accepted hits together, including earlier ones.
+      if (resetAfterLast) recent.fill(now);
+      recent.push(now);
+      hits.set(key, recent);
+    };
+  };
+};
+
+// Check all windows before recording any hit. No await between admission and
+// commit, so simultaneous requests cannot take the same remaining slot.
+export const rateLimit = (...rules: RateLimitOptions[]): MiddlewareHandler<HonoEnv> => {
+  const windows = rules.map(createWindow);
+  return async (ctx, next) => {
+    const now = Date.now();
+    const commits: Array<() => void> = [];
+    for (const check of windows) {
+      const result = check(ctx, now);
+      if (typeof result !== 'function') {
+        if (result.report) await result.report;
+        ctx.header('Retry-After', String(result.retrySeconds));
+        throw new AppError({ code: 'http:rate_limited', message: 'Too many requests, please slow down.' });
+      }
+      commits.push(result);
+    }
+    for (const commit of commits) commit();
     await next();
   };
 };

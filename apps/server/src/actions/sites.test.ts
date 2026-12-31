@@ -3,6 +3,8 @@ import { Hono } from 'hono';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  starter: vi.fn(),
+  auto: vi.fn(),
   projectFindUnique: vi.fn(),
   deploymentFindFirst: vi.fn(),
   deploymentFindUnique: vi.fn(),
@@ -16,7 +18,8 @@ vi.mock('@nibleaf/database', () => ({
   deliveryPlanSelect: {},
   loadDefaultDeliveryPlan: async () => ({ key: 'free', active: true, entitlements: [] }),
   prisma: {
-    project: { findUnique: mocks.projectFindUnique },
+    project: { findUnique: mocks.projectFindUnique, findFirst: mocks.starter },
+    platformEvent: { findFirst: mocks.auto },
     deployment: { findFirst: mocks.deploymentFindFirst, findUnique: mocks.deploymentFindUnique },
   },
 }));
@@ -43,7 +46,18 @@ vi.mock('./reader-access', () => ({ resolveViewerAccess: vi.fn(async () => ({ ki
 import og from '@/modules/public/sites/og';
 import { trackProjectEvents } from './analytics';
 import { resolveViewerAccess } from './reader-access';
-import { getSite, getSiteOgData, getSitePage, getSitePageMarkdown, getSiteSitemap, invalidatePublishedSiteConfig, searchSite } from './sites';
+import {
+  getSite,
+  getSiteLlmsFullTxt,
+  getSiteLlmsTxt,
+  getSiteOgData,
+  getSitePage,
+  getSitePageMarkdown,
+  getSiteRobots,
+  getSiteSitemap,
+  invalidatePublishedSiteConfig,
+  searchSite,
+} from './sites';
 
 const page = (over: Partial<SnapshotPage> & Pick<SnapshotPage, 'id' | 'path' | 'position'>): SnapshotPage => ({
   parentId: null,
@@ -106,6 +120,67 @@ describe('getSitePage lede vs excerpt', () => {
     );
     mocks.deploymentFindFirst.mockResolvedValue({ id: `deployment-${Math.random()}`, version: 1 });
     mocks.deploymentFindUnique.mockResolvedValue({ snapshot });
+  });
+
+  const firstPublish = { id: 'initial', version: 1, pagesCount: 2, commitMessage: 'Publish starter site', createdAt: new Date('2026-08-02') };
+
+  it.each([{ version: 2 }, { commitMessage: null }, { commitMessage: 'Release' }])('keeps customer publishes discoverable %j', async (change) => {
+    mocks.deploymentFindFirst.mockResolvedValue({ ...firstPublish, ...change });
+    expect((await getSiteSitemap('project-1')).body).toContain('authentication');
+    expect(mocks.starter).not.toHaveBeenCalled();
+  });
+
+  it('does not trust a customer-supplied starter commit message', async () => {
+    mocks.deploymentFindFirst.mockResolvedValue(firstPublish);
+    mocks.auto.mockResolvedValue(null);
+    mocks.starter.mockResolvedValue({ _count: { pages: 2 } });
+    expect((await getSiteRobots('project-1')).body).toContain('Allow: /');
+  });
+
+  it('advertises a normal sitemap but respects an owner disabling indexing, even on an automatic publish', async () => {
+    expect((await getSiteRobots('project-1')).body).toContain('Sitemap:');
+    invalidatePublishedSiteConfig('project-1');
+    const find = mocks.projectFindUnique.getMockImplementation();
+    mocks.projectFindUnique.mockImplementation(async (args) => ({ ...(await find?.(args)), config: { seo: { allowIndex: false } } }));
+    mocks.deploymentFindFirst.mockResolvedValue(firstPublish);
+    mocks.auto.mockResolvedValue({ id: 'auto' });
+    mocks.starter.mockResolvedValue({ _count: { pages: 2 } });
+    expect((await getSiteRobots('project-1')).body).toBe('User-agent: *\nDisallow: /\n');
+  });
+
+  it('keeps the auto-publish public but out of discovery until a draft changes on the same deployment', async () => {
+    mocks.deploymentFindFirst.mockResolvedValue(firstPublish);
+    mocks.auto.mockResolvedValue({ id: 'auto' });
+    mocks.starter.mockResolvedValue({ _count: { pages: 2 } });
+    expect((await getSite('project-1')).project.config).toMatchObject({ visibility: 'public', seo: { allowIndex: false } });
+    expect((await getSiteRobots('project-1')).body).toBe('User-agent: *\nAllow: /\n');
+    expect((await getSiteSitemap('project-1')).body).not.toContain('<loc>');
+    expect((await getSiteLlmsTxt('project-1')).body).toBe('');
+    expect((await getSiteLlmsFullTxt('project-1')).body).toBe('');
+    await expect(getSitePageMarkdown('project-1', 'authentication')).rejects.toMatchObject({ status: 404 });
+    expect(mocks.starter).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: 'project-1',
+          deployments: { every: { id: 'initial' } },
+          domains: { none: { verified: true } },
+          pages: { none: { updatedAt: { gt: firstPublish.createdAt } } },
+        }),
+      }),
+    );
+    expect(mocks.auto).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'publish-ready:initial',
+          projectId: 'project-1',
+          type: 'publish_ready',
+          metadata: { path: ['auto'], equals: true },
+        },
+      }),
+    );
+    mocks.starter.mockResolvedValue(null);
+    expect((await getSiteSitemap('project-1')).body).toContain('authentication');
+    expect((await getSitePageMarkdown('project-1', 'authentication')).body).toContain(body);
   });
 
   it('lists every language and version in one sitemap with canonical path prefixes', async () => {
@@ -469,6 +544,29 @@ describe('searchSite multilingual scope', () => {
     finish();
   });
 
+  // The served setting comes from the site's add-on rows; without a row the site asks for consent.
+  it.each([
+    ['the site asks and the reader agreed', true, 'granted', true],
+    ['the site asks, but the browser says it need not', true, 'not_required', false],
+    ['the site asks and the reader has not answered', true, 'unknown', false],
+    ['the site asks and the reader refused', true, 'denied', false],
+    ['the site does not ask', false, 'not_required', true],
+    ['the site does not ask, and the browser says nothing', false, 'unknown', false],
+  ] as const)('uses the network to count a search only with consent: %s', async (_label, asks, consentState, used) => {
+    const read = mocks.projectFindUnique.getMockImplementation() as (args: { select: Record<string, unknown> }) => Promise<object>;
+    mocks.projectFindUnique.mockImplementation(async (args) => {
+      const project = await read(args);
+      return 'addons' in project && !asks ? { ...project, addons: [{ key: 'consent-banner', enabled: false, config: {} }] } : project;
+    });
+    invalidatePublishedSiteConfig('project-1');
+    await searchSite('project-1', 'invoice', undefined, undefined, undefined, { sessionId: 'session', consentState, network: '203.0.113.7' });
+    const options = vi.mocked(trackProjectEvents).mock.lastCall?.[2];
+    // Everything else the event stores is as the browser declared it.
+    expect(options).toMatchObject({ consentState, sessionId: 'session' });
+    expect(options?.network).toBe(used ? '203.0.113.7' : undefined);
+    invalidatePublishedSiteConfig('project-1');
+  });
+
   it('reports the runtime of the language that actually returned hits', async () => {
     mocks.runPublishedSearch.mockImplementation(async (scope: { language: string }) => ({
       hits: scope.language === 'ar' ? [{ id: 'page-ar', title: 'المصادقة', path: 'authentication', description: '', snippet: '', score: 1 }] : [],
@@ -659,5 +757,140 @@ describe('OG card page resolution: hidden pages, languages and versions', () => 
     invalidatePublishedSiteConfig('project-1');
     await expect(getSiteOgData('project-1', 'v2/authentication', undefined, 'v2')).resolves.toMatchObject({ title: 'Authentication v2' });
     await expect(getSiteOgData('project-1', 'v2/no-such-page', undefined, 'v2')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('another page never names a hidden page', () => {
+  const inCategory = { category: 'Billing' };
+  const tree: SiteSnapshot = {
+    ...snapshot,
+    pages: [
+      page({ id: 'guides', path: 'guides', position: 0, kind: 'GROUP', title: 'Guides' }),
+      page({ id: 'secret-parent', path: 'secret-parent', parentId: 'guides', position: 0, title: 'Secret parent', hidden: true }),
+      page({ id: 'setup', path: 'setup', parentId: 'secret-parent', position: 0, title: 'Setup' }),
+      page({ id: 'install', path: 'install', parentId: 'setup', position: 0, title: 'Install' }),
+      page({ id: 'secret-group', path: 'secret-group', position: 1, kind: 'GROUP', title: 'Secret group', hidden: true }),
+      page({ id: 'orphan', path: 'orphan', parentId: 'secret-group', position: 0, title: 'Orphan' }),
+      page({ id: 'secret-first', path: 'secret-first', position: 2, title: 'Secret first', hidden: true, config: inCategory }),
+      page({ id: 'invoices', path: 'invoices', position: 3, title: 'Invoices', config: inCategory }),
+      page({ id: 'secret-middle', path: 'secret-middle', position: 4, title: 'Secret middle', hidden: true, config: inCategory }),
+      page({ id: 'refunds', path: 'refunds', position: 5, title: 'Refunds', config: inCategory }),
+    ],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    invalidatePublishedSiteConfig('project-1');
+    vi.mocked(resolveViewerAccess).mockReset().mockResolvedValue({ kind: 'public', allowedPageIds: null });
+    mocks.projectFindUnique.mockImplementation(async ({ select }: { select: Record<string, unknown> }) =>
+      'name' in select
+        ? {
+            name: 'Docs',
+            description: null,
+            icon: null,
+            config: {},
+            accessMode: 'PUBLIC',
+            takedownAt: null,
+            domains: [],
+            languages: [{ code: 'en', enabled: true, config: null, projectTranslations: [] }],
+            addons: [],
+            organization: { usagePlan: null },
+          }
+        : { id: 'project-1' },
+    );
+    mocks.deploymentFindFirst.mockResolvedValue({ id: `hidden-names-${Math.random()}`, version: 1 });
+    mocks.deploymentFindUnique.mockResolvedValue({ snapshot: tree });
+  });
+
+  it('leaves a hidden parent out of the trail and keeps the rest in order', async () => {
+    expect((await getSitePage('project-1', 'install')).breadcrumbs).toEqual([
+      { title: 'Guides', path: 'guides', section: true },
+      { title: 'Setup', path: 'setup' },
+      { title: 'Install', path: 'install' },
+    ]);
+  });
+
+  it('leaves a hidden group out of the trail', async () => {
+    expect((await getSitePage('project-1', 'orphan')).breadcrumbs).toEqual([{ title: 'Orphan', path: 'orphan' }]);
+  });
+
+  it('gives a category the address of its first visible page', async () => {
+    expect((await getSitePage('project-1', 'refunds')).breadcrumbs).toEqual([
+      { title: 'Billing', path: 'invoices', section: true },
+      { title: 'Refunds', path: 'refunds' },
+    ]);
+  });
+
+  it('gives a category no other address when the page being read is its only visible one', async () => {
+    const pages = tree.pages.filter((item) => item.id !== 'invoices');
+    mocks.deploymentFindUnique.mockResolvedValue({ snapshot: { ...tree, pages } });
+    expect((await getSitePage('project-1', 'refunds')).breadcrumbs).toEqual([
+      { title: 'Billing', path: 'refunds', section: true },
+      { title: 'Refunds', path: 'refunds' },
+    ]);
+  });
+
+  it.each([
+    [23, 1],
+    [24, 2],
+  ])('counts only visible pages towards automatic categories: %i of them and a hidden one', async (visible, steps) => {
+    const pages = Array.from({ length: visible + 1 }, (_, position) =>
+      page({ id: `flat-${position}`, path: `flat-${position}`, position, title: `Topic ${position}`, hidden: position === 0 }),
+    );
+    mocks.deploymentFindUnique.mockResolvedValue({ snapshot: { ...tree, pages } });
+    expect((await getSitePage('project-1', 'flat-1')).breadcrumbs).toHaveLength(steps);
+    // The navigation groups the pages at the same number.
+    expect((await getSite('project-1')).nav).toHaveLength(steps === 1 ? visible : 1);
+  });
+
+  it.each([
+    ['language', 'ar', undefined, { languageCode: 'ar' }],
+    ['version', undefined, 'v2', { versionId: 'version-2' }],
+  ])('leaves a hidden parent out in a second %s', async (_scope, lang, version, scope) => {
+    const second = tree.pages.map((item) => ({ ...item, ...scope, id: `second-${item.id}`, parentId: item.parentId && `second-${item.parentId}` }));
+    mocks.projectFindUnique.mockResolvedValue({
+      id: 'project-1',
+      name: 'Docs',
+      description: null,
+      icon: null,
+      config: {},
+      accessMode: 'PUBLIC',
+      takedownAt: null,
+      domains: [],
+      languages: ['en', 'ar'].map((code) => ({ code, enabled: true, config: null, projectTranslations: [] })),
+      addons: [],
+      organization: { usagePlan: null },
+    });
+    mocks.deploymentFindUnique.mockResolvedValue({
+      snapshot: {
+        ...tree,
+        project: {
+          ...tree.project,
+          languages: [...tree.project.languages, { code: 'ar', label: 'العربية', direction: 'RTL', isDefault: false, config: null }],
+          versions: [...tree.project.versions, { id: 'version-2', name: 'v2', slug: 'v2', isDefault: false }],
+        },
+        pages: [...tree.pages, ...second],
+      },
+    });
+    const result = await getSitePage('project-1', version ? `${version}/install` : 'install', lang, version);
+    expect(result.page.id).toBe('second-install');
+    expect(result.breadcrumbs.map((crumb) => crumb.path)).toEqual(['guides', 'setup', 'install']);
+  });
+
+  it.each(['', 'team'])('sends the visible page when a hidden one has the same address: "%s"', async (path) => {
+    const pages = [
+      page({ id: 'secret-twin', path: 'team/start', position: 0, title: 'Secret twin', content: 'Secret text', hidden: true }),
+      page({ id: 'start', path: 'team/start', position: 1, title: 'Start' }),
+    ];
+    mocks.deploymentFindUnique.mockResolvedValue({ snapshot: { ...tree, pages } });
+    const result = await getSitePage('project-1', path);
+    expect(result.page.id).toBe('start');
+    expect(JSON.stringify(result)).not.toMatch(/secret/i);
+  });
+
+  it.each(['setup', 'install', 'orphan', 'invoices', 'refunds'])('names no hidden page in the data, Markdown or navigation: %s', async (path) => {
+    expect(JSON.stringify(await getSitePage('project-1', path))).not.toMatch(/secret/i);
+    expect((await getSitePageMarkdown('project-1', path)).body).not.toMatch(/secret/i);
+    expect(JSON.stringify((await getSite('project-1')).nav)).not.toMatch(/secret/i);
   });
 });

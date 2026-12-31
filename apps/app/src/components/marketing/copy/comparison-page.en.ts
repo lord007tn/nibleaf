@@ -10,16 +10,44 @@ export const comparisonPageEn: ComparisonPageCopy = {
     disclosure: (asOf) =>
       `We build Nibleaf, so read this page as an informed but interested party: every price was checked against the vendor’s official pricing page as of ${asOf} and links to its source, and everything Nibleaf doesn’t do yet is disclosed plainly.`,
     availability: [
-      'Nibleaf Cloud remains in active beta. ',
+      { label: 'Nibleaf Cloud', href: 'https://docs.nibleaf.com/getting-started/cloud' },
+      ' remains in active beta. ',
       { label: 'Ask AI', href: 'https://docs.nibleaf.com/self-hosting/search-ai' },
-      ', workspace OpenAI/OpenRouter keys, the support MCP, and owner insights are available on Nibleaf Cloud and in ',
+      ', site AI connections to OpenAI or OpenRouter, the ',
+      { label: 'support MCP', href: 'https://docs.nibleaf.com/self-hosting/mcp' },
+      ', and owner insights are available on Nibleaf Cloud and in ',
       { label: `self-hosted ${release}`, href: 'https://docs.nibleaf.com/getting-started/self-hosted' },
       '. Optional services still need operator configuration. Read the ',
       { label: 'release boundaries', href: '/blog/nibleaf-august-2026-source-release' },
       ' and ',
       { label: 'integration workflow guide', href: '/blog/nibleaf-integrations' },
-      ' before choosing.',
+      ' before choosing. See how to ',
+      { label: 'import docs', href: 'https://docs.nibleaf.com/use-nibleaf/migration' },
+      ', ',
+      { label: 'sync with GitHub', href: 'https://docs.nibleaf.com/use-nibleaf/git-authoring' },
+      ', and ',
+      { label: 'write in Arabic from right to left', href: 'https://docs.nibleaf.com/use-nibleaf/arabic-rtl' },
+      '.',
     ],
+  },
+  images: {
+    editor: {
+      alt: 'The Nibleaf editor with a page open and a menu of blocks such as text, headings and lists. The sidebar lists the English and Arabic pages.',
+      caption: 'The Nibleaf editor, with sample pages in English and Arabic.',
+    },
+    search: {
+      alt: 'The search window of a documentation site for the word “download”. It lists each matching page with its matching sections underneath.',
+      caption: 'Search on a site published with Nibleaf, with sample pages.',
+    },
+    reader: {
+      alt: 'A documentation page published with Nibleaf, with the page list on the left and the headings of the page on the right.',
+      caption: 'A sample page published with Nibleaf.',
+    },
+  },
+  migration: {
+    title: (competitor) => `Move from ${competitor} to Nibleaf`,
+    outcomes: { moves: 'What moves', changes: 'What changes', lost: 'What is lost' },
+    guide: 'Before you import, read ',
   },
   guide: {
     label: 'Related comparison',

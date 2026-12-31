@@ -3,7 +3,7 @@ title: 'Move your docs to Nibleaf'
 description: 'Import documentation from Mintlify, GitBook, Ghost, or a public Git repository, check that nothing was lost, and switch over without breaking links.'
 audience: 'documentation owners planning a platform migration'
 content_type: 'how-to'
-last_reviewed: '2026-12-27'
+last_reviewed: '2026-12-29'
 verified_against: 'apps/app/src/components/settings/import-tab.tsx and git-tab.tsx, apps/server/src/actions/importers, apps/server/src/actions/importers/content.ts, packages/cli/src, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -22,8 +22,15 @@ you have checked the new one and know how to switch back.
   particular page.
 - Keep a copy of the source, and decide who is responsible for the switch and for
   switching back if needed.
-- Consider importing into a new, separate site first, so you can practice
-  without touching your live docs.
+- Import into a new site. If a site already has pages, the import can change them.
+- Mintlify and GitBook imports read public GitHub repositories. Private
+  repositories can't be imported yet. Nibleaf's [Git connection](/git-authoring)
+  can read a private repository, but it doesn't convert Mintlify or GitBook
+  navigation and blocks.
+- Check the size of your docs. The limit for one import is:
+  - **Mintlify:** 500 pages and groups, across all languages and versions
+  - **GitBook:** 500 pages and groups
+  - **Ghost:** 500 published public posts and pages
 
 ## Test search before you move
 
@@ -88,8 +95,14 @@ To bring in Markdown files from any other GitHub repository, choose
 settings**. Then follow [Connect a GitHub repository](/git-authoring). This is not
 a one-time import: it keeps Git and Nibleaf connected, so you can edit in both.
 
-One import can bring in up to 500 navigation entries, counting groups and pages.
-Split larger sources into smaller parts.
+Some platforms have a guide of their own, with what is kept, changed, and lost:
+
+- [Move from Docusaurus](/product/migrate-from-docusaurus)
+- [Move from GitBook](/product/migrate-from-gitbook)
+- [Move from ReadMe](/product/migrate-from-readme)
+
+If your docs are over the [limit for one import](#before-you-start), split them into
+smaller parts.
 
 ### Import from Mintlify
 
@@ -100,11 +113,19 @@ Split larger sources into smaller parts.
    aren't in the repository are deleted from your draft.
 3. Select **Import**.
 
-Nibleaf can't read a private Mintlify workspace. If your docs aren't in a public
-GitHub repository, copy them to a temporary public repository first, without any
-secrets or private content.
+Private repositories can't be imported yet, and Nibleaf can't read docs that are only
+in a Mintlify workspace. Don't make a private repository public for the import:
+anyone could then read it, also its earlier versions.
+
+Nibleaf hides restricted and hidden Mintlify pages and keeps hidden pages and
+pages marked `noindex` out of search. If Mintlify requires sign-in but no file
+mentions `public` or an access group, Nibleaf cannot detect it, so check who can
+read each page before you publish.
 
 ### Import from GitBook
+
+For what is lost without a warning, and how to keep old links working, read
+[Move from GitBook](/product/migrate-from-gitbook) first.
 
 1. Enter the Git Sync **Public GitHub repository**, and a **Branch (optional)**.
    If the repository holds several GitBook spaces, also enter the
@@ -145,7 +166,10 @@ The preview can't check everything:
   edits made in a version that another version was created from, if you promote that
   other version.
 
-GitBook sections become sidebar headings and keep their GitBook addresses.
+GitBook page groups become sidebar headings. Their names are left out of the page
+addresses, so addresses under page groups change. A site can have up to 100 redirects.
+For what to do with more pages, see
+[Page addresses and old links](/product/migrate-from-gitbook#page-addresses-and-old-links).
 
 ### Import from Ghost
 
@@ -161,7 +185,9 @@ GitBook sections become sidebar headings and keep their GitBook addresses.
 
 Nibleaf imports published public posts and pages only. It skips drafts, scheduled
 posts, and members-only or paid content, so private articles never become public
-docs. Recreate your Ghost redirects yourself in
+docs. The import leaves out cards that signed-out visitors cannot see, skips
+the affected posts’ descriptions and lists up to 20 titles in the import summary.
+Recreate your Ghost redirects yourself in
 **Settings → Redirects**.
 
 ## Read the import summary
@@ -182,9 +208,10 @@ An import can change or remove pages in your draft:
 - **An ordinary import overwrites matching pages.** When an imported page has the
   same address and place in the navigation as an existing page, Nibleaf replaces
   that page's title and text with the source version. For GitBook, the preview
-  lists the pages where this replaces your edits. Pages that aren't in the source
-  are kept, except untouched starter placeholder pages,
-  such as an unedited welcome page, which the import removes.
+  lists the pages where this replaces your edits. Pages missing from the source
+  stay in the draft except for the untouched first sample page (**Getting started**
+  in English or **مرحباً** in Arabic). The import keeps that page too if it has
+  child pages, comments or saved history.
 - **An import with Replace the current draft with this repository turned on**
   (Mintlify and GitBook) replaces your whole draft with the repository. Pages
   that aren't in the repository are deleted, and their history with them.
@@ -195,8 +222,9 @@ also true if the repository turns that group into a page, or that page into a gr
 page imported to another address is a new page and is visible, even if your earlier page
 is hidden. Check the navigation before you publish.
 
-A GitBook file with `hidden: true` also hides its page. Removing that line doesn't show
-the page again: turn off **Hidden** in the page's settings.
+A GitBook file with `hidden: true`, or with an `if` condition at the top, also hides its
+page. The pages listed under a page with a condition are hidden too. This happens at every
+import, also when you showed the page in between. Removing the line doesn't show the page again: turn off **Hidden** in the page's settings.
 
 To bring back what an import replaced, open the page, select **History**, and restore
 the entry saved when the import ran. This restores the page's title, text, description,

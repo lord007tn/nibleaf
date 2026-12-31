@@ -44,10 +44,10 @@ openssl version
 ## التثبيت الموجّه
 
 ينزّل الأمر التالي برنامج التثبيت بإصدار محدد ويتحقق من بصمة SHA-256 الواردة
-في `release/self-host.json` قبل تنفيذه. عند اختلاف البصمة يتوقف الغلاف؛ لا تتجاوز الفحص:
+في `release/self-host.json` قبل تنفيذه. عند اختلاف البصمة يتوقف الأمر ولا يُثبَّت شيء؛ لا تتجاوز الفحص:
 
 ```bash
-set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.2.1/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "b653c9e51106ff0d6778ad65163ebbed08c57c5dbc7c2ac869a31e9c32778032" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh"
+( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.2.1/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "b653c9e51106ff0d6778ad65163ebbed08c57c5dbc7c2ac869a31e9c32778032" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
 ```
 
 يسأل البرنامج عن العناوين العامة والبريد، وينشئ أسراراً جديدة، ويكتب `.env`
@@ -64,6 +64,34 @@ cd nibleaf
 
 يتضمن `docker-compose.yml` و`.env`، فيجدهما `docker compose` تلقائياً.
 انتقل إلى التحقق أدناه.
+
+### التثبيت دون تدخّل
+
+بدءًا من v0.3.0، صدّر `NIBLEAF_ANSWERS_FILE` بالمسار المطلق لملف خاص (`chmod 600`) قبل تشغيل برنامج التثبيت الموثّق لذلك الإصدار.
+احذف الملف بعد التثبيت.
+اكتب كل إجابة بصيغة `NAME=value` في سطر مستقل بأي ترتيب، دون علامات اقتباس.
+يتجاهل البرنامج الأسطر الفارغة والأسطر التي تبدأ بعلامة `#`.
+استخدم `NAME=` لقبول القيمة الافتراضية.
+يتوقف التثبيت عند وجود اسم مجهول أو مكرّر أو قيمة تتعارض مع متغيّر بيئة.
+
+| الاسم | متى يلزم | القيمة |
+| --- | --- | --- |
+| `NIBLEAF_INSTALL_DIR` | دائمًا | مجلد التثبيت، والافتراضي `$PWD/nibleaf` |
+| `NIBLEAF_APP_URL` | تثبيت جديد | رابط لوحة التحكم |
+| `NIBLEAF_STORAGE_PUBLIC_ENDPOINT` | تثبيت جديد | رابط التخزين العام |
+| `SITE_BASE_DOMAIN` | تثبيت جديد | نطاق المواقع، ويُترك فارغًا لتخطّيه |
+| `CUSTOM_DOMAIN_CNAME_TARGET` | تثبيت جديد | هدف CNAME، والافتراضي نطاق المواقع |
+| `NIBLEAF_VERSION` | تثبيت جديد | وسم الصورة، والافتراضي وسم الإصدار |
+| `ENABLE_EMAIL` | تثبيت جديد | `yes` افتراضيًا أو `no` |
+| `EMAIL_FROM` | تفعيل البريد | عنوان المرسل |
+| `EMAIL_PROVIDER` | تفعيل البريد | `smtp` أو `postmark` افتراضيًا |
+| `SMTP_URL` | SMTP | رابط اتصال SMTP |
+| `POSTMARK_API_KEY` | Postmark | رمز الخادم |
+| `POSTMARK_MESSAGE_STREAM` | Postmark | مسار الرسائل، والافتراضي `outbound` |
+| `CONFIRM_NO_EMAIL` | تعطيل البريد | `yes` صراحةً لضبط تسجيل الدخول عبر Google بشكل منفصل |
+
+يمكن تحديد المجلد والرابطين ووسم الصورة عبر متغيّرات البيئة بدلًا من الملف.
+إذا وجد البرنامج تثبيتًا سابقًا أو وحدات تخزين محفوظة، يتوقف قبل طلب إعدادات البريد.
 
 ## التثبيت اليدوي البديل
 

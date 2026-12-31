@@ -1,15 +1,21 @@
 import { ExternalLink } from 'lucide-react';
 import { MarketingShell, primaryButton } from '@/components/cloud-marketing';
+import { checkedOn } from '@/lib/comparison-facts';
+import { docusaurusGuide } from './copy/migration-guides';
+import { MixedDirectionExample } from './mixed-direction-example';
 
 const platforms = [
   {
     name: 'Nibleaf',
     bestFor: 'Teams that want a browser editor, Markdown ownership, multilingual page trees, and a choice between cloud and self-hosting.',
     arabic: 'Arabic interface, per-language trees, RTL reader and editor behavior, and an Arabic search tokenizer are product-level concerns.',
-    model: 'Free cloud beta or AGPL-3.0 self-hosting.',
+    model:
+      'The free cloud beta includes custom domains with no per-seat fee. No published page/seat plan cap. Safeguards apply. Self-hosting is available under AGPL-3.0.',
     caveat: 'The public product is younger than the established alternatives; verify the current release, migrations, backups, and support boundary.',
     sources: [
       { href: '/pricing', label: 'Pricing' },
+      { href: 'https://docs.nibleaf.com/use-nibleaf/arabic-rtl', label: 'Write in Arabic' },
+      { href: 'https://docs.nibleaf.com/use-nibleaf/migration', label: 'Import documentation' },
       { href: 'https://github.com/lord007tn/nibleaf', label: 'Public source' },
     ],
   },
@@ -19,7 +25,7 @@ const platforms = [
       'Choose Mintlify for a managed AI assistant, developer documentation and an established component library. Check the monthly credit allowance.',
     arabic: 'Arabic is a documented locale; evaluate RTL navigation, search, mixed-direction code, and authoring with your corpus.',
     model:
-      'Free includes five editors and a custom domain. Starter adds previews and Pro adds Assistant. Enterprise offers self-hosting. Mintlify also supports headless frontends and static export by request on Enterprise.',
+      'Free includes five editors and a custom domain. Starter includes ten editors and previews. Pro includes unlimited editors and Assistant. Enterprise offers self-hosting. Mintlify also supports headless frontends and static export by request on Enterprise.',
     caveat: 'Confirm the plan, collaboration, export, and localization limits that apply to your account rather than inferring them from examples.',
     sources: [
       { href: 'https://www.mintlify.com/docs/guides/internationalization', label: 'Internationalization' },
@@ -32,7 +38,8 @@ const platforms = [
     name: 'GitBook',
     bestFor: 'Cross-functional teams that want managed collaboration, change requests, and published knowledge spaces.',
     arabic: 'Variants can represent languages; test the complete interface locale, RTL layout, search, and version behavior in a trial space.',
-    model: 'Free includes one user, a custom domain and Git sync. Premium adds AI search and Ultimate adds reader authentication.',
+    model:
+      'Free includes one user, a custom domain and Git sync. Premium adds AI search and Ultimate adds reader authentication. Both charge per site and per team member.',
     caveat: 'Separate site variants, interface localization, and bidirectional rendering in the evaluation—one does not prove the others.',
     sources: [
       { href: 'https://gitbook.com/docs/manage-your-site/site-structure/variants', label: 'Variants' },
@@ -45,7 +52,10 @@ const platforms = [
     arabic: 'Docusaurus documents locale direction and separate locale builds; the team still owns search, fonts, QA, and editorial parity.',
     model: 'Open-source static-site generator operated by your team.',
     caveat: 'The software license does not remove the staffing cost of authoring workflow, upgrades, hosting, search, and incident response.',
-    sources: [{ href: 'https://docusaurus.io/docs/i18n/introduction', label: 'Official i18n docs' }],
+    sources: [
+      { href: 'https://docusaurus.io/docs/i18n/introduction', label: 'Official i18n docs' },
+      { ...docusaurusGuide.en, label: 'Nibleaf’s Docusaurus migration guide' },
+    ],
   },
   {
     name: 'Material for MkDocs',
@@ -85,7 +95,7 @@ export function DocumentationPlatformsPage({ stars = 0 }: { stars?: number }) {
               aid, not a universal ranking.
             </p>
             <p className="mt-5 border-border border-t pt-5 text-muted-foreground text-sm leading-7">
-              We build Nibleaf. We checked Mintlify and GitBook plans on December 27, 2026. Test each platform with your own content.
+              We build Nibleaf. We checked Mintlify and GitBook plans on {checkedOn('en')}. Test each platform with your own content.
             </p>
           </div>
         </header>
@@ -120,6 +130,8 @@ export function DocumentationPlatformsPage({ stars = 0 }: { stars?: number }) {
             </table>
           </div>
         </section>
+
+        <MixedDirectionExample lang="en" />
 
         <section className="border-border border-y bg-card/40">
           <div className="mx-auto max-w-4xl px-6 py-16">

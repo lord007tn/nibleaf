@@ -1,9 +1,34 @@
-import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { themeRepositoryOwnershipForPath } from '@nibleaf/shared/theme-repository';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // The provider, credential crypto and queue are the only fakes: pages, the
 // file ledger, locks, cascades and transactions are real PostgreSQL.
-const remote = vi.hoisted(() => ({ files: [] as Array<{ path: string; sha: string; content: string }> }));
+const remote = vi.hoisted(() => ({
+  files: [] as Array<{ path: string; sha: string; content: string }>,
+  repository: null as Repository | null,
+  /** GitHub answers no question about an earlier commit. */
+  versionsUnavailable: false,
+  /** Pull request 1: its state on GitHub and the description Nibleaf last wrote. Number 2 is open, from `feature`. */
+  pullState: 'open',
+  pullBody: '',
+  /** Runs while a preview is built; what it throws fails the build. */
+  whilePreviewBuilds: null as (() => void) | null,
+  /** Runs once, when GitHub has answered about a pull request and before Nibleaf reads the answer. */
+  onceAnswered: null as (() => Promise<void>) | null,
+}));
+const answered = async <T>(answer: T): Promise<T> => {
+  const run = remote.onceAnswered;
+  remote.onceAnswered = null;
+  await run?.();
+  return answer;
+};
+/** A repository with real branches and commits, for the tests that follow a whole connection. */
+const blobSha = (content: string) =>
+  createHash('sha1')
+    .update(`blob ${Buffer.byteLength(content)}\0${content}`)
+    .digest('hex');
+type Repository = { commits: Map<string, Map<string, string>>; heads: Map<string, string> };
 vi.mock('@nibleaf/bullmq', () => ({
   createJob: vi.fn(),
   QueueNames: { GIT: 'git' },
@@ -18,11 +43,76 @@ vi.mock('../importers/github', () => ({
 vi.mock('./crypto', () => ({ decryptGitSecret: () => 'token', encryptGitSecret: (value: string) => value, gitCredentialFingerprint: () => 'fp' }));
 vi.mock('./github', () => ({
   GitHubProvider: class {
-    getBranchSha = async (_repository: string, branch: string) => (branch === 'main' ? 'base-sha' : 'head-sha');
-    listThemeRepositoryFiles = async () => remote.files;
+    verifyWriteAccess = async () => undefined;
+    getBranchSha = async (_repository: string, branch: string) =>
+      remote.repository ? (remote.repository.heads.get(branch) ?? null) : branch === 'main' ? 'base-sha' : 'head-sha';
+    // The same file filter as the real client.
+    listThemeRepositoryFiles = async (_repository: string, ref: string, contentPath: string) =>
+      remote.repository
+        ? [...(remote.repository.commits.get(ref) ?? [])]
+            .filter(([path]) => themeRepositoryOwnershipForPath(path, contentPath) !== null)
+            .map(([path, content]) =>
+              Buffer.byteLength(content) > 2_000_000
+                ? { path, sha: blobSha(content), content: '', tooLarge: true as const }
+                : { path, sha: blobSha(content), content },
+            )
+        : remote.files;
+    listFileVersions = async (_repository: string, ref: string) => {
+      const commit = remote.repository?.commits.get(ref);
+      if (remote.versionsUnavailable || (remote.repository && !commit)) throw new Error('GitHub 502: Bad gateway');
+      return new Map([...(commit ?? [])].map(([path, content]) => [path, blobSha(content)]));
+    };
     listMarkdownFiles = async () => remote.files;
+    createCommit = async (input: { baseSha: string; files: Array<{ path: string; content: string | null }> }) => {
+      const files = new Map(remote.repository?.commits.get(input.baseSha));
+      for (const { path, content } of input.files) {
+        // GitHub refuses a tree that deletes a file its base does not have.
+        if (content === null && !files.delete(path)) throw new Error(`GitRPC::BadObjectState: ${path}`);
+        if (content !== null) files.set(path, content);
+      }
+      const sha = `commit-${remote.repository?.commits.size}`;
+      remote.repository?.commits.set(sha, files);
+      return sha;
+    };
+    createBranch = async (_repository: string, branch: string, sha: string) => remote.repository?.heads.set(branch, sha);
+    updateBranch = async (_repository: string, branch: string, sha: string) => remote.repository?.heads.set(branch, sha);
+    getPullRequest = async (_repository: string, number: number) => {
+      const headBranch = number === 1 ? 'nibleaf/docs' : 'feature';
+      return answered({
+        number,
+        url: `https://github.com/acme/docs/pull/${number}`,
+        title: 'Update docs',
+        state: number === 1 ? remote.pullState : 'open',
+        draft: true,
+        baseBranch: 'main',
+        headBranch,
+        headSha: remote.repository?.heads.get(headBranch) ?? '',
+      });
+    };
+    upsertDraftPullRequest = async ({ body, ...input }: { title: string; baseBranch: string; headBranch: string; body: string }) => {
+      remote.pullBody = body;
+      return answered({
+        ...input,
+        publicRepository: true,
+        number: 1,
+        url: 'https://github.com/acme/docs/pull/1',
+        state: 'open',
+        draft: true,
+        headSha: remote.repository?.heads.get(input.headBranch) ?? '',
+      });
+    };
   },
 }));
+vi.mock('./preview-snapshot', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./preview-snapshot')>();
+  return {
+    gitPreviewSnapshot: (...input: Parameters<typeof original.gitPreviewSnapshot>) => {
+      // Without live content it is being stored, not served.
+      if (!input[1]) remote.whilePreviewBuilds?.();
+      return original.gitPreviewSnapshot(...input);
+    },
+  };
+});
 
 // Opt in only against a migrated scratch database. Fixtures are synthetic and
 // cleanup is restricted to the exact organizations this suite creates.
@@ -31,6 +121,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
   let apply: typeof import('./apply');
   let workflow: typeof import('./workflow');
   let pages: typeof import('../pages');
+  let trash: typeof import('../page-trash');
   let content: typeof import('../importers/content');
   let deployments: typeof import('../deployments');
   let branches: typeof import('../branches');
@@ -38,12 +129,14 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
   let persistence: typeof import('../importers/persistence');
   let starterContent: typeof import('@nibleaf/auth/starter-content');
   const organizationIds: string[] = [];
+  const userIds: string[] = [];
 
   beforeAll(async () => {
     db = await import('@nibleaf/database');
     apply = await import('./apply');
     workflow = await import('./workflow');
     pages = await import('../pages');
+    trash = await import('../page-trash');
     content = await import('../importers/content');
     deployments = await import('../deployments');
     branches = await import('../branches');
@@ -58,6 +151,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     try {
       await db.prisma.project.deleteMany({ where: { organizationId: { in: organizationIds } } });
       await db.prisma.organization.deleteMany({ where: { id: { in: organizationIds } } });
+      await db.prisma.user.deleteMany({ where: { id: { in: userIds } } });
     } finally {
       await db.prisma.$disconnect();
     }
@@ -91,7 +185,18 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
   const observe = async ({ project, branch, language }: Fixture) => {
     const rows = await db.prisma.page.findMany({
       where: { projectId: project.id, branchId: branch.id, languageId: language.id },
-      select: { id: true, parentId: true, kind: true, updatedAt: true, title: true, content: true, description: true, icon: true },
+      select: {
+        id: true,
+        parentId: true,
+        kind: true,
+        updatedAt: true,
+        hidden: true,
+        config: true,
+        title: true,
+        content: true,
+        description: true,
+        icon: true,
+      },
     });
     return {
       projectId: project.id,
@@ -363,6 +468,24 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     expect((await db.prisma.page.findUniqueOrThrow({ where: { id: page.id } })).content).toContain('Our product.');
   }, 60_000);
 
+  it('names and hides restricted and unreadable files in the one-way import', async () => {
+    const setup = await fixture();
+    await db.prisma.organization.update({
+      where: { id: setup.project.organizationId },
+      data: { metadata: JSON.stringify({ git: { provider: 'github', repo: 'acme/docs', branch: 'main', path: 'docs' } }) },
+    });
+    publicRepo.files = new Map([
+      ['docs/a.md', '---\nhidden: true\n---\nBody'],
+      ['docs/b.md', '---\nif: staff\n---\nBody'],
+      ['docs/c.md', '---\ntitle: Guide: Setup\n---\nBody'],
+    ]);
+    expect(await gitImport.importFromGitProvider(setup.project.organizationId, setup.project.id)).toMatchObject({
+      imported: 3,
+      hidden: ['docs/a.md', 'docs/b.md', 'docs/c.md'],
+    });
+    expect(await db.prisma.page.count({ where: { projectId: setup.project.id, hidden: true } })).toBe(3);
+  });
+
   it('keeps a renamed imported page linked after a preserving import replaces the draft', async () => {
     const setup = await fixture();
     await db.prisma.organization.update({
@@ -505,5 +628,1250 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     console.info(`[git-sync timing] 1,000 new files: ${Math.round(createMs)} ms; 1,000 upstream edits: ${Math.round(updateMs)} ms`);
     expect(createMs).toBeLessThan(60_000);
     expect(updateMs).toBeLessThan(60_000);
+
+    // Each deleted page goes to Trash, in the same transaction.
+    const context = await observe(setup);
+    const started = performance.now();
+    await db.prisma.$transaction(
+      (tx) =>
+        apply.applyGitContentChanges(
+          tx,
+          context,
+          [...context.observed.keys()].map((pageId, index) => ({ type: 'delete', path: `${index}.mdx`, pageId })),
+        ),
+      { timeout: 60_000 },
+    );
+    console.info(`[git-sync timing] 1,000 deletions: ${Math.round(performance.now() - started)} ms`);
+    expect(await db.prisma.pageTrash.count({ where: { projectId: setup.project.id } })).toBe(1000);
   }, 180_000);
+
+  describe('a repository that already has docs when it is connected (#1105)', () => {
+    afterEach(() => {
+      remote.repository = null;
+      remote.versionsUnavailable = false;
+    });
+
+    const INTRO = '---\ntitle: "Intro"\n---\n\nHello';
+    const SETUP = '---\ntitle: Set up\nsidebar_position: 2\n---\n\nInstall it.';
+    const DOCS = {
+      'README.md': '# Acme\n',
+      'notes/private.md': '# Not docs\n',
+      'docs/intro.mdx': INTRO,
+      'docs/guides/setup.md': SETUP,
+      'docs/guides/images/setup.png': 'binary',
+    };
+
+    const repository = (files: Record<string, string>) => {
+      remote.repository = { commits: new Map([['main-0', new Map(Object.entries(files))]]), heads: new Map([['main', 'main-0']]) };
+    };
+    const filesOn = (branch: string) => {
+      const files = remote.repository?.commits.get(remote.repository.heads.get(branch) ?? '');
+      if (!files) throw new Error(`There is no ${branch} branch.`);
+      return files;
+    };
+    const commitTo = (branch: string, change: Record<string, string | null>) => {
+      const files = new Map(filesOn(branch));
+      for (const [path, content] of Object.entries(change)) {
+        if (content === null) files.delete(path);
+        else files.set(path, content);
+      }
+      const sha = `commit-${remote.repository?.commits.size}`;
+      remote.repository?.commits.set(sha, files);
+      remote.repository?.heads.set(branch, sha);
+    };
+    const connect = (setup: Fixture, headBranch = 'nibleaf/docs') =>
+      workflow.connectGitHub(setup.project.id, 'synthetic', {
+        repository: 'acme/docs',
+        baseBranch: 'main',
+        headBranch,
+        contentPath: 'docs',
+        token: 'token',
+      });
+    const run = async (setup: Fixture, input: Partial<import('./workflow').QueueGitInput>) => {
+      const operation = await workflow.queueGitOperation(setup.project.id, 'synthetic', { idempotencyKey: randomUUID(), kind: 'PULL', ...input });
+      await workflow.processGitOperation(operation.id);
+      return db.prisma.gitSyncOperation.findUniqueOrThrow({ where: { id: operation.id }, include: { conflicts: true } });
+    };
+    /** What "Import existing docs" and "Sync latest changes" send. */
+    const importDocs = (setup: Fixture) => run(setup, { sourceRef: 'main' });
+    /** What "Commit and update draft PR" sends. */
+    const commit = (setup: Fixture) =>
+      run(setup, { kind: 'PUSH', commitMessage: 'Update docs', authorName: 'Author', authorEmail: 'author@example.com', createPullRequest: true });
+    /** The pull request's changes to anything that was in the repository, or in its docs folder. */
+    const pullRequest = () => {
+      const [before, after] = [filesOn('main'), filesOn('nibleaf/docs')];
+      const paths = [...after.keys()].filter((path) => path.startsWith('docs/'));
+      return {
+        added: paths.filter((path) => !before.has(path)).sort(),
+        changed: [...before.keys()].filter((path) => after.has(path) && after.get(path) !== before.get(path)).sort(),
+        deleted: [...before.keys()].filter((path) => !after.has(path)).sort(),
+      };
+    };
+    const pagesOf = async (setup: Fixture) =>
+      (await db.prisma.page.findMany({ where: { projectId: setup.project.id, kind: 'PAGE' }, orderBy: { path: 'asc' } })).map((page) => page.path);
+    const pageAt = (setup: Fixture, path: string) => db.prisma.page.findFirstOrThrow({ where: { projectId: setup.project.id, path } });
+    const connected = async (files: Record<string, string> = DOCS) => {
+      const setup = await fixture();
+      repository(files);
+      await connect(setup);
+      return setup;
+    };
+
+    const path = 'docs/intro.mdx';
+    const hiddenIntro = INTRO.replace('\n---\n', '\nhidden: true\n---\n');
+
+    it.each(['main', 'nibleaf/docs'])('does not mark a restriction on %s as applied by reading the other branch', async (branch) => {
+      const setup = await fixture();
+      await setup.createPage({ title: 'Intro', slug: 'intro', content: 'Hello' });
+      repository({});
+      const draft = hiddenIntro.replace('hidden', 'draft');
+      if (branch !== 'main') remote.repository?.heads.set('nibleaf/docs', 'main-0');
+      commitTo(branch, { [path]: draft });
+      await connect(setup);
+      if (branch === 'main') remote.repository?.heads.set('nibleaf/docs', 'main-0');
+      expect(await db.prisma.gitFileState.findFirst({ where: { pageId: (await pageAt(setup, 'intro')).id } })).toMatchObject({
+        baseContent: draft,
+        remoteBlobSha: null,
+      });
+      expect((await run(setup, { sourceRef: branch === 'main' ? 'nibleaf/docs' : 'main' })).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, 'intro')).hidden).toBe(false);
+      if (branch === 'main') expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      else {
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(filesOn(branch).get(path)).toBe(draft);
+      }
+      expect((await pageAt(setup, 'intro')).hidden).toBe(true);
+    });
+
+    it('hides the numbered copy when a hidden page has changed since disconnecting', async () => {
+      const file = 'docs/intro.md';
+      const setup = await connected({ [file]: INTRO });
+      await importDocs(setup);
+      await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+      await db.prisma.page.update({ where: { id: (await pageAt(setup, 'intro')).id }, data: { hidden: true, content: 'Changed' } });
+      await connect(setup);
+      expect((await importDocs(setup)).changedFiles).toContainEqual(expect.objectContaining({ path: file, hidden: true }));
+      expect((await pageAt(setup, 'intro-2')).hidden).toBe(true);
+    });
+
+    it.each([false, true])('keeps unreadable settings through an unrelated commit (noindex %s)', async (noindex) => {
+      const file = 'docs/getting-started.mdx';
+      const source = '---\ntitle: Getting started\ndescription: Start here\nicon: book\n---\n\nBody';
+      const setup = await connected({ [file]: source, [path]: INTRO });
+      await importDocs(setup);
+      const original = await pageAt(setup, 'getting-started');
+      expect(original.icon).toBe('book');
+      if (noindex) await db.prisma.page.update({ where: { id: original.id }, data: { config: { seo: { noindex } } } });
+      const invalid = source.replace('Start here', 'Use: this');
+      commitTo('main', { [file]: invalid });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      await db.prisma.page.update({ where: { id: (await pageAt(setup, 'intro')).id }, data: { content: 'Changed' } });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(filesOn('nibleaf/docs').get(file)).toBe(invalid);
+      expect(await pageAt(setup, 'getting-started')).toMatchObject({
+        hidden: true,
+        title: original.title,
+        description: original.description,
+        icon: original.icon,
+      });
+    });
+
+    it('keeps a hidden page hidden and leaves its file alone on a round trip', async () => {
+      const setup = await connected({ [path]: hiddenIntro });
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [{ path, hidden: true }] });
+      expect((await pageAt(setup, 'intro')).hidden).toBe(true);
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(pullRequest()).toEqual({ added: [], changed: [], deleted: [] });
+    });
+
+    it('adds only the missing line for a dashboard-hidden page on an existing connection', async () => {
+      const setup = await connected({ [path]: INTRO, 'docs/other.mdx': INTRO });
+      await importDocs(setup);
+      const page = await pageAt(setup, 'intro');
+      await db.prisma.page.update({ where: { id: page.id }, data: { hidden: true } });
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      const pushed = await commit(setup);
+      expect(pushed.status).toBe('SUCCEEDED');
+      expect(pushed.changedFiles).toContainEqual(expect.objectContaining({ path, hidden: true, publicRepository: true }));
+      expect(pullRequest()).toEqual({ added: [], changed: [path], deleted: [] });
+      expect(filesOn('nibleaf/docs').get(path)).toBe(hiddenIntro);
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, 'intro')).hidden).toBe(true);
+    });
+
+    it('keeps the restriction when Git removes the line', async () => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      const { id } = await pageAt(setup, 'intro');
+      for (const hidden of [true, false]) {
+        commitTo('main', { [path]: hidden ? hiddenIntro : INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await pageAt(setup, 'intro')).toMatchObject({ id, hidden: true });
+      }
+    });
+
+    it('hides restricted files, keeps conditions out of results and preserves other settings when indexing changes', async () => {
+      const setup = await connected({
+        [path]: INTRO,
+        'docs/limited.mdx': INTRO.replace('title:', 'if: private-audience\ntitle:'),
+        'docs/draft.mdx': INTRO.replace('title:', 'draft: true\ntitle:'),
+        'docs/unlisted.mdx': INTRO.replace('title:', 'unlisted: true\ntitle:'),
+        'docs/unpublished.mdx': INTRO.replace('title:', 'published: false\ntitle:'),
+      });
+      const result = await importDocs(setup);
+      expect(result.status).toBe('SUCCEEDED');
+      expect(JSON.stringify(result.changedFiles)).not.toContain('private-audience');
+      for (const name of ['limited', 'draft', 'unlisted', 'unpublished']) {
+        expect((await pageAt(setup, name)).hidden).toBe(true);
+        expect(result.changedFiles).toContainEqual(expect.objectContaining({ path: `docs/${name}.mdx`, hidden: true }));
+      }
+      const { id } = await pageAt(setup, 'intro');
+      const config = { sidebarTitle: 'Start', seo: { metaTitle: 'Begin' } };
+      await db.prisma.page.update({ where: { id }, data: { config } });
+      commitTo('main', { [path]: INTRO.replace('title:', 'metadata:\n  robots: noindex, nofollow\ntitle:') });
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [{ path, noindex: true }] });
+      expect(await pageAt(setup, 'intro')).toMatchObject({ hidden: false, config: { ...config, seo: { ...config.seo, noindex: true } } });
+      commitTo('main', { [path]: INTRO });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, 'intro')).config).toEqual({ ...config, seo: { ...config.seo, noindex: true } });
+    });
+
+    const restrict = async (setup: Fixture) => {
+      const page = await pageAt(setup, 'intro');
+      await db.prisma.page.update({ where: { id: page.id }, data: { hidden: true, config: { seo: { noindex: true } } } });
+      return page.id;
+    };
+    const protectedPage = { hidden: true, config: { seo: { noindex: true } } };
+
+    it.each(['docs/intro.md', path])('takes an upstream text edit without undoing dashboard restrictions in %s', async (file) => {
+      const setup = await connected({ [file]: INTRO });
+      await importDocs(setup);
+      await restrict(setup);
+      commitTo('main', { [file]: `${INTRO} edited` });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pageAt(setup, 'intro')).toMatchObject({ ...protectedPage, content: '\nHello edited' });
+    });
+
+    it.each([false, true])('keeps restrictions across an open PR when main changes (unread %s)', async (unread) => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      await restrict(setup);
+      await commit(setup);
+      if (unread) {
+        await db.prisma.gitAuditEvent.deleteMany({ where: { projectId: setup.project.id } });
+        await db.prisma.gitSyncOperation.deleteMany({ where: { connection: { projectId: setup.project.id } } });
+      }
+      commitTo('main', { [path]: `${INTRO} fixed` });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pageAt(setup, 'intro')).toMatchObject({ ...protectedPage, content: '\nHello fixed' });
+    });
+
+    it('keeps a restriction from main when the older PR branch changes', async () => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      await commit(setup);
+      commitTo('main', { [path]: hiddenIntro });
+      await importDocs(setup);
+      commitTo('nibleaf/docs', { [path]: `${INTRO} edited` });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(await pageAt(setup, 'intro')).toMatchObject({ hidden: true, content: '\nHello edited' });
+      expect(filesOn('nibleaf/docs').get(path)).toBe(`${hiddenIntro} edited`);
+    });
+
+    it.each(['OURS', 'THEIRS', 'CUSTOM'] as const)('keeps both restrictions after resolving text with %s', async (choice) => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      const id = await restrict(setup);
+      await db.prisma.page.update({ where: { id }, data: { content: 'Dashboard' } });
+      commitTo('main', { [path]: `${INTRO} Git` });
+      const asked = await importDocs(setup);
+      expect(asked.status).toBe('CONFLICT');
+      await workflow.resolveGitConflict(setup.project.id, asked.conflicts[0]?.id ?? '', 'synthetic', choice, 'Custom');
+      await workflow.processGitOperation(asked.id);
+      expect(await pageAt(setup, 'intro')).toMatchObject({
+        ...protectedPage,
+        content: choice === 'OURS' ? 'Dashboard' : choice === 'THEIRS' ? '\nHello Git' : 'Custom',
+      });
+    });
+
+    it.each([false, true])('relinks Markdown on text alone when Git restricts it (%s)', async (inGit) => {
+      const file = 'docs/intro.md';
+      const setup = await connected({ [file]: INTRO });
+      await importDocs(setup);
+      const id = (await pageAt(setup, 'intro')).id;
+      if (!inGit) await restrict(setup);
+      await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+      if (inGit) commitTo('main', { [file]: hiddenIntro });
+      await connect(setup);
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pagesOf(setup)).toEqual(['intro']);
+      expect(await pageAt(setup, 'intro')).toMatchObject({ id, hidden: true });
+    });
+
+    it('repairs a current-format agreement before renaming a restricted Markdown file', async () => {
+      const file = 'docs/intro.md';
+      const setup = await connected({ [file]: hiddenIntro.replace('hidden', 'draft') });
+      await importDocs(setup);
+      const page = await pageAt(setup, 'intro');
+      await db.prisma.page.update({ where: { id: page.id }, data: { hidden: false } });
+      await db.prisma.gitFileState.updateMany({ where: { pageId: page.id }, data: { remoteBlobSha: null } });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(filesOn('nibleaf/docs').get(path)).toBe(hiddenIntro);
+      expect((await pageAt(setup, 'intro')).hidden).toBe(true);
+    });
+
+    it('takes a new restriction even when the dashboard text wins a real conflict', async () => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      const { id } = await pageAt(setup, 'intro');
+      await db.prisma.page.update({ where: { id }, data: { content: 'Dashboard' } });
+      commitTo('main', { [path]: `${hiddenIntro} changed` });
+      const asked = await importDocs(setup);
+      expect(asked.status).toBe('CONFLICT');
+      await workflow.resolveGitConflict(setup.project.id, asked.conflicts[0]?.id ?? '', 'synthetic', 'OURS');
+      await workflow.processGitOperation(asked.id);
+      expect(await pageAt(setup, 'intro')).toMatchObject({ hidden: true, content: 'Dashboard' });
+    });
+
+    it('keeps an intentional dashboard change while Git still has both lines', async () => {
+      const source = hiddenIntro.replace('hidden: true', 'hidden: true\nnoindex: true');
+      const setup = await connected({ [path]: source });
+      await importDocs(setup);
+      const { id } = await pageAt(setup, 'intro');
+      await db.prisma.page.update({ where: { id }, data: { hidden: false, config: { seo: { noindex: false } } } });
+      commitTo('main', { [path]: `${source} changed` });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pageAt(setup, 'intro')).toMatchObject({ hidden: false, config: { seo: { noindex: false } }, content: '\nHello changed' });
+      await commit(setup);
+      expect(filesOn('nibleaf/docs').get(path)).toBe(`${INTRO} changed`);
+    });
+
+    it('does not turn a visibility-only change into a text conflict when Git deletes a file', async () => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      await restrict(setup);
+      commitTo('main', { [path]: null });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pagesOf(setup)).toEqual([]);
+    });
+
+    it('reports unreadable settings and a removed restriction by path', async () => {
+      const setup = await connected({
+        [path]: hiddenIntro,
+        'docs/bad.mdx': '---\ntitle: private-value\nx: [\n---\nBody',
+        'docs/mixed.mdx': INTRO.replace('title:', 'Hidden: yes\ntitle:'),
+      });
+      const result = await importDocs(setup);
+      expect(result.changedFiles).toContainEqual(expect.objectContaining({ path: 'docs/bad.mdx', hidden: true, unreadable: true }));
+      expect(JSON.stringify(result.changedFiles)).not.toContain('private-value');
+      expect(await pageAt(setup, 'bad')).toMatchObject({ hidden: true, title: 'Bad' });
+      expect((await pageAt(setup, 'mixed')).hidden).toBe(true);
+      commitTo('main', { [path]: INTRO });
+      expect(await importDocs(setup)).toMatchObject({ changedFiles: [{ path, hidden: true, restrictionRemoved: true }] });
+    });
+
+    it('imports them once, and the pull request deletes no page', async () => {
+      const setup = await connected();
+      expect(await importDocs(setup)).toMatchObject({
+        status: 'SUCCEEDED',
+        changedFiles: [
+          { path: 'docs/guides/setup.md', status: 'added' },
+          { path: 'docs/intro.mdx', status: 'added' },
+        ],
+      });
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
+      expect(await pageAt(setup, 'guides/setup')).toMatchObject({ title: 'Set up', content: '\nInstall it.' });
+
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
+
+      await commit(setup);
+      // Nibleaf writes pages as .mdx: a .md file is renamed. Images and files outside the docs path stay.
+      expect(pullRequest()).toEqual({ added: ['docs/guides/setup.mdx'], changed: [], deleted: ['docs/guides/setup.md'] });
+      expect(filesOn('nibleaf/docs').get('docs/guides/setup.mdx')).toBe('---\ntitle: "Set up"\n---\n\nInstall it.');
+    }, 60_000);
+
+    it('stores a pull request preview without hidden pages', async () => {
+      const setup = await connected();
+      await importDocs(setup);
+      await pages.updatePage(setup.project.id, (await pageAt(setup, 'guides/setup')).id, { hidden: true });
+      await commit(setup);
+
+      const preview = await db.prisma.gitPreview.findFirstOrThrow({ where: { projectId: setup.project.id, status: 'READY' } });
+      expect(JSON.stringify(preview.snapshot)).toContain('"path":"intro"');
+      expect(JSON.stringify(preview.snapshot)).not.toMatch(/Set up|Install it|guides\/setup/);
+    }, 60_000);
+
+    describe('the life of a pull request preview', () => {
+      const DAY = 24 * 60 * 60 * 1000;
+      afterEach(() => {
+        remote.pullState = 'open';
+        remote.whilePreviewBuilds = null;
+        remote.onceAnswered = null;
+      });
+
+      /** The preview link in the pull request's description. */
+      const postedToken = () => /\/git-preview\/([\w-]+)/.exec(remote.pullBody)?.[1] ?? '';
+      const opens = (token: string) =>
+        workflow.getReadyGitPreview(token, new Headers()).then(
+          () => true,
+          (error: Error) => {
+            expect(error.message).toBe('git preview not found');
+            return false;
+          },
+        );
+      const withPreview = async () => {
+        const setup = await connected();
+        await importDocs(setup);
+        await commit(setup);
+        const token = postedToken();
+        expect(await opens(token)).toBe(true);
+        return { setup, token };
+      };
+      const edit = async (setup: Fixture, text: string) => pages.updatePage(setup.project.id, (await pageAt(setup, 'intro')).id, { content: text });
+      const listed = async (setup: Fixture) => (await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests[0]?.previews[0];
+      const sync = (setup: Fixture, number: 1 | 2) => run(setup, { sourceRef: number === 1 ? 'nibleaf/docs' : 'feature', pullRequestNumber: number });
+      const ready = (setup: Fixture) => db.prisma.gitPreview.count({ where: { projectId: setup.project.id, status: 'READY' } });
+      /** The link Settings lists for a pull request. */
+      const tokenOf = async (setup: Fixture, number: number) =>
+        (await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests
+          .find((pull) => pull.number === number)
+          ?.previews[0]?.url?.split('/')
+          .pop() ?? '';
+      /** GitHub reports a change of the pull request; a sync it queues is run. */
+      const github = async (setup: Fixture, action: 'closed' | 'reopened', deliveryId: string = randomUUID()) => {
+        remote.pullState = action === 'closed' ? 'closed' : 'open';
+        const { default: app } = await import('@/modules/public/git/handlers');
+        const body = JSON.stringify({
+          action,
+          number: 1,
+          repository: { full_name: 'acme/docs' },
+          pull_request: { number: 1, state: remote.pullState, head: { ref: 'nibleaf/docs' }, base: { ref: 'main' } },
+        });
+        const { webhookSecretEncrypted } = await db.prisma.gitConnection.findUniqueOrThrow({ where: { projectId: setup.project.id } });
+        expect(webhookSecretEncrypted).toBeTruthy();
+        const response = await app.request(`/webhook/${setup.project.id}`, {
+          method: 'POST',
+          body,
+          headers: {
+            'x-github-event': 'pull_request',
+            'x-github-delivery': deliveryId,
+            'x-hub-signature-256': `sha256=${createHmac('sha256', 'token').update(body).digest('hex')}`,
+          },
+        });
+        expect(response.ok).toBe(true);
+        const { data } = (await response.json()) as { data: { operationId?: string } };
+        if (data.operationId) await workflow.processGitOperation(data.operationId);
+      };
+
+      it('ends 30 days after the preview was made, and the next sync makes a new link', async () => {
+        const { setup, token } = await withPreview();
+        const madeAgo = (ms: number) => db.prisma.gitPreview.update({ where: { token }, data: { completedAt: new Date(Date.now() - ms) } });
+        await madeAgo(30 * DAY - 60_000);
+        expect(await opens(token)).toBe(true);
+        expect(await listed(setup)).toMatchObject({ status: 'READY', url: `/git-preview/${token}` });
+        await madeAgo(30 * DAY);
+        expect(await opens(token)).toBe(false);
+        expect(await listed(setup)).toMatchObject({ status: 'EXPIRED', url: null });
+
+        await commit(setup);
+        expect(postedToken()).not.toBe(token);
+        expect(await opens(postedToken())).toBe(true);
+        expect(await opens(token)).toBe(false);
+      }, 60_000);
+
+      it('ends when the preview of a newer commit is ready', async () => {
+        const { setup, token } = await withPreview();
+        await edit(setup, 'Second text');
+        await commit(setup);
+        expect(postedToken()).not.toBe(token);
+        expect(await opens(postedToken())).toBe(true);
+        expect(await opens(token)).toBe(false);
+      }, 60_000);
+
+      it('goes on while a newer preview is built, and when that build fails', async () => {
+        const { setup, token } = await withPreview();
+        await edit(setup, 'Second text');
+        let whileBuilding: Promise<boolean> | undefined;
+        remote.whilePreviewBuilds = () => {
+          whileBuilding = opens(token);
+          throw new Error('Synthetic build failure');
+        };
+        await expect(commit(setup)).rejects.toThrow('Synthetic build failure');
+        expect(await db.prisma.gitPreview.count({ where: { projectId: setup.project.id, status: 'FAILED' } })).toBe(1);
+        expect(await whileBuilding).toBe(true);
+        expect(await opens(token)).toBe(true);
+      }, 60_000);
+
+      it('ends for good when the pull request closes; a reopened one gets a new link', async () => {
+        const { setup, token } = await withPreview();
+        await github(setup, 'closed');
+        expect(await opens(token)).toBe(false);
+        expect(await listed(setup)).toMatchObject({ status: 'EXPIRED', url: null });
+
+        await github(setup, 'reopened');
+        const reopened = await listed(setup);
+        expect(reopened).toMatchObject({ status: 'READY' });
+        const newToken = reopened?.url?.split('/').pop() ?? '';
+        expect(newToken).not.toBe(token);
+        expect(await opens(newToken)).toBe(true);
+        expect(await opens(token)).toBe(false);
+      }, 60_000);
+
+      it('makes none for a pull request that closes while the preview is built', async () => {
+        const { setup, token } = await withPreview();
+        await edit(setup, 'Second text');
+        let closing: Promise<void> | undefined;
+        remote.whilePreviewBuilds = () => {
+          closing = github(setup, 'closed');
+        };
+        await commit(setup);
+        await closing;
+        expect(await db.prisma.gitPreview.count({ where: { projectId: setup.project.id, status: 'READY' } })).toBe(0);
+        expect(await opens(token)).toBe(false);
+      }, 60_000);
+
+      it('ends when a sync finds the pull request closed, without a webhook', async () => {
+        const { setup, token } = await withPreview();
+        remote.pullState = 'closed';
+        await sync(setup, 1);
+        expect(await opens(token)).toBe(false);
+      }, 60_000);
+
+      it.each([
+        ['a sync', (setup: Fixture) => sync(setup, 1)],
+        ['a commit', (setup: Fixture) => commit(setup)],
+      ])(
+        'makes none when the pull request closes before %s reads that it is open',
+        async (_name, start) => {
+          const { setup, token } = await withPreview();
+          await edit(setup, 'Second text');
+          remote.onceAnswered = () => github(setup, 'closed');
+          await start(setup);
+          expect(await ready(setup)).toBe(0);
+          expect(await opens(token)).toBe(false);
+          expect(await opens(postedToken())).toBe(false);
+          expect(await db.prisma.gitPullRequest.findMany({ where: { connection: { projectId: setup.project.id } } })).toMatchObject([
+            { state: 'closed' },
+          ]);
+
+          // Reopening is still possible.
+          await github(setup, 'reopened');
+          expect(await opens(await tokenOf(setup, 1))).toBe(true);
+          expect(await opens(token)).toBe(false);
+        },
+        60_000,
+      );
+
+      it('makes none when the first pull request closes before Nibleaf has recorded it', async () => {
+        const setup = await connected();
+        await importDocs(setup);
+        remote.onceAnswered = () => github(setup, 'closed');
+        await commit(setup);
+        expect(await ready(setup)).toBe(0);
+        expect(await db.prisma.gitPullRequest.findMany({ where: { connection: { projectId: setup.project.id } } })).toMatchObject([
+          { state: 'closed' },
+        ]);
+      }, 60_000);
+
+      describe('with a second pull request at the same commit', () => {
+        const withSecond = async () => {
+          const first = await withPreview();
+          remote.repository?.heads.set('feature', remote.repository.heads.get('nibleaf/docs') ?? '');
+          return first;
+        };
+
+        it('gives each its own link, and closing one does not end the other', async () => {
+          const { setup, token } = await withSecond();
+          await sync(setup, 2);
+          const second = await tokenOf(setup, 2);
+          expect(second).not.toBe(token);
+          expect(await opens(second)).toBe(true);
+          expect(await opens(token)).toBe(true);
+
+          await github(setup, 'closed');
+          expect(await opens(token)).toBe(false);
+          expect(await opens(second)).toBe(true);
+        }, 60_000);
+
+        it('keeps the first link when the build of the second fails', async () => {
+          const { setup, token } = await withSecond();
+          remote.whilePreviewBuilds = () => {
+            throw new Error('Synthetic build failure');
+          };
+          await expect(sync(setup, 2)).rejects.toThrow('Synthetic build failure');
+          expect(await opens(token)).toBe(true);
+
+          remote.whilePreviewBuilds = null;
+          await sync(setup, 2);
+          expect(await opens(await tokenOf(setup, 2))).toBe(true);
+          expect(await opens(token)).toBe(true);
+        }, 60_000);
+      });
+
+      it('leaves out a page a sync hides, also from a link made before', async () => {
+        const usage = '---\ntitle: "Usage"\n---\n\nUse it.';
+        const setup = await connected({ [path]: INTRO, 'docs/usage.mdx': usage });
+        await importDocs(setup);
+        await commit(setup);
+        const stored = async (token: string) => JSON.stringify((await db.prisma.gitPreview.findUniqueOrThrow({ where: { token } })).snapshot);
+        const served = async (token: string) => JSON.stringify((await workflow.getReadyGitPreview(token, new Headers())).snapshot);
+        expect(await served(postedToken())).toContain('Hello');
+
+        // The pull request hides a page: its new preview is stored without it.
+        commitTo('nibleaf/docs', { [path]: hiddenIntro });
+        expect((await sync(setup, 1)).status).toBe('SUCCEEDED');
+        const token = await tokenOf(setup, 1);
+        expect(token).not.toBe(postedToken());
+        expect(await stored(token)).not.toContain('Hello');
+        expect(await served(token)).toContain('Use it.');
+
+        // The base branch hides another. The pull request is at the same commit, so its link stays, but does not show the page.
+        commitTo('main', { 'docs/usage.mdx': usage.replace('\n---\n', '\nhidden: true\n---\n') });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await sync(setup, 1)).status).toBe('SUCCEEDED');
+        expect(await tokenOf(setup, 1)).toBe(token);
+        expect(await stored(token)).toContain('Use it.');
+        expect(await served(token)).not.toMatch(/Use it|Hello/);
+      }, 60_000);
+
+      it('keeps the link of a preview stored under its bare commit', async () => {
+        const { setup, token } = await withPreview();
+        await db.prisma.gitPreview.update({ where: { token }, data: { sourceSha: remote.repository?.heads.get('nibleaf/docs') ?? '' } });
+        await sync(setup, 1);
+        expect(await tokenOf(setup, 1)).toBe(token);
+        expect(await opens(token)).toBe(true);
+      }, 60_000);
+
+      describe('with two ready previews left by an earlier version', () => {
+        const head = () => remote.repository?.heads.get('nibleaf/docs') ?? '';
+        const withTwo = async () => {
+          const { setup, token: older } = await withPreview();
+          const olderSha = head();
+          await edit(setup, 'Second text');
+          await commit(setup);
+          const newer = postedToken();
+          const leave = (token: string, sourceSha: string, at: number | null, createdAt = Date.now() - DAY) =>
+            db.prisma.gitPreview.update({
+              where: { token },
+              data: {
+                sourceSha,
+                status: 'READY',
+                url: `/git-preview/${token}`,
+                createdAt: new Date(createdAt),
+                completedAt: at === null ? null : new Date(at),
+              },
+            });
+          await leave(older, olderSha, Date.now() - 60_000);
+          await leave(newer, head(), Date.now() - 30_000);
+          return { setup, older, olderSha, newer, newerSha: head(), leave };
+        };
+        const refusal = (token: string) =>
+          workflow.getReadyGitPreview(token, new Headers()).then(
+            () => null,
+            (error: import('@/errors').AppError) => ({ status: error.status, body: error.toJSON() }),
+          );
+
+        it('opens only the newest before any sync, and never brings the older one back', async () => {
+          const { setup, older, olderSha, newer } = await withTwo();
+          const unknown = await refusal('u'.repeat(32));
+          expect(unknown).not.toBeNull();
+          expect(await refusal(older)).toEqual(unknown);
+          expect(await opens(newer)).toBe(true);
+          expect(await tokenOf(setup, 1)).toBe(newer);
+
+          remote.repository?.heads.set('nibleaf/docs', olderSha);
+          await sync(setup, 1);
+          const made = await tokenOf(setup, 1);
+          expect([older, newer]).not.toContain(made);
+          expect(await opens(made)).toBe(true);
+          expect(await refusal(older)).toEqual(unknown);
+          expect(await opens(newer)).toBe(false);
+        }, 60_000);
+
+        it('opens one of two made at the same time, the one Settings lists', async () => {
+          const { setup, older, olderSha, newer, newerSha, leave } = await withTwo();
+          const at = Date.now() - 60_000;
+          await leave(older, olderSha, at, at);
+          await leave(newer, newerSha, at, at);
+          const results = await Promise.all([older, newer].map(opens));
+          const open = [older, newer].filter((_token, index) => results[index]);
+          expect(open).toEqual([await tokenOf(setup, 1)]);
+        }, 60_000);
+
+        it('counts from when a preview was created if it has no completion time', async () => {
+          const { older, olderSha, newer, leave } = await withTwo();
+          await leave(older, olderSha, null, Date.now() - 1000);
+          expect(await opens(older)).toBe(true);
+          expect(await opens(newer)).toBe(false);
+        }, 60_000);
+      });
+
+      it('does not open while its pull request is closed, and stays ended when that reopens', async () => {
+        const { setup, token } = await withPreview();
+        // As an earlier version left it: closed, with the preview still marked ready.
+        await db.prisma.gitPullRequest.updateMany({ where: { connection: { projectId: setup.project.id } }, data: { state: 'closed' } });
+        expect(await opens(token)).toBe(false);
+        expect(await listed(setup)).toMatchObject({ status: 'EXPIRED', url: null });
+        await github(setup, 'reopened');
+        expect(await opens(token)).toBe(false);
+        expect(await opens(await tokenOf(setup, 1))).toBe(true);
+      }, 60_000);
+
+      it('is listed in Settings without its token field or stored content', async () => {
+        const { setup, token } = await withPreview();
+        expect(Object.keys((await listed(setup)) ?? {}).sort()).toEqual(['completedAt', 'createdAt', 'error', 'id', 'status', 'url']);
+        await github(setup, 'closed');
+        expect(JSON.stringify(await workflow.getGitWorkspaceStatus(setup.project.id))).not.toContain(token);
+      }, 60_000);
+
+      it('is not ended by a close GitHub delivers again after the pull request reopened', async () => {
+        const { setup } = await withPreview();
+        const deliveryId = randomUUID();
+        await github(setup, 'closed', deliveryId);
+        await github(setup, 'reopened');
+        const token = await tokenOf(setup, 1);
+        await github(setup, 'closed', deliveryId);
+        expect(await opens(token)).toBe(true);
+
+        // A delivery that was recorded but never carried out is carried out when it comes again.
+        await db.prisma.gitWebhookDelivery.updateMany({ where: { providerDeliveryId: deliveryId }, data: { status: 'ACCEPTED', processedAt: null } });
+        await github(setup, 'closed', deliveryId);
+        expect(await opens(token)).toBe(false);
+      }, 60_000);
+    });
+
+    it('proposes no deletion when the first commit comes before the import', async () => {
+      const setup = await connected();
+      await commit(setup);
+
+      expect(pullRequest()).toEqual({ added: [], changed: [], deleted: [] });
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
+    }, 60_000);
+
+    it('proposes only the edited page after an edit, and only the deleted page after a deletion', async () => {
+      const files = { 'README.md': '# Acme\n', 'docs/intro.mdx': INTRO, 'docs/usage.mdx': '---\ntitle: "Usage"\n---\n\nUse it.' };
+      const setup = await connected(files);
+      await importDocs(setup);
+      await pages.updatePage(setup.project.id, (await pageAt(setup, 'intro')).id, { content: 'Hello again' });
+      await commit(setup);
+      expect(pullRequest()).toEqual({ added: [], changed: ['docs/intro.mdx'], deleted: [] });
+
+      const second = await connected(files);
+      await importDocs(second);
+      await trash.deletePage(second.project.id, (await pageAt(second, 'usage')).id);
+      // A sync between the deletion and the commit does not bring the page back.
+      await importDocs(second);
+      expect(await pagesOf(second)).toEqual(['intro']);
+      await commit(second);
+      expect(pullRequest()).toEqual({ added: [], changed: [], deleted: ['docs/usage.mdx'] });
+    }, 60_000);
+
+    it('neither brings back nor doubles pages when it syncs again before the pull request is merged', async () => {
+      const setup = await connected({ ...DOCS, 'docs/usage.mdx': '---\ntitle: "Usage"\n---\n\nUse it.' });
+      await importDocs(setup);
+      await trash.deletePage(setup.project.id, (await pageAt(setup, 'usage')).id);
+      await commit(setup);
+      const proposed = pullRequest();
+      expect(proposed.deleted).toEqual(['docs/guides/setup.md', 'docs/usage.mdx']);
+
+      commitTo('main', { 'docs/new.mdx': '---\ntitle: "New"\n---\n\nAdded in Git' });
+      await run(setup, { sourceRef: 'nibleaf/docs' });
+      expect((await importDocs(setup)).changedFiles).toMatchObject([{ path: 'docs/new.mdx', status: 'added' }]);
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro', 'new']);
+
+      // The Nibleaf branch never had new.mdx: that is not a deletion made in Git.
+      await commit(setup);
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro', 'new']);
+      expect(pullRequest()).toEqual(proposed);
+    }, 60_000);
+
+    it('asks about a page at the address of a file, and keeps the text it replaces in the history', async () => {
+      const setup = await fixture();
+      const starter = await setup.createPage({ title: 'Intro', slug: 'intro', content: 'Sample text' });
+      repository(DOCS);
+      await connect(setup);
+
+      const operation = await importDocs(setup);
+      expect(operation).toMatchObject({ status: 'CONFLICT', conflicts: [{ path: 'docs/intro.mdx', baseContent: null, theirsContent: INTRO }] });
+      expect((await pageAt(setup, 'intro')).content).toBe('Sample text');
+
+      await workflow.resolveGitConflict(setup.project.id, operation.conflicts[0]?.id ?? '', 'synthetic', 'THEIRS');
+      await workflow.processGitOperation(operation.id);
+      expect(await pageAt(setup, 'intro')).toMatchObject({ id: starter.id, content: '\nHello' });
+      expect(await db.prisma.pageRevision.findMany({ where: { pageId: starter.id } })).toMatchObject([{ content: 'Sample text' }]);
+    }, 60_000);
+
+    it('skips a file that is too large for a page, says so, and leaves it in the repository', async () => {
+      const setup = await connected({ ...DOCS, 'docs/large.mdx': 'x'.repeat(2_000_001) });
+      const operation = await importDocs(setup);
+      expect(operation.status).toBe('SUCCEEDED');
+      expect(operation.changedFiles).toContainEqual(expect.objectContaining({ path: 'docs/large.mdx', status: 'skipped', reason: 'too-large' }));
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
+
+      await commit(setup);
+      expect(pullRequest().deleted).toEqual(['docs/guides/setup.md']);
+    }, 60_000);
+
+    describe('a page whose new file cannot be written', () => {
+      const GUIDE = '# Guide\n\nRead me.\n';
+      const resolve = async (setup: Fixture, operation: Awaited<ReturnType<typeof commit>>, path: string, choice: 'OURS' | 'THEIRS') => {
+        const conflict = operation.conflicts.find((item) => item.path === path);
+        await workflow.resolveGitConflict(setup.project.id, conflict?.id ?? '', 'synthetic', choice);
+        await workflow.processGitOperation(operation.id);
+        return db.prisma.gitSyncOperation.findUniqueOrThrow({ where: { id: operation.id }, include: { conflicts: true } });
+      };
+
+      it.each(['OURS', 'THEIRS'] as const)(
+        'keeps guide.md when an unrelated guide.mdx is too large to read, and asks (%s)',
+        async (choice) => {
+          const setup = await connected({ 'docs/guide.md': GUIDE, 'docs/guide.mdx': 'x'.repeat(2_000_001) });
+          expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect(await pagesOf(setup)).toEqual(['guide']);
+
+          const asked = await commit(setup);
+          expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path: 'docs/guide.md', theirsContent: GUIDE }] });
+          expect(asked.error).toMatch(/conflict.*docs\/guide\.md.*docs\/guide\.mdx/is);
+          expect(remote.repository?.heads.has('nibleaf/docs')).toBe(false);
+
+          // Either answer keeps the file: "Use Nibleaf" writes the page's text into it.
+          expect(await resolve(setup, asked, 'docs/guide.md', choice)).toMatchObject({ status: 'SUCCEEDED', error: null });
+          expect(filesOn('nibleaf/docs').get('docs/guide.md')).toBe(choice === 'THEIRS' ? GUIDE : asked.conflicts[0]?.oursContent);
+          expect(filesOn('nibleaf/docs').get('docs/guide.md')).toContain('Read me.');
+          expect(pullRequest()).toMatchObject({ added: [], deleted: [] });
+          expect(await pagesOf(setup)).toEqual(['guide']);
+
+          // With the page's text in the file, there is nothing left to ask.
+          if (choice === 'OURS') expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn('nibleaf/docs').has('docs/guide.md')).toBe(true);
+
+          // Once the large file has another name, the page's file is renamed as usual.
+          commitTo('nibleaf/docs', { 'docs/guide.mdx': null, 'docs/large.mdx': 'x'.repeat(2_000_001) });
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn('nibleaf/docs').has('docs/guide.md')).toBe(false);
+          expect(filesOn('nibleaf/docs').get('docs/guide.mdx')).toContain('Read me.');
+        },
+        60_000,
+      );
+
+      it('keeps the file of a page that moved to a language this connection does not write', async () => {
+        const setup = await connected({ 'docs/guide.md': GUIDE });
+        const french = await db.prisma.language.create({ data: { projectId: setup.project.id, code: 'fr', label: 'French' } });
+        await importDocs(setup);
+        const page = await pageAt(setup, 'guide');
+        await db.prisma.page.update({ where: { id: page.id }, data: { hidden: true } });
+        await pages.reorderPages(setup.project.id, { items: [{ id: page.id, parentId: null, position: 0, languageId: french.id }] });
+
+        const asked = await commit(setup);
+        expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path: 'docs/guide.md', oursContent: null, theirsContent: GUIDE }] });
+        expect(asked.error).toMatch(/conflict.*docs\/guide\.md.*docs\/fr\/guide\.mdx/is);
+        expect(remote.repository?.heads.has('nibleaf/docs')).toBe(false);
+
+        // Git's file becomes a page of this language again, and the moved page stays as it is.
+        expect((await resolve(setup, asked, 'docs/guide.md', 'THEIRS')).status).toBe('SUCCEEDED');
+        expect(pullRequest()).toEqual({ added: [], changed: [], deleted: [] });
+        expect(await db.prisma.page.findUniqueOrThrow({ where: { id: page.id } })).toMatchObject({ languageId: french.id, content: page.content });
+        expect(await db.prisma.page.count({ where: { projectId: setup.project.id, languageId: setup.language.id, hidden: true } })).toBe(1);
+      }, 60_000);
+
+      it.each([false, true])(
+        "keeps guide.md when the person keeps Git's unrelated guide.mdx (hidden %s)",
+        async (hidden) => {
+          const setup = await connected({ 'docs/guide.md': GUIDE });
+          await importDocs(setup);
+          if (hidden) await db.prisma.page.update({ where: { id: (await pageAt(setup, 'guide')).id }, data: { hidden: true } });
+          const other = '---\ntitle: "Other"\n---\n\nSomething else';
+          commitTo('main', { 'docs/guide.mdx': other });
+
+          const asked = await commit(setup);
+          expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path: 'docs/guide.mdx', theirsContent: other }] });
+          const resolved = await resolve(setup, asked, 'docs/guide.mdx', 'THEIRS');
+          expect(resolved.status).toBe('SUCCEEDED');
+          if (hidden) expect(resolved.changedFiles).toContainEqual(expect.objectContaining({ path: 'docs/guide.md', hidden: true }));
+          expect(pullRequest()).toEqual({ added: [], changed: hidden ? ['docs/guide.mdx'] : [], deleted: [] });
+          expect(asked.error).toMatch(/conflict.*docs\/guide\.md.*docs\/guide\.mdx/is);
+
+          expect((await pageAt(setup, 'guide-2')).hidden).toBe(hidden);
+          expect((await pageAt(setup, 'guide')).hidden).toBe(hidden);
+          // Both files have their own page now, so the next commit can rename guide.md.
+          expect(await pagesOf(setup)).toEqual(['guide', 'guide-2']);
+          await commit(setup);
+          expect(pullRequest()).toEqual({ added: ['docs/guide-2.mdx'], changed: hidden ? ['docs/guide.mdx'] : [], deleted: ['docs/guide.md'] });
+          expect(filesOn('nibleaf/docs').get('docs/guide-2.mdx')).toContain('Read me.');
+        },
+        60_000,
+      );
+    });
+
+    it('refuses a folder named like another language with its reason, and proposes no deletion', async () => {
+      const setup = await fixture();
+      await db.prisma.language.create({ data: { projectId: setup.project.id, code: 'fr', label: 'French' } });
+      repository({ ...DOCS, 'docs/fr/intro.mdx': '---\ntitle: "Accueil"\n---\n\nBonjour' });
+      await connect(setup);
+
+      await expect(importDocs(setup)).rejects.toThrow(/nothing was changed in Nibleaf.*docs\/fr\/intro\.mdx is outside the main\/en content folder/);
+      expect(await pagesOf(setup)).toEqual([]);
+      await commit(setup);
+      expect(pullRequest()).toEqual({ added: [], changed: [], deleted: [] });
+    }, 60_000);
+
+    it('does not double pages when the repository is disconnected and connected again, or its branch changes', async () => {
+      const setup = await connected();
+      await importDocs(setup);
+      await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+      await connect(setup);
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
+
+      // Unsent edits survive a new Nibleaf branch: the files they started from are the same there.
+      await pages.updatePage(setup.project.id, (await pageAt(setup, 'intro')).id, { content: 'Hello again' });
+      await pages.updatePage(setup.project.id, (await pageAt(setup, 'guides/setup')).id, { content: 'Install it now.' });
+      await connect(setup, 'nibleaf/other');
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
+      expect((await pageAt(setup, 'intro')).content).toBe('Hello again');
+    }, 60_000);
+
+    it('imports what changed on the base branch while the repository was disconnected', async () => {
+      const setup = await connected();
+      await importDocs(setup);
+      await commit(setup);
+      await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+      commitTo('main', Object.fromEntries(filesOn('nibleaf/docs')));
+      commitTo('main', { 'docs/intro.mdx': '---\ntitle: "Intro"\n---\n\nFrom Git', 'docs/guides/setup.md': null });
+
+      await connect(setup);
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [{ path: 'docs/intro.mdx', status: 'modified' }] });
+      expect((await pageAt(setup, 'intro')).content).toBe('\nFrom Git');
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
+    }, 60_000);
+
+    /** The rows a connection saved before the fix: every file, as if both sides had agreed on it. */
+    const recordAsBefore = async (setup: Fixture) => {
+      const connection = await db.prisma.gitConnection.findUniqueOrThrow({ where: { projectId: setup.project.id } });
+      const known = await db.prisma.page.findMany({ where: { projectId: setup.project.id, kind: 'PAGE' }, select: { id: true, path: true } });
+      const pageIds = new Map(known.map((page) => [page.path, page.id]));
+      await db.prisma.gitFileState.deleteMany({ where: { connectionId: connection.id } });
+      await db.prisma.gitFileState.createMany({
+        data: [...filesOn('main')]
+          .filter(([path]) => /\.mdx?$/.test(path) && path.startsWith('docs/'))
+          .map(([path, content]) => ({
+            connectionId: connection.id,
+            path,
+            pageId: pageIds.get(path.replace(/^docs\/|\.mdx?$/g, '')),
+            ownership: 'SHARED',
+            branchId: setup.branch.id,
+            languageId: setup.language.id,
+            baseContent: content,
+            baseBlobSha: blobSha(content),
+            remoteBlobSha: blobSha(content),
+          })),
+      });
+      return connection;
+    };
+
+    it('repairs an old visible import once, then respects an intentional dashboard unhide', async () => {
+      const source = hiddenIntro.replace('hidden: true', 'draft: true # pending');
+      const setup = await connected({ [path]: source });
+      const page = await setup.createPage({ title: 'Intro', slug: 'intro', content: 'Hello' });
+      await recordAsBefore(setup);
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [{ path, hidden: true }] });
+      expect(await pageAt(setup, 'intro')).toMatchObject({ id: page.id, hidden: true });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(filesOn('nibleaf/docs').get(path)).toBe(source);
+      await db.prisma.page.update({ where: { id: page.id }, data: { hidden: false } });
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(filesOn('nibleaf/docs').get(path)).toBe(INTRO);
+    });
+
+    it('accepts visibility edits in Markdown before the first rename', async () => {
+      const file = 'docs/intro.md';
+      const setup = await connected({ [file]: INTRO });
+      await importDocs(setup);
+      for (const hidden of [true, false]) {
+        commitTo('main', { [file]: hidden ? hiddenIntro : INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'intro')).hidden).toBe(true);
+      }
+    });
+
+    it('repairs a connection saved before the fix on its next sync', async () => {
+      const setup = await connected();
+      await recordAsBefore(setup);
+      await importDocs(setup);
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
+
+      // From here a deletion is a person's.
+      await trash.deletePage(setup.project.id, (await pageAt(setup, 'intro')).id);
+      await importDocs(setup);
+      expect(await pagesOf(setup)).toEqual(['guides/setup']);
+    }, 60_000);
+
+    it('puts the files back in an open pull request that proposes to delete them', async () => {
+      // What the first commit of such a connection left: the generated files on the Nibleaf branch and in the
+      // recorded agreement, and the docs in neither.
+      const setup = await connected({ 'README.md': '# Acme\n' });
+      await commit(setup);
+      commitTo('main', DOCS);
+      // It had no note of which commit was read.
+      await db.prisma.gitAuditEvent.deleteMany({ where: { projectId: setup.project.id } });
+      await db.prisma.gitConnection.update({
+        where: { projectId: setup.project.id },
+        data: { remoteBaseSha: remote.repository?.heads.get('main') },
+      });
+      expect(pullRequest().deleted).toEqual(expect.arrayContaining(['docs/guides/setup.md', 'docs/intro.mdx']));
+
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED' });
+      await commit(setup);
+
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
+      expect(pullRequest().deleted.filter((path) => /\.mdx?$/.test(path) && path.startsWith('docs/'))).toEqual(['docs/guides/setup.md']);
+      expect(filesOn('nibleaf/docs').get('docs/intro.mdx')).toBe(INTRO);
+    }, 60_000);
+
+    it('keeps an edit that waits in the pull request, and syncs both sides once it is merged', async () => {
+      const setup = await connected({ 'docs/intro.mdx': INTRO });
+      await importDocs(setup);
+      const { id } = await pageAt(setup, 'intro');
+      await pages.updatePage(setup.project.id, id, { content: 'Second' });
+      await commit(setup);
+      // main still has the first text: nothing changed there.
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect((await pageAt(setup, 'intro')).content).toBe('Second');
+
+      // Merged while the writer goes on.
+      commitTo('main', Object.fromEntries(filesOn('nibleaf/docs')));
+      await pages.updatePage(setup.project.id, id, { content: 'Third' });
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect((await pageAt(setup, 'intro')).content).toBe('Third');
+      await commit(setup);
+      expect(pullRequest().changed).toContain('docs/intro.mdx');
+
+      // A later change on main is imported, and the text it replaces is in the page's history.
+      commitTo('main', { 'docs/intro.mdx': '---\ntitle: "Intro"\n---\n\nFrom Git' });
+      expect(await importDocs(setup)).toMatchObject({ changedFiles: [{ path: 'docs/intro.mdx', status: 'modified', page: true }] });
+      expect((await pageAt(setup, 'intro')).content).toBe('\nFrom Git');
+      expect(await db.prisma.pageRevision.count({ where: { pageId: id, content: 'Third' } })).toBe(1);
+    }, 60_000);
+
+    const mdx = (title: string, body: string) => `---\ntitle: "${title}"\n---\n\n${body}`;
+
+    it('brings in an edit made on the Nibleaf branch after someone saves the settings again', async () => {
+      const setup = await connected({ 'docs/intro.mdx': INTRO });
+      await importDocs(setup);
+      await commit(setup);
+      commitTo('nibleaf/docs', { 'docs/intro.mdx': mdx('Intro', 'From a reviewer') });
+      // Same repository, branches and path: only the token is new.
+      await connect(setup);
+      await commit(setup);
+
+      expect((await pageAt(setup, 'intro')).content).toBe('\nFrom a reviewer');
+      expect(filesOn('nibleaf/docs').get('docs/intro.mdx')).toBe(mdx('Intro', 'From a reviewer'));
+    }, 60_000);
+
+    it('stops instead of deleting pages when it cannot look up what the branch held', async () => {
+      const setup = await connected({ 'docs/intro.mdx': INTRO });
+      await commit(setup);
+      commitTo('main', { 'docs/new.mdx': mdx('New', 'Added in Git') });
+      await importDocs(setup);
+      const before = remote.repository?.heads.get('nibleaf/docs');
+
+      // The Nibleaf branch never had new.mdx. Without the lookup, that reads as deleted there.
+      remote.versionsUnavailable = true;
+      await expect(commit(setup)).rejects.toThrow(/docs\/new\.mdx/);
+      expect(await pagesOf(setup)).toEqual(['intro', 'new']);
+      expect(remote.repository?.heads.get('nibleaf/docs')).toBe(before);
+
+      remote.versionsUnavailable = false;
+      expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED' });
+      expect(await pagesOf(setup)).toEqual(['intro', 'new']);
+    }, 60_000);
+
+    it('keeps a page that only waits in the pull request when the repository is connected again', async () => {
+      const setup = await connected({ 'docs/intro.mdx': INTRO });
+      await importDocs(setup);
+      await setup.createPage({ title: 'Draft', slug: 'draft', content: 'Not merged yet' });
+      await commit(setup);
+      await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+      await connect(setup);
+
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect(await pagesOf(setup)).toEqual(['draft', 'intro']);
+    }, 60_000);
+
+    it('proposes no deletion after another import replaces the draft', async () => {
+      const setup = await connected({ ...DOCS, 'docs/old.mdx': mdx('Old', 'Not needed') });
+      await importDocs(setup);
+      await trash.deletePage(setup.project.id, (await pageAt(setup, 'old')).id);
+
+      // What a GitBook, Mintlify or Ghost import with "Replace the draft" does.
+      const replacement = await branches.createImportReplacementBranch(setup.project.id, 'gitbook', false);
+      await db.prisma.page.create({
+        data: {
+          projectId: setup.project.id,
+          branchId: replacement.id,
+          languageId: setup.language.id,
+          title: 'Welcome',
+          slug: 'welcome',
+          path: 'welcome',
+          content: 'From GitBook',
+        },
+      });
+      await branches.promoteImportReplacementBranch(setup.project.id, replacement.id);
+      expect(await pagesOf(setup)).toEqual(['welcome']);
+
+      await commit(setup);
+      // Only the page a person deleted before the import, and the .md file that is now .mdx.
+      const { deleted } = pullRequest();
+      expect(deleted).not.toContain('docs/intro.mdx');
+      expect(deleted).not.toContain('docs/guides/setup.md');
+      expect(deleted).toContain('docs/old.mdx');
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro', 'welcome']);
+    }, 60_000);
+
+    it('still proposes deleting the file of a page that was deleted forever', async () => {
+      const setup = await connected({ 'docs/intro.mdx': INTRO, 'docs/usage.mdx': mdx('Usage', 'Use it.') });
+      await importDocs(setup);
+      const { trashId } = await trash.deletePage(setup.project.id, (await pageAt(setup, 'usage')).id);
+      await trash.purgePageTrashItem(setup.project.id, trashId);
+      await commit(setup);
+      expect(pullRequest().deleted).toEqual(['docs/usage.mdx']);
+    }, 60_000);
+
+    it('moves a page Git deleted to Trash, and proposes its file again once it is restored', async () => {
+      const setup = await connected({ 'docs/intro.mdx': INTRO, 'docs/usage.mdx': mdx('Usage', 'Use it.') });
+      await importDocs(setup);
+      const { id } = await pageAt(setup, 'usage');
+      await pages.updatePage(setup.project.id, id, { content: 'Waiting for review' });
+      await commit(setup);
+      commitTo('main', Object.fromEntries(filesOn('nibleaf/docs')));
+      commitTo('main', { 'docs/usage.mdx': null });
+      commitTo('nibleaf/docs', { 'docs/usage.mdx': null });
+
+      expect(await importDocs(setup)).toMatchObject({ changedFiles: [{ path: 'docs/usage.mdx', status: 'deleted' }] });
+      expect(await pagesOf(setup)).toEqual(['intro']);
+      const [item, ...others] = await trash.listPageTrash(setup.project.id);
+      expect(others).toEqual([]);
+      expect(item).toMatchObject({ rootPageId: id, title: 'Usage' });
+
+      await trash.restorePageTrashItem(setup.project.id, item?.id ?? '');
+      expect(await pageAt(setup, 'usage')).toMatchObject({ id, content: 'Waiting for review' });
+      await importDocs(setup);
+      expect(await pagesOf(setup)).toEqual(['intro', 'usage']);
+      await commit(setup);
+      expect(pullRequest()).toEqual({ added: ['docs/usage.mdx'], changed: [], deleted: [] });
+      expect(await pagesOf(setup)).toEqual(['intro', 'usage']);
+    }, 60_000);
+
+    it('keeps the text of a page that becomes a folder in its history', async () => {
+      const setup = await fixture();
+      const parent = await setup.createPage({ title: 'Guide', slug: 'guide', content: 'How to start' });
+      await setup.createPage({ title: 'Setup', slug: 'setup', parentId: parent.id, path: 'guide/setup' });
+      await runApply(await observe(setup), [{ type: 'delete', path: 'guide.mdx', pageId: parent.id }]);
+      expect(await db.prisma.page.findUniqueOrThrow({ where: { id: parent.id } })).toMatchObject({ kind: 'GROUP', content: '' });
+      expect(await db.prisma.pageRevision.findMany({ where: { pageId: parent.id } })).toMatchObject([{ content: 'How to start' }]);
+    }, 60_000);
+
+    it('names a page whose earlier text is too long for its history', async () => {
+      const setup = await connected({ 'docs/intro.mdx': mdx('Intro', 'x'.repeat(600_000)) });
+      await importDocs(setup);
+      commitTo('main', { 'docs/intro.mdx': INTRO });
+      expect(await importDocs(setup)).toMatchObject({
+        changedFiles: [{ path: 'docs/intro.mdx', status: 'modified', page: true, address: '/intro', withoutHistory: true }],
+      });
+    }, 60_000);
+
+    it('names the new address of a file whose own address is taken', async () => {
+      const setup = await fixture();
+      await setup.createPage({ title: 'Usage', slug: 'usage', content: 'Written in Nibleaf' });
+      repository({ 'docs/intro.md': INTRO, 'docs/usage.md': mdx('Usage', 'Use it.') });
+      await connect(setup);
+      expect((await importDocs(setup)).changedFiles).toEqual([
+        { path: 'docs/intro.md', status: 'added', page: true },
+        { path: 'docs/usage.md', status: 'added', page: true, address: '/usage-2' },
+      ]);
+    }, 60_000);
+
+    it('links files with numbered names to their own pages when the repository is connected again', async () => {
+      const same = mdx('Guide', 'The same text');
+      const setup = await connected({
+        'docs/guide.md': same,
+        'docs/guide-2.md': same,
+        'docs/release-1.md': same,
+        'docs/release-2.md': same,
+        'docs/🎉/🚀.md': same,
+      });
+      await importDocs(setup);
+      const { id } = await pageAt(setup, 'release-1');
+      await trash.deletePage(setup.project.id, id);
+      await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+      await connect(setup);
+      await importDocs(setup);
+
+      const rows = await db.prisma.gitFileState.findMany({ where: { path: { endsWith: '.md' }, connection: { projectId: setup.project.id } } });
+      const paths = new Map(
+        (await db.prisma.page.findMany({ where: { projectId: setup.project.id }, select: { id: true, path: true } })).map((page) => [
+          page.id,
+          page.path,
+        ]),
+      );
+      expect(Object.fromEntries(rows.map((row) => [row.path, paths.get(row.pageId ?? '')]))).toEqual({
+        'docs/guide.md': 'guide',
+        'docs/guide-2.md': 'guide-2',
+        'docs/release-1.md': 'release-1',
+        'docs/release-2.md': 'release-2',
+        // Names with no letter or number.
+        'docs/🎉/🚀.md': 'group/page',
+      });
+    }, 60_000);
+
+    it('asks about a page that an older connection linked to a file with other text', async () => {
+      for (const sync of [importDocs, commit]) {
+        const setup = await fixture();
+        await setup.createPage({ title: 'Intro', slug: 'intro', content: 'Sample text' });
+        repository({ 'docs/intro.mdx': INTRO });
+        await connect(setup);
+        await recordAsBefore(setup);
+
+        expect(await sync(setup)).toMatchObject({
+          status: 'CONFLICT',
+          conflicts: [{ path: 'docs/intro.mdx', baseContent: null, oursContent: mdx('Intro', 'Sample text'), theirsContent: INTRO }],
+        });
+        expect(remote.repository?.heads.has('nibleaf/docs')).toBe(false);
+      }
+    }, 60_000);
+
+    it('never deletes the file when that page was renamed or deleted since', async () => {
+      const setup = await fixture();
+      const [renamed, deleted] = [
+        await setup.createPage({ title: 'Intro', slug: 'intro', content: 'Sample text' }),
+        await setup.createPage({ title: 'Usage', slug: 'usage', content: 'Sample text' }),
+      ];
+      repository({ 'docs/intro.mdx': INTRO, 'docs/usage.mdx': mdx('Usage', 'Use it.') });
+      await connect(setup);
+      await recordAsBefore(setup);
+      await db.prisma.page.update({ where: { id: renamed.id }, data: { slug: 'start', path: 'start' } });
+      await trash.deletePage(setup.project.id, deleted.id);
+
+      await commit(setup);
+      expect(pullRequest()).toMatchObject({ added: ['docs/start.mdx'], deleted: [] });
+      expect(await pagesOf(setup)).toEqual(['intro', 'start', 'usage']);
+    }, 60_000);
+
+    it('keeps an older agreement that was true: an edit, a deletion and an unchanged page mean what they did', async () => {
+      const files = { 'docs/intro.mdx': INTRO, 'docs/same.mdx': mdx('Same', 'Same'), 'docs/usage.mdx': mdx('Usage', 'Use it.') };
+      const setup = await connected(files);
+      await importDocs(setup);
+      await recordAsBefore(setup);
+      const user = await db.prisma.user.create({ data: { name: 'Writer', email: `${randomUUID()}@example.com` } });
+      userIds.push(user.id);
+      await pages.updatePage(setup.project.id, (await pageAt(setup, 'intro')).id, { content: 'Hello again' }, user.id);
+      await trash.deletePage(setup.project.id, (await pageAt(setup, 'usage')).id);
+
+      expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED' });
+      expect(pullRequest()).toEqual({ added: [], changed: ['docs/intro.mdx'], deleted: ['docs/usage.mdx'] });
+    }, 60_000);
+  });
 });

@@ -10,6 +10,11 @@ type Translate = (key: MessageKey, variables?: MessageVariables) => string;
 // `details.reason` (e.g. a 409 `database:conflict` whose reason is a slug
 // clash); a reason entry wins over its code.
 const API_ERROR_MESSAGE_KEYS = new Map<string, MessageKey>([
+  ['jwt_no_audience', 'settings.authentication.reader.jwtNoAudience'],
+  ['jwt_used', 'settings.authentication.reader.jwtUsed'],
+  ['jwt_reader_revoked', 'settings.authentication.reader.jwtRevoked'],
+  ['jwt_two_readers', 'settings.authentication.reader.jwtTwoReaders'],
+  ['emergency_changed', 'settings.authentication.reader.restoreEmergencyChanged'],
   ['mcp:preview_stale', 'publish.reviewChanged'],
   ['publish:busy', 'publish.busy'],
   ['page:revision_conflict', 'editor.conflict.body'],
@@ -21,6 +26,7 @@ const API_ERROR_MESSAGE_KEYS = new Map<string, MessageKey>([
   ['structure_changed', 'editor.tree.structureChanged'],
   ['branch:main_changed', 'error.branchMainChanged'],
   ['branch:baseline_missing', 'error.branchBaselineMissing'],
+  ['branch:importing', 'error.branchImporting'],
   ['promote_raced', 'error.promoteRaced'],
   ['branch:promote_blocked', 'error.promoteBlocked'],
   ['proposal:page_not_live', 'proposals.notPublished'],

@@ -30,6 +30,7 @@ export const demoAnalyticsEvents = (tenantId: string, projectId: string, days: n
               source: 'backfill',
               receivedAt: time,
               userAgent,
+              network: `demo-visitor-${visit}`,
               device: visit % 3 === 0 ? 'mobile' : 'desktop',
               hashSalt: 'nibleaf-fictional-demo-v1',
               privacy: { visibility: 'public', allowCampaignDimensions: false, allowRawPublicSearchQueries: true },

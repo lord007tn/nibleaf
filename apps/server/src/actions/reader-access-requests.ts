@@ -1,5 +1,5 @@
 import { createJob, QueueNames } from '@nibleaf/bullmq';
-import { prisma } from '@nibleaf/database';
+import { type Prisma, prisma } from '@nibleaf/database';
 import { type EmailLanguage, renderReaderAccessRequestEmail, resolveEmailLanguage } from '@nibleaf/email';
 import { createLogger } from '@nibleaf/logger';
 import type { ReaderAccessRequestBody, ReaderAccessRequestsSettingBody } from '@nibleaf/validators';
@@ -142,30 +142,52 @@ export const setReaderAccessRequests = async (projectId: string, actorUserId: st
   return { enabled: project.readerAccessRequests };
 };
 
-const decide = async (projectId: string, requestId: string, actorUserId: string, status: 'APPROVED' | 'DECLINED') => {
-  const decided = await prisma.readerAccessRequest.updateMany({
+/** The request, while it still waits for an answer. */
+const pendingRequest = async (projectId: string, requestId: string) => {
+  const request = await prisma.readerAccessRequest.findFirst({
+    where: { id: requestId, projectId },
+    select: { id: true, email: true, name: true, status: true },
+  });
+  if (!request) throw notFound('access request', { id: requestId });
+  if (request.status !== 'PENDING') throw conflict('This request was already answered.');
+  return request;
+};
+
+/** Record the answer, once: whoever answers second is refused. */
+const decide = async (
+  client: Prisma.TransactionClient,
+  projectId: string,
+  requestId: string,
+  actorUserId: string,
+  status: 'APPROVED' | 'DECLINED',
+): Promise<void> => {
+  const decided = await client.readerAccessRequest.updateMany({
     where: { id: requestId, projectId, status: 'PENDING' },
     data: { status, decidedAt: new Date(), decidedById: actorUserId },
   });
-  if (decided.count !== 1) {
-    const exists = await prisma.readerAccessRequest.findFirst({ where: { id: requestId, projectId }, select: { id: true } });
-    if (!exists) throw notFound('access request', { id: requestId });
-    throw conflict('This request was already answered.');
-  }
-  return prisma.readerAccessRequest.findUniqueOrThrow({ where: { id: requestId }, select: { id: true, email: true, name: true } });
+  if (decided.count !== 1) throw conflict('This request was already answered.');
 };
 
-/** Approve: invite the person to the whole site (they get the usual invitation email). */
+/** Approve: invite the person to the whole site (they get the usual invitation
+ *  email). The answer is saved with the invitation, so if that fails the request
+ *  still waits and can be approved again. */
 export const approveReaderAccessRequest = async (projectId: string, requestId: string, actorUserId: string, language?: EmailLanguage) => {
-  const request = await decide(projectId, requestId, actorUserId, 'APPROVED');
-  const invited = await inviteReader(projectId, actorUserId, { email: request.email, ...(request.name ? { name: request.name } : {}) }, language);
+  const request = await pendingRequest(projectId, requestId);
+  const invited = await inviteReader(
+    projectId,
+    actorUserId,
+    { email: request.email, ...(request.name ? { name: request.name } : {}) },
+    language,
+    (tx) => decide(tx, projectId, requestId, actorUserId, 'APPROVED'),
+  );
   await logAudit({ projectId, readerId: invited.reader.id, actorUserId, action: 'ACCESS_REQUEST_APPROVED' });
-  return { id: request.id, readerId: invited.reader.id };
+  return { id: request.id, readerId: invited.reader.id, delivery: invited.delivery };
 };
 
 /** Decline quietly: the person isn't told, and can't ask again for 30 days. */
 export const declineReaderAccessRequest = async (projectId: string, requestId: string, actorUserId: string) => {
-  const request = await decide(projectId, requestId, actorUserId, 'DECLINED');
+  const request = await pendingRequest(projectId, requestId);
+  await decide(prisma, projectId, requestId, actorUserId, 'DECLINED');
   await logAudit({ projectId, actorUserId, action: 'ACCESS_REQUEST_DECLINED', metadata: { email: request.email } });
   return { id: request.id };
 };

@@ -43,6 +43,8 @@
     },
     "apps/server": {
       "entry": ["src/scripts/grant-admin.ts"],
+      // A Docusaurus repository read as data by importers/docusaurus.test.ts.
+      "ignore": ["src/actions/importers/fixtures/docusaurus-site/**"],
       "ignoreDependencies": ["quansync"]
     },
     "apps/app": {

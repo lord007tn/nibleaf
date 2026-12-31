@@ -1,3 +1,4 @@
+import type { MdxWarning } from '@nibleaf/shared/docusaurus';
 import { useQuery } from '@tanstack/react-query';
 import { useSessionMutation as useMutation, useSessionQueryClient as useQueryClient } from '@/integrations/tanstack-query/session-cache';
 import { api } from '@/services/api';
@@ -19,7 +20,21 @@ export interface GitOperation {
   kind: string;
   status: string;
   commitMessage: string | null;
-  changedFiles: Array<{ path: string; status: string }> | null;
+  /** `page`: whether the file is a page; absent from an operation a server older than #1105 ran.
+   *  `address`: the page's, when it isn't the file's own or its earlier text is not in its history (`withoutHistory`). */
+  changedFiles: Array<{
+    path: string;
+    status: string;
+    page?: boolean;
+    address?: string;
+    withoutHistory?: boolean;
+    warnings?: MdxWarning[];
+    hidden?: boolean;
+    noindex?: boolean;
+    unreadable?: boolean;
+    restrictionRemoved?: boolean;
+    publicRepository?: boolean;
+  }> | null;
   pullRequestNo: number | null;
   pullRequestUrl: string | null;
   error: string | null;

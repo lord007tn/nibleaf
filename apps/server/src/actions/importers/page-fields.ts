@@ -17,7 +17,12 @@ export interface ImportedPage {
   translationKey?: string;
   position?: number;
   hidden?: boolean;
+  /** Keep the page out of search. The page's other search settings stay as they are. */
+  noindex?: true;
 }
+
+const withNoindex = (config: PageConfig, page: Pick<ImportedPage, 'noindex'>): PageConfig =>
+  page.noindex ? { ...config, seo: { ...config.seo, noindex: true } } : config;
 
 /** An imported config with its category icon kept only when the reader draws
  *  it (or the page already had it). */
@@ -38,7 +43,7 @@ export const overwrittenPageFields = (page: Omit<ImportedPage, 'content'>, store
     ...(page.description !== undefined ? { description: page.description } : {}),
     // Only icons the reader draws (or the one the page already had); others are dropped.
     ...(page.icon !== undefined ? { icon: importedPageIcon(page.icon, stored.icon) } : {}),
-    ...(config !== undefined ? { config: { ...existingConfig, ...config } } : {}),
+    ...(config !== undefined || page.noindex ? { config: withNoindex({ ...existingConfig, ...config }, page) } : {}),
     ...(page.translationKey !== undefined ? { translationKey: page.translationKey } : {}),
     ...(page.position !== undefined ? { position: page.position } : {}),
     ...(page.hidden !== undefined ? { hidden: page.hidden } : {}),
@@ -50,7 +55,7 @@ export const createdPageFields = (page: Omit<ImportedPage, 'content'>) => ({
   title: page.title,
   ...(page.description !== undefined ? { description: page.description } : {}),
   ...(page.icon !== undefined ? { icon: importedPageIcon(page.icon) } : {}),
-  ...(page.config !== undefined ? { config: withImportedCategoryIcon(page.config) } : {}),
+  ...(page.config !== undefined || page.noindex ? { config: withNoindex(withImportedCategoryIcon(page.config ?? {}), page) } : {}),
   ...(page.translationKey !== undefined ? { translationKey: page.translationKey } : {}),
   ...(page.position !== undefined ? { position: page.position } : {}),
 });

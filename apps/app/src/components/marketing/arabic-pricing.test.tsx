@@ -3,7 +3,9 @@ import { readdirSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { loadAlternativesPage } from '@/lib/comparison-page';
 import { marketingFaqs } from '@/lib/marketing-faqs';
+import { marketingHtmlToMarkdown } from '@/lib/marketing-markdown';
 import { ArabicPricingPage } from './arabic-pricing-page';
 import { pricingAr } from './copy/pricing.ar';
 import { pricingEn } from './copy/pricing.en';
@@ -25,9 +27,30 @@ type Head = {
 const pathOf = (href: string) => new URL(href, ORIGIN).pathname;
 const arabicLetters = /[؀-ۿ]/;
 
+it.each(['en', 'ar'] as const)('includes both draft sources in %s pricing and GitBook FAQ structured data', async (lang) => {
+  const pricing = lang === 'ar' ? await import('./pages/ar-pricing') : await import('./pages/pricing');
+  for (const { head } of [await pricing.load(), await loadAlternativesPage('gitbook', lang)]) {
+    const faq = head.scripts?.map((script) => JSON.parse(String(script.children))).find((item) => item['@type'] === 'FAQPage');
+    expect(JSON.stringify(faq.mainEntity)).toContain(
+      lang === 'en'
+        ? 'AI assist can draft with the site’s AI connection or the server key.'
+        : 'يكتب مساعد الذكاء الاصطناعي المسودات عبر اتصال الموقع أو مفتاح الخادم.',
+    );
+  }
+});
+
 describe('/ar/pricing', () => {
   const html = renderToStaticMarkup(<ArabicPricingPage />);
   const english = renderToStaticMarkup(<PricingPage />);
+
+  it('keeps included features in both Markdown tables', () => {
+    expect(marketingHtmlToMarkdown(english, ORIGIN)).toContain('| Notion-style editor over plain Markdown | Included | Included |');
+    expect(marketingHtmlToMarkdown(html, ORIGIN)).toContain('| محرر بأسلوب Notion، والمحتوى Markdown عادي | مضمّن | مضمّن |');
+  });
+
+  it('asks the reader to check component and asset compatibility at the destination', () => {
+    expect(parseHTML(html).document.querySelector('table')?.textContent).toContain('تحقّق من توافق المكوّنات والملفات في الوجهة');
+  });
 
   it('renders Arabic, right to left, with the language switch on /pricing', () => {
     expect(html).toMatch(/^<div lang="ar" dir="rtl"/);

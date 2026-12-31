@@ -378,6 +378,7 @@ export const upsertOpenApiDocument = async (organizationId: string, projectId: s
   if (['changelog', 'robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt'].includes(body.path)) {
     throw badRequest('That API Reference path is reserved by the published site.', { path: body.path });
   }
+  // Every version counts, also one an import is filling: its pages move to main with their addresses.
   const collision = await prisma.page.findFirst({ where: { projectId, path: body.path }, select: { id: true } });
   if (collision) {
     throw badRequest('That API Reference path is already used by a documentation page.', { path: body.path });

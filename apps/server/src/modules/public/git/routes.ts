@@ -18,6 +18,12 @@ const gitRoutes = {
     description: 'Return an immutable READY pull-request preview snapshot by unguessable token.',
     responses: { 200: { description: 'preview snapshot' }, ...errorResponses },
   }),
+  previewFile: createRouteConfig({
+    guard: passthrough,
+    tags: ['public'],
+    description: 'Stream a stored file that a page of a pull-request preview uses, for whoever may open that preview.',
+    responses: { 200: { description: 'ok' }, ...errorResponses },
+  }),
   webhook: createRouteConfig({
     guard: passthrough,
     tags: ['public'],

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigDirtyProvider } from '@/components/project-settings/shared';
 import type { Project, ReaderAccessData } from '@/hooks/api';
+import { ApiResponseError } from '@/hooks/api/client-helpers';
 import { ReaderAccessSettings } from './reader-access-settings';
 
 const MUTATIONS = [
@@ -20,7 +21,10 @@ const MUTATIONS = [
   'deleteAudience',
   'saveJwt',
   'testJwt',
+  'unlink',
   'emergency',
+  'emergencyRestore',
+  'restore',
 ] as const;
 type MutationMock = { mutateAsync: ReturnType<typeof vi.fn>; isPending: boolean; variables: string | undefined };
 const mutation = (): MutationMock => ({ mutateAsync: vi.fn(), isPending: false, variables: undefined });
@@ -29,7 +33,7 @@ const mocks = vi.hoisted(() => ({
   pages: { data: [] as unknown, isPending: false, isError: false, isFetching: false, refetch: vi.fn() },
   status: 'admin' as 'admin' | 'notAdmin' | 'pending',
   edit: 'edit',
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
   m: {} as Record<(typeof MUTATIONS)[number], MutationMock>,
 }));
 vi.mock('@nibleaf/i18n/react', () => ({
@@ -72,8 +76,11 @@ vi.mock('../api/hooks', () => ({
   useCreateAudience: () => mocks.m.createAudience,
   useDeleteAudience: () => mocks.m.deleteAudience,
   useSaveJwtConfig: () => mocks.m.saveJwt,
+  useUnlinkPortalSubject: () => mocks.m.unlink,
   useTestJwt: () => mocks.m.testJwt,
   useEmergencyRevoke: () => mocks.m.emergency,
+  useEmergencyRestore: () => mocks.m.emergencyRestore,
+  useRestoreReaderAccess: () => mocks.m.restore,
 }));
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 
@@ -124,6 +131,7 @@ const readerData = (overrides: Partial<ReaderAccessData> = {}): ReaderAccessData
   audiences: [],
   jwt: { ...JWT },
   audit: [],
+  restorableEmergency: null,
   ...overrides,
 });
 
@@ -385,7 +393,7 @@ describe('inviting readers', () => {
   });
 
   it('invites several readers at once and refuses a list with a typo, under the field', async () => {
-    mocks.m.inviteMany.mutateAsync.mockResolvedValue({ invited: 2, readers: [] });
+    mocks.m.inviteMany.mutateAsync.mockResolvedValue({ invited: 2, readers: [], notQueued: [], notInvited: [] });
     await render();
     const emails = field('settings.visibility.invite.label');
     await type(emails, 'a@example.com, b@example');
@@ -424,8 +432,73 @@ describe('inviting readers', () => {
   });
 });
 
+describe('an invitation email that could not be sent', () => {
+  const notSent = (emails: string) => `settings.visibility.invite.notSent {"emails":"${emails}"}`;
+
+  it('is said next to the form, for one address or several, and only the sent ones count as sent', async () => {
+    mocks.m.inviteOne.mutateAsync.mockResolvedValue({ activationUrl: 'https://docs.example.com/activate?token=t', delivery: 'failed' });
+    await render();
+    const emails = field('settings.visibility.invite.label');
+    await type(emails, 'lee@example.com');
+    await submitFormOf(emails);
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(notSent('lee@example.com'));
+    expect(container.querySelector<HTMLInputElement>('input[readonly]')?.value).toContain('activate?token=t');
+    expect(mocks.toast.success).not.toHaveBeenCalled();
+
+    mocks.m.inviteMany.mutateAsync.mockResolvedValue({
+      invited: 3,
+      readers: [],
+      notQueued: ['a@example.com', 'b@example.com'],
+      notInvited: ['d@example.com'],
+    });
+    await type(emails, 'a@example.com, b@example.com, c@example.com, d@example.com');
+    await submitFormOf(emails);
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(notSent('a@example.com, b@example.com'));
+    expect(container.querySelectorAll('[role="alert"]')[1]?.textContent).toBe('settings.visibility.invite.notInvited {"emails":"d@example.com"}');
+    expect(mocks.toast.success).toHaveBeenCalledWith('settings.visibility.invite.sentMany {"count":1}');
+  });
+
+  it('keeps the active status beside a failed delivery', async () => {
+    const data = readerData();
+    mocks.data = { ...data, readers: data.readers.map((reader) => ({ ...reader, status: 'ACTIVE', invitationDeliveryFailed: true })) };
+    await render();
+    expect(rows()[0]?.textContent).toContain('settings.authentication.reader.status.active');
+    expect(rows()[0]?.textContent).toContain('settings.visibility.list.notDelivered');
+  });
+
+  it('shows a failed invitation beside its resend action until the list refreshes', async () => {
+    const data = readerData();
+    mocks.data = { ...data, readers: data.readers.map((r) => ({ ...r, invitationDeliveryFailed: r.status === 'INVITED' })) };
+    mocks.m.resend.mutateAsync.mockResolvedValue({ delivery: 'queued' });
+    await render();
+    expect(container.textContent).toContain('settings.visibility.list.notDelivered');
+    await act(async () => button(container, 'settings.visibility.list.resend')?.click());
+    expect(mocks.m.resend.mutateAsync).toHaveBeenCalledWith('r-invited');
+    await refetch(readerData());
+    expect(container.textContent).not.toContain('settings.visibility.list.notDelivered');
+  });
+
+  it('is said when it is sent again and when a request is approved', async () => {
+    mocks.m.resend.mutateAsync.mockResolvedValue({ delivery: 'failed' });
+    mocks.m.approve.mutateAsync.mockResolvedValue({ delivery: 'failed' });
+    mocks.data = readerData({
+      readerAccessRequests: true,
+      accessRequests: [{ id: 'q1', email: 'kim@example.com', name: 'Kim', note: null, createdAt: '2026-11-09T00:00:00.000Z' }],
+    });
+    await render();
+    const invited = rows().find((row) => row.textContent?.includes('settings.visibility.status.invited'));
+    if (!invited) throw new Error('Expected the invited reader');
+    await chooseAction(invited, 'settings.visibility.list.resend');
+    expect(mocks.toast.error).toHaveBeenLastCalledWith(notSent('ana@example.com'));
+    await act(async () => button(container, 'settings.visibility.requests.approve')?.click());
+    expect(mocks.toast.error).toHaveBeenLastCalledWith(notSent('kim@example.com'));
+    expect(mocks.toast.success).not.toHaveBeenCalled();
+  });
+});
+
 describe('access requests', () => {
   it('turns access requests on, and approves or declines a request in one click', async () => {
+    mocks.m.approve.mutateAsync.mockResolvedValue({ delivery: 'queued' });
     mocks.m.requests.mutateAsync.mockResolvedValue(undefined);
     await render();
     expect(container.textContent).not.toContain('settings.visibility.requests.empty');
@@ -459,14 +532,18 @@ describe('the reader list', () => {
   const readerRows = () => rows().filter((row) => row.closest('[aria-label="settings.visibility.list.title"]'));
 
   it('lists each reader with status and dates, and offers actions only while they have access', async () => {
-    mocks.m.resend.mutateAsync.mockResolvedValue(undefined);
+    mocks.m.resend.mutateAsync.mockResolvedValue({ delivery: 'queued' });
     await render();
     const [invited, revoked] = readerRows();
     expect(invited?.textContent).toContain('settings.visibility.status.invited');
     expect(invited?.textContent).toContain('settings.visibility.list.neverSeen');
     expect(revoked?.textContent).toContain('settings.authentication.reader.status.revoked');
     expect(revoked?.textContent).toContain('settings.visibility.list.revokedOn');
-    expect(revoked?.querySelector('button')).toBeNull();
+    if (!revoked) throw new Error('Expected the revoked reader');
+    mocks.m.restore.mutateAsync.mockResolvedValue(undefined);
+    await chooseAction(revoked, 'settings.authentication.reader.restore');
+    expect(mocks.m.restore.mutateAsync).toHaveBeenCalledWith('r-revoked');
+    expect(mocks.toast.success).toHaveBeenCalledWith('settings.authentication.reader.restored {"name":"Sam"}');
     if (!invited) throw new Error('Expected the invited reader');
     // The menu is named after the reader.
     expect(buttons(invited)[0]?.getAttribute('aria-label')).toBe('settings.visibility.actionsFor {"name":"ana@example.com"}');
@@ -699,6 +776,74 @@ describe('advanced access', () => {
     expect(region()).toBeNull();
   });
 
+  it.each(['unknown', 'empty'])('focuses and describes the invalid mapping on Enter (%s)', async (issue) => {
+    await render();
+    await openAdvanced();
+    const mapping = field('settings.visibility.jwt.claimMapping');
+    const details = mapping.closest('details');
+    await type(mapping, issue === 'unknown' ? '{"staff":"gone"}' : '{"":"gone"}');
+    const issuer = field('settings.visibility.jwt.issuer');
+    issuer.focus();
+    await pressEnterIn(issuer);
+    const target = issue === 'unknown' ? container.querySelector<HTMLElement>('[aria-label="staff"]') : mapping;
+    expect(details?.open).toBe(issue === 'empty');
+    expect(document.activeElement).toBe(target);
+    expect(errorOf(target as HTMLElement)).toBe(
+      issue === 'unknown' ? 'settings.visibility.jwt.replaceUnknown' : 'settings.visibility.jwt.error.invalid',
+    );
+    expect(mocks.m.saveJwt.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('picks audiences by name, distinguishes duplicates and retains unknown mappings', async () => {
+    mocks.data = readerData({
+      jwt: { ...JWT, claimMapping: { customer: 'gone', staff: 'a' } },
+      audiences: ['a', 'b'].map((id) => ({ id, name: 'Staff', grants: [], _count: { readers: 0 } })),
+    });
+    await render();
+    await openAdvanced();
+    mocks.m.saveJwt.mutateAsync.mockRejectedValue(new ApiResponseError('One or more audiences do not belong to this site.', 400));
+    expect(container.textContent).toContain('settings.visibility.jwt.unknownAudience');
+    expect(container.textContent).toContain('gone');
+    const pick = container.querySelector<HTMLButtonElement>('[aria-label="staff"]');
+    await act(async () => pick?.click());
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.map((o) => o.textContent)).toEqual(['Staff (a)', 'Staff (b)']);
+    await act(async () => options[1]?.click());
+    expect(JSON.parse(field('settings.visibility.jwt.claimMapping').value)).toEqual({ customer: 'gone', staff: 'b' });
+    await saveBar();
+    expect(mocks.m.saveJwt.mutateAsync).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('settings.visibility.jwt.replaceUnknown');
+    await act(async () => button(container, 'common.delete')?.click());
+    expect(JSON.parse(field('settings.visibility.jwt.claimMapping').value)).toEqual({ staff: 'b' });
+  });
+
+  it.each([true, false])('offers the portal confirmation only for eligible readers (revoked=%s)', async (revoked) => {
+    mocks.m.testJwt.mutateAsync.mockRejectedValue(
+      new ApiResponseError('refused', 400, undefined, undefined, undefined, undefined, undefined, {
+        reason: 'jwt_two_readers',
+        readerId: 'r1',
+        readerEmail: 'sam@example.com',
+        targetEmail: 'ana@example.com',
+        revokedReader: revoked ? 'sam@example.com' : undefined,
+      }),
+    );
+    await render();
+    await openAdvanced();
+    await type(field('settings.authentication.reader.jwtTest'), 'sample');
+    await act(async () => button(container, 'settings.authentication.reader.jwtTest')?.click());
+    const action = button(container, 'settings.visibility.jwt.unlink');
+    if (revoked) {
+      expect(action).toBeUndefined();
+      expect(container.textContent).toContain('settings.visibility.jwt.revokedConflict');
+      expect(container.textContent).toContain('sam@example.com');
+    } else {
+      await act(async () => action?.click());
+      expect(dialog()?.textContent).toContain('ana@example.com');
+      await confirmDialog();
+      expect(mocks.m.unlink.mutateAsync).toHaveBeenCalledWith({ readerId: 'r1', token: 'sample' });
+    }
+  });
+
   it('labels every JWT input and shows a problem after the field is left', async () => {
     await render();
     await openAdvanced();
@@ -751,7 +896,7 @@ describe('advanced access', () => {
   });
 
   it('runs the emergency revocation from a confirmation', async () => {
-    mocks.m.emergency.mutateAsync.mockResolvedValue(undefined);
+    mocks.m.emergency.mutateAsync.mockResolvedValue({ readers: 3 });
     mocks.data = readerData({ audit: [{ id: 'e1', action: 'READER_REVOKED', createdAt: '2026-11-09T10:00:00.000Z' }] });
     await render();
     await openAdvanced();
@@ -760,7 +905,52 @@ describe('advanced access', () => {
     expect(dialog()?.textContent).toContain('settings.authentication.reader.emergencyConfirm');
     await confirmDialog();
     expect(mocks.m.emergency.mutateAsync).toHaveBeenCalled();
-    expect(mocks.toast.success).toHaveBeenCalledWith('settings.authentication.reader.emergencySuccess');
+    expect(mocks.toast.success).toHaveBeenCalledWith('settings.authentication.reader.emergencySuccess {"count":3}');
+    expect(button(container, 'settings.authentication.reader.restoreEmergencyAction')).toBeUndefined();
+  });
+
+  it('lists what an emergency revocation turned off, and restores its readers from a confirmation', async () => {
+    mocks.m.emergencyRestore.mutateAsync.mockResolvedValue({ readers: 3 });
+    const metadata = { readers: 3, emailDomains: ['a.example', 'b.example'], accessRequestsDisabled: false, jwtDisabled: true };
+    mocks.data = readerData({
+      restorableEmergency: { id: 'e1', createdAt: '2026-11-09T10:00:00.000Z', readers: 3 },
+      audit: [{ id: 'e1', action: 'EMERGENCY_REVOKE', createdAt: '2026-11-09T10:00:00.000Z', metadata }],
+    });
+    await render();
+    await openAdvanced();
+    expect(container.textContent).toContain('settings.authentication.reader.emergencyReaders {"count":3}');
+    expect(container.textContent).toContain('settings.authentication.reader.emergencyDomains {"domains":"a.example, b.example"}');
+    expect(container.textContent).toContain('settings.authentication.reader.emergencyJwt');
+    expect(container.textContent).not.toContain('settings.authentication.reader.emergencyRequests');
+    await act(async () => button(container, 'settings.authentication.reader.restoreEmergencyAction')?.click());
+    const confirmation = 'settings.authentication.reader.restoreEmergencyConfirm {"date":"Nov 9, 10:00","count":3}';
+    expect(dialog()?.textContent).toContain(confirmation);
+    expect(mocks.m.emergencyRestore.mutateAsync).not.toHaveBeenCalled();
+    // A second emergency shows up behind the open confirmation: it still says, and sends, what was reviewed.
+    mocks.data = readerData({ restorableEmergency: { id: 'e2', createdAt: '2026-11-09T11:00:00.000Z', readers: 5 } });
+    await render();
+    expect(dialog()?.textContent).toContain(confirmation);
+    await confirmDialog();
+    expect(mocks.m.emergencyRestore.mutateAsync).toHaveBeenCalledWith({ emergencyId: 'e1', readers: 3 });
+    expect(mocks.toast.success).toHaveBeenCalledWith('settings.authentication.reader.restoreEmergencySuccess {"count":3}');
+  });
+
+  it('shows a tested token as a success only when it would be accepted, with its audiences by name', async () => {
+    const audiences = [{ id: 'a1', name: 'Customers' }];
+    await render();
+    await openAdvanced();
+    await type(field('settings.authentication.reader.jwtTest'), 'header.payload.signature');
+    const test = () => act(async () => button(container, 'settings.authentication.reader.jwtTest')?.click());
+    mocks.m.testJwt.mutateAsync.mockRejectedValueOnce(new Error('no audience'));
+    await test();
+    expect(mocks.toast.error).toHaveBeenCalledWith('settings.authentication.reader.jwtInvalid');
+    mocks.m.testJwt.mutateAsync.mockResolvedValueOnce({ enabled: false, audiences });
+    await test();
+    expect(mocks.toast.warning).toHaveBeenCalledWith('settings.authentication.reader.jwtValidOff {"audiences":"Customers"}');
+    expect(mocks.toast.success).not.toHaveBeenCalled();
+    mocks.m.testJwt.mutateAsync.mockResolvedValueOnce({ enabled: true, audiences });
+    await test();
+    expect(mocks.toast.success).toHaveBeenCalledWith('settings.authentication.reader.jwtValid {"audiences":"Customers"}');
   });
 });
 

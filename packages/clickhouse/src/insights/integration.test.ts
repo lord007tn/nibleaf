@@ -2,9 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { demoAnalyticsEvents } from '../../scripts/demo-data';
 import { getClickHouseClient, insertAnalyticsEvents } from '../client';
+import { UNKNOWN_VISITOR } from '../events';
 import { deleteProjectAnalytics } from '../privacy';
 import { refreshProjectInsightsRollups } from '../rollups';
-import { fixedAnalyticsEvent } from '../testing';
+import { fixedAnalyticsEvent, VISITOR_COUNT_CASES } from '../testing';
 import { readInsightsProjectStatus } from './cache';
 import { readPageDetail, readPages } from './pages';
 import { resolveInsightsMeta } from './period';
@@ -21,7 +22,7 @@ import {
 } from './queries';
 import { InsightsReader, type InsightsScope } from './reader';
 import { readAiVisibility, readFeedback, readOverview, readPerformance } from './reports';
-import { readSearch } from './search';
+import { readSearch, TERM_VISITORS, termStatistics } from './search';
 
 const integration = process.env.CLICKHOUSE_INTEGRATION === '1' ? describe : describe.skip;
 integration('insights over real deduplicated facts', () => {
@@ -262,9 +263,10 @@ integration('insights over real deduplicated facts', () => {
     expect(report.kpis.aiAssistantVisits.value).toBeNull();
   }, 60_000);
 
-  it('hides every term below k distinct visits and respects a later opt-out', async () => {
+  it('hides every term one visitor searched for, however many visits, and respects a later opt-out', async () => {
     const privateScope = { ...scope, projectId: `${projectId}-privacy` };
-    const events = demoAnalyticsEvents(scope.tenantId, privateScope.projectId, 1).map((event) => ({ ...event, sessionHash: 'a'.repeat(64) }));
+    const visitorHash = `v1${'a'.repeat(62)}`;
+    const events = demoAnalyticsEvents(scope.tenantId, privateScope.projectId, 1).map((event) => ({ ...event, anonymousUserHash: visitorHash }));
     await insertAnalyticsEvents(events);
     try {
       const result = await querySearchInsights(privateScope);
@@ -299,14 +301,20 @@ integration('insights over real deduplicated facts', () => {
       });
     };
     const visit = () => randomUUID().replaceAll('-', '').repeat(2);
+    const newVisitor = () => `v1${visit().slice(2)}`;
     const termHash = (term: string) => createHash('sha256').update(term).digest('hex');
     /** One search: what it found, and whether the reader opened a result. */
-    const search = (term: string, resultCount: number, { session = visit(), clicked = false, minutesAgo = 60 } = {}) => {
+    const search = (
+      term: string,
+      resultCount: number,
+      { session = visit() as string | null, visitor = newVisitor() as string | null, clicked = false, minutesAgo = 60 } = {},
+    ) => {
       const searchId = randomUUID();
       return [
         event(
           {
             sessionHash: session,
+            anonymousUserHash: visitor,
             queryHash: termHash(term),
             sensitiveQueryText: term,
             payload: { name: 'search_query_submitted', searchId },
@@ -327,8 +335,19 @@ integration('insights over real deduplicated facts', () => {
       minutesAgo = 60,
     ) => event({ sessionHash, payload: { name: 'feedback_submitted', path, feedback, target } }, minutesAgo);
     const reader = visit();
+    const sameVisitor = newVisitor();
     const outsideWindow = 31 * 24 * 60;
-    const paths = ['two-readers', 'one-reader', 'no-consent', 'mostly-helpful', 'only-helpful', 'about-an-answer', 'long-ago', 'by-a-bot'];
+    const paths = [
+      'two-readers',
+      'one-reader',
+      'no-consent',
+      'mostly-helpful',
+      'only-helpful',
+      'about-an-answer',
+      'long-ago',
+      'by-a-bot',
+      'sent-early',
+    ];
 
     beforeAll(async () => {
       await insertAnalyticsEvents([
@@ -338,12 +357,29 @@ integration('insights over real deduplicated facts', () => {
         ...Array.from({ length: 3 }, () => search('never opened', 5)).flat(),
         // Two visits are too few to call a term with results a problem.
         ...Array.from({ length: 2 }, () => search('barely searched', 5)).flat(),
-        // Failed twice, but in one visit: the term stays hidden.
-        ...search('one visit only', 0, { session: reader }),
-        ...search('one visit only', 0, { session: reader, minutesAgo: 50 }),
+        // One visitor who sent a new session id each time, one visit from before visitor keys, and
+        // searches without consent: all three terms stay hidden.
+        ...Array.from({ length: 3 }, () => search('one visitor only', 0, { visitor: sameVisitor })).flat(),
+        ...Array.from({ length: 3 }, () => search('one old visit', 0, { visitor: null, session: reader })).flat(),
+        ...Array.from({ length: 3 }, () => search('nobody known', 0, { visitor: null, session: null })).flat(),
+        // Searches whose network wasn't known count as one visitor, and add nothing to a known one.
+        ...Array.from({ length: 3 }, () => search('unknown only', 0, { visitor: UNKNOWN_VISITOR })).flat(),
+        ...[UNKNOWN_VISITOR, sameVisitor, UNKNOWN_VISITOR].flatMap((visitor) => search('known and unknown', 0, { visitor })),
+        ...[UNKNOWN_VISITOR, sameVisitor, newVisitor()].flatMap((visitor) => search('unopened, one unknown', 5, { visitor })),
+        // Searches from before visitor keys count by visit, also when the row holds an id its client chose.
+        ...[null, 'a'.repeat(64)].flatMap((visitor) => search('two old visits', 0, { visitor })),
+        // One old visit and one visitor add up to two.
+        ...search('old and new', 0, { visitor: null }),
+        ...search('old and new', 0),
+        // Two visitors are too few here, however many visits they made.
+        ...[sameVisitor, sameVisitor, newVisitor()].flatMap((visitor) => search('opened by nobody', 5, { visitor })),
+        // One old visit and two visitors are enough.
+        ...[null, newVisitor(), newVisitor()].flatMap((visitor) => search('unopened, old and new', 5, { visitor })),
         ...Array.from({ length: 3 }, () => search('long ago', 0, { minutesAgo: outsideWindow })).flat(),
       ]);
       await insertAnalyticsEvents([
+        // Cast before the window, with a date inside it.
+        { ...vote('sent-early', 'not_helpful', visit()), receivedAt: new Date(Date.now() - outsideWindow * 60_000).toISOString() },
         vote('two-readers', 'not_helpful', visit()),
         vote('two-readers', 'not_helpful', visit()),
         vote('one-reader', 'not_helpful', reader),
@@ -369,14 +405,64 @@ integration('insights over real deduplicated facts', () => {
     it('finds failing terms outside the most-searched hundred', async () => {
       const report = await querySearchInsights(problemScope);
       expect(report.failedTerms.map((row) => row.term)).not.toContain('failing term');
+      expect(report.hiddenTerms.terms).toBe(5);
       const result = await queryFailedSearchTerms(problemScope, 50);
       expect(result.meta.availability).toBe('complete');
+      const oldAndNew = ['two old visits', 'old and new'].map((term) => ({
+        termId: termHash(term).slice(0, 24),
+        term,
+        visits: 2,
+        zeroResults: 2,
+        noClicks: 0,
+      }));
+      const unopened = ['never opened', 'unopened, old and new'].map((term) => ({
+        termId: termHash(term).slice(0, 24),
+        term,
+        visits: 3,
+        zeroResults: 0,
+        noClicks: 3,
+      }));
+      const byId = (a: { termId: string }, b: { termId: string }) => (a.termId < b.termId ? -1 : 1);
       expect(result.terms).toEqual([
         { termId: termHash('failing term').slice(0, 24), term: 'failing term', visits: 3, zeroResults: 3, noClicks: 0 },
-        { termId: termHash('never opened').slice(0, 24), term: 'never opened', visits: 3, zeroResults: 0, noClicks: 3 },
+        ...oldAndNew.sort(byId),
+        ...unopened.sort(byId),
       ]);
       expect((await queryFailedSearchTerms(problemScope, 1)).terms.map((row) => row.term)).toEqual(['failing term']);
     }, 60_000);
+    it.each(VISITOR_COUNT_CASES)(
+      'counts %s as %i for searches and for results nobody opened',
+      async (_label, count, rows) => {
+        const caseScope = { ...problemScope, projectId: `${projectId}-count-${randomUUID()}` };
+        // One browser session throughout, except where the rows name a second old one.
+        const sessions = { old1: visit(), old2: visit() };
+        const searches = (term: string, results: number) =>
+          rows.flatMap((row, index) =>
+            search(term, results, {
+              session: row === 'old2' ? sessions.old2 : sessions.old1,
+              visitor: row.startsWith('old') ? null : row,
+              minutesAgo: 60 + index * 5 + results,
+            }).map((item) => ({ ...item, projectId: caseScope.projectId, siteId: caseScope.projectId })),
+          );
+        await insertAnalyticsEvents([...searches('found nothing', 0), ...searches('unopened', 1)]);
+        try {
+          const reader = new InsightsReader(caseScope);
+          const terms = await reader.rows<{ visitors: number; visible: number }>(
+            `${termStatistics(`, ${TERM_VISITORS} AS visitors`)} SELECT visitors, visible FROM term_statistics`,
+          );
+          const shown = count >= 2 ? 1 : 0;
+          expect(terms.map((row) => [Number(row.visitors), Number(row.visible)])).toEqual([
+            [count, shown],
+            [count, shown],
+          ]);
+          const failed = (await queryFailedSearchTerms(caseScope, 50)).terms.map(({ term }) => term);
+          expect(failed).toEqual([...(shown ? ['found nothing'] : []), ...(count >= 3 ? ['unopened'] : [])]);
+        } finally {
+          await deleteProjectAnalytics(caseScope.tenantId, caseScope.projectId);
+        }
+      },
+      60_000,
+    );
     it('returns no term once the website opts out or goes private, nor for another tenant', async () => {
       for (const visibility of ['disabled_by_setting', 'private_site'] as const)
         expect((await queryFailedSearchTerms({ ...problemScope, visibility }, 50)).terms).toEqual([]);

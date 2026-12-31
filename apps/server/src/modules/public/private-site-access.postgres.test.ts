@@ -255,6 +255,56 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
     }
   });
 
+  it.each(['edit', 'add', 'publish', 'domain'])('releases starter documents without flushing the snapshot (%s)', async (action) => {
+    const { project } = await createSite(action);
+    const projectId = project.id;
+    const language = await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
+    const branch = await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
+    const draft = { projectId, languageId: language.id, branchId: branch.id };
+    const initial = new Date('2025-01-01');
+    await db.prisma.page.createMany({
+      data: SECRET_TITLES.map((title, index) => ({
+        ...draft,
+        title,
+        path: String(index),
+        slug: String(index),
+        updatedAt: initial,
+        createdAt: initial,
+      })),
+    });
+    const deployment = await db.prisma.deployment.update({
+      where: { projectId_version: { projectId, version: 1 } },
+      data: { commitMessage: 'Publish starter site', createdAt: new Date('2025-01-02') },
+    });
+    const receipt = await db.prisma.platformEvent.create({
+      data: { id: `publish-ready:${deployment.id}`, projectId, type: 'publish_ready', metadata: { auto: true, version: 1 } },
+    });
+    const get = (path: string) => app.request(`/api/public/sites/${projectId}/${path}`);
+    try {
+      const paths = ['page?path=guide', 'robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt', 'markdown?path=guide'];
+      for (const path of paths) {
+        const response = await get(path);
+        expect(response.status, path).toBe(path.startsWith('markdown') ? 404 : 200);
+        expect(response.headers.get('x-robots-tag'), path).toContain('noindex');
+        expect(response.headers.get('cache-control'), path).toContain('no-store');
+      }
+      if (action === 'domain')
+        await db.prisma.domain.create({
+          data: { projectId, domain: `${projectId}.example.test`, verified: true, verificationToken: randomUUID() },
+        });
+      if (action === 'edit') await db.prisma.page.updateMany({ where: { projectId, path: '0' }, data: { title: 'Edited title' } });
+      if (action === 'add') await db.prisma.page.create({ data: { ...draft, title: 'New', slug: 'new', path: 'new' } });
+      if (action === 'publish') await db.prisma.deployment.create({ data: { projectId, version: 2, status: 'PENDING' } });
+      for (const path of paths) {
+        const response = await get(path);
+        expect(response.status, path).toBe(200);
+        expect(response.headers.get('x-robots-tag'), path).toBeNull();
+      }
+    } finally {
+      await db.prisma.platformEvent.delete({ where: { id: receipt.id } });
+    }
+  });
+
   const setMode = async (mode: Mode) => {
     await db.prisma.project.update({ where: { id: site.projectId }, data: { accessMode: mode } });
     sites.invalidatePublishedSiteConfig(site.projectId);
@@ -325,6 +375,193 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
     });
   });
 
+  describe('pull request preview of a public site with hidden pages', () => {
+    const LEFT_OUT = [
+      'hidden-alpha',
+      'hidden-beta',
+      'hidden-group',
+      'hidden-later',
+      'trashed-later',
+      'deleted-later',
+      'disabled-language',
+      'language-off-later',
+    ];
+
+    /** Stores the site's whole draft as a ready preview, as every preview made
+     *  before hidden pages were left out holds it. Returns the draft and its token. */
+    const storePreview = async (projectId: string, createdById: string) => {
+      const { getCurrentSnapshot } = await import('@/actions/deployments');
+      const draft = await getCurrentSnapshot(projectId);
+      const connection = await db.prisma.gitConnection.create({ data: { projectId, repository: 'acme/docs', headBranch: 'nibleaf', createdById } });
+      const token = randomBytes(24).toString('base64url');
+      await db.prisma.gitPreview.create({
+        data: {
+          projectId,
+          connectionId: connection.id,
+          token,
+          sourceSha: randomUUID().replaceAll('-', ''),
+          status: 'READY',
+          snapshot: draft as unknown as Prisma.InputJsonValue,
+        },
+      });
+      return { draft: JSON.stringify(draft), token };
+    };
+    const openPreview = (token: string, headers: Record<string, string> = {}) => app.request(`/api/public/git/previews/${token}`, { headers });
+
+    /** A public site whose draft has visible pages, hidden ones and a language
+     *  readers can't open when the preview is made, and more withdrawn after. */
+    const previewOfDraft = async () => {
+      const { project, memberId } = await createSite('preview-hidden');
+      const projectId = project.id;
+      const language = await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
+      const disabled = await db.prisma.language.create({ data: { projectId, code: 'fr', label: 'French', enabled: false } });
+      const disabledLater = await db.prisma.language.create({ data: { projectId, code: 'de', label: 'German' } });
+      const branch = await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
+      const page = (name: string, extra: Partial<Prisma.PageUncheckedCreateInput> = {}) =>
+        db.prisma.page.create({
+          data: {
+            projectId,
+            branchId: branch.id,
+            languageId: language.id,
+            title: `${name} title`,
+            slug: name,
+            path: name,
+            description: `${name} description`,
+            content: `## ${name} heading\n\n${name} body\n\n![](/api/public/assets/${name}.png)`,
+            config: { seo: { metaTitle: `${name} meta` } },
+            ...extra,
+          },
+        });
+      const visible = await page('visible-guide');
+      const hidden = await page('hidden-alpha', { hidden: true });
+      const nested = await page('hidden-beta', { hidden: true, parentId: hidden.id });
+      const group = await page('hidden-group', { hidden: true, kind: 'GROUP' });
+      const child = await page('visible-child', { parentId: group.id });
+      const later = await page('hidden-later');
+      const trashed = await page('trashed-later');
+      const deleted = await page('deleted-later');
+      const off = await page('disabled-language', { languageId: disabled.id });
+      const offLater = await page('language-off-later', { languageId: disabledLater.id });
+      await db.prisma.project.update({
+        where: { id: projectId },
+        data: { config: { redirects: [{ from: '/old', to: '/hidden-alpha' }], navbar: { links: [{ label: 'Beta', href: '/hidden-beta' }] } } },
+      });
+      const { draft, token } = await storePreview(projectId, memberId);
+      for (const name of LEFT_OUT) expect(draft).toContain(`${name} body`);
+      // Withdrawn only after the preview was made.
+      await db.prisma.page.update({ where: { id: later.id }, data: { hidden: true } });
+      await (await import('@/actions/page-trash')).deletePage(projectId, trashed.id);
+      await db.prisma.page.delete({ where: { id: deleted.id } });
+      await db.prisma.language.update({ where: { id: disabledLater.id }, data: { enabled: false } });
+      const ids = Object.fromEntries([hidden, nested, group, later, trashed, deleted, off, offLater].map((item) => [item.slug, item.id]));
+      return { projectId, token, memberId, visible, child, ids };
+    };
+
+    describe.each(['a visitor', 'a member'])('opened by %s', (who) => {
+      let preview: Awaited<ReturnType<typeof previewOfDraft>>;
+      let body: string;
+      beforeAll(async () => {
+        preview = await previewOfDraft();
+        const response = await openPreview(preview.token, who === 'a member' ? { 'x-test-user': preview.memberId } : {});
+        expect(response.status).toBe(200);
+        body = await response.text();
+      });
+
+      it.each(LEFT_OUT)('leaves every trace of %s out', (name) => {
+        expect(body).not.toContain(name);
+        expect(body).not.toContain(preview.ids[name]);
+      });
+
+      it('keeps the visible pages', () => {
+        const { data } = JSON.parse(body) as { data: { snapshot: SiteSnapshot } };
+        expect(data.snapshot.pages.map((item) => item.id).sort()).toEqual([preview.visible.id, preview.child.id].sort());
+        expect(body).toContain('visible-guide body');
+        expect(data.snapshot.project.languages.map((item) => item.code)).toEqual(['en']);
+      });
+    });
+
+    it('leaves out the language that was the default when the preview was made, once it is turned off', async () => {
+      const { project, memberId } = await createSite('preview-default');
+      const projectId = project.id;
+      const english = await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
+      const arabic = await db.prisma.language.create({ data: { projectId, code: 'ar', label: 'Arabic', direction: 'RTL' } });
+      const branch = await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
+      for (const language of [english, arabic]) {
+        const title = `Guide ${language.code}`;
+        await db.prisma.page.create({ data: { projectId, branchId: branch.id, languageId: language.id, title, slug: 'guide', path: 'guide' } });
+      }
+      const { token } = await storePreview(projectId, memberId);
+      const { updateLanguage } = await import('@/actions/languages');
+      await updateLanguage(projectId, arabic.id, { isDefault: true });
+      await updateLanguage(projectId, english.id, { enabled: false });
+
+      const { data } = (await (await openPreview(token)).json()) as { data: { snapshot: SiteSnapshot } };
+      expect(data.snapshot.project.languages.map(({ code, isDefault }) => ({ code, isDefault }))).toEqual([{ code: 'ar', isDefault: true }]);
+      expect(data.snapshot.pages.map((page) => page.title)).toEqual(['Guide ar']);
+    });
+
+    it('refuses every preview that can not be opened in the same way', async () => {
+      const { project, memberId } = await createSite('preview-refusals');
+      const projectId = project.id;
+      await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
+      await db.prisma.branch.create({ data: { projectId, name: 'main', isDefault: true } });
+      const { token } = await storePreview(projectId, memberId);
+      const answer = async (address = token, headers: Record<string, string> = {}) => {
+        const response = await openPreview(address, headers);
+        return { status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() };
+      };
+      const change = (data: Prisma.GitPreviewUpdateInput) => db.prisma.gitPreview.update({ where: { token }, data });
+      expect((await answer()).status).toBe(200);
+
+      const unknown = await answer(randomBytes(24).toString('base64url'));
+      expect(unknown).toMatchObject({ status: 404, headers: { 'cache-control': 'private, no-store' } });
+      expect(await answer('not-a-token')).toEqual(unknown);
+      for (const status of ['SUPERSEDED', 'FAILED', 'BUILDING']) {
+        await change({ status });
+        expect(await answer(), status).toEqual(unknown);
+      }
+      await change({ status: 'READY', completedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000) });
+      expect(await answer(), 'expired').toEqual(unknown);
+      await db.prisma.project.update({ where: { id: projectId }, data: { accessMode: 'WORKSPACE' } });
+      expect(await answer(), 'expired, private').toEqual(unknown);
+
+      // A live preview of a private site differs only in the reason, which the page needs to offer signing in.
+      await change({ completedAt: new Date() });
+      const signedOut = await answer();
+      expect({ ...signedOut, body: unknown.body }).toEqual(unknown);
+      expect(JSON.parse(signedOut.body)).toEqual({ error: { ...JSON.parse(unknown.body).error, details: { reason: 'private' } } });
+
+      await db.prisma.project.update({ where: { id: projectId }, data: { takedownAt: new Date() } });
+      expect(await answer(), 'taken down').toEqual(unknown);
+      expect(await answer(token, { 'x-test-user': memberId }), 'taken down, member').toEqual(unknown);
+    });
+
+    it('serves the files its visible pages use until the site is taken down, and refuses all others alike', async () => {
+      const { projectId, token } = await previewOfDraft();
+      const files = Object.fromEntries(['visible-guide', 'hidden-alpha'].map((name) => [name, `projects/${projectId}/assets/${randomUUID()}.png`]));
+      const stored = await db.prisma.gitPreview.findUniqueOrThrow({ where: { token } });
+      let text = JSON.stringify(stored.snapshot);
+      for (const [name, key] of Object.entries(files)) {
+        await db.prisma.asset.create({ data: { projectId, key, url: `/api/public/assets/${key}`, contentType: 'image/png', size: 11 } });
+        text = text.replaceAll(`/api/public/assets/${name}.png`, `/api/public/assets/${key}`);
+      }
+      await db.prisma.gitPreview.update({ where: { token }, data: { snapshot: JSON.parse(text) as Prisma.InputJsonValue } });
+      const open = (key: string | undefined, by = token) => app.request(`/api/public/git/previews/${by}/files/${key}`);
+      const answer = async (response: Response) => [response.status, Object.fromEntries(response.headers), await response.text()];
+
+      const shown = await open(files['visible-guide']);
+      expect(shown.status).toBe(200);
+      expect(shown.headers.get('cache-control')).toBe('private, no-store');
+      const refused = await answer(await open(files['hidden-alpha']));
+      expect(refused[0]).toBe(404);
+      expect(await answer(await open(`projects/${projectId}/assets/missing.png`))).toEqual(refused);
+      expect(await answer(await open(files['visible-guide'], 'x'.repeat(32)))).toEqual(refused);
+      await db.prisma.project.update({ where: { id: projectId }, data: { takedownAt: new Date() } });
+      sites.invalidatePublishedSiteConfig(projectId);
+      expect(await answer(await open(files['visible-guide']))).toEqual(refused);
+    });
+  });
+
   it('stops serving a site the moment it is switched to private', async () => {
     await setMode('PUBLIC');
     expect((await request(`/api/public/sites/${site.projectId}/page?path=guide`, 'anonymous')).status).toBe(200);
@@ -350,6 +587,45 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
     await db.prisma.project.update({ where: { id: site.projectId }, data: { config: {} } });
     sites.invalidatePublishedSiteConfig(site.projectId);
     expect((await request(`/api/public/assets/${logoKey}`, 'anonymous')).status).toBe(404);
+  });
+
+  it('serves readers only the files a publish uses where they can reach them, and members every file', async () => {
+    const { buildAssetReferencesSync } = await import('@nibleaf/shared/asset-references');
+    const { project, assetKey, memberId } = await createSite('files');
+    const hiddenKey = `projects/${project.id}/assets/${randomUUID()}.png`;
+    await db.prisma.asset.create({
+      data: { projectId: project.id, key: hiddenKey, url: `/api/public/assets/${hiddenKey}`, contentType: 'image/png', size: 11 },
+    });
+    await db.prisma.project.update({ where: { id: project.id }, data: { accessMode: 'PUBLIC' } });
+    const open = (key: string, headers: Record<string, string> = {}) => app.request(`/api/public/assets/${key}`, { headers });
+    // The first publish has no list of its files, as every publish from before it.
+    expect((await open(hiddenKey)).status).toBe(200);
+
+    const source = snapshot(project.id, 'files', assetKey);
+    const hidden = source.pages[1];
+    if (!hidden) throw new Error('The fixture has two pages.');
+    Object.assign(hidden, { hidden: true, content: `![](/api/public/assets/${hiddenKey})` });
+    const references = buildAssetReferencesSync(source, () => undefined);
+    await db.prisma.deployment.create({
+      data: {
+        projectId: project.id,
+        version: 2,
+        status: 'READY',
+        completedAt: new Date(),
+        pagesCount: 2,
+        snapshot: source as unknown as Prisma.InputJsonValue,
+        assetReferenceIndex: references as unknown as Prisma.InputJsonValue,
+        assetReferenceBytes: references.weight,
+      },
+    });
+    sites.invalidatePublishedSiteConfig(project.id);
+    const refused = await open(hiddenKey);
+    expect(refused.status).toBe(404);
+    expect(refused.headers.get('cache-control')).toBe('private, no-store');
+    expect((await open(assetKey)).headers.get('cache-control')).toBe('public, max-age=86400');
+    const member = await open(hiddenKey, { 'x-test-user': memberId });
+    expect(member.status).toBe(200);
+    expect(member.headers.get('cache-control')).toBe('private, no-store');
   });
 
   it('gives a page-scoped reader the Markdown and llms documents of exactly their pages', async () => {

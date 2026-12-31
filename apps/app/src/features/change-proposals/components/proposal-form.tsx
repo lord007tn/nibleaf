@@ -9,6 +9,8 @@ import { useT } from '@nibleaf/i18n/react';
 import { useBlocker, useNavigate } from '@tanstack/react-router';
 import { type FormEvent, lazy, type ReactElement, Suspense, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { SourceRewriteNotice } from '@/components/editor/source-rewrite-notice';
+import type { RewrittenPart } from '@/components/editor/source-splice';
 import type { EditorDraftHandle } from '@/components/editor/tiptap-editor';
 import { useConfirmSettingsDiscard } from '@/components/project-settings/shared';
 import { friendlyErrorMessage } from '@/hooks/api';
@@ -19,6 +21,7 @@ const TiptapEditor = lazy(() => import('@/components/editor/tiptap-editor').then
 const MarkdownSourceEditor = lazy(() =>
   import('@/components/editor/markdown-source-editor').then((module) => ({ default: module.MarkdownSourceEditor })),
 );
+const SourceRewriteDialog = lazy(() => import('@/components/editor/source-rewrite-dialog'));
 
 /** The editor marks an edit before it is serialized; the form reads it on send or leave. */
 const ignoreEdit = () => undefined;
@@ -70,6 +73,11 @@ export function ProposalForm({
   const [markdown, setMarkdown] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [sending, setSending] = useState(false);
+  // Markdown the editor changed that the writer did not edit, and whether they have been told.
+  const [rewritten, setRewritten] = useState<readonly RewrittenPart[]>([]);
+  const untold = useRef<readonly RewrittenPart[]>([]);
+  const told = useRef<ReadonlySet<string>>(new Set());
+  const [reviewed, setReviewed] = useState<readonly RewrittenPart[] | null>(null);
   const latestContent = useRef(start.content);
   const sent = useRef(false);
   const draftRef = useRef<EditorDraftHandle | null>(null);
@@ -80,6 +88,19 @@ export function ProposalForm({
   const changeContent = (value: string) => {
     latestContent.current = value;
     setContent(value);
+  };
+  const changeRewritten = (parts: readonly RewrittenPart[]) => {
+    untold.current = parts.filter(({ before }) => !told.current.has(before));
+    setRewritten(parts);
+  };
+  const acknowledge = () => {
+    told.current = new Set([...told.current, ...untold.current.map(({ before }) => before)]);
+    untold.current = [];
+  };
+  const editSource = () => {
+    acknowledge();
+    setReviewed(null);
+    setMarkdown(true);
   };
   const read = (): ProposalText => {
     draftRef.current?.flush();
@@ -98,9 +119,12 @@ export function ProposalForm({
     setAttempted(true);
     if (!title.trim()) return titleRef.current?.focus();
     if (!reviewerId) return approverRef.current?.focus();
+    // Sending is what saves the last edit, so this can be the first the writer hears of it.
+    const text = read();
+    if (untold.current.length > 0) return setReviewed(untold.current);
     setSending(true);
     try {
-      const { id: proposalId } = await onSend({ ...read(), reviewerId, ...(note.trim() ? { note: note.trim() } : {}) });
+      const { id: proposalId } = await onSend({ ...text, reviewerId, ...(note.trim() ? { note: note.trim() } : {}) });
       sent.current = true;
       await navigate({ to: '/app/projects/$projectId/proposals/$proposalId', params: { projectId, proposalId } });
     } catch (error) {
@@ -159,7 +183,11 @@ export function ProposalForm({
               <MarkdownSourceEditor
                 dir={dir}
                 label={t('editor.markdownPlaceholder')}
-                onChange={changeContent}
+                onChange={(value) => {
+                  changeContent(value);
+                  // Put back by hand: nothing to say any more.
+                  changeRewritten(rewritten.filter(({ before }) => !value.includes(before)));
+                }}
                 placeholder={t('editor.markdownPlaceholder')}
                 value={content}
               />
@@ -167,10 +195,32 @@ export function ProposalForm({
           ) : (
             // Side padding leaves room for the block handle, which sits beside the text.
             <div className="min-h-96 rounded-md border border-input-edge px-4 focus-within:border-ring sm:px-14">
-              <TiptapEditor dir={dir} draftRef={draftRef} lang={languageCode} onChange={changeContent} onEdit={ignoreEdit} value={content} />
+              <TiptapEditor
+                dir={dir}
+                draftRef={draftRef}
+                lang={languageCode}
+                onChange={changeContent}
+                onEdit={ignoreEdit}
+                onSourceRewrite={changeRewritten}
+                value={content}
+              />
             </div>
           )}
         </Suspense>
+        <SourceRewriteNotice onDismiss={acknowledge} onEditSource={editSource} parts={markdown ? [] : rewritten} />
+        {reviewed ? (
+          <Suspense fallback={null}>
+            <SourceRewriteDialog
+              onClose={() => setReviewed(null)}
+              onEditSource={editSource}
+              onKeep={() => {
+                acknowledge();
+                setReviewed(null);
+              }}
+              parts={reviewed}
+            />
+          </Suspense>
+        ) : null}
       </fieldset>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-approver`}>{t('proposals.approver')}</Label>

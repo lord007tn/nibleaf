@@ -4,6 +4,7 @@ import type { RestorePageTrashBody } from '@nibleaf/validators';
 import { z } from 'zod';
 import { AppError, conflict, notFound } from '@/errors';
 import { assertBranchInProject, getDefaultBranch } from './branches';
+import { versionImporting } from './import-draft';
 import { pageStructureRevision, recomputeProjectPaths, STRUCTURAL_UPDATE_TIMEOUT_MS, uniqueSiblingSlug } from './pages';
 
 /**
@@ -23,7 +24,7 @@ import { pageStructureRevision, recomputeProjectPaths, STRUCTURAL_UPDATE_TIMEOUT
  * old address, and restoring does not add one, even when the restored page
  * needs a new address because another page took its old one.
  *
- * Git sync deletions stay hard deletes (the repository is the source of truth).
+ * A page whose file was deleted in Git goes to Trash too, inside the sync's own transaction.
  */
 
 export const PAGE_TRASH_RETENTION_DAYS = 30;
@@ -172,7 +173,7 @@ const json = (value: Prisma.JsonValue | null) => (value === null ? undefined : (
 
 type Tx = Prisma.TransactionClient;
 
-const lockProjectTree = async (tx: Tx, projectId: string) => {
+export const lockProjectTree = async (tx: Tx, projectId: string) => {
   await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR NO KEY UPDATE`;
   await tx.$queryRaw`SELECT 1 FROM "page" WHERE "projectId" = ${projectId} ORDER BY id FOR NO KEY UPDATE`;
 };
@@ -207,6 +208,8 @@ const subtreeIds = (rows: ReadonlyArray<{ id: string; parentId: string | null }>
  * that removes it from the tree. Returns the trash row's id for Undo.
  */
 interface DeletePageOptions {
+  /** Delete inside this transaction, which already holds `lockProjectTree`, instead of a new one. */
+  within?: Tx;
   /** Overrides {@link PAGE_TRASH_MAX_PAYLOAD_BYTES} (tests). */
   maxPayloadBytes?: number;
   /** Tests only: runs between reading comments and revisions and locking their authors. */
@@ -270,13 +273,18 @@ const lockLiveAuthors = async (tx: Tx, userIds: string[]): Promise<Set<string>> 
   return live;
 };
 
+const inTransaction = <T>(tx: Tx | undefined, run: (tx: Tx) => Promise<T>, options: { timeout: number }): Promise<T> =>
+  tx ? run(tx) : prisma.$transaction(run, options);
+
 export const deletePage = async (projectId: string, id: string, deletedById?: string | null, options: DeletePageOptions = {}) =>
-  prisma.$transaction(
+  inTransaction(
+    options.within,
     async (tx) => {
       await lockProjectTree(tx, projectId);
       await purgeExpiredPageTrash(tx, projectId);
-      const root = await tx.page.findFirst({ where: { id, projectId } });
+      const root = await tx.page.findFirst({ where: { id, projectId }, include: { branch: { select: { importStagingAt: true } } } });
       if (!root) throw notFound('page', { id });
+      if (root.branch?.importStagingAt) throw versionImporting();
       const tree = await tx.page.findMany({ where: { projectId, branchId: root.branchId }, select: { id: true, parentId: true } });
       const ids = subtreeIds(tree, id);
       const pages = (await Promise.all(chunks(ids).map((chunk) => tx.page.findMany({ where: { projectId, id: { in: chunk } } })))).flat();

@@ -1,13 +1,15 @@
 import { type ServerType, serve } from '@hono/node-server';
-import { isQueueEnabled, QueueNames, scheduleExportMaintenance } from '@nibleaf/bullmq';
+import { getQueueName, isQueueEnabled, QueueNames, scheduleExportMaintenance } from '@nibleaf/bullmq';
 import { startWorkerHeartbeat } from '@nibleaf/bullmq/heartbeat';
 import { bootWorkers, closeQueueEvents, closeQueues, closeWorkers } from '@nibleaf/bullmq/workers';
 import { closeClickHouseClients, initializeClickHouseFn, startClickHouseBootMigrations } from '@nibleaf/clickhouse';
 import { logger } from '@nibleaf/logger';
+import { startAbandonedImportSweeper } from './abandoned-imports';
 import { env } from './env';
 import systemApp, { inspectHeartbeat, setWorkerReady } from './modules/system/handlers';
 import { startPendingAssetUploadSweeper } from './pending-asset-uploads';
 import { processors } from './processors';
+import { recordDeferredEmailFailure } from './processors/email';
 import { startDeploymentReaper } from './reaper';
 
 process.on('unhandledRejection', (reason) => {
@@ -22,6 +24,7 @@ process.on('uncaughtException', (error) => {
 let server: ServerType | null = null;
 let reaperTimer: NodeJS.Timeout | null = null;
 let assetUploadTimer: NodeJS.Timeout | null = null;
+let abandonedImportTimer: NodeJS.Timeout | null = null;
 let stopHeartbeat: (() => void) | null = null;
 let stopping = false;
 
@@ -34,13 +37,15 @@ async function main() {
     logger.info(`  jobs   → http://localhost:${info.port}/jobs`);
   });
 
-  await bootWorkers(processors);
+  const workers = await bootWorkers(processors);
+  workers.find((worker) => worker.name === getQueueName(QueueNames.EMAIL))?.on('failed', recordDeferredEmailFailure);
   if (isQueueEnabled(QueueNames.EXPORT)) {
     await scheduleExportMaintenance();
   }
   // Sweep deployments stranded by a crash mid-build back to FAILED.
   reaperTimer = startDeploymentReaper();
   assetUploadTimer = startPendingAssetUploadSweeper();
+  abandonedImportTimer = startAbandonedImportSweeper();
   setWorkerReady(true);
   stopHeartbeat = startWorkerHeartbeat(inspectHeartbeat, (error) =>
     logger.warn(
@@ -57,6 +62,7 @@ async function cleanup() {
     clearInterval(reaperTimer);
   }
   if (assetUploadTimer) clearInterval(assetUploadTimer);
+  if (abandonedImportTimer) clearInterval(abandonedImportTimer);
   stopHeartbeat?.();
   await Promise.allSettled([closeWorkers(), closeQueueEvents(), closeQueues(), closeClickHouseClients()]);
   server?.close();

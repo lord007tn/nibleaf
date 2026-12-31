@@ -66,6 +66,8 @@ x-service-env: &service-env
   STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-}
   STORAGE_CORS_ALLOWED_ORIGINS: ${STORAGE_CORS_ALLOWED_ORIGINS:-${APP_URL:-}}
   STORAGE_AUTO_CORS: ${STORAGE_AUTO_CORS:-true}
+  # Set to report if images go missing from published sites (see .env.example).
+  PUBLISHED_FILES_CHECK: ${PUBLISHED_FILES_CHECK:-enforce}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env — generate with `openssl rand -hex 32`}
   BETTER_AUTH_URL: ${BETTER_AUTH_URL:-${APP_URL:-}}
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -100,6 +102,10 @@ x-service-env: &service-env
   APP_URL: ${APP_URL:?Set APP_URL to the public dashboard origin, e.g. https://docs.example.com}
   ADMIN_URL: ${ADMIN_URL:-http://localhost:4315}
   SITE_BASE_DOMAIN: ${SITE_BASE_DOMAIN:-}
+  SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+  ABUSE_EMAIL: ${ABUSE_EMAIL:-}
+  TERMS_URL: ${TERMS_URL:-}
+  PRIVACY_URL: ${PRIVACY_URL:-}
   CUSTOM_DOMAIN_CNAME_TARGET: ${CUSTOM_DOMAIN_CNAME_TARGET:-}
   CUSTOM_DOMAIN_PROVIDER: ${CUSTOM_DOMAIN_PROVIDER:-ingress}
   CLOUDFLARE_SAAS_ZONE_ID: ${CLOUDFLARE_SAAS_ZONE_ID:-}
@@ -130,9 +136,10 @@ x-service-env: &service-env
   # Per-IP budget for the public site-serving API (requests/minute).
   RATE_LIMIT_PUBLIC_PER_MIN: ${RATE_LIMIT_PUBLIC_PER_MIN:-}
   # Count every address after the client in X-Forwarded-For, private ones included.
-  # Too high can trust a forged address. Use the same value on app and API.
+  # Use the same count on the app and API.
   # https://docs.nibleaf.com/self-hosting/troubleshooting#readers-see-too-many-requests
   TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
+  TRUSTED_PROXY_ADDRESSES: ${TRUSTED_PROXY_ADDRESSES:-}
   # Shared secret letting the app's SSR proxy attribute published-site traffic
   # to the real visitor IP for rate limiting. Optional but recommended:
   # `openssl rand -hex 32`. Unset = the hint is ignored (safe default).
@@ -184,7 +191,8 @@ services:
     volumes:
       - nibleaf-pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U nibleaf -d nibleaf"]
+      # Over TCP: the image's first-time setup server answers only on the Unix socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U nibleaf -d nibleaf"]
       interval: 5s
       timeout: 5s
       retries: 12

@@ -3,7 +3,10 @@ import { importedPageIcon } from '@nibleaf/shared/page-icons';
 import { MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '@nibleaf/shared/page-limits';
 import { themeContentLocation } from '@nibleaf/shared/theme-repository';
 import { joinPath, slugifyUnicode } from '@nibleaf/shared/utils';
-import { deriveTitle, humanize, parseFrontmatter } from '../importers/content';
+import { createImportHistory, type ImportHistory, saveOverwrittenPage } from '../import-overwrite';
+import { deriveTitle, humanize, serializeGitPage } from '../importers/content';
+import { deletePage, lockProjectTree } from '../page-trash';
+import { readGitFile, type Visibility, visibilityFields } from './visibility';
 
 /**
  * Applies a reconciled Git result to Nibleaf pages inside ONE caller-owned
@@ -13,6 +16,8 @@ import { deriveTitle, humanize, parseFrontmatter } from '../importers/content';
  * Locking follows the shared page-write protocol: the project row first
  * (`FOR NO KEY UPDATE`), then every page row the apply touches — including the
  * whole subtree under a deletion — in ascending id order.
+ *
+ * A page Git deleted goes to Trash, as when a person deletes it.
  *
  * A deletion never takes pages with it that must stay: when Git deletes a
  * page's own file but keeps files under it (or a page under it changed since
@@ -38,11 +43,14 @@ export type ObservedPage = {
   content: string;
   description: string | null;
   icon: string | null;
+  hidden: boolean;
+  config: Prisma.JsonValue;
 };
 
 /** One page change computed by reconciliation. */
 export type GitContentChange =
-  { type: 'delete'; path: string; pageId: string } | { type: 'write'; path: string; pageId: string | null; content: string };
+  | { type: 'delete'; path: string; pageId: string }
+  | { type: 'write'; path: string; pageId: string | null; content: string; flags?: Visibility; settingsOnly?: boolean };
 
 export interface GitApplyContext {
   projectId: string;
@@ -52,7 +60,56 @@ export interface GitApplyContext {
   snapshot: Parameters<typeof themeContentLocation>[1];
   /** Every page (any kind) of the authoring branch/language, as the merge read it. */
   observed: ReadonlyMap<string, ObservedPage>;
+  /** Keeps the text the sync writes over in each page's history. */
+  history?: ImportHistory;
 }
+
+/** The folders and the page name a repository file stands for: an index file is its folder's page. */
+const fileAddress = (relative: string): { folders: string[]; name: string } => {
+  const folders = relative.split('/').filter(Boolean);
+  const fileName = folders.pop() ?? 'index';
+  return { folders, name: /^(index|readme)$/i.test(fileName) ? (folders.pop() ?? 'index') : fileName };
+};
+
+/** The page a new repository file becomes. */
+export const newPage = (raw: string, relative: string, existingIcon?: string | null, inherited?: Visibility) => {
+  const { meta, body, flags } = readGitFile(raw);
+  return {
+    ...visibilityFields({ hidden: flags.hidden || inherited?.hidden, noindex: flags.noindex || inherited?.noindex }),
+    title: deriveTitle(meta, body, fileAddress(relative).name),
+    content: body,
+    description: meta.description?.slice(0, 500) ?? null,
+    icon: importedPageIcon(meta.icon?.slice(0, 64), existingIcon) ?? null,
+  };
+};
+
+/** Older connections only agreed on the text. Visibility was never compared. */
+export const readsAsText = (raw: string, relative: string, page: Pick<ObservedPage, 'title' | 'content' | 'description' | 'icon'>): boolean =>
+  serializeGitPage({ ...newPage(raw, relative, page.icon), hidden: false, config: null }) ===
+  serializeGitPage({ ...page, hidden: false, config: null });
+
+/** A page address without the `-2` a taken one gets: what a page and the file it came from have in common. */
+export const addressKey = (path: string): string => path.replace(/-\d+(?=\/|$)/g, '');
+
+/** What a folder or file is called in an address when its own name has no letter or number, such as an emoji. */
+const UNNAMED = { group: 'group', page: 'page' } as const;
+
+/** The address a file's page gets when no other page has it. */
+export const importAddress = (relative: string): string => {
+  const { folders, name } = fileAddress(relative);
+  return [...folders.map((folder) => slugifyUnicode(folder) || UNNAMED.group), slugifyUnicode(name) || UNNAMED.page].join('/');
+};
+
+/** Whether `path` is `address` with the number a taken address gets, in any of its parts. */
+export const isNumberedAddress = (path: string, address: string): boolean => {
+  const [parts, wanted] = [path.split('/'), address.split('/')];
+  return (
+    parts.length === wanted.length &&
+    parts.every(
+      (part, index) => part === wanted[index] || (part.startsWith(`${wanted[index]}-`) && /^\d+$/.test(part.slice(`${wanted[index]}-`.length))),
+    )
+  );
+};
 
 /** Raised when pages changed after the merge read them; re-reconciling decides
  * whether each really conflicts. Nothing was written. */
@@ -87,16 +144,17 @@ const lockPages = async (tx: Prisma.TransactionClient, ids: string[]) => {
   await tx.$queryRaw`SELECT "id" FROM "page" WHERE "id" IN (${Prisma.join(sorted)}) ORDER BY "id" FOR NO KEY UPDATE`;
 };
 
-const revisionFields = { updatedAt: true, title: true, content: true, description: true, icon: true } as const;
+const revisionFields = { updatedAt: true, hidden: true, title: true, content: true, description: true, icon: true } as const;
 
 const configSidebarTitle = (config: unknown): string | null => {
   if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
   const value = (config as Record<string, unknown>).sidebarTitle;
   return typeof value === 'string' && value.trim() ? value : null;
 };
-type Revision = Pick<ObservedPage, 'updatedAt' | 'title' | 'content' | 'description' | 'icon'>;
+type Revision = Pick<ObservedPage, 'updatedAt' | 'hidden' | 'config' | 'title' | 'content' | 'description' | 'icon'>;
 const revisionWhere = (page: Revision) => ({
   updatedAt: page.updatedAt,
+  hidden: page.hidden,
   title: page.title,
   content: page.content,
   description: page.description,
@@ -104,6 +162,8 @@ const revisionWhere = (page: Revision) => ({
 });
 const sameRevision = (a: Revision, b: Revision) =>
   a.updatedAt.getTime() === b.updatedAt.getTime() &&
+  a.hidden === b.hidden &&
+  JSON.stringify(a.config) === JSON.stringify(b.config) &&
   a.title === b.title &&
   a.content === b.content &&
   a.description === b.description &&
@@ -112,7 +172,8 @@ const sameRevision = (a: Revision, b: Revision) =>
 /** A pulled file's page fields. Only icons the reader draws are written, or the
  *  icon the page already had (an older value round-trips unchanged). */
 const pageData = (raw: string, existingIcon?: string | null) => {
-  const parsed = parseFrontmatter(raw);
+  const parsed = readGitFile(raw);
+  if (parsed.flags.unreadable) return { content: parsed.body };
   return {
     content: parsed.body,
     ...(parsed.meta.title ? { title: parsed.meta.title.slice(0, 200) } : {}),
@@ -196,16 +257,16 @@ class PageCreator {
    * the rule the importers use, so earlier syncs' groups are reused. */
   private async group(parent: { id: string | null; path: string | null }, segment: string) {
     const title = humanize(segment);
-    const slug = slugifyUnicode(segment) || 'group';
+    const slug = slugifyUnicode(segment) || UNNAMED.group;
     const siblings = this.groups.filter((row) => row.parentId === parent.id);
     const existing = siblings.find((row) => row.slug === slug) ?? siblings.find((row) => row.title === title);
     if (existing) return existing;
-    const created = await this.insert(parent, 'GROUP', title, this.uniqueSlug(parent.id, slug, 'group'));
+    const created = await this.insert(parent, 'GROUP', title, this.uniqueSlug(parent.id, slug, UNNAMED.group));
     this.groups.push(created);
     return created;
   }
 
-  async create(path: string, raw: string): Promise<string> {
+  async create(path: string, raw: string, flags?: Visibility): Promise<string> {
     const { branch, language } = this.context;
     // Repository layout v2: the default language/version lives at the content
     // root, other languages under `<lang>/`, other versions under `versions/<slug>/`.
@@ -215,18 +276,11 @@ class PageCreator {
         `${path} is outside the ${branch.name}/${language.code} content folder this connection syncs. Move or remove the file, or change the connection's language and version.`,
       );
     }
-    const segments = location.relative.split('/').filter(Boolean);
-    const fileName = segments.pop() ?? 'index';
-    const isIndex = /^(index|readme)$/i.test(fileName);
-    const leafName = isIndex ? (segments.pop() ?? 'index') : fileName;
+    const { folders, name } = fileAddress(location.relative);
     let parent: { id: string | null; path: string | null } = { id: null, path: null };
-    for (const segment of segments) parent = await this.group(parent, segment);
-    const parsed = parseFrontmatter(raw);
-    const created = await this.insert(parent, 'PAGE', deriveTitle(parsed.meta, parsed.body, leafName), this.uniqueSlug(parent.id, leafName, 'page'), {
-      content: parsed.body,
-      description: parsed.meta.description?.slice(0, 500) ?? null,
-      icon: importedPageIcon(parsed.meta.icon?.slice(0, 64)),
-    });
+    for (const segment of folders) parent = await this.group(parent, segment);
+    const { title, ...fields } = newPage(raw, location.relative, undefined, flags);
+    const created = await this.insert(parent, 'PAGE', title, this.uniqueSlug(parent.id, name, UNNAMED.page), fields);
     return created.id;
   }
 }
@@ -235,6 +289,8 @@ class PageCreator {
  * Apply every change, or throw. Returns the page id each changed path now maps
  * to (null when it no longer maps to a page). Conflicts are collected across
  * all changes and raised together, so one retry surfaces every affected page.
+ * A new file over the page size limit gets no page and is not in the result:
+ * one file must not keep the rest of a repository out.
  */
 export const applyGitContentChanges = async (
   tx: Prisma.TransactionClient,
@@ -243,7 +299,7 @@ export const applyGitContentChanges = async (
 ): Promise<Map<string, string | null>> => {
   const pageIds = new Map<string, string | null>();
   if (changes.length === 0) return pageIds;
-  const { projectId, observed } = context;
+  const { projectId, observed, history = createImportHistory() } = context;
 
   // Rules 2 and 6: any applied change takes the project lock first.
   await lockProject(tx, projectId);
@@ -272,6 +328,8 @@ export const applyGitContentChanges = async (
   const touched = [...changes.flatMap((change) => (change.pageId ? [change.pageId] : [])), ...[...subtrees.values()].flat()];
   // Rule 3: page rows after the project row, in id order. Once held, a write
   // that started earlier has committed and the reads below see it.
+  // Moving a page to Trash locks the project's whole tree, so that comes first.
+  if (deletions.length > 0) await lockProjectTree(tx, projectId);
   await lockPages(tx, touched);
   const current = new Map(
     (
@@ -285,7 +343,7 @@ export const applyGitContentChanges = async (
   const creator = new PageCreator(tx, context, tree);
   const treeById = new Map(tree.map((row) => [row.id, row]));
   const conflicts: string[] = [];
-  const tooLarge: string[] = [];
+  const tooLarge: Array<{ path: string; isNew: boolean }> = [];
   /** A descendant that must outlive the deletion of `id`'s page. */
   const mustStay = (id: string) => {
     const now = current.get(id);
@@ -300,6 +358,12 @@ export const applyGitContentChanges = async (
   // tree as it will be (a converted page is their folder, a deleted slug is free).
   const ordered = [...changes.filter((change) => change.type === 'delete'), ...changes.filter((change) => change.type === 'write')];
   for (const change of ordered) {
+    const before = change.pageId ? observed.get(change.pageId) : undefined;
+    const now = change.pageId ? current.get(change.pageId) : undefined;
+    if (before && now && !sameRevision(before, now)) {
+      conflicts.push(change.path);
+      continue;
+    }
     if (change.type === 'delete') {
       pageIds.set(change.path, null);
       const seen = observed.get(change.pageId);
@@ -316,6 +380,8 @@ export const applyGitContentChanges = async (
         // sidebar label still names the folder. Visibility is kept, so the
         // sub-pages' visibility does not change.
         const sidebarTitle = configSidebarTitle(current.get(change.pageId)?.config);
+        const cleared = await tx.page.findFirst({ where: { id: change.pageId, projectId } });
+        if (cleared) await saveOverwrittenPage(tx, history, cleared, { content: '', description: null, icon: null });
         const kept = await tx.page.updateMany({
           where,
           data: { kind: 'GROUP', content: '', description: null, icon: null, config: sidebarTitle ? { sidebarTitle } : Prisma.DbNull },
@@ -330,10 +396,11 @@ export const applyGitContentChanges = async (
         if (row) creator.adoptGroup(row);
         continue;
       }
-      const deleted = await tx.page.deleteMany({ where });
-      // Rows are locked, so a miss means the page changed after the merge read it.
-      if (deleted.count === 0) conflicts.push(change.path);
+      // Rows are locked, so a difference means the page changed after the merge read it.
+      const now = current.get(change.pageId);
+      if (now?.kind !== 'PAGE' || !sameRevision(seen, now)) conflicts.push(change.path);
       else {
+        await deletePage(projectId, change.pageId, history.userId, { within: tx });
         for (const id of [change.pageId, ...subtree]) current.delete(id);
         creator.forget([change.pageId, ...subtree].flatMap((id) => treeById.get(id) ?? []));
       }
@@ -343,17 +410,20 @@ export const applyGitContentChanges = async (
     // The decoded page body is held to the shared page rule: a blob within the
     // source-size limit can still decode larger (invalid UTF-8 becomes U+FFFD).
     // Updates compare with the stored body read under the page lock.
-    const body = parseFrontmatter(change.content).body;
+    const body = change.settingsOnly && seen ? seen.content : readGitFile(change.content).body;
     const stored = change.pageId && seen ? current.get(change.pageId) : undefined;
     if (oversizedPageContent(body, stored?.content) !== null) {
-      tooLarge.push(change.path);
+      tooLarge.push({ path: change.path, isNew: !seen });
       continue;
     }
     if (change.pageId && seen) {
-      const updated = await tx.page.updateMany({
-        where: { id: change.pageId, projectId, ...revisionWhere(seen) },
-        data: pageData(change.content, seen.icon),
-      });
+      const data = {
+        ...(!change.settingsOnly && pageData(change.content, seen.icon)),
+        ...visibilityFields({ ...(change.flags ?? readGitFile(change.content).flags), ...(seen.hidden && { hidden: true }) }, seen.config),
+      };
+      const overwritten = await tx.page.findFirst({ where: { id: change.pageId, projectId } });
+      if (overwritten) await saveOverwrittenPage(tx, history, overwritten, data);
+      const updated = await tx.page.updateMany({ where: { id: change.pageId, projectId, ...revisionWhere(seen) }, data });
       // A miss means the page was saved or deleted after the merge read it.
       if (updated.count === 0) conflicts.push(change.path);
       pageIds.set(change.path, change.pageId);
@@ -369,9 +439,9 @@ export const applyGitContentChanges = async (
     }
     // A stale link to a page outside this sync's branch and language is left
     // untouched; the file gets its own page here instead.
-    pageIds.set(change.path, await creator.create(change.path, change.content));
+    pageIds.set(change.path, await creator.create(change.path, change.content, change.flags));
   }
   if (conflicts.length > 0) throw new GitApplyConflictError(conflicts);
-  if (tooLarge.length > 0) throw new GitContentTooLargeError(tooLarge);
+  if (tooLarge.some((file) => !file.isNew)) throw new GitContentTooLargeError(tooLarge.map((file) => file.path));
   return pageIds;
 };

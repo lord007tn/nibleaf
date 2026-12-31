@@ -239,6 +239,44 @@ export const assignDefaultUsagePlan = async (tx: Prisma.TransactionClient, organ
   });
 };
 
+/** A day, because nothing is gained sooner: a marked version is hidden and never
+ *  published. An import that was only suspended or cut off keeps its versions. */
+const ABANDONED_IMPORT_HOURS = 24;
+/** At most 20 deletes of 30 seconds: less than the worker's 15 minutes between runs. */
+const ABANDONED_IMPORT_BATCH = 20;
+
+/** Delete the versions of imports whose server stopped, for one site or for all.
+ *
+ * A running import moves `importStagingAt` forward every minute, from whichever
+ * process runs it. The delete checks the time again in the same statement, so an
+ * import that reports meanwhile keeps its version. An import that still loses its
+ * version fails before it changes main. Versions without the mark are never touched. */
+export const removeAbandonedImports = async (projectId?: string): Promise<number> => {
+  const abandoned = Prisma.sql`"importStagingAt" < (now() AT TIME ZONE 'utc') - ${ABANDONED_IMPORT_HOURS}::int * interval '1 hour' AND NOT "isDefault"`;
+  const rows = await prisma.$queryRaw<Array<{ id: string; projectId: string }>>`
+    SELECT "id", "projectId" FROM "branch"
+    WHERE ${abandoned} ${projectId ? Prisma.sql`AND "projectId" = ${projectId}` : Prisma.empty}
+    ORDER BY "importStagingAt" LIMIT ${ABANDONED_IMPORT_BATCH}`;
+  let removed = 0;
+  const errors: unknown[] = [];
+  for (const row of rows) {
+    try {
+      removed += await prisma.$transaction(
+        async (tx) => {
+          // Its pages go with it: a structural page change takes the project lock first.
+          await tx.$queryRaw`SELECT 1 FROM "project" WHERE "id" = ${row.projectId} FOR NO KEY UPDATE`;
+          return tx.$executeRaw`DELETE FROM "branch" WHERE "id" = ${row.id} AND ${abandoned}`;
+        },
+        { timeout: 30_000 },
+      );
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length > 0) throw new AggregateError(errors, `${errors.length} abandoned import version(s) could not be removed.`);
+  return removed;
+};
+
 if (keys().NODE_ENV !== 'production') {
   globalForPrisma.prisma = prisma;
 }

@@ -2,6 +2,7 @@ import Paragraph from '@tiptap/extension-paragraph';
 import type { Fragment, Node as PMNode } from '@tiptap/pm/model';
 import type { MarkdownNodeSpec } from 'tiptap-markdown';
 import { decodeMdxSource, encodeMdxSource } from './extensions/mdx-roundtrip';
+import { readFootnotesAsText } from './footnote-source';
 import { isBlankItemParagraph, isItemLead, leadListItems } from './list-item-leads';
 import type { MarkdownOutput } from './markdown-output';
 import { markTightLists } from './tight-lists';
@@ -337,6 +338,7 @@ export const SourceParagraph = Paragraph.extend({
           setup(markdownit) {
             if (paragraphParsers.has(markdownit)) return;
             leadListItems(markdownit);
+            readFootnotesAsText(markdownit);
             markdownit.core.ruler.after('block', 'nibleaf_paragraph_source', (state) => annotateParagraphs(state));
             // Reads markdown-it's tight lists before a hidden paragraph is shown (tight-lists.ts).
             markdownit.core.ruler.before('nibleaf_paragraph_source', 'nibleaf_tight_lists', (state) => markTightLists(state));

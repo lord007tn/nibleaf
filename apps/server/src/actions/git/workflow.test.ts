@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
   const prisma = {
+    $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
     branch: { findFirst: vi.fn() },
@@ -13,11 +14,16 @@ const mocks = vi.hoisted(() => {
     gitPullRequest: { upsert: vi.fn() },
     gitSyncOperation: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     gitWebhookDelivery: { updateMany: vi.fn() },
-    pageGitImportSource: { deleteMany: vi.fn() },
+    pageRevision: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
+    pageGitImportSource: { deleteMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
+    pageTrash: { create: vi.fn().mockResolvedValue({ id: 'trash-1' }), deleteMany: vi.fn() },
+    comment: { findMany: vi.fn().mockResolvedValue([]) },
+    audienceGrant: { findMany: vi.fn().mockResolvedValue([]) },
     language: { findFirst: vi.fn() },
     page: {
       aggregate: vi.fn(),
       create: vi.fn(),
+      delete: vi.fn(),
       deleteMany: vi.fn(),
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -85,7 +91,8 @@ vi.mock('./github', () => ({
     verifyWriteAccess = mocks.provider.verifyWriteAccess;
   },
 }));
-vi.mock('./reconcile', () => ({
+vi.mock('./reconcile', async (importOriginal) => ({
+  neverImported: (await importOriginal<typeof import('./reconcile')>()).neverImported,
   conflictSnapshotMatches: vi.fn(),
   repositoryOurs: vi.fn((_ownership: string, state: { baseContent: string | null; baseExists: boolean } | undefined, generated: string | null) =>
     _ownership === 'CUSTOMER' && state ? (state.baseExists ? state.baseContent : null) : generated,
@@ -122,6 +129,8 @@ type PageRow = {
   content: string;
   description: string | null;
   icon: string | null;
+  hidden: boolean;
+  config: null;
   position: number;
   createdAt: Date;
   updatedAt: Date;
@@ -175,6 +184,7 @@ const installPageStore = () => {
     pageStore.rows = pageStore.rows.filter((row) => !doomed.has(row.id));
     return { count: matched.length };
   });
+  page.delete.mockImplementation(({ where }: { where: { id: string } }) => mocks.prisma.page.deleteMany({ where }));
   page.create.mockImplementation(async ({ data }: { data: Partial<PageRow> }) => {
     const now = tick();
     const row = {
@@ -206,6 +216,8 @@ const seedPage = (fields: Pick<PageRow, 'id' | 'title' | 'slug' | 'content'> & P
     path: fields.slug,
     description: null,
     icon: null,
+    hidden: false,
+    config: null,
     position: pageStore.rows.length,
     createdAt: now,
     updatedAt: now,
@@ -779,15 +791,17 @@ describe('Git apply safety', () => {
     ]);
     expect(statuses()).toContain('SUCCEEDED');
     expect(mocks.prisma.gitConflict.upsert).not.toHaveBeenCalled();
-    expect(mocks.prisma.gitFileState.deleteMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ path: { in: ['guide.mdx'] } }) }),
-    );
+    // Read from the Nibleaf branch: the base branch may still have the file, and an import from it must not bring the page back.
+    expect(mocks.prisma.gitFileState.deleteMany).not.toHaveBeenCalled();
     expect(ledgerWrites().find((row) => row.path === 'guide/setup.mdx')?.pageId).toBe('page-setup');
 
     // Next push, from the ledger the pull left behind.
     vi.clearAllMocks();
     mocks.getCurrentSnapshot.mockResolvedValue({ ...currentSnapshot, pages: pageStore.rows.map(snapshotPage) });
-    mocks.prisma.gitFileState.findMany.mockResolvedValue([{ ...ledger('guide/setup.mdx', serializeGitPage(child)), pageId: 'page-setup' }]);
+    mocks.prisma.gitFileState.findMany.mockResolvedValue([
+      ledger('guide.mdx', '---\ntitle: "Guide"\n---\n\nGuide'),
+      { ...ledger('guide/setup.mdx', serializeGitPage(child)), pageId: 'page-setup' },
+    ]);
     mocks.prisma.gitSyncOperation.findUnique.mockResolvedValue({
       ...operation(),
       kind: 'PUSH',
@@ -829,6 +843,8 @@ describe('Git apply safety', () => {
     await expect(processGitOperation('operation-1')).resolves.toBeUndefined();
 
     expect(pageStore.rows).toEqual([]);
+    // Together in Trash, as one item.
+    expect(mocks.prisma.pageTrash.create.mock.calls.map(([input]) => input.data)).toMatchObject([{ rootPageId: 'page-guide', pageCount: 2 }]);
     expect(statuses()).toContain('SUCCEEDED');
   });
 
@@ -888,8 +904,8 @@ describe('Git apply safety', () => {
     const locks = mocks.prisma.$queryRaw.mock.calls.map(([sql]) => (sql as string[]).join('?'));
     expect(locks[0]).toContain('FROM "project"');
     expect(locks[0]).toContain('FOR NO KEY UPDATE');
-    expect(locks[1]).toContain('FROM "page"');
-    expect(locks[1]).toContain('ORDER BY "id" FOR NO KEY UPDATE');
+    const firstPageLock = locks.find((sql) => sql.includes('FROM "page"'));
+    expect(firstPageLock).toContain('ORDER BY id FOR NO KEY UPDATE');
   });
 
   it('requeues with backoff, then stops after three tries when pages keep changing', async () => {

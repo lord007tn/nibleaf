@@ -4,6 +4,7 @@ import { type Deployment, deliveryPlanSelect, loadDefaultDeliveryPlan, Prisma, p
 import { logger } from '@nibleaf/logger';
 import { projectAddonRowsForDelivery } from '@nibleaf/shared/addons';
 import { readApiChanges, type StoredApiChanges } from '@nibleaf/shared/openapi-changes';
+import { supportEmail } from '@nibleaf/shared/operator-support';
 import {
   normalizeRedirectPath,
   type RedirectPair,
@@ -136,7 +137,7 @@ export const getCurrentDraft = async (projectId: string, db: Prisma.TransactionC
     where: { id: projectId },
     include: {
       languages: { orderBy: { position: 'asc' }, include: { projectTranslations: { take: 1 } } },
-      branches: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], omit: { forkBaseline: true } },
+      branches: { where: { importStagingAt: null }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], omit: { forkBaseline: true } },
       openApiDocument: true,
       addons: { select: { key: true, enabled: true, config: true } },
       // Query-based relation loading adds one small SELECT, indexed by the
@@ -681,7 +682,11 @@ const reviewedAddressesStale = async (tx: Prisma.TransactionClient, projectId: s
     where: { id: projectId },
     select: {
       config: true,
-      branches: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], select: { id: true, name: true, isDefault: true } },
+      branches: {
+        where: { importStagingAt: null },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+        select: { id: true, name: true, isDefault: true },
+      },
       languages: { select: { code: true, isDefault: true } },
     },
   });
@@ -743,7 +748,8 @@ export const enqueuePublish = async (deployment: Deployment, data: PublishDeploy
 /** A site the moderators took down publishes nothing, by any route. */
 export const assertNotTakenDown = (project: { id: string; takedownAt: Date | null }) => {
   if (project.takedownAt) {
-    throw badRequest('This site has been taken down by the platform moderators and cannot be published. Contact support@nibleaf.com.', {
+    const message = 'This site has been taken down by the platform moderators and cannot be published.';
+    throw badRequest(supportEmail ? `${message} Contact ${supportEmail}.` : message, {
       projectId: project.id,
     });
   }

@@ -56,6 +56,7 @@ export type ErrorCode =
   | 'branch:main_changed'
   | 'branch:baseline_missing'
   | 'branch:promote_blocked'
+  | 'branch:importing'
   | 'storage:error'
   | 'asset:in_use'
   | 'domain:already_added'
@@ -75,6 +76,8 @@ export type ErrorCode =
   | 'import:incomplete'
   | 'import:limit'
   | 'import:busy'
+  | 'import:timed_out'
+  | 'import:failed'
   | 'import:in_progress'
   | 'import:rehearsal_outdated'
   | 'provider:unavailable'
@@ -165,6 +168,7 @@ const ERROR_STATUS = {
   'branch:main_changed': 409,
   'branch:baseline_missing': 409,
   'branch:promote_blocked': 409,
+  'branch:importing': 409,
   'storage:error': 502,
   'asset:in_use': 409,
   'domain:already_added': 409,
@@ -184,6 +188,8 @@ const ERROR_STATUS = {
   'import:incomplete': 422,
   'import:limit': 422,
   'import:busy': 503,
+  'import:timed_out': 503,
+  'import:failed': 500,
   'import:in_progress': 409,
   'import:rehearsal_outdated': 409,
   'provider:unavailable': 502,

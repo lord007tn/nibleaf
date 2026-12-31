@@ -10,7 +10,7 @@ export const SELF_HOST_RELEASE = releaseManifest as {
 
 export const selfHostReleaseBaseUrl = `${RELEASE_REPOSITORY}/releases/download/${SELF_HOST_RELEASE.version}`;
 
-export const SELF_HOST_INSTALL_COMMAND = `set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" ${selfHostReleaseBaseUrl}/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=\${actual##* }; [ "$actual" = "${SELF_HOST_RELEASE.installerSha256}" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh"`;
+export const SELF_HOST_INSTALL_COMMAND = `( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" ${selfHostReleaseBaseUrl}/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=\${actual##* }; [ "$actual" = "${SELF_HOST_RELEASE.installerSha256}" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )`;
 
 export function renderSelfHostInstaller(template: string): string {
   return template

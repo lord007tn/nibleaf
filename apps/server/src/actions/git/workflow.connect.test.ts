@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => {
       branch: { findFirst: vi.fn() },
       gitAuditEvent: { create: vi.fn() },
       gitConnection: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn(), upsert: vi.fn() },
-      gitFileState: { deleteMany: vi.fn(), upsert: vi.fn() },
+      gitFileState: { deleteMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]), upsert: vi.fn() },
       language: { findFirst: vi.fn() },
       page: { findMany: vi.fn() },
     },
@@ -80,7 +80,9 @@ const snapshot = {
   generatedAt: '2026-08-23T00:00:00.000Z',
 };
 
-const remoteFile = { path: 'guides/intro.md', sha: 'blob-1', content: '# Intro\n' };
+const remoteFile = { path: 'src/theme.ts', sha: 'blob-1', content: 'export {};\n' };
+/** A Markdown file without a page: nothing is agreed about it, so it gets no row. */
+const newDoc = { path: 'guides/intro.md', sha: 'blob-2', content: '# Intro\n' };
 
 const storedConnection = () => ({
   id: 'connection-1',
@@ -142,7 +144,7 @@ beforeEach(() => {
   mocks.prisma.language.findFirst.mockResolvedValue({ id: 'language-2' });
   mocks.provider.verifyWriteAccess.mockResolvedValue(undefined);
   mocks.provider.getBranchSha.mockImplementation(async (_repository: string, branch: string) => (branch === 'main' ? 'base-sha' : 'head-sha'));
-  mocks.provider.listThemeRepositoryFiles.mockResolvedValue([remoteFile]);
+  mocks.provider.listThemeRepositoryFiles.mockResolvedValue([remoteFile, newDoc]);
 });
 
 describe('connectGitHub with the real Git crypto', () => {
@@ -314,6 +316,10 @@ describe('connectGitHub with the real Git crypto', () => {
     await connectGitHub('project-1', 'user-1', { repository: 'acme/docs', baseBranch: 'main', headBranch: 'nibleaf/docs' });
 
     expect(mocks.prisma.gitFileState.deleteMany).not.toHaveBeenCalled();
+    // Nor the commits it was read from: this save read no page (#1105).
+    const [saved] = mocks.prisma.gitConnection.update.mock.calls[0] ?? [];
+    expect(saved.data).not.toHaveProperty('remoteHeadSha');
+    expect(saved.data).not.toHaveProperty('remoteBaseSha');
     expect(fileStateWrites()).toEqual([
       expect.objectContaining({
         create: expect.objectContaining({ connectionId: 'connection-1', path: remoteFile.path, branchId: 'branch-1', languageId: 'language-1' }),
@@ -335,7 +341,9 @@ describe('connectGitHub with the real Git crypto', () => {
 
     expect(savedData()).toMatchObject({ importBranchId: 'branch-2', importLanguageId: 'language-2' });
     expect(mocks.prisma.gitFileState.deleteMany).toHaveBeenCalledWith({ where: { connectionId: 'connection-1' } });
-    expect(mocks.prisma.branch.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'branch-2', projectId: 'project-1' } }));
+    expect(mocks.prisma.branch.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'branch-2', projectId: 'project-1', importStagingAt: null } }),
+    );
     expect(fileStateWrites()).toEqual([
       expect.objectContaining({ create: expect.objectContaining({ branchId: 'branch-2', languageId: 'language-2' }) }),
     ]);

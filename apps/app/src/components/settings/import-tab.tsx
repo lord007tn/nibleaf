@@ -11,6 +11,7 @@ import { Switch } from '@nibleaf/design-system/components/ui/switch';
 import { cn } from '@nibleaf/design-system/lib/utils';
 import type { MessageKey } from '@nibleaf/i18n';
 import { useT } from '@nibleaf/i18n/react';
+import { MAX_IMPORT_FILES } from '@nibleaf/shared/import-rehearsal';
 import { Link } from '@tanstack/react-router';
 import { ArrowUpRight, BookOpen, ChevronDown, DownloadCloud, Ghost, GitBranch, Leaf, Upload } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -21,9 +22,9 @@ import { useGhostImportCommand } from '@/features/site-import/components/use-gho
 import { useRepositoryImportCommand } from '@/features/site-import/components/use-repository-import';
 import { useRepositoryRehearsalCommand } from '@/features/site-import/components/use-repository-rehearsal';
 import { isRepositoryImportProvider, type RepositoryImportProvider } from '@/features/site-import/model/repository-import';
-import type { ContentImportSummary } from '@/hooks/api';
+import { type ContentImportSummary, usePendingChanges } from '@/hooks/api';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
-import { importMayStillRun, importReasonMessage } from './import-errors';
+import { importMayStillRun, importReasonMessage, importStoppedMessage } from './import-errors';
 
 type ImportSource = RepositoryImportProvider | 'ghost' | 'git';
 const isRepoSource = (source: ImportSource | null): source is RepositoryImportProvider => isRepositoryImportProvider(source);
@@ -175,6 +176,8 @@ export function ImportTab({ projectId }: { projectId?: string }) {
 
   const preview = useRepositoryRehearsalCommand({ projectId: projectId ?? '', open: source === 'gitbook' });
   const previewButton = useRef<HTMLButtonElement>(null);
+  // Off while a result shows, so the next import asks again: the last one may have filled an empty site.
+  const content = usePendingChanges(projectId, { enabled: Boolean(projectId) && result === null });
 
   const pending = repository.busy || ghost.busy;
   // The fields of a preview that is being made or imported stay as they were.
@@ -228,9 +231,18 @@ export function ImportTab({ projectId }: { projectId?: string }) {
     return importReasonMessage(t, error);
   };
   const handlePreviewError = (error: unknown) => {
+    if (importStoppedMessage(error)) {
+      toast.error(t('settings.import.rehearsal.failed'), { duration: 20_000 });
+      return;
+    }
     toast.error(sharedRefusal(error) ?? t(importMayStillRun(error) ? 'settings.import.rehearsal.unfinished' : 'settings.import.rehearsal.error'));
   };
   const handleError = (error: unknown) => {
+    const stopped = importStoppedMessage(error);
+    if (stopped) {
+      toast.error(t(stopped), { duration: 20_000 });
+      return;
+    }
     const known = sharedRefusal(error);
     if (known) {
       toast.error(known);
@@ -310,6 +322,8 @@ export function ImportTab({ projectId }: { projectId?: string }) {
       {t('settings.import.run')}
     </Button>
   );
+  // Pages the site was created with don't count until someone edits them. A failed check keeps its last answer, so ask for success too.
+  const existingPages = content.isSuccess && content.data.hasRealContent ? <p className="text-sm">{t('settings.import.existingPages')}</p> : null;
   // An import started from the preview shows on its Import button; any other shows here.
   const previewWaits = preview.busy || (pending && !preview.shown);
   const previewImportButton = (
@@ -387,7 +401,12 @@ export function ImportTab({ projectId }: { projectId?: string }) {
               title={t(`settings.import.${source}.title`)}
             >
               <SettingsSectionBody className="flex flex-col gap-4">
-                <Field error={errorOf('repo')} id="import-repo" label={t('settings.import.mintlify.repo')}>
+                <Field
+                  error={errorOf('repo')}
+                  hint={t(`settings.import.${source}.limits`, { limit: MAX_IMPORT_FILES })}
+                  id="import-repo"
+                  label={t('settings.import.mintlify.repo')}
+                >
                   {(describedBy) => (
                     <Input
                       aria-describedby={describedBy}
@@ -477,6 +496,7 @@ export function ImportTab({ projectId }: { projectId?: string }) {
                     }}
                   />
                 </div>
+                {existingPages}
                 <div className="flex justify-end">{source === 'gitbook' ? previewImportButton : importButton}</div>
               </SettingsSectionBody>
             </SettingsSection>
@@ -544,7 +564,7 @@ export function ImportTab({ projectId }: { projectId?: string }) {
                       <span className="block break-words font-medium text-sm" dir="auto">
                         {ghostFile?.name ?? t('settings.import.ghost.file')}
                       </span>
-                      <span className="block text-muted-foreground text-xs">{t('settings.import.ghost.fileHint')}</span>
+                      <span className="block text-muted-foreground text-xs">{t('settings.import.ghost.fileHint', { limit: MAX_IMPORT_FILES })}</span>
                     </span>
                   </Button>
                   <FieldError errors={errors.ghostFile ? [t(errors.ghostFile)] : []} id="import-ghost-file-error" />
@@ -557,6 +577,7 @@ export function ImportTab({ projectId }: { projectId?: string }) {
                     <p className="mt-2 text-muted-foreground">{t('settings.import.ghost.languageTutorial')}</p>
                   </CollapsibleContent>
                 </Collapsible>
+                {existingPages}
                 <div className="flex justify-end">{importButton}</div>
               </SettingsSectionBody>
             </SettingsSection>

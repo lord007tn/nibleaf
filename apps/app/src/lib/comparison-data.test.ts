@@ -1,9 +1,16 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { 'marketing.release.searchPublishing' as searchPublishing } from '@nibleaf/i18n/messages';
 import { describe, expect, it } from 'vitest';
 import { ALTERNATIVES_AR, COMPARISONS_AR, PRICING_AR, ROUNDUPS_AR } from '@/components/marketing/copy/comparisons.ar';
+import { landingAr } from '@/components/marketing/copy/landing.ar';
+import { landingEn } from '@/components/marketing/copy/landing.en';
+import { pricingAr } from '@/components/marketing/copy/pricing.ar';
+import { pricingEn } from '@/components/marketing/copy/pricing.en';
 import { comparisons, nibleafPricing, nibleafVsGitbook, nibleafVsMintlify, type PricingTable, roundups } from './comparison-data';
 import { comparisonsAr, nibleafPricingAr, roundupsAr } from './comparison-data.ar';
 import { marketingFaqs } from './marketing-faqs';
+import { marketingLlmsFull } from './marketing-llms';
 
 const serialized = JSON.stringify([...comparisons, ...roundups]);
 
@@ -36,24 +43,74 @@ describe('competitor facts', () => {
     const { rows } = nibleafVsGitbook.competitorPricing;
     expect(rows.map(({ plan, price }) => [plan, price])).toEqual([
       ['Free', '$0 per site/month'],
-      ['Premium', '$125 per site/month + $12 per user/month (billed annually)'],
-      ['Ultimate', '$250 per site/month + $12 per user/month (billed annually)'],
+      ['Premium', '$125 per site/month + $12 per team member/month (billed annually)'],
+      ['Ultimate', '$250 per site/month + $12 per team member/month (billed annually)'],
       ['Enterprise', 'Custom'],
     ]);
     expect(rows[0]?.includes).toContain('custom domain');
     expect(rows[1]?.includes).toContain('AI Assistant');
     expect(rows[2]?.includes).toContain('authenticated access');
-    expect(serialized).not.toMatch(/Essential|free Starter|\$65 per site|\$249 per site/i);
+    for (const copy of [serialized, JSON.stringify([...comparisonsAr, ...roundupsAr])]) {
+      expect(copy).not.toMatch(/Essential|free Starter|Mintlify Starter is free|Starter في Mintlify مجانية|\$65\b|\$249 per site/i);
+    }
+  });
+
+  it('says that restrictions set only in Mintlify’s dashboard do not carry over', () => {
+    const lost = (pages: typeof roundups) =>
+      pages.find(({ slug }) => slug === 'mintlify')?.migration?.rows.find(({ item }) => item === 'dashboardAccess');
+    expect(lost(roundups)).toMatchObject({ outcome: 'lost', text: expect.stringMatching(/only in Mintlify’s dashboard.*before you publish/) });
+    expect(lost(roundupsAr)).toMatchObject({ outcome: 'lost', text: expect.stringMatching(/لوحة تحكم Mintlify فقط.*قبل النشر/) });
+  });
+
+  it('says that a Mintlify import over the limit stops', () => {
+    const answer = (pages: typeof comparisons) => pages.find(({ slug }) => slug === 'nibleaf-vs-mintlify')?.faqs[3]?.a;
+    expect(answer(comparisons)).toContain('A larger import stops, and your draft stays as it was.');
+    expect(answer(comparisonsAr)).toContain('ويتوقف الاستيراد الأكبر من ذلك، وتبقى مسودتك كما كانت.');
+    expect(answer(comparisons)).not.toContain('skipped');
+    expect(answer(comparisonsAr)).not.toContain('يُتجاوز');
   });
 
   it('states current Nibleaf capabilities with rollout and infrastructure boundaries', () => {
     expect(serialized).not.toMatch(/v0\.2\.0|next self-hosted release|read-only MCP|no tracker|instant publishing/i);
     expect(serialized).toContain('are available on Nibleaf Cloud and in self-hosted v0.2.1.');
-    expect(serialized).toContain('workspace or instance AI provider key');
-    expect(serialized).toContain('the Qdrant service when self-hosting');
+    expect(serialized).toContain('Qdrant for answers and selecting a connection');
     expect(serialized).toContain('optional ClickHouse when self-hosting');
     expect(serialized).toContain('publish only after a confirmed preview');
-    expect(serialized).toContain('The editor writing assistant uses the instance key.');
+  });
+
+  const englishDraft = 'AI assist can draft with the site’s AI connection or the server key.';
+  const arabicDraft = 'يكتب مساعد الذكاء الاصطناعي المسودات عبر اتصال الموقع أو مفتاح الخادم.';
+  it.each([
+    ['English comparisons', serialized, englishDraft],
+    ['Arabic comparisons', JSON.stringify([...comparisonsAr, ...roundupsAr]), arabicDraft],
+    ['English pricing', JSON.stringify(pricingEn.included), englishDraft],
+    ['Arabic pricing', JSON.stringify(pricingAr.included), arabicDraft],
+    ['English FAQ', JSON.stringify(marketingFaqs), englishDraft],
+    ['Arabic FAQ', JSON.stringify(pricingAr.faq), arabicDraft],
+    ['English landing', JSON.stringify(landingEn.faq), englishDraft],
+    ['Arabic landing', JSON.stringify(landingAr.faq), arabicDraft],
+    ['AI discovery', marketingLlmsFull('https://nibleaf.com'), englishDraft],
+  ])('states both draft sources in %s', (_, text, wording) => {
+    expect(text).toContain(wording);
+  });
+
+  it('keeps obsolete key claims out of marketing copy and articles', () => {
+    const sources = import.meta.glob<string>(
+      ['../components/marketing/copy/*.ts', '../content/blog/*.mdx', './marketing-faqs.ts', './marketing-llms.ts', './comparison-data.ts'],
+      { eager: true, query: '?raw', import: 'default' },
+    );
+    const directory = join(import.meta.dirname, '../../../../packages/i18n/messages');
+    for (const file of readdirSync(directory).filter((name) => name.endsWith('.json'))) {
+      const messages: Record<string, string> = JSON.parse(readFileSync(join(directory, file), 'utf8'));
+      for (const [key, value] of Object.entries(messages)) {
+        if (key.startsWith('marketing_')) sources[`${file}:${key}`] = value;
+      }
+    }
+    for (const [file, text] of Object.entries(sources)) {
+      expect(text, file).not.toMatch(
+        /instance key|workspace(?:’s own)? (?:OpenAI|key)|مساعد الكتابة في المحرر المفتاح|مفتاح مساحة عملك|OpenRouter لمساحة العمل|المثيل|OpenRouter الخاصة بمساحة العمل/i,
+      );
+    }
   });
 
   it('keeps features newer than the latest self-hosted release out of shared copy as shipped', () => {
@@ -86,9 +143,21 @@ const numbers = (text: string): string[] =>
   // "i18n" is a word and "day one" an idiom, not amounts.
   (text.replaceAll(/i18n|day one/gu, '').match(NUMBER) ?? []).map((found) => NUMBER_WORDS.find(([, word]) => word.test(found))?.[0] ?? found);
 
-/** Every plan name a sentence uses, repeats included. "Free" opening a sentence is the adjective ("Free while in beta"), except in "Free includes…". */
-const plans = (text: string): string[] =>
-  (text.match(/(?:(?<!^|[.!?] )\bFree|Free(?= includes)|\b(?:Starter|Pro|Business|Premium|Ultimate|Enterprise))\b/gu) ?? []).sort();
+// The feature heading "Free plan" is generic. In "Mintlify also offers a Free plan", Free is a name.
+const freeDescriptions = [
+  /^Free plan$/u,
+  /^Free cloud beta at nibleaf\.com$/u,
+  /^Free while in beta$/u,
+  /^Free under AGPL-3\.0$/u,
+  /\bFree during beta;/u,
+  /^Free, MIT-licensed/u,
+  /^Free, open-source/u,
+];
+const plans = (text: string, path = ''): string[] => {
+  if (path.endsWith('.price') && text === 'Free') return [];
+  const names = freeDescriptions.reduce((sentence, phrase) => sentence.replace(phrase, ''), text);
+  return (names.match(/\b(?:Free|Starter|Pro|Business|Premium|Ultimate|Enterprise)\b/gu) ?? []).sort();
+};
 
 /** What must be the same in both languages: everything but the sentences, and the dates and paths each has its own of. */
 const LOCALIZED_VALUES = /(?:^|\.)(?:path|url|sourceUrl|sourceLabel|asOf)$/;
@@ -96,6 +165,11 @@ const LOCALIZED_VALUES = /(?:^|\.)(?:path|url|sourceUrl|sourceLabel|asOf)$/;
 const monthNames = /December|ديسمبر/gu;
 
 describe('Arabic comparisons', () => {
+  it('detects a dropped Free plan name at the start of a sentence', () => {
+    expect(plans('Free supports custom domains.')).toEqual(['Free']);
+    expect(plans('Compare plans. Free supports custom domains.')).toEqual(['Free']);
+  });
+
   const pairs = [
     ...comparisons.map((english, index) => [english.path, english, comparisonsAr[index]] as const),
     ...roundups.map((english, index) => [english.path, english, roundupsAr[index]] as const),
@@ -112,7 +186,7 @@ describe('Arabic comparisons', () => {
       if (LOCALIZED_VALUES.test(path)) continue;
       const translation = translated.get(path) ?? '';
       expect.soft(numbers(translation), `${path}: ${text}\n${translation}`).toEqual(numbers(text));
-      expect.soft(plans(translation), `${path}: ${text}\n${translation}`).toEqual(plans(text));
+      expect.soft(plans(translation, path), `${path}: ${text}\n${translation}`).toEqual(plans(text, path));
     }
   });
 
@@ -137,8 +211,8 @@ describe('Arabic comparisons', () => {
   it('carries the English check date', () => {
     for (const [index, english] of [...comparisons, ...roundups].entries()) {
       const arabic = [...comparisonsAr, ...roundupsAr][index]?.competitorPricing.asOf ?? '';
-      expect(english.competitorPricing.asOf).toBe('December 27, 2026');
-      expect(arabic).toBe('27 ديسمبر 2026');
+      expect(english.competitorPricing.asOf).toBe('December 29, 2026');
+      expect(arabic).toBe('29 ديسمبر 2026');
       expect(numbers(arabic)).toEqual(numbers(english.competitorPricing.asOf));
       expect(arabic.match(monthNames)).toHaveLength(1);
     }
@@ -153,6 +227,11 @@ describe('Arabic comparisons', () => {
     expect(Object.keys(ALTERNATIVES_AR).sort()).toEqual(
       [...new Set(roundups.flatMap(({ alternatives }) => alternatives.map(({ name }) => name)))].sort(),
     );
+    for (const { slug, migration } of roundups) {
+      const arabic = ROUNDUPS_AR[slug]?.migration;
+      expect(Object.keys(arabic?.rows ?? {}).sort()).toEqual((migration?.rows.map(({ item }) => item) ?? []).sort());
+      expect(Boolean(arabic?.redirect)).toBe(Boolean(migration?.redirect));
+    }
     const tables = [nibleafPricing, ...[...comparisons, ...roundups].map(({ competitorPricing }) => competitorPricing)];
     expect(Object.keys(PRICING_AR).sort()).toEqual([...new Set(tables.map(({ productName }) => productName))].sort());
     for (const { productName, rows } of tables) {

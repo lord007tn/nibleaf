@@ -100,6 +100,8 @@ const seed = (initial: Row[], published = true) => {
   let live = published ? snapshot() : null;
   const matches = (page: Row, where: Record<string, unknown>) =>
     Object.entries(where).every(([key, value]) => {
+      // No import runs here, so every version is an ordinary one.
+      if (key === 'branch') return true;
       if (key === 'id' && value && typeof value === 'object') {
         if ('not' in value) return page.id !== value.not;
         if ('in' in value) return (value.in as string[]).includes(page.id);

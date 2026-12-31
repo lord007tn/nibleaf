@@ -147,10 +147,7 @@ const FIELD_CHECKS: Record<JwtField, (value: string) => JwtProblem | undefined> 
     if (!value) return;
     const parsed = parseJson(value);
     if (!parsed.ok) return 'json';
-    const mapping = parsed.value;
-    const isStringRecord =
-      typeof mapping === 'object' && mapping !== null && !Array.isArray(mapping) && Object.values(mapping).every((item) => typeof item === 'string');
-    return isStringRecord ? undefined : 'invalid';
+    return jwtAccessConfigBody.shape.claimMapping.safeParse(parsed.value).success ? undefined : 'invalid';
   },
 };
 
@@ -253,7 +250,10 @@ const AUDIT_ACTION_KEYS: Record<string, MessageKey> = {
   AUDIENCE_DELETED: 'settings.authentication.reader.audit.action.audienceDeleted',
   READER_INVITED: 'settings.authentication.reader.audit.action.readerInvited',
   READER_UPDATED: 'settings.authentication.reader.audit.action.readerUpdated',
+  PORTAL_SUBJECT_UNLINKED: 'settings.visibility.jwt.unlinked',
   READER_REVOKED: 'settings.authentication.reader.audit.action.readerRevoked',
+  READER_RESTORED: 'settings.authentication.reader.audit.action.readerRestored',
+  READERS_RESTORED: 'settings.authentication.reader.audit.action.readersRestored',
   EMERGENCY_REVOKE: 'settings.authentication.reader.audit.action.emergencyRevoke',
   JWT_CONFIGURATION_UPDATED: 'settings.authentication.reader.audit.action.jwtConfigurationUpdated',
   INVITATION_ACTIVATED: 'settings.authentication.reader.audit.action.invitationActivated',
@@ -273,4 +273,23 @@ const AUDIT_ACTION_KEYS: Record<string, MessageKey> = {
 export function auditActionLabel(action: string): { key: MessageKey } | { raw: string } {
   const key = AUDIT_ACTION_KEYS[action];
   return key ? { key } : { raw: action };
+}
+
+export type EmergencyDetail =
+  | { key: 'settings.authentication.reader.emergencyReaders'; count: number }
+  | { key: 'settings.authentication.reader.emergencyDomains'; domains: string }
+  | { key: 'settings.authentication.reader.emergencyRequests' | 'settings.authentication.reader.emergencyJwt' };
+
+/** What an emergency revocation turned off, from its log entry. Entries from
+ *  before readers were revoked with it, and other actions, say nothing more. */
+export function emergencyDetails(event: { action: string; metadata?: unknown }): EmergencyDetail[] {
+  if (event.action !== 'EMERGENCY_REVOKE' || typeof event.metadata !== 'object' || event.metadata === null) return [];
+  const { readers, emailDomains, accessRequestsDisabled, jwtDisabled } = event.metadata as Record<string, unknown>;
+  if (typeof readers !== 'number') return [];
+  const details: EmergencyDetail[] = [{ key: 'settings.authentication.reader.emergencyReaders', count: readers }];
+  if (Array.isArray(emailDomains) && emailDomains.length)
+    details.push({ key: 'settings.authentication.reader.emergencyDomains', domains: emailDomains.join(', ') });
+  if (accessRequestsDisabled === true) details.push({ key: 'settings.authentication.reader.emergencyRequests' });
+  if (jwtDisabled === true) details.push({ key: 'settings.authentication.reader.emergencyJwt' });
+  return details;
 }
