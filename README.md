@@ -257,6 +257,8 @@ apps/
   server   API                          Hono + better-auth            :4311
   worker   Background jobs              BullMQ                         :4312
   admin    Platform admin panel        TanStack Start                 :4315
+  email    Preview of the email templates  React Email                :4316
+  custom-domain-edge  Cloudflare Worker that proxies customers' domains to the app
 packages/
   database    Prisma schema + client (PostgreSQL)
   auth        better-auth (email OTP + Google OAuth + organizations)
@@ -270,6 +272,10 @@ packages/
   shared      Constants, RBAC, ids, snapshot/site helpers
   design-system  Brand + shadcn/Base UI components
   logger      Pino
+  cli         Command line: inspect and fetch a public site, test search on a docs folder
+  email       Transactional email templates and rendering
+  i18n        Interface message catalogs (12 locales) and translation helpers
+  tsconfig    Shared TypeScript settings
 ```
 
 **How publishing works** — the dashboard edits `Page` rows (the draft). Hitting **Publish**
@@ -321,9 +327,8 @@ cp .env.example .env
 # start development datastores and Mailpit (local email capture)
 docker compose -f docker-compose.dev.yml up -d
 
-# generate the client and interface messages, create the schema, and seed a demo workspace
+# generate the client, create the schema, and seed a demo workspace
 pnpm db:generate
-pnpm build:server
 pnpm db:deploy      # or: pnpm db:migrate  (creates a new migration)
 pnpm db:seed
 

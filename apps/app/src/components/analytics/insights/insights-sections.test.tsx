@@ -426,7 +426,7 @@ describe('Search', () => {
     const view = await render(<SearchSection />);
     expect(text(view)).toContain('Search terms are hidden');
     expect(text(view)).toContain('Store public search terms');
-    expect(text(view)).toContain('at least 2 different visits');
+    expect(text(view)).toContain('at least 2 different visitors');
     expect(text(view)).toContain('7 terms across 9 searches');
     const settings = view.querySelector<HTMLAnchorElement>('a[data-to="/app/projects/$projectId/settings"]');
     expect(JSON.parse(settings?.dataset.search ?? '{}')).toEqual({ section: 'integrations', integration: 'analytics' });
@@ -466,9 +466,9 @@ describe('Search', () => {
     const view = await render(<SearchSection />);
     const failed = cardTitled(view, 'Searches that failed');
     expect(text(failed)).toContain('Searches with no results in this period: 6.');
-    expect(text(failed)).toContain('fewer than 2 different visits');
+    expect(text(failed)).toContain('at least 2 different visitors');
     expect(text(failed)).not.toContain('Every search found something');
-    expect(text(cardTitled(view, 'Top searches'))).toContain('fewer than 2 different visits');
+    expect(text(cardTitled(view, 'Top searches'))).toContain('at least 2 different visitors');
     expect(text(cardTitled(view, 'Searched again'))).toContain('stay hidden for privacy');
     expect(text(view.querySelector('[data-hidden-aggregate]') as Element)).toContain('Rare terms hidden for privacy: 7 terms across 9 searches');
     expect(view.querySelector('a[data-to="/app/projects/$projectId/settings"]')).toBeNull();
@@ -500,7 +500,7 @@ describe('Search', () => {
     const dialog = document.querySelector('[role="dialog"]');
     expect(text(dialog as Element)).toContain('Turn on search terms?');
     expect(text(dialog as Element)).toContain('What readers type is deleted automatically after 30 days by default');
-    expect(text(dialog as Element)).toContain('at least 2 different visits have searched for it');
+    expect(text(dialog as Element)).toContain('at least 2 different visitors have searched for it');
     expect(text(dialog as Element)).toContain('Email addresses, web addresses and long numbers are removed');
     expect(mocks.updateConfig).not.toHaveBeenCalled();
 

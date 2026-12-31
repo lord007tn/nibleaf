@@ -80,9 +80,12 @@ describe.skipIf(process.env.ANALYTICS_POSTGRES !== '1')('relational analytics SQ
       path,
       query,
       sessionId,
+      createdAt: new Date(until.getTime() - 60_000),
       ...extra,
     });
-    const since = new Date(Date.now() - 30 * 86_400_000);
+    const until = new Date();
+    const since = new Date(until.getTime() - 30 * 86_400_000);
+    const window = { since, until };
     beforeAll(async () => {
       for (const projectId of [id, other]) {
         const language = await db.prisma.language.create({ data: { projectId, code: 'en', label: 'English', isDefault: true } });
@@ -111,6 +114,8 @@ describe.skipIf(process.env.ANALYTICS_POSTGRES !== '1')('relational analytics SQ
             page('mostly-helpful', 'Mostly helpful'),
             page('only-helpful', 'Only helpful'),
             page('too-old', 'Too old'),
+            page('dated-ahead', 'Dated ahead'),
+            page('window-edge', 'Window edge'),
             page('a-search', 'A search'),
             page('a-group', 'A group', { kind: 'GROUP' }),
             ...(projectId === other ? [page('elsewhere', 'Elsewhere')] : []),
@@ -138,6 +143,10 @@ describe.skipIf(process.env.ANALYTICS_POSTGRES !== '1')('relational analytics SQ
           vote('only-helpful', 'helpful', 'one'),
           vote(null, 'not_helpful', 'one'),
           vote('too-old', 'not_helpful', 'one', { createdAt: new Date(since.getTime() - 60_000) }),
+          // Dated ahead by the reader's browser: not counted before that date.
+          ...['a', 'b', 'c'].map((session) => vote('dated-ahead', 'not_helpful', session, { createdAt: new Date(until.getTime() + 6 * 86_400_000) })),
+          // Could have been cast up to five minutes before the window.
+          vote('window-edge', 'not_helpful', 'one', { createdAt: new Date(since.getTime() + 5 * 60_000 - 1) }),
           vote('elsewhere', 'not_helpful', 'one', { projectId: other }),
           vote('a-search', 'not_helpful', 'one', { type: 'search' }),
         ],
@@ -146,13 +155,13 @@ describe.skipIf(process.env.ANALYTICS_POSTGRES !== '1')('relational analytics SQ
     afterAll(() => db.prisma.analyticsEvent.deleteMany({ where: { projectId: { in: [id, other] }, type: 'feedback' } }));
 
     it('counts distinct voters on existing pages most readers did not find helpful', async () => {
-      expect(await relationalPageFeedbackVotes(id, since, 50)).toEqual([
+      expect(await relationalPageFeedbackVotes(id, window, 50)).toEqual([
         { path: 'no-session', helpful: 0, notHelpful: 3, voters: 2 },
         { path: 'two-readers', helpful: 0, notHelpful: 2, voters: 2 },
         { path: 'one-reader', helpful: 0, notHelpful: 3, voters: 1 },
       ]);
       // Made-up pages never use up the limit.
-      expect((await relationalPageFeedbackVotes(id, since, 2)).map(({ path }) => path)).toEqual(['no-session', 'two-readers']);
+      expect((await relationalPageFeedbackVotes(id, window, 2)).map(({ path }) => path)).toEqual(['no-session', 'two-readers']);
     });
 
     it('lists, dismisses and restores a rated page without ClickHouse, one website at a time', async () => {

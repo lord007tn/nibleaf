@@ -235,6 +235,7 @@ const analyticsEventBase = {
   occurredAt: z.iso.datetime({ offset: true }).optional(),
   consentState: consentStateSchema.default('unknown'),
   sessionId: z.string().trim().min(1).max(128).optional(),
+  /** Accepted from older clients and ignored. */
   anonymousUserId: z.string().trim().min(1).max(128).optional(),
 };
 
@@ -273,6 +274,8 @@ export interface ServerEventContext {
   receivedAt?: Date;
   userAgent?: string;
   siteHost?: string;
+  /** Where the request came from, as the server saw it. Never stored: see `visitorKey`. */
+  network?: string;
   country?: string;
   device?: string;
   privacy: AnalyticsPrivacyPolicy;
@@ -291,6 +294,7 @@ export interface AnalyticsEventEnvelope extends ActorClassification {
   siteId: string;
   deploymentId: string | null;
   sessionHash: string | null;
+  /** Set on submitted searches only: a `visitorKey` or `UNKNOWN_VISITOR`, never an id the browser sent. */
   anonymousUserHash: string | null;
   source: ServerEventContext['source'];
   consentState: ConsentState;
@@ -305,6 +309,68 @@ export interface AnalyticsEventEnvelope extends ActorClassification {
 }
 
 const sha256 = (salt: string, scope: string, value: string): string => createHmac('sha256', salt).update(`${scope}:${value}`).digest('hex');
+
+/** Stands in for a real salt where analytics is off and none is set. */
+export const DISABLED_HASH_SALT = 'disabled-relational-mode';
+/** Values anyone can read in the source. The second is the default in
+ * docker-compose.yml and .env.example. */
+const PUBLIC_HASH_SALTS = new Set([DISABLED_HASH_SALT, 'local-analytics-salt-change-in-production']);
+/** Whether only this server knows the salt. A network hashed with a public one
+ * could be found by trying every address. Spaces and quotes that an env file
+ * left around the value don't make it secret. Only this check ignores them:
+ * every hash uses the salt exactly as configured. */
+export const isSecretHashSalt = (salt: string | undefined): salt is string => {
+  const value = (salt ?? '')
+    .trim()
+    .replace(/^(["'])(.*)\1$/su, '$2')
+    .trim();
+  return value !== '' && !PUBLIC_HASH_SALTS.has(value);
+};
+
+/** Marks a `visitorKey` apart from the hashes stored before it: those are plain
+ * lowercase hex, so none of them can start with a "v". */
+const VISITOR_KEY_PREFIX = 'v1';
+/** Stored instead of a key when the visitor can't be told apart. A constant: it
+ * says nothing about them, and keeps the row from counting by a browser's id. */
+export const UNKNOWN_VISITOR = 'v0'.padEnd(64, '0');
+
+/** Tells apart the visitors who searched one term or asked one question on one
+ * day, without trusting an id their browser sends. The server's salt, the UTC
+ * day and `subject` (the term's or question's hash) all go in, so the keys of
+ * two days, two subjects or two websites can't be matched to each other.
+ * Without a network or a secret salt it is `UNKNOWN_VISITOR`. */
+export const visitorKey = (salt: string, visitor: { tenantId: string; projectId: string; network?: string; subject: string; at: Date }): string => {
+  if (!visitor.network || !isSecretHashSalt(salt)) return UNKNOWN_VISITOR;
+  const daySalt = createHmac('sha256', salt)
+    .update(`visitor-day:${visitor.at.toISOString().slice(0, 10)}`)
+    .digest();
+  const hash = createHmac('sha256', daySalt)
+    .update(JSON.stringify([visitor.tenantId, visitor.projectId, visitor.subject, visitor.network]))
+    .digest('hex');
+  return `${VISITOR_KEY_PREFIX}${hash.slice(VISITOR_KEY_PREFIX.length)}`;
+};
+
+/** SQL that counts distinct visitors, over the rows matching `condition`. Rows
+ * with a `visitorKey` count by that key, and rows stored before those keys
+ * existed by `browserId`, the id the browser sent. Unknown visitors may be the
+ * same people as any of these, so they count as one, and only when there is
+ * nobody else. */
+export const distinctVisitors = (key: string, browserId: string, condition = '1'): string => {
+  const value = `ifNull(${key}, '')`;
+  const known = `uniqExactIf(${key}, ${condition} AND startsWith(${value}, '${VISITOR_KEY_PREFIX}'))`;
+  const unknown = `(countIf(${condition} AND ${value} = '${UNKNOWN_VISITOR}') > 0)`;
+  const old = `uniqExactIf(${browserId}, ${condition} AND NOT startsWith(${value}, 'v'))`;
+  return `greatest(${known} + ${old}, ${unknown})`;
+};
+
+/** How far ahead of the server a browser's clock may date an event. */
+export const MAX_EVENT_LEAD_MS = 5 * 60 * 1000;
+const MAX_EVENT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** The browser's date for an event, or the server's when that is too far off. */
+export const boundedEventDate = (occurredAt: Date, receivedAt: Date): Date => {
+  const leadMs = occurredAt.getTime() - receivedAt.getTime();
+  return leadMs > MAX_EVENT_LEAD_MS || leadMs < -MAX_EVENT_AGE_MS ? receivedAt : occurredAt;
+};
 
 /** Stable UUID-shaped id for retryable server/worker lifecycle events. */
 export const deterministicAnalyticsEventId = (scope: string): string => {
@@ -343,9 +409,7 @@ const cleanPayload = (payload: AnalyticsPayload, consent: ConsentState, policy: 
 export const buildAnalyticsEvent = (input: AnalyticsEventInput, context: ServerEventContext): AnalyticsEventEnvelope => {
   const parsed = analyticsEventInputSchema.parse(input);
   const receivedAt = context.receivedAt ?? new Date();
-  const occurred = parsed.occurredAt ? new Date(parsed.occurredAt) : receivedAt;
-  const maxSkewMs = 7 * 24 * 60 * 60 * 1000;
-  const occurredAt = Math.abs(occurred.getTime() - receivedAt.getTime()) <= maxSkewMs ? occurred : receivedAt;
+  const occurredAt = boundedEventDate(parsed.occurredAt ? new Date(parsed.occurredAt) : receivedAt, receivedAt);
   const referral = classifyReferral(
     'referrer' in parsed.payload ? parsed.payload.referrer : undefined,
     'utmSource' in parsed.payload ? parsed.payload.utmSource : undefined,
@@ -357,6 +421,8 @@ export const buildAnalyticsEvent = (input: AnalyticsEventInput, context: ServerE
   const payload = cleanPayload(structuredClone(parsed.payload), parsed.consentState, context.privacy);
   const rawQuery = 'query' in payload && payload.query ? normalizeSearchTerm(payload.query) : undefined;
   if ('query' in payload) delete payload.query;
+  const queryHash = rawQuery ? sha256(context.hashSalt, `query:${hashScope}`, rawQuery) : null;
+  const countsVisitor = identityAllowed && payload.name === 'search_query_submitted';
   const mayStoreQuery =
     Boolean(rawQuery) &&
     context.privacy.visibility === 'public' &&
@@ -375,14 +441,22 @@ export const buildAnalyticsEvent = (input: AnalyticsEventInput, context: ServerE
     deploymentId: context.deploymentId ?? null,
     sessionHash: identityAllowed && parsed.sessionId ? sha256(context.hashSalt, `session:${hashScope}`, parsed.sessionId) : null,
     anonymousUserHash:
-      identityAllowed && parsed.anonymousUserId ? sha256(context.hashSalt, `anonymous-user:${hashScope}`, parsed.anonymousUserId) : null,
+      countsVisitor && queryHash
+        ? visitorKey(context.hashSalt, {
+            tenantId: context.tenantId,
+            projectId: context.projectId,
+            network: context.network,
+            subject: queryHash,
+            at: receivedAt,
+          })
+        : null,
     source: context.source,
     consentState: parsed.consentState,
     visibility: context.privacy.visibility,
     country: context.country?.toUpperCase().slice(0, 2) ?? null,
     device: context.device?.toLowerCase().slice(0, 32) ?? null,
     payload,
-    queryHash: rawQuery ? sha256(context.hashSalt, `query:${hashScope}`, rawQuery) : null,
+    queryHash,
     queryLength: rawQuery?.length ?? null,
     queryTokenCount: rawQuery ? rawQuery.split(/\s+/u).filter(Boolean).length : null,
     sensitiveQueryText: mayStoreQuery ? (rawQuery?.slice(0, 200) ?? null) : null,
