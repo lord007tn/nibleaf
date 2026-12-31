@@ -72,16 +72,16 @@ it('links the English right-to-left guide to the English platform guide', () => 
 
 // The day the article's text last changed.
 it.each([
-  'docs-should-live-in-plain-markdown',
-  'docs-should-live-in-plain-markdown-ar',
-  'documentation-migration-seo-cutover-lab',
-  'documentation-migration-seo-cutover-lab-ar',
-  'open-source-documentation-tools',
-  'open-source-documentation-tools-ar',
-  'introducing-nibleaf-open-source-mintlify-alternative',
-])('dates the last change to %s in its front matter and the manifest', (slug) => {
-  expect(sourceEntries.find((entry) => entry.slug === slug)?.dateModified).toBe('2026-12-29');
-  expect(BLOG_ENTRIES.find((entry) => entry.slug === slug)?.dateModified).toBe('2026-12-29');
+  ['docs-should-live-in-plain-markdown', '2027-01-01'],
+  ['docs-should-live-in-plain-markdown-ar', '2026-12-29'],
+  ['documentation-migration-seo-cutover-lab', '2026-12-29'],
+  ['documentation-migration-seo-cutover-lab-ar', '2026-12-29'],
+  ['open-source-documentation-tools', '2027-01-01'],
+  ['open-source-documentation-tools-ar', '2026-12-29'],
+  ['introducing-nibleaf-open-source-mintlify-alternative', '2027-01-01'],
+])('dates the last change to %s in its front matter and the manifest', (slug, date) => {
+  expect(sourceEntries.find((entry) => entry.slug === slug)?.dateModified).toBe(date);
+  expect(BLOG_ENTRIES.find((entry) => entry.slug === slug)?.dateModified).toBe(date);
 });
 
 describe('blog metadata manifest', () => {

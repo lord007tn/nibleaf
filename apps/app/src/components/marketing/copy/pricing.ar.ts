@@ -191,7 +191,7 @@ export const pricingAr: PricingCopy = {
       },
       {
         q: 'ماذا يحتاج الخادم للاستضافة الذاتية؟',
-        a: 'المتطلبات الرئيسية هي خادم Linux بمعمارية amd64 مع Docker Engine وDocker Compose v2، واسم نطاق للوحة التحكم وآخر للتخزين، ووكيل عكسي يتولى TLS، وطريقة لتسجيل الدخول: Postmark أو SMTP لرموز البريد، أو Google.',
+        a: 'المتطلبات الرئيسية هي خادم Linux بمعمارية amd64 مع Docker Engine وDocker Compose 2.23.1 أو أحدث، واسم نطاق للوحة التحكم وآخر للتخزين، ووكيل عكسي يتولى TLS، وطريقة لتسجيل الدخول: Postmark أو SMTP لرموز البريد، أو Google.',
         link: { label: 'اطّلع على القائمة الكاملة في دليل التثبيت', href: 'https://docs.nibleaf.com/ar/getting-started/self-hosted' },
       },
       {

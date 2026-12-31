@@ -145,7 +145,26 @@ has curl || fail 'curl is required.'
 has sed || fail 'sed is required.'
 has openssl || fail 'openssl is required to generate secure credentials.'
 has docker || fail 'Docker is required. Install Docker Engine and try again.'
-docker compose version >/dev/null 2>&1 || fail 'Docker Compose v2 (docker compose) is required.'
+docker compose version >/dev/null 2>&1 || fail 'Docker Compose 2.23.1 or newer (docker compose) is required.'
+# Older releases reject configs.content even when analytics is disabled.
+compose_version=$(docker compose version --short 2>/dev/null) || compose_version=''
+compose_core=$(printf '%s\n' "$compose_version" | sed -n 's/^v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*$/\1/p')
+case $compose_core in
+  ''|*[!0-9.]*)
+    say 'Could not determine the Docker Compose version. Continuing. Make sure you have 2.23.1 or newer.' >&2
+    ;;
+  *)
+    major=${compose_core%%.*}
+    rest=${compose_core#*.}
+    minor=${rest%%.*}
+    patch=${rest#*.}
+    if [ "$major" -lt 2 ] ||
+       { [ "$major" -eq 2 ] && [ "$minor" -lt 23 ]; } ||
+       { [ "$major" -eq 2 ] && [ "$minor" -eq 23 ] && [ "$patch" -lt 1 ]; }; then
+      fail "Found Docker Compose $compose_version. Install Docker Compose 2.23.1 or newer and try again."
+    fi
+    ;;
+esac
 # The image runs on the Docker daemon, which can differ from this shell under emulation.
 DOCKER_ARCHITECTURE=$(docker version -f '{{.Server.Arch}}' 2>/dev/null) || fail 'Could not reach the Docker daemon. Check that it is running and that this user can access it (for example, through the docker group or sudo).'
 case " $SUPPORTED_ARCHITECTURES " in
@@ -166,7 +185,7 @@ case $PROJECT_NAME in ''|[!a-z0-9]*|*[!a-z0-9_-]*) fail 'COMPOSE_PROJECT_NAME mu
 for _file in .env compose.yaml compose.yml docker-compose.yaml docker-compose.yml docker-compose.prod.yml; do
   if [ -e "$INSTALL_DIR/$_file" ] || [ -L "$INSTALL_DIR/$_file" ]; then
     [ -z "${NIBLEAF_ANSWERS_FILE:-}" ] || fail 'Existing installation. Use the upgrade guide.'
-    fail "Existing installation in $INSTALL_DIR. Use https://docs.nibleaf.com/self-hosting/upgrade-v0-2; no files were changed."
+    fail "Existing installation in $INSTALL_DIR. Use https://docs.nibleaf.com/self-hosting/backups-upgrades#upgrade-a-pinned-release; no files were changed."
   fi
 done
 CONTAINERS=$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT_NAME") || fail 'Could not inspect existing Compose containers.'
@@ -174,7 +193,7 @@ VOLUMES=$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJEC
 # Also catch retained volumes whose Compose labels are missing.
 NAMED_VOLUMES=$(docker volume ls -q --filter "name=^${PROJECT_NAME}_") || fail 'Could not inspect existing volumes.'
 if [ -n "$CONTAINERS$VOLUMES$NAMED_VOLUMES" ]; then
-  fail "Existing Compose project or volumes for $PROJECT_NAME. Use https://docs.nibleaf.com/self-hosting/upgrade-v0-2; nothing was changed."
+  fail "Existing Compose project or volumes for $PROJECT_NAME. Use https://docs.nibleaf.com/self-hosting/backups-upgrades#upgrade-a-pinned-release; nothing was changed."
 fi
 APP_URL=${NIBLEAF_APP_URL:-$(prompt 'Public dashboard URL (https://docs.example.com)' '' NIBLEAF_APP_URL)}
 STORAGE_PUBLIC_ENDPOINT=${NIBLEAF_STORAGE_PUBLIC_ENDPOINT:-$(prompt 'Public storage URL (https://storage.example.com)' '' NIBLEAF_STORAGE_PUBLIC_ENDPOINT)}
@@ -295,7 +314,7 @@ say 'Nibleaf is running.'
 if [ -z "${NIBLEAF_ANSWERS_FILE:-}" ]; then
   say "Dashboard: $APP_URL"
   say "Configuration: $INSTALL_DIR/.env (mode 600)"
-say "Reverse proxy targets: dashboard -> 127.0.0.1:4310; storage -> maxio:9000 (or publish it to loopback)."
+  say "Reverse proxy targets: dashboard -> 127.0.0.1:4310; storage -> maxio:9000 (or publish it to loopback)."
   say "Check status: cd '$INSTALL_DIR' && docker compose ps"
 fi
 if [ "$EMAIL_DELIVERY_REQUIRED" = false ]; then

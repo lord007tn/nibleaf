@@ -3,7 +3,7 @@ title: 'Take a self-hosted installation to production'
 description: 'Prove DNS, TLS, service health, storage, email, search, security, monitoring, and recovery before a self-hosted Nibleaf launch.'
 audience: 'operators responsible for production readiness'
 content_type: 'how-to'
-last_reviewed: '2026-11-08'
+last_reviewed: '2027-01-01'
 verified_against: 'docker-compose.prod.yml, apps/server/src/index.ts, and apps/worker/src/modules/system/handlers.ts'
 lang: 'en'
 dir: 'ltr'
@@ -166,56 +166,33 @@ Coolify-only extension; deploy that file through Coolify.
 
 ## Check current-source AI and MCP separately
 
-The pinned v0.2.1 Compose file has no ClickHouse service. The current-source
-analytics, workspace provider, chat and MCP OAuth guides need v0.2.1 or a later
-image, migrations and explicit environment wiring. An environment example does
-not prove the released Compose file passes a setting.
+Use the [v0.3.0 upgrade guide](/self-hosting/upgrade-v0-3) to check the Compose
+file, migrations and settings. Verify each optional service separately.
 
 For features you deploy, verify the chosen provider and READY publication index,
 one English and one Arabic chat answer with working citations, a refusal, stop
 and retry, and a budget-limited request. Confirm transcript capture matches the
 site setting and visitor consent, and that unknown usage remains unknown.
 Provider verification only reads model catalogs; perform a real question to
-check account credit and model availability. Editor drafting still uses the
-instance OpenRouter key, separately from a workspace search provider.
+check account credit and model availability. Check [AI assist](/product/smart-ai) with the selected site connection or server key.
 
 For MCP OAuth, check discovery on the HTTPS dashboard origin, connect one
 least-privilege app, and verify disconnect stops the next request. For MCP
 writes, preview a fictional project with another writer’s pending draft and
 confirm the preview includes the whole project before publishing.
 
-## Next-release packaging and source CI
+## Release packaging and source CI
 
-`release/self-host.json` and `release/published/` describe the published v0.2.1
-assets. `docker-compose.prod.yml` and `scripts/install.sh` now prepare the next
-release; they do not change existing downloads. Do not replace a released
-installation with these templates as an upgrade shortcut.
+`release/self-host.json` pins v0.3.0. The release uses the Compose and installer
+snapshots in `release/published/`. Confirm that the assets exist on GitHub before installing.
 
-The next template includes optional ClickHouse with a 1536 MiB / 2 CPU budget, persistent
-data, logs and backups, and an `analytics-tools` migration profile. Analytics
-remain disabled by default. Set `COMPOSE_PROFILES=analytics` and choose an
-`ANALYTICS_MODE` from the rollout guide to enable it. Set `CLICKHOUSE_PASSWORD` before rendering this
-template (the next installer generates it) and keep `INTERNAL_API_SECRET` the
-same on app, API and worker. Reader and writer credentials can be set separately;
-provision the corresponding ClickHouse users and grants as described in
-[analytics operations](/self-hosting/clickhouse-analytics). The template also
-forwards every documented `EXPORT_*` setting and both MCP write/publish limits.
-
-For an existing v0.2.1 installation needing those limits before the next release,
-use a separate `compose.limits.yml` override. Set the required `EXPORT_*`,
-`MCP_WRITE_RATE_LIMIT_PER_MIN` and `MCP_PUBLISH_RATE_LIMIT_PER_HOUR` mappings on
-`server` and `worker`, then use the same ordered file list for every command:
-
-```bash
-docker compose -f docker-compose.yml -f compose.limits.yml config
-docker compose -f docker-compose.yml -f compose.limits.yml up -d server worker
-```
-
-Review the effective environment privately; it contains secrets. Rehearse with
-fictional data and verify the actual limits before production. The published
-Compose comments about skipping private proxy hops are stale: count every address
-after the client, private addresses included. Use the
-[proxy troubleshooting table](/self-hosting/troubleshooting#readers-see-too-many-requests).
+Production Compose forwards export controls and MCP write and publish limits.
+The optional ClickHouse service has a 1536 MiB and two CPU limit, persistent data,
+logs and backups, and an `analytics-tools` migration profile. Analytics starts disabled.
+Set `CLICKHOUSE_PASSWORD` before enabling it. The installer generates this password
+and `ANALYTICS_HASH_SALT`. Keep `INTERNAL_API_SECRET` identical across services.
+Follow [analytics operations](/self-hosting/clickhouse-analytics) for grants and rollout.
+Count private addresses too when [checking proxy hops](/self-hosting/troubleshooting#readers-see-too-many-requests).
 
 Manual image publication/deployment requires successful `push` runs of
 `ci.yml`, `codeql.yml`, and `gitleaks.yml` for the exact source SHA. Missing,
@@ -230,14 +207,9 @@ Docker builds remain manual-only. A read-only receipt can be obtained with:
 SOURCE_SHA=$(git rev-parse HEAD) GITHUB_REPOSITORY=lord007tn/nibleaf GH_TOKEN="$(gh auth token)" node scripts/check-source-ci.mjs
 ```
 
-At the next release preparation, set the new version in the production template,
-copy the reviewed templates into `release/published/`, regenerate both hashes and
-the verified README command together, and run `pnpm self-host:check` and
-`pnpm release:check`. Publish fresh assets under a new tag; never replace v0.2.1.
-`pnpm self-host:smoke` boots these templates with fictional credentials in the
-isolated `nibleaf-selfhost` project, checks app/worker/analytics health and runs
-the analytics migrator while the worker runs, then removes its own stack.
-It uses the compatible v0.2.1 image; publishing new assets remains a release action.
+After the pinned image is available, `pnpm self-host:smoke` checks app, worker
+and analytics health and runs the analytics migrator in an isolated project
+with fictional credentials. It uses the manifest version and removes its own stack.
 
 ### Prove the release before tagging it
 
@@ -252,8 +224,8 @@ needs Docker Compose, Bash and Python 3, and never builds or publishes an image:
 pnpm release:acceptance -- --image ghcr.io/lord007tn/nibleaf:vX.Y.Z --from v0.2.1
 ```
 
-The **Release acceptance** workflow runs the same script weekly on `main` and on
-request. Keep this order for a release, because a published tag cannot be replaced:
+The **Release acceptance** workflow runs the installer and upgrade scenarios on manual
+request. Weekly runs and matching pull requests test the scripts only. Keep this order for a release, because a published tag cannot be replaced:
 
 1. Set `upgradeFrom` in `release/self-host.json` to the oldest release that can
    upgrade straight to the new one.

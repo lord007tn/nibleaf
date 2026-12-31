@@ -1,8 +1,8 @@
 ---
 title: 'Self-Host a Documentation Site with Docker Compose'
-description: 'A verified install-to-first-publish workflow for Nibleaf with Docker Compose: release integrity, backups, restores, upgrades, rollback, security and monitoring.'
+description: 'An install-to-first-publish workflow for Nibleaf with Docker Compose: release integrity, backups, restores, upgrades, rollback, security and monitoring.'
 datePublished: '2026-07-13'
-dateModified: '2026-12-29'
+dateModified: '2027-01-01'
 tags: ['self-hosting', 'docker', 'guide']
 related: ['introducing-nibleaf-open-source-mintlify-alternative', 'open-source-documentation-tools', 'docs-should-live-in-plain-markdown']
 readingMinutes: 13
@@ -20,7 +20,7 @@ faqs:
 
 Self-hosting a documentation platform is a state-and-recovery problem more than a Docker problem. A successful `docker compose up` is only the start: you still need a manual publish, a public-reader check, and a restore rehearsal.
 
-This workflow was verified on 31 August 2026 against `release/self-host.json`, `scripts/install.sh`, `docker-compose.prod.yml`, and the product's sign-up and publishing code. The release manifest, version, and checksums below were updated for **v0.2.1** on 8 November 2026. Source `main` may contain features that are not in that image.
+The original source review was on 31 August 2026. The hashes below were checked against the v0.3.0 release inputs on 1 January 2027. Confirm the [release assets](https://github.com/lord007tn/nibleaf/releases/tag/v0.3.0) are available before installing.
 
 <Callout title="Use a disposable host first">
 Start from the [canonical self-hosting page](/self-hosting). Do not move production content until you have completed the manual-publish and restore checks in this article from outside the server's network.
@@ -33,23 +33,16 @@ The guided installer writes two files into the chosen installation directory: `.
 The release manifest currently records:
 
 ```text
-version: v0.2.1
-installer sha256: b653c9e51106ff0d6778ad65163ebbed08c57c5dbc7c2ac869a31e9c32778032
-compose sha256: 1fa726f217dd864619a23011eaa1dabe82853ed09b812ce02954e1d247a3a486
+version: v0.3.0
+installer sha256: ee026bea9123d932080043de714f18909136788c865c11a7c678e556cff44d0e
+compose sha256: 3d524c4049a14470b12c9e0c1cc5c5fb1662b23452e17b80c877fd9141e4d1c9
 ```
 
-Those hashes are evidence for the published files, not a substitute for reviewing the script. Download, verify, inspect, then run it:
+Review the installer before running this command. It verifies the download before starting the installer.
 
 ```bash
-curl -fsSLo nibleaf-install.sh https://nibleaf.com/install.sh
-printf '%s  %s\n' \
-  'b653c9e51106ff0d6778ad65163ebbed08c57c5dbc7c2ac869a31e9c32778032' \
-  'nibleaf-install.sh' | sha256sum --check -
-less nibleaf-install.sh
-sh nibleaf-install.sh
+( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.3.0/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "ee026bea9123d932080043de714f18909136788c865c11a7c678e556cff44d0e" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
 ```
-
-Recheck [release/self-host.json](https://github.com/lord007tn/nibleaf/blob/main/release/self-host.json) before using that command later; a new release should change the version and checksums.
 
 ## Map the services and durable state
 
@@ -120,16 +113,16 @@ Record the observed recovery point and recovery time. Do not claim zero downtime
 
 ## Upgrade and rollback without wishful thinking
 
-Use a versioned image or digest. Moving from v0.1.2 to v0.2.1 takes two steps, so follow the [v0.2.1 upgrade guide](https://docs.nibleaf.com/self-hosting/upgrade-v0-2) instead of changing only the image tag. Before an upgrade:
+Use a versioned image or digest. Moving from v0.1.2 to v0.2.1 takes two steps, so follow the [v0.2.1 upgrade guide](https://docs.nibleaf.com/self-hosting/upgrade-v0-2) instead of changing only the image tag. From v0.2.1, use the [v0.3.0 upgrade guide](https://docs.nibleaf.com/self-hosting/upgrade-v0-3). Before an upgrade:
 
 1. Read release notes and environment changes.
-2. Create and verify database and asset backups.
-3. Pull the exact target image.
-4. Run the one-shot migration and inspect its logs.
-5. Start the stateless services and check internal health plus the public hostname.
+2. Test a restore. Pause writes, drain jobs and keep a final database and asset backup.
+3. Replace the Compose file, retain your secrets and pull the exact target image.
+4. Stop the old app, admin, API and worker. Start the new stack and check the migration log.
+5. Check internal health and the public hostname.
 6. Repeat the manual-publish, search, image, canonical, sitemap, and 404 checks.
 
-Database migrations may be forward-only. “Rollback” may require restoring the pre-upgrade database and asset backups before starting the old image. Republishing an earlier content snapshot only rolls back reader content; it does not reverse schema, secrets, DNS, or infrastructure changes.
+After v0.3.0 migrations, returning to v0.2.1 requires restoring the pre-upgrade database and asset backups before starting the old image. Republishing an earlier content snapshot only rolls back reader content; it does not reverse schema, secrets, DNS, or infrastructure changes.
 
 ## Reconcile in-flight work and the support boundary
 

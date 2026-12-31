@@ -259,7 +259,7 @@ const docusaurusPricing: PricingTable = {
   ],
 };
 
-const ASK_AI = `Ask AI with citations and follow-ups, site AI connections to OpenAI or OpenRouter, MCP and insights are available on Nibleaf Cloud and in self-hosted v0.2.1. ${draftSource} Enable Ask AI separately for readers with either source. Self-hosting needs Qdrant for answers and selecting a connection, encryption for saved keys and ClickHouse for insights.`;
+const ASK_AI = `Ask AI with citations and follow-ups, site AI connections to OpenAI or OpenRouter, MCP and insights are available on Nibleaf Cloud and in self-hosted releases since v0.2.1. ${draftSource} Enable Ask AI separately for readers with either source. Self-hosting needs Qdrant for answers and selecting a connection, encryption for saved keys and ClickHouse for insights.`;
 
 export const nibleafVsMintlify: Comparison = {
   slug: 'nibleaf-vs-mintlify',
@@ -304,7 +304,7 @@ export const nibleafVsMintlify: Comparison = {
     {
       feature: 'Built-in privacy-friendly analytics',
       nibleaf: yes(
-        'First-party analytics. Docs-owner insights (search gaps, feedback, AI crawler activity and web vitals; optional ClickHouse when self-hosting) are available on Nibleaf Cloud and in self-hosted v0.2.1.',
+        'First-party analytics. Docs-owner insights (search gaps, feedback, AI crawler activity and web vitals; optional ClickHouse when self-hosting) are available on Nibleaf Cloud and in self-hosted releases since v0.2.1.',
       ),
       competitor: partial('Platform and agent analytics start on Pro. Advanced insights require Enterprise.'),
     },
@@ -564,7 +564,7 @@ const nibleafVsDocusaurus: Comparison = {
     {
       feature: 'Built-in search',
       nibleaf: partial(
-        'Built-in Orama full-text/fuzzy search. Section links, recent queries, cross-language results, retry states, and optional Qdrant retrieval are available on Nibleaf Cloud and in self-hosted v0.2.1',
+        'Built-in Orama full-text/fuzzy search. Section links, recent queries, cross-language results, retry states, and optional Qdrant retrieval are available on Nibleaf Cloud and in self-hosted releases since v0.2.1',
       ),
       competitor: partial('Typically the Algolia integration or community plugins'),
     },
@@ -582,7 +582,7 @@ const nibleafVsDocusaurus: Comparison = {
     {
       feature: 'Built-in reader analytics',
       nibleaf: yes(
-        'First-party event analytics. Consent-aware event handling, search-text controls and docs-owner insights (optional ClickHouse when self-hosting) are available on Nibleaf Cloud and in self-hosted v0.2.1.',
+        'First-party event analytics. Consent-aware event handling, search-text controls and docs-owner insights (optional ClickHouse when self-hosting) are available on Nibleaf Cloud and in self-hosted releases since v0.2.1.',
       ),
       competitor: no('Bring your own'),
     },

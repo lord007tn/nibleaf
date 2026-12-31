@@ -3,7 +3,7 @@ title: 'Back up, restore, and upgrade Nibleaf'
 description: 'Capture Postgres and object storage as one recovery set, test restoration in isolation, and upgrade or roll back a pinned Nibleaf release.'
 audience: 'self-hosted Nibleaf operators'
 content_type: 'how-to'
-last_reviewed: '2026-12-28'
+last_reviewed: '2027-01-01'
 verified_against: 'scripts/backup.sh, docker-compose.prod.yml, scripts/self-host-release.mjs, and packages/database/prisma/migrations'
 lang: 'en'
 dir: 'ltr'
@@ -347,6 +347,8 @@ successful isolated restore is not recovery evidence.
 Do not re-run the installer to upgrade. It is for new installations only, and
 replacing `.env` with newly generated secrets locks you out of existing data.
 
+From v0.2.1, follow the [v0.3.0 upgrade guide](/self-hosting/upgrade-v0-3).
+
 **From v0.1.2 to v0.2.1, follow the [upgrade guide](/self-hosting/upgrade-v0-2).**
 That upgrade has a required staged step. If you change only the version, scheduling
 is refused and the API and worker do not become ready.
@@ -419,11 +421,8 @@ Treat the database upgrade as a separate dump-and-restore project.
 ## ClickHouse analytics recovery
 
 The source quickstart and Coolify Compose files define the `backups` disk at
-`/var/lib/clickhouse/backups` on a separate named volume. The next-release
-production template now includes the same disk under the optional `analytics`
-profile. The published v0.2.1
-`docker-compose.prod.yml` has no ClickHouse service at all. First provision
-your own ClickHouse service and application environment mappings. On that service, mount a
+`/var/lib/clickhouse/backups` on a separate named volume. Production Compose in v0.3.0 includes the same disk under the optional
+`analytics` profile. For an external ClickHouse service, mount a
 volume at `/var/lib/clickhouse/backups` and add this file as
 `/etc/clickhouse-server/config.d/backups.xml`:
 

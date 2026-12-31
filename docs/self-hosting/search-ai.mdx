@@ -3,14 +3,14 @@ title: 'Operate hybrid search and grounded answers'
 description: 'Index published documentation in Qdrant, evaluate shadow traffic, cut over safely, and operate optional grounded AI answers.'
 audience: 'self-hosted Nibleaf operators'
 content_type: 'how-to'
-last_reviewed: '2026-11-09'
+last_reviewed: '2027-01-01'
 verified_against: 'docker-entrypoint.sh, packages/search, packages/qdrant, packages/clickhouse/src/ai-conversations.ts, apps/server/src/lib/ai-search, apps/server/src/actions/site-chat.ts, apps/worker/src/processors/search.ts, docker-compose.search.yml, and scripts/self-host-release.mjs'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'self-hosting/search-ai'
 ---
 
-Container commands below target images after v0.2.1, which omit pnpm.
+Container commands below target v0.3.0 images, which omit pnpm.
 For the published v0.2.1 image, use [its retained commands](/releases/v0-2-1).
 
 Nibleaf v0.2 can retrieve published English, Arabic, and mixed-language content
@@ -20,12 +20,9 @@ site opt-in, using either a workspace connection or the instance provider.
 
 ## Release boundary
 
-The setup below describes v0.2.1 and the current source, including workspace AI
-keys and Ask AI chat merged in November. The v0.2.0 image predates those
-workflows. The v0.2.1 production Compose file includes neither Qdrant nor
-ClickHouse. Use v0.2.1 or a later reviewed image, the optional search overlay,
-and explicit Compose overrides for these features; adding their variables to
-`.env` alone does not enable them.
+For v0.3.0 use `docker-compose.search.yml` from the same tag to add Qdrant
+and pass search settings. The optional ClickHouse profile in production Compose
+is separate. Neither service starts just because you set an API key.
 
 ## Understand the boundary
 
