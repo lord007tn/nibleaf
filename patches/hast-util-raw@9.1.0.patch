@@ -1,0 +1,74 @@
+diff --git a/lib/index.js b/lib/index.js
+index 6d3c9f0..910d309 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -307,6 +307,9 @@ function comment(node, state) {
+  *   Nothing.
+  */
+ function handleRaw(node, state) {
++  // parse5 8 appends text to a token in runs, read later from the input we drop here.
++  flushRun(state)
++
+   // Reset preprocessor:
+   // See: <https://github.com/inikulin/parse5/blob/6f7ca60/packages/parse5/lib/tokenizer/preprocessor.ts#L18-L31>.
+   state.parser.tokenizer.preprocessor.html = ''
+@@ -338,6 +341,22 @@ function handleRaw(node, state) {
+   // @ts-expect-error: private.
+   state.parser.tokenizer._runParsingLoop()
+ 
++  // parse5 8 can leave a character reference unfinished at the end of the input.
++  // Finish it here, so the next node is not read as part of it.
++  if (state.parser.tokenizer.state === 71 /* CHARACTER_REFERENCE */) {
++    // The decoder already has everything up to the end.
++    state.parser.tokenizer.preprocessor.pos =
++      state.parser.tokenizer.preprocessor.html.length
++    state.parser.tokenizer.preprocessor.lastChunkWritten = true
++    // @ts-expect-error: private.
++    state.parser.tokenizer._stateCharacterReference()
++    state.parser.tokenizer.preprocessor.lastChunkWritten = false
++    state.parser.tokenizer.preprocessor.endOfChunkHit = false
++    state.parser.tokenizer.active = true
++    // @ts-expect-error: private.
++    state.parser.tokenizer._runParsingLoop()
++  }
++
+   // Character references hang, so if we ended there, we need to flush
+   // those too.
+   // We reset the preprocessor as if the document ends here.
+@@ -407,6 +426,8 @@ function unknown(node_, state) {
+ function resetTokenizer(state, point) {
+   setPoint(state, point)
+ 
++  flushRun(state)
++
+   // Process final characters if they’re still there after hibernating.
+   /** @type {Token.CharacterToken} */
+   // @ts-expect-error: private.
+@@ -451,6 +472,27 @@ function resetTokenizer(state, point) {
+   state.parser.tokenizer.currentToken = null
+   // @ts-expect-error: private.
+   state.parser.tokenizer.currentAttr = {name: '', value: ''}
++  // @ts-expect-error: private.
++  state.parser.tokenizer.currentAttrLocation = null
++  // @ts-expect-error: private.
++  state.parser.tokenizer.currentAttrNames = null
++}
++
++/**
++ * Append the input that parse5 8 read but did not add to its token yet.
++ *
++ * @param {State} state
++ *   Info passed around about the current state.
++ * @returns {undefined}
++ *   Nothing.
++ */
++function flushRun(state) {
++  // @ts-expect-error: private.
++  state.parser.tokenizer._flushRun('')
++  // @ts-expect-error: private.
++  state.parser.tokenizer.runStart = 0
++  // @ts-expect-error: private.
++  state.parser.tokenizer.runEnd = 0
+ }
+ 
+ /**

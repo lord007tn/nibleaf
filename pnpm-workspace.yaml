@@ -47,6 +47,8 @@ overrides:
   engine.io@>=6.0.0 <6.6.13: 6.6.13
   fast-uri@>=3.0.0 <3.1.9: 3.1.9
   glob@>=13.0.0 <14.0.2: 14.0.2
+  # Not hast-util-raw 9.2.2: it changes code blocks and drops some content (#1061).
+  hast-util-raw@9.1.0>parse5: 8.1.1
   hono@>=4.0.0 <4.13.26: 4.13.26
   htmlparser2@10.1.0>domutils: 4.1.2
   http-cache-semantics@>=4.0.0 <4.3.0: 4.3.0
@@ -70,7 +72,7 @@ overrides:
 patchedDependencies:
   markdown-it-image-lazy-loading@2.0.1:
     patches/markdown-it-image-lazy-loading@2.0.1.patch
-  parse5@7.3.0: patches/parse5@7.3.0.patch
+  hast-util-raw@9.1.0: patches/hast-util-raw@9.1.0.patch
 shamefullyHoist: true
 autoInstallPeers: true
 strictPeerDependencies: false
