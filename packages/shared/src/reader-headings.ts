@@ -67,7 +67,8 @@ export const readerHeadings = (content: string): ReaderHeading[] => {
   const { rich: useRichRenderer, budget } = readerRenderMode(content);
   if (budget.whole) return [];
   const processor = useRichRenderer ? rich : base;
-  const tree = processor.runSync(processor.parse(normalizeMdxBlocks(budget.content))) as unknown as ReaderHastNode;
+  const normalized = normalizeMdxBlocks(budget.content);
+  const tree = processor.runSync(processor.parse(normalized), normalized) as unknown as ReaderHastNode;
   return headingsOf(tree);
 };
 
@@ -132,7 +133,8 @@ const sourceHeadings = (lines: readonly string[], plain: ReadonlyArray<readonly 
 /** The source text of a heading as the reader would render it on its own (entities
  * decoded, inline Markdown and HTML tags dropped), for matching. */
 const renderedSourceText = (depth: number, text: string): string => {
-  const tree = base.runSync(base.parse(`${'#'.repeat(depth)} ${text}`)) as unknown as ReaderHastNode;
+  const source = `${'#'.repeat(depth)} ${text}`;
+  const tree = base.runSync(base.parse(source), source) as unknown as ReaderHastNode;
   return headingsOf(tree)[0]?.text ?? text;
 };
 

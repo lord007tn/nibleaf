@@ -1,5 +1,6 @@
 import { translateFn } from '@nibleaf/i18n';
 import { DOCUMENTATION_COMPONENTS, type DocumentationComponentDefinition } from '@nibleaf/shared/documentation-components';
+import { scanDocusaurus } from '@nibleaf/shared/docusaurus';
 import { fencedMarkdownLines } from '@nibleaf/shared/markdown-code';
 import { scanAuthoredEmbeds } from '@nibleaf/shared/reader-embeds';
 import { randomUUID } from '@nibleaf/shared/uuid';
@@ -2105,7 +2106,11 @@ function indentedComponentCode(
 function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens): string {
   // Stop at the end of each line. A multiline whitespace match would retry
   // the entire trailing blank suffix once per line (#647).
-  if (!source || (!source.includes('<') && !source.includes('{') && !/^[^\S\r\n\u2028\u2029]*(?:import|export)\s/m.test(source))) return source;
+  if (
+    !source ||
+    (!source.includes(':::') && !source.includes('<') && !source.includes('{') && !/^[^\S\r\n\u2028\u2029]*(?:import|export)\s/m.test(source))
+  )
+    return source;
   const readerCode = readerCodeMask(source);
   const mask = codeMask(source, readerCode);
   // Nothing inside code is ever replaced: code is found the way the Markdown
@@ -2140,6 +2145,20 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
         .map((token) => ({ start: token.start, end: token.end, inCode: true, name: token.name })),
     ],
   );
+  const protectedBlocks = outermostRanges(scanDocusaurus(source).blocks.filter(({ start }) => !mask[start]));
+  if (protectedBlocks.length) {
+    opaque = outermostRanges([
+      ...opaque,
+      ...protectedBlocks.map((range) => {
+        // An inline placeholder owns adjacent soft breaks. Otherwise Markdown
+        // collapses them to spaces when a neighbouring word is edited.
+        const block = isolated(layout, range) || isBlockRange(layout, range);
+        const start = !block && source[range.start - 1] === '\n' && source[range.start - 2] !== '\n' ? range.start - 1 : range.start;
+        const end = !block && source[range.end] === '\n' && source[range.end + 1] !== '\n' ? range.end + 1 : range.end;
+        return { name: range.name, start, end, source: source.slice(start, end), block };
+      }),
+    ]);
+  }
   // Where text that runs to the end of the page starts: see openComponentsRange.
   const runsToEnd = [
     layout.unclosedFence,

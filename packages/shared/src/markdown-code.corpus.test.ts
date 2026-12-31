@@ -111,8 +111,14 @@ describe('the repository Markdown corpus against main 93408093 (#587)', () => {
       `${skipped.length} skipped (${report.edited.length} edited, ${report.added.length} new), ${report.deleted.length} deleted`;
     console.info(summary, { skipped, deleted: report.deleted, differing: report.differing });
     await annotate(skipped.length ? `${summary}\n${skipped.join('\n')}` : summary);
-    // Only a page where main's fence never closed may read differently now.
-    expect(report.differing.filter(({ reason }) => reason !== OVERRAN)).toEqual([]);
+    // #1112 also changes the Docusaurus fixture's explicit anchor, never its fences.
+    expect(report.differing.filter(({ reason }) => reason !== OVERRAN)).toEqual([
+      {
+        name: 'apps/server/src/actions/importers/fixtures/docusaurus-site/docs/guides/webhooks.mdx',
+        reason: 'other',
+        outputs: ['extractHeadings', 'readerSections'],
+      },
+    ]);
   });
 });
 
