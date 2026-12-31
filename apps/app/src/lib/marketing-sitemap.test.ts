@@ -7,8 +7,8 @@ describe('marketing sitemap', () => {
     const lastmodByPath = Object.fromEntries(MARKETING_SITEMAP.map((entry) => [entry.path, entry.lastmod]));
 
     expect(lastmodByPath).toEqual({
-      '/': '2026-12-29',
-      '/ar': '2026-12-29',
+      '/': '2026-12-31',
+      '/ar': '2026-12-31',
       '/documentation-platforms': '2026-12-29',
       '/ar/documentation-platforms': '2026-12-29',
       '/ar/guides': '2026-12-27',
