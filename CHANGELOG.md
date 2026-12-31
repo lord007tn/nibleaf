@@ -33,6 +33,7 @@ manifest remains the authority for the latest published artifact.
 - A portal sign-in that changes a reader's subject or email now ends that reader's earlier invitation links and sessions.
 - **Upgrade:** Apply the nullable `reader_invitation.deliveryFailedAt` migration before updating the server and worker. Older versions ignore the column.
 
+- On pages up to 64 KiB, typing or deleting plain text in a note or tab can now leave neighboring samples and formatting intact.
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
 - Mintlify imports now hide restricted pages, keep pages out of search when requested, and list the affected files. Check earlier imports before publishing. Nibleaf cannot detect sign-in if no file mentions it.
 
