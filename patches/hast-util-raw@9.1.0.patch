@@ -1,8 +1,26 @@
 diff --git a/lib/index.js b/lib/index.js
-index 6d3c9f0..910d309 100644
+index 6d3c9f042..8fcc5ebc7 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -307,6 +307,9 @@ function comment(node, state) {
+@@ -33,7 +33,7 @@ import structuredClone from '@ungap/structured-clone'
+ import {fromParse5} from 'hast-util-from-parse5'
+ import {toParse5} from 'hast-util-to-parse5'
+ import {htmlVoidElements} from 'html-void-elements'
+-import {Parser, Token, TokenizerMode, html} from 'parse5'
++import {InsertionMode, Parser, Token, TokenizerMode, html} from 'parse5'
+ import {pointEnd, pointStart} from 'unist-util-position'
+ import {visit} from 'unist-util-visit'
+ import {webNamespaces} from 'web-namespaces'
+@@ -86,6 +86,8 @@ export function raw(tree, options) {
+     options: options || {}
+   }
+ 
++  state.parser.onEndTag = onEndTag
++
+   one(tree, state)
+   resetTokenizer(state, pointStart())
+ 
+@@ -307,6 +309,9 @@ function comment(node, state) {
   *   Nothing.
   */
  function handleRaw(node, state) {
@@ -12,7 +30,7 @@ index 6d3c9f0..910d309 100644
    // Reset preprocessor:
    // See: <https://github.com/inikulin/parse5/blob/6f7ca60/packages/parse5/lib/tokenizer/preprocessor.ts#L18-L31>.
    state.parser.tokenizer.preprocessor.html = ''
-@@ -338,6 +341,22 @@ function handleRaw(node, state) {
+@@ -338,6 +343,28 @@ function handleRaw(node, state) {
    // @ts-expect-error: private.
    state.parser.tokenizer._runParsingLoop()
  
@@ -27,6 +45,12 @@ index 6d3c9f0..910d309 100644
 +    state.parser.tokenizer._stateCharacterReference()
 +    state.parser.tokenizer.preprocessor.lastChunkWritten = false
 +    state.parser.tokenizer.preprocessor.endOfChunkHit = false
++    // As with parse5 7, read what follows as normal content, also in an unclosed
++    // `<title>`, unless the reference was only text.
++    if (state.parser.tokenizer.state !== 72 /* AMBIGUOUS_AMPERSAND */) {
++      state.parser.tokenizer.state = TokenizerMode.DATA
++    }
++
 +    state.parser.tokenizer.active = true
 +    // @ts-expect-error: private.
 +    state.parser.tokenizer._runParsingLoop()
@@ -35,7 +59,7 @@ index 6d3c9f0..910d309 100644
    // Character references hang, so if we ended there, we need to flush
    // those too.
    // We reset the preprocessor as if the document ends here.
-@@ -407,6 +426,8 @@ function unknown(node_, state) {
+@@ -407,6 +434,8 @@ function unknown(node_, state) {
  function resetTokenizer(state, point) {
    setPoint(state, point)
  
@@ -44,7 +68,7 @@ index 6d3c9f0..910d309 100644
    // Process final characters if they’re still there after hibernating.
    /** @type {Token.CharacterToken} */
    // @ts-expect-error: private.
-@@ -451,6 +472,27 @@ function resetTokenizer(state, point) {
+@@ -451,6 +480,72 @@ function resetTokenizer(state, point) {
    state.parser.tokenizer.currentToken = null
    // @ts-expect-error: private.
    state.parser.tokenizer.currentAttr = {name: '', value: ''}
@@ -52,6 +76,51 @@ index 6d3c9f0..910d309 100644
 +  state.parser.tokenizer.currentAttrLocation = null
 +  // @ts-expect-error: private.
 +  state.parser.tokenizer.currentAttrNames = null
++}
++
++/**
++ * Handle an end tag, closing an SVG or MathML element as parse5 7 did.
++ *
++ * parse5 8 ignores `</title>` in `<svg><title><icon></title></svg>` because
++ * `icon` is HTML and still open, so the rest of the page ends up in `icon`.
++ *
++ * @this {Parser<DefaultTreeAdapterMap>}
++ *   Parser.
++ * @param {Token.TagToken} token
++ *   End tag.
++ * @returns {undefined}
++ *   Nothing.
++ */
++function onEndTag(token) {
++  const open = this.openElements
++  const name = token.tagName
++
++  if (
++    !this.currentNotInHTML &&
++    this.insertionMode !== InsertionMode.TEXT &&
++    this.insertionMode !== InsertionMode.IN_SELECT &&
++    this.insertionMode !== InsertionMode.IN_SELECT_IN_TABLE &&
++    !this.activeFormattingElements.getElementEntryInScopeWithTagName(name)
++  ) {
++    const index = Math.max(
++      open.indexOfTopmostByName(html.NS.SVG, name),
++      open.indexOfTopmostByName(html.NS.MATHML, name)
++    )
++
++    if (
++      index > 0 &&
++      index > open.indexOfTopmostByName(html.NS.HTML, name) &&
++      !open.hasSpecialElementAbove(index)
++    ) {
++      // @ts-expect-error: private.
++      this.skipNextNewLine = false
++      this.currentToken = token
++      open.shortenToLength(index)
++      return
++    }
++  }
++
++  Parser.prototype.onEndTag.call(this, token)
 +}
 +
 +/**

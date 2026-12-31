@@ -19,7 +19,8 @@ import { readerSanitizeSchema } from './reader-sanitize';
 
 type Hast = { type: string; tagName?: string; value?: string; children?: Hast[] };
 
-/** The reader's rich pipeline up to and including the sanitizer. */
+/** The reader's rich pipeline up to and including the sanitizer. What React shows of it is
+ * tested in apps/app/src/components/markdown-foreign-html.test.ts. */
 const reader = unified()
   .use(remarkParse)
   .use(remarkGfm)
@@ -61,6 +62,31 @@ describe('raw HTML fragments on parse5 8', () => {
     ['a reference with no semicolon', '<p>A &amp', '<p>A &</p>'],
   ])('keeps %s', (_name, content, expected) => {
     expect(render(content)).toBe(expected);
+  });
+
+  it('reads what follows a reference in an unclosed title as HTML', () => {
+    expect(render('<title>&#65\n\n<b>x</b> [Guide](/guide)')).toContain('A\nx <a>Guide</a>');
+  });
+
+  // CommonMark starts every raw HTML node at a `<` and ends an inline one at a `>`, so no
+  // reference is split between two of them, however the page is written.
+  it.each([
+    '<p>a&am\n\np; b</p>',
+    'x <b>a&am</b><i>p; b</i>',
+    'a&am<b>p; b</b>',
+    '- <b>a&am</b>\n- <i>p;</i>',
+    '> <div>a&am\n\n<b>p; b</b>',
+    '<!-- &am --><b>p;</b>',
+  ])('starts every raw HTML node at a tag: %j', (content) => {
+    const starts: string[] = [];
+    const visit = (node: Hast) => {
+      if (node.type === 'raw') starts.push((node.value ?? '').trimStart().charAt(0));
+      for (const child of node.children ?? []) visit(child);
+    };
+    const markdown = unified().use(remarkParse).use(remarkGfm).use(remarkRehype, { allowDangerousHtml: true });
+    visit(markdown.runSync(markdown.parse(normalizeMdxBlocks(content))) as unknown as Hast);
+    expect(starts.length).toBeGreaterThan(0);
+    expect(new Set(starts)).toEqual(new Set(['<']));
   });
 
   it('keeps the blank line at the start of a code block', () => {
