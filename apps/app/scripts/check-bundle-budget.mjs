@@ -81,6 +81,12 @@ const profiles = {
 // hands down. Product pages no longer load the reader's SEO, theme, redirect and
 // chrome-copy chunks (about 44 KiB). Measured with #703 on main: 322,990 and
 // 326,001 bytes (CI); the margin is ~1 KiB.
+// auth-sign-in 324_100 → 326_100, auth-sign-up 327_100 → 329_100: main measured
+// 316.48 and 319.42 KiB (about 324,076 and 327,086 bytes), about 20 bytes under each limit,
+// and chunk hash churn alone moves it 10–30 bytes, so a pull request that changes
+// no sign-in code failed by under 10 bytes (#1213). The growth since #711 (about
+// 1.1 KiB) is sign-in text: the support contact (#1201) and the sign-up limits
+// (#1210). The margin is ~2 KiB again.
 // public-docs and public-docs-index 345_100 → 274_400 (PUB-017): zod no longer
 // reaches published pages. Eager routes read their search params with
 // lib/search-params.ts, the reader's MDX props use plain checks, its language
@@ -97,8 +103,8 @@ const gzipBudgets = {
   'dashboard-home': dashboardHomeGzipBudget,
   'public-docs': 276_400,
   'public-docs-index': 276_400,
-  'auth-sign-in': 324_100,
-  'auth-sign-up': 327_100,
+  'auth-sign-in': 326_100,
+  'auth-sign-up': 329_100,
 };
 
 /** The published-docs profiles: the dashboard, auth and marketing boundaries
