@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { isIPv6, SocketAddress } from 'node:net';
 import { getConnInfo } from '@hono/node-server/conninfo';
+import { filterForwardingHeaders } from '@nibleaf/shared/trusted-proxy';
 import type { Context, MiddlewareHandler } from 'hono';
 import { AppError } from '@/errors';
 import { clientIpFromForwardedFor, isPrivateIp, normalizeIp } from '@/lib/client-ip';
@@ -46,6 +47,15 @@ const socketAddress = (ctx: Context<HonoEnv>): string | null => {
   }
 };
 
+export function prepareForwardingHeaders(ctx: Context<HonoEnv>) {
+  const cached = ctx.get('socketPeer');
+  if (cached !== undefined) return cached;
+  const peer = socketAddress(ctx);
+  filterForwardingHeaders(ctx.req.raw.headers, peer, envExtras.TRUSTED_PROXY_ADDRESSES);
+  ctx.set('socketPeer', peer);
+  return peer;
+}
+
 /**
  * Resolve the rate-limit bucket key for a request. Priority:
  *  1. `x-nibleaf-client-ip` — set by our own app SSR proxy, which knows the
@@ -61,7 +71,7 @@ const socketAddress = (ctx: Context<HonoEnv>): string | null => {
  * runtime has neither headers nor socket info.
  */
 const clientAddress = (ctx: Context<HonoEnv>): string => {
-  const peer = socketAddress(ctx);
+  const peer = prepareForwardingHeaders(ctx);
   const hinted = ctx.req.header('x-nibleaf-client-ip')?.trim();
   const secret = envExtras.INTERNAL_API_SECRET;
   const trustedInternal = Boolean(secret) && secretMatches(ctx.req.header('x-nibleaf-internal'), secret as string);

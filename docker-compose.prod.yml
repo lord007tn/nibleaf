@@ -131,9 +131,10 @@ x-service-env: &service-env
   # Per-IP budget for the public site-serving API (requests/minute).
   RATE_LIMIT_PUBLIC_PER_MIN: ${RATE_LIMIT_PUBLIC_PER_MIN:-}
   # Count every address after the client in X-Forwarded-For, private ones included.
-  # Too high can trust a forged address. Use the same value on app and API.
+  # Use the same count on the app and API.
   # https://docs.nibleaf.com/self-hosting/troubleshooting#readers-see-too-many-requests
   TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
+  TRUSTED_PROXY_ADDRESSES: ${TRUSTED_PROXY_ADDRESSES:-}
   # Shared secret letting the app's SSR proxy attribute published-site traffic
   # to the real visitor IP for rate limiting. Optional but recommended:
   # `openssl rand -hex 32`. Unset = the hint is ignored (safe default).

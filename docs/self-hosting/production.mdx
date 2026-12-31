@@ -63,6 +63,8 @@ Caddy keeps the original `Host` header, which signed storage addresses need. Wit
 Caddy as the only proxy, leave `TRUSTED_PROXY_HOPS=0`. The example does not cover
 project hosts under `SITE_BASE_DOMAIN` or custom domains.
 
+The app and API read forwarding headers only from a trusted proxy. They trust loopback, private, link-local, unique-local and carrier-grade NAT addresses by default. If your proxy or CDN connects from a public address, add its addresses to `TRUSTED_PROXY_ADDRESSES` on both services.
+
 ## Verify DNS and TLS
 
 Test every intended origin independently:

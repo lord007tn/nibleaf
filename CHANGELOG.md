@@ -6,6 +6,8 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- **Upgrade action** — The app and API now read forwarding headers only from trusted proxies. If your proxy or CDN connects to Nibleaf from a public address, set `TRUSTED_PROXY_ADDRESSES` to its addresses or CIDR ranges on both services. Otherwise all visitors share the proxy’s rate limits. Look for a one-time warning naming this setting or readers seeing “Too many requests”.
+
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.

@@ -22,7 +22,7 @@ vi.mock('got', () => ({ default: mocks.got }));
 vi.mock('@/lib/blog', () => ({ BLOG_ENTRIES: [] }));
 // So is the help panel's script, which carries messages in every language.
 vi.mock('@/lib/help-panel-script.server', () => ({ helpPanelScriptResponse: vi.fn() }));
-vi.mock('@/env.server', () => ({
+vi.mock('@/env.server', async () => ({
   serverEnv: {
     APP_URL: 'http://public-dashboard.example:4410',
     get PORT() {
@@ -31,6 +31,7 @@ vi.mock('@/env.server', () => ({
     get NITRO_PORT() {
       return mocks.nitroPort;
     },
+    TRUSTED_PROXY_ADDRESSES: (await import('@nibleaf/shared/trusted-proxy')).trustedProxyAddresses.parse(''),
     TRUSTED_PROXY_HOPS: 0,
     INTERNAL_API_SECRET: 'synthetic-internal-secret',
     CUSTOM_DOMAIN_EDGE_SECRET: '',

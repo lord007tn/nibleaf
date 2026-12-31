@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import mdx from '@mdx-js/rollup';
+import { filterForwardingHeaders, trustedProxyAddresses } from '@nibleaf/shared/trusted-proxy';
 import { createEnv } from '@t3-oss/env-core';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
@@ -9,6 +10,7 @@ import { nitro } from 'nitro/vite';
 import remarkFrontmatter from 'remark-frontmatter';
 import remarkGfm from 'remark-gfm';
 import remarkMdxFrontmatter from 'remark-mdx-frontmatter';
+import type { ProxyOptions } from 'vite';
 import { defaultClientConditions, defineConfig, loadEnv } from 'vite';
 import { z } from 'zod';
 import { bundleAnalysisPlugin } from './scripts/bundle-analysis-plugin.ts';
@@ -72,11 +74,28 @@ const LAZY_LOADER_GROUPINGS = [['loader'], ['component'], ['errorComponent'], ['
 
 export default defineConfig(({ mode }) => {
   const configEnv = createEnv({
-    server: { VITE_API_URL: z.url().default('http://localhost:4311') },
+    server: { TRUSTED_PROXY_ADDRESSES: trustedProxyAddresses, VITE_API_URL: z.url().default('http://localhost:4311') },
     runtimeEnv: loadEnv(mode, process.cwd(), ''),
     emptyStringAsUndefined: true,
   });
   const apiTarget = configEnv.VITE_API_URL;
+  const devProxy: ProxyOptions = {
+    target: apiTarget,
+    changeOrigin: true,
+    bypass(req) {
+      const peer = filterForwardingHeaders(
+        {
+          has: (name) => Object.hasOwn(req.headers, name),
+          delete: (name) => {
+            delete req.headers[name];
+          },
+        },
+        req.socket.remoteAddress,
+        configEnv.TRUSTED_PROXY_ADDRESSES,
+      );
+      if (peer) req.headers['x-forwarded-for'] = peer;
+    },
+  };
   const dashboardPreload = dashboardPreloadPlugin();
   return {
     // Keep the manual i18n groups in the browser bundle. Nitro's generated
@@ -158,8 +177,8 @@ export default defineConfig(({ mode }) => {
       // Vite's static middleware claims unknown dotted paths before Nitro in
       // development. Route imported media directly to the API at that layer.
       proxy: {
-        '/api/public/assets': { target: apiTarget, changeOrigin: true },
-        ...Object.fromEntries(OAUTH_DISCOVERY_PREFIXES.map((prefix) => [prefix, { target: apiTarget, changeOrigin: true }])),
+        '/api/public/assets': devProxy,
+        ...Object.fromEntries(OAUTH_DISCOVERY_PREFIXES.map((prefix) => [prefix, devProxy])),
       },
     },
     plugins: [
@@ -188,6 +207,7 @@ export default defineConfig(({ mode }) => {
       // better-auth session cookies stay first-party. All /api/** → the Nibleaf API.
       // Custom-domain serving is handled in src/server.ts (request URL rewrite).
       nitro({
+        plugins: ['./src/lib/trusted-proxy.server.ts'],
         // Files under /assets/ are served before any route; this answers the rest
         // with a 404 that is never cached (see the handler for why it throws).
         handlers: [{ route: '/assets/**', handler: './src/lib/asset-not-found.server.ts' }],

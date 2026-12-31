@@ -14,9 +14,10 @@ it.each(['', undefined, '  '])('uses default networks for %s', (value) => {
     'fd00::2',
     'fe80::1',
     '::ffff:10.0.0.1',
+    '::ffff:a00:1',
   ])
     expect(trust(peer)).toBe(true);
-  for (const peer of ['198.51.100.1', '::ffff:198.51.100.1', '2001:db8::1']) expect(trust(peer)).toBe(false);
+  for (const peer of ['198.51.100.1', '::ffff:198.51.100.1', '::ffff:c633:6401', '2001:db8::1']) expect(trust(peer)).toBe(false);
 });
 it('adds individual addresses and networks in both families', () => {
   const trust = trustedProxyAddresses.parse('192.0.2.1, 198.51.100.128/25, 2001:db8::1, 2001:db8:1::/48');
