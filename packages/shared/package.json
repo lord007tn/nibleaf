@@ -59,6 +59,7 @@
     "./export-schedule": "./src/export-schedule.ts",
     "./project-hostname": "./src/project-hostname.ts",
     "./help-panel": "./src/help-panel.ts",
+    "./served-project": "./src/served-project.ts",
     "./section-match": "./src/section-match.ts",
     "./site-slug": "./src/site-slug.ts",
     "./script-direction": "./src/script-direction.ts",

@@ -2504,18 +2504,6 @@
   "site_changelogsubtitle": "كل تحديث صدر لهذه الوثائق.",
   "site_changelogempty": "لا توجد إصدارات بعد.",
   "site_changelogrelease": "إصدار",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "صفحة واحدة",
-        "form=two": "صفحتان",
-        "form=few": "{count} صفحات",
-        "form=*": "{count} صفحة"
-      }
-    }
-  ],
   "site_feedbackquestion": "هل كانت هذه الصفحة مفيدة؟",
   "site_feedbackyes": "نعم",
   "site_feedbackno": "لا",

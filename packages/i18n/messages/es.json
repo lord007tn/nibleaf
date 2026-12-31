@@ -2419,16 +2419,6 @@
   "site_changelogsubtitle": "Cada actualización enviada a estos documentos.",
   "site_changelogempty": "Aún no hay lanzamientos.",
   "site_changelogrelease": "Lanzamiento",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "{count} página",
-        "form=*": "{count} páginas"
-      }
-    }
-  ],
   "site_feedbackquestion": "¿Te resultó útil esta página?",
   "site_feedbackyes": "Sí",
   "site_feedbackno": "No",
