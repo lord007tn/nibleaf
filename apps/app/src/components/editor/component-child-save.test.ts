@@ -47,18 +47,29 @@ it('keeps a list note intact when an earlier paragraph changes on a page with mi
   edit('Lead\n\n- item\r\n\n  <Note>\n    Text\n  </Note>', 'Lead');
 });
 
-it('keeps neighboring tabs up to the byte limit and uses the regular save above it', () => {
+it('limits the check to a standalone component when the page crosses 64 KiB', () => {
   const start = `${tabs}\n\nعربي `;
   const page = start + 'x'.repeat(SPLICE_MAX_BYTES - new TextEncoder().encode(start).length);
-  edit(page.slice(0, -5));
-  for (const source of [page, `${page}x`]) {
+  for (const source of [page.slice(0, -5), page, `${page}x`, `Lead\n\n${page}x`, `Long ${'x'.repeat(SPLICE_MAX_BYTES)}\n\n${tabs}`]) edit(source);
+}, 30_000);
+
+it('uses the regular save for ambiguous or oversized component slices', () => {
+  const padding = 'word '.repeat(13_108);
+  for (const source of [
+    `${tabs}\n${padding}`,
+    `${tabs}\n\n${tabs}\n\n${padding}`,
+    tabs.replace('Second', `Second\n${`    ${'sample '.repeat(100)}\n`.repeat(95)}`),
+  ]) {
     const loaded = load(source);
+    let start = -1;
     loaded.doc.descendants((node, pos) => {
-      if (node.text === 'Text') editor.view.dispatch(editor.state.tr.insertText('New ', pos));
+      if (node.text === 'Text') start = pos;
     });
+    expect(start).toBeGreaterThan(0);
+    editor.view.dispatch(editor.state.tr.insertText('New ', start));
     expect(emitPreservingSource(editor, loaded)).toEqual(baseline(loaded));
   }
-});
+}, 30_000);
 
 it('preserves the numbered list margin inside an edited note', () => {
   edit('1. Step\n\n    <Note>\n      Text\n    </Note>');
