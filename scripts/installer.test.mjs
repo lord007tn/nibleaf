@@ -1,6 +1,6 @@
 ﻿import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -18,6 +18,15 @@ const refusals = {
   public: 'chmod 600',
   group: 'chmod 600',
 };
+const composeVersions = {
+  '2.23.0': 'refuse',
+  '2.9.0': 'refuse',
+  '2.23.1': 'accept',
+  '2.30.0': 'accept',
+  'v2.24.5-desktop.1': 'accept',
+  'vendor-build': 'notice',
+  unreadable: 'notice',
+};
 const scenarios = [
   'architecture',
   'daemon-architecture',
@@ -33,8 +42,10 @@ const scenarios = [
   'smtp',
 ];
 for (const file of [false, true]) {
-  for (const scenario of file ? [...scenarios, ...Object.keys(refusals)] : scenarios) {
-    test(`installer: ${file ? 'file' : 'terminal'} ${scenario}`, { skip: process.platform === 'win32' }, () => {
+  for (const name of file ? [...scenarios, ...Object.keys(refusals), ...Object.keys(composeVersions)] : scenarios) {
+    test(`installer: ${file ? 'file' : 'terminal'} ${name}`, { skip: process.platform === 'win32' }, () => {
+      const expected = composeVersions[name];
+      const scenario = expected ? 'fresh' : name;
       const root = mkdtempSync(join(tmpdir(), 'nibleaf-install-test-'));
       try {
         const bin = join(root, 'bin');
@@ -51,6 +62,7 @@ for (const file of [false, true]) {
           'docker',
           `case "$*" in
         'compose version') exit 0 ;;
+        'compose version --short') ${name === 'unreadable' ? 'exit 1' : `echo ${expected ? name : '2.30.0'}`} ;;
         version*) echo ${scenario === 'daemon-architecture' ? 'arm64' : 'amd64'} ;;
         ps*) ${scenario === 'containers' ? 'echo existing' : 'exit 0'} ;;
         'volume ls -q --filter label='*) ${scenario === 'inspection' ? 'exit 1' : scenario === 'volumes' ? 'echo retained' : 'exit 0'} ;;
@@ -125,6 +137,14 @@ for (const file of [false, true]) {
         assert.equal(existsSync(join(root, 'sentinel')), false);
         assert.ok(!(result.stdout + result.stderr).includes(secret));
         if (file) assert.ok(!(result.stdout + result.stderr).includes(target));
+        if (expected === 'refuse') {
+          assert.notEqual(result.status, 0);
+          assert.ok(result.stderr.includes(name), result.stderr);
+          assert.ok(result.stderr.includes('2.23.1'), result.stderr);
+          assert.deepEqual(readdirSync(target), []);
+          return;
+        }
+        if (expected) assert.equal(result.stderr.includes('Could not determine the Docker Compose version'), expected === 'notice', result.stderr);
         if (email || scenario === 'fresh') {
           assert.equal(result.status, 0, result.stdout + result.stderr);
           const env = readFileSync(join(target, '.env'), 'utf8');

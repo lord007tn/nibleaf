@@ -3,7 +3,7 @@ title: 'Troubleshoot a self-hosted deployment'
 description: 'Diagnose startup, migration, storage, email, publishing, domain, proxy, and search failures without destroying recoverable state.'
 audience: 'self-hosted operators responding to a failed workflow'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
+last_reviewed: '2027-01-01'
 verified_against: 'docker-compose.prod.yml, docker-compose.yml, docker-compose.coolify.yml, apps/server/src/lib/client-ip.ts, apps/app/src/server.ts, apps/server/src/index.ts, scripts/coolify-release-probes.mjs, scripts/install.sh, packages/bullmq/src/schedules.ts, and apps/server/src/env.ts'
 lang: 'en'
 dir: 'ltr'
@@ -14,7 +14,7 @@ Start with the failed user outcome and the first relevant error. Preserve the
 current `.env`, database, storage, and logs before recreating services. Do not
 delete volumes or run a clean reset as a troubleshooting shortcut.
 
-If the dashboard opens and your image is later than v0.2.1, look at
+If the dashboard opens and your image is v0.3.0 or newer, look at
 [Server status](/self-hosting/server-status) first: it names the service that
 fails and any waiting migrations.
 
@@ -122,16 +122,13 @@ volume, remove jobs, or re-run the installer. Follow
 **Known issue in v0.2.1:** every image upload from the browser fails with the bundled
 maxio storage. The editor shows "This image could not be uploaded", and the browser's
 network panel shows a `403` response from the storage hostname. maxio misreads the
-signed upload address, so changing the storage keys or CORS settings does not help. The
-fix is merged on `main` and is not in a release yet. Check the release notes before you
-upgrade. The fault is specific to maxio, so external storage such as R2 or S3 does not
-have it. Details are in
-[issue #377](https://github.com/lord007tn/nibleaf/issues/377).
+signed upload address, so changing the storage keys or CORS settings does not help. In v0.3.0 the API handles browser uploads to maxio. See the
+[upgrade guide](/self-hosting/upgrade-v0-3) and [issue #377](https://github.com/lord007tn/nibleaf/issues/377).
 
 If the failure looks different, or you use another version or storage provider, check
 the settings below.
 
-The browser uses `STORAGE_PUBLIC_ENDPOINT`, not the internal Docker hostname.
+For direct uploads, the browser uses `STORAGE_PUBLIC_ENDPOINT`, not the internal Docker hostname.
 Confirm DNS, TLS, bucket CORS, credentials, path-style mode, and the signed host.
 Open the browser network error and compare its origin with `APP_URL` and
 `STORAGE_CORS_ALLOWED_ORIGINS`.
@@ -252,10 +249,8 @@ results can be up to ten seconds old; the worker migration flag is immediate.
 ## A setting in .env has no effect
 
 Check the exact Compose file list and deployed image. `.env` supplies Compose
-interpolation; it is not automatically the container environment. The pinned
-v0.2.1 production file passes no ClickHouse/search controls, queue allowlist,
-export tuning, or MCP write limits. Use a reviewed override and a matching
-image, then recreate the affected service. Do not print the full environment
+interpolation; it is not automatically the container environment. In v0.3.0, production Compose passes analytics, export and MCP limits. Search
+requires the search overlay. Use an override for `WORKER_QUEUES` and recreate the service. Do not print the full environment
 or rendered configuration into a support ticket. See the
 [release wiring reference](/reference/environment-variables).
 

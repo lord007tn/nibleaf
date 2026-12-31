@@ -58,6 +58,16 @@ describe.runIf(growthTestsEnabled)('publish facts on many raw HTML fragments', (
     expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
     expect(pageContentFacts(large, false).links).toHaveLength(count * 4);
   }, 120_000);
+
+  it('retains all links with linear growth when the fragments hold unpaired surrogates', () => {
+    const block = '<p>\udc00\udc00 <a href="/guide">Guide</a></p>\n\n';
+    const count = 1000;
+    const small = block.repeat(count);
+    const large = block.repeat(count * 4);
+    const [smallMs, largeMs] = growthMs((content) => pageContentFacts(content, false), small, large, { budgetMs: 20_000 });
+    expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+    expect(pageContentFacts(large, false).links).toHaveLength(count * 4);
+  }, 120_000);
 });
 
 describe.runIf(growthTestsEnabled)('cold inbound page map: growth', () => {

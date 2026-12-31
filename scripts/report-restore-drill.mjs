@@ -25,8 +25,14 @@ export const reportRestoreFailure = ({ repository, runUrl, log, title = restoreD
     ]),
   );
   const issue = issues.filter((entry) => entry.title === title).sort((a, b) => a.number - b.number)[0];
-  const output = Buffer.from(stripVTControlCharacters(log)).subarray(-45_000).toString('utf8').replaceAll('~~~', '---');
-  const body = `${subject} failed: ${runUrl}\n\nThe workflow artifact contains the full receipt.\n\n~~~text\n${output}\n~~~\n`;
+  const output = Buffer.from(stripVTControlCharacters(log ?? ''))
+    .subarray(-45_000)
+    .toString('utf8')
+    .replaceAll('~~~', '---');
+  const details = output
+    ? `The workflow artifact contains the full receipt.\n\n~~~text\n${output}\n~~~`
+    : 'Inspect the failed steps in the linked run.';
+  const body = `${subject} failed: ${runUrl}\n\n${details}\n`;
   if (issue) {
     if (issue.state === 'CLOSED') gh(['issue', 'reopen', String(issue.number), '--repo', repository]);
     gh(['issue', 'comment', String(issue.number), '--repo', repository, '--body-file', '-'], body);
@@ -43,6 +49,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // Release acceptance keeps its own tracking issue.
     title: process.env.TRACKING_ISSUE_TITLE,
     subject: process.env.TRACKING_ISSUE_SUBJECT,
-    log: path && existsSync(path) ? readFileSync(path, 'utf8') : 'No log was produced. Inspect the setup steps in the linked run.',
+    log: path && existsSync(path) ? readFileSync(path, 'utf8') : undefined,
   });
 }

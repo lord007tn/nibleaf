@@ -211,6 +211,7 @@ overrides:
   engine.io@>=6.0.0 <6.6.13: 6.6.13
   fast-uri@>=3.0.0 <3.1.9: 3.1.9
   glob@>=13.0.0 <14.0.2: 14.0.2
+  hast-util-raw@9.1.0>parse5: 8.1.1
   hono@>=4.0.0 <4.13.26: 4.13.26
   htmlparser2@10.1.0>domutils: 4.1.2
   http-cache-semantics@>=4.0.0 <4.3.0: 4.3.0
@@ -233,8 +234,9 @@ overrides:
   zod@>=4.0.0 <4.6.7: 4.6.7
 
 patchedDependencies:
+  entities@9.0.0: 14c524f3d878a549ab4a4cc2b626e2c5b616e1ecc4e350df3939b3e6ff0c9003
+  hast-util-raw@9.1.0: 48c6d29d275365cca2a8707fbf8162f82c1fd83c42811039a1c54c9f9851907a
   markdown-it-image-lazy-loading@2.0.1: 94044e4c23189f6af6e1a6070ef33b52b0b3b9ea1732b05f7edc2864b4c136b0
-  parse5@7.3.0: 804fbbe615fed7ac49834dbb1e8e314317fbb1a1e463790709b06660dc851653
 
 importers:
 
@@ -7793,10 +7795,6 @@ packages:
     resolution: {integrity: sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw==}
     engines: {node: '>=0.12'}
 
-  entities@6.0.1:
-    resolution: {integrity: sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g==}
-    engines: {node: '>=0.12'}
-
   entities@7.0.1:
     resolution: {integrity: sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA==}
     engines: {node: '>=0.12'}
@@ -9387,9 +9385,6 @@ packages:
 
   parse5-parser-stream@8.1.1:
     resolution: {integrity: sha512-hMcVbbUJcQmP8rURWUdYrT1flRiBiBVjq/RYGguJpDUgIXSqdYKlE0CxthmdMWoSlBAuL5bUBa73g0pttSy7Hw==}
-
-  parse5@7.3.0:
-    resolution: {integrity: sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw==}
 
   parse5@8.1.1:
     resolution: {integrity: sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==}
@@ -16860,7 +16855,7 @@ snapshots:
     dependencies:
       domelementtype: 3.0.0
       domhandler: 6.0.1
-      entities: 9.0.0
+      entities: 9.0.0(patch_hash=14c524f3d878a549ab4a4cc2b626e2c5b616e1ecc4e350df3939b3e6ff0c9003)
 
   domelementtype@2.3.0: {}
 
@@ -16945,13 +16940,11 @@ snapshots:
 
   entities@4.5.0: {}
 
-  entities@6.0.1: {}
-
   entities@7.0.1: {}
 
   entities@8.1.0: {}
 
-  entities@9.0.0: {}
+  entities@9.0.0(patch_hash=14c524f3d878a549ab4a4cc2b626e2c5b616e1ecc4e350df3939b3e6ff0c9003): {}
 
   env-paths@3.0.0: {}
 
@@ -17479,7 +17472,7 @@ snapshots:
       hast-util-is-body-ok-link: 3.0.1
       hast-util-is-element: 3.0.0
 
-  hast-util-raw@9.1.0:
+  hast-util-raw@9.1.0(patch_hash=48c6d29d275365cca2a8707fbf8162f82c1fd83c42811039a1c54c9f9851907a):
     dependencies:
       '@types/hast': 3.0.5
       '@types/unist': 3.0.3
@@ -17488,7 +17481,7 @@ snapshots:
       hast-util-to-parse5: 8.0.1
       html-void-elements: 3.0.0
       mdast-util-to-hast: 13.2.1
-      parse5: 7.3.0(patch_hash=804fbbe615fed7ac49834dbb1e8e314317fbb1a1e463790709b06660dc851653)
+      parse5: 8.1.1
       unist-util-position: 5.0.0
       unist-util-visit: 5.2.0
       vfile: 6.0.3
@@ -19090,13 +19083,9 @@ snapshots:
     dependencies:
       parse5: 8.1.1
 
-  parse5@7.3.0(patch_hash=804fbbe615fed7ac49834dbb1e8e314317fbb1a1e463790709b06660dc851653):
-    dependencies:
-      entities: 6.0.1
-
   parse5@8.1.1:
     dependencies:
-      entities: 9.0.0
+      entities: 9.0.0(patch_hash=14c524f3d878a549ab4a4cc2b626e2c5b616e1ecc4e350df3939b3e6ff0c9003)
 
   parseley@0.13.1:
     dependencies:
@@ -19604,7 +19593,7 @@ snapshots:
   rehype-raw@7.0.0:
     dependencies:
       '@types/hast': 3.0.5
-      hast-util-raw: 9.1.0
+      hast-util-raw: 9.1.0(patch_hash=48c6d29d275365cca2a8707fbf8162f82c1fd83c42811039a1c54c9f9851907a)
       vfile: 6.0.3
 
   rehype-recma@1.0.0(supports-color@10.2.2):
