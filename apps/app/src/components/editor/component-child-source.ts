@@ -113,9 +113,19 @@ function editedChildren(
     const old = Fragment.fromArray(before.content.content.slice(first, left));
     let next = Fragment.fromArray(after.content.content.slice(first, right));
     const opening = String(before.attrs.sourceOpen ?? '').trim();
-    if (opening && old.content.every(isEditable) && next.content.every(isEditable)) {
+    const kind = old.childCount === 1 ? old.firstChild?.type.name : undefined;
+    const structured = kind === 'heading' || kind === 'blockquote' || kind === 'table' || kind === 'codeBlock';
+    const structuredEdit =
+      structured &&
+      next.firstChild?.type.name === kind &&
+      (next.childCount === 1 || (kind === 'heading' && next.childCount === 2 && ['heading', 'paragraph'].includes(next.lastChild?.type.name ?? '')));
+    if (opening && (structuredEdit || (old.content.every(isEditable) && next.content.every(isEditable)))) {
+      if (kind === 'codeBlock' && (!old.firstChild?.attrs.sourceFenceOpen || !old.firstChild.attrs.sourceFenceClose)) return;
       const { source } = loaded;
-      const { nodes, ranges } = parseMdxWithRanges(source, components);
+      // The tokenizer splits on LF. Keep offsets into the original page
+      // while letting it recognize fences followed by CRLF or a lone CR.
+      const markup = kind === 'codeBlock' ? source.replace(/\r(?=\n)/g, ' ').replace(/\r/g, '\n') : source;
+      const { nodes, ranges } = parseMdxWithRanges(markup, components);
       const matches: Span[] = [];
       const collect = (node: MdxNode) => {
         if (node.kind !== 'element') return;
@@ -171,16 +181,27 @@ function editedChildren(
         old.firstChild?.isTextblock
       )
         return;
-      // Empty editor paragraphs have no Markdown of their own. Joining
-      // them as blocks would add two extra line breaks for each one.
-      const write = (fragment: Fragment) => fragment.content.map(serialize).filter(Boolean).join('\n\n');
+      // The table's final newline is already outside the source range.
+      // Empty paragraphs must not add extra blank lines between blocks.
+      const write = (fragment: Fragment) => {
+        const text = fragment.content.map(serialize).filter(Boolean).join('\n\n');
+        return kind === 'table' ? text.replace(/\n$/, '') : text;
+      };
       const written = write(next);
       if (!written) return;
       const usual = pageEnding ?? readLineEndings(source)?.dominant ?? '\n';
       const endings = readLineEndings(original, usual);
-      const reindent = (text: string) => restoreLineEndings(endings, text.replace(/\n(?=[^\n])/g, `\n${indent}`));
+      const indentLines = (text: string) => text.replace(/\n(?=[^\n])/g, `\n${indent}`);
+      if (structured) {
+        // Don't reflow an existing quote or rewrite unrelated rows. Reject
+        // unsupported edits before building and reopening the entire page.
+        if (indentLines(write(old)) !== normalizeLineEndings(original)) return;
+        if (kind === 'table' && !written.startsWith('|')) return;
+        if (kind !== 'codeBlock' && !parse(written).content.eq(next)) return;
+      }
+      const reindent = (text: string) => restoreLineEndings(endings, indentLines(text));
       let replacement = reindent(written);
-      const actual = readerBlocks(indent + replacement);
+      const actual = readerBlocks(indent + (kind === 'codeBlock' ? normalizeLineEndings(replacement) : replacement));
       const expected = readerBlocks(written);
       if (actual.length !== expected.length || actual.some((block, i) => block !== expected[i])) return;
       // Enter immediately before a space leaves that space in the new
@@ -236,7 +257,7 @@ function isEditable(node: PMNode) {
   return ['paragraph', 'bulletList', 'orderedList'].includes(node.type.name);
 }
 
-/** Try literal edits first, then a local rewrite of paragraphs or lists. */
+/** Try literal edits first, then a local rewrite of the affected blocks. */
 export function editedComponentSource(
   loaded: LoadedPage,
   doc: PMNode,

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readerBlocks, readerTree } from '@nibleaf/shared/testing/reader-tree';
+import { readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { Editor } from '@tiptap/core';
 import { afterAll, expect, it } from 'vitest';
 import { emitPreservingSource } from './source-splice';
@@ -260,10 +260,58 @@ it.each([
       editor.view.dispatch(editor.state.tr.insertText(value, position('Text') + offset));
       const written = getMarkdown(editor);
       const saved = emitPreservingSource(editor, loaded).markdown;
-      expect(saved).toContain(sibling);
       const next = 'Text'.slice(0, offset) + value + 'Text'.slice(offset);
-      expect(readerBlocks(saved)).toEqual(readerBlocks(source.replace('Text', next)));
+      expect(saved).toBe(source.replace('Text', next));
+      expect(samples(saved).at(-1)).toEqual(samples(source).at(-1));
       expect(load(saved).serialized).toBe(written);
     }
   }
+});
+
+it.each([
+  ['heading', '  ## Text{break}\n  After'],
+  ['quote', '  > Before{break}  >\n  > Text\n  >\n  > After'],
+  ['table', '  | Column |\n  | --- |{break}  | Text |\n  | After |'],
+  ['fenced code', '\n```js{break}Text\n\n  nested\n```\n'],
+])('keeps untouched lines when editing a %s on a mixed-ending page', (_name, body) => {
+  for (const [usual, local] of [
+    ['\n', '\r\n'],
+    ['\r\n', '\n'],
+    ['\n', '\r'],
+  ] as const) {
+    const source = page(body.replaceAll('\n', usual).replace('{break}', local), usual);
+    const loaded = load(source);
+    editor.view.dispatch(editor.state.tr.insertText('New ', position('Text')));
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('Text', 'New Text'));
+  }
+});
+
+it.each([
+  ['heading', '## Text', '## Text\n\ntyped'],
+  ['quote', '> Text', '> Text\n>\n> typed'],
+  ['code', '\n```js\nText\n\n  nested\n```\n', '\n```js\nText\ntyped\n\n  nested\n```\n'],
+])('keeps the original line ending after Enter at the end of a %s', (_name, body, expected) => {
+  const source = page(body).replace('Text\n', 'Text\r\n');
+  const loaded = load(source);
+  editor.commands.setTextSelection(position('Text') + 4);
+  expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+  editor.view.dispatch(editor.state.tr.insertText('typed'));
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(page(expected).replace('Text\n', 'Text\r\n'));
+});
+
+it('leaves uneven quote indentation and blank lines beside an edited heading intact', () => {
+  const source = page('  ## Text\n\n  > First\n > Second\n\n\n  After');
+  const loaded = load(source);
+  editor.view.dispatch(editor.state.tr.insertText('New ', position('Text')));
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('Text', 'New Text'));
+});
+
+it.each([
+  ['heading', '## Text', '## \n\n## Text'],
+  ['fenced code', '\n```js\nText\n\n  nested\n```\n', '\n```js\n\nText\n\n  nested\n```\n'],
+])('keeps the sample after Enter at the start of a %s', (_name, body, expected) => {
+  const loaded = load(page(body));
+  editor.commands.setTextSelection(position('Text'));
+  expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(page(expected));
 });
