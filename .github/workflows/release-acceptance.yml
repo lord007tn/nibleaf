@@ -179,7 +179,7 @@ jobs:
 
   report:
     name: Track scheduled failures
-    needs: [build, acceptance]
+    needs: [scripts, build, acceptance]
     if: ${{ failure() && github.event_name == 'schedule' && github.repository == 'lord007tn/nibleaf' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
