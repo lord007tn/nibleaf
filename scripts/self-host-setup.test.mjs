@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import { legalUrl } from '../packages/shared/src/operator-settings.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const runtimeScript = fileURLToPath(new URL('./configure-web-runtime.mjs', import.meta.url));
@@ -169,17 +170,53 @@ test('a missing or malformed SUPPORT_EMAIL is left out and never stops the web s
   }
 });
 
+test('startup trims surrounding whitespace from all operator settings', () => {
+  const fixture = runtimeFixture('trim');
+  try {
+    writeFileSync(
+      fixture.client,
+      '["nibleaf-runtime-support.invalid","nibleaf-runtime-abuse.invalid","nibleaf-runtime-terms.invalid","nibleaf-runtime-privacy.invalid"]',
+    );
+    const result = configureRuntime(fixture.output, {
+      SUPPORT_EMAIL: 'help@x.test\n',
+      ABUSE_EMAIL: '\rreport@x.test ',
+      TERMS_URL: ' https://x.test/t\r\n',
+      PRIVACY_URL: '\nhttps://x.test/p\t',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(fixture.client, 'utf8')), ['help@x.test', 'report@x.test', 'https://x.test/t', 'https://x.test/p']);
+  } finally {
+    rmSync(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test('legal links work in browsers without URL.parse', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(URL, 'parse');
+  try {
+    Reflect.deleteProperty(URL, 'parse');
+    assert.equal(legalUrl('https://a.example/'), 'https://a.example/');
+    assert.equal(legalUrl('https://['), undefined);
+  } finally {
+    if (descriptor) Object.defineProperty(URL, 'parse', descriptor);
+  }
+});
+
 test('optional addresses and legal links can change or be rejected without stopping startup', () => {
   const fixture = runtimeFixture('operator');
   try {
-    writeFileSync(fixture.client, '["nibleaf-runtime-abuse.invalid","nibleaf-runtime-terms.invalid","nibleaf-runtime-privacy.invalid"]');
+    const ssr = join(fixture.output, 'server', '_ssr', 'ssr.mjs');
+    const markers = '["nibleaf-runtime-abuse.invalid","nibleaf-runtime-terms.invalid","nibleaf-runtime-privacy.invalid"]';
+    for (const file of [fixture.client, ssr]) writeFileSync(file, markers);
     const valid = { ABUSE_EMAIL: 'report@test.example', TERMS_URL: 'https://test.example/t?a=$&b=2', PRIVACY_URL: 'https://test.example/p' };
     for (const bad of [
       null,
       'javascript:alert(1)',
       'data:text/html,x',
       'http://test.example',
-      'https://test.example/\n',
+      'https://test.example/a\nb',
+      'https://test.example/a b',
+      'https://a.example,https://b.example',
+      'https://a.example/https://b.example',
       'https://test.example/"',
       'https://test.example/<x>',
       'https://test.example/$' + '{alert(1)}',
@@ -190,7 +227,7 @@ test('optional addresses and legal links can change or be rejected without stopp
     ]) {
       const result = configureRuntime(fixture.output, bad ? { ABUSE_EMAIL: 'a@test.example?subject=x', TERMS_URL: bad, PRIVACY_URL: bad } : valid);
       assert.equal(result.status, 0, result.stderr);
-      assert.deepEqual(JSON.parse(readFileSync(fixture.client, 'utf8')), bad ? ['', '', ''] : Object.values(valid));
+      for (const file of [fixture.client, ssr]) assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), bad ? ['', '', ''] : Object.values(valid));
       if (bad) for (const key of Object.keys(valid)) assert.equal(result.stderr.split(key).length, 2);
     }
   } finally {
@@ -216,7 +253,6 @@ test('no SUPPORT_EMAIL value stops the web service: reserved markers, bad length
       'help@-.example',
       'help@docs-.example',
       'help@acme.test\nother@acme.test',
-      'help@acme.test\n',
       'javascript:help@acme.test',
       'data:help@acme.test',
       'help@acme.test?subject=hello',
