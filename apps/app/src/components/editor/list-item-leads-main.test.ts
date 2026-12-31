@@ -196,7 +196,7 @@ it.runIf(baselineDir)(
  *  `textKept` (LIST_ITEM_LEAD_TEXT_KEPT). Every class loses and adds no more text than main. */
 const EXPECTED_CLASSES = {
   plain: { same: 5, better: 1, failing: 290, textKept: 1 },
-  edited: { same: 2, better: 108, kept: 43, failing: 143, textKept: 1 },
+  edited: { same: 2, better: 109, kept: 43, failing: 142, textKept: 1 },
 };
 
 // #864 keeps code inside the authored fence by adding a closer on these pages.

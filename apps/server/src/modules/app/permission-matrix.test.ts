@@ -172,6 +172,15 @@ const call = async (method: string, path: string, projectId = 'project-1', paylo
 };
 
 describe('dashboard API permission matrix', () => {
+  it('refuses an Editor who tries to unlink a portal subject', async () => {
+    state.orgRole = 'member';
+    state.organizationId = 'org-1';
+    state.role = MemberRole.MEMBER;
+    expect(await call('POST', '/projects/:projectId/reader-access/readers/:readerId/unlink-subject')).toMatchObject({
+      status: 403,
+      code: 'auth:insufficient_role',
+    });
+  });
   it('discovers the registered routes', () => {
     expect(routes.length).toBeGreaterThan(100);
     expect(siteUrlFor('/projects/:projectId/pages/:id')).toBe('/projects/project-1/pages/x');

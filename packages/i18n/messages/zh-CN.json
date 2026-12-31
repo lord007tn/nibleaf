@@ -1007,6 +1007,16 @@
   "settings_visibility_jwt_jwksurl": "JWKS 地址",
   "settings_visibility_jwt_publicjwks": "公开 JWKS",
   "settings_visibility_jwt_groupsclaim": "组声明",
+  "settings_visibility_jwt_group": "群组名称",
+  "settings_visibility_jwt_unknownaudience": "未知受众",
+  "settings_visibility_jwt_unlink": "解除 {name} 的门户 ID 绑定",
+  "settings_visibility_jwt_unlinkaction": "解除门户 ID 绑定",
+  "settings_visibility_jwt_unlinkwarning": "读者的会话和邀请链接将失效。仅当令牌包含该邮箱时，下次使用此门户 ID 登录才会进入 {name} 的账号。",
+  "settings_visibility_jwt_revokedconflict": "{name} 的访问权限已被撤销，如需使用此令牌登录，请先恢复权限。",
+  "settings_visibility_jwt_replaceunknown": "保存前请替换或删除未知受众。",
+  "settings_visibility_jwt_noidentifier": "读者的会话和邀请链接将失效，并且不再有身份标识。仅当令牌包含该邮箱时，下次使用此门户 ID 登录才会进入 {name} 的账号。",
+  "settings_visibility_jwt_unlinked": "已解除门户 ID 绑定",
+  "settings_visibility_list_notdelivered": "邀请未送达",
   "settings_visibility_jwt_claimmapping": "声明映射",
   "settings_visibility_jwt_error_url": "请输入以 https:// 开头的完整地址，例如 https://portal.example.com。",
   "settings_visibility_jwt_error_claim": "最多使用 80 个字母、数字、点、连字符或下划线。",
@@ -2326,15 +2336,6 @@
   "site_changelogsubtitle": "每个更新都会发送到这些文档。",
   "site_changelogempty": "暂无发布记录。",
   "site_changelogrelease": "发布",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=*": "{count} 个页面"
-      }
-    }
-  ],
   "site_feedbackquestion": "此页面有帮助吗？",
   "site_feedbackyes": "是的",
   "site_feedbackno": "否",

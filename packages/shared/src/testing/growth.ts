@@ -4,7 +4,7 @@
  * A fixed wall-clock deadline, or a ratio against a different kind of work,
  * fails whenever a busy CI runner or a garbage collection lands on one side. So
  * the same function is timed on a small input and on a 4x larger one of the
- * same shape: medians of three, in alternating order after a warmup, so GC and
+ * same shape: medians of five, in alternating order after a warmup, so GC and
  * JIT state are shared. Linear work grows about 4x; quadratic work 16x.
  *
  * The large input runs a quarter as many times per sample and its time is scaled
@@ -30,8 +30,8 @@
  *
  * When one call of the small input already takes `minMs`, the repeat count stays
  * at 4 and each large sample is a single call, scaled up 4x: a garbage collection
- * or scheduler pause inside that one call counts four times over, and one bad
- * large sample of three is all the median can absorb. Rows whose single calls
+ * or scheduler pause inside that one call counts four times over, and the median
+ * of five absorbs up to two such interruptions. Rows whose single calls
  * are that long (a page of thousands of nested components) can ask for
  * `largeRuns` calls of the large input per sample (the small input then runs
  * 4 * largeRuns times) and an odd number of `samples` for the medians. Neither
@@ -42,7 +42,7 @@ export interface GrowthOptions<T> {
   /** Wall time the whole measurement may take before it gives up (default 2 s). */
   budgetMs?: number;
   vary?: (input: T, rep: number) => T;
-  /** Paired samples behind each median, odd (default 3). */
+  /** Paired samples behind each median, odd (default 5). */
   samples?: number;
   /** The fewest calls of the large input in each sample (default 1). */
   largeRuns?: number;
@@ -104,7 +104,7 @@ export const growthMs = <T>(
   run: (input: T) => unknown,
   small: T,
   large: T,
-  { minMs = 4, budgetMs = 2000, vary, samples = 3, largeRuns = 1, factor = 4 }: GrowthOptions<T> = {},
+  { minMs = 4, budgetMs = 2000, vary, samples = 5, largeRuns = 1, factor = 4 }: GrowthOptions<T> = {},
 ): [number, number] => {
   let repeat = sampling(samples, largeRuns, factor);
   const deadline = performance.now() + budgetMs;
@@ -164,7 +164,7 @@ export const growthMsAsync = async <T>(
   run: (input: T) => Promise<unknown>,
   small: T,
   large: T,
-  { minMs = 4, budgetMs = 2000, vary, samples = 3, largeRuns = 1, factor = 4 }: GrowthOptions<T> = {},
+  { minMs = 4, budgetMs = 2000, vary, samples = 5, largeRuns = 1, factor = 4 }: GrowthOptions<T> = {},
 ): Promise<[number, number]> => {
   let repeat = sampling(samples, largeRuns, factor);
   const deadline = performance.now() + budgetMs;

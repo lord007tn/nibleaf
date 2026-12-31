@@ -105,3 +105,7 @@ it('keeps the full content path of absolute legacy query links', () => {
   };
   expect(createLinkTargetResolver(bilingual)('/ar/guide?lang=ar#install', from, true)).toEqual({ destination: target, fragment: 'install' });
 });
+
+it('never resolves uploaded Markdown files as documentation pages', () => {
+  expect(createLinkResolver(snapshot)('/api/public/assets/projects/p/assets/manual.md', page('start', 'start'))).toBeNull();
+});
