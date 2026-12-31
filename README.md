@@ -161,7 +161,7 @@ Use its `install-command.txt` if v0.3.0 is not yet available. For v0.3.0 on Linu
 installer’s SHA-256 hash and start it.
 
 ```bash
-( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.3.0/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "a0ac2344406d1b63af09488572f331a48cd3b8885d1954ff11c874a7fe665863" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
+( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.3.0/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "ee026bea9123d932080043de714f18909136788c865c11a7c678e556cff44d0e" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
 ```
 
 The **[install page](https://docs.nibleaf.com/getting-started/self-hosted)** lists what to

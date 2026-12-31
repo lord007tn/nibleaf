@@ -34,14 +34,14 @@ The release manifest currently records:
 
 ```text
 version: v0.3.0
-installer sha256: a0ac2344406d1b63af09488572f331a48cd3b8885d1954ff11c874a7fe665863
+installer sha256: ee026bea9123d932080043de714f18909136788c865c11a7c678e556cff44d0e
 compose sha256: 3d524c4049a14470b12c9e0c1cc5c5fb1662b23452e17b80c877fd9141e4d1c9
 ```
 
 Review the installer before running this command. It verifies the download before starting the installer.
 
 ```bash
-( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.3.0/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "a0ac2344406d1b63af09488572f331a48cd3b8885d1954ff11c874a7fe665863" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
+( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.3.0/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "ee026bea9123d932080043de714f18909136788c865c11a7c678e556cff44d0e" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
 ```
 
 ## Map the services and durable state

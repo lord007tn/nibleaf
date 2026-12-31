@@ -145,7 +145,26 @@ has curl || fail 'curl is required.'
 has sed || fail 'sed is required.'
 has openssl || fail 'openssl is required to generate secure credentials.'
 has docker || fail 'Docker is required. Install Docker Engine and try again.'
-docker compose version >/dev/null 2>&1 || fail 'Docker Compose v2 (docker compose) is required.'
+docker compose version >/dev/null 2>&1 || fail 'Docker Compose 2.23.1 or newer (docker compose) is required.'
+# Older releases reject configs.content even when analytics is disabled.
+compose_version=$(docker compose version --short 2>/dev/null) || compose_version=''
+compose_core=$(printf '%s\n' "$compose_version" | sed -n 's/^v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*$/\1/p')
+case $compose_core in
+  ''|*[!0-9.]*)
+    say 'Could not determine the Docker Compose version. Continuing. Make sure you have 2.23.1 or newer.' >&2
+    ;;
+  *)
+    major=${compose_core%%.*}
+    rest=${compose_core#*.}
+    minor=${rest%%.*}
+    patch=${rest#*.}
+    if [ "$major" -lt 2 ] ||
+       { [ "$major" -eq 2 ] && [ "$minor" -lt 23 ]; } ||
+       { [ "$major" -eq 2 ] && [ "$minor" -eq 23 ] && [ "$patch" -lt 1 ]; }; then
+      fail "Found Docker Compose $compose_version. Install Docker Compose 2.23.1 or newer and try again."
+    fi
+    ;;
+esac
 # The image runs on the Docker daemon, which can differ from this shell under emulation.
 DOCKER_ARCHITECTURE=$(docker version -f '{{.Server.Arch}}' 2>/dev/null) || fail 'Could not reach the Docker daemon. Check that it is running and that this user can access it (for example, through the docker group or sudo).'
 case " $SUPPORTED_ARCHITECTURES " in

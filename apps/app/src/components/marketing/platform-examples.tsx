@@ -2,7 +2,7 @@ import type { MarketingLang } from './copy/types';
 
 export const DIRECTION_EXAMPLE = `<div dir="rtl">
 
-شغّل \`docker compose up -d\` باستخدام Docker Engine وDocker Compose v2.
+شغّل \`docker compose up -d\` باستخدام Docker Engine وDocker Compose 2.23.1 أو أحدث.
 
 </div>`;
 

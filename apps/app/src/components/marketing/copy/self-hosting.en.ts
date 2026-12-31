@@ -23,7 +23,10 @@ export const selfHostingEn: SelfHostingCopy = {
   requirements: {
     title: 'Main server requirements',
     items: [
-      { title: 'Server', body: 'Linux on amd64 (x86_64), with Docker Engine and Docker Compose v2. The published image does not support ARM.' },
+      {
+        title: 'Server',
+        body: 'Linux on amd64 (x86_64), with Docker Engine and Docker Compose 2.23.1 or newer. The published image does not support ARM.',
+      },
       { title: 'Addresses', body: 'One hostname for the dashboard, another for file storage, and a reverse proxy that handles TLS.' },
       { title: 'Sign-in', body: 'Postmark or an SMTP server to email sign-in codes. Google sign-in works instead if you set it up.' },
       { title: 'Backups', body: 'Space for database and file backups, and somewhere outside the server to keep them.' },
