@@ -6,6 +6,8 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- Links to uploaded files now open the file even when the site, language or version adds a prefix to page addresses.
+
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.

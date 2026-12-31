@@ -317,3 +317,23 @@ it('keeps uploaded files outside the page, version and language prefixes', () =>
   expect(resolveDocHref(file, undefined)).toBe(file);
   expect(resolveDocHref('/api/public/assets-other', { projectId: 'p1' })).toBe('/sites/p1/api/public/assets-other');
 });
+
+it('renders an uploaded file alongside a localized page link', async () => {
+  const file = '/api/public/assets/projects/project-1/assets/manual.pdf#page=2';
+  const fixture = data({ activeLanguage: 'ar', page: { ...data().page, content: `[Manual](${file}) [Guide](/guide)` } });
+  const html = await renderCompleteHtml(<SitePageView data={fixture} lang="ar" projectId="project-1" />);
+  expect(html).toContain(`href="${file}"`);
+  expect(html).toContain('href="/sites/project-1/ar/guide"');
+});
+
+it('keeps both forms of a file address on a custom domain', () => {
+  const origin = 'https://docs.example.test';
+  vi.stubGlobal('window', { location: { origin, pathname: '/ar/guide' } });
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const site = { projectId: 'p1', origin, lang: 'ar', defaultLanguage: 'en' };
+  const file = '/api/public/assets/projects/p1/assets/manual.pdf';
+  expect(resolveDocHref(file, site)).toBe(file);
+  expect(resolveDocHref(origin + file, site)).toBe(origin + file);
+});
