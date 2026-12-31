@@ -578,7 +578,12 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
         summary.warnings.push(message({ file }, { locale: context.locale }));
         built.blocks.push({ kind: issue, page: filePath, ...(include ? { name: source } : {}) });
       };
-    const { title: heading, body } = unreadable ? { body: '' } : extractGitBookTitle(omitGitBookConditions(rawBody, countConditions(filePath)));
+    const {
+      title: heading,
+      body,
+      variables: titleVariable,
+      remaining: titleCondition,
+    } = unreadable ? { body: '' } : extractGitBookTitle(omitGitBookConditions(rawBody, countConditions(filePath)));
     const resolve = (reference: string, sourceFile: string) => resolveGitBookRepoPath(reference, sourceFile, blobs, root);
     const includeWarnings: string[] = [];
     const leftOut = new Set<string>();
@@ -609,13 +614,14 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
         return resolved ? encodeMarkdownUrl(space.rawUrl(resolved)) : undefined;
       },
     });
-    const remaining = hasUnreadableConditions(converted.content);
+    const remaining = hasUnreadableConditions(converted.content) || titleCondition;
     const hidden = limited !== undefined || meta.hidden === true || remaining;
     if (remaining) {
       built.blocks.push({ kind: 'unreadable_condition', page: filePath });
       summary.warnings.push(unreadableConditionMessage({ file: namedFile(filePath) }, { locale: context.locale }));
     }
     if (conditions) note('condition', conditions);
+    if (titleVariable && !converted.changes.some((change) => change.kind === 'variables')) note('variables');
     summary.warnings.push(...converted.warnings.map((warning) => `${path}: ${warning}`));
     for (const change of converted.changes) {
       if (change.kind === 'images' || change.kind === 'variables') note(change.kind);
