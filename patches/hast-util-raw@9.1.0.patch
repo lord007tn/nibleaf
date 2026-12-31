@@ -1,5 +1,5 @@
 diff --git a/lib/index.js b/lib/index.js
-index 6d3c9f042..8fcc5ebc7 100644
+index 6d3c9f0..de8a7c4 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -33,7 +33,7 @@ import structuredClone from '@ungap/structured-clone'
@@ -30,36 +30,7 @@ index 6d3c9f042..8fcc5ebc7 100644
    // Reset preprocessor:
    // See: <https://github.com/inikulin/parse5/blob/6f7ca60/packages/parse5/lib/tokenizer/preprocessor.ts#L18-L31>.
    state.parser.tokenizer.preprocessor.html = ''
-@@ -338,6 +343,28 @@ function handleRaw(node, state) {
-   // @ts-expect-error: private.
-   state.parser.tokenizer._runParsingLoop()
- 
-+  // parse5 8 can leave a character reference unfinished at the end of the input.
-+  // Finish it here, so the next node is not read as part of it.
-+  if (state.parser.tokenizer.state === 71 /* CHARACTER_REFERENCE */) {
-+    // The decoder already has everything up to the end.
-+    state.parser.tokenizer.preprocessor.pos =
-+      state.parser.tokenizer.preprocessor.html.length
-+    state.parser.tokenizer.preprocessor.lastChunkWritten = true
-+    // @ts-expect-error: private.
-+    state.parser.tokenizer._stateCharacterReference()
-+    state.parser.tokenizer.preprocessor.lastChunkWritten = false
-+    state.parser.tokenizer.preprocessor.endOfChunkHit = false
-+    // As with parse5 7, read what follows as normal content, also in an unclosed
-+    // `<title>`, unless the reference was only text.
-+    if (state.parser.tokenizer.state !== 72 /* AMBIGUOUS_AMPERSAND */) {
-+      state.parser.tokenizer.state = TokenizerMode.DATA
-+    }
-+
-+    state.parser.tokenizer.active = true
-+    // @ts-expect-error: private.
-+    state.parser.tokenizer._runParsingLoop()
-+  }
-+
-   // Character references hang, so if we ended there, we need to flush
-   // those too.
-   // We reset the preprocessor as if the document ends here.
-@@ -407,6 +434,8 @@ function unknown(node_, state) {
+@@ -407,6 +412,8 @@ function unknown(node_, state) {
  function resetTokenizer(state, point) {
    setPoint(state, point)
  
@@ -68,7 +39,7 @@ index 6d3c9f042..8fcc5ebc7 100644
    // Process final characters if they’re still there after hibernating.
    /** @type {Token.CharacterToken} */
    // @ts-expect-error: private.
-@@ -451,6 +480,72 @@ function resetTokenizer(state, point) {
+@@ -451,6 +458,72 @@ function resetTokenizer(state, point) {
    state.parser.tokenizer.currentToken = null
    // @ts-expect-error: private.
    state.parser.tokenizer.currentAttr = {name: '', value: ''}

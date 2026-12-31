@@ -234,7 +234,8 @@ overrides:
   zod@>=4.0.0 <4.6.7: 4.6.7
 
 patchedDependencies:
-  hast-util-raw@9.1.0: 14c18914f5bd67e58b9b1f91f903c4f2eaff2edaa628c228eeb41d3a82804cb3
+  entities@9.0.0: 14c524f3d878a549ab4a4cc2b626e2c5b616e1ecc4e350df3939b3e6ff0c9003
+  hast-util-raw@9.1.0: 48c6d29d275365cca2a8707fbf8162f82c1fd83c42811039a1c54c9f9851907a
   markdown-it-image-lazy-loading@2.0.1: 94044e4c23189f6af6e1a6070ef33b52b0b3b9ea1732b05f7edc2864b4c136b0
 
 importers:
@@ -16854,7 +16855,7 @@ snapshots:
     dependencies:
       domelementtype: 3.0.0
       domhandler: 6.0.1
-      entities: 9.0.0
+      entities: 9.0.0(patch_hash=14c524f3d878a549ab4a4cc2b626e2c5b616e1ecc4e350df3939b3e6ff0c9003)
 
   domelementtype@2.3.0: {}
 
@@ -16943,7 +16944,7 @@ snapshots:
 
   entities@8.1.0: {}
 
-  entities@9.0.0: {}
+  entities@9.0.0(patch_hash=14c524f3d878a549ab4a4cc2b626e2c5b616e1ecc4e350df3939b3e6ff0c9003): {}
 
   env-paths@3.0.0: {}
 
@@ -17471,7 +17472,7 @@ snapshots:
       hast-util-is-body-ok-link: 3.0.1
       hast-util-is-element: 3.0.0
 
-  hast-util-raw@9.1.0(patch_hash=14c18914f5bd67e58b9b1f91f903c4f2eaff2edaa628c228eeb41d3a82804cb3):
+  hast-util-raw@9.1.0(patch_hash=48c6d29d275365cca2a8707fbf8162f82c1fd83c42811039a1c54c9f9851907a):
     dependencies:
       '@types/hast': 3.0.5
       '@types/unist': 3.0.3
@@ -19084,7 +19085,7 @@ snapshots:
 
   parse5@8.1.1:
     dependencies:
-      entities: 9.0.0
+      entities: 9.0.0(patch_hash=14c524f3d878a549ab4a4cc2b626e2c5b616e1ecc4e350df3939b3e6ff0c9003)
 
   parseley@0.13.1:
     dependencies:
@@ -19592,7 +19593,7 @@ snapshots:
   rehype-raw@7.0.0:
     dependencies:
       '@types/hast': 3.0.5
-      hast-util-raw: 9.1.0(patch_hash=14c18914f5bd67e58b9b1f91f903c4f2eaff2edaa628c228eeb41d3a82804cb3)
+      hast-util-raw: 9.1.0(patch_hash=48c6d29d275365cca2a8707fbf8162f82c1fd83c42811039a1c54c9f9851907a)
       vfile: 6.0.3
 
   rehype-recma@1.0.0(supports-color@10.2.2):

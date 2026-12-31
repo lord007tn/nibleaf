@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
@@ -15,6 +18,7 @@ import { readerSanitizeSchema } from './reader-sanitize';
  * parse5 8.1.1 with patches/hast-util-raw@9.1.0.patch: 7.x is vulnerable to
  * GHSA-wp8c-jm64-5g84, and hast-util-raw 9.2.2 changes code blocks (#1061). Without
  * the patch, parse5 8 loses the text at the end of each raw HTML fragment.
+ * patches/entities@9.0.0.patch keeps parse5 7's answer to where a character reference ends.
  */
 
 type Hast = { type: string; tagName?: string; value?: string; children?: Hast[] };
@@ -53,19 +57,49 @@ describe('raw HTML with unpaired surrogates (GHSA-wp8c-jm64-5g84)', () => {
   });
 });
 
+describe('the patched raw HTML parser', () => {
+  /** The name and version of the package that `from` loads as `name`. */
+  const resolve = (name: string, from: string) => {
+    const file = createRequire(from).resolve(name);
+    for (let folder = dirname(file); folder !== dirname(folder); folder = dirname(folder)) {
+      try {
+        const manifest = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { name?: string; version: string };
+        if (manifest.name === name.split('/')[0]) return { file, version: manifest.version };
+      } catch {
+        // No manifest here: look one folder up.
+      }
+    }
+    throw new Error(`no package.json for ${name}`);
+  };
+
+  // Both patches use private parts of these packages. For another version, compare the
+  // rendered pages with the version before, then change the patches and these numbers.
+  it('runs on the versions its patches were written for', () => {
+    const raw = resolve('hast-util-raw', resolve('rehype-raw', import.meta.url).file);
+    const parser = resolve('parse5', raw.file);
+    const entities = resolve('entities/decode', parser.file);
+    expect({ raw: raw.version, parser: parser.version, entities: entities.version }).toEqual({ raw: '9.1.0', parser: '8.1.1', entities: '9.0.0' });
+  });
+});
+
 describe('raw HTML fragments on parse5 8', () => {
   it.each([
     ['text after the last tag', '<div>hi</div>\nlast words', '<div>hi</div>\nlast words'],
     ['text before generated content', '<div>before\n\n**bold**\n\n</div>', '<div>before\n<p><strong>bold</strong></p>\n</div>'],
     ['an ampersand in the last word', '<p>Q&foo', '<p>Q&foo</p>'],
-    ['the start of a reference', '<p>Q&fo', '<p>Q&fo</p>'],
-    ['a reference with no semicolon', '<p>A &amp', '<p>A &</p>'],
+    ['a reference inside the last word', '<p>Q&amptext', '<p>Q&text</p>'],
+    ['a reference with a semicolon', '<p>A &amp;', '<p>A &</p>'],
   ])('keeps %s', (_name, content, expected) => {
     expect(render(content)).toBe(expected);
   });
 
-  it('reads what follows a reference in an unclosed title as HTML', () => {
-    expect(render('<title>&#65\n\n<b>x</b> [Guide](/guide)')).toContain('A\nx <a>Guide</a>');
+  // As before parse5 8: a reference that could still go on is dropped, and nothing after it changes.
+  it.each([
+    ['<p>Q&fo', '<p>Q</p>'],
+    ['<p>A &amp', '<p>A </p>'],
+    ['<p>A &#65\n\nB', '<p>A \n</p><p>B</p>'],
+  ])('leaves out an unfinished reference at the end of a fragment: %j', (content, expected) => {
+    expect(render(content)).toBe(expected);
   });
 
   // CommonMark starts every raw HTML node at a `<` and ends an inline one at a `>`, so no

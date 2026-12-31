@@ -1,0 +1,45 @@
+diff --git a/dist/decode.js b/dist/decode.js
+index d4ba2f2..095e6e7 100644
+--- a/dist/decode.js
++++ b/dist/decode.js
+@@ -951,7 +951,11 @@ export class HtmlEntityDecoder extends EntityDecoderBase {
+         }
+         if (terminator < 0 && runLength < 32) {
+             this.runLength = runLength;
+-            return -1;
++            // As in entities 6, wait for more input only if a name starts like this.
++            const start = String.fromCharCode(...this.nameBuffer.subarray(0, runLength));
++            return htmlDecode.names.includes(`;${start}`)
++                ? -1
++                : this.endNamedEntity();
+         }
+         if (terminator === CHAR_SEMI && (runLength - 2) >>> 0 <= 29) {
+             const slot = findBufferedHtmlSlot(this.nameBuffer, runLength);
+diff --git a/dist/internal/decode-data-format.js b/dist/internal/decode-data-format.js
+index 068a8f3..7e7409e 100644
+--- a/dist/internal/decode-data-format.js
++++ b/dist/internal/decode-data-format.js
+@@ -101,6 +101,7 @@ export function initDecodeData(packed) {
+     const middleOffsets = new Map();
+     const middles = [];
+     let name = "";
++    let names = "";
+     let suffixOffset = HEADER_LENGTH;
+     let valueOffset = 0;
+     for (let index = 0; index < nameCount; index++) {
+@@ -113,6 +114,7 @@ export function initDecodeData(packed) {
+             name.slice(0, prefixLength) +
+                 data.slice(suffixOffset, suffixOffset + length - prefixLength);
+         suffixOffset += length - prefixLength;
++        names += `;${name}`;
+         const key = exactKey(name, 0, length);
+         const choice = (data.charCodeAt(choicesStart + Math.floor(index / CHOICE_BITS_PER_CHAR)) -
+             HEADER_BIAS) &
+@@ -150,6 +152,7 @@ export function initDecodeData(packed) {
+         valueOffset += valueLength;
+     }
+     return {
++        names,
+         keys,
+         buckets,
+         slotMidOff,
