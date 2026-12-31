@@ -1635,13 +1635,26 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
   if (source.slice(0, source.length - finalLineEnding(source).length) === loaded.serialized) return asWritten;
   try {
     const { doc, schema } = editor.state;
-    const candidate = editedComponentSource(loaded, doc);
-    if (candidate !== undefined) {
-      const parsed = createDocument(storage.parser.parse(candidate), schema);
-      if (storage.serializeBlocks(parsed).markdown === storage.serializeBlocks(doc).markdown) {
+    const candidate = exceedsUtf8Bytes(source, SPLICE_MAX_BYTES)
+      ? undefined
+      : editedComponentSource(loaded, doc, (block) => storage.serializeBlocks(schema.topNodeType.create(null, block)).markdown);
+    if (candidate !== undefined && !exceedsUtf8Bytes(candidate, SPLICE_MAX_BYTES)) {
+      const parsed = createDocument(storage.parser.parse(normalizeLineEndings(candidate)), schema);
+      const comparable = (node: PMNode) =>
+        storage
+          .serializeBlocks(node)
+          .markdown.split('\n')
+          .map((line) => line.trimEnd())
+          .join('\n');
+      if (comparable(parsed) === comparable(doc)) {
         return { markdown: candidate, rewritten: NOTHING_REWRITTEN };
       }
     }
+  } catch {
+    // A failed candidate must still get the usual top-level source splice.
+  }
+  try {
+    const { doc, schema } = editor.state;
     let groups = grouped.get(loaded);
     if (!groups) {
       groups = groupSource(normalizeLineEndings(source), writtenBlocks(loaded.doc, storage.serializeBlocks(loaded.doc)));

@@ -3,7 +3,7 @@ import { readerBlocks } from '@nibleaf/shared/testing/reader-tree';
 import { Editor } from '@tiptap/core';
 import { afterAll, expect, it, vi } from 'vitest';
 import * as componentSource from './component-child-source';
-import { emitPreservingSource } from './source-splice';
+import { emitPreservingSource, SPLICE_MAX_BYTES } from './source-splice';
 import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-editor';
 
 const editor = new Editor({ element: document.createElement('div'), extensions: buildEditorExtensions() });
@@ -47,8 +47,17 @@ it('keeps a list note intact when an earlier paragraph changes on a page with mi
   edit('Lead\n\n- item\r\n\n  <Note>\n    Text\n  </Note>', 'Lead');
 });
 
-it('keeps untouched tabs on a large page', () => {
-  edit(`${tabs}\n\n${'page '.repeat(14_000)}`);
+it('keeps neighboring tabs up to the byte limit and uses the regular save above it', () => {
+  const start = `${tabs}\n\nعربي `;
+  const page = start + 'x'.repeat(SPLICE_MAX_BYTES - new TextEncoder().encode(start).length);
+  edit(page.slice(0, -5));
+  for (const source of [page, `${page}x`]) {
+    const loaded = load(source);
+    loaded.doc.descendants((node, pos) => {
+      if (node.text === 'Text') editor.view.dispatch(editor.state.tr.insertText('New ', pos));
+    });
+    expect(emitPreservingSource(editor, loaded)).toEqual(baseline(loaded));
+  }
 });
 
 it('preserves the numbered list margin inside an edited note', () => {
@@ -115,6 +124,9 @@ function baseline(loaded: ReturnType<typeof load>) {
 }
 
 const examples = [
+  '<Note>\n    Text\n\n    {/*\n      comment\n    */}\n</Note>',
+  '<Note>\n    Text\n\n    {fn(\n      arg\n    )}\n</Note>',
+  '<Card\n  title="SDK"\n>\n    Text\n\n    <Unknown>\n      foo\n    </Unknown>\n</Card>',
   '<Note>\n    Text\n\n    <Unknown>\n      foo\n    </Unknown>\n</Note>',
   '<Tabs>\n  <Tab>\n    <Note>\n    Text\n    </Note>\n  </Tab>\n</Tabs>',
   tabs,
@@ -129,15 +141,16 @@ it.each(examples)('keeps neighboring bytes while typing in %s', (page) => {
     for (const [at, added] of [
       [4, ' more'],
       [2, 'x'],
+      [2, ''],
       [4, ' more '],
     ] as const) {
       const loaded = load(source);
       loaded.doc.descendants((node, pos) => {
-        if (node.text?.startsWith(target)) editor.view.dispatch(editor.state.tr.insertText(added, pos + at));
+        if (node.text?.startsWith(target)) editor.view.dispatch(editor.state.tr.insertText(added, pos + at, pos + at + (added ? 0 : 1)));
       });
       expect
         .soft(emitPreservingSource(editor, loaded).markdown, JSON.stringify({ ending, added }))
-        .toBe(source.replace(target, target.slice(0, at) + added + target.slice(at)));
+        .toBe(source.replace(target, target.slice(0, at) + added + target.slice(at + (added ? 0 : 1))));
     }
   }
 });
@@ -148,10 +161,10 @@ it.each(['[^1]: ', 'H~2~O', '~5~', '*', '_', '`', '\\', '|', '# ', '- ', '1. ', 
     for (const suffix of ['', ' العربية']) {
       const lead = typed === '~5~' ? '~ 5~' : 'Lead';
       const first = typed === '|' ? '| Lead |\n| --- |\n| Cell |' : lead;
-      const loaded = load(first + '\n\n' + tabs);
+      const loaded = load(`${first}\n\n${tabs}`);
       loaded.doc.descendants((node, pos) => {
         if (node.text !== lead) return;
-        const text = typed === '~5~' ? typed : typed === 'H~2~O' ? 'Lead ' + typed : typed + lead;
+        const text = typed === '~5~' ? typed : typed === 'H~2~O' ? `Lead ${typed}` : typed + lead;
         editor.view.dispatch(editor.state.tr.insertText(text + suffix, pos, pos + lead.length));
       });
       const expected = baseline(loaded).markdown;
@@ -162,7 +175,7 @@ it.each(['[^1]: ', 'H~2~O', '~5~', '*', '_', '`', '\\', '|', '# ', '- ', '1. ', 
 );
 
 it('still preserves unedited blocks when the component check throws', () => {
-  const loaded = load('Lead\n\n' + tabs);
+  const loaded = load(`Lead\n\n${tabs}`);
   editor.view.dispatch(editor.state.tr.insertText('New ', 1));
   const expected = baseline(loaded);
   const check = vi.spyOn(componentSource, 'editedComponentSource').mockImplementationOnce(() => {

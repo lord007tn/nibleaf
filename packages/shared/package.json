@@ -13,6 +13,7 @@
     "./callouts": "./src/callouts.ts",
     "./docusaurus": "./src/docusaurus.ts",
     "./mdx-tokens": "./src/mdx-tokens.ts",
+    "./reader-blocks": "./src/reader-blocks.ts",
     "./reader-markdown": "./src/reader-markdown.ts",
     "./client-ip": "./src/client-ip.ts",
     "./legal": "./src/legal.ts",

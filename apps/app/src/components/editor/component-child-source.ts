@@ -1,4 +1,5 @@
 import { type MdxNode, parseMdxWithRanges } from '@nibleaf/shared/mdx-tokens';
+import { readerBlocks } from '@nibleaf/shared/reader-blocks';
 import { MDX_BLOCK_TAGS } from '@nibleaf/shared/reader-markdown';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { LoadedPage } from './source-splice';
@@ -70,16 +71,26 @@ function locate(loaded: LoadedPage) {
   return result;
 }
 
+// A code block can include editor placeholders and generated closing tags
+// on later lines. Only take the changed line from the writer's fenced body.
+function writtenLine(block: PMNode, written: string, offset: number) {
+  if (block.type.name === 'paragraph') return written;
+  if (block.type.name !== 'codeBlock') return;
+  const body = written.slice(written.indexOf('\n') + 1, written.lastIndexOf('\n'));
+  if (body !== block.textContent) return;
+  return body.slice(offset).split('\n', 1)[0];
+}
+
 /** Preserve the surrounding source for in-place typing. A structural change
  * (including moving or duplicating a block) uses the normal block writer. */
-export function editedComponentSource(loaded: LoadedPage, doc: PMNode): string | undefined {
+export function editedComponentSource(loaded: LoadedPage, doc: PMNode, serialize: (block: PMNode) => string): string | undefined {
   if (!loaded.source.includes('<') || loaded.source.includes('[^')) return;
   const originals = new Set<PMNode>();
   loaded.doc.descendants((node) => {
     originals.add(node);
   });
   const edits: (Span & { value: string })[] = [];
-  const visit = (before: PMNode, after: PMNode): boolean => {
+  const visit = (before: PMNode, after: PMNode, parent?: PMNode): boolean => {
     if (before === after) return true;
     if (originals.has(after)) return false;
     if (!before.sameMarkup(after) || before.childCount !== after.childCount) return false;
@@ -99,13 +110,23 @@ export function editedComponentSource(loaded: LoadedPage, doc: PMNode): string |
         .get(before)
         ?.find((item) => item.offset <= start && end <= item.offset + item.end - item.start);
       if (!line) return false;
-      const replacement = value.slice(start, tail);
-      if (/[<>\r\n{}]/.test(replacement)) return false;
-      const base = line.start - line.offset;
-      edits.push({ start: base + start, end: base + end, value: replacement });
+      if (parent?.childCount !== 1 || value.slice(start, tail).includes('\n')) return false;
+      const replacement = writtenLine(parent, serialize(parent), line.offset);
+      if (replacement === undefined || replacement.includes('\n')) return false;
+      const from = loaded.source.lastIndexOf('\n', line.start - 1) + 1;
+      const to = loaded.source.indexOf('\n', line.end);
+      const prefix = loaded.source.slice(from, line.start);
+      const suffix = loaded.source.slice(line.end, to < 0 ? undefined : to).replace(/\r$/, '');
+      // Compare only the edited line: a neighboring line in the editor's
+      // code block may be a placeholder which must never reach the reader.
+      const code = parent.type.name === 'codeBlock';
+      const actual = readerBlocks((code ? prefix : prefix.trimStart()) + replacement + suffix);
+      const expected = readerBlocks(code ? `~~~\n${replacement}\n~~~` : replacement);
+      if (actual.length !== expected.length || actual.some((block, i) => block !== expected[i])) return false;
+      edits.push({ start: line.start, end: line.end, value: replacement });
       return true;
     }
-    for (let i = 0; i < before.childCount; i++) if (!visit(before.child(i), after.child(i))) return false;
+    for (let i = 0; i < before.childCount; i++) if (!visit(before.child(i), after.child(i), after)) return false;
     return true;
   };
   if (!visit(loaded.doc, doc) || !edits.length) return;
