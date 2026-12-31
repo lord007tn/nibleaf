@@ -14,7 +14,6 @@ import { site_breadcrumb } from './paraglide/messages/site_breadcrumb.js';
 import { site_changelanguage } from './paraglide/messages/site_changelanguage.js';
 import { site_changelog } from './paraglide/messages/site_changelog.js';
 import { site_changelogempty } from './paraglide/messages/site_changelogempty.js';
-import { site_changelogpagecount } from './paraglide/messages/site_changelogpagecount.js';
 import { site_changelogrelease } from './paraglide/messages/site_changelogrelease.js';
 import { site_changelogsubtitle } from './paraglide/messages/site_changelogsubtitle.js';
 import { site_changeversion } from './paraglide/messages/site_changeversion.js';
@@ -108,7 +107,6 @@ const siteVariableMessages = {
 const sitePluralMessages = {
   minReadCount: site_minreadcount,
   screenshotCount: site_screenshotcount,
-  changelogPageCount: site_changelogpagecount,
 };
 
 const siteMessages = {

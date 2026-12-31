@@ -28,7 +28,8 @@ them, so you would have to rebuild them by hand.
 
 If you exceed one of these limits, the import stops and brings in nothing:
 
-- 500 pages in one import. The names of page groups in `SUMMARY.md` don't count.
+- 500 pages and groups in one import. The names of page groups in `SUMMARY.md` don't
+  count. Without a `SUMMARY.md`, a folder that has no `README.md` counts as a group.
 - 4,000 files, and 32 MiB of text in total
 - 2 MiB for each file, and for each page with its reusable content
 - 10,000 uses of reusable content, 64 MiB of text from them, and 5 levels of
@@ -42,7 +43,9 @@ after the first 2,000.
 ## Before you start
 
 - You need to be the site's Owner or an Admin.
-- Use a new Nibleaf site, so you can practice without touching live docs.
+- Import into a new Nibleaf site. If a site already has pages, the import can change them.
+- The import reads public GitHub repositories. Private repositories can't be imported
+  yet. If a page isn't for everyone, leave it out of the import.
 - Keep your GitBook site running, and make a list of its page addresses.
 - Plan one import for each space. An import fills only the default version and
   default language of your site.
@@ -71,8 +74,9 @@ Sync writes, from a public repository on GitHub.
 5. For each page you deleted, also delete its line in `SUMMARY.md`, its redirects in
    `.gitbook.yaml`, and the links to it in other pages. If its line stays in
    `SUMMARY.md`, you can't import.
-6. Create a second repository, make it public, and push the clean folder to it. Anyone
-   can read a public repository, also its earlier versions.
+6. Create a second repository that is public, only for the pages that everyone may read,
+   and push the clean folder to it. Keep the first one private. Anyone can read a public
+   repository, also its earlier versions.
 
 If you already use Git Sync, also on GitLab, start at step 3.
 

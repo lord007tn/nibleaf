@@ -16,12 +16,13 @@ const mocks = vi.hoisted(() => ({
   },
   postmarkSend: vi.fn(),
   findUser: vi.fn(),
+  record: vi.fn(),
   postmarkCreate: vi.fn(),
   smtpSend: vi.fn(),
   smtpCreate: vi.fn(),
 }));
 
-vi.mock('@nibleaf/database', () => ({ prisma: { user: { findUnique: mocks.findUser } } }));
+vi.mock('@nibleaf/database', () => ({ prisma: { readerInvitation: { updateMany: mocks.record }, user: { findUnique: mocks.findUser } } }));
 vi.mock('@/env', () => ({ env: mocks.env }));
 vi.mock('@nibleaf/logger', () => ({ createLogger: () => mocks.log }));
 vi.mock('postmark', () => ({
@@ -60,6 +61,35 @@ describe('handleEmailJobs', () => {
     mocks.env.EMAIL_DELIVERY_REQUIRED = false;
     vi.clearAllMocks();
     mocks.smtpCreate.mockReturnValue({ sendMail: mocks.smtpSend });
+  });
+
+  it('records terminal deferred invitation failures only', async () => {
+    const { recordDeferredEmailFailure } = await import('./email');
+    const invitation = { ...job, data: { ...job.data, readerInvitationId: 'deferred' } } as Job<SendEmailJobData>;
+    await recordDeferredEmailFailure(invitation);
+    expect(mocks.record).not.toHaveBeenCalled();
+    invitation.deferredFailure = 'stalled';
+    await recordDeferredEmailFailure(invitation);
+    expect(mocks.record).toHaveBeenCalledWith({ where: { id: 'deferred' }, data: { deliveryFailedAt: expect.any(Date) } });
+  });
+
+  it('records only exhausted invitation failures and clears them on success', async () => {
+    mocks.env.EMAIL_DELIVERY_REQUIRED = true;
+    const invitation = {
+      ...job,
+      opts: { attempts: 3 },
+      attemptsMade: 1,
+      data: { ...job.data, readerInvitationId: 'invite' },
+    } as Job<SendEmailJobData>;
+    await expect(handleEmailJobs(invitation)).rejects.toThrow();
+    expect(mocks.record).not.toHaveBeenCalled();
+    invitation.attemptsMade = 2;
+    await expect(handleEmailJobs(invitation)).rejects.toThrow();
+    expect(mocks.record).toHaveBeenCalledWith({ where: { id: 'invite' }, data: { deliveryFailedAt: expect.any(Date) } });
+    mocks.env.SMTP_URL = 'smtp://example.invalid';
+    mocks.smtpSend.mockResolvedValue({ messageId: 'sent' });
+    await handleEmailJobs(invitation);
+    expect(mocks.record).toHaveBeenLastCalledWith({ where: { id: 'invite' }, data: { deliveryFailedAt: null } });
   });
 
   it('suppresses unknown recipients on closed instances and delivers to existing accounts', async () => {

@@ -87,8 +87,6 @@ export function SiteChangelogView({ entries, site }: { entries: ChangelogEntry[]
                             {t('changelogRelease')}
                           </span>
                           {entry.date ? <time dateTime={entry.date}>{formatDate(entry.date, lang)}</time> : null}
-                          <span aria-hidden>·</span>
-                          <span>{t('changelogPageCount', { count: entry.pages })}</span>
                         </div>
                       </div>
                     </article>

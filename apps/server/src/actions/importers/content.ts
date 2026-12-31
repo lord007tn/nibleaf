@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 /** Hard cap so an accidental import of a huge source can't fan out unbounded.
  * This matches the current Cloud beta page allowance, so an allowed project can
  * be migrated in one pass without silently losing the tail of its source. */
-export const MAX_IMPORT_FILES = 500;
+export { MAX_IMPORT_FILES } from '@nibleaf/shared/import-rehearsal';
 
 /** Deterministic 8-hex digest of a string. Used to derive stable fallback slugs
  *  for content whose name has no Latin characters (e.g. Arabic titles), so

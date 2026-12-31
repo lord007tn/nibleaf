@@ -163,17 +163,34 @@ const variant = (width: number, height: number, files: [number, string, string][
   fallback: files[files.length - 1]?.[2] ?? '',
 });
 
+/** The published reader on its own; the hero pairs it with a phone. */
+const readerEn: MediaEntry = {
+  wide: variant(1280, 800, [
+    [640, heroEnWideLight640_avif, heroEnWideLight640_webp],
+    [1280, heroEnWideLight1280_avif, heroEnWideLight1280_webp],
+  ]),
+  wideDark: variant(1280, 800, [
+    [640, heroEnWideDark640_avif, heroEnWideDark640_webp],
+    [1280, heroEnWideDark1280_avif, heroEnWideDark1280_webp],
+  ]),
+};
+
+const readerAr: MediaEntry = {
+  wide: variant(1280, 800, [
+    [640, heroArWideLight640_avif, heroArWideLight640_webp],
+    [1280, heroArWideLight1280_avif, heroArWideLight1280_webp],
+  ]),
+  wideDark: variant(1280, 800, [
+    [640, heroArWideDark640_avif, heroArWideDark640_webp],
+    [1280, heroArWideDark1280_avif, heroArWideDark1280_webp],
+  ]),
+};
+
 const MARKETING_MEDIA: Record<MarketingLang, Partial<Record<MarketingMediaKey, MediaEntry>>> = {
   en: {
+    reader: readerEn,
     'hero-chat': {
-      wide: variant(1280, 800, [
-        [640, heroEnWideLight640_avif, heroEnWideLight640_webp],
-        [1280, heroEnWideLight1280_avif, heroEnWideLight1280_webp],
-      ]),
-      wideDark: variant(1280, 800, [
-        [640, heroEnWideDark640_avif, heroEnWideDark640_webp],
-        [1280, heroEnWideDark1280_avif, heroEnWideDark1280_webp],
-      ]),
+      ...readerEn,
       phone: variant(780, 1688, [
         [390, heroEnPhone390_avif, heroEnPhone390_webp],
         [560, heroEnPhone560_avif, heroEnPhone560_webp],
@@ -250,15 +267,9 @@ const MARKETING_MEDIA: Record<MarketingLang, Partial<Record<MarketingMediaKey, M
     },
   },
   ar: {
+    reader: readerAr,
     'hero-chat': {
-      wide: variant(1280, 800, [
-        [640, heroArWideLight640_avif, heroArWideLight640_webp],
-        [1280, heroArWideLight1280_avif, heroArWideLight1280_webp],
-      ]),
-      wideDark: variant(1280, 800, [
-        [640, heroArWideDark640_avif, heroArWideDark640_webp],
-        [1280, heroArWideDark1280_avif, heroArWideDark1280_webp],
-      ]),
+      ...readerAr,
       phone: variant(780, 1688, [
         [390, chatArPhone390_avif, chatArPhone390_webp],
         [560, chatArPhone560_avif, chatArPhone560_webp],
