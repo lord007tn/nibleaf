@@ -12,6 +12,7 @@
     "./ai": "./src/ai.ts",
     "./callouts": "./src/callouts.ts",
     "./docusaurus": "./src/docusaurus.ts",
+    "./mdx-tokens": "./src/mdx-tokens.ts",
     "./reader-markdown": "./src/reader-markdown.ts",
     "./client-ip": "./src/client-ip.ts",
     "./legal": "./src/legal.ts",
