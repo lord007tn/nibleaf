@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readerBlocks } from '@nibleaf/shared/testing/reader-tree';
+import { readerBlocks, readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { Editor } from '@tiptap/core';
 import { afterAll, expect, it, vi } from 'vitest';
 import * as componentSource from './component-child-source';
@@ -187,3 +187,95 @@ it('still preserves unedited blocks when the component check throws', () => {
     check.mockRestore();
   }
 });
+
+const numbered = (text: string) => `1. Step\n\n    <Note>\n    ${text}\n    </Note>`;
+const bullet = (text: string) => `- item\n\n  <Note>\n    ${text}\n  </Note>`;
+
+function changeText(source: string, target: string, at: number, removed: number, added: string) {
+  const loaded = load(source);
+  let start = -1;
+  loaded.doc.descendants((node, pos) => {
+    if (node.text?.startsWith(target)) start = pos;
+  });
+  expect(start).toBeGreaterThan(0);
+  editor.view.dispatch(editor.state.tr.insertText(added, start + at, start + at + removed));
+  const visible = editor.state.doc.nodeAt(start)?.text?.split('\n')[0];
+  return { loaded, saved: emitPreservingSource(editor, loaded).markdown, visible };
+}
+
+it.each(['\n', '\r\n'])('shows the original characters in list notes with %j endings', (ending) => {
+  for (const [page, target, count, added, shown] of [
+    [numbered('Run 5 * 3 if a < b'), 'Run', 0, 'New ', 'New Run 5 * 3 if a < b'],
+    [bullet('Text'), 'Text', 0, '5 * 3 ', '5 * 3 Text'],
+    [numbered('Run a_ b [x]'), 'Run', 1, '', 'un a_ b [x]'],
+  ] as const) {
+    const { loaded, saved } = changeText(page.replaceAll('\n', ending), target, 0, count, added);
+    const text = [...readerNodes(readerTree(saved))].filter((node) => node.type === 'text').map((node) => node.value);
+    expect.soft(text).toContain(shown);
+    expect.soft(readerBlocks(saved)).toEqual(readerBlocks(baseline(loaded).markdown));
+  }
+});
+
+it.each([
+  '<Unknown>\n  Text here\n</Unknown>\n\nText here',
+  '<Tabs>\n<Tab title="A">\n  Text here\n</Tab>\n<Tab title="B">\n  Text here\n</Tab>\n</Tabs>',
+  '<Note>\n<Unknown>\n  Text here\n</Unknown>\n\nText here\n</Note>',
+])('never puts a trailing space into an earlier copy of the edited text in %s', (source) => {
+  const { saved } = changeText(source, 'Text here', 9, 0, ' ');
+  const last = source.lastIndexOf('Text here');
+  expect(saved.slice(0, last)).toBe(source.slice(0, last));
+  expect(saved.slice(last)).toBe(source.slice(last).replace('Text here', 'Text here '));
+});
+
+const punctuation = '*_[]<>&~\\|#`';
+
+// The regular save is the reference here. Keep an asterisk in both list
+// paragraphs so even a deletion can leave text that needs escaping.
+const ordinary = [
+  'Text\n\n<Note>Other</Note>',
+  '<Note>\n  Text\n</Note>',
+  numbered('Text 5 * 3'),
+  bullet('Text 5 * 3'),
+  '<Note>\n  <Note>\n  Text\n  </Note>\n</Note>',
+  '<Tabs>\n<Tab title="A">\n  Text\n</Tab>\n</Tabs>',
+];
+
+// The regular writer changes unrelated content in these four #1245 pages.
+// Use the original reader tree instead, changing only the edited node's
+// visible string. Comparing the full tree also pins its original block type.
+const damaged = [
+  '<Note>\n    Text\n\n    <Unknown>\n      foo\n    </Unknown>\n</Note>',
+  '<Tabs>\n  <Tab>\n    <Note>\n    Text\n    </Note>\n  </Tab>\n</Tabs>',
+  tabs,
+  'Lead\n\n- item\n\n  <Note>\n    Text\n  </Note>',
+];
+
+it('checks generated edits at the start, middle and end of paragraphs and code samples', () => {
+  let cases = 0;
+  for (const page of [...ordinary, ...damaged]) {
+    const target = page.startsWith('Lead') ? 'Lead' : page.includes('Text 5 * 3') ? 'Text 5 * 3' : 'Text';
+    for (const at of [0, Math.floor(target.length / 2), target.length]) {
+      for (const [removed, added] of [
+        [1, ''],
+        ...[...punctuation].flatMap((character) => [
+          [0, character],
+          [1, character],
+        ]),
+      ] as [number, string][]) {
+        const offset = Math.min(at, target.length - removed);
+        const { loaded, saved, visible } = changeText(page, target, offset, removed, added);
+        const label = JSON.stringify({ page, offset, removed, added });
+        if (ordinary.includes(page)) {
+          const original = baseline(loaded).markdown;
+          if (saved !== original) expect(readerBlocks(saved), label).toEqual(readerBlocks(original));
+        } else {
+          expect(visible, label).toBeDefined();
+          const expected = readerBlocks(page).map((block) => block.replace(target, () => JSON.stringify(visible).slice(1, -1)));
+          expect(readerBlocks(saved), label).toEqual(expected);
+        }
+        cases++;
+      }
+    }
+  }
+  expect(cases).toBe(750);
+}, 60_000);
