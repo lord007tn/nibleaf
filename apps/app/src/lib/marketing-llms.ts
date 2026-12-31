@@ -68,6 +68,7 @@ ${operations}
 - [Contact](${origin}/contact.md)
 - [Arabic contact](${origin}/ar/contact.md)
 - [RTL documentation readiness grader](${origin}/tools/rtl-documentation-readiness.md)
+- [Arabic RTL documentation readiness grader](${origin}/ar/tools/rtl-documentation-readiness.md)
 - [Blog](${origin}/blog.md)
 - [Arabic blog](${origin}/ar/blog.md)
 - [Developer resources](${origin}/developers.md)

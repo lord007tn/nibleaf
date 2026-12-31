@@ -244,8 +244,8 @@ export const verifySiteSignIn = async (ctx: Context<HonoEnv>, projectId: string,
     // write is conditional on the reader not being revoked, so a revocation that
     // commits first wins and one that commits after revokes this session too.
     await prisma.$transaction(async (tx) => {
-      await tx.reader.updateMany({ where: { id: readerId, projectId, revokedAt: null, activatedAt: null }, data: { activatedAt: now } });
-      const activated = await tx.reader.updateMany({ where: { id: readerId, projectId, revokedAt: null }, data: { status: 'ACTIVE' } });
+      await tx.reader.updateMany({ where: { id: readerId, projectId, email, revokedAt: null, activatedAt: null }, data: { activatedAt: now } });
+      const activated = await tx.reader.updateMany({ where: { id: readerId, projectId, email, revokedAt: null }, data: { status: 'ACTIVE' } });
       if (activated.count !== 1) throw invalidCode();
       await tx.readerSession.create({
         data: { projectId, readerId, tokenHash: sha256(token), source: 'EMAIL_CODE', expiresAt, ...fingerprint },

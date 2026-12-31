@@ -74,6 +74,8 @@ export const useDeleteAudience = (projectId: string) => useDeleteReaderAudience(
 /** Saves the JWT handoff configuration (a form save). */
 export const useSaveJwtConfig = (projectId: string) => useUpdateReaderJwt(projectId);
 
+export { useUnlinkPortalSubject } from '@/hooks/api/reader-access';
+
 /** Checks a test JWT against the saved configuration; nothing is stored. */
 export const useTestJwt = (projectId: string) => useTestReaderJwt(projectId);
 

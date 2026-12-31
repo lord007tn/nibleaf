@@ -91,12 +91,14 @@ health check cannot prove delivery.
 while no provider is configured. Set it to `false` only for an instance that signs in
 through Google: without a provider, the first owner cannot receive an email code.
 
-Set `SUPPORT_EMAIL` to the address people should write to when they need help, such
-as `support@example.com`. It adds **Email support** to the account menu and a line on
-the sign-in code screens. Left empty, neither appears. Run
-`docker compose up -d` after changing it. It requires an image newer than v0.2.1
-and the Compose file released with that image; an older Compose file does not pass
-the setting to the app.
+Set `SUPPORT_EMAIL` to a plain address such as `support@example.com` to show it
+in the account menu, on code screens, in account suspension messages and new
+sign-in emails, and when someone tries to publish a site moderators took down.
+Leave it empty to omit the address. **Report abuse** in the published footer
+uses `ABUSE_EMAIL`, then `SUPPORT_EMAIL`, and disappears if both are empty.
+Set `TERMS_URL` and `PRIVACY_URL` to absolute HTTPS URLs for your terms and
+privacy policy at sign-in and sign-up. Each empty setting keeps its built-in
+page. Update your Compose file and run `docker compose up -d` after changes.
 
 After creating the intended owners, set `DISABLE_SIGNUP=true` if registration
 should close. Existing accounts can still sign in.

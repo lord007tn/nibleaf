@@ -1,3 +1,4 @@
+import type { MdxWarning } from '@nibleaf/shared/docusaurus';
 import { useQuery } from '@tanstack/react-query';
 import { useSessionMutation as useMutation, useSessionQueryClient as useQueryClient } from '@/integrations/tanstack-query/session-cache';
 import { api } from '@/services/api';
@@ -27,6 +28,7 @@ export interface GitOperation {
     page?: boolean;
     address?: string;
     withoutHistory?: boolean;
+    warnings?: MdxWarning[];
     hidden?: boolean;
     noindex?: boolean;
     unreadable?: boolean;

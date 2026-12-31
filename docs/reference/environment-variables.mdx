@@ -76,11 +76,16 @@ does not reach a container unless Compose passes it in `environment` or
 
 ## Authentication and email
 
+An invalid `SUPPORT_EMAIL`, `ABUSE_EMAIL`, `TERMS_URL` or `PRIVACY_URL` is ignored with a warning in the log. An invalid legal link falls back to the built-in page.
+
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `DISABLE_SIGNUP` | No | `false` | Close new registration while preserving existing sign-in. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | For Google sign-in | Empty | OAuth client credentials. |
-| `SUPPORT_EMAIL` | No | Empty | Address people on your server write to for help. The app container reads it when it starts and adds **Email support** to the account menu and a line on the sign-in code screens. Use a plain address such as `support@example.com`; anything else is ignored. Requires an image newer than v0.2.1. |
+| `SUPPORT_EMAIL` | No | Empty | Plain address for the account menu, code screens, suspended accounts, new sign-in emails and publishing errors after a takedown. Requires an image newer than v0.2.1. |
+| `ABUSE_EMAIL` | No | Empty | Plain address for **Report abuse**. Falls back to `SUPPORT_EMAIL`. Without either address the link is hidden. |
+| `TERMS_URL` | No | Empty | Absolute HTTPS URL for your terms. Defaults to the built-in page. |
+| `PRIVACY_URL` | No | Empty | Absolute HTTPS URL for your privacy policy. Defaults to the built-in page. |
 | `EMAIL_FROM` | For delivery | `nibleaf@localhost` | Provider-verified sender. |
 | `POSTMARK_API_KEY` | For Postmark | Empty | Server token; preferred when set. |
 | `POSTMARK_MESSAGE_STREAM` | No | Empty | Postmark stream. |
@@ -284,6 +289,9 @@ repeat the workflow checks in [production readiness](/self-hosting/production).
 | `VITE_GITHUB_URL` | `https://github.com/lord007tn/nibleaf` | App build-time repository link. |
 | `VITE_SITE_BASE_DOMAIN` | `unset` | Optional app build-time project-domain value. |
 | `VITE_SUPPORT_EMAIL` | `unset` | Optional app build-time support address. The container image uses `SUPPORT_EMAIL` instead. |
+| `VITE_ABUSE_EMAIL` | `unset` | Build-time equivalent of `ABUSE_EMAIL` outside the container image. |
+| `VITE_TERMS_URL` | `unset` | Build-time equivalent of `TERMS_URL` outside the container image. |
+| `VITE_PRIVACY_URL` | `unset` | Build-time equivalent of `PRIVACY_URL` outside the container image. |
 
 ## Check release wiring before applying settings
 

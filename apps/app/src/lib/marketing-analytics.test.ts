@@ -247,6 +247,18 @@ describe('marketing analytics', () => {
     expect(JSON.stringify(window.dataLayer)).not.toContain('private@example.com');
   });
 
+  it('allows the Arabic grader start and rejects other paths and submitted text', () => {
+    const page_path = '/ar/tools/rtl-documentation-readiness';
+    window.history.replaceState({}, '', page_path);
+    initializeMarketingAnalytics(GTM_TARGET);
+    const properties = { input_mode: 'html', page_path, product: 'nibleaf', rubric_version: '0.1.0', tool_slug: 'rtl-documentation-readiness' };
+    sendMarketingAnalyticsEvent('free_tool_started', { ...properties, page_path: '/ar/tools/other' });
+    sendMarketingAnalyticsEvent('free_tool_started', { ...properties, submitted_html: 'private' });
+    expect(gtmMarketingEvents()).toHaveLength(0);
+    sendMarketingAnalyticsEvent('free_tool_started', properties);
+    expect(gtmMarketingEvents()).toEqual([expect.objectContaining({ event_name: 'free_tool_started', page_path })]);
+  });
+
   it('pushes one stable GTM envelope for every allowlisted marketing event', () => {
     window.history.replaceState({}, '', '/ar');
     initializeMarketingAnalytics(GTM_TARGET);

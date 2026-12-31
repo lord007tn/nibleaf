@@ -43,6 +43,7 @@ export const MARKETING_ROUTES: readonly MarketingRouteEntry[] = [
   { path: '/terms', module: () => import('./pages/terms') },
   { path: '/use-cases/$slug', module: () => import('./pages/use-case') },
   { path: '/tools/rtl-documentation-readiness', module: () => import('./pages/tools-rtl-documentation-readiness') },
+  { path: '/ar/tools/rtl-documentation-readiness', module: () => import('./pages/ar-tools-rtl-documentation-readiness') },
   { path: '/compare/nibleaf-vs-mintlify', module: () => import('./pages/compare-nibleaf-vs-mintlify') },
   { path: '/compare/nibleaf-vs-gitbook', module: () => import('./pages/compare-nibleaf-vs-gitbook') },
   { path: '/compare/nibleaf-vs-docusaurus', module: () => import('./pages/compare-nibleaf-vs-docusaurus') },

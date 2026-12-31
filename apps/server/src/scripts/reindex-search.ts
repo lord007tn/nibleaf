@@ -5,7 +5,7 @@
  *
  *   docker compose exec -T server /app/docker-entrypoint.sh search-reindex-all
  *
- * From a source checkout: pnpm --filter @nibleaf/server with-env tsx src/scripts/reindex-search.ts
+ * From a source checkout: pnpm --filter @nibleaf/server with-env ../../node_modules/.bin/tsx src/scripts/reindex-search.ts
  */
 import { queueSearchReindexForAllProjects } from '@/actions/search';
 

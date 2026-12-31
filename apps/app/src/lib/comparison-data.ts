@@ -1,5 +1,5 @@
 import { draftSource } from '@/components/marketing/copy/ai.en';
-import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, README_FACTS, usd } from '@/lib/comparison-facts';
+import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, NIBLEAF_FACTS, README_FACTS, usd } from '@/lib/comparison-facts';
 import { ENTITY_SENTENCE } from '@/lib/marketing-seo';
 
 /**
@@ -69,8 +69,26 @@ export interface PickReasons {
   reasons: string[];
 }
 
+/** The product capture a page shows, in the page's language. */
+export type ComparisonImage = 'editor' | 'search' | 'reader';
+
+export type MigrationOutcome = 'moves' | 'changes' | 'lost';
+
+/**
+ * What an import from the competitor does, from the importers in
+ * apps/server/src/actions/importers, their tests and the migration guides in
+ * docs/product. File names and syntax are in backticks.
+ */
+export interface Migration {
+  source: string;
+  /** `item` keys the Arabic wording. */
+  rows: { item: string; outcome: MigrationOutcome; text: string }[];
+  redirect?: { text: string; file: string; code: string };
+}
+
 export interface Comparison {
   slug: string;
+  image: ComparisonImage;
   path: string;
   competitorName: string;
   competitorUrl: string;
@@ -98,6 +116,8 @@ interface AlternativeEntry {
 
 export interface AlternativesRoundup {
   slug: string;
+  image: ComparisonImage;
+  migration?: Migration;
   path: string;
   competitorName: string;
   competitorUrl: string;
@@ -243,6 +263,7 @@ const ASK_AI = `Ask AI with citations and follow-ups, site AI connections to Ope
 
 export const nibleafVsMintlify: Comparison = {
   slug: 'nibleaf-vs-mintlify',
+  image: 'editor',
   path: '/compare/nibleaf-vs-mintlify',
   competitorName: 'Mintlify',
   competitorUrl: 'https://www.mintlify.com',
@@ -372,7 +393,7 @@ export const nibleafVsMintlify: Comparison = {
     },
     {
       q: 'Can I migrate docs from Mintlify to Nibleaf?',
-      a: 'Yes. Nibleaf imports public GitHub repositories that contain docs.json or mint.json and maps navigation, pages, and site branding. The 500-node limit counts both groups and pages, and any remaining entries are skipped. Unsupported components stay in the imported MDX for manual review because Nibleaf cannot guarantee that Mintlify-specific rendering will carry over.',
+      a: 'Yes. Nibleaf imports public GitHub repositories that contain docs.json or mint.json and maps navigation, pages, and site branding. The 500-node limit counts both groups and pages. A larger import stops, and your draft stays as it was. Unsupported components stay in the imported MDX for manual review because Nibleaf cannot guarantee that Mintlify-specific rendering will carry over.',
     },
     {
       q: 'What does Nibleaf not have yet compared to Mintlify?',
@@ -383,6 +404,7 @@ export const nibleafVsMintlify: Comparison = {
 
 export const nibleafVsGitbook: Comparison = {
   slug: 'nibleaf-vs-gitbook',
+  image: 'editor',
   path: '/compare/nibleaf-vs-gitbook',
   competitorName: 'GitBook',
   competitorUrl: 'https://www.gitbook.com',
@@ -508,6 +530,7 @@ export const nibleafVsGitbook: Comparison = {
 
 const nibleafVsDocusaurus: Comparison = {
   slug: 'nibleaf-vs-docusaurus',
+  image: 'editor',
   path: '/compare/nibleaf-vs-docusaurus',
   competitorName: 'Docusaurus',
   competitorUrl: 'https://docusaurus.io',
@@ -674,8 +697,71 @@ const mintlifyEntry: AlternativeEntry = {
   bestFor: 'API-heavy startup docs where AI tooling and an API playground matter most.',
 };
 
+const OPEN_SOURCE = `Nibleaf is open source under ${NIBLEAF_FACTS.license}. You can run the whole product on your own server with Docker Compose.`;
+
+const mintlifyMigration: Migration = {
+  source: `Nibleaf reads \`docs.json\` or \`mint.json\` from a public GitHub repository, up to ${NIBLEAF_FACTS.importNodeLimit} groups and pages in an import. It stops if the navigation lists a page that has no file in the repository. There is no preview, so import into a new site first.`,
+  rows: [
+    { item: 'pages', outcome: 'moves', text: 'Pages and navigation groups' },
+    { item: 'languages', outcome: 'moves', text: 'Languages and versions' },
+    { item: 'images', outcome: 'moves', text: 'Images in the repository' },
+    { item: 'branding', outcome: 'moves', text: 'Primary color, logo, favicon and navigation links, where your Nibleaf site has none yet' },
+    { item: 'addresses', outcome: 'changes', text: 'Page addresses are built from the names of the navigation groups and the file' },
+    { item: 'components', outcome: 'changes', text: 'Tabs, steps and accordions become plain text, under a heading if they have a title' },
+    { item: 'restricted', outcome: 'changes', text: 'Pages that the repository marks as restricted are hidden from all readers' },
+    {
+      item: 'dashboardAccess',
+      outcome: 'lost',
+      text: 'Restrictions set only in Mintlify’s dashboard. Check who can read those pages before you publish',
+    },
+    { item: 'redirects', outcome: 'lost', text: 'Redirects, with no warning' },
+    {
+      item: 'api',
+      outcome: 'lost',
+      text: 'API pages generated from an OpenAPI file',
+    },
+    {
+      item: 'snippets',
+      outcome: 'lost',
+      text: 'Reusable snippets are not expanded, and custom React components are not rendered. Text inside a component still shows',
+    },
+  ],
+};
+
+const gitbookMigration: Migration = {
+  source: `Nibleaf reads a GitBook space from its public Git Sync repository on GitHub, up to ${NIBLEAF_FACTS.importNodeLimit} pages and groups in one import. Before you import, a preview lists broken links, redirects and content that changes. It does not mention page groups in addresses, variables, attached files, covers or tags.`,
+  rows: [
+    { item: 'pages', outcome: 'moves', text: 'Pages, subpages and their order' },
+    { item: 'blocks', outcome: 'moves', text: 'Hints, tabs, steps, code blocks and formulas' },
+    { item: 'images', outcome: 'moves', text: 'Images and their captions' },
+    { item: 'links', outcome: 'moves', text: 'Links between pages' },
+    { item: 'redirects', outcome: 'moves', text: 'Up to 100 redirects in `.gitbook.yaml`, if your Nibleaf site has none yet' },
+    { item: 'addresses', outcome: 'changes', text: 'Page addresses lose the name of the page group' },
+    {
+      item: 'conditions',
+      outcome: 'changes',
+      text: 'Pages with an `if` condition are hidden, but every reader sees the text in `{% if %}` blocks',
+    },
+    { item: 'reusable', outcome: 'changes', text: 'Reusable content is copied into each page that uses it, unless its file has an `if` condition' },
+    { item: 'variables', outcome: 'changes', text: 'Variables show their name instead of their value' },
+    { item: 'api', outcome: 'changes', text: 'API operations become cards' },
+    { item: 'schemas', outcome: 'lost', text: 'API schemas' },
+    { item: 'covers', outcome: 'lost', text: 'Covers, tags and search keywords, with no warning' },
+    { item: 'imageSizes', outcome: 'lost', text: 'Image sizes and separate images for dark mode' },
+    { item: 'site', outcome: 'lost', text: 'Comments, change requests, site design and your domain' },
+  ],
+  redirect: {
+    text: 'To keep an old address working, add it to `.gitbook.yaml` before you import:',
+    file: '.gitbook.yaml',
+    // migration-guides.test.ts imports this file.
+    code: 'redirects:\n  getting-started/install: getting-started/install.md\n',
+  },
+};
+
 const mintlifyAlternatives: AlternativesRoundup = {
   slug: 'mintlify',
+  image: 'search',
+  migration: mintlifyMigration,
   path: '/alternatives/mintlify',
   competitorName: 'Mintlify',
   competitorUrl: 'https://www.mintlify.com',
@@ -684,6 +770,7 @@ const mintlifyAlternatives: AlternativesRoundup = {
   heading: 'Mintlify alternatives',
   breadcrumbName: 'Mintlify alternatives',
   directAnswer: [
+    OPEN_SOURCE,
     'The best Mintlify alternative depends on the workflow. Nibleaf offers a WYSIWYG Markdown editor, Arabic/RTL support, a free cloud beta, and a public self-hosted release. Docusaurus and Starlight are static generators, Scalar is API-first, and GitBook is another hosted editor.',
     ENTITY_SENTENCE,
   ],
@@ -711,6 +798,8 @@ const mintlifyAlternatives: AlternativesRoundup = {
 
 const gitbookAlternatives: AlternativesRoundup = {
   slug: 'gitbook',
+  image: 'editor',
+  migration: gitbookMigration,
   path: '/alternatives/gitbook',
   competitorName: 'GitBook',
   competitorUrl: 'https://www.gitbook.com',
@@ -719,6 +808,7 @@ const gitbookAlternatives: AlternativesRoundup = {
   heading: 'GitBook alternatives',
   breadcrumbName: 'GitBook alternatives',
   directAnswer: [
+    OPEN_SOURCE,
     'If you like GitBook’s block editor but want a different ownership or pricing model, compare the authoring workflow first. Nibleaf provides a browser editor and Markdown export, Docusaurus and Starlight are static docs-as-code options, Scalar is API-first, and Mintlify is the closest hosted developer-docs platform. GitBook itself also offers a self-hostable GPLv3 reader renderer, though not its full workspace.',
     ENTITY_SENTENCE,
   ],
@@ -746,6 +836,7 @@ const gitbookAlternatives: AlternativesRoundup = {
 
 const readmeAlternatives: AlternativesRoundup = {
   slug: 'readme',
+  image: 'reader',
   path: '/alternatives/readme',
   competitorName: 'ReadMe',
   competitorUrl: 'https://readme.com',

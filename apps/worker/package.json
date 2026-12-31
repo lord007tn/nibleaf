@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm run with-env tsx watch --clear-screen=false src/index.ts",
+    "dev": "pnpm run with-env node --watch --watch-preserve-output --import tsx src/index.ts",
     "build": "tsdown",
     "start": "node ./dist/index.mjs",
     "with-env": "dotenv -e ../../.env --",
