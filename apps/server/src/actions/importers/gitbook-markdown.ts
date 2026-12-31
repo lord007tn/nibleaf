@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import { closesMarkdownFence, type MarkdownFence, openingMarkdownFence, protectMarkdownCode } from '@nibleaf/shared/markdown-code';
-import { markdownCodeRanges } from '@nibleaf/shared/markdown-code-usage';
+import { MARKDOWN_PARSE_MAX_LENGTH, markdownCodeRanges } from '@nibleaf/shared/markdown-code-usage';
 import { forwardIndexOf } from '@nibleaf/shared/markup-scan';
 import { normalizeMdxBlocks } from '@nibleaf/shared/reader-markdown';
 import { ImportError } from '../../errors';
@@ -118,6 +118,7 @@ const maskRanges = (source: string, ranges: [number, number][]) => {
 // Blank container delimiters so they separate paragraphs without moving offsets.
 const protectSpans = (text: string) => {
   if (!text.includes('`')) return { content: text, restore: (value: string) => value };
+  if (text.length > MARKDOWN_PARSE_MAX_LENGTH) return protectMarkdownCode(text, { fences: false });
   const input = text.replace(/{%\s*-?\s*(?:end)?([\w-]+)[^{}]*?%}/g, (tag, name: string) => (containers.has(name) ? ' '.repeat(tag.length) : tag));
   const ranges = markdownCodeRanges(input, true);
   // Above the reader's parse budget, preserve examples conservatively. The
@@ -149,6 +150,7 @@ const conditionLines = (source: string) => {
 const protectGitBookCode = (source: string, omitting = false) => {
   const markdown = protectImportCode(source, { code: omitting ? conditionLines(source) : importCodeLines(source), protectSpans });
   const text = markdown.content;
+  if (!/<pre\b|{%\s*raw\b|\\{%/i.test(text)) return markdown;
   const ranges: [number, number][] = [];
   const stack: { kind: string; start: number; end: number }[] = [];
   for (const match of text.matchAll(/<pre\b[^<>]*>\s*<code\b[^<>]*>|<\/code>\s*<\/pre>|{%\s*(?:end)?raw\s*%}/gi)) {
@@ -207,6 +209,7 @@ export const hasUnreadableConditions = (content: string) => {
   if (!/{%|&|visitor/i.test(content)) return false;
   const candidate = (value: string) => conditionTag.test(value) || (/<code\b/i.test(value) && /expression/i.test(value) && visitor.test(value));
   if (!candidate(decodeImportEntities(content))) return false;
+  if (content.length > MARKDOWN_PARSE_MAX_LENGTH) return true;
   const source = normalizeMdxBlocks(content);
   const ranges = markdownCodeRanges(source);
   if (!ranges) return true;
