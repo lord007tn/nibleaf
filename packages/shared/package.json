@@ -6,6 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./operator-settings": "./src/operator-settings.mjs",
+    "./operator-support": "./src/operator-support.ts",
     "./asset-references": "./src/asset-references.ts",
     "./analytics-consent": "./src/analytics-consent.ts",
     "./addons": "./src/addons.ts",
