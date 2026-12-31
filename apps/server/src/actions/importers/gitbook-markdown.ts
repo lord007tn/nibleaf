@@ -37,6 +37,7 @@ export interface GitBookPageMeta {
   unreadable?: boolean;
   /** GitBook keeps the page out of search engines, and with `noIndex` also out of its own search. */
   noindex?: boolean;
+  omittedMetadata?: boolean;
   mode?: 'wide';
   hideToc?: boolean;
 }
@@ -53,6 +54,7 @@ export const parseGitBookFrontmatter = (raw: string): { meta: GitBookPageMeta; b
   const meta: GitBookPageMeta = {};
   if (typeof data.description === 'string' && data.description.trim()) meta.description = data.description.trim().replace(/\s+/g, ' ');
   if (typeof data.icon === 'string' && data.icon.trim()) meta.icon = data.icon.trim();
+  if (Object.keys(data).some((key) => /^(?:cover|tags|keywords|search[-_]?keywords)$/i.test(key) && data[key] != null)) meta.omittedMetadata = true;
   if (data.hidden === true) meta.hidden = true;
   // Any condition counts, also an empty one: Nibleaf can't tell who may see the page.
   if (Object.keys(data).some((key) => key.toLowerCase() === 'if')) meta.limited = true;
@@ -61,6 +63,31 @@ export const parseGitBookFrontmatter = (raw: string): { meta: GitBookPageMeta; b
   if (layout.width === 'wide') meta.mode = 'wide';
   if (isDict(layout.tableOfContents) && layout.tableOfContents.visible === false) meta.hideToc = true;
   return { meta, body };
+};
+
+/** Drop every branch before a heading, include or enclosing block can consume
+ * the tags. An unmatched opener hides the rest of this file. */
+export const omitGitBookConditions = (source: string, omitted?: (count: number) => void): string => {
+  if (!/{%\s*(?:-\s*)?if\b/i.test(source)) return source;
+  const code = protectImportCode(source);
+  const output: string[] = [];
+  let cursor = 0;
+  let depth = 0;
+  let count = 0;
+  for (const token of liquidTokens(code.content)) {
+    if (token.name.toLowerCase() === 'if') {
+      if (depth === 0) output.push(code.content.slice(cursor, token.start));
+      depth++;
+      count++;
+    } else if (token.name.toLowerCase() === 'endif' && depth > 0) {
+      depth--;
+      if (depth === 0) cursor = token.end;
+    }
+  }
+  if (!count) return source;
+  omitted?.(count);
+  if (depth === 0) output.push(code.content.slice(cursor));
+  return code.restore(output.join(''));
 };
 
 /** Lift a leading `# Title` out of the body: GitBook pages always open with
@@ -217,7 +244,7 @@ export interface GitBookConversionContext {
 }
 
 /** A block that does not come across as it was. */
-type GitBookBlockChange = { kind: 'openapi' | 'condition' | 'unsupported'; name?: string };
+type GitBookBlockChange = { kind: 'openapi' | 'variables' | 'images' | 'unsupported'; name?: string };
 
 export interface GitBookConversionResult {
   content: string;
@@ -373,7 +400,15 @@ export const convertGitBookMarkdown = (source: string, context: GitBookConversio
   const changes = new Map<string, GitBookBlockChange>();
   const changed = (change: GitBookBlockChange) => changes.set(`${change.kind}:${change.name ?? ''}`, change);
   const unmapped = (reference: string) => issues.push({ kind: 'embed', page: '', reference });
-  const protectedCode = protectImportCode(applyCodeAnnotations(source));
+  const protectedCode = protectImportCode(applyCodeAnnotations(omitGitBookConditions(source)));
+  for (const [tag] of protectedCode.content.matchAll(/<(?:code|img|source)\b[^<>]*>/gi)) {
+    if (/^<code\b/i.test(tag) && htmlAttribute(tag, 'class')?.split(/\s+/).includes('expression')) changed({ kind: 'variables' });
+    if (
+      (/^<img\b/i.test(tag) && (/\s(?:width|height|data-size)\s*=/i.test(tag) || /(?:width|height)\s*:/i.test(htmlAttribute(tag, 'style') ?? ''))) ||
+      (/^<source\b/i.test(tag) && /prefers-color-scheme\s*:\s*dark/i.test(htmlAttribute(tag, 'media') ?? ''))
+    )
+      changed({ kind: 'images' });
+  }
   protectedCode.content = protectedCode.content.replace(/\r\n?/g, '\n');
   if (!protectedCode.content.includes('{%') && !protectedCode.content.includes('<')) {
     return { content: protectedCode.restore(normalizeImportFidelity(protectedCode.content, unmapped).trim()), warnings: [], changes: [], issues };
@@ -550,9 +585,6 @@ export const convertGitBookMarkdown = (source: string, context: GitBookConversio
       }
       cursor = closing.end;
       index = pairIndex ?? index;
-    } else if (['if', 'elsif', 'else'].includes(token.name)) {
-      changed({ kind: 'condition' });
-      warnings.add('Adaptive-content conditions ({% if %}) were removed; all conditional content is now visible to every reader.');
     } else {
       const name = token.name.startsWith('end') ? token.name.slice(3) : token.name;
       if (!KNOWN_TAGS.has(name)) {
@@ -703,6 +735,7 @@ export const expandGitBookIncludes = async (
   budget = new GitBookImportBudget(),
   notes: {
     missing?: (reference: string, sourceFile: string) => void;
+    conditions?: (count: number) => void;
     nested?: (path: string) => void;
     isLimited?: (path: string) => boolean;
     limited?: (path: string) => void;
@@ -752,7 +785,16 @@ export const expandGitBookIncludes = async (
       replacements.push('');
       continue;
     }
-    const expanded = await expandGitBookIncludes(body.trim(), path, resolve, load, warnings, [...stack, path], budget, notes);
+    const expanded = await expandGitBookIncludes(
+      omitGitBookConditions(body, notes.conditions).trim(),
+      path,
+      resolve,
+      load,
+      warnings,
+      [...stack, path],
+      budget,
+      notes,
+    );
     const rebased = rebaseGitBookReferences(expanded, posix.dirname(path), posix.dirname(sourceFile));
     budget.expansion(rebased);
     replacements.push(rebased);

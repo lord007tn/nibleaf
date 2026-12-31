@@ -240,9 +240,10 @@ describe('a GitBook space', () => {
     await expect(importPages()).rejects.toMatchObject({ code: 'import:incomplete' });
   });
 
-  it('drops covers and tags without saying so', async () => {
-    const everything = JSON.stringify([await importPages(), await preview()]).toLowerCase();
-    for (const lost of ['cover', 'tags']) expect(everything).not.toContain(lost);
+  it('leaves covers and tags out of pages and names the affected files', async () => {
+    const { pages, summary } = await importPages();
+    for (const lost of ['cover', 'tags']) expect(JSON.stringify(pages).toLowerCase()).not.toContain(lost);
+    expect(summary.warnings).toContainEqual(expect.stringMatching(/Covers, tags.*2.*README.md, getting-started\/install.md/));
   });
 
   it('hides a page that GitBook shows only to some visitors, so its address does not open, and names it', async () => {
@@ -296,6 +297,15 @@ describe('a GitBook space', () => {
     const warnings = (await importPages()).summary.warnings.filter((line) => label.test(line));
     expect(warnings).toEqual([expect.stringMatching(/2.*one.md.*two.md/)]);
     expect((await preview()).blocks).toContainEqual({ kind, count: 2, page: 'one.md, two.md' });
+  });
+
+  it('limits examples to three files and ignores examples inside fences', async () => {
+    const body = '{% if a %}Secret{% endif %}';
+    files({ 'a.md': body, 'b.md': body, 'c.md': body, 'd.md': body, 'example.md': `~~~md\n${body}\n~~~` });
+    expect((await preview()).blocks).toEqual([{ kind: 'condition', count: 4, page: 'a.md, b.md, c.md' }]);
+    expect((await importPages()).summary.warnings.filter((line) => /conditional/i.test(line))).toEqual([
+      expect.stringMatching(/4.*a.md, b.md, c.md$/),
+    ]);
   });
 
   it('hides the pages under a page with a condition too, and names all of them in one line each', async () => {
@@ -494,9 +504,12 @@ describe('a GitBook space', () => {
     ]);
     expect(report.blocks).toEqual([
       { page: 'guides/beta.md', kind: 'page_condition' },
+      { page: 'guides/webhooks/README.md', kind: 'condition', count: 1 },
       { page: 'guides/beta.md', kind: 'no_index' },
+      { page: 'README.md, getting-started/install.md', kind: 'metadata', count: 2 },
+      { page: 'getting-started/install.md', kind: 'images', count: 1 },
+      { page: 'getting-started/install.md', kind: 'variables', count: 1 },
       { page: 'getting-started/configure.md', kind: 'embed', name: 'https://www.figma.com/file/abc/relay' },
-      { page: 'guides/webhooks/README.md', kind: 'condition' },
       { page: 'guides/webhooks/README.md', kind: 'openapi', name: 'POST /events' },
       { page: 'guides/webhooks/README.md', kind: 'openapi', name: 'GET /hooks' },
     ]);

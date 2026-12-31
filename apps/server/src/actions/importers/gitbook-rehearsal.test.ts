@@ -529,7 +529,7 @@ describe('what a preview reports', () => {
       { page: 'README.md', target: 'home', fragment: 'nowhere' },
     ]);
     expect(report.blocks).toEqual([
-      { page: 'README.md', kind: 'condition' },
+      { page: 'README.md', kind: 'condition', count: 1 },
       { page: 'README.md', kind: 'openapi', name: 'GET /pets' },
       { page: 'README.md', kind: 'unsupported', name: 'mystery' },
     ]);

@@ -96,6 +96,16 @@ describe('import preview sections', () => {
     ]);
   });
 
+  it('shows the grouped omission count and example files in both languages', () => {
+    const preview = report({ blocks: [{ page: 'a.md, b.md', kind: 'condition', count: 4 }] });
+    for (const locale of ['en', 'ar'] as const) {
+      const row = rehearsalSections(preview, wording(locale))[0]?.rows[0];
+      expect(row?.file).toBe('a.md, b.md');
+      expect(row?.notes[0]).toContain('(4)');
+      expect(rehearsalMarkdown(preview, wording(locale))).toContain('\\(4\\)');
+    }
+  });
+
   it('names pages with a visitor condition and pages kept out of search, with what happens to them', () => {
     const blocks = [
       { page: 'beta.md', kind: 'page_condition' as const },

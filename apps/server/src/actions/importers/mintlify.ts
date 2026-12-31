@@ -1,4 +1,6 @@
 import { type Prisma, prisma } from '@nibleaf/database';
+import { settings_import_mintlify_dashboard as dashboardMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_dashboard';
+import { settings_import_mintlify_redirects as redirectsMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_redirects';
 import { slugify } from '@nibleaf/shared';
 import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
 import { badRequest, ImportError } from '@/errors';
@@ -51,7 +53,7 @@ import { emptySummary, type ImporterSource, type ImportSummary, startImportProgr
 export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
   id: 'mintlify',
 
-  async run({ organizationId, projectId, userId, input, progress = startImportProgress() }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, locale, input, progress = startImportProgress() }): Promise<ImportSummary> {
     await assertProjectInOrg(organizationId, projectId);
     const draft = await captureImportDraft(projectId);
     // Read settings after the fingerprint: a change during this read or the
@@ -112,6 +114,10 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     const staged = new Map<string, string>();
     try {
       const summary = emptySummary();
+      summary.warnings.push(dashboardMessage({}, { locale }));
+      if (Array.isArray(config.redirects) && config.redirects.length) {
+        summary.warnings.push(redirectsMessage({ count: config.redirects.length, file: configName }, { locale }));
+      }
       // Nav page paths are relative to the config file's directory.
       const baseDir = configPath.includes('/') ? `${configPath.slice(0, configPath.lastIndexOf('/'))}/` : '';
       const currentTarget = await defaultImportTarget(projectId);

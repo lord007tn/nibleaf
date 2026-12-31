@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
 import { type Prisma, prisma } from '@nibleaf/database';
+import type { Locale } from '@nibleaf/i18n/locales';
+import { settings_import_rehearsal_condition as conditionMessage } from '@nibleaf/i18n/messages/settings_import_rehearsal_condition';
+import { settings_import_rehearsal_imagesettings as imagesMessage } from '@nibleaf/i18n/messages/settings_import_rehearsal_imagesettings';
+import { settings_import_rehearsal_metadata as metadataMessage } from '@nibleaf/i18n/messages/settings_import_rehearsal_metadata';
+import { settings_import_rehearsal_variables as variablesMessage } from '@nibleaf/i18n/messages/settings_import_rehearsal_variables';
 import type { ImportRehearsal, ImportRehearsalBlock, ImportRehearsalBlocker, ImportRehearsalSkipped } from '@nibleaf/shared/import-rehearsal';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
 import type { GitbookImportBody, GitbookRehearsalBody, PageConfig, ProjectConfig } from '@nibleaf/validators';
@@ -36,6 +41,7 @@ import {
   extractGitBookTitle,
   findGitBookSpaceLinks,
   type GitBookPageMeta,
+  omitGitBookConditions,
   parseGitBookFrontmatter,
 } from './gitbook-markdown';
 import { getGitHubDefaultBranch, getGitHubSnapshot, getGitHubTextFile, githubRawUrl } from './github';
@@ -57,7 +63,7 @@ import { emptySummary, type ImporterSource, type ImportSummary, startImportProgr
 export const gitbookImporter: ImporterSource<GitbookImportBody> = {
   id: 'gitbook',
 
-  async run({ organizationId, projectId, userId, input, progress = startImportProgress() }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, locale, input, progress = startImportProgress() }): Promise<ImportSummary> {
     const budget = new GitBookImportBudget();
     const base = await readImportBase(organizationId, projectId);
     const { expected } = input;
@@ -85,7 +91,7 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
     try {
       const target = { ...base.target, branchId: replacementBranch.id };
       const assets = new RemoteAssetMigrator(projectId, 'gitbook', undefined, () => budget.check());
-      const built = await buildGitBookPages(space, { target, store: databaseImportStore(target), assets, base, input, budget, summary });
+      const built = await buildGitBookPages(space, { locale, target, store: databaseImportStore(target), assets, base, input, budget, summary });
 
       const { routes, pages } = built;
       summary.assetsImported = assets.migrated;
@@ -311,6 +317,7 @@ export interface BuiltGitBookPages {
 }
 
 interface BuildOptions {
+  locale?: Locale;
   target: ImportTarget;
   store: ImportStore;
   assets: RemoteAssetMigrator;
@@ -341,8 +348,23 @@ export const buildGitBookPages = async (space: GitBookSpace, options: BuildOptio
     sourcesByRoute.set(route, sources);
   }
   const built: BuiltGitBookPages = { routes, pages: [], missingImages: [], links: [], blocks: [], hidden: new Map() };
-  const context: ImportContext = { ...options, space, built, sourcesByRoute, destinations, write: [], routes, hiddenSources: new Map() };
+  const context: ImportContext = {
+    ...options,
+    omissions: new Map(),
+    space,
+    built,
+    sourcesByRoute,
+    destinations,
+    write: [],
+    routes,
+    hiddenSources: new Map(),
+  };
   await importNodes(space.nodes, null, context);
+  for (const [kind, { count, files }] of context.omissions) {
+    const page = files.join(', ');
+    built.blocks.push({ kind, count, page });
+    summary.warnings.push(`${omissions[kind]({ count }, { locale: options.locale })} ${page}`);
+  }
   await finalPaths.resolve();
   built.hidden = new Map([...context.hiddenSources].flatMap(([key, file]) => (routes.has(key) ? [[routes.get(key) ?? '', file] as const] : [])));
   for (const write of context.write) await write();
@@ -350,7 +372,10 @@ export const buildGitBookPages = async (space: GitBookSpace, options: BuildOptio
   return built;
 };
 
+const omissions = { condition: conditionMessage, metadata: metadataMessage, variables: variablesMessage, images: imagesMessage };
+
 interface ImportContext extends BuildOptions {
+  omissions: Map<keyof typeof omissions, { count: number; files: string[] }>;
   space: GitBookSpace;
   built: BuiltGitBookPages;
   destinations: ImportDestinations;
@@ -525,11 +550,23 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
     if (meta.noindex) built.blocks.push({ page: filePath, kind: 'no_index' });
     const hidden = limited !== undefined || meta.hidden === true;
     const unreadable = meta.unreadable === true;
-    const { title: heading, body } = unreadable ? { body: '' } : extractGitBookTitle(rawBody);
+    const note = (kind: keyof typeof omissions, count = 1) => {
+      const entry = context.omissions.get(kind) ?? { count: 0, files: [] };
+      entry.count += count;
+      if (entry.files.length < 3) entry.files.push(namedFile(filePath));
+      context.omissions.set(kind, entry);
+    };
+    if (meta.omittedMetadata) note('metadata');
+    let conditions = 0;
+    const countConditions = (count: number) => {
+      conditions += count;
+    };
+    const { title: heading, body } = unreadable ? { body: '' } : extractGitBookTitle(omitGitBookConditions(rawBody, countConditions));
     const resolve = (reference: string, sourceFile: string) => resolveGitBookRepoPath(reference, sourceFile, blobs, root);
     const includeWarnings: string[] = [];
     const leftOut = new Set<string>();
     const includeNotes = {
+      conditions: countConditions,
       isLimited: (include: string) => space.limited.has(include),
       limited: (include: string) => {
         if (leftOut.has(include)) return;
@@ -540,6 +577,7 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
       nested: (name: string) => built.blocks.push({ page: filePath, kind: 'nested_include', name }),
     };
     let expanded = await expandGitBookIncludes(body, filePath, resolve, space.loadText, includeWarnings, [filePath], budget, includeNotes);
+    if (conditions) note('condition', conditions);
     summary.warnings.push(...includeWarnings);
 
     if (blocked && exceedsUtf8Bytes(expanded, MAX_PAGE_CONTENT_BYTES)) {
@@ -555,8 +593,11 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
       },
     });
     summary.warnings.push(...converted.warnings.map((warning) => `${path}: ${warning}`));
+    for (const change of converted.changes) {
+      if (change.kind === 'images' || change.kind === 'variables') note(change.kind);
+      else built.blocks.push({ ...change, page: filePath });
+    }
     built.blocks.push(
-      ...converted.changes.map((change) => ({ ...change, page: filePath })),
       ...converted.issues
         .filter(({ kind }) => kind === 'embed')
         .map(({ reference }) => ({ page: filePath, kind: 'embed' as const, name: reference })),

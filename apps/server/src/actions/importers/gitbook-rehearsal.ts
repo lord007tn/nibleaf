@@ -25,12 +25,16 @@ import { htmlImageReferences, markdownLinkDefinitions, markdownReferences, repla
 import { createRehearsalStore, type RehearsalRow } from './import-store';
 import { emptySummary } from './types';
 
-const PRIVACY_BLOCKS: ReadonlyArray<ImportRehearsalBlock['kind']> = [
+const PRIORITY_BLOCKS: ReadonlyArray<ImportRehearsalBlock['kind']> = [
   'page_condition',
   'unreadable_settings',
   'parent_condition',
   'limited_include',
+  'condition',
   'no_index',
+  'metadata',
+  'images',
+  'variables',
 ];
 
 /** Text with every image address blanked: a new commit gives a repository image a new address even when the file is the same. */
@@ -238,14 +242,18 @@ export const rehearseGitBookImport = async ({
     if (list.length > IMPORT_REHEARSAL_LIST_LIMIT) truncated[name] = list.length;
     return list.slice(0, IMPORT_REHEARSAL_LIST_LIMIT);
   };
-  // Who can see a page matters more than the rest: these rows come first, and the limit never cuts one.
-  const rank = (kind: ImportRehearsalBlock['kind']) => PRIVACY_BLOCKS.indexOf(kind);
-  const privacy = built.blocks
+  // Keep visibility decisions and grouped omission counts even when individual changes are capped.
+  const rank = (kind: ImportRehearsalBlock['kind']) => PRIORITY_BLOCKS.indexOf(kind);
+  const priority = built.blocks
     .filter(({ kind }) => rank(kind) >= 0)
     .sort((a, b) => rank(a.kind) - rank(b.kind))
-    .map(({ page, kind, name }) => ({ page: namedFile(page), kind, ...(name === undefined ? {} : { name: namedFile(name) }) }));
+    .map((block) =>
+      block.count !== undefined
+        ? block
+        : { ...block, page: namedFile(block.page), ...(block.name === undefined ? {} : { name: namedFile(block.name) }) },
+    );
   const ordinary = built.blocks.filter(({ kind }) => rank(kind) < 0);
-  const blocks = [...privacy, ...ordinary.slice(0, Math.max(0, IMPORT_REHEARSAL_LIST_LIMIT - privacy.length))];
+  const blocks = [...priority, ...ordinary.slice(0, Math.max(0, IMPORT_REHEARSAL_LIST_LIMIT - priority.length))];
   if (blocks.length < built.blocks.length) truncated.blocks = built.blocks.length;
   const report: ImportRehearsal = {
     version: 1,

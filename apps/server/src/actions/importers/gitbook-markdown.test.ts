@@ -460,7 +460,7 @@ describe('convertGitBookMarkdown', () => {
     '\n- one\n- two\n\n| a |\n|---|\n| secret |\n',
     '\n~~~md\n{% endif %}\n~~~\nsecret',
   ])('leaves out the entire conditional block around %s', (body) => {
-    expect(convert('Before{% if visitor.claims.plan %}' + body + '{% endif %}After').content).toBe('BeforeAfter');
+    expect(convert(`Before{% if visitor.claims.plan %}${body}{% endif %}After`).content).toBe('BeforeAfter');
   });
 
   it('leaves out everything after an unclosed condition', () => {

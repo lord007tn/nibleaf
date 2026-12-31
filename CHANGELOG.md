@@ -6,6 +6,8 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- New GitBook imports leave out conditional text and flag missing covers, tags, search keywords, variable values and image settings. Existing sites are unchanged. Mintlify imports flag skipped redirects and remind you to check dashboard access restrictions before publishing.
+
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
