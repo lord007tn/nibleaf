@@ -30,6 +30,25 @@ export const comparisonPageEn: ComparisonPageCopy = {
       '.',
     ],
   },
+  images: {
+    editor: {
+      alt: 'The Nibleaf editor with a page open and a menu of blocks such as text, headings and lists. The sidebar lists the English and Arabic pages.',
+      caption: 'The Nibleaf editor, with sample pages in English and Arabic.',
+    },
+    search: {
+      alt: 'The search window of a documentation site for the word “download”. It lists each matching page with its matching sections underneath.',
+      caption: 'Search on a site published with Nibleaf, with sample pages.',
+    },
+    reader: {
+      alt: 'A documentation page published with Nibleaf, with the page list on the left and the headings of the page on the right.',
+      caption: 'A sample page published with Nibleaf.',
+    },
+  },
+  migration: {
+    title: (competitor) => `Move from ${competitor} to Nibleaf`,
+    outcomes: { moves: 'What moves', changes: 'What changes', lost: 'What is lost' },
+    guide: 'Before you import, read ',
+  },
   guide: {
     label: 'Related comparison',
     text: [

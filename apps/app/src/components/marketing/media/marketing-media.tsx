@@ -17,6 +17,7 @@ function Capture({
   className,
   phoneSizes = false,
   hideBelowSm = false,
+  sizes = phoneSizes ? overlaySizes : wideSizes,
 }: {
   wide: ImageVariant;
   phone?: ImageVariant;
@@ -29,8 +30,8 @@ function Capture({
   phoneSizes?: boolean;
   /** The capture is hidden below `sm`: resolve to a blank pixel there so it never downloads. */
   hideBelowSm?: boolean;
+  sizes?: string;
 }) {
-  const sizes = phoneSizes ? overlaySizes : wideSizes;
   return (
     <picture className={className}>
       {hideBelowSm && <source media="(max-width: 639px)" srcSet={BLANK} />}
@@ -167,11 +168,14 @@ export function MarketingMedia({
   media,
   priority = false,
   framed = 'browser',
+  sizes,
 }: {
   lang: MarketingLang;
   media: MediaRef;
   priority?: boolean;
   framed?: 'browser' | 'phone' | 'none';
+  /** Size hints where the capture is wider than a landing-page column. */
+  sizes?: string;
 }) {
   const entry = marketingMedia(lang, media.key);
   if (entry?.video) return <RecordingMedia lang={lang} poster={entry.wide} video={entry.video} media={media} />;
@@ -194,10 +198,17 @@ export function MarketingMedia({
         )}
         {entry && priority ? (
           // One eager first-screen image; the system colour scheme picks the dark capture.
-          <Capture wide={entry.wide} phone={entry.phone} darkWide={entry.wideDark} alt={media.alt} priority className="block" />
+          <Capture wide={entry.wide} phone={entry.phone} darkWide={entry.wideDark} alt={media.alt} priority className="block" sizes={sizes} />
         ) : entry ? (
           <>
-            <Capture wide={entry.wide} phone={entry.phone} alt={media.alt} priority={false} className={dark ? 'block dark:hidden' : 'block'} />
+            <Capture
+              wide={entry.wide}
+              phone={entry.phone}
+              alt={media.alt}
+              priority={false}
+              className={dark ? 'block dark:hidden' : 'block'}
+              sizes={sizes}
+            />
             {dark && (
               <Capture
                 wide={entry.wideDark ?? entry.wide}
@@ -205,6 +216,7 @@ export function MarketingMedia({
                 alt={media.alt}
                 priority={false}
                 className="hidden dark:block"
+                sizes={sizes}
               />
             )}
           </>

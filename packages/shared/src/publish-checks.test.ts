@@ -525,3 +525,9 @@ describe('embed checks next to raw HTML contexts', () => {
     expect(facts.insecureVideos).toEqual(['http://a.example.com/1.mp4', 'http://c.example.com/3.mp4']);
   });
 });
+
+it('skips uploaded files even without an extension, but still checks other API paths', () => {
+  const source = page({ path: 'guide', content: '[file](/api/public/assets/projects/p/assets/manual) [page](/api/guide)' });
+  source.content += ` [download](/api/public/assets/projects/p/assets/manual.pdf?${'a'.repeat(2100)})`;
+  expect(findBrokenInternalLinks(site([source])).map((link) => link.href)).toEqual(['/api/guide']);
+});

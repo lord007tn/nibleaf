@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   exportScheduleFindFirst: vi.fn(),
   exportSnapshotCreate: vi.fn(),
   logPlatformEvent: vi.fn(),
+  projectFindUnique: vi.fn(),
 }));
 
 vi.mock('@nibleaf/bullmq', () => ({
@@ -20,6 +21,8 @@ vi.mock('@nibleaf/bullmq', () => ({
 }));
 vi.mock('@nibleaf/database', () => ({
   Prisma: { DbNull: Symbol('DbNull') },
+  deliveryPlanSelect: {},
+  loadDefaultDeliveryPlan: async () => null,
   prisma: {
     asset: { findMany: mocks.assetFindMany },
     deployment: { findFirst: mocks.deploymentFindFirst },
@@ -27,6 +30,7 @@ vi.mock('@nibleaf/database', () => ({
     exportJob: { count: mocks.exportJobCount, create: mocks.exportJobCreate, update: mocks.exportJobUpdate },
     exportSchedule: { findFirst: mocks.exportScheduleFindFirst },
     exportSnapshot: { create: mocks.exportSnapshotCreate },
+    project: { findUnique: mocks.projectFindUnique },
   },
 }));
 vi.mock('@nibleaf/storage', () => ({ presignGetUrl: vi.fn() }));
@@ -42,7 +46,7 @@ vi.mock('@/env', () => ({
 }));
 vi.mock('./platform-events', () => ({ logPlatformEvent: mocks.logPlatformEvent }));
 
-import { runExportSchedule } from './exports';
+import { createExport, runExportSchedule } from './exports';
 
 describe('runExportSchedule', () => {
   beforeEach(() => {
@@ -60,7 +64,32 @@ describe('runExportSchedule', () => {
       id: 'deployment-4',
       version: 4,
       pagesCount: 2,
-      snapshot: { project: { id: 'project-1' }, pages: [] },
+      snapshot: {
+        project: {
+          id: 'project-1',
+          name: 'Published',
+          config: { visibility: 'public', redirects: [{ source: '/old', destination: '/new' }] },
+          languages: [
+            { code: 'en', isDefault: true, enabled: true, config: null },
+            { code: 'fr', isDefault: false, enabled: true, config: null },
+          ],
+          versions: [],
+        },
+        pages: [],
+      },
+    });
+    mocks.projectFindUnique.mockResolvedValue({
+      name: 'Current',
+      description: null,
+      icon: null,
+      config: { visibility: 'public' },
+      accessMode: 'READERS',
+      languages: [
+        { code: 'en', enabled: true, config: null, projectTranslations: [] },
+        { code: 'fr', enabled: false, config: null, projectTranslations: [] },
+      ],
+      addons: [],
+      organization: { usagePlan: null },
     });
     mocks.assetFindMany.mockResolvedValue([]);
     mocks.exportSnapshotCreate.mockResolvedValue({ id: 'snapshot-1', deploymentVersion: 4 });
@@ -91,5 +120,24 @@ describe('runExportSchedule', () => {
       { name: 'render-export', data: { exportJobId: 'export-1' } },
       { jobId: 'export-export-1' },
     );
+  });
+
+  it.each([
+    ['a manual export', () => createExport('project-1', 'user-1', ['STATIC_HTML'])],
+    ['a schedule run by hand', () => runExportSchedule('project-1', 'schedule-1', 'user-1')],
+  ])('captures the settings readers are served now beside the published version, for %s', async (_name, start) => {
+    await start();
+    const [created] = mocks.exportSnapshotCreate.mock.calls[0] ?? [];
+    const { project, served } = created.data.snapshot;
+    // The published version itself, for the Markdown export.
+    expect(project).toMatchObject({ name: 'Published', languages: [{ code: 'en' }, { code: 'fr', enabled: true }] });
+    expect(served).toMatchObject({
+      name: 'Current',
+      config: { visibility: 'private', redirects: [{ source: '/old', destination: '/new' }] },
+      languages: [
+        { code: 'en', enabled: true },
+        { code: 'fr', enabled: false },
+      ],
+    });
   });
 });

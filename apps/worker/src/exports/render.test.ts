@@ -525,6 +525,29 @@ Before expression {globalThis.stolen({ nested: true })} after expression.
     expect(text(required(files['theme/theme.js']))).not.toContain('Embargoed roadmap details');
   });
 
+  it('rewrites links to exported pages only, and leaves the others as written', () => {
+    const base = required(snapshot.pages[0]);
+    const languages = [
+      ...snapshot.project.languages,
+      { code: 'fr', label: 'fr', direction: 'LTR' as const, isDefault: false, enabled: false, config: null },
+    ];
+    const linked: SiteSnapshot = {
+      ...snapshot,
+      project: { ...snapshot.project, languages },
+      pages: [
+        { ...base, content: '[a](/setup#top) [b](/secret?x=1&y=2#top) [c](./secret) [d](/setup?lang=fr) [e](/nowhere)' },
+        required(snapshot.pages[1]),
+        { ...base, id: 'secret', path: 'secret', hidden: true },
+        { ...base, id: 'setup-fr', path: 'setup', languageCode: 'fr' },
+      ],
+    };
+    const links = (html: string) => [...html.matchAll(/<a href="([^"]*)">[a-e]<\/a>/g)].map((match) => match[1]);
+    const asWritten = ['/secret?x=1&amp;y=2#top', './secret', '/setup?lang=fr', '/nowhere'];
+    const files = unzipSync(renderStaticHtml(linked, []).bytes);
+    expect(links(text(required(files['main/ar/intro/index.html'])))).toEqual(['../setup/index.html#top', ...asWritten]);
+    expect(links(renderPdfHtml(linked, []))).toEqual(['#page-setup', ...asWritten]);
+  });
+
   it('produces PDF source with RTL, tables, code, page breaks, links, and metadata', () => {
     const html = renderPdfHtml(snapshot, assets);
     expect(html).toContain('dir="rtl"');

@@ -7,7 +7,7 @@ describe('buildChangelogRss', () => {
       baseUrl: 'https://docs.example.com',
       title: 'Acme & Co',
       description: 'Product <updates>',
-      entries: [{ version: 7, date: '2026-08-21T10:00:00.000Z', title: 'Search & exports', pages: 2 }],
+      entries: [{ version: 7, date: '2026-08-21T10:00:00.000Z', title: 'Search & exports' }],
     });
     expect(rss).toContain('<title>Acme &amp; Co changelog</title>');
     expect(rss).toContain('<description>Product &lt;updates&gt;</description>');

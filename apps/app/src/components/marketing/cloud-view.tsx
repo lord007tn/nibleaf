@@ -1,6 +1,7 @@
 import { ArrowRight, Check } from 'lucide-react';
 import { isRollingOut } from './copy/availability';
 import type { CloudCopy, MarketingLang } from './copy/types';
+import { BuyerDetails } from './site/buyer-details';
 import { isolateLatin } from './site/isolate-latin';
 import { Eyebrow, outlineButton, primaryButton } from './site/primitives';
 
@@ -49,6 +50,9 @@ export function CloudView({ copy, lang }: { copy: CloudCopy; lang: MarketingLang
                 <p className="mt-3 text-muted-foreground text-sm leading-7">{t(item.body)}</p>
               </div>
             ))}
+        </div>
+        <div className="mt-16">
+          <BuyerDetails copy={copy.buyer} lang={lang} />
         </div>
         <div className="mt-12 rounded-xl border border-border bg-card p-6">
           <h2 className={`font-semibold text-2xl ${arabicHeading}`}>{t(copy.selfHost.title)}</h2>

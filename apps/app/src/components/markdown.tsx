@@ -1,4 +1,5 @@
 import { cn } from '@nibleaf/design-system/lib/utils';
+import { PUBLIC_FILES } from '@nibleaf/shared/asset-path';
 import { MARKDOWN_PLAIN_LANGUAGE, markdownParseBudget } from '@nibleaf/shared/page-limits';
 import { rehypeReaderHeadingIds } from '@nibleaf/shared/reader-heading-ids';
 import { readerRenderMode } from '@nibleaf/shared/reader-render-mode';
@@ -81,7 +82,7 @@ export const rendererModulesFor = (content: string) => {
 /** Rewrite a root-relative internal doc link to the site base. External URLs,
  *  in-page anchors, mailto/tel, and protocol-relative links are left untouched. */
 export function resolveDocHref(href: string | undefined, site: SiteLinkContext | undefined): string | undefined {
-  if (!href || !site) {
+  if (!href || !site || href.startsWith(PUBLIC_FILES)) {
     return href;
   }
   if (href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('//')) return href;
@@ -90,6 +91,7 @@ export function resolveDocHref(href: string | undefined, site: SiteLinkContext |
   if (authored) {
     try {
       const url = new URL(href);
+      if (url.pathname.startsWith(PUBLIC_FILES)) return href;
       if (url.origin !== site.origin && (typeof window === 'undefined' || url.origin !== window.location.origin)) return href;
       const platform = !isCustomDomainSite(site.projectId);
       const project = /^\/sites\/([^/]+)(?:\/|$)/.exec(url.pathname)?.[1];
