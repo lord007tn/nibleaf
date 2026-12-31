@@ -484,7 +484,6 @@ describe('convertGitBookMarkdown', () => {
   );
   it.each([
     '<pre><code>{% if a %}</code></pre>',
-    '{% raw %}{% if a %}{% endraw %}',
     '\\{% if a %}',
     'Example\n\n    {% if a %}\n    literal\n    {% endif %}',
     '- item\n\nAfter\n\n    {% if a %}',
@@ -656,4 +655,59 @@ describe('GitBook video URLs', () => {
       expect(converted.issues).toHaveLength(1);
     },
   );
+});
+
+describe('GitBook source boundaries', () => {
+  it.each([
+    '- Press the ` key\n- BODY\n- Run `npm i`',
+    '| A |\n| --- |\n| ` |\n| BODY |\n| `npm i` |',
+    '> `\n>\n> BODY\n>\n> `npm i`',
+    '# Press `\nBODY\nRun `npm i`',
+    '<a title="`">one</a>\nBODY\n<a title="`">two</a>',
+    '{% hint %}\nPress `\n{% endhint %}\nBODY\nRun `npm i`',
+    '{% tabs %}\n{% tab title="one" %}\nPress `\n{% endtab %}\n{% tab title="two" %}\nBODY\nRun `npm i`\n{% endtab %}\n{% endtabs %}',
+    '<div>\nPress `\nBODY\nRun `npm i`\n</div>',
+    '[one](a "`")\nBODY\n[two](b "`")',
+    'Press `\r\rBODY\r\rRun `npm i`',
+  ])('keeps code spans within Markdown blocks: %s', (source) => {
+    for (const body of ['{% if visitor.claims.pro %}SECRET{% endif %}', '<code class="expression">visitor.pro ? "SECRET" : ""</code>']) {
+      const conditions = vi.fn();
+      expect(convertGitBookMarkdown(source.replace('BODY', body), { conditions, resolveFile: () => undefined }).content).not.toContain('SECRET');
+      expect(conditions).toHaveBeenCalledWith(1, undefined);
+    }
+  });
+  it.each(['{% step %}', '{% column %}', '{% update %}', '<details>', '{% tabs %}\n\n    {% tab title="a" %}', '{% hint\n style="info" %}'])(
+    'omits indented conditions inside %s',
+    (start) => {
+      expect(convert(`${start}\n\n    {% if a %}SECRET{% endif %}\n\n`).content).not.toContain('SECRET');
+    },
+  );
+  it.each([
+    ['<pre><code>', '</code></pre>'],
+    ['{% raw %}', '{% endraw %}'],
+  ])('limits literal examples to matching %s pairs', (open, close) => {
+    const result = convert(`${open}x\n{% if a %}SECRET{% endif %}\n${open}y${close}`);
+    expect(result.content).not.toContain('SECRET');
+    expect(result.content).toContain('y');
+  });
+  it.each(['<code class=expression>', '<code title="a>b" class="expression">', '<code class="expression">'])('reads visitor data in %s', (open) => {
+    for (const ref of [
+      'visitor["claims"]',
+      'visitor?.claims',
+      'visitor .claims',
+      'visitor&#46;claims',
+      '<code>visitor</code>.claims',
+      '<code>x</code> + visitor.claims',
+    ]) {
+      expect(convert(`${open + ref} ? "SECRET" : ""</code>`).content).toBe('');
+    }
+  });
+  it.each(['hint', 'tab'])('preserves indented code samples in %s', (kind) => {
+    expect(convert(`{% ${kind} %}\n\n    <img src="q.png">\n\n{% end${kind} %}`).content).toContain('<img src="q.png">');
+  });
+  it('removes raw wrappers and reports unsupported formatting', () => {
+    const result = convert('{% raw %}{% if a %}example{% endraw %}');
+    expect(result.content).toBe('{% if a %}example');
+    expect(result.changes).toContainEqual({ kind: 'unsupported', name: 'raw' });
+  });
 });
