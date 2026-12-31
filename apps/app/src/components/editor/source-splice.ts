@@ -1,4 +1,5 @@
 import { exceedsUtf8Bytes } from '@nibleaf/shared/page-limits';
+import { readerBlocks } from '@nibleaf/shared/reader-blocks';
 import { createDocument, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { editedComponentSource } from './component-child-source';
@@ -1801,6 +1802,66 @@ const grouped = new WeakMap<LoadedPage, GroupedSource>();
 /** The same with every label as it is, once the writer has typed a character the made-up ones have. */
 const groupedAsWritten = new WeakMap<LoadedPage, GroupedSource>();
 
+/** One formatted paragraph can need the whole-block writer while a separate
+ * component needs its original children. Restrict this pass to stable block
+ * boundaries. Definitions, moves and ambiguous groups need the page splice. */
+function independentEdits(
+  loaded: LoadedPage,
+  doc: PMNode,
+  storage: MarkdownStorage,
+  parse: (source: string) => PMNode,
+  serialize: (block: PMNode) => string,
+): string | undefined {
+  const { source } = loaded;
+  if (!source.includes('<') || source.includes('[^') || loaded.doc.childCount !== doc.childCount) return;
+  const current = writtenBlocks(doc, storage.serializeBlocks(doc));
+  let groupedSource = grouped.get(loaded);
+  if (!groupedSource) {
+    groupedSource = groupSource(normalizeLineEndings(source), writtenBlocks(loaded.doc, storage.serializeBlocks(loaded.doc)));
+    grouped.set(loaded, groupedSource);
+  }
+  const { blocks, groups, definitions, lines } = groupedSource;
+  if (definitions.length || blocks.length < 2 || current.length !== blocks.length || groups.length !== blocks.length) return;
+  if (groups.some((group, index) => group.count !== 1 || group.block !== index || (index > 0 && group.from <= (groups[index - 1]?.to ?? 0)))) return;
+  const originals = new Set(blocks.map((block) => block.node));
+  const endings = readLineEndings(source);
+  const parts = lines.map((line, i) => line + (endings?.endings[i] ?? (i === lines.length - 1 ? '' : '\n')));
+  let kept = false;
+  let rewritten = false;
+  for (const group of groups) {
+    const before = blocks[group.block];
+    const after = current[group.block];
+    if (!before || !after) return;
+    if (before.node === after.node) {
+      if (sourceText(groupedSource, group).includes('<')) kept = true;
+      continue;
+    }
+    if (originals.has(after.node) || before.node.type !== after.node.type) return;
+    const { from, to } = group;
+    const ending = endings?.endings[to - 1] ?? (to === lines.length ? '' : '\n');
+    const raw = parts.slice(from, to).join('');
+    const original = raw.slice(0, raw.length - ending.length);
+    const wrap = (node: PMNode) => doc.type.create(null, node);
+    const candidate = editedComponentSource(
+      { source: original, serialized: before.text, doc: wrap(before.node) },
+      wrap(after.node),
+      serialize,
+      parse,
+    );
+    if (candidate !== undefined) kept = true;
+    else rewritten = true;
+    parts[from] = (candidate ?? after.text.replaceAll('\n', endings?.dominant ?? '\n')) + ending;
+    parts.fill('', from + 1, to);
+  }
+  if (!kept || !rewritten) return;
+  const page = parts.join('');
+  // Reject a replacement that changes the way the reader groups a neighbor
+  // (for example a list continuation or a fence extending into the next block).
+  const expected = groups.flatMap(({ from, to }) => readerBlocks(parts.slice(from, to).join('')));
+  const actual = readerBlocks(page);
+  return expected.length === actual.length && expected.every((block, index) => block === actual[index]) ? page : undefined;
+}
+
 /**
  * The Markdown to emit for `editor`'s document: the serializer's, with the source of the
  * blocks the writer did not touch, and what could not be kept (see the note at the top).
@@ -1817,9 +1878,10 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
   try {
     const { doc, schema } = editor.state;
     const parse = (text: string) => createDocument(storage.parser.parse(normalizeLineEndings(text)), schema);
+    const serialize = (block: PMNode) => storage.serializeBlocks(schema.topNodeType.create(null, block)).markdown;
     const candidate = exceedsUtf8Bytes(source, SPLICE_MAX_BYTES)
       ? undefined
-      : editedComponentSource(loaded, doc, (block) => storage.serializeBlocks(schema.topNodeType.create(null, block)).markdown, parse);
+      : (editedComponentSource(loaded, doc, serialize, parse) ?? independentEdits(loaded, doc, storage, parse, serialize));
     if (candidate !== undefined && !exceedsUtf8Bytes(candidate, SPLICE_MAX_BYTES)) {
       const parsed = parse(candidate);
       const comparable = (node: PMNode) =>

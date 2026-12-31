@@ -60,8 +60,8 @@ it('preserves independent edits on either side of a paragraph that requires the 
           type('Text', 'Edited ');
           const saved = emitPreservingSource(editor, loaded).markdown;
           const expected = page(written, component.replace('Text', 'Edited Text'));
-          expect(readerBlocks(saved)).toEqual(readerBlocks(expected));
           expect(saved).toBe(expected);
+          expect(readerBlocks(saved)).toEqual(readerBlocks(expected));
         }
       }
     }

@@ -295,7 +295,7 @@ interface MarkdownLayout {
   /** Where a fence with no closing line that runs to the end of the page starts, or -1. */
   unclosedFence: number;
   /** For each line in a blockquote or list item, the line after the innermost one ends;
-   *  the line count for a line in neither. */
+   *  one past the line count for a line in neither (a list can end at EOF). */
   containerEnd: Int32Array;
 }
 
@@ -314,7 +314,7 @@ function markdownLayout(source: string, blockTokens: MarkdownBlockTokens | undef
     nonSpace: new Int32Array(source.length + 1),
     length: source.length,
     unclosedFence: -1,
-    containerEnd: new Int32Array(lineStarts.length).fill(lineStarts.length),
+    containerEnd: new Int32Array(lineStarts.length).fill(lineStarts.length + 1),
   };
   for (let index = 0; index < source.length; index++) {
     const code = source.charCodeAt(index);
@@ -2328,7 +2328,20 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
     if (!definition) continue;
     if (token.closing) {
       const wrapper = definition.inline ? 'span' : 'div';
-      replacements.push({ start: token.start, end: token.end, value: `</${wrapper}>` });
+      // A deeply nested closing tag directly after indented code can become
+      // the last line of that code. The unclosed wrapper then swallows the
+      // next top-level paragraph. Keep the wrapper out of the code block.
+      const pair = componentBounds.get(token.start);
+      const line = pair && leadStartOf(source, token.start);
+      const indent = line === undefined ? '' : source.slice(line, token.start);
+      const start =
+        pair &&
+        /^ {4,}$/.test(indent) &&
+        layout.containerEnd[lineOf(layout.lineStarts, token.start)] === layout.lineStarts.length + 1 &&
+        source.slice(leadStartOf(source, pair.start), pair.start) === indent
+          ? token.start - indent.length
+          : token.start;
+      replacements.push({ start, end: token.end, value: `</${wrapper}>` });
       continue;
     }
     const closeIndex = pairs.get(i);
@@ -2342,8 +2355,8 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
         )}"`
       : ` data-mdx="${definition.canonical}"`;
     const image = tokens[i + 1];
-    const layout = definition.inline || token.selfClosing ? null : childrenLayout(source, token, close, image, nestedComponent);
-    if (layout?.imageIndent !== undefined && image?.name === 'IMG') frameImages.add(image.start);
+    const children = definition.inline || token.selfClosing ? null : childrenLayout(source, token, close, image, nestedComponent);
+    if (children?.imageIndent !== undefined && image?.name === 'IMG') frameImages.add(image.start);
     const previous = tokens[i - 1];
     const adjacent =
       !definition.inline &&
@@ -2352,10 +2365,10 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
       componentBounds.has(previous.start) &&
       (previous.closing || previous.selfClosing) &&
       isNextLine(source, previous.end, token.start);
-    const open = `<${wrapper}${marker}${metadataAttributes(token, close, definition, layout, Boolean(adjacent))}>`;
+    const open = `<${wrapper}${marker}${metadataAttributes(token, close, definition, children, Boolean(adjacent))}>`;
     // Children on the very next line would be read as the raw text of the HTML block the
     // tag opens: a blank line there, in the same quote, has them read as Markdown (#606).
-    replacements.push({ start: token.start, end: token.end, value: token.selfClosing ? `${open}</${wrapper}>` : `${open}${layout?.open ?? ''}` });
+    replacements.push({ start: token.start, end: token.end, value: token.selfClosing ? `${open}</${wrapper}>` : `${open}${children?.open ?? ''}` });
   }
 
   // From the end, skipping any replacement that overlaps one already taken; then
