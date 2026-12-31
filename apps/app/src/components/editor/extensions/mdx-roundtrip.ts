@@ -1306,6 +1306,11 @@ function scanTags(source: string, mask = codeMask(source), comments?: Array<Span
     cursor += name.length;
     if (!/[\s/>]/.test(source[cursor] ?? '')) continue;
     const kind = isHtml ? 'html' : name === 'Frame' && !closing ? 'frame' : 'jsx';
+    // A literal like "<Text" in a code sample must not borrow the next
+    // component's closing angle bracket. An attribute cannot start with "<".
+    let first = cursor;
+    while (first < source.length && /\s/.test(source[first] ?? '')) first++;
+    if (!closing && source[first] === '<' && !SUPPORTED_MDX_COMPONENTS[name.toLowerCase()] && source.slice(cursor, first).includes('\n')) continue;
     const attributesStart = cursor;
     cursor = readTag(attributesStart, kind);
     if (cursor < 0) {
@@ -1971,6 +1976,8 @@ const leadStartOf = (source: string, at: number): number => {
   }
   return start;
 };
+// An indented "<Text" without a matching tag token is still Markdown code.
+const INCOMPLETE_CODE_TAG = /^(?: {4}|\t)[ \t]*<[a-zA-Z][\w.-]*[ \t]*$/;
 /** A line that starts with a tag (after its quote markers): another component's, or HTML. */
 const TAG_LINE = /^[ \t>]*</;
 /** CommonMark URI and email autolinks are Markdown, even though they start with `<`. */
@@ -2005,7 +2012,7 @@ function childrenLayout(
   const [, lineBreak = '\n', firstLine = ''] = next;
   const bodyStart = open.end + next[0].length - firstLine.length;
   const nestedOpen = Boolean(close && nestedComponent(firstLine, bodyStart, open, close));
-  const tightOpen = tightLine(firstLine);
+  const tightOpen = tightLine(firstLine) || (INCOMPLETE_CODE_TAG.test(firstLine) && image?.start !== bodyStart + firstLine.indexOf('<'));
   if (open.name === 'Frame' && close && !lead && isNextLine(source, open.end, bodyStart)) {
     const bodyEnd = bodyStart + firstLine.length;
     const indent = /^ {0,3}(?=\S)/.exec(firstLine)?.[0];
@@ -2024,7 +2031,7 @@ function childrenLayout(
       const previousEnd = source[closeLine - 1] === '\n' && source[closeLine - 2] === '\r' ? closeLine - 2 : closeLine - 1;
       const previousStart = lineStartOf(source, previousEnd);
       const previous = source.slice(previousStart, previousEnd);
-      tightClose = tightLine(previous);
+      tightClose = tightLine(previous) || INCOMPLETE_CODE_TAG.test(previous);
       nestedClose = nestedComponent(previous, previousStart, open, close);
     }
   }

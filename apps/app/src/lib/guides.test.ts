@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BLOG_ENTRIES } from './blog';
 import { GUIDE_PILLARS, GUIDES } from './guides';
+import { publishedDocs } from './marketing-docs.test-utils';
 
 describe('guide academy registry', () => {
   it('covers the durable question universe without thin duplicate entries', () => {
@@ -30,5 +31,15 @@ describe('guide academy registry', () => {
         expect(blogSlugs.has(href.slice('/blog/'.length).split('#')[0] ?? ''), `${guide.id} points to missing ${href}`).toBe(true);
       }
     }
+  });
+
+  it.each(['docusaurus', 'gitbook', 'readme'])('lists the %s migration guide in both languages, at addresses in docs.json', (product) => {
+    const guide = GUIDES.find((entry) => entry.id === `migrate-from-${product}`);
+    expect(guide).toMatchObject({ pillar: 'migration', job: 'migrate' });
+    expect(guide?.href).toEqual({
+      en: `https://docs.nibleaf.com/use-nibleaf/migrate-from-${product}`,
+      ar: `https://docs.nibleaf.com/ar/use-nibleaf/migrate-from-${product}`,
+    });
+    for (const href of Object.values(guide?.href ?? {})) expect(publishedDocs.has(href), href).toBe(true);
   });
 });

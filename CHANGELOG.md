@@ -17,6 +17,7 @@ manifest remains the authority for the latest published artifact.
 - **Source Compose upgrade** — The source `docker-compose.yml` publishes the app and API ports only on `127.0.0.1`. If you access either port from another machine or your proxy runs on another host or a separate container network, change that port’s binding in `docker-compose.yml` to a reachable address. Adding a different host IP under `ports` in a standard override file adds a second binding and keeps the original. Port bindings for production, installer and Coolify deployments are unchanged.
 - Patched the raw HTML parser for GHSA-wp8c-jm64-5g84 by moving `parse5` 7.3.0 to 8.1.1.
 - Links to uploaded files now open the file even when the site, language or version adds a prefix to page addresses.
+- New GitBook imports leave out conditional text. If a page still has conditions the import cannot read, it is imported hidden and named in the preview and result. GitBook imports also flag missing covers, tags, search keywords, variable values and image settings. Existing sites are unchanged. Mintlify imports flag skipped redirects and remind you to check dashboard access restrictions before publishing.
 
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 - Docusaurus notes, labelled tabs and heading links now display without converting their source. Git sync and publish checks flag omitted components, shared content, replaced labels and duplicate heading IDs. A heading that ends with `{#word}` now uses `word` as its link id and no longer shows it. Links to the old generated id of such a heading need updating.
@@ -25,6 +26,8 @@ manifest remains the authority for the latest published artifact.
 - The import page now says before you start that private repositories can't be imported yet and how many pages one import takes. On a site that already has pages, it recommends importing into a new site.
 - The summary of a Mintlify import with versions no longer shows the name of the import's temporary version.
 
+- The English and Arabic home pages no longer say Ask AI suggests articles when it can’t answer. It says so and shows your support link if you’ve added one.
+
 - The RTL documentation readiness grader now offers all 27 checks, results and reproduction steps in Arabic.
 
 - Admins can choose audiences by name, unlink a conflicting portal ID in **Test JWT**, and see which invitations were not delivered.
@@ -32,6 +35,7 @@ manifest remains the authority for the latest published artifact.
 - A portal sign-in that changes a reader's subject or email now ends that reader's earlier invitation links and sessions.
 - **Upgrade:** Apply the nullable `reader_invitation.deliveryFailedAt` migration before updating the server and worker. Older versions ignore the column.
 
+- On pages up to 64 KiB, typing or deleting plain text in a note or tab can now leave neighboring samples and formatting intact.
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
 - Mintlify imports now hide restricted pages, keep pages out of search when requested, and list the affected files. Check earlier imports before publishing. Nibleaf cannot detect sign-in if no file mentions it.
 
@@ -43,7 +47,11 @@ operations and writes visibility settings back to Git. Only the dashboard can
 show a hidden page or restore indexing. The older one-way Git import also hides
 restricted pages and lists their files.
 
+- The guides hub lists the guides for moving from Docusaurus, GitBook and ReadMe, in English and Arabic. Both platform guides show how to set text direction and what readers see when a translation is missing. Long page titles and descriptions are shorter, and article and privacy page dates match their last change.
+
 - English and Arabic comparisons clarify GitBook’s team fees. Both platform guides link to instructions for importing documentation and writing in Arabic.
+
+- The support teams page shows what customers see when your docs don't cover a question, and offers an article template to copy. The API page shows a sample endpoint description. Both are in English and Arabic.
 
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
 
@@ -434,6 +442,8 @@ the canonical path without guessing from draft content.
   deleting the repository's files. Check the first pull request before merging it:
   Nibleaf still keeps only the title, description and icon at the top of each file
   (#1105, #1121).
+
+- The self-hosting and Cloud pages, in English and Arabic, now cover the first publish, limits and how to export your content. The self-hosting page lists the main server requirements, and the pricing page links to the Docker Compose article.
 
 ## v0.2.1
 

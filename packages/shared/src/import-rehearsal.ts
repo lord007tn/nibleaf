@@ -26,6 +26,12 @@ export type ImportRehearsalBlock = {
   kind:
     | 'openapi'
     | 'condition'
+    | 'unreadable_condition'
+    | 'unclosed'
+    | 'unmatched'
+    | 'metadata'
+    | 'variables'
+    | 'images'
     | 'unsupported'
     | 'embed'
     | 'nested_include'
@@ -35,6 +41,8 @@ export type ImportRehearsalBlock = {
     | 'limited_include'
     | 'no_index';
   name?: string;
+  /** Blocks for conditions, affected pages for other grouped omissions. */
+  count?: number;
 };
 export type ImportRehearsalSkipped = {
   path: string;

@@ -7,29 +7,29 @@ describe('marketing sitemap', () => {
     const lastmodByPath = Object.fromEntries(MARKETING_SITEMAP.map((entry) => [entry.path, entry.lastmod]));
 
     expect(lastmodByPath).toEqual({
-      '/': '2026-12-29',
-      '/ar': '2026-12-29',
+      '/': '2026-12-31',
+      '/ar': '2026-12-31',
       '/documentation-platforms': '2026-12-29',
       '/ar/documentation-platforms': '2026-12-29',
-      '/ar/guides': '2026-12-27',
-      '/cloud': '2026-11-07',
-      '/ar/cloud': '2026-12-29',
-      '/pricing': '2026-12-29',
-      '/ar/pricing': '2026-12-29',
-      '/self-hosting': '2026-12-27',
-      '/ar/self-hosting': '2026-12-27',
+      '/ar/guides': '2026-12-29',
+      '/cloud': '2026-12-31',
+      '/ar/cloud': '2026-12-31',
+      '/pricing': '2026-12-31',
+      '/ar/pricing': '2026-12-31',
+      '/self-hosting': '2026-12-31',
+      '/ar/self-hosting': '2026-12-31',
       '/about': '2026-11-07',
       '/ar/about': '2026-12-29',
       '/contact': '2026-08-15',
       '/ar/contact': '2026-12-29',
       '/developers': '2026-12-29',
-      '/use-cases/support-teams': '2026-12-29',
+      '/use-cases/support-teams': '2026-12-31',
       '/use-cases/product-docs': '2026-12-27',
-      '/use-cases/api-docs': '2026-12-27',
-      '/ar/use-cases/support-teams': '2026-12-29',
+      '/use-cases/api-docs': '2026-12-31',
+      '/ar/use-cases/support-teams': '2026-12-31',
       '/ar/use-cases/product-docs': '2026-12-27',
-      '/ar/use-cases/api-docs': '2026-12-27',
-      '/guides': '2026-12-27',
+      '/ar/use-cases/api-docs': '2026-12-31',
+      '/guides': '2026-12-29',
       '/ar/tools/rtl-documentation-readiness': '2026-12-29',
       '/tools/rtl-documentation-readiness': '2026-12-27',
       '/compare/nibleaf-vs-mintlify': '2026-12-29',
@@ -45,7 +45,7 @@ describe('marketing sitemap', () => {
       '/ar/alternatives/gitbook': '2026-12-29',
       '/ar/alternatives/readme': '2026-12-29',
       '/terms': '2026-08-15',
-      '/privacy': '2026-08-15',
+      '/privacy': '2026-09-09',
     });
   });
 
@@ -64,8 +64,8 @@ describe('marketing sitemap', () => {
     const xml = marketingSitemap('https://nibleaf.com');
 
     expect(xml.match(/<url>/g)).toHaveLength(entries.length);
-    expect(xml).toContain('<loc>https://nibleaf.com/pricing</loc>\n    <lastmod>2026-12-29</lastmod>');
-    expect(xml).toContain('<loc>https://nibleaf.com/cloud</loc>\n    <lastmod>2026-11-07</lastmod>');
+    expect(xml).toContain('<loc>https://nibleaf.com/pricing</loc>\n    <lastmod>2026-12-31</lastmod>');
+    expect(xml).toContain('<loc>https://nibleaf.com/cloud</loc>\n    <lastmod>2026-12-31</lastmod>');
     expect(xml).not.toContain('<priority>');
     expect(xml).not.toContain('<changefreq>');
   });
