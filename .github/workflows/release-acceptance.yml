@@ -1,8 +1,8 @@
 name: Release acceptance
 
 # Installs, upgrades, backs up and restores Nibleaf from one built image, the way
-# an operator does. It never publishes an image or a release. It runs weekly on
-# main, by hand before a release, or from another workflow.
+# an operator does. Only manual runs build or test images. Scheduled runs and
+# pull requests test the scripts. No image or release is published.
 
 on:
   # About ten minutes, so only for the files nothing else in CI runs. Not a required check.
@@ -74,7 +74,7 @@ jobs:
 
   build:
     name: Build the candidate image
-    if: ${{ !inputs.image && github.repository == 'lord007tn/nibleaf' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.image && github.repository == 'lord007tn/nibleaf' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -117,7 +117,7 @@ jobs:
     name: Acceptance (${{ matrix.scenario }})
     needs: build
     # The build is skipped when a published image is given.
-    if: ${{ !cancelled() && github.repository == 'lord007tn/nibleaf' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.image)) }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.repository == 'lord007tn/nibleaf' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.image)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
