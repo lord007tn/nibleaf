@@ -875,17 +875,358 @@ describe('text that moves between a footnote nothing calls and the page is repor
   });
 });
 
-describe('a label with an escaped bracket', () => {
-  const source = (call: string) => `Intro${call}\n\n[^a\\]b]: Private Secret\n`;
+describe('text joined to a footnote nothing calls is reported whatever else was edited (#1182)', () => {
+  const joinAbove = (text: string) => editor.view.dispatch(editor.state.tr.join(find(text).from - 1));
+  const enterBefore = (text: string) => editor.view.dispatch(editor.state.tr.split(find(text).from));
+  const insertAfter = (text: string, typed: string) => {
+    const at = editor.state.doc.resolve(find(text).from).after(1);
+    editor.view.dispatch(editor.state.tr.insert(at, editor.schema.node('paragraph', null, editor.schema.text(typed))));
+  };
+
+  it.each<[string, string, () => void, string, string]>([
+    [
+      'a paragraph added below',
+      '[^a]: Private.\n\nPublic\n',
+      () => {
+        joinAbove('Public');
+        insertAfter('Public', 'Brand new.');
+      },
+      'Public',
+      '[^a]: Private.Public',
+    ],
+    [
+      'a paragraph added above',
+      'Intro\n\n[^a]: Private\n\nThe public plan\n',
+      () => {
+        joinAbove('The public');
+        insertAfter('Intro', 'The new one.');
+      },
+      'The public plan',
+      '[^a]: PrivateThe public plan',
+    ],
+    [
+      'the paragraph above split',
+      'Intro here\n\n[^a]: Private\n\nPublic\n',
+      () => {
+        joinAbove('Public');
+        enterBefore('here');
+      },
+      'Public',
+      '[^a]: PrivatePublic',
+    ],
+    [
+      'the start of a paragraph, split off it',
+      '[^a]: Private.\n\nThe public plan. More of it.\n',
+      () => {
+        enterBefore('More of');
+        joinAbove('The public');
+      },
+      'The public plan. More of it.',
+      '[^a]: Private.The public plan. ',
+    ],
+    [
+      'a paragraph from above it, cut and pasted',
+      'Intro\n\nThe public plan\n\n[^a]: Private\n',
+      () => {
+        removeBlock('The public');
+        typeAfter('Private', ' The public plan');
+        insertAfter('Intro', 'Brand new.');
+      },
+      'The public plan',
+      '[^a]: Private The public plan',
+    ],
+    [
+      'its last word edited after it was joined',
+      '[^a]: Private.\n\nPublic plan\n',
+      () => {
+        joinAbove('Public');
+        typeAfter('Public plan', 's');
+      },
+      'Public plan',
+      '[^a]: Private.Public plans',
+    ],
+    [
+      // Both words are edited or found elsewhere: what is gone around the footnote tells.
+      'its last word edited after it was joined, and its first one typed in another paragraph',
+      '[^a]: Private.\n\nLaunch Friday\n\nOther\n',
+      () => {
+        joinAbove('Launch');
+        typeAfter('Launch Friday', 's');
+        replace('Other', 'Launch schedule');
+      },
+      'Launch Friday',
+      '[^a]: Private.Launch Fridays',
+    ],
+    [
+      'the same, with nothing but its first word in the other paragraph',
+      '[^a]: Private.\n\nPublic plan\n\nOther\n',
+      () => {
+        joinAbove('Public');
+        typeAfter('Public plan', 's');
+        replace('Other', 'Public');
+      },
+      'Public plan',
+      '[^a]: Private.Public plans',
+    ],
+    [
+      'a symbol joined to it, and typed at the end of another paragraph',
+      'Intro\n\n[^a]: Private\n\n→\n',
+      () => {
+        joinAbove('→');
+        typeAfter('Intro', ' →');
+      },
+      '→',
+      '[^a]: Private→',
+    ],
+    [
+      'only its first word, split off it',
+      '[^a]: Private.\n\nPublic plan\n',
+      () => {
+        enterBefore('plan');
+        joinAbove('Public');
+      },
+      'Public plan',
+      '[^a]: Private.Public ',
+    ],
+    [
+      'joined, and the next paragraph starts with the same word',
+      '[^a]: Private\n\nend note\n\nend plan\n',
+      () => {
+        joinAbove('end note');
+        typeAfter('end plan', ' plan');
+      },
+      'end note',
+      '[^a]: Privateend note',
+    ],
+  ])('%s', (_name, source, edit, before, after) => {
+    const loaded = load(source);
+    edit();
+    const { markdown, rewritten } = save(loaded);
+    expect(rewritten).toEqual([{ before, after }]);
+    // It is saved as the notice says, and hidden from readers.
+    expect(markdown).toContain(after);
+    expect(footnotes(markdown).a?.calls).toBe(0);
+  });
+
+  it.each<[string, string, () => void]>([
+    ['a paragraph added', '[^a]: Private.\n\nPublic\n', () => insertAfter('Private', 'Brand new.')],
+    [
+      'a paragraph added, and the ones around it edited',
+      '[^a]: Private.\n\nPublic\n',
+      () => {
+        insertAfter('Private', 'Brand new.');
+        typeAfter('Private', ' plan');
+        typeAfter('Public', ' plan');
+      },
+    ],
+    [
+      'words of a paragraph typed in the footnote',
+      '[^a]: Private\n\nThe public plan\n',
+      () => {
+        typeAfter('Private', ' The public plan');
+      },
+    ],
+    [
+      'a word taken out of a paragraph and typed in the footnote',
+      'Intro\n\n[^a]: Private\n\nThe public plan of today\n',
+      () => {
+        replace(' plan', '');
+        typeAfter('Private', ' plan');
+      },
+    ],
+    [
+      'the same, with another paragraph removed',
+      'Intro\n\n[^a]: Private\n\nThe public plan of today\n',
+      () => {
+        replace(' plan', '');
+        typeAfter('Private', ' plan');
+        removeBlock('Intro');
+      },
+    ],
+    [
+      'a word typed in the footnote that a paragraph is edited from',
+      '[^a]: Private.\n\nPublic\n',
+      () => {
+        typeAfter('Private.', ' Public');
+        editor.view.dispatch(editor.state.tr.insertText('ly', editor.state.doc.content.size - 1));
+      },
+    ],
+    [
+      'an arrow typed in the footnote, and one below joined to the next paragraph',
+      '[^a]: Private\n\n→\n\nNext\n',
+      () => {
+        typeAfter('Private', ' →');
+        joinAbove('Next');
+      },
+    ],
+  ])('not when nothing was joined to it: %s', (_name, source, edit) => {
+    const loaded = load(source);
+    edit();
+    expect(save(loaded).rewritten).toEqual([]);
+  });
+});
+
+describe('of two footnotes on neighbouring lines, text is hidden only in the one nothing calls', () => {
+  const insertLast = (typed: string) =>
+    editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, editor.schema.node('paragraph', null, editor.schema.text(typed))));
+  const joinPublic = () => editor.view.dispatch(editor.state.tr.join(find('Public').from - 1));
+
+  it('joined to the one that is called, nothing is reported', () => {
+    const source = 'Intro[^b]\n\n[^a]: Private\n[^b]: Shared\n\nPublic\n';
+    const loaded = load(source);
+    joinPublic();
+    insertLast('Brand new.');
+    const { markdown, rewritten } = save(loaded);
+    expect(markdown).toBe('Intro[^b]\n\n[^a]: Private\n[^b]: SharedPublic\n\nBrand new.\n');
+    expect(footnotes(markdown).b).toEqual({ calls: 1, text: ['SharedPublic'] });
+    expect(rewritten).toEqual([]);
+  });
+
+  it('joined to the one nothing calls, it is reported', () => {
+    const loaded = load('Intro[^b]\n\n[^b]: Shared\n[^a]: Private\n\nPublic\n');
+    joinPublic();
+    insertLast('Brand new.');
+    const after = '[^b]: Shared\n[^a]: PrivatePublic';
+    expect(save(loaded)).toEqual({ markdown: `Intro[^b]\n\n${after}\n\nBrand new.\n`, rewritten: [{ before: 'Public', after }] });
+  });
+
+  it('cut and pasted in the one nothing calls, above the other, it is reported', () => {
+    const loaded = load('Intro[^b]\n\n[^a]: Private\n[^b]: Shared\n\nPublic\n');
+    removeBlock('Public');
+    typeAfter('Private', ' Public');
+    insertLast('Brand new.');
+    const after = '[^a]: Private Public\n[^b]: Shared';
+    expect(save(loaded)).toEqual({ markdown: `Intro[^b]\n\n${after}\n\nBrand new.\n`, rewritten: [{ before: 'Public', after }] });
+  });
+
+  it('joined to the one nothing calls, after what looks like a label in it', () => {
+    const loaded = load('Intro\n\n[^a]: Private\n\nPublic\n');
+    typeAfter('Private', ' [^x]: more.');
+    joinPublic();
+    insertLast('Brand new.');
+    expect(save(loaded).rewritten.map(({ before }) => before)).toEqual(['Public']);
+  });
+});
+
+describe('a footnote whose label has a backslash stays a footnote (#1181)', () => {
+  it.each(['a\\]b', 'a\\[b', 'a\\*b', 'a\\_b', '\\*', 'a\\\\b', 'ملاحظة\\]١', 'a\\]b\\]c', 'a\\<b', 'a\\]&amp;b'])('[^%s]', (label) => {
+    const source = `Intro[^${label}] _here_.\n\n[^${label}]: Private _Secret_\n\nThe _end_[^${label}]\n`;
+    const called = footnotes(source);
+    expect(Object.values(called).map(({ calls }) => calls)).toEqual([2]);
+
+    const text = load(source);
+    typeAfter('Private', 's');
+    expect(save(text)).toEqual({ markdown: source.replace('Private _Secret_', 'Privates *Secret*'), rewritten: [] });
+
+    const call = load(source);
+    typeAfter('Intro', 's');
+    expect(save(call)).toEqual({ markdown: source.replace('Intro', 'Intros').replace('_here_', '*here*'), rewritten: [] });
+
+    const other = load(source);
+    typeAfter('The ', 'very ');
+    expect(Object.values(footnotes(save(other).markdown)).map(({ calls }) => calls)).toEqual([2]);
+
+    const uncalled = load(`Intro\n\n[^${label}]: Private _Secret_\n`);
+    typeAfter('Private', 's');
+    expect(save(uncalled)).toEqual({ markdown: `Intro\n\n[^${label}]: Privates *Secret*\n`, rewritten: [] });
+  });
+
+  const SOURCE = 'Intro[^a\\]b] and[^c].\n\n[^a\\]b]: Private\n[^c]: See[^a\\]b]\n\nThe end\n';
+
+  it('next to another one', () => {
+    const loaded = load(SOURCE);
+    typeAfter('See', ' it');
+    expect(save(loaded)).toEqual({ markdown: SOURCE.replace('See', 'See it'), rewritten: [] });
+  });
+
+  it('with a later paragraph that calls it', () => {
+    const source = 'Intro[^c]\n\n[^c]: First\n\n    More[^a\\]b]\n\n[^a\\]b]: Private\n';
+    const loaded = load(source);
+    typeAfter('First', ' of all');
+    typeAfter('Private', 's');
+    expect(save(loaded)).toEqual({ markdown: source.replace('First', 'First of all').replace('Private', 'Privates'), rewritten: [] });
+  });
+
+  it('its label deleted, it is reported as it was written', () => {
+    const loaded = load('Intro\n\n[^a\\]b]: Private\n');
+    replace('[^a]b]: ', '');
+    expect(save(loaded)).toEqual({ markdown: 'Intro\n\nPrivate\n', rewritten: [{ before: '[^a\\]b]: Private', after: 'Private' }] });
+  });
+
+  it('text that only looks like its label is written as before', () => {
+    const loaded = load(SOURCE);
+    typeAfter('The end', ' [^a]b]');
+    const { markdown } = save(loaded);
+    expect(markdown).toContain('The end \\[^a\\]b\\]');
+    expect(footnotes(markdown)).toEqual(footnotes(SOURCE));
+  });
 
   it.each([
-    ['called', '[^a\\]b]'],
-    ['called by nothing', ''],
-  ])('one %s becomes text when its text is edited, which is reported (#1181)', (_called, call) => {
-    const loaded = load(source(call));
-    typeAfter('Secret', 's');
-    const { markdown, rewritten } = save(loaded);
-    expect(footnotes(markdown)).toEqual({});
-    expect(rewritten).toEqual([{ before: '[^a\\]b]: Private Secret', after: '\\[^a\\]b\\]: Private Secrets' }]);
+    ['two labels that read the same', 'Intro[^a\\*b] and[^a*b]\n\n[^a\\*b]: Private\n\n[^a*b]: Other\n'],
+    ['one label in two cases', 'Intro[^A\\*b]\n\n[^a\\*b]: Private\n'],
+  ])('%s: it is text once edited, which is reported', (_name, source) => {
+    const loaded = load(source);
+    typeAfter('Private', 's');
+    expect(save(loaded)).toEqual({
+      markdown: source.replace('[^a\\*b]: Private', '\\[^a\\*b\\]: Privates'),
+      rewritten: [{ before: '[^a\\*b]: Private', after: '\\[^a\\*b\\]: Privates' }],
+    });
+  });
+
+  // Published readers fold case, and are shown the first of two footnotes with one label.
+  it.each([
+    ['ß', 'ss'],
+    ['σ', 'ς'],
+  ])('two labels that are one to readers (%s and %s): the edited one is text, which is reported', (one, other) => {
+    const source = `Intro[^a\\*${one}]\n\n[^a\\*${one}]: First\n\n[^a\\*${other}]: Second\n`;
+    const loaded = load(source);
+    typeAfter('Second', 's');
+    const after = `\\[^a\\*${other}\\]: Seconds`;
+    expect(save(loaded)).toEqual({
+      markdown: source.replace(`[^a\\*${other}]: Second`, after),
+      rewritten: [{ before: `[^a\\*${other}]: Second`, after }],
+    });
+  });
+
+  // A save puts such characters in place of the labels while it works.
+  describe('with private use characters on the page', () => {
+    const PRIVATE = '\uE000\uE001';
+    const page = 'Intro _here_[^a\\*b]\n\n[^a\\*b]: Private\n\nEnd\n';
+
+    it('pasted: the blocks around them are not touched', () => {
+      const loaded = load(page);
+      typeAfter('End', PRIVATE);
+      expect(save(loaded)).toEqual({ markdown: page.replace('End', `End${PRIVATE}`), rewritten: [] });
+    });
+
+    it('pasted in a label or a footnote: what cannot be kept is reported', () => {
+      const loaded = load(page);
+      typeAfter('Private', PRIVATE);
+      typeAfter('End', ' [^\uE000ab]');
+      const after = `\\[^a\\*b\\]: Private${PRIVATE}`;
+      const { markdown, rewritten } = save(loaded);
+      expect(markdown).toBe(`Intro _here_[^a\\*b]\n\n${after}\n\nEnd \\[^\uE000ab\\]\n`);
+      expect(rewritten).toEqual([{ before: '[^a\\*b]: Private', after }]);
+    });
+
+    it('already there: the footnote stays one', () => {
+      const source = page.replace('here', PRIVATE).replace('End', '[^\uE000ab]');
+      const loaded = load(source);
+      typeAfter('Private', 's');
+      expect(save(loaded)).toEqual({ markdown: source.replace('Private', 'Privates'), rewritten: [] });
+    });
+  });
+
+  it('a label with another one inside it is saved as it was', () => {
+    const source = '[^a\\*b]: First\n\n[^x\\[^a\\*b\\]z]: Second\n\nEnd _here_\n\nLast\n';
+    for (const [text, typed] of [
+      ['Last', ' one'],
+      ['First', ' one'],
+      ['Second', ' one'],
+    ] as const) {
+      const loaded = load(source);
+      typeAfter(text, typed);
+      expect(save(loaded)).toEqual({ markdown: source.replace(text, `${text}${typed}`), rewritten: [] });
+    }
   });
 });

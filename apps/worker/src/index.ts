@@ -1,5 +1,5 @@
 import { type ServerType, serve } from '@hono/node-server';
-import { isQueueEnabled, QueueNames, scheduleExportMaintenance } from '@nibleaf/bullmq';
+import { getQueueName, isQueueEnabled, QueueNames, scheduleExportMaintenance } from '@nibleaf/bullmq';
 import { startWorkerHeartbeat } from '@nibleaf/bullmq/heartbeat';
 import { bootWorkers, closeQueueEvents, closeQueues, closeWorkers } from '@nibleaf/bullmq/workers';
 import { closeClickHouseClients, initializeClickHouseFn, startClickHouseBootMigrations } from '@nibleaf/clickhouse';
@@ -9,6 +9,7 @@ import { env } from './env';
 import systemApp, { inspectHeartbeat, setWorkerReady } from './modules/system/handlers';
 import { startPendingAssetUploadSweeper } from './pending-asset-uploads';
 import { processors } from './processors';
+import { recordDeferredEmailFailure } from './processors/email';
 import { startDeploymentReaper } from './reaper';
 
 process.on('unhandledRejection', (reason) => {
@@ -36,7 +37,8 @@ async function main() {
     logger.info(`  jobs   → http://localhost:${info.port}/jobs`);
   });
 
-  await bootWorkers(processors);
+  const workers = await bootWorkers(processors);
+  workers.find((worker) => worker.name === getQueueName(QueueNames.EMAIL))?.on('failed', recordDeferredEmailFailure);
   if (isQueueEnabled(QueueNames.EXPORT)) {
     await scheduleExportMaintenance();
   }

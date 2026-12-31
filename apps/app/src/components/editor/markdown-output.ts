@@ -526,9 +526,29 @@ class LinearMarkdownSerializerState extends SerializerState {
           this.output.append('\\!');
         }
       }
-      this.output.append(shouldEscape ? this.esc(line, this.atBlockStart) : line);
+      const escaped = shouldEscape ? this.esc(line, this.atBlockStart) : line;
+      this.output.append(shouldEscape && this.atBlockStart && i === 0 ? this.escapeListMarker(escaped, lines.length === 1) : escaped);
       if (i !== lines.length - 1) this.output.append('\n');
     }
+  }
+
+  /**
+   * `esc` leaves `+`, `1.` and `1)` as they are when a paragraph says nothing else, and
+   * `1)` before a space too: each would open a list. A heading and a table's cell hold no
+   * list, and a word right after it makes it none.
+   */
+  private escapeListMarker(text: string, isWhole: boolean): string {
+    const marker = /^(\s*)(\+|\d{1,9}[.)])(?=\s|$)/.exec(text);
+    if (!marker || this.inTable) return text;
+    const entry = this.path.at(-1);
+    const { parent } = entry ?? {};
+    if (!entry || !parent || !('type' in parent) || parent.type.name !== 'paragraph') return text;
+    if (isWhole && marker[0].length === text.length) {
+      const next = parent.maybeChild(entry.index + 1);
+      if (next && !/^\s/.test(next.text ?? '')) return text;
+    }
+    const at = marker[0].length - 1;
+    return `${text.slice(0, at)}\\${text.slice(at)}`;
   }
 
   // tiptap-markdown's MarkdownSerializerState (src/serialize/state.js) from here on.

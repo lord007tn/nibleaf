@@ -1044,6 +1044,16 @@
   "settings_visibility_jwt_jwksurl": "JWKS-URL",
   "settings_visibility_jwt_publicjwks": "Öffentliches JWKS",
   "settings_visibility_jwt_groupsclaim": "Gruppen-Claim",
+  "settings_visibility_jwt_group": "Gruppenname",
+  "settings_visibility_jwt_unknownaudience": "Unbekannte Zielgruppe",
+  "settings_visibility_jwt_unlink": "Portal-ID von {name} trennen",
+  "settings_visibility_jwt_unlinkaction": "Portal-ID trennen",
+  "settings_visibility_jwt_unlinkwarning": "Die Sitzungen und Einladungslinks dieses Lesers enden. Die nächste Anmeldung mit dieser Portal-ID erfolgt nur als {name}, wenn das Token diese E-Mail-Adresse enthält.",
+  "settings_visibility_jwt_revokedconflict": "Der Zugriff von {name} wurde entzogen und muss vor einer Anmeldung mit diesem Token wiederhergestellt werden.",
+  "settings_visibility_jwt_replaceunknown": "Unbekannte Zielgruppe vor dem Speichern ersetzen oder entfernen.",
+  "settings_visibility_jwt_noidentifier": "Die Sitzungen und Einladungslinks enden und der Leser verliert seine letzte Kennung. Die nächste Anmeldung mit dieser Portal-ID erfolgt nur als {name}, wenn das Token diese E-Mail-Adresse enthält.",
+  "settings_visibility_jwt_unlinked": "Portal-ID getrennt",
+  "settings_visibility_list_notdelivered": "Einladung nicht zugestellt",
   "settings_visibility_jwt_claimmapping": "Claim-Zuordnung",
   "settings_visibility_jwt_error_url": "Geben Sie eine vollständige Adresse mit https:// ein, z. B. https://portal.example.com.",
   "settings_visibility_jwt_error_claim": "Verwenden Sie bis zu 80 Buchstaben, Ziffern, Punkte, Bindestriche oder Unterstriche.",
@@ -2409,16 +2419,6 @@
   "site_changelogsubtitle": "Jedes an diese Dokumente gelieferte Update.",
   "site_changelogempty": "Noch keine Veröffentlichungen.",
   "site_changelogrelease": "Veröffentlichung",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "{count} Seite",
-        "form=*": "{count} Seiten"
-      }
-    }
-  ],
   "site_feedbackquestion": "War diese Seite hilfreich?",
   "site_feedbackyes": "Ja",
   "site_feedbackno": "Nein",

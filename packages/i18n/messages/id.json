@@ -1007,6 +1007,16 @@
   "settings_visibility_jwt_jwksurl": "URL JWKS",
   "settings_visibility_jwt_publicjwks": "JWKS publik",
   "settings_visibility_jwt_groupsclaim": "Klaim grup",
+  "settings_visibility_jwt_group": "Nama grup",
+  "settings_visibility_jwt_unknownaudience": "Audiens tidak dikenal",
+  "settings_visibility_jwt_unlink": "Lepaskan ID portal dari {name}",
+  "settings_visibility_jwt_unlinkaction": "Lepaskan ID portal",
+  "settings_visibility_jwt_unlinkwarning": "Sesi dan tautan undangan pembaca akan berakhir. Login berikutnya dengan ID portal ini hanya masuk sebagai {name} jika token memuat email tersebut.",
+  "settings_visibility_jwt_revokedconflict": "Akses {name} dicabut, jadi pulihkan aksesnya dahulu jika ia boleh masuk dengan token ini.",
+  "settings_visibility_jwt_replaceunknown": "Ganti atau hapus audiens yang tidak dikenal sebelum menyimpan.",
+  "settings_visibility_jwt_noidentifier": "Sesi dan tautan undangan akan berakhir dan pembaca kehilangan pengenal terakhirnya. Login berikutnya dengan ID portal ini hanya masuk sebagai {name} jika token memuat email tersebut.",
+  "settings_visibility_jwt_unlinked": "ID portal dilepas",
+  "settings_visibility_list_notdelivered": "Undangan tidak terkirim",
   "settings_visibility_jwt_claimmapping": "Pemetaan klaim",
   "settings_visibility_jwt_error_url": "Masukkan alamat lengkap yang diawali https://, misalnya https://portal.example.com.",
   "settings_visibility_jwt_error_claim": "Gunakan hingga 80 huruf, angka, titik, tanda hubung, atau garis bawah.",
@@ -2326,15 +2336,6 @@
   "site_changelogsubtitle": "Setiap pembaruan dikirimkan ke dokumen ini.",
   "site_changelogempty": "Belum ada rilis.",
   "site_changelogrelease": "Rilis",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=*": "{count} halaman"
-      }
-    }
-  ],
   "site_feedbackquestion": "Apakah halaman ini bermanfaat?",
   "site_feedbackyes": "Ya",
   "site_feedbackno": "Tidak",

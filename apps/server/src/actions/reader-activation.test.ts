@@ -149,6 +149,12 @@ const db = vi.hoisted(() => {
         calls.push('project.lock');
         return [{ readerEmailDomains: ['partner.example'], readerAccessRequests: true }];
       }
+      if (sql.includes('FROM "reader"') && sql.includes('"externalSubject"') && sql.includes('FOR UPDATE')) {
+        const [projectId, externalSubject, email] = values;
+        return state.readers
+          .filter((row) => row.projectId === projectId && (row.externalSubject === externalSubject || (email !== null && row.email === email)))
+          .map((row) => ({ ...row }));
+      }
       const table = sql.includes('FROM "reader" ')
         ? 'reader'
         : sql.includes('"reader_invitation"')
@@ -400,6 +406,16 @@ describe('revokeReader', () => {
 });
 
 describe('jwtReaderHandoff', () => {
+  it('refuses a repeated reader conflict after one retry', async () => {
+    const clash = Object.assign(new Error('Reader conflict'), { code: 'P2002', meta: { modelName: 'Reader' } });
+    db.hooks.transactionFailures.push(clash, clash);
+    const response = await exchange();
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('The JWT assertion is invalid or expired.');
+    expect(db.calls.filter((call) => call === '$transaction')).toHaveLength(2);
+    expect(liveSessions()).toHaveLength(0);
+  });
+
   it('creates a reader and one session inside a transaction that first locks the project, then the enabled provider', async () => {
     const response = await exchange();
     expect(response.status).toBe(200);

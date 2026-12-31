@@ -1054,6 +1054,16 @@
   "settings_visibility_jwt_jwksurl": "URL JWKS",
   "settings_visibility_jwt_publicjwks": "Публичный JWKS",
   "settings_visibility_jwt_groupsclaim": "Утверждение групп",
+  "settings_visibility_jwt_group": "Название группы",
+  "settings_visibility_jwt_unknownaudience": "Неизвестная аудитория",
+  "settings_visibility_jwt_unlink": "Отвязать идентификатор портала от {name}",
+  "settings_visibility_jwt_unlinkaction": "Отвязать идентификатор портала",
+  "settings_visibility_jwt_unlinkwarning": "Сеансы и ссылки приглашений читателя перестанут действовать. Следующий вход с этим ID откроет аккаунт {name}, только если в токене указан этот адрес почты.",
+  "settings_visibility_jwt_revokedconflict": "Доступ для {name} отозван, поэтому сначала восстановите его, если нужно разрешить вход с этим токеном.",
+  "settings_visibility_jwt_replaceunknown": "Замените или удалите неизвестную аудиторию перед сохранением.",
+  "settings_visibility_jwt_noidentifier": "Сеансы и ссылки приглашений перестанут действовать, а у читателя не останется идентификатора. Следующий вход с этим ID откроет аккаунт {name}, только если в токене указан этот адрес почты.",
+  "settings_visibility_jwt_unlinked": "Идентификатор портала отвязан",
+  "settings_visibility_list_notdelivered": "Приглашение не доставлено",
   "settings_visibility_jwt_claimmapping": "Сопоставление утверждений",
   "settings_visibility_jwt_error_url": "Введите полный адрес, начинающийся с https://, например https://portal.example.com.",
   "settings_visibility_jwt_error_claim": "Используйте до 80 букв, цифр, точек, дефисов или подчёркиваний.",
@@ -2434,18 +2444,6 @@
   "site_changelogsubtitle": "Каждое обновление отправляется в эту документацию.",
   "site_changelogempty": "Релизов пока нет.",
   "site_changelogrelease": "Релиз",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "{count} страница",
-        "form=few": "{count} страницы",
-        "form=many": "{count} страниц",
-        "form=*": "{count} страницы"
-      }
-    }
-  ],
   "site_feedbackquestion": "Была ли эта страница полезной?",
   "site_feedbackyes": "Да",
   "site_feedbackno": "Нет",
