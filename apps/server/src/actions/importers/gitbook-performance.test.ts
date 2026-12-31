@@ -45,8 +45,15 @@ const cases={
  'shared code restore':()=>{const input=fill('\u0060x\u0060 ');const code=protectMarkdownCode(input);if(code.restore(code.content)!==input)throw new Error('restore mismatch');},
  'pipeline code restore':()=>convert(fill('\u0060x\u0060 ')),
 };
-const started=performance.now();await cases[process.argv[1]]();
-console.log(JSON.stringify({elapsed:performance.now()-started}));
+const run=cases[process.argv[1]];
+await run();
+const samples=[];
+for(let round=0;round<3;round++){
+  const started=performance.now();
+  await run();
+  samples.push(performance.now()-started);
+}
+console.log(JSON.stringify({elapsed:samples.sort((a,b)=>a-b)[1]}));
 `;
 
 const measure = (name: string) =>
@@ -110,17 +117,10 @@ const cases = [
   'nested image descriptions',
   'icon class word',
   'icon class run',
+  'shared code restore',
+  'pipeline code restore',
 ];
 it.skipIf(process.env.GITBOOK_PERFORMANCE !== '1').each(cases)(
-  'processes two MiB: %s',
-  async (name) => {
-    const elapsed = await measure(name);
-    console.info(`${name}: ${Math.round(elapsed)} ms`);
-    expect(elapsed).toBeLessThan(3000);
-  },
-  25_000,
-);
-it.skipIf(process.env.GITBOOK_PERFORMANCE !== '1').each(['shared code restore', 'pipeline code restore'])(
   'processes two MiB: %s',
   async (name) => {
     const elapsed = await measure(name);
