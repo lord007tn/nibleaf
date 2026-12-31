@@ -4,6 +4,7 @@ import { HeroMedia, MarketingMedia } from '../media/marketing-media';
 import { GitHubStarLink } from '../site/github-star-link';
 import { MarketingLink } from '../site/marketing-link';
 import { Eyebrow, outlineButton, primaryButton } from '../site/primitives';
+import { AnswerPair, Conversation, Endpoint } from './use-case-examples';
 
 // Spacing and type match `landing/landing-view.tsx`, so the use-case pages read
 // as part of the same site. Arabic text keeps a line height of at least 1.6.
@@ -118,6 +119,12 @@ export function UseCaseView({
       <div id="solutions" className="scroll-mt-24">
         {copy.solutions.map((feature, index) => {
           const flipped = index % 2 === 1;
+          const example = feature.conversation ? (
+            <Conversation example={feature.conversation} lang={lang} />
+          ) : (
+            feature.endpoint && <Endpoint example={feature.endpoint} lang={lang} />
+          );
+          const twoColumns = Boolean(feature.media || example);
           return (
             <section
               key={feature.id}
@@ -126,8 +133,8 @@ export function UseCaseView({
               className={`scroll-mt-24 border-border border-b ${flipped ? 'bg-muted/20' : ''}`}
             >
               {/* Grid columns follow the page direction, so the alternation mirrors in RTL on its own. */}
-              <div className={`${section} grid items-center gap-9 lg:gap-16 ${feature.media ? 'lg:grid-cols-2' : ''}`}>
-                <div className={`min-w-0 ${feature.media ? (flipped ? 'lg:order-2' : '') : 'max-w-3xl'}`}>
+              <div className={`${section} grid items-center gap-9 lg:gap-16 ${twoColumns ? 'lg:grid-cols-2' : ''}`}>
+                <div className={`min-w-0 ${twoColumns ? (flipped ? 'lg:order-2' : '') : 'max-w-3xl'}`}>
                   <Heading id={`${feature.id}-title`} copy={feature} />
                   <div className="mt-6">
                     <Bullets items={feature.bullets} />
@@ -138,10 +145,16 @@ export function UseCaseView({
                       {feature.note}
                     </p>
                   )}
-                  {feature.cta && (
-                    <MarketingLink cta={feature.cta} lang={lang} placement="resource_bridge" className={`mt-5 ${textLink}`}>
-                      <ArrowRight aria-hidden="true" className={arrow} />
-                    </MarketingLink>
+                  {feature.links && (
+                    <ul className="mt-5">
+                      {feature.links.map((link) => (
+                        <li key={link.href}>
+                          <MarketingLink cta={link} lang={lang} placement="resource_bridge" className={textLink}>
+                            <ArrowRight aria-hidden="true" className={arrow} />
+                          </MarketingLink>
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </div>
                 {feature.media && (
@@ -149,11 +162,29 @@ export function UseCaseView({
                     <MarketingMedia lang={lang} media={feature.media} framed={feature.media.key === 'arabic' ? 'phone' : 'browser'} />
                   </div>
                 )}
+                {example && <div className={`min-w-0 ${flipped ? 'lg:order-1' : ''}`}>{example}</div>}
+                {feature.answers && (
+                  <div className="min-w-0 lg:col-span-full">
+                    <AnswerPair example={feature.answers} lang={lang} />
+                  </div>
+                )}
               </div>
             </section>
           );
         })}
       </div>
+
+      {copy.template && (
+        <section id="article-template" aria-labelledby="article-template-title" className="scroll-mt-24 border-border border-b">
+          <div className={`${section} grid gap-9 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16`}>
+            <Heading id="article-template-title" copy={copy.template} />
+            {/* Prose, so it follows the page direction. */}
+            <pre className="min-w-0 whitespace-pre-wrap break-words rounded-xl border border-border bg-card p-5 font-mono text-sm leading-7 sm:p-6">
+              {copy.template.markdown}
+            </pre>
+          </div>
+        </section>
+      )}
 
       <section id="workflow" aria-labelledby="workflow-title" className={`scroll-mt-24 ${section} grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16`}>
         <Heading id="workflow-title" copy={copy.workflow} />

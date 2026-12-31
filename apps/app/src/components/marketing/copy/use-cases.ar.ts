@@ -83,11 +83,33 @@ export const useCasesAr: Record<UseCaseSlug, UseCaseCopy> = {
         body: 'يجيب المساعد من وثائقك المنشورة وحدها، ويربط كل إجابة بالأقسام التي اعتمد عليها بالضبط، ليتحقق منها العميل وفريق الدعم.',
         bullets: [
           'يردّ بلغة العميل، والعربية منها',
-          'حين لا يكون واثقًا يقول ذلك، ويعرض مقالات مقترحة ورابط الدعم لديك',
+          'حين لا تغطي وثائقك السؤال يقول ذلك، ويعرض رابط الدعم إن أضفته',
           'يقيّم العملاء الإجابات، وترى الأسئلة التي بقيت بلا جواب',
         ],
         note: askAiNote,
+        links: [
+          { label: 'فعّل «اسأل المساعد»', href: 'https://docs.nibleaf.com/ar/use-nibleaf/ai-assistant' },
+          { label: 'اربط مزوّد الذكاء الاصطناعي', href: 'https://docs.nibleaf.com/ar/use-nibleaf/smart-ai' },
+          { label: 'اضبط إجابات المساعد على خادمك', href: 'https://docs.nibleaf.com/ar/self-hosting/search-ai' },
+        ],
         media: media.chat,
+        answers: {
+          answered: {
+            title: 'الإجابة موجودة في وثائقك',
+            question: 'كيف أصدّر ملاحظاتي؟',
+            answer: 'افتح الإعدادات، واختر «تصدير»، ثم اختر PDF أو Markdown.',
+            sourceLabel: 'المصدر:',
+            source: 'قسم «اختر الصيغة» في مقالة «تصدير ملاحظاتك»',
+          },
+          refused: {
+            title: 'الإجابة غير موجودة في وثائقك',
+            question: 'هل يمكنني مشاركة ملاحظة مع شخص من خارج شركتي؟',
+            answer: 'لم أجد إجابة واضحة في التوثيق. جرّب البحث بكلمات أخرى، أو تواصل مع الدعم للمساعدة.',
+            support: 'ويرى العميل أيضًا رابط «تواصل مع الدعم» إن أضفته.',
+            after: 'وإذا كنت تحفظ الأسئلة، يظهر هذا السؤال ضمن «مواضيع تحتاج إلى توثيق»، ويمكنك بدء مقالة منه.',
+          },
+          caption: 'مثال من تطبيق ملاحظات خيالي.',
+        },
       },
       {
         id: 'find-gaps',
@@ -113,7 +135,22 @@ export const useCasesAr: Record<UseCaseSlug, UseCaseCopy> = {
           'تُحفظ التعديلات مسوّدات، ولا يتم النشر إلا بمعاينة حديثة وتأكيد منك',
         ],
         note: mcpNote,
-        media: media.mcp,
+        links: [{ label: 'اربط مساعد ذكاء اصطناعي', href: 'https://docs.nibleaf.com/ar/use-nibleaf/ai-assistants' }],
+        conversation: {
+          person: 'أنت',
+          assistant: 'المساعد الذكي',
+          turns: [
+            { from: 'person', text: 'ما الذي بحث عنه القرّاء بالعربية هذا الأسبوع ولم يجدوه؟' },
+            { from: 'assistant', text: 'لم يُرجع البحث عن «تغيير البريد الإلكتروني» أي نتيجة، ولا توجد مقالة عربية تغطيه. هل أكتب مسودة؟' },
+            { from: 'person', text: 'نعم، بالعربية.' },
+            {
+              from: 'assistant',
+              text: 'حفظت مسودة بعنوان «كيف أغيّر بريدي الإلكتروني؟». هذه معاينة النشر: صفحة جديدة واحدة. هل أنشرها؟',
+            },
+            { from: 'person', text: 'قرأتها. انشرها.' },
+          ],
+          caption: 'محادثة للتوضيح. ستختلف صياغة مساعدك.',
+        },
       },
       {
         id: 'bilingual-help-center',
@@ -131,6 +168,27 @@ export const useCasesAr: Record<UseCaseSlug, UseCaseCopy> = {
         media: media.arabic,
       },
     ],
+    template: {
+      title: 'قالب مقالة جاهز للنسخ',
+      body: 'انسخه إلى صفحة جديدة عبر «التحرير بصيغة Markdown (متقدم)»، ثم استبدل النص الذي بين الأقواس المربّعة.',
+      markdown: `# كيف [المهمة]؟
+
+**لمن هذه المقالة:** [الدور أو الخطة أو إصدار المنتج]
+
+[أجب عن السؤال في جملة واحدة.]
+
+## الخطوات
+
+1. افتح **[اسم القائمة]**.
+2. اختر **[اسم الزر]**.
+3. تأكّد من ظهور [النتيجة].
+
+## إذا لم تنجح الخطوات
+
+- إذا ظهرت رسالة [نص الرسالة]، فـ[ما يجب التحقق منه].
+- إذا استمرت المشكلة، [فتواصل مع الدعم](https://example.com/support)
+  واذكر [المعلومات المطلوبة]. لا ترسل كلمات مرور أو مفاتيح وصول.`,
+    },
     workflow: {
       title: 'روتين أسبوعي لفريق الدعم',
       steps: [
@@ -151,7 +209,7 @@ export const useCasesAr: Record<UseCaseSlug, UseCaseCopy> = {
         },
         {
           q: 'ماذا يرى العميل حين لا يكون المساعد متأكدًا؟',
-          a: 'رسالة واضحة بأنه لم يجد إجابة موثوقة، مع مقالات مقترحة ورابط الدعم إن أضفته. وتعرض كل إجابة مصادرها، وتذكّر اللوحة القارئ بأن المساعد قد يخطئ.',
+          a: 'رسالة صريحة بأنه لم يجد إجابة واضحة في التوثيق، مع رابط الدعم إن أضفته. وتعرض كل إجابة مصادرها، وتذكّر اللوحة القارئ بأن المساعد قد يخطئ.',
         },
         {
           q: 'هل نرى ما سأله العملاء؟',
@@ -369,6 +427,23 @@ export const useCasesAr: Record<UseCaseSlug, UseCaseCopy> = {
         ],
         noteLabel: 'التوفر',
         note: groupAvailabilityNote('قوالب القارئ، ومنها Signal', ['readerThemes'], 'ar'),
+        endpoint: {
+          title: 'إنشاء فاتورة',
+          operation: 'POST /v1/invoices',
+          description: 'تُنشئ هذه النقطة الطرفية فاتورة لعميل وتُرجع رقمها.',
+          fieldsLabel: 'حقول الطلب',
+          fields: [
+            { name: 'customer_id', description: 'معرّف العميل. مطلوب.' },
+            { name: 'amount', description: 'المبلغ بأصغر وحدة من العملة. مطلوب.' },
+            { name: 'currency', description: 'رمز العملة من ثلاثة أحرف، مثل SAR. مطلوب.' },
+          ],
+          requestLabel: 'مثال على الطلب',
+          request: `curl -X POST https://api.example.com/v1/invoices \\
+  -H "Authorization: Bearer YOUR_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"customer_id": "cus_42", "amount": 15000, "currency": "SAR"}'`,
+          caption: 'مثال على وصف نقطة طرفية في واجهة برمجية خيالية للفوترة. يبقى اتجاه الشيفرة من اليسار إلى اليمين في الصفحات العربية.',
+        },
       },
       {
         id: 'markdown-git',

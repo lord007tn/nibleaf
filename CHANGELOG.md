@@ -6,6 +6,7 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- The support teams page shows what customers see when your docs don't cover a question, and offers an article template to copy. The API page shows a sample endpoint description. Both are in English and Arabic.
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 - Docusaurus notes, labelled tabs and heading links now display without converting their source. Git sync and publish checks flag omitted components, shared content, replaced labels and duplicate heading IDs. A heading that ends with `{#word}` now uses `word` as its link id and no longer shows it. Links to the old generated id of such a heading need updating.
 
