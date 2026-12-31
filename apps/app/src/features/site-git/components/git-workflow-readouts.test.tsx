@@ -322,6 +322,18 @@ describe('the connected readouts render exactly as main rendered them inline', (
     ]);
   });
 
+  it.each([
+    ['en', 'Expired'],
+    ['ar', 'منتهية'],
+  ] as const)('says that a preview has ended and links to none (%s)', async (locale, ended) => {
+    mocks.locale = locale;
+    const previews = [{ id: 'pv-ended', status: 'EXPIRED', url: null, error: null }];
+    const shown = await host({ ...MIXED, pullRequests: [pull('pr-ended', { previews })] }, 'overview');
+    const section = sectionWithHeading(shown, 'h3', t('settings.git.workflow.previewsTitle')) as HTMLElement;
+    expect(section.querySelector('.ms-auto')?.textContent).toBe(`${t('settings.git.workflow.preview')}: ${ended}`);
+    expect([...section.querySelectorAll('a')].map((link) => link.textContent)).not.toContain(t('settings.git.workflow.openPreview'));
+  });
+
   it.each(LOCALES)('lists the operations in the order given, dated with the locale tag, with their files and failures (%s)', async (locale) => {
     mocks.locale = locale;
     const shown = await host(MIXED, 'sync');

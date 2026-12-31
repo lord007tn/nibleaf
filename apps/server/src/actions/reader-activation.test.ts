@@ -21,6 +21,8 @@ const db = vi.hoisted(() => {
     beforeReaderWrite?: () => unknown;
     onSessionCreate?: () => void;
     afterJwtVerified?: () => unknown;
+    /** Claims of the verified token, over the defaults. */
+    claims?: Row;
     auditFailure?: unknown;
     /** Errors thrown by the next interactive transactions, before their body runs. */
     transactionFailures: unknown[];
@@ -76,6 +78,7 @@ const db = vi.hoisted(() => {
     },
     reader: {
       findFirst: async ({ where }: { where: Row }) => state.readers.find((row) => matches(row, where)) ?? null,
+      findMany: async ({ where }: { where: Row }) => state.readers.filter((row) => matches(row, where)),
       update: async ({ where, data }: { where: Row; data: Row }) => {
         calls.push('reader.update');
         await runConcurrently(hooks.beforeReaderWrite);
@@ -119,6 +122,7 @@ const db = vi.hoisted(() => {
       updateMany: updateMany(state.sessions, 'readerSession.updateMany'),
     },
     readerAuditLog: {
+      findFirst: async () => null,
       create: async ({ data }: { data: Row }) => {
         if (hooks.auditFailure) throw hooks.auditFailure;
         state.audits.push(data);
@@ -194,12 +198,21 @@ vi.mock('@/lib/reader-jwt', async (importOriginal) => {
       const hook = db.hooks.afterJwtVerified;
       db.hooks.afterJwtVerified = undefined;
       await hook?.();
-      return { sub: 'subject-1', email: 'reader@example.com', groups: ['staff'], jti: 'jti-1', exp: Math.floor(Date.now() / 1000) + 60 };
+      const exp = Math.floor(Date.now() / 1000) + 60;
+      return { sub: 'subject-1', email: 'reader@example.com', groups: ['staff'], jti: 'jti-1', exp, ...db.hooks.claims };
     },
   };
 });
 
-import { activateReaderInvitation, emergencyRevoke, jwtReaderHandoff, restoreReader, revokeReader, testJwtAccess } from './reader-access';
+import {
+  activateReaderInvitation,
+  emergencyRevoke,
+  jwtReaderHandoff,
+  jwtReaderIdentity,
+  restoreReader,
+  revokeReader,
+  testJwtAccess,
+} from './reader-access';
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const TOKEN = 'invite-token';
@@ -227,6 +240,7 @@ beforeEach(() => {
   db.hooks.onSessionCreate = undefined;
   db.hooks.afterJwtVerified = undefined;
   db.hooks.auditFailure = undefined;
+  db.hooks.claims = undefined;
   db.hooks.transactionFailures.splice(0);
   db.state.providers.splice(0);
   db.state.replays.splice(0);
@@ -472,5 +486,43 @@ describe('testJwtAccess', () => {
     const exchanged = await exchange();
     expect(exchanged.status).toBe(refusal.status);
     expect(await exchanged.text()).toContain(refusal.message);
+  });
+
+  it.each(['constructor', 'toString', '__proto__'])(
+    'ignores a group named %s that the claim mapping does not list, as the exchange does',
+    async (group) => {
+      db.hooks.claims = { groups: [group] };
+      await expect(testJwtAccess('project-1', 'assertion')).rejects.toMatchObject({ status: 400, details: { reason: 'jwt_no_audience' } });
+      const exchanged = await exchange();
+      expect(exchanged.status).toBe(400);
+      expect(await exchanged.text()).toContain('The JWT claims do not map to an authorized audience.');
+      expect(db.state.readers).toHaveLength(1);
+
+      // Beside a mapped group, it adds nothing and takes nothing away.
+      db.hooks.claims = { groups: [group, 'staff'] };
+      await expect(testJwtAccess('project-1', 'assertion')).resolves.toMatchObject({ audiences: [{ id: 'audience-1' }] });
+      expect((await exchange()).status).toBe(200);
+    },
+  );
+
+  it('refuses a token whose subject and email belong to two readers, and only the test says why', async () => {
+    Object.assign(reader(), {
+      email: 'old@example.com',
+      externalSubject: jwtReaderIdentity('https://idp.example.com', 'subject-1'),
+      status: 'ACTIVE',
+    });
+    db.state.readers.push({ id: 'reader-2', projectId: 'project-1', email: 'reader@example.com', status: 'INVITED', revokedAt: null });
+    const before = structuredClone(db.state.readers);
+
+    await expect(testJwtAccess('project-1', 'assertion')).rejects.toMatchObject({ status: 400, details: { reason: 'jwt_two_readers' } });
+    const exchanged = await exchange();
+    expect(exchanged.status).toBe(400);
+    const body = await exchanged.text();
+    expect(body).toContain('The JWT assertion is invalid or expired.');
+    expect(body).not.toMatch(/two|reader|email|subject/i);
+    expect(exchanged.headers.get('set-cookie')).toBeNull();
+    expect(db.state.readers).toEqual(before);
+    expect(db.state.sessions).toHaveLength(0);
+    expect(db.state.audits).toEqual([expect.objectContaining({ action: 'JWT_REJECTED', metadata: { reason: 'two_readers' } })]);
   });
 });

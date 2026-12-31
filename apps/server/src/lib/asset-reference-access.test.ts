@@ -94,12 +94,12 @@ describe('persisted asset-reference lookups', () => {
     expect(() => pageReferencesAsset(index, key('nav.png'), new Set(['child']), new AssetReferenceBudget(0))).toThrow();
   });
 
-  it('pins unslugified extensions and sentence-ending periods', () => {
+  it('keeps unusual extensions apart and reads past a sentence-ending period', () => {
     const index = indexed(snapshot([page('child', `${key('a.png@2x')} ${key('sentence.png')}.`)]));
     const lookup = (asset: string) => pageReferencesAsset(index, key(asset), new Set(['child']), new AssetReferenceBudget(10_000));
     expect(lookup('a.png@2x')).toBe(true);
     expect(lookup('a.png')).toBe(false);
-    expect(lookup('sentence.png')).toBe(false);
+    expect(lookup('sentence.png')).toBe(true);
     expect(lookup('sentence.png.')).toBe(true);
   });
 
