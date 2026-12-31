@@ -155,10 +155,14 @@ or private examples in a document you intend to publish.
 
 ## 🚀 Quick start
 
-On Linux `amd64` with Docker Compose 2.23.1 or newer, open the
-[latest release](https://github.com/lord007tn/nibleaf/releases/latest) and run
-the command in `install-command.txt` over SSH. It checks the installer’s SHA-256
-hash before starting it.
+Check the [latest release](https://github.com/lord007tn/nibleaf/releases/latest) first.
+Use its `install-command.txt` if v0.3.0 is not yet available. For v0.3.0 on Linux
+`amd64` with Docker Compose 2.23.1 or newer, run this over SSH to verify the
+installer’s SHA-256 hash and start it.
+
+```bash
+( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.3.0/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "a0ac2344406d1b63af09488572f331a48cd3b8885d1954ff11c874a7fe665863" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
+```
 
 The **[install page](https://docs.nibleaf.com/getting-started/self-hosted)** lists what to
 prepare, the manual installation and how to check the result. Then follow the
