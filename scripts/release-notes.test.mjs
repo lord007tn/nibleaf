@@ -81,7 +81,8 @@ test('layout has optional fix-only lines, compare last inside a closed fold, con
       commit('Alice', 'a@x', 'feat: editor (#43)'),
     ],
     summary: { changes: 2, contributors: [{ label: '@alice', first: true }] },
-    generated: '### Features\n\n- Editor\n\n##### &nbsp;[View changes on GitHub](url)',
+    generated:
+      '### Features\n\n- Editor\n  - Keep <template> & <IMG> &nbsp;-&nbsp; [<samp>(abcde)</samp>](url)\n\n##### &nbsp;[View changes on GitHub](url)',
   };
   const body = compose(args);
   assert.match(body, /^\*\*v0.2.0\*\* · 2 changes from 1 contributor\n\n## Highlights/);
@@ -90,6 +91,7 @@ test('layout has optional fix-only lines, compare last inside a closed fold, con
   assert.match(body, /escape &lt;details&gt; &amp; &lt;\/details&gt; \(#44\)/);
   assert.equal(body.match(/<details>/g)?.length ?? 0, 1);
   assert.match(body, /<details><summary>Full changelog<\/summary>\n\n### Features/);
+  assert.ok(body.includes('Keep &lt;template&gt; &amp; &lt;IMG&gt; &nbsp;-&nbsp; [<samp>(abcde)</samp>](url)'));
   assert.doesNotMatch(body, /<details[^>]*open|View changes on GitHub/);
   assert.match(body, /\*\*Full Changelog\*\*: .*v0.1.2\.\.\.origin\/main\n\n<\/details>\n\n## Contributors\n\n- @alice \(first-time contributor\)/);
   assert.doesNotMatch(compose({ ...args, commits: [] }), /## Fixes/);
