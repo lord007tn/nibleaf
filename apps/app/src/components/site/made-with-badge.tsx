@@ -1,6 +1,7 @@
 import { NibleafMark } from '@nibleaf/design-system/brand';
 import { siteT } from '@nibleaf/i18n/site';
 import type { ReactNode } from 'react';
+import { abuseEmail } from '@/lib/support-email';
 
 /**
  * "Made with Nibleaf" attribution + a low-key abuse-report contact, shown in the
@@ -19,6 +20,7 @@ export function MadeWithBadge({
   children?: ReactNode;
 }) {
   const t = siteT(lang);
+  const address = abuseEmail();
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[12px] text-[color:var(--theme-footer-muted,var(--muted-foreground))]">
       <a
@@ -35,10 +37,14 @@ export function MadeWithBadge({
           <span className="font-semibold">Nibleaf</span>
         </span>
       </a>
-      <span aria-hidden>·</span>
-      <a href="mailto:abuse@nibleaf.com" className="inline-flex min-h-6 items-center transition-colors hover:text-foreground">
-        {t('reportAbuse')}
-      </a>
+      {address ? (
+        <>
+          <span aria-hidden>·</span>
+          <a href={`mailto:${address}`} className="inline-flex min-h-6 items-center transition-colors hover:text-foreground">
+            {t('reportAbuse')}
+          </a>
+        </>
+      ) : null}
       {children ? (
         <>
           <span aria-hidden>·</span>

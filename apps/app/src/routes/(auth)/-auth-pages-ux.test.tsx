@@ -10,7 +10,6 @@ type Meta = { signupDisabled: boolean; providers: { google: boolean } };
 
 const mocks = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'ar',
-  supportEmail: undefined as string | undefined,
   loaderData: null as Meta | null,
   send: vi.fn(),
   verify: vi.fn(),
@@ -33,9 +32,6 @@ vi.mock('@/env', () => ({
   env: {
     VITE_APP_URL: 'https://docs.example.test',
     VITE_GITHUB_URL: 'https://github.com/example/nibleaf',
-    get VITE_SUPPORT_EMAIL() {
-      return mocks.supportEmail;
-    },
   },
 }));
 // The auth surfaces translate through AUTH_MESSAGES (MKT-001); give them the
@@ -100,7 +96,7 @@ describe('auth pages', () => {
 
   beforeEach(() => {
     mocks.locale = 'en';
-    mocks.supportEmail = undefined;
+    vi.stubEnv('VITE_SUPPORT_EMAIL', undefined);
     mocks.loaderData = { signupDisabled: false, providers: { google: true } };
     mocks.send.mockResolvedValue({ error: null });
     // A send-wait is kept per flow in this tab; each test starts without one.
@@ -111,6 +107,7 @@ describe('auth pages', () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await act(async () => root.unmount());
     container.remove();
     vi.clearAllMocks();
@@ -150,7 +147,7 @@ describe('auth pages', () => {
   });
 
   it.each(pages)('%s names the support address after the spam hint, in two lines of help', async (_name, Page) => {
-    mocks.supportEmail = 'help@example.test';
+    vi.stubEnv('VITE_SUPPORT_EMAIL', 'help@example.test');
     await reachCodeStep(Page);
     const link = container.querySelector<HTMLAnchorElement>('a[href^="mailto:"]');
     expect(link?.getAttribute('href')).toBe('mailto:help@example.test');
@@ -161,7 +158,7 @@ describe('auth pages', () => {
 
   it('keeps the support address left-to-right inside the Arabic sentence', async () => {
     mocks.locale = 'ar';
-    mocks.supportEmail = 'help@example.test';
+    vi.stubEnv('VITE_SUPPORT_EMAIL', 'help@example.test');
     await reachCodeStep(signIn);
     const link = container.querySelector<HTMLAnchorElement>('a[href^="mailto:"]');
     expect(link?.textContent).toBe('help@example.test');
@@ -173,7 +170,7 @@ describe('auth pages', () => {
   it.each(pages.flatMap(([name, Page]) => [undefined, '', 'help', 'Support <help@example.test>'].map((value) => [name, value, Page] as const)))(
     '%s keeps the code step unchanged when the support address is %j',
     async (_name, value, Page) => {
-      mocks.supportEmail = value;
+      vi.stubEnv('VITE_SUPPORT_EMAIL', value);
       await reachCodeStep(Page);
       expect(container.textContent).toContain('The code expires in 10 minutes and can be used once.');
       expect(container.textContent).toContain('No code? Check your spam folder.');
@@ -438,6 +435,21 @@ describe('auth pages', () => {
       expect(status()?.textContent).not.toBe(appeared);
       expect(status()?.textContent?.replace('\u200b', '')).toBe('Enter a valid email address');
       expect(mocks.send).not.toHaveBeenCalled();
+    });
+
+    it.each(pages)('%s keeps the built-in terms when only privacy is set', async (_name, Page) => {
+      vi.stubEnv('VITE_PRIVACY_URL', 'https://legal.test/p');
+      await render(Page);
+      expect(container.querySelector('a[href="https://legal.test/p"]')?.getAttribute('target')).toBe('_blank');
+      expect(container.querySelector('a[href="/terms"]')).not.toBeNull();
+    });
+
+    it.each(pages)('%s uses operator legal links independently', async (_name, Page) => {
+      vi.stubEnv('VITE_TERMS_URL', 'https://legal.test/t');
+      vi.stubEnv('VITE_PRIVACY_URL', 'javascript:alert(1)');
+      await render(Page);
+      expect(container.querySelector('a[href="https://legal.test/t"]')?.getAttribute('target')).toBe('_blank');
+      expect(container.querySelector('a[href="/privacy"]')).not.toBeNull();
     });
 
     it.each(pages)('%s shows the terms once, right under the heading and before both ways in', async (_name, Page) => {

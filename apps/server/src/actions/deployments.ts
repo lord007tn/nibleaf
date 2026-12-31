@@ -4,6 +4,7 @@ import { type Deployment, deliveryPlanSelect, loadDefaultDeliveryPlan, Prisma, p
 import { logger } from '@nibleaf/logger';
 import { projectAddonRowsForDelivery } from '@nibleaf/shared/addons';
 import { readApiChanges, type StoredApiChanges } from '@nibleaf/shared/openapi-changes';
+import { supportEmail } from '@nibleaf/shared/operator-support';
 import {
   normalizeRedirectPath,
   type RedirectPair,
@@ -747,7 +748,8 @@ export const enqueuePublish = async (deployment: Deployment, data: PublishDeploy
 /** A site the moderators took down publishes nothing, by any route. */
 export const assertNotTakenDown = (project: { id: string; takedownAt: Date | null }) => {
   if (project.takedownAt) {
-    throw badRequest('This site has been taken down by the platform moderators and cannot be published. Contact support@nibleaf.com.', {
+    const message = 'This site has been taken down by the platform moderators and cannot be published.';
+    throw badRequest(supportEmail ? `${message} Contact ${supportEmail}.` : message, {
       projectId: project.id,
     });
   }

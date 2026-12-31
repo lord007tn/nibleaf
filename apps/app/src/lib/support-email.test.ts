@@ -1,21 +1,15 @@
-import { expect, it, vi } from 'vitest';
-
-const mocks = vi.hoisted(() => ({ value: undefined as string | undefined }));
-vi.mock('@/env', () => ({
-  env: {
-    get VITE_SUPPORT_EMAIL() {
-      return mocks.value;
-    },
-  },
-}));
-
+import { afterEach, expect, it, vi } from 'vitest';
 import { supportEmail } from './support-email';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const label = 'a'.repeat(63);
 const longest = `${'a'.repeat(64)}@${label}.${label}.${'a'.repeat(61)}`; // 254 characters
 
 it.each(['support@example.com', 'help+docs@example.test', 'first.last@mail.example-docs.org', longest])('accepts %s', (value) => {
-  mocks.value = value;
+  vi.stubEnv('VITE_SUPPORT_EMAIL', value);
   expect(supportEmail()).toBe(value);
 });
 
@@ -39,6 +33,6 @@ it.each([
     `help@Nibleaf-Runtime-${name}.INVALID`,
   ]),
 ])('ignores %j', (value) => {
-  mocks.value = value;
+  vi.stubEnv('VITE_SUPPORT_EMAIL', value);
   expect(supportEmail()).toBeUndefined();
 });

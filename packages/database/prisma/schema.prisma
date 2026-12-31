@@ -1587,17 +1587,18 @@ model AudienceGrant {
 }
 
 model ReaderInvitation {
-  id          String    @id @default(cuid())
-  projectId   String
-  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  readerId    String
-  reader      Reader    @relation(fields: [readerId], references: [id], onDelete: Cascade)
-  tokenHash   String    @unique
-  expiresAt   DateTime
-  acceptedAt  DateTime?
-  revokedAt   DateTime?
-  createdById String
-  createdAt   DateTime  @default(now())
+  id               String    @id @default(cuid())
+  projectId        String
+  project          Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  readerId         String
+  reader           Reader    @relation(fields: [readerId], references: [id], onDelete: Cascade)
+  tokenHash        String    @unique
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  deliveryFailedAt DateTime?
+  revokedAt        DateTime?
+  createdById      String
+  createdAt        DateTime  @default(now())
 
   @@index([projectId, expiresAt])
   @@index([readerId])

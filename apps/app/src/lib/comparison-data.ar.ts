@@ -1,9 +1,10 @@
-import { ALTERNATIVES_AR, COMPARISONS_AR, PRICING_AR, ROUNDUPS_AR } from '@/components/marketing/copy/comparisons.ar';
+import { ALTERNATIVES_AR, COMPARISONS_AR, type MigrationText, PRICING_AR, ROUNDUPS_AR } from '@/components/marketing/copy/comparisons.ar';
 import {
   type AlternativesRoundup,
   type Comparison,
   comparisons,
   type FeatureCell,
+  type Migration,
   nibleafPricing,
   type PricingTable,
   roundups,
@@ -55,6 +56,16 @@ const arabicComparison = (english: Comparison): Comparison => {
   };
 };
 
+const arabicMigration = (english: Migration | undefined, text: MigrationText | undefined): Migration | undefined => {
+  if (!english) return undefined;
+  if (!text) throw new Error('An import has no Arabic wording in copy/comparisons.ar.ts');
+  return {
+    source: text.source,
+    rows: english.rows.map((row) => ({ ...row, text: wording(text.rows, row.item) })),
+    ...(english.redirect ? { redirect: { ...english.redirect, text: wording({ redirect: text.redirect ?? '' }, 'redirect') } } : {}),
+  };
+};
+
 const arabicRoundup = (english: AlternativesRoundup): AlternativesRoundup => {
   const text = wording(ROUNDUPS_AR, english.slug);
   return {
@@ -62,6 +73,7 @@ const arabicRoundup = (english: AlternativesRoundup): AlternativesRoundup => {
     ...text,
     path: arabicPath(english.path),
     breadcrumbName: text.heading,
+    migration: arabicMigration(english.migration, text.migration),
     competitorPricing: arabicPricing(english.competitorPricing),
     alternatives: english.alternatives.map((entry) => ({
       ...entry,

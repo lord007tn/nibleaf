@@ -71,6 +71,12 @@ const routes = {
     description: 'Update reader profile and audience memberships.',
     responses: ok,
   }),
+  unlinkSubject: createRouteConfig({
+    guard: [...guard],
+    tags: ['reader-access'],
+    description: 'Unlink a conflicting portal subject.',
+    responses: ok,
+  }),
   revokeReader: createRouteConfig({
     guard: [...guard],
     tags: ['reader-access'],

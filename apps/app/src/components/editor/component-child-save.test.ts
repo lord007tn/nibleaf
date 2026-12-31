@@ -123,6 +123,41 @@ function baseline(loaded: ReturnType<typeof load>) {
   }
 }
 
+// The page splice owns footnote labels, including escaped labels that the
+// editor displays differently. A successful reparse alone cannot restore them.
+it.each([
+  ['only the component', true, false],
+  ['only the footnote', false, true],
+  ['the component and the footnote', true, true],
+] as const)('keeps footnote handling when editing %s', (_name, child, note) => {
+  for (const label of ['1', 'a\\]b']) {
+    const call = `Read this[^${label}].`;
+    const definition = `[^${label}]: See the _guide_.`;
+    const loaded = load(`${call}\n\n<Note>\n  Text\n</Note>\n\n${definition}\n`);
+    const insertBefore = (text: string) => {
+      let at = -1;
+      editor.state.doc.descendants((node, pos) => {
+        if (node.text?.includes(text)) at = pos + node.text.indexOf(text);
+      });
+      expect(at).toBeGreaterThan(0);
+      editor.view.dispatch(editor.state.tr.insertText('New ', at));
+    };
+    if (child) insertBefore('Text');
+    if (note) insertBefore('See');
+    const candidate = vi.spyOn(componentSource, 'editedComponentSource');
+    const saved = emitPreservingSource(editor, loaded);
+    try {
+      expect(candidate).toHaveReturnedWith(undefined);
+    } finally {
+      candidate.mockRestore();
+    }
+    expect(saved).toEqual(baseline(loaded));
+    expect(saved.markdown).toContain(call);
+    expect(saved.markdown).toContain(child ? 'New Text' : 'Text');
+    expect(saved.markdown).toContain(note ? `[^${label}]: New See` : definition);
+  }
+});
+
 const examples = [
   '<Note>\n    Text\n\n    {/*\n      comment\n    */}\n</Note>',
   '<Note>\n    Text\n\n    {fn(\n      arg\n    )}\n</Note>',

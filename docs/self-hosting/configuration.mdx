@@ -91,26 +91,27 @@ health check cannot prove delivery.
 while no provider is configured. Set it to `false` only for an instance that signs in
 through Google: without a provider, the first owner cannot receive an email code.
 
-Set `SUPPORT_EMAIL` to the address people should write to when they need help, such
-as `support@example.com`. It adds **Email support** to the account menu and a line on
-the sign-in code screens. Left empty, neither appears. Run
-`docker compose up -d` after changing it. It requires an image newer than v0.2.1
-and the Compose file released with that image; an older Compose file does not pass
-the setting to the app.
+Set `SUPPORT_EMAIL` to a plain address such as `support@example.com` to show it
+in the account menu, on code screens, in account suspension messages and new
+sign-in emails, and when someone tries to publish a site moderators took down.
+Leave it empty to omit the address. **Report abuse** in the published footer
+uses `ABUSE_EMAIL`, then `SUPPORT_EMAIL`, and disappears if both are empty.
+Set `TERMS_URL` and `PRIVACY_URL` to absolute HTTPS URLs for your terms and
+privacy policy at sign-in and sign-up. Each empty setting keeps its built-in
+page. Update your Compose file and run `docker compose up -d` after changes.
 
 After creating the intended owners, set `DISABLE_SIGNUP=true` if registration
 should close. Existing accounts can still sign in.
 
 ## Preserve the client address behind a proxy
 
-Forward the original host and HTTPS scheme. Set `TRUSTED_PROXY_HOPS` to the
-number of addresses after the client in `X-Forwarded-For`, private ones
-included, only after capturing the real chain each service receives and
-configuring the ingress to discard untrusted forwarded headers. See
-[Readers see “Too many requests”](/self-hosting/troubleshooting#readers-see-too-many-requests)
-for worked examples. A value that is too high lets clients
-influence the address used for rate limiting; a value that is too low groups
-traffic under the proxy.
+The app, admin and API read forwarding headers only from a trusted proxy. They trust loopback, private, link-local, unique-local and carrier-grade NAT addresses by default. If your proxy or CDN connects from a public address, add its addresses to `TRUSTED_PROXY_ADDRESSES` on each receiving service. Until you list the proxy in `TRUSTED_PROXY_ADDRESSES`, the service ignores the forwarded client address, host and scheme. Visitors then share one rate limit, and redirects and links may use `http://`. If the app or admin connects to the API from a public address, add its outgoing address to `TRUSTED_PROXY_ADDRESSES` on the API. It is good practice to strip untrusted forwarding headers at the ingress.
+
+Docker Desktop, rootless Docker and Docker’s IPv6 userland proxy can present the private bridge gateway as the peer on a published port. Bind the app and API ports to `127.0.0.1` or leave them unpublished behind the reverse proxy.
+
+The source `docker-compose.yml` publishes the app and API ports only on `127.0.0.1`. If you access either port from another machine or your proxy runs on another host or a separate container network, change that port’s binding in `docker-compose.yml` to a reachable address. Adding a different host IP under `ports` in a standard override file adds a second binding and keeps the original. Port bindings for production, installer and Coolify deployments are unchanged.
+
+Forward the original host and HTTPS scheme. To set `TRUSTED_PROXY_HOPS`, see [Readers see “Too many requests”](/self-hosting/troubleshooting#readers-see-too-many-requests).
 
 ## Protect operator surfaces
 

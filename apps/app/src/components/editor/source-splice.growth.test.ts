@@ -3,6 +3,7 @@ import { growthMs, growthTestsEnabled, linearGrowthLimit } from '@nibleaf/shared
 import { Editor } from '@tiptap/core';
 import type { Transaction } from '@tiptap/pm/state';
 import { describe, expect, it } from 'vitest';
+import { footnoteLabels } from './footnote-labels';
 import { emitPreservingSource } from './source-splice';
 import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-editor';
 
@@ -158,6 +159,105 @@ describe.runIf(growthTestsEnabled)('source splice growth', () => {
     },
     120_000,
   );
+
+  // Past SPLICE_MAX_BYTES the page is the serializer's, and what to report is still looked for: both ways are timed.
+  describe.each([
+    [15_000, 60_000],
+    [51_000, 204_000],
+  ])('a paste of %i characters, and of %i', (few, many) => {
+    it.each([
+      ['a word joined to it', 'abc', 'abc'],
+      ['the same two words', 'ab ab ', 'ab ab '],
+      ['what opens a label', '[^a]b ', '\\[^a\\]b '],
+      ['brackets', ']', '\\]'],
+    ])(
+      'is followed in a footnote with an escaped label in one pass: %s',
+      (_name, typed, written) => {
+        const times = (text: string, n: number) => text.repeat(n / typed.length).trimEnd();
+        const paste =
+          (n: number): Edit =>
+          (editor) => {
+            const { doc, tr } = editor.state;
+            const last = doc.child(1);
+            const end = doc.child(0).nodeSize + last.nodeSize - 1;
+            // The paragraph under it is joined too.
+            editor.view.dispatch(tr.delete(end, end + 2).insertText(times(typed, n), end));
+          };
+        const page = () => 'Intro _here_[^x]\n\n[^a\\]b]: abc\n\nab ab end\n\nLast\n';
+        const small = edited(few, page, paste(few));
+        const large = edited(many, page, paste(many));
+        try {
+          const { markdown, rewritten } = large.emit();
+          expect(markdown.includes(times(written, many))).toBe(true);
+          expect(rewritten.length).toBeGreaterThan(0);
+          const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
+          expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+        } finally {
+          small.destroy();
+          large.destroy();
+        }
+      },
+      120_000,
+    );
+  });
+
+  it.each([
+    ['labels that open and have no end', '[^a\\'],
+    ['labels that open, as text', '\\[^a\\'],
+    ['escaped ends', '\\]'],
+    ['the start of the label', '[^a\\]'],
+  ])(
+    'looks for labels with a backslash in one pass: %s',
+    (_name, text) => {
+      const page = (n: number) => `[^a\\*b]: Private\n\n${text.repeat(n)}`;
+      const written = '\\[^a\\*b\\]: Private\n\n';
+      const find = (source: string) => {
+        const { hide, show } = footnoteLabels(source, `${written}${source}`);
+        return show(hide(source));
+      };
+      const large = page(80_000);
+      expect(find(large) === large).toBe(true);
+      const [smallMs, largeMs] = growthMs(find, page(20_000), large, { budgetMs: 60_000 });
+      expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+    },
+    120_000,
+  );
+
+  it('saves a page of labels that open and have no end in one pass', () => {
+    const page = (n: number) => `Intro _here_\n\n[^a\\*b]: Private\n\n${'[^a\\'.repeat(n)}\n`;
+    const small = edited(3000, page);
+    const large = edited(12_000, page);
+    try {
+      expect(large.emit().markdown === large.source.replace('Intro _here_', 'Ixntro *here*')).toBe(true);
+      const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
+      expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+    } finally {
+      small.destroy();
+      large.destroy();
+    }
+  }, 120_000);
+
+  it('keeps 800 footnotes with an escaped label each in one pass, against 200', () => {
+    const noted = (n: number) =>
+      `Start _here_.\n\n${Array.from({ length: n }, (_, index) => `Rule ${index}.[^${index}\\]]\n\n[^${index}\\]]: Limit applies.\n`).join('\n')}`;
+    const editNotes: Edit = (editor) => {
+      const { tr } = editor.state;
+      editor.state.doc.forEach((node, offset) => {
+        if (node.textContent.startsWith('[^')) tr.insertText('x', tr.mapping.map(offset + node.nodeSize - 2));
+      });
+      editor.view.dispatch(tr);
+    };
+    const small = edited(200, noted, editNotes);
+    const large = edited(800, noted, editNotes);
+    try {
+      expect(large.emit()).toEqual({ markdown: large.source.replaceAll('applies.', 'appliesx.'), rewritten: [] });
+      const [smallMs, largeMs] = growthMs(({ emit }) => emit(), small, large, { budgetMs: 60_000 });
+      expect(largeMs).toBeLessThanOrEqual(linearGrowthLimit(smallMs));
+    } finally {
+      small.destroy();
+      large.destroy();
+    }
+  }, 120_000);
 
   it.each([
     ['keeps', 'x', 800, 0],

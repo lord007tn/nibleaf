@@ -118,7 +118,7 @@ function isApprovedMarketingAnalyticsEvent(event: string, properties: Record<str
     return (
       exactKeys(properties, ['input_mode', 'page_path', 'product', 'rubric_version', 'tool_slug']) &&
       properties.input_mode === 'html' &&
-      properties.page_path === '/tools/rtl-documentation-readiness' &&
+      (properties.page_path === '/tools/rtl-documentation-readiness' || properties.page_path === '/ar/tools/rtl-documentation-readiness') &&
       validVersion(properties.rubric_version)
     );
   }

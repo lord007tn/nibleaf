@@ -5,6 +5,7 @@ import { AppError } from '@/errors';
 import type { ApiKeyContext, AuthSession, MembershipContext, ProjectContext, SessionUser } from '@/types/auth';
 
 type HonoVariables = RequestIdVariables & {
+  socketPeer?: string | null;
   user: SessionUser | null;
   session: AuthSession | null;
   /** Current organization (workspace) id, resolved from session or api key. */

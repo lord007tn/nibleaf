@@ -65,9 +65,8 @@ export const isPrivateIp = (ip: string): boolean => {
  * Resolve the client IP from an `x-forwarded-for` chain using RIGHTMOST-UNTRUSTED
  * parsing.
  *
- * Proxies append their peer address to X-Forwarded-For. The app's Nitro
- * /api proxy forwards this header unchanged (no xfwd option). Leftmost entries
- * can be client-supplied; ingress must sanitize untrusted forwarding headers.
+ * Trusted proxies append their peer address to X-Forwarded-For. The app
+ * forwards the accepted chain unchanged to the API.
  *
  * First drop trustedHops entries from the right, keeping at least one. The
  * rightmost remaining address is the trust boundary, even for private clients.
