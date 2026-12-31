@@ -1066,6 +1066,48 @@ describe('text joined to a footnote nothing calls is reported whatever else was 
   });
 });
 
+describe('of two footnotes on neighbouring lines, text is hidden only in the one nothing calls', () => {
+  const insertLast = (typed: string) =>
+    editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, editor.schema.node('paragraph', null, editor.schema.text(typed))));
+  const joinPublic = () => editor.view.dispatch(editor.state.tr.join(find('Public').from - 1));
+
+  it('joined to the one that is called, nothing is reported', () => {
+    const source = 'Intro[^b]\n\n[^a]: Private\n[^b]: Shared\n\nPublic\n';
+    const loaded = load(source);
+    joinPublic();
+    insertLast('Brand new.');
+    const { markdown, rewritten } = save(loaded);
+    expect(markdown).toBe('Intro[^b]\n\n[^a]: Private\n[^b]: SharedPublic\n\nBrand new.\n');
+    expect(footnotes(markdown).b).toEqual({ calls: 1, text: ['SharedPublic'] });
+    expect(rewritten).toEqual([]);
+  });
+
+  it('joined to the one nothing calls, it is reported', () => {
+    const loaded = load('Intro[^b]\n\n[^b]: Shared\n[^a]: Private\n\nPublic\n');
+    joinPublic();
+    insertLast('Brand new.');
+    const after = '[^b]: Shared\n[^a]: PrivatePublic';
+    expect(save(loaded)).toEqual({ markdown: `Intro[^b]\n\n${after}\n\nBrand new.\n`, rewritten: [{ before: 'Public', after }] });
+  });
+
+  it('cut and pasted in the one nothing calls, above the other, it is reported', () => {
+    const loaded = load('Intro[^b]\n\n[^a]: Private\n[^b]: Shared\n\nPublic\n');
+    removeBlock('Public');
+    typeAfter('Private', ' Public');
+    insertLast('Brand new.');
+    const after = '[^a]: Private Public\n[^b]: Shared';
+    expect(save(loaded)).toEqual({ markdown: `Intro[^b]\n\n${after}\n\nBrand new.\n`, rewritten: [{ before: 'Public', after }] });
+  });
+
+  it('joined to the one nothing calls, after what looks like a label in it', () => {
+    const loaded = load('Intro\n\n[^a]: Private\n\nPublic\n');
+    typeAfter('Private', ' [^x]: more.');
+    joinPublic();
+    insertLast('Brand new.');
+    expect(save(loaded).rewritten.map(({ before }) => before)).toEqual(['Public']);
+  });
+});
+
 describe('a footnote whose label has a backslash stays a footnote (#1181)', () => {
   it.each(['a\\]b', 'a\\[b', 'a\\*b', 'a\\_b', '\\*', 'a\\\\b', 'ملاحظة\\]١', 'a\\]b\\]c', 'a\\<b', 'a\\]&amp;b'])('[^%s]', (label) => {
     const source = `Intro[^${label}] _here_.\n\n[^${label}]: Private _Secret_\n\nThe _end_[^${label}]\n`;
@@ -1128,6 +1170,21 @@ describe('a footnote whose label has a backslash stays a footnote (#1181)', () =
     expect(save(loaded)).toEqual({
       markdown: source.replace('[^a\\*b]: Private', '\\[^a\\*b\\]: Privates'),
       rewritten: [{ before: '[^a\\*b]: Private', after: '\\[^a\\*b\\]: Privates' }],
+    });
+  });
+
+  // Published readers fold case, and are shown the first of two footnotes with one label.
+  it.each([
+    ['ß', 'ss'],
+    ['σ', 'ς'],
+  ])('two labels that are one to readers (%s and %s): the edited one is text, which is reported', (one, other) => {
+    const source = `Intro[^a\\*${one}]\n\n[^a\\*${one}]: First\n\n[^a\\*${other}]: Second\n`;
+    const loaded = load(source);
+    typeAfter('Second', 's');
+    const after = `\\[^a\\*${other}\\]: Seconds`;
+    expect(save(loaded)).toEqual({
+      markdown: source.replace(`[^a\\*${other}]: Second`, after),
+      rewritten: [{ before: `[^a\\*${other}]: Second`, after }],
     });
   });
 
