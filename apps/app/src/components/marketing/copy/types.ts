@@ -163,6 +163,34 @@ export interface LandingCopy {
 /** Use-case pages (PR2): `/use-cases/<slug>` and `/ar/use-cases/<slug>`. */
 export type UseCaseSlug = 'support-teams' | 'product-docs' | 'api-docs';
 
+/** An answer beside a refusal: what Ask AI shows when the docs cover a question, and when they don't. */
+export interface AnswerExamples {
+  answered: { title: string; question: string; answer: string; sourceLabel: string; source: string };
+  refused: { title: string; question: string; answer: string; support: string; after: string };
+  caption: string;
+}
+
+/** A person working with an AI assistant connected to their docs. */
+export interface ConversationExample {
+  person: string;
+  assistant: string;
+  turns: { from: 'person' | 'assistant'; text: string }[];
+  caption: string;
+}
+
+/** One API endpoint, described in the page language with its code left to right. */
+export interface EndpointExample {
+  title: string;
+  /** Method and path, for example `POST /v1/invoices`. */
+  operation: string;
+  description: string;
+  fieldsLabel: string;
+  fields: { name: string; description: string }[];
+  requestLabel: string;
+  request: string;
+  caption: string;
+}
+
 export interface UseCaseCopy {
   slug: UseCaseSlug;
   meta: { title: string; description: string };
@@ -186,7 +214,18 @@ export interface UseCaseCopy {
    * How Nibleaf helps, each backed by a real capability. A section without a
    * real capture of that capability has no media rather than a borrowed image.
    */
-  solutions: (Omit<FeatureSection, 'media'> & { media?: MediaRef; bodyLink?: Cta })[];
+  solutions: (Omit<FeatureSection, 'media' | 'cta'> & {
+    media?: MediaRef;
+    bodyLink?: Cta;
+    /** Written-out examples, for what no capture shows. */
+    answers?: AnswerExamples;
+    conversation?: ConversationExample;
+    endpoint?: EndpointExample;
+    /** Setup guides in the product docs. */
+    links?: Cta[];
+  })[];
+  /** Markdown the reader can copy into their own help center. */
+  template?: { title: string; body: string; markdown: string };
   /** A plain workflow for this team, 3–5 steps. */
   workflow: {
     title: string;

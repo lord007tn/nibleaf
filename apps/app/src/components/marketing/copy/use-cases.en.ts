@@ -95,11 +95,33 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
         body: 'Ask AI answers only from your published docs and links each answer to the exact sections it used, so customers and agents can verify it.',
         bullets: [
           'Replies in the customer’s language, Arabic included',
-          'When it isn’t confident, it says so and shows suggested articles and your support link',
+          'When your docs don’t cover a question, it says so and shows your support link if you’ve added one',
           'Customers rate answers, and you see which questions went unanswered',
         ],
         note: askAiNote,
+        links: [
+          { label: 'Turn on Ask AI', href: 'https://docs.nibleaf.com/use-nibleaf/ai-assistant' },
+          { label: 'Connect your AI provider', href: 'https://docs.nibleaf.com/use-nibleaf/smart-ai' },
+          { label: 'Set up AI answers on your own server', href: 'https://docs.nibleaf.com/self-hosting/search-ai' },
+        ],
         media: media.chat,
+        answers: {
+          answered: {
+            title: 'Your docs cover the question',
+            question: 'How do I export my notes?',
+            answer: 'Open Settings, select Export, then choose PDF or Markdown.',
+            sourceLabel: 'Source:',
+            source: '“Choose a format” in “Export your notes”',
+          },
+          refused: {
+            title: 'Your docs don’t cover it',
+            question: 'Can I share a note with someone outside my company?',
+            answer: 'I couldn’t find a clear answer in the docs. Try searching with different words, or contact support for help.',
+            support: 'The customer also sees a “Contact support” link if you’ve added one.',
+            after: 'If this question is saved, you’ll find it under “Content gaps”, where you can start an article from it.',
+          },
+          caption: 'Example for a fictional notes app.',
+        },
       },
       {
         id: 'find-gaps',
@@ -125,7 +147,22 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
           'Changes save as drafts; publishing needs a fresh preview and your confirmation',
         ],
         note: mcpNote,
-        media: media.mcp,
+        links: [{ label: 'Connect an AI assistant', href: 'https://docs.nibleaf.com/use-nibleaf/ai-assistants' }],
+        conversation: {
+          person: 'You',
+          assistant: 'AI assistant',
+          turns: [
+            { from: 'person', text: 'Which Arabic search terms returned no results this week?' },
+            { from: 'assistant', text: '«تغيير البريد الإلكتروني» returned no results, and no Arabic article covers it. Should I draft one?' },
+            { from: 'person', text: 'Yes, in Arabic.' },
+            {
+              from: 'assistant',
+              text: 'I saved a draft called «كيف أغيّر بريدي الإلكتروني؟». Here is the publish preview: one new page. Should I publish it?',
+            },
+            { from: 'person', text: 'I’ve read it. Publish it.' },
+          ],
+          caption: 'Example conversation. Your assistant’s wording will differ.',
+        },
       },
       {
         id: 'bilingual-help-center',
@@ -143,6 +180,27 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
         media: media.arabic,
       },
     ],
+    template: {
+      title: 'An article template to copy',
+      body: 'Copy it into a new page with “Edit as Markdown (advanced)”, then replace the text in brackets and the example support address.',
+      markdown: `# How do I [task]?
+
+**Who this is for:** [role, plan or product version]
+
+[Answer the question in one sentence.]
+
+## Steps
+
+1. Open **[menu name]**.
+2. Select **[button name]**.
+3. Check that you see [result].
+
+## If it doesn't work
+
+- If you see [message], [what to check].
+- If that doesn't help, [contact support](https://example.com/support)
+  and tell us [what to include]. Don't send passwords or access keys.`,
+    },
     workflow: {
       title: 'A weekly routine for your support team',
       steps: [
@@ -163,7 +221,7 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
         },
         {
           q: 'What do customers see when the AI isn’t sure?',
-          a: 'A plain message that it couldn’t find a reliable answer, with suggested articles and your support link if you’ve added one. Every answer also shows its sources, and the panel reminds readers that AI can make mistakes.',
+          a: 'A plain message that it couldn’t find a clear answer in the docs, with your support link if you’ve added one. Every answer also shows its sources, and the panel reminds readers that AI can make mistakes.',
         },
         {
           q: 'Can we see what customers asked?',
@@ -381,6 +439,23 @@ export const useCasesEn: Record<UseCaseSlug, UseCaseCopy> = {
         ],
         noteLabel: 'Availability',
         note: groupAvailabilityNote('Reader themes, including Signal', ['readerThemes'], 'en'),
+        endpoint: {
+          title: 'Create an invoice',
+          operation: 'POST /v1/invoices',
+          description: 'Creates an invoice for a customer and returns its number.',
+          fieldsLabel: 'Request fields',
+          fields: [
+            { name: 'customer_id', description: 'The customer’s ID. Required.' },
+            { name: 'amount', description: 'The amount in the currency’s smallest unit. Required.' },
+            { name: 'currency', description: 'The three-letter currency code, such as SAR. Required.' },
+          ],
+          requestLabel: 'Example request',
+          request: `curl -X POST https://api.example.com/v1/invoices \\
+  -H "Authorization: Bearer $API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"customer_id": "cus_42", "amount": 15000, "currency": "SAR"}'`,
+          caption: 'Example endpoint description for a fictional billing API.',
+        },
       },
       {
         id: 'markdown-git',
