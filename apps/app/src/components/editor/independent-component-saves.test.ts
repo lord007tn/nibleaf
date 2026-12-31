@@ -43,10 +43,12 @@ for (const [name, page, block] of [
 ] as const) {
   it.each([
     ['table', ['| one | b |', '| --- | --- |', '| c | d |', '| e | f |'], '| one | b |', '| New one | b |'],
+    ['list', ['- one **bold**', '- two', '- three', '- four'], '- one **bold**', '- New one **bold**'],
     // Repeated text makes the editor write the block instead of replacing a unique literal.
     ['code block', ['```text', 'one', 'two', 'one', '```'], 'one', 'New one'],
-  ] as const)(`${name} lines keeps untouched endings in an edited %s`, (_kind, lines, before, after) => {
-    const source = ['<Note>', 'Text', '</Note>', '', 'Plain', '', lines.join(block), ''].join(page);
+  ] as const)(`${name} lines keeps untouched endings in an edited %s`, (kind, lines, before, after) => {
+    const note = kind === 'table' ? 'Text' : '    Text';
+    const source = ['<Note>', note, '</Note>', '', 'Plain', '', lines.join(block), ''].join(page);
     const original = load(source);
     type('one', 'New ');
     const expected = source.replace(before + block, after + page);
