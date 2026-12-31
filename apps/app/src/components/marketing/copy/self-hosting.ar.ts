@@ -26,7 +26,10 @@ export const selfHostingAr: SelfHostingCopy = {
   requirements: {
     title: 'المتطلبات الرئيسية للخادم',
     items: [
-      { title: 'الخادم', body: 'نظام Linux بمعمارية amd64 (x86_64)، مع Docker Engine وDocker Compose v2. لا تدعم الصورة المنشورة معمارية ARM.' },
+      {
+        title: 'الخادم',
+        body: 'نظام Linux بمعمارية amd64 (x86_64)، مع Docker Engine وDocker Compose 2.23.1 أو أحدث. لا تدعم الصورة المنشورة معمارية ARM.',
+      },
       { title: 'العناوين', body: 'اسم نطاق للوحة التحكم، وآخر لتخزين الملفات، ووكيل عكسي يتولى TLS.' },
       { title: 'تسجيل الدخول', body: 'خدمة Postmark أو خادم SMTP لإرسال رموز الدخول بالبريد. ويمكنك ضبط تسجيل الدخول عبر Google بدلًا من ذلك.' },
       { title: 'النسخ الاحتياطية', body: 'مساحة للنسخ الاحتياطية من قاعدة البيانات والملفات، ومكان خارج الخادم لحفظها.' },

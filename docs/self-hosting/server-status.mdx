@@ -3,7 +3,7 @@ title: 'Check the server status'
 description: 'Give yourself the server admin role, then see the running version, waiting migrations, and which services work.'
 audience: 'self-hosted Nibleaf operators'
 content_type: 'how-to'
-last_reviewed: '2026-12-23'
+last_reviewed: '2027-01-01'
 verified_against: 'docker-entrypoint.sh, apps/server/src/scripts/grant-admin.ts, apps/server/src/actions/server-status.ts, apps/server/src/actions/release-check.ts, packages/bullmq/src/heartbeat.ts, and packages/database/src/migration-status.ts'
 lang: 'en'
 dir: 'ltr'
@@ -12,7 +12,7 @@ translation_key: 'self-hosting/server-status'
 
 **Account settings → Server status** shows server admins the running version,
 whether migrations are waiting, and which services are set up and working. The
-page and the `grant-admin` command are not in v0.2.1; they need a later image.
+page and the `grant-admin` command are available from v0.3.0.
 
 ## Give yourself the server admin role
 

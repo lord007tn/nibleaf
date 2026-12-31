@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ role: 'admin', rehearse: vi.fn(), run: vi.fn(), log: vi.fn(), track: vi.fn(), notify: vi.fn() }));
 vi.mock('@/actions/importers', () => ({
-  importers: { gitbook: { run: mocks.run }, mintlify: { run: vi.fn() }, ghost: { run: vi.fn() } },
+  importers: { gitbook: { run: mocks.run }, mintlify: { run: mocks.run }, ghost: { run: vi.fn() } },
   rehearseGitBookImport: mocks.rehearse,
 }));
 vi.mock('@nibleaf/logger', async (original) => ({
@@ -25,6 +25,7 @@ vi.mock('@/lib/hono/context', async (original) => ({
 vi.mock('@/middlewares/guard', async (original) => ({
   ...(await original<typeof import('@/middlewares/guard')>()),
   isAuthenticated: async (ctx: { set: (key: string, value: unknown) => void }, next: () => Promise<void>) => {
+    ctx.set('locale', 'ar');
     ctx.set('user', { id: 'user' });
     await next();
   },
@@ -50,6 +51,11 @@ beforeEach(() => {
   mocks.log.mockReset();
   mocks.track.mockReset().mockResolvedValue(undefined);
   mocks.notify.mockReset().mockResolvedValue(undefined);
+});
+
+it.each(['mintlify', 'gitbook'])('passes the interface language to %s', async (path) => {
+  expect((await post(path)).status).toBe(200);
+  expect(mocks.run).toHaveBeenCalledWith(expect.objectContaining({ locale: 'ar' }));
 });
 
 it('previews a GitBook import for an admin, without recording an import', async () => {

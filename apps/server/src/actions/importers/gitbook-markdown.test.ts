@@ -8,6 +8,7 @@ import {
   expandGitBookIncludes,
   extractGitBookTitle,
   findGitBookSpaceLinks,
+  hasUnreadableConditions,
   parseGitBookFrontmatter,
   plainGitBookText,
 } from './gitbook-markdown';
@@ -454,13 +455,63 @@ describe('convertGitBookMarkdown', () => {
     expect(convert(source).content).toBe(source);
   });
 
-  it('unwraps unknown and conditional blocks and reports them', () => {
-    const { content, warnings } = convert('{% if visitor.claims.plan %}\nPro\n{% endif %}\n{% mystery a="b" %}\nKept\n{% endmystery %}');
-    expect(content).toBe('Pro\n\nKept');
-    expect(warnings).toEqual([
-      'Adaptive-content conditions ({% if %}) were removed; all conditional content is now visible to every reader.',
-      'Unsupported GitBook block "{% mystery %}" was removed; its content was kept.',
-    ]);
+  it.each([
+    'one{% elif b %}two{% elsif c %}three{% else %}four',
+    'one{% if b %}two{% endif %}three',
+    '\n- one\n- two\n\n| a |\n|---|\n| secret |\n',
+    '\n~~~md\n{% endif %}\n~~~\nsecret',
+  ])('leaves out the entire conditional block around %s', (body) => {
+    expect(convert(`Before{% if visitor.claims.plan %}${body}{% endif %}After`).content).toBe('BeforeAfter');
+  });
+
+  it('leaves out everything after an unclosed condition', () => {
+    expect(convert('Before{% if a %}one{% if b %}two{% endif %}three').content).toBe('Before');
+  });
+
+  it('keeps code spans to their paragraph', () => {
+    expect(convert('Press the ` key.\n\n{% if a %}\nSECRET\n{% endif %}\n\nRun `npm i`.').content).toBe('Press the ` key.\n\nRun `npm i`.');
+  });
+  it.each(['{% if a }SECRET{% endif %}', '{% if a == "{%" %}SECRET{% endif %}', '{% if a SECRET'])(
+    'omits an unreadable condition through the end of the file: %s',
+    (input) => {
+      expect(convert(`Public\n${input}`).content).toBe('Public');
+    },
+  );
+  it.each(['- item\n  - nested\n\n', '- item\n\n', '{% hint %}\n\n', '{% tabs %}\n{% tab title="x" %}\n\n'])(
+    'omits indented conditions in a container: %s',
+    (before) => {
+      expect(convert(`${before}    {% if a %}\n    SECRET\n    {% endif %}`).content).not.toContain('SECRET');
+    },
+  );
+  it.each([
+    '<pre><code>{% if a %}</code></pre>',
+    '\\{% if a %}',
+    'Example\n\n    {% if a %}\n    literal\n    {% endif %}',
+    '- item\n\nAfter\n\n    {% if a %}',
+  ])('preserves literal examples: %s', (source) => {
+    const text = `${source}\n\nPublic`;
+    expect(convert(text).content).toBe(text);
+  });
+  it('ignores empty page settings', () => {
+    expect(parseGitBookFrontmatter("---\ntags: []\ncover: ''\nkeywords: []\n---\nBody").meta).toEqual({});
+  });
+
+  it('keeps fenced examples in a hint and leaves out surrounding conditional prose', () => {
+    const source = '{% hint %}\n\n~~~md\n{% if x %}example{% endif %}\n~~~\n\n    {% if x %}SECRET{% endif %}\n{% endhint %}';
+    const { content } = convert(source);
+    expect(content).toContain('{% if x %}example{% endif %}');
+    expect(content).not.toContain('SECRET');
+  });
+
+  it('keeps conditions in code examples as written', () => {
+    const source = '~~~md\n{% if a %}one{% else %}two{% endif %}\n~~~';
+    expect(convert(source).content).toBe(source);
+  });
+
+  it('still unwraps unknown blocks and reports them', () => {
+    const { content, warnings } = convert('{% mystery a="b" %}\nKept\n{% endmystery %}');
+    expect(content).toBe('Kept');
+    expect(warnings).toEqual(['Unsupported GitBook block "{% mystery %}" was removed; its content was kept.']);
   });
 
   it('reports missing files and OpenAPI blocks', () => {
@@ -605,4 +656,77 @@ describe('GitBook video URLs', () => {
       expect(converted.issues).toHaveLength(1);
     },
   );
+});
+
+describe('GitBook source boundaries', () => {
+  it.each([
+    '- Press the ` key\n- BODY\n- Run `npm i`',
+    '| A |\n| --- |\n| ` |\n| BODY |\n| `npm i` |',
+    '> `\n>\n> BODY\n>\n> `npm i`',
+    '# Press `\nBODY\nRun `npm i`',
+    '<a title="`">one</a>\nBODY\n<a title="`">two</a>',
+    '{% hint %}\nPress `\n{% endhint %}\nBODY\nRun `npm i`',
+    '{% tabs %}\n{% tab title="one" %}\nPress `\n{% endtab %}\n{% tab title="two" %}\nBODY\nRun `npm i`\n{% endtab %}\n{% endtabs %}',
+    '<div>\nPress `\nBODY\nRun `npm i`\n</div>',
+    '[one](a "`")\nBODY\n[two](b "`")',
+    'Press `\r\rBODY\r\rRun `npm i`',
+  ])('keeps code spans within Markdown blocks: %s', (source) => {
+    for (const body of ['{% if visitor.claims.pro %}SECRET{% endif %}', '<code class="expression">visitor.pro ? "SECRET" : ""</code>']) {
+      const conditions = vi.fn();
+      expect(convertGitBookMarkdown(source.replace('BODY', body), { conditions, resolveFile: () => undefined }).content).not.toContain('SECRET');
+      expect(conditions).toHaveBeenCalledWith(1, undefined);
+    }
+  });
+  it.each(['{% step %}', '{% column %}', '{% update %}', '<details>', '{% tabs %}\n\n    {% tab title="a" %}', '{% hint\n style="info" %}'])(
+    'omits indented conditions inside %s',
+    (start) => {
+      expect(convert(`${start}\n\n    {% if a %}SECRET{% endif %}\n\n`).content).not.toContain('SECRET');
+    },
+  );
+  it.each([
+    ['<pre><code>', '</code></pre>'],
+    ['{% raw %}', '{% endraw %}'],
+  ])('limits literal examples to matching %s pairs', (open, close) => {
+    const result = convert(`${open}x\n{% if a %}SECRET{% endif %}\n${open}y${close}`);
+    expect(result.content).not.toContain('SECRET');
+    expect(result.content).toContain('y');
+  });
+  it.each(['<code class=expression>', '<code title="a>b" class="expression">', '<code class="expression">'])('reads visitor data in %s', (open) => {
+    for (const ref of [
+      'visitor["claims"]',
+      'visitor?.claims',
+      'visitor .claims',
+      'visitor&#46;claims',
+      '<code>visitor</code>.claims',
+      '<code>x</code> + visitor.claims',
+    ]) {
+      expect(convert(`${open + ref} ? "SECRET" : ""</code>`).content).toBe('');
+    }
+  });
+  it.each(['hint', 'tab'])('preserves indented code samples in %s', (kind) => {
+    expect(convert(`{% ${kind} %}\n\n    <img src="q.png">\n\n{% end${kind} %}`).content).toContain('<img src="q.png">');
+  });
+  it('keeps ambiguous conditions hidden when a page exceeds the reader parse budget', () => {
+    const long = 'x'.repeat(400_001);
+    expect(hasUnreadableConditions(long)).toBe(false);
+    expect(hasUnreadableConditions(`${long}\n\n\`{% if x %}\``)).toBe(true);
+  });
+  it('keeps the literal content of whitespace-controlled raw blocks', () => {
+    const result = convert('{%- raw -%}{% if x %}literal{% endif %}{%- endraw -%}');
+    expect(result.content).toBe('{% if x %}literal{% endif %}');
+    expect(result.changes).toContainEqual({ kind: 'unsupported', name: 'raw' });
+  });
+  it('keeps ordinary variables when the opening tag mentions visitors', () => {
+    const result = convert('<code class="expression" title="Visitor count">space.vars.total</code>');
+    expect(result.content).toContain('space.vars.total');
+    expect(result.changes).toContainEqual({ kind: 'variables' });
+  });
+  it('removes visitor expressions written with character references', () => {
+    expect(convert('<code class="expression">vis&#105;tor.claims ? "text" : ""</code>').content).toBe('');
+  });
+  it('removes raw wrappers and reports unsupported formatting', () => {
+    const result = convert('{% raw %}{% if a %}example{% endraw %}');
+    expect(result.content).toBe('{% if a %}example');
+    expect(result.changes).toContainEqual({ kind: 'unsupported', name: 'raw' });
+  });
 });

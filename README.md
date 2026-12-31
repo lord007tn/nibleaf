@@ -155,11 +155,13 @@ or private examples in a document you intend to publish.
 
 ## 🚀 Quick start
 
-On a Linux `amd64` server with Docker Compose v2, run this in an SSH terminal. It
-downloads the v0.2.1 installer, checks its SHA-256 hash and starts it:
+Check the [latest release](https://github.com/lord007tn/nibleaf/releases/latest) first.
+Use its `install-command.txt` if v0.3.0 is not yet available. For v0.3.0 on Linux
+`amd64` with Docker Compose 2.23.1 or newer, run this over SSH to verify the
+installer’s SHA-256 hash and start it.
 
 ```bash
-( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.2.1/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "b653c9e51106ff0d6778ad65163ebbed08c57c5dbc7c2ac869a31e9c32778032" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
+( set -eu; d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; curl -fsSLo "$d/nibleaf-install.sh" https://github.com/lord007tn/nibleaf/releases/download/v0.3.0/nibleaf-install.sh; actual=$(openssl dgst -sha256 "$d/nibleaf-install.sh"); actual=${actual##* }; [ "$actual" = "ee026bea9123d932080043de714f18909136788c865c11a7c678e556cff44d0e" ] || { echo "Nibleaf installer checksum mismatch" >&2; exit 1; }; sh "$d/nibleaf-install.sh" )
 ```
 
 The **[install page](https://docs.nibleaf.com/getting-started/self-hosted)** lists what to
@@ -171,16 +173,13 @@ Before you start:
 
 - You need two public hostnames with HTTPS: one for the dashboard and one for storage.
 - Configure Postmark or SMTP for email-code sign-in, or configure Google sign-in.
-- On v0.2.1, image uploads fail with the bundled storage. See
-  [troubleshooting](https://docs.nibleaf.com/self-hosting/troubleshooting#uploads-fail-in-the-browser).
-- Use the Compose file and image from the same
-  [release](https://github.com/lord007tn/nibleaf/releases/latest). Source `main` can
-  contain release pins that are not yet published.
+- Use the Compose file and image from the same release. Source `main` can point to unpublished assets.
 
 Database migrations run through the one-shot `migrate` service. Follow the
 **[backup and upgrade guide](https://docs.nibleaf.com/self-hosting/backups-upgrades)**
 and the target release's migration instructions before changing image versions;
-do not re-run the installer to upgrade. The v0.1.2 to v0.2.1 transition requires
+do not re-run the installer to upgrade. From v0.2.1 follow the
+[v0.3.0 upgrade guide](https://docs.nibleaf.com/self-hosting/upgrade-v0-3). The v0.1.2 to v0.2.1 transition requires
 the [staged upgrade guide](https://docs.nibleaf.com/self-hosting/upgrade-v0-2).
 Open **`$APP_URL/sign-up`** to create the
 first account and starter workspace; production does not seed demo credentials.
@@ -216,9 +215,9 @@ production; Mailpit captures messages locally and does not deliver them external
 
 </details>
 
-### Container operator commands after v0.2.1
+### Container operator commands from v0.3.0
 
-Later images omit pnpm. Invoke the installed operator entrypoints directly:
+The v0.3.0 image omits pnpm. Invoke the installed operator entrypoints directly:
 
 ```bash
 docker compose exec -T server /app/docker-entrypoint.sh search-reindex-all

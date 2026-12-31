@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import { closesMarkdownFence, type MarkdownFence, openingMarkdownFence, protectMarkdownCode } from '@nibleaf/shared/markdown-code';
+import { MARKDOWN_PARSE_MAX_LENGTH, markdownCodeRanges } from '@nibleaf/shared/markdown-code-usage';
 import { forwardIndexOf } from '@nibleaf/shared/markup-scan';
+import { normalizeMdxBlocks } from '@nibleaf/shared/reader-markdown';
 import { ImportError } from '../../errors';
 import { GitBookImportBudget } from './gitbook-budget';
 import { liquidPairs, liquidTokens, stripHeadingEnd } from './gitbook-tokens';
@@ -37,11 +40,18 @@ export interface GitBookPageMeta {
   unreadable?: boolean;
   /** GitBook keeps the page out of search engines, and with `noIndex` also out of its own search. */
   noindex?: boolean;
+  omittedMetadata?: boolean;
   mode?: 'wide';
   hideToc?: boolean;
 }
 
 const isDict = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const hasValue = (value: unknown): boolean => {
+  if (Array.isArray(value)) return value.length > 0;
+  if (isDict(value)) return Object.keys(value).length > 0;
+  return typeof value === 'string' ? Boolean(value.trim()) : Boolean(value);
+};
 
 /** GitBook frontmatter is real YAML (folded descriptions, nested `layout`), so
  * the shared line-based reader is not enough here. A file whose front matter can't
@@ -53,6 +63,7 @@ export const parseGitBookFrontmatter = (raw: string): { meta: GitBookPageMeta; b
   const meta: GitBookPageMeta = {};
   if (typeof data.description === 'string' && data.description.trim()) meta.description = data.description.trim().replace(/\s+/g, ' ');
   if (typeof data.icon === 'string' && data.icon.trim()) meta.icon = data.icon.trim();
+  if (Object.keys(data).some((key) => /^(?:cover|tags|keywords|search[-_]?keywords)$/i.test(key) && hasValue(data[key]))) meta.omittedMetadata = true;
   if (data.hidden === true) meta.hidden = true;
   // Any condition counts, also an empty one: Nibleaf can't tell who may see the page.
   if (Object.keys(data).some((key) => key.toLowerCase() === 'if')) meta.limited = true;
@@ -63,14 +74,213 @@ export const parseGitBookFrontmatter = (raw: string): { meta: GitBookPageMeta; b
   return { meta, body };
 };
 
+const containers = new Set([
+  'hint',
+  'tabs',
+  'tab',
+  'stepper',
+  'step',
+  'columns',
+  'column',
+  'updates',
+  'update',
+  'content-ref',
+  'prompt',
+  'swagger',
+  'openapi',
+  'openapi-operation',
+  'openapi-schemas',
+  'openapi-webhook',
+]);
+const conditionTag = /{%\s*(?:-\s*)?(?:if|endif|else|elif|elsif)\b/i;
+const visitor = /\bvisitor\b/i;
+const expressionTag = /<code\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
+const maskRanges = (source: string, ranges: [number, number][]) => {
+  const prefix = `\uE002${randomUUID()}:`;
+  const marker = new RegExp(`${prefix}(\\d+)\uE003`, 'g');
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const [index, [start, end]] of ranges.entries()) {
+    parts.push(source.slice(cursor, start), `${prefix}${index}\uE003`);
+    cursor = end;
+  }
+  parts.push(source.slice(cursor));
+  return {
+    content: parts.join(''),
+    restore: (value: string) =>
+      value.replace(marker, (_, id: string) => {
+        const range = ranges[Number(id)];
+        return range ? source.slice(...range) : '';
+      }),
+  };
+};
+
+// Blank container delimiters so they separate paragraphs without moving offsets.
+const protectSpans = (text: string) => {
+  if (!text.includes('`')) return { content: text, restore: (value: string) => value };
+  if (text.length > MARKDOWN_PARSE_MAX_LENGTH) return protectMarkdownCode(text, { fences: false });
+  const input = text.replace(/{%\s*-?\s*(?:end)?([\w-]+)[^{}]*?%}/g, (tag, name: string) => (containers.has(name) ? ' '.repeat(tag.length) : tag));
+  const ranges = markdownCodeRanges(input, true);
+  // Above the reader's parse budget, preserve examples conservatively. The
+  // final check will hide the page if any condition remains ambiguous.
+  return ranges ? maskRanges(text, ranges) : protectMarkdownCode(text, { fences: false, inlineByParagraph: true });
+};
+const conditionLines = (source: string) => {
+  const code = importCodeLines(source);
+  if (!code.includes(true) || !/{%|<details\b/i.test(source)) return code;
+  const fences = importCodeLines(source, false);
+  const tags = liquidTokens(source).filter((tag) => containers.has(tag.name.replace(/^end/, '')));
+  for (const match of source.matchAll(/<\/?details\b[^<>]*>/gi))
+    tags.push({ name: match[0][1] === '/' ? 'enddetails' : 'details', start: match.index, end: match.index + match[0].length, attributes: '' });
+  tags.sort((a, b) => a.start - b.start);
+  let depth = 0,
+    offset = 0,
+    index = 0;
+  for (const [line, raw] of (source.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? []).entries()) {
+    offset += raw.length;
+    if (depth && !fences[line]) code[line] = false;
+    while (index < tags.length && (tags[index]?.start ?? Number.POSITIVE_INFINITY) < offset) {
+      const tag = tags[index++];
+      if (tag && !code[line]) depth = Math.max(0, depth + (tag.name.startsWith('end') ? -1 : 1));
+    }
+  }
+  return code;
+};
+
+const protectGitBookCode = (source: string, omitting = false) => {
+  const markdown = protectImportCode(source, { code: omitting ? conditionLines(source) : importCodeLines(source), protectSpans });
+  const text = markdown.content;
+  if (!/<pre\b|{%\s*-?\s*raw\b|\\{%/i.test(text)) return markdown;
+  const ranges: [number, number][] = [];
+  const stack: { kind: string; start: number; end: number }[] = [];
+  for (const match of text.matchAll(/<pre\b[^<>]*>\s*<code\b[^<>]*>|<\/code>\s*<\/pre>|{%\s*-?\s*(?:end)?raw\s*-?\s*%}/gi)) {
+    const tag = match[0];
+    const end = match.index + tag.length;
+    const kind = tag.startsWith('<') ? 'pre' : 'raw';
+    if (!/^<\/|^{%\s*-?\s*end/i.test(tag)) stack.push({ kind, start: match.index, end });
+    else if (stack.at(-1)?.kind === kind) {
+      const open = stack.pop();
+      if (open) {
+        while ((ranges.at(-1)?.[0] ?? -1) > open.start) ranges.pop();
+        ranges.push(kind === 'raw' && !omitting ? [open.end, match.index] : [open.start, end]);
+      }
+    }
+  }
+  const literals = maskRanges(text, ranges);
+  const escaped = maskRanges(
+    literals.content,
+    Array.from(literals.content.matchAll(/\\{%[^{}]*?%}/g), (m) => [m.index, m.index + m[0].length]),
+  );
+  return {
+    blocks: markdown.blocks,
+    content: escaped.content,
+    restore: (value: string) => markdown.restore(literals.restore(escaped.restore(value))),
+  };
+};
+const isExpression = (tag: string) => htmlAttribute(tag.slice(0, -1), 'class')?.split(/\s+/).includes('expression');
+const hasVariable = (source: string) => {
+  for (const [tag] of source.matchAll(expressionTag)) if (isExpression(tag)) return true;
+  return false;
+};
+
+// Keep source offsets until removal. Only the expression's body can read
+// visitor data. Prose and attributes on the wrapper are unrelated.
+function* visitorExpressions(source: string) {
+  let start = -1,
+    bodyStart = 0,
+    depth = 0;
+  const tags = new RegExp(`${expressionTag.source}|</code\\s*>`, 'gi');
+  for (const match of source.matchAll(tags)) {
+    if (match[0].startsWith('</')) {
+      if (start < 0 || --depth > 0) continue;
+      if (visitor.test(decodeImportEntities(source.slice(bodyStart, match.index)))) yield { start, end: match.index + match[0].length };
+      start = -1;
+    } else if (start >= 0) depth++;
+    else if (isExpression(match[0])) {
+      start = match.index;
+      bodyStart = start + match[0].length;
+      depth = 1;
+    }
+  }
+  // A partial expression cannot be removed reliably. Leave it for review.
+  if (start >= 0 && visitor.test(decodeImportEntities(source.slice(bodyStart)))) yield { start, end: undefined };
+}
+
+const hasCondition = (text: string) => conditionTag.test(text) || !visitorExpressions(text).next().done;
+
+// Independently check the converted page using the reader's Markdown grammar.
+export const hasUnreadableConditions = (content: string) => {
+  if (!/{%|&|<code\b/i.test(content)) return false;
+  if (!hasCondition(decodeImportEntities(content))) return false;
+  if (content.length > MARKDOWN_PARSE_MAX_LENGTH) return true;
+  const source = normalizeMdxBlocks(content);
+  const ranges = markdownCodeRanges(source);
+  if (!ranges) return true;
+  return hasCondition(decodeImportEntities(maskRanges(source, ranges).content));
+};
+
+export type ConditionNote = (count: number, issue?: 'unclosed' | 'unmatched') => void;
+
+/** A malformed opening is as restrictive as an unfinished block. Check before
+ * other Liquid tags can consume it, including after expanding reusable files. */
+export const omitGitBookConditions = (source: string, note?: ConditionNote): string => {
+  if (!conditionTag.test(source) && !/<code\b/i.test(source)) return source;
+  const code = protectGitBookCode(source, true);
+  let count = 0;
+  const parts: string[] = [];
+  let from = 0;
+  for (const { start, end } of visitorExpressions(code.content)) {
+    if (end === undefined) break;
+    parts.push(code.content.slice(from, start));
+    from = end;
+    count++;
+  }
+  const text = parts.join('') + code.content.slice(from);
+  const output: string[] = [];
+  let cursor = 0;
+  let depth = 0;
+  let unmatched = false;
+  const nextEnd = forwardIndexOf(text, '%}');
+  const nextStart = forwardIndexOf(text, '{%');
+  const tags = /{%\s*(?:-\s*)?(if|endif|else|elif|elsif)\b/gi;
+  for (let match = tags.exec(text); match; match = tags.exec(text)) {
+    const name = match[1]?.toLowerCase();
+    const end = nextEnd(tags.lastIndex);
+    const nested = nextStart(tags.lastIndex);
+    const malformed = end < 0 || (nested >= 0 && nested < end);
+    if (name === 'if') {
+      if (!depth) output.push(text.slice(cursor, match.index));
+      count++;
+      depth++;
+      if (malformed) break;
+    } else if (!depth) {
+      unmatched = true;
+      output.push(text.slice(cursor, match.index));
+      cursor = malformed ? tags.lastIndex : end + 2;
+    } else if (name === 'endif' && !malformed) {
+      depth--;
+      if (!depth) cursor = end + 2;
+    }
+    if (!malformed) tags.lastIndex = end + 2;
+  }
+  if (!count && !unmatched) return source;
+  if (unmatched) note?.(0, 'unmatched');
+  if (count) note?.(count, depth ? 'unclosed' : undefined);
+  if (!depth) output.push(text.slice(cursor));
+  return code.restore(output.join('').replace(/\n{3,}/g, '\n\n'));
+};
+
 /** Lift a leading `# Title` out of the body: GitBook pages always open with
  * their title as an H1, which Nibleaf renders from the page title instead. */
-export const extractGitBookTitle = (body: string): { title?: string; body: string } => {
+export const extractGitBookTitle = (body: string): { title?: string; body: string; variables?: boolean; remaining?: boolean } => {
   const prefix = /^\s*#[ \t]+/.exec(body);
   if (!prefix) return { body };
   const newline = body.indexOf('\n', prefix[0].length);
   const end = newline < 0 ? body.length : newline;
-  const title = plainGitBookText(stripHeadingEnd(body.slice(prefix[0].length, end))).trim();
+  const heading = stripHeadingEnd(body.slice(prefix[0].length, end));
+  const remaining = hasUnreadableConditions(heading);
+  const variables = /<code\b/i.test(heading) && hasVariable(protectSpans(heading).content);
+  const title = plainGitBookText(heading).trim();
   if (!title) return { body };
   const rest = body.slice(newline < 0 ? end : end + 1);
   let blankEnd = 0;
@@ -78,7 +288,7 @@ export const extractGitBookTitle = (body: string): { title?: string; body: strin
     if (rest[index] === '\n') blankEnd = index + 1;
     else if (rest[index] !== ' ' && rest[index] !== '\t' && rest[index] !== '\r') break;
   }
-  return { title, body: rest.slice(blankEnd) };
+  return { title, body: rest.slice(blankEnd), ...(variables ? { variables } : {}), ...(remaining ? { remaining } : {}) };
 };
 
 const tagAttributes = (source: string): Record<string, string> => {
@@ -186,38 +396,16 @@ const imageMarkdown = (alt: string, src: string): string =>
 const HINT_COMPONENT: Record<string, string> = { info: 'Info', success: 'Check', warning: 'Warning', danger: 'Danger', tip: 'Tip' };
 
 /** Liquid tags GitBook defines whose output has a direct Nibleaf mapping. */
-const KNOWN_TAGS = new Set([
-  'hint',
-  'tabs',
-  'tab',
-  'stepper',
-  'step',
-  'columns',
-  'column',
-  'updates',
-  'update',
-  'code',
-  'embed',
-  'video',
-  'file',
-  'content-ref',
-  'include',
-  'prompt',
-  'if',
-  'swagger',
-  'openapi',
-  'openapi-operation',
-  'openapi-schemas',
-  'openapi-webhook',
-]);
+const KNOWN_TAGS = new Set([...containers, 'code', 'embed', 'video', 'file', 'include', 'if']);
 
 export interface GitBookConversionContext {
+  conditions?: ConditionNote;
   /** Map a `{% file src %}` / card cover path to a browser-reachable URL. */
   resolveFile(reference: string): string | undefined;
 }
 
 /** A block that does not come across as it was. */
-type GitBookBlockChange = { kind: 'openapi' | 'condition' | 'unsupported'; name?: string };
+type GitBookBlockChange = { kind: 'openapi' | 'variables' | 'images' | 'unsupported'; name?: string };
 
 export interface GitBookConversionResult {
   content: string;
@@ -373,7 +561,17 @@ export const convertGitBookMarkdown = (source: string, context: GitBookConversio
   const changes = new Map<string, GitBookBlockChange>();
   const changed = (change: GitBookBlockChange) => changes.set(`${change.kind}:${change.name ?? ''}`, change);
   const unmapped = (reference: string) => issues.push({ kind: 'embed', page: '', reference });
-  const protectedCode = protectImportCode(applyCodeAnnotations(source));
+  const cleaned = applyCodeAnnotations(omitGitBookConditions(source, context.conditions));
+  const protectedCode =
+    conditionTag.test(cleaned) || /{%\s*-?\s*raw\b|\\{%|<pre\b|<code\b/i.test(cleaned) ? protectGitBookCode(cleaned) : protectImportCode(cleaned);
+  if (hasVariable(protectedCode.content)) changed({ kind: 'variables' });
+  for (const [tag] of protectedCode.content.matchAll(/<(?:img|source)\b[^<>]*>/gi)) {
+    if (
+      (/^<img\b/i.test(tag) && (/\s(?:width|height|data-size)\s*=/i.test(tag) || /(?:width|height)\s*:/i.test(htmlAttribute(tag, 'style') ?? ''))) ||
+      (/^<source\b/i.test(tag) && /prefers-color-scheme\s*:\s*dark/i.test(htmlAttribute(tag, 'media') ?? ''))
+    )
+      changed({ kind: 'images' });
+  }
   protectedCode.content = protectedCode.content.replace(/\r\n?/g, '\n');
   if (!protectedCode.content.includes('{%') && !protectedCode.content.includes('<')) {
     return { content: protectedCode.restore(normalizeImportFidelity(protectedCode.content, unmapped).trim()), warnings: [], changes: [], issues };
@@ -550,9 +748,6 @@ export const convertGitBookMarkdown = (source: string, context: GitBookConversio
       }
       cursor = closing.end;
       index = pairIndex ?? index;
-    } else if (['if', 'elsif', 'else'].includes(token.name)) {
-      changed({ kind: 'condition' });
-      warnings.add('Adaptive-content conditions ({% if %}) were removed; all conditional content is now visible to every reader.');
     } else {
       const name = token.name.startsWith('end') ? token.name.slice(3) : token.name;
       if (!KNOWN_TAGS.has(name)) {
@@ -703,6 +898,7 @@ export const expandGitBookIncludes = async (
   budget = new GitBookImportBudget(),
   notes: {
     missing?: (reference: string, sourceFile: string) => void;
+    conditions?: (path: string) => ConditionNote;
     nested?: (path: string) => void;
     isLimited?: (path: string) => boolean;
     limited?: (path: string) => void;
@@ -752,7 +948,16 @@ export const expandGitBookIncludes = async (
       replacements.push('');
       continue;
     }
-    const expanded = await expandGitBookIncludes(body.trim(), path, resolve, load, warnings, [...stack, path], budget, notes);
+    const expanded = await expandGitBookIncludes(
+      omitGitBookConditions(body, notes.conditions?.(path)).trim(),
+      path,
+      resolve,
+      load,
+      warnings,
+      [...stack, path],
+      budget,
+      notes,
+    );
     const rebased = rebaseGitBookReferences(expanded, posix.dirname(path), posix.dirname(sourceFile));
     budget.expansion(rebased);
     replacements.push(rebased);

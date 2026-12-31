@@ -3,7 +3,7 @@ title: 'Production environment variables'
 description: 'Look up the production image, origin, domain, secret, storage, authentication, email, proxy, worker, and lifecycle settings Nibleaf consumes.'
 audience: 'self-hosted operators and infrastructure reviewers'
 content_type: 'reference'
-last_reviewed: '2026-11-07'
+last_reviewed: '2027-01-01'
 verified_against: 'apps/*/src/env*.ts, apps/server/src/lib/env-extras.ts, packages/*/src/keys*.ts, compose files, and docker-entrypoint.sh'
 lang: 'en'
 dir: 'ltr'
@@ -11,8 +11,7 @@ translation_key: 'reference/environment-variables'
 ---
 
 Start from `.env.production.example` shipped with the release. This page explains
-the setting groups for the current source. The pinned v0.2.1 Compose file and
-its image have a separate release boundary. Never commit a populated `.env`.
+the setting groups for the current source. Never commit a populated `.env`.
 
 The first tables use production Compose defaults unless marked otherwise. The
 search, analytics, connection, and logging tables below give **schema defaults**.
@@ -25,7 +24,7 @@ does not reach a container unless Compose passes it in `environment` or
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `NIBLEAF_VERSION` | Yes in practice | `v0.2.1` in the current template | GHCR release tag. Pin an existing release; avoid floating tags. The manual Docker workflow rejects overwriting an existing `v*` release tag, making published version tags immutable by repository policy. |
+| `NIBLEAF_VERSION` | Yes in practice | `v0.3.0` in the current template | GHCR release tag. Pin an existing release; avoid floating tags. The manual Docker workflow rejects overwriting an existing `v*` release tag, making published version tags immutable by repository policy. |
 | `APP_URL` | Yes | None | Browser-facing dashboard and normal authentication origin, without a trailing slash. |
 | `ADMIN_URL` | Only when admin is exposed | `http://localhost:4315` | Public origin for the optional operator console. |
 | `NIBLEAF_BIND` | No | `127.0.0.1` | Host interface for the app port. Keep loopback when the proxy is local. |
@@ -82,7 +81,7 @@ An invalid `SUPPORT_EMAIL`, `ABUSE_EMAIL`, `TERMS_URL` or `PRIVACY_URL` is ignor
 | --- | --- | --- | --- |
 | `DISABLE_SIGNUP` | No | `false` | Close new registration while preserving existing sign-in. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | For Google sign-in | Empty | OAuth client credentials. |
-| `SUPPORT_EMAIL` | No | Empty | Plain address for the account menu, code screens, suspended accounts, new sign-in emails and publishing errors after a takedown. Requires an image newer than v0.2.1. |
+| `SUPPORT_EMAIL` | No | Empty | Plain address for the account menu, code screens, suspended accounts, new sign-in emails and publishing errors after a takedown. Available from v0.3.0. |
 | `ABUSE_EMAIL` | No | Empty | Plain address for **Report abuse**. Falls back to `SUPPORT_EMAIL`. Without either address the link is hidden. |
 | `TERMS_URL` | No | Empty | Absolute HTTPS URL for your terms. Defaults to the built-in page. |
 | `PRIVACY_URL` | No | Empty | Absolute HTTPS URL for your privacy policy. Defaults to the built-in page. |
@@ -295,26 +294,14 @@ repeat the workflow checks in [production readiness](/self-hosting/production).
 
 ## Check release wiring before applying settings
 
-The pinned `docker-compose.prod.yml` for v0.2.1 has no ClickHouse or Qdrant
-service. It does not pass analytics variables, search variables,
-`AI_DRAFT_MODEL`, `MCP_WRITE_RATE_LIMIT_PER_MIN`,
-`MCP_PUBLISH_RATE_LIMIT_PER_HOUR`, `WORKER_QUEUES`, export tuning, or the new
-`EVLOG_*` settings. The corresponding values in `.env.production.example` are
-not proof that they reach a service. A newer setting also requires an image
-that implements it; adding an environment variable cannot add a feature to an
-older image.
-
-For a reviewed current-source deployment, put missing settings in a separate
-Compose override. For example, this `docker-compose.operator.yml` passes two
-MCP controls and a worker queue allowlist (the listed queues enable all current
-workers):
+Unlike v0.2.1, production Compose in v0.3.0 passes analytics settings, export
+controls and MCP write and publish limits. ClickHouse is optional. Use the search
+overlay for Qdrant. Add explicit mappings for `AI_DRAFT_MODEL`, `SEARCH_FUZZY_TOLERANCE`,
+`EVLOG_*` and any worker queue selection. For example, to set the queue list,
+create `docker-compose.operator.yml` with the following contents.
 
 ```yaml
 services:
-  server:
-    environment:
-      MCP_WRITE_RATE_LIMIT_PER_MIN: ${MCP_WRITE_RATE_LIMIT_PER_MIN:-20}
-      MCP_PUBLISH_RATE_LIMIT_PER_HOUR: ${MCP_PUBLISH_RATE_LIMIT_PER_HOUR:-6}
   worker:
     environment:
       WORKER_QUEUES: ${WORKER_QUEUES:-publish,search,email,analytics,export,git,erasure}

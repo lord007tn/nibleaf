@@ -38,6 +38,16 @@ test('creates one tracking issue when no exact title exists, preserving failure 
   assert.equal(calls[1].args[1], 'create');
   assert.match(calls[1].body, /synthetic failure/);
 });
+test('a failed script check without a receipt directs operators to the run', () => {
+  let report;
+  reportRestoreFailure({ ...input, subject: 'Release acceptance', log: undefined }, (_args, body) => {
+    report = body;
+    return '[]';
+  });
+  assert.ok(report.includes(input.runUrl));
+  assert.doesNotMatch(report, /artifact|receipt|undefined/);
+});
+
 test('another scheduled check tracks its failures under its own title', () => {
   const calls = [];
   const gh = (args, body) => {

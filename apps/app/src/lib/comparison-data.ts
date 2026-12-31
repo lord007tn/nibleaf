@@ -259,7 +259,7 @@ const docusaurusPricing: PricingTable = {
   ],
 };
 
-const ASK_AI = `Ask AI with citations and follow-ups, site AI connections to OpenAI or OpenRouter, MCP and insights are available on Nibleaf Cloud and in self-hosted v0.2.1. ${draftSource} Enable Ask AI separately for readers with either source. Self-hosting needs Qdrant for answers and selecting a connection, encryption for saved keys and ClickHouse for insights.`;
+const ASK_AI = `Ask AI with citations and follow-ups, site AI connections to OpenAI or OpenRouter, MCP and insights are available on Nibleaf Cloud and in self-hosted releases since v0.2.1. ${draftSource} Enable Ask AI separately for readers with either source. Self-hosting needs Qdrant for answers and selecting a connection, encryption for saved keys and ClickHouse for insights.`;
 
 export const nibleafVsMintlify: Comparison = {
   slug: 'nibleaf-vs-mintlify',
@@ -304,7 +304,7 @@ export const nibleafVsMintlify: Comparison = {
     {
       feature: 'Built-in privacy-friendly analytics',
       nibleaf: yes(
-        'First-party analytics. Docs-owner insights (search gaps, feedback, AI crawler activity and web vitals; optional ClickHouse when self-hosting) are available on Nibleaf Cloud and in self-hosted v0.2.1.',
+        'First-party analytics. Docs-owner insights (search gaps, feedback, AI crawler activity and web vitals; optional ClickHouse when self-hosting) are available on Nibleaf Cloud and in self-hosted releases since v0.2.1.',
       ),
       competitor: partial('Platform and agent analytics start on Pro. Advanced insights require Enterprise.'),
     },
@@ -564,7 +564,7 @@ const nibleafVsDocusaurus: Comparison = {
     {
       feature: 'Built-in search',
       nibleaf: partial(
-        'Built-in Orama full-text/fuzzy search. Section links, recent queries, cross-language results, retry states, and optional Qdrant retrieval are available on Nibleaf Cloud and in self-hosted v0.2.1',
+        'Built-in Orama full-text/fuzzy search. Section links, recent queries, cross-language results, retry states, and optional Qdrant retrieval are available on Nibleaf Cloud and in self-hosted releases since v0.2.1',
       ),
       competitor: partial('Typically the Algolia integration or community plugins'),
     },
@@ -582,7 +582,7 @@ const nibleafVsDocusaurus: Comparison = {
     {
       feature: 'Built-in reader analytics',
       nibleaf: yes(
-        'First-party event analytics. Consent-aware event handling, search-text controls and docs-owner insights (optional ClickHouse when self-hosting) are available on Nibleaf Cloud and in self-hosted v0.2.1.',
+        'First-party event analytics. Consent-aware event handling, search-text controls and docs-owner insights (optional ClickHouse when self-hosting) are available on Nibleaf Cloud and in self-hosted releases since v0.2.1.',
       ),
       competitor: no('Bring your own'),
     },
@@ -714,7 +714,7 @@ const mintlifyMigration: Migration = {
       outcome: 'lost',
       text: 'Restrictions set only in Mintlify’s dashboard. Check who can read those pages before you publish',
     },
-    { item: 'redirects', outcome: 'lost', text: 'Redirects, with no warning' },
+    { item: 'redirects', outcome: 'lost', text: 'Redirects are left out. The import result lists how many' },
     {
       item: 'api',
       outcome: 'lost',
@@ -729,7 +729,7 @@ const mintlifyMigration: Migration = {
 };
 
 const gitbookMigration: Migration = {
-  source: `Nibleaf reads a GitBook space from its public Git Sync repository on GitHub, up to ${NIBLEAF_FACTS.importNodeLimit} pages and groups in one import. Before you import, a preview lists broken links, redirects and content that changes. It does not mention page groups in addresses, variables, attached files, covers or tags.`,
+  source: `Nibleaf reads a GitBook space from its public Git Sync repository on GitHub, up to ${NIBLEAF_FACTS.importNodeLimit} pages and groups in one import. Before you import, a preview lists broken links, redirects and content that changes. It flags missing covers, tags, search keywords, variable values, image sizes and separate dark mode images. It does not flag changes to attached files or the loss of page group names from addresses.`,
   rows: [
     { item: 'pages', outcome: 'moves', text: 'Pages, subpages and their order' },
     { item: 'blocks', outcome: 'moves', text: 'Hints, tabs, steps, code blocks and formulas' },
@@ -740,13 +740,17 @@ const gitbookMigration: Migration = {
     {
       item: 'conditions',
       outcome: 'changes',
-      text: 'Pages with an `if` condition are hidden, but every reader sees the text in `{% if %}` blocks',
+      text: 'Conditional text is left out. Pages with an `if` setting or a condition the import cannot read are imported hidden',
     },
-    { item: 'reusable', outcome: 'changes', text: 'Reusable content is copied into each page that uses it, unless its file has an `if` condition' },
+    {
+      item: 'reusable',
+      outcome: 'changes',
+      text: 'Reusable content is copied into each page that uses it. Files restricted by a condition or with unreadable settings are left out',
+    },
     { item: 'variables', outcome: 'changes', text: 'Variables show their name instead of their value' },
     { item: 'api', outcome: 'changes', text: 'API operations become cards' },
     { item: 'schemas', outcome: 'lost', text: 'API schemas' },
-    { item: 'covers', outcome: 'lost', text: 'Covers, tags and search keywords, with no warning' },
+    { item: 'covers', outcome: 'lost', text: 'Covers, tags and search keywords are left out. The preview names the affected pages' },
     { item: 'imageSizes', outcome: 'lost', text: 'Image sizes and separate images for dark mode' },
     { item: 'site', outcome: 'lost', text: 'Comments, change requests, site design and your domain' },
   ],

@@ -3,7 +3,7 @@ title: 'استكشاف أخطاء عملية نشر مستضافة ذاتيًا 
 description: 'شخّص أعطال بدء التشغيل والترحيل والتخزين والبريد والنشر والنطاق والوكيل والبحث من دون إتلاف حالة يمكن استعادتها.'
 audience: 'المشغّلون المستجيبون لتعطل مسار عمل مستضاف ذاتيًا'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
+last_reviewed: '2027-01-01'
 verified_against: 'docker-compose.prod.yml, docker-compose.yml, docker-compose.coolify.yml, apps/server/src/lib/client-ip.ts, apps/app/src/server.ts, apps/server/src/index.ts, scripts/coolify-release-probes.mjs, scripts/install.sh, packages/bullmq/src/schedules.ts, and apps/server/src/env.ts'
 lang: 'ar'
 dir: 'rtl'
@@ -14,7 +14,7 @@ translation_key: 'self-hosting/troubleshooting'
 وقاعدة البيانات والتخزين والسجلات قبل إعادة إنشاء الخدمات. لا تحذف وحدات
 التخزين ولا تنفّذ إعادة ضبط نظيفة كاختصار لاستكشاف الأخطاء وإصلاحها.
 
-إذا كانت لوحة التحكم تفتح وكانت صورتك أحدث من v0.2.1، فابدأ بصفحة
+إذا كانت لوحة التحكم تفتح وكانت صورتك v0.3.0 أو أحدث، فابدأ بصفحة
 [حالة الخادم](/ar/self-hosting/server-status): فهي تذكر الخدمة المتعطلة وأي
 ترحيلات معلّقة.
 
@@ -120,13 +120,12 @@ Unknown recurring configuration in analytics; complete the migration using the r
 **مشكلة معروفة في v0.2.1:** يفشل كل رفع للصور من المتصفح مع تخزين maxio المضمّن. يعرض
 المحرّر رسالة تفيد بتعذّر رفع الصورة، وتعرض لوحة الشبكة في المتصفح استجابة `403` من اسم
 مضيف التخزين. يقرأ maxio عنوان الرفع الموقّع قراءة خاطئة، لذلك لا يفيد تغيير مفاتيح التخزين
-أو إعدادات CORS. دُمج الإصلاح في `main` ولم يصدر في أي إصدار بعد. راجع ملاحظات الإصدار
-قبل الترقية. المشكلة خاصة بـmaxio، لذلك لا تظهر مع تخزين خارجي مثل R2 أو S3. التفاصيل في
-[البلاغ #377](https://github.com/lord007tn/nibleaf/issues/377).
+أو إعدادات CORS. في v0.3.0 تتولى API رفع الملفات من المتصفح إلى maxio. راجع
+[دليل الترقية](/ar/self-hosting/upgrade-v0-3) و[البلاغ #377](https://github.com/lord007tn/nibleaf/issues/377).
 
 إذا بدا الفشل مختلفًا، أو كنت تستخدم إصدارًا آخر أو مزوّد تخزين آخر، فافحص الإعدادات التالية.
 
-يستخدم المتصفح `STORAGE_PUBLIC_ENDPOINT`، لا اسم مضيف Docker الداخلي. تحقق من
+عند الرفع المباشر يستخدم المتصفح `STORAGE_PUBLIC_ENDPOINT`، لا اسم مضيف Docker الداخلي. تحقق من
 DNS وTLS وCORS للحاوية وبيانات الاعتماد ووضع نمط المسار والمضيف الموقّع. افتح
 خطأ الشبكة في المتصفح وقارن مصدره بـ`APP_URL` و
 `STORAGE_CORS_ALLOWED_ORIGINS`.
@@ -237,9 +236,8 @@ docker compose -f docker-compose.prod.yml exec -T postgres psql -U nibleaf -d ni
 ## لا يؤثر إعداد موجود في .env
 
 تحقق من قائمة ملفات Compose والصورة المنشورة. يزوّد `.env` الاستبدال في Compose،
-ولا يصبح تلقائياً بيئة الحاوية. لا يمرّر ملف v0.2.1 الإنتاجي المثبّت إعدادات
-ClickHouse والبحث أو قائمة الطوابير أو إعدادات التصدير أو حدود كتابة MCP.
-استخدم ملف تجاوز مراجعاً وصورة مطابقة وأعد إنشاء الخدمة المعنية.
+ولا يصبح تلقائياً بيئة الحاوية. يمرّر ملف الإنتاج في v0.3.0 إعدادات التحليلات والتصدير وحدود MCP.
+يتطلب البحث المتقدّم ملف البحث الإضافي. استخدم ملف تجاوز لضبط `WORKER_QUEUES` وأعد إنشاء الخدمة.
 لا تطبع البيئة الكاملة أو الإعداد النهائي في طلب دعم؛ راجع
 [مرجع تمرير الإعدادات](/ar/reference/environment-variables).
 

@@ -25,7 +25,7 @@ export const marketingFaqs: PricingCopy['faq']['items'] = [
   },
   {
     q: 'What does a self-hosted server need?',
-    a: 'The main requirements are a Linux amd64 server with Docker Engine and Docker Compose v2, one hostname for the dashboard and another for storage, a reverse proxy that handles TLS, and a way to sign in: Postmark or SMTP for emailed codes, or Google.',
+    a: 'The main requirements are a Linux amd64 server with Docker Engine and Docker Compose 2.23.1 or newer, one hostname for the dashboard and another for storage, a reverse proxy that handles TLS, and a way to sign in: Postmark or SMTP for emailed codes, or Google.',
     link: { label: 'See the full list in the installation guide', href: 'https://docs.nibleaf.com/getting-started/self-hosted' },
   },
   {
@@ -38,6 +38,6 @@ export const marketingFaqs: PricingCopy['faq']['items'] = [
   },
   {
     q: 'How does search work?',
-    a: `Built-in Orama full-text and fuzzy search works without an AI key. Section links, recent queries, cross-language results, retry states, optional hybrid retrieval (Qdrant plus an embedding connection), Ask AI reader chat with citations and follow-ups, and site AI connections to OpenAI or OpenRouter are available on Nibleaf Cloud and in self-hosted v0.2.1. ${readerSetup} ${draftSource}`,
+    a: `Built-in Orama full-text and fuzzy search works without an AI key. Section links, recent queries, cross-language results, retry states, optional hybrid retrieval (Qdrant plus an embedding connection), Ask AI reader chat with citations and follow-ups, and site AI connections to OpenAI or OpenRouter are available on Nibleaf Cloud and in self-hosted releases since v0.2.1. ${readerSetup} ${draftSource}`,
   },
 ];

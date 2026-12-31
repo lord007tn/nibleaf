@@ -25,7 +25,7 @@ export const BLOG_MANIFEST = [
     description:
       'Understand GitHub sync versus GitLab imports, site analytics, webhook availability, and operator-managed providers before connecting a Nibleaf project.',
     datePublished: '2026-11-02',
-    dateModified: '2026-11-08',
+    dateModified: '2027-01-01',
     tags: ['integrations', 'GitHub', 'workflow'],
     related: ['nibleaf-integrations-ar', 'docs-should-live-in-plain-markdown', 'documentation-migration-seo-cutover-lab'],
     translationOf: 'nibleaf-integrations-ar',
@@ -38,7 +38,7 @@ export const BLOG_MANIFEST = [
     description: 'افهم الفرق بين مزامنة GitHub واستيراد GitLab وتحليلات الموقع وتوافر webhooks والخدمات التي يديرها المشغّل قبل ربط مشروعك.',
     language: 'ar',
     datePublished: '2026-11-02',
-    dateModified: '2026-12-29',
+    dateModified: '2027-01-01',
     tags: ['التكاملات', 'GitHub', 'سير العمل'],
     related: ['nibleaf-integrations', 'docs-should-live-in-plain-markdown-ar', 'documentation-migration-seo-cutover-lab-ar'],
     translationOf: 'nibleaf-integrations',
@@ -111,7 +111,7 @@ export const BLOG_MANIFEST = [
     description: 'دليل عملي لجعل Markdown عقد ملكية قابلًا للبحث والمراجعة والذكاء الاصطناعي، مع تجربة تحرير مرئية واختبار ذهاب وعودة.',
     language: 'ar',
     datePublished: '2026-09-03',
-    dateModified: '2026-09-03',
+    dateModified: '2026-12-29',
     tags: ['Markdown', 'ملكية المحتوى', 'المحرر المرئي'],
     related: ['docs-should-live-in-plain-markdown', 'open-source-documentation-tools-ar', 'self-host-documentation-site-docker-compose-ar'],
     translationOf: 'docs-should-live-in-plain-markdown',
@@ -156,7 +156,7 @@ export const BLOG_MANIFEST = [
     description: 'مختبر قابل للعكس لحصر روابط التوثيق وتحويل المحتوى والبيانات الوصفية وتجربة التحويلات وتنفيذ الانتقال وتعريف شروط التراجع.',
     language: 'ar',
     datePublished: '2026-09-03',
-    dateModified: '2026-09-03',
+    dateModified: '2026-12-29',
     tags: ['الترحيل', 'SEO', 'العمليات'],
     related: [
       'documentation-migration-seo-cutover-lab',
@@ -190,7 +190,7 @@ export const BLOG_MANIFEST = [
     description: 'قارن Docusaurus وMkDocs Material وStarlight وFumadocs وBookStack وWiki.js وNibleaf وفق نموذج التأليف والبحث والعربية والاستضافة.',
     language: 'ar',
     datePublished: '2026-09-03',
-    dateModified: '2026-09-03',
+    dateModified: '2026-12-29',
     tags: ['مقارنة', 'مفتوح المصدر', 'منصات التوثيق'],
     related: ['open-source-documentation-tools', 'self-host-documentation-site-docker-compose-ar', 'docs-should-live-in-plain-markdown-ar'],
     translationOf: 'open-source-documentation-tools',
@@ -220,7 +220,7 @@ export const BLOG_MANIFEST = [
       'مسار موثق من التثبيت إلى أول نشر يدوي في Nibleaf، مع سلامة الإصدار والنسخ والاستعادة والترقية والتراجع والأمان والمراقبة وتحديد الموارد.',
     language: 'ar',
     datePublished: '2026-09-03',
-    dateModified: '2026-11-08',
+    dateModified: '2027-01-01',
     tags: ['الاستضافة الذاتية', 'Docker', 'دليل'],
     related: ['self-host-documentation-site-docker-compose', 'coolify-documentation-502-503-recovery-ar', 'open-source-documentation-tools-ar'],
     translationOf: 'self-host-documentation-site-docker-compose',
@@ -309,9 +309,9 @@ export const BLOG_MANIFEST = [
     title: 'MCP documentation security: a threat model for scoped, read-only access',
     metaTitle: 'MCP documentation security threat model',
     description:
-      'Threat-model documentation MCP access across authorization scope, prompt injection, SSRF, replay, tool poisoning, schema changes, audit logs, and bilingual corpora.',
+      'Threat-model documentation MCP access: authorization scope, prompt injection, SSRF, replay, tool poisoning, schema changes, audit logs, and bilingual corpora.',
     datePublished: '2026-09-03',
-    dateModified: '2026-09-03',
+    dateModified: '2026-12-29',
     tags: ['mcp', 'security', 'ai-governance'],
     related: ['mcp-documentation-security-threat-model-ar', 'private-documentation-ai-access-verification', 'ai-ready-documentation'],
     translationOf: 'mcp-documentation-security-threat-model-ar',
@@ -336,9 +336,9 @@ export const BLOG_MANIFEST = [
     title: 'OpenAPI Try it safely: credentials, CORS, versions, and external references',
     metaTitle: 'OpenAPI Try it security and versioning guide',
     description:
-      'Ship an OpenAPI Try it console with test-only credentials, correct browser and CORS behavior, aligned versions and servers, safe external references, and RTL checks.',
+      'Ship an OpenAPI Try it console with test-only credentials, correct CORS behavior, aligned versions and servers, safe external references, and RTL checks.',
     datePublished: '2026-09-03',
-    dateModified: '2026-09-03',
+    dateModified: '2026-12-29',
     tags: ['openapi', 'api-docs', 'security'],
     related: ['openapi-try-it-security-versioning-ar', 'versioned-documentation-release-lifecycle', 'documentation-production-readiness-decision'],
     translationOf: 'openapi-try-it-security-versioning-ar',
@@ -362,9 +362,9 @@ export const BLOG_MANIFEST = [
     title: 'AI-ready documentation without creating a second source of truth',
     metaTitle: 'AI-ready documentation: HTML, Markdown, and llms.txt',
     description:
-      'Make public documentation reliably discoverable by assistants through equivalent HTML and Markdown, concise llms indexes, complete inventories, and leakage tests.',
+      'Make public documentation discoverable by assistants through equivalent HTML and Markdown, concise llms indexes, complete inventories, and leakage tests.',
     datePublished: '2026-09-03',
-    dateModified: '2026-10-31',
+    dateModified: '2026-12-29',
     tags: ['ai', 'llms-txt', 'markdown'],
     related: ['docs-should-live-in-plain-markdown', 'documentation-production-readiness-decision', 'arabic-documentation-rtl'],
     translationOf: 'ai-ready-documentation-ar',
@@ -407,7 +407,7 @@ export const BLOG_MANIFEST = [
     description:
       'A reversible lab for inventorying documentation URLs, validating content and metadata, rehearsing redirects, cutting over, and defining rollback triggers.',
     datePublished: '2026-09-03',
-    dateModified: '2026-09-03',
+    dateModified: '2026-12-29',
     tags: ['migration', 'seo', 'operations'],
     related: ['documentation-production-readiness-decision', 'documentation-information-architecture-collaboration', 'ai-ready-documentation'],
     translationOf: 'documentation-migration-seo-cutover-lab-ar',
@@ -490,12 +490,12 @@ export const BLOG_MANIFEST = [
   {
     slug: 'nibleaf-august-2026-source-release-ar',
     title: 'إصدار مصدر Nibleaf في أغسطس 2026: ست قدرات ومسار ترحيل واحد',
-    metaTitle: 'إصدار مصدر Nibleaf: البحث والسمات والاستخدام والإضافات والتكاملات وMCP',
+    metaTitle: 'إصدار مصدر Nibleaf في أغسطس 2026: البحث والسمات وMCP',
     description:
       'إعلان تقني عن القدرات المدمجة في فرع Nibleaf الرئيسي: البحث الهجين والاستخدام والإضافات والتكاملات والسمات المحمولة وMCP للقراءة فقط.',
     language: 'ar',
     datePublished: '2026-08-24',
-    dateModified: '2026-11-08',
+    dateModified: '2027-01-01',
     tags: ['إعلان', 'إصدار', 'العمليات'],
     related: [
       'documentation-templates-harbor-manuscript-signal-ar',
@@ -508,11 +508,11 @@ export const BLOG_MANIFEST = [
   {
     slug: 'nibleaf-august-2026-source-release',
     title: 'Nibleaf’s August 2026 source release: six capabilities, one migration path',
-    metaTitle: 'Nibleaf August 2026 source release: search, themes, usage, add-ons, integrations, and MCP',
+    metaTitle: 'Nibleaf August 2026 source release: search, themes and MCP',
     description:
       'A technical launch note for the capabilities merged into Nibleaf main: hybrid search, usage, add-ons, integrations, portable themes, and read-only MCP.',
     datePublished: '2026-08-24',
-    dateModified: '2026-11-08',
+    dateModified: '2027-01-01',
     tags: ['announcement', 'release', 'operations'],
     related: [
       'documentation-templates-harbor-manuscript-signal',
@@ -555,7 +555,7 @@ export const BLOG_MANIFEST = [
   {
     slug: 'documentation-templates-harbor-manuscript-signal',
     title: 'Introducing Harbor, Manuscript, and Signal: three layouts for three kinds of documentation',
-    metaTitle: 'New Nibleaf documentation templates: Harbor, Manuscript, and Signal',
+    metaTitle: 'Nibleaf documentation templates: Harbor, Manuscript, Signal',
     description:
       'Nibleaf now includes three structural documentation templates for product guides, editorial knowledge, and code-first API references.',
     datePublished: '2026-08-23',
@@ -689,7 +689,7 @@ export const BLOG_MANIFEST = [
     description:
       'Why plain Markdown is the portability contract for documentation: greppable, diffable, AI-ready, and compatible with a visual editor.',
     datePublished: '2026-07-13',
-    dateModified: '2026-12-27',
+    dateModified: '2027-01-01',
     tags: ['markdown', 'content-ownership'],
     related: [
       'open-source-documentation-tools',
@@ -727,7 +727,7 @@ export const BLOG_MANIFEST = [
     description:
       'A dated, hands-on evaluation of Nibleaf as an open-source Mintlify alternative: ownership, authoring, publishing, search, Arabic, limits, and first publish.',
     datePublished: '2026-07-13',
-    dateModified: '2026-11-08',
+    dateModified: '2027-01-01',
     tags: ['announcement', 'open-source'],
     related: ['docs-should-live-in-plain-markdown', 'self-host-documentation-site-docker-compose', 'arabic-documentation-rtl'],
     readingMinutes: 12,
@@ -756,7 +756,7 @@ export const BLOG_MANIFEST = [
     description:
       'Compare Docusaurus, MkDocs Material, Starlight, Fumadocs, BookStack, Wiki.js, and Nibleaf by authoring model, search, i18n, and hosting.',
     datePublished: '2026-07-13',
-    dateModified: '2026-11-08',
+    dateModified: '2027-01-01',
     tags: ['comparison', 'open-source'],
     related: [
       'self-host-documentation-site-docker-compose',
@@ -787,9 +787,9 @@ export const BLOG_MANIFEST = [
     slug: 'self-host-documentation-site-docker-compose',
     title: 'Self-Host a Documentation Site with Docker Compose',
     description:
-      'A verified install-to-first-publish workflow for Nibleaf with Docker Compose, including release integrity, backups, restores, upgrades, rollback, security, and monitoring.',
+      'An install-to-first-publish workflow for Nibleaf with Docker Compose: release integrity, backups, restores, upgrades, rollback, security and monitoring.',
     datePublished: '2026-07-13',
-    dateModified: '2026-11-08',
+    dateModified: '2027-01-01',
     tags: ['self-hosting', 'docker', 'guide'],
     related: ['introducing-nibleaf-open-source-mintlify-alternative', 'open-source-documentation-tools', 'docs-should-live-in-plain-markdown'],
     translationOf: 'self-host-documentation-site-docker-compose-ar',
