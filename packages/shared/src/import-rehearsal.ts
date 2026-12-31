@@ -4,6 +4,9 @@
  * Types and constants only.
  */
 
+/** How many pages one import may create, counting navigation groups. The importers stop at it and the dashboard states it. */
+export const MAX_IMPORT_FILES = 500;
+
 /** Long lists are cut here; `truncated` then holds the full count. */
 export const IMPORT_REHEARSAL_LIST_LIMIT = 2000;
 

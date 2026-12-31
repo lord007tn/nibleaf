@@ -1,10 +1,11 @@
+import { PUBLIC_FILES } from '@nibleaf/shared/asset-path';
+
 interface HastNode {
   type: string;
   properties?: Record<string, unknown>;
   children?: HastNode[];
 }
 
-const PUBLIC_FILES = '/api/public/assets/';
 /** The attributes that hold one address the browser or a component opens. */
 const ADDRESSES = ['src', 'poster', 'href', 'icon'];
 

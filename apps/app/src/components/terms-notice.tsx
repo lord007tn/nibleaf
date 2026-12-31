@@ -1,3 +1,4 @@
+import { legalUrl } from '@nibleaf/shared/operator-settings';
 import { useAuthT } from '@/lib/auth-messages';
 
 const LEGAL_LINK_CLASS =
@@ -13,11 +14,11 @@ export function TermsNotice({ className = 'text-center' }: { className?: string 
   return (
     <p className={`text-muted-foreground text-xs leading-relaxed ${className}`} data-slot="terms-notice">
       {t('auth.legal.continuePrefix')}{' '}
-      <a className={LEGAL_LINK_CLASS} href="/terms" rel="noreferrer" target="_blank">
+      <a className={LEGAL_LINK_CLASS} href={legalUrl(import.meta.env.VITE_TERMS_URL) ?? '/terms'} rel="noreferrer" target="_blank">
         {t('auth.legal.terms')}
       </a>
       {t('auth.legal.and')}
-      <a className={LEGAL_LINK_CLASS} href="/privacy" rel="noreferrer" target="_blank">
+      <a className={LEGAL_LINK_CLASS} href={legalUrl(import.meta.env.VITE_PRIVACY_URL) ?? '/privacy'} rel="noreferrer" target="_blank">
         {t('auth.legal.privacy')}
       </a>
       {t('auth.legal.agreeSuffix')}

@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   theme: 'light' as 'light' | 'dark' | 'system',
   setTheme: vi.fn(),
   setLocale: vi.fn(),
-  supportEmail: undefined as string | undefined,
 }));
 
 vi.mock('@nibleaf/i18n/react', () => ({
@@ -41,13 +40,6 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({}) }));
 vi.mock('@/services/auth-client', () => ({ authClient: { useSession: () => ({ data: mocks.session }) } }));
 vi.mock('@/services/dashboard-session', () => ({ signOutDashboard: vi.fn() }));
-vi.mock('@/env', () => ({
-  env: {
-    get VITE_SUPPORT_EMAIL() {
-      return mocks.supportEmail;
-    },
-  },
-}));
 vi.mock('@/lib/links', () => ({ GITHUB_URL: 'https://github.com/example/nibleaf' }));
 
 // The real language and shortcuts dialogs: the bug was the closing menu
@@ -71,10 +63,11 @@ beforeEach(() => {
   mocks.session = null;
   mocks.routeSession = null;
   mocks.theme = 'light';
-  mocks.supportEmail = undefined;
+  vi.stubEnv('VITE_SUPPORT_EMAIL', undefined);
   window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as never;
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await act(async () => root?.unmount());
   host?.remove();
   vi.clearAllMocks();
@@ -193,7 +186,7 @@ describe('sidebar account footer (audit WORKSPACE-17 and 28)', () => {
 
   it('offers "Email support" with the help items when the operator set an address', async () => {
     mocks.session = { user: { name: 'Ada Lovelace', email: 'ada@example.test' } };
-    mocks.supportEmail = 'help+docs@example.test';
+    vi.stubEnv('VITE_SUPPORT_EMAIL', 'help+docs@example.test');
     await render();
     await openMenu();
     const links = [...document.querySelectorAll<HTMLAnchorElement>('a[role="menuitem"]')];
@@ -216,7 +209,7 @@ describe('sidebar account footer (audit WORKSPACE-17 and 28)', () => {
     'help@example.test, other@example.test',
   ])('adds no support item for %j', async (value) => {
     mocks.session = { user: { name: 'Ada Lovelace', email: 'ada@example.test' } };
-    mocks.supportEmail = value;
+    vi.stubEnv('VITE_SUPPORT_EMAIL', value);
     await render();
     await openMenu();
     expect(item('account.menu.reportProblem')).toBeDefined();

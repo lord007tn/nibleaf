@@ -8,6 +8,7 @@
  * (`./publish-checks`, server and worker) and the dashboard editor, which
  * opens a linked page in place, use this one implementation.
  */
+import { PUBLIC_FILES } from './asset-path';
 import { MAX_REDIRECT_CHAIN_LENGTH } from './redirects';
 import { publicLanguages, type SiteSnapshot, type SnapshotPage } from './site';
 import type { PathLanguage } from './site-language';
@@ -153,7 +154,7 @@ export const createLinkTargetResolver = (snapshot: SiteSnapshot) => {
       reached.destination === false ? reached : { destination: reached.destination, fragment: reached.fragment ?? linkFragment };
     if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('{') || trimmed.startsWith('//') || SCHEME.test(trimmed)) return null;
     const { pathname, query } = splitHref(trimmed);
-    if (!pathname) return null;
+    if (!pathname || pathname.startsWith(PUBLIC_FILES)) return null;
     const absolute = pathname.startsWith('/');
     const version = versionById.get(page.versionId);
     const params = new URLSearchParams(query);

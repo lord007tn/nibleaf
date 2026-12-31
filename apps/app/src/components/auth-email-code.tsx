@@ -285,9 +285,10 @@ export function AuthCodeField({
 }
 
 /** What to do when no code arrives: the spam hint, then the operator's support address when there is one. */
-export function CodeHelp({ className }: { className?: string }) {
+export function CodeHelp({ className, error }: { className?: string; error?: string | null }) {
   const { t } = useAuthLocale();
   const address = supportEmail();
+  if (address && error?.includes(address)) return null;
   const [before, after] = address ? t('auth.otp.emailSupport', { email: address }).split(address) : [];
   return (
     <div className={`text-center text-muted-foreground text-xs ${className ?? ''}`}>
@@ -380,7 +381,7 @@ export function EmailCodeStep({
             </Button>
           )}
         </div>
-        <CodeHelp />
+        <CodeHelp error={code.codeError} />
       </form>
     </>
   );

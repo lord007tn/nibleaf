@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { rubricAr } from '@/components/marketing/copy/rtl-rubric.ar';
 import { parseAndGradeRtlHtml, RTL_RUBRIC_VERSION } from './rtl-readiness';
 
 const samples = {
@@ -9,6 +10,28 @@ const samples = {
 const grade = (name: keyof typeof samples) => parseAndGradeRtlHtml(samples[name]);
 
 describe('RTL readiness rubric samples', () => {
+  it.each(Object.values(samples))('keeps every decision and weight across languages %#', (html) => {
+    const en = parseAndGradeRtlHtml(html);
+    const ar = parseAndGradeRtlHtml(html, rubricAr);
+    expect(ar).toMatchObject({
+      score: en.score,
+      band: en.band,
+      coverage: en.coverage,
+      checksRun: en.checksRun,
+      checksUnknown: en.checksUnknown,
+      categories: en.categories.map(({ id, score, knownWeight, passedWeight, totalWeight, unknownChecks }) => ({
+        id,
+        score,
+        knownWeight,
+        passedWeight,
+        totalWeight,
+        unknownChecks,
+      })),
+      checks: en.checks.map(({ id, category, status, weight }) => ({ id, category, status, weight })),
+    });
+    for (const check of ar.checks) expect(check.actual).toMatch(/[ء-ي]/u);
+  });
+
   it('returns strong static evidence while preserving rendered checks as unknown', () => {
     const result = grade('strong');
 

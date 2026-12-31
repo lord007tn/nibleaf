@@ -548,6 +548,10 @@ async function main() {
                 cwd: workspace,
                 env: {
                   ...stack.env,
+                  SUPPORT_EMAIL: '',
+                  ABUSE_EMAIL: '',
+                  TERMS_URL: '',
+                  PRIVACY_URL: '',
                   APP_PORT: String(PORTS.app),
                   NIBLEAF_INSTALL_DIR: stack.directory,
                   NIBLEAF_ANSWERS_FILE: answers,
@@ -570,7 +574,7 @@ async function main() {
             assert.equal(sha256(await readFile(join(stack.directory, 'docker-compose.yml'))), details.compose.sha256);
           });
           // Another "up" could hide an installer that never started the stack.
-          await scenario.step('wait for the installed services', () =>
+          await scenario.step('wait for the API, worker and other services with empty operator contacts and legal links', () =>
             until(
               'Healthy installed services',
               () => {

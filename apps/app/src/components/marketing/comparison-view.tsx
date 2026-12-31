@@ -1,9 +1,22 @@
 import { NibleafMark } from '@nibleaf/design-system/brand';
 import { ArrowRight, Check, ExternalLink, Minus, X } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
-import type { AlternativesRoundup, Comparison, FaqEntry, FeatureCell, FeatureRow, PickReasons, PricingTable } from '@/lib/comparison-data';
-import { docusaurusGuide, gitbookGuide, readmeGuide } from './copy/migration-guides';
+import type {
+  AlternativesRoundup,
+  Comparison,
+  ComparisonImage,
+  FaqEntry,
+  FeatureCell,
+  FeatureRow,
+  Migration,
+  PickReasons,
+  PricingTable,
+} from '@/lib/comparison-data';
+import { docusaurusGuide, gitbookGuide, mintlifyGuide, readmeGuide } from './copy/migration-guides';
 import type { ComparisonPageCopy, ComparisonSourceKey, MarketingLang, RichText } from './copy/types';
+import { MarketingMedia } from './media/marketing-media';
+import { MixedDirectionExample } from './mixed-direction-example';
+import { codeBlock, codeText } from './site/code-text';
 import { isolateLatin } from './site/isolate-latin';
 import { Eyebrow, invertedOutlineButton, primaryButton } from './site/primitives';
 
@@ -68,6 +81,7 @@ export function ComparisonView({ data, nibleafPricing, copy, lang }: ComparisonV
         competitor={data.competitorName}
         asOf={data.competitorPricing.asOf}
       />
+      <ProductCapture copy={copy} lang={lang} image={data.image} />
       {data.slug === 'nibleaf-vs-gitbook' || data.slug === 'nibleaf-vs-mintlify' ? <GitbookMintlifyGuideLink copy={copy} lang={lang} /> : null}
       <PricingSection
         copy={copy}
@@ -77,6 +91,7 @@ export function ComparisonView({ data, nibleafPricing, copy, lang }: ComparisonV
         title={copy.pricing.compareTitle(data.competitorPricing.productName)}
       />
       <FeatureMatrix copy={copy} lang={lang} competitorName={data.competitorName} rows={data.features} />
+      <MixedDirectionExample lang={lang} />
       <WhenToPick copy={copy} lang={lang} pickCompetitor={data.pickCompetitor} pickNibleaf={data.pickNibleaf} />
       <VerdictSection copy={copy} lang={lang} paragraphs={data.verdict} />
       <FaqSection copy={copy} lang={lang} faqs={data.faqs} />
@@ -96,7 +111,10 @@ export function AlternativesView({ data, nibleafPricing, copy, lang }: Alternati
         paragraphs={data.directAnswer}
         competitor={data.competitorName}
         asOf={data.competitorPricing.asOf}
+        guide={!data.migration}
       />
+      <ProductCapture copy={copy} lang={lang} image={data.image} />
+      {data.migration ? <MigrationSection copy={copy} lang={lang} competitor={data.competitorName} migration={data.migration} /> : null}
       {data.slug === 'gitbook' || data.slug === 'mintlify' ? <GitbookMintlifyGuideLink copy={copy} lang={lang} /> : null}
       <section className="mx-auto max-w-4xl px-6 py-20">
         <h2 className={`font-semibold text-3xl tracking-tight ${arabicHeading}`}>{copy.alternatives.title}</h2>
@@ -139,6 +157,7 @@ export function AlternativesView({ data, nibleafPricing, copy, lang }: Alternati
           ))}
         </ol>
       </section>
+      <MixedDirectionExample lang={lang} />
       <PricingSection
         copy={copy}
         lang={lang}
@@ -162,6 +181,63 @@ function Rich({ text, lang, linkClassName }: { text: RichText; lang: MarketingLa
         {isolateLatin(part.label, lang)}
       </a>
     ),
+  );
+}
+
+function ProductCapture({ copy, lang, image }: PageLanguage & { image: ComparisonImage }) {
+  return (
+    <div className="mx-auto max-w-4xl px-6 pt-12">
+      <MarketingMedia lang={lang} media={{ key: image, ...copy.images[image] }} sizes="(max-width: 895px) calc(100vw - 48px), 848px" />
+    </div>
+  );
+}
+
+const OUTCOMES = ['moves', 'changes', 'lost'] as const;
+
+/** What an import keeps, changes and loses, and the guide that explains it. */
+function MigrationSection({ copy, lang, competitor, migration }: PageLanguage & { competitor: string; migration: Migration }) {
+  const guide = (competitor === 'GitBook' ? gitbookGuide : mintlifyGuide)[lang];
+  return (
+    <section className="mx-auto max-w-4xl px-6 pt-20 pb-8" id="migration">
+      <h2 className={`font-semibold text-3xl tracking-tight ${arabicHeading}`}>{isolateLatin(copy.migration.title(competitor), lang)}</h2>
+      <p className="mt-3 text-muted-foreground leading-relaxed">{codeText(migration.source, lang)}</p>
+      <div className="mt-8 grid gap-8 md:grid-cols-3">
+        {OUTCOMES.map((outcome) => (
+          <div key={outcome} data-outcome={outcome}>
+            <h3 className={`font-semibold text-lg ${arabicHeading}`}>{copy.migration.outcomes[outcome]}</h3>
+            <ul className="mt-3 list-disc space-y-2 ps-5 text-muted-foreground text-sm leading-relaxed">
+              {migration.rows
+                .filter((row) => row.outcome === outcome)
+                .map((row) => (
+                  <li key={row.item} data-item={row.item}>
+                    {codeText(row.text, lang)}
+                  </li>
+                ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      {migration.redirect ? (
+        <>
+          <p className="mt-8 text-muted-foreground leading-relaxed">{codeText(migration.redirect.text, lang)}</p>
+          <section
+            className="mt-3 overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard (WCAG 2.1.1, axe scrollable-region-focusable).
+            tabIndex={0}
+            // Left to right here too, so an Arabic page opens it at the start of the line.
+            dir="ltr"
+            aria-label={migration.redirect.file}
+          >
+            <pre className={`${codeBlock} w-max min-w-full`} dir="ltr">
+              <code dir="ltr">{migration.redirect.code}</code>
+            </pre>
+          </section>
+        </>
+      ) : null}
+      <p className="mt-6 text-muted-foreground leading-relaxed">
+        <Rich text={[copy.migration.guide, guide, '.']} lang={lang} linkClassName="font-medium text-foreground underline underline-offset-2" />
+      </p>
+    </section>
   );
 }
 
@@ -193,7 +269,16 @@ function PageHero({
   paragraphs,
   competitor,
   asOf,
-}: PageLanguage & { eyebrow: string; heading: string; paragraphs: string[]; competitor: string; asOf: string }) {
+  guide = true,
+}: PageLanguage & {
+  eyebrow: string;
+  heading: string;
+  paragraphs: string[];
+  competitor: string;
+  asOf: string;
+  /** Link the migration guide here; off where the page has a migration section. */
+  guide?: boolean;
+}) {
   return (
     <section className="border-border border-b">
       <div className="mx-auto max-w-3xl px-6 py-20">
@@ -217,7 +302,7 @@ function PageHero({
         <p className="mx-auto mt-4 max-w-2xl text-muted-foreground text-sm leading-relaxed">
           <Rich text={copy.hero.availability} lang={lang} linkClassName="underline underline-offset-2" />
           {competitor === 'Docusaurus' ? <DocusaurusGuide lang={lang} /> : null}
-          {competitor === 'GitBook' || competitor === 'ReadMe' ? (
+          {guide && (competitor === 'GitBook' || competitor === 'ReadMe') ? (
             <Rich
               text={[
                 lang === 'ar' ? ' لخطوات نقل الوثائق، راجع ' : ' For migration steps, see ',

@@ -38,6 +38,7 @@ export default defineConfig(({ mode }) => {
       // Same-origin /api proxy: the browser only talks to the admin origin, so the
       // better-auth session cookie stays first-party. All /api/** → the Nibleaf API.
       nitro({
+        plugins: ['./src/lib/trusted-proxy.server.ts'],
         // Rolldown can otherwise split the SSR service into mutually importing
         // chunks and evaluate runtime helpers before they are initialized.
         inlineDynamicImports: true,

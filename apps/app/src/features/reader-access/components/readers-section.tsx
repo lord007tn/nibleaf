@@ -452,7 +452,27 @@ function ReaderRow({
 
   return (
     <DataListItem
-      badges={<StatusBadge tone={badge.tone}>{t(badge.label)}</StatusBadge>}
+      badges={
+        <>
+          {(!reader.invitationDeliveryFailed || reader.status === 'ACTIVE') && <StatusBadge tone={badge.tone}>{t(badge.label)}</StatusBadge>}
+          {reader.invitationDeliveryFailed && (
+            <span className="inline-flex items-center gap-2">
+              <StatusBadge tone="warning">{t('settings.visibility.list.notDelivered')}</StatusBadge>
+              {reader.email && hasAccess(reader) ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto min-h-0 p-0 text-xs"
+                  disabled={manage.disabled || resendState.disabled}
+                  onClick={onResend}
+                >
+                  {t('settings.visibility.list.resend')}
+                </Button>
+              ) : null}
+            </span>
+          )}
+        </>
+      }
       meta={
         <>
           {reader.name && reader.email ? <span dir="ltr">{reader.email}</span> : null}
@@ -473,7 +493,7 @@ function ReaderRow({
       trailing={
         hasAccess(reader) ? (
           <RowActions label={t('settings.visibility.actionsFor', { name: isolate(name) })}>
-            {reader.email ? (
+            {reader.email && !reader.invitationDeliveryFailed ? (
               <RowActionsItem
                 disabled={manage.disabled || resendState.disabled}
                 disabledReason={resendState.reason ? t(resendState.reason) : undefined}

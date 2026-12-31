@@ -1,11 +1,18 @@
 import { type Prisma, prisma } from '@nibleaf/database';
 import { settings_import_mintlify_dashboard as dashboardMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_dashboard';
+import { settings_import_mintlify_keptdefault } from '@nibleaf/i18n/messages/settings_import_mintlify_keptdefault';
 import { settings_import_mintlify_redirects as redirectsMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_redirects';
 import { slugify } from '@nibleaf/shared';
 import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
 import { badRequest, ImportError } from '@/errors';
 import { importDocumentSchema } from '@/validators/importers';
-import { captureImportDraft, createImportReplacementBranch, createImportVersionBranch, promoteImportReplacementBranch } from '../branches';
+import {
+  captureImportDraft,
+  createImportReplacementBranch,
+  createImportVersionBranch,
+  getDefaultBranch,
+  promoteImportReplacementBranch,
+} from '../branches';
 import { importTransactionFailure } from '../import-draft';
 import { createImportHistory, type ImportHistory, importHistoryWarnings } from '../import-overwrite';
 import { discardImportStaging } from '../import-staging';
@@ -274,9 +281,9 @@ const ensureVersionTarget = async (
       if (!collision) {
         state.defaultName = version.name;
       } else {
-        summary.warnings.push(
-          `Kept the existing default version "${state.defaultName}" because a separate "${version.name}" version already exists.`,
-        );
+        // The site's own default, not `state.defaultName`: that can be this import's temporary version, which nobody can see.
+        const { name: current } = await getDefaultBranch(projectId);
+        summary.warnings.push(settings_import_mintlify_keptdefault({ version: version.name, current }));
         return { ...defaultTarget, branchId: collision, history };
       }
     }
