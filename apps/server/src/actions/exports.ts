@@ -1,6 +1,8 @@
 import { createJob, getJob, QueueNames, removeJob } from '@nibleaf/bullmq';
-import { type ExportFormat, Prisma, prisma } from '@nibleaf/database';
+import { deliveryPlanSelect, type ExportFormat, loadDefaultDeliveryPlan, Prisma, prisma } from '@nibleaf/database';
 import { nextExportRunAt } from '@nibleaf/shared/export-schedule';
+import { exportedSiteSnapshot, liveSettingsSelect } from '@nibleaf/shared/served-project';
+import type { SiteSnapshot } from '@nibleaf/shared/site';
 import { presignGetUrl } from '@nibleaf/storage';
 import type { CreateExportScheduleBody, UpdateExportScheduleBody } from '@nibleaf/validators';
 import { env } from '@/env';
@@ -33,13 +35,16 @@ const createPublishedSnapshot = async (projectId: string) => {
       maxBytes: env.EXPORT_MAX_SNAPSHOT_BYTES,
     });
   }
+  const settings = await prisma.project.findUnique({ where: { id: projectId }, select: liveSettingsSelect(projectId, deliveryPlanSelect) });
+  if (!settings) throw notFound('project', { projectId });
+  const live = { ...settings, defaultPlan: await loadDefaultDeliveryPlan() };
   const assets = await prisma.asset.findMany({ where: { projectId }, select: { key: true, url: true, contentType: true, size: true } });
   return prisma.exportSnapshot.create({
     data: {
       projectId,
       deploymentId: deployment.id,
       deploymentVersion: deployment.version,
-      snapshot: deployment.snapshot,
+      snapshot: exportedSiteSnapshot(deployment.snapshot as unknown as SiteSnapshot, live) as unknown as Prisma.InputJsonObject,
       assets: assets as unknown as Prisma.InputJsonValue,
       pagesCount: deployment.pagesCount,
       contentBytes,

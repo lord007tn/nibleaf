@@ -369,7 +369,6 @@ export interface ChangelogEntry {
   version: number;
   date: string | null;
   title: string;
-  pages: number;
 }
 
 // ─── Notifications (bell inbox) ──────────────────────────────────────────────

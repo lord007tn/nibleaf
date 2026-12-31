@@ -62,6 +62,8 @@ Search question checks now time out so a stalled check cannot block other sites.
 Server status explains how to fix a missing AI search index, a model mismatch,
 or a search service using the wrong collection.
 
+The public changelog no longer shows a page count, and the public API response no longer has the `pages` field. Static HTML and PDF exports leave out the files of hidden pages and the languages that are switched off. The Markdown export still contains everything.
+
 ### Getting started
 
 New accounts get sample pages in their signup language. The sample site stays

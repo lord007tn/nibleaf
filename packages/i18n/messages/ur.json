@@ -2410,16 +2410,6 @@
   "site_changelogsubtitle": "ہر اپ ڈیٹ ان دستاویزات کو بھیج دیا جاتا ہے۔",
   "site_changelogempty": "ابھی تک کوئی ریلیز نہیں ہوئی۔",
   "site_changelogrelease": "ریلیز",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "{count} صفحہ",
-        "form=*": "{count} صفحات"
-      }
-    }
-  ],
   "site_feedbackquestion": "کیا یہ صفحہ مددگار تھا؟",
   "site_feedbackyes": "جی ہاں",
   "site_feedbackno": "نہیں",

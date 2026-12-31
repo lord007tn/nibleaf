@@ -3,7 +3,7 @@ title: 'Export and archive your docs'
 description: 'Download your published docs as Markdown, PDF, or a static website, schedule regular archive copies, and test that a copy really works.'
 audience: 'documentation owners and site admins'
 content_type: 'how-to'
-last_reviewed: '2026-11-07'
+last_reviewed: '2026-12-31'
 verified_against: 'apps/app/src/components/project-settings/exports-section.tsx, apps/server/src/actions/exports.ts, apps/worker/src/exports, packages/shared/src/rbac.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -11,8 +11,10 @@ translation_key: 'product/exports'
 ---
 
 An export is a copy of your site you can download and keep. Nibleaf exports your
-latest **published** version, not your current drafts, so every format you pick
-in one run contains the same content.
+latest **published** version, not your current drafts. Markdown contains
+everything in that version, including hidden pages and languages that are
+switched off. PDF and static HTML contain only the pages that readers can open
+when you create the export.
 
 Open **Settings → Exports**. Owners, Admins, and Editors can create one-time
 exports. Only Owners and Admins can manage schedules.
