@@ -1827,10 +1827,11 @@ function independentEdits(
 ): string | undefined {
   const { source } = loaded;
   if (!source.includes('<') || source.includes('[^') || loaded.doc.childCount !== doc.childCount || !containsComponent(loaded.doc)) return;
-  const current = writtenBlocks(doc, storage.serializeBlocks(doc));
+  const current = writtenBlocks(doc, storage.serializeBlocks(doc), LABELS_AS_WRITTEN);
   let groupedSource = grouped.get(loaded);
   if (!groupedSource) {
-    groupedSource = groupSource(normalizeLineEndings(source), writtenBlocks(loaded.doc, storage.serializeBlocks(loaded.doc)));
+    const original = writtenBlocks(loaded.doc, storage.serializeBlocks(loaded.doc), LABELS_AS_WRITTEN);
+    groupedSource = groupSource(normalizeLineEndings(source), original, LABELS_AS_WRITTEN);
     grouped.set(loaded, groupedSource);
   }
   const { blocks, groups, definitions, lines } = groupedSource;
