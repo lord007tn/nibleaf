@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { BLOG_ENTRIES } from '@/lib/blog';
+import { publishedDocs } from '@/lib/marketing-docs.test-utils';
 import { MARKETING_SITEMAP } from '@/lib/marketing-sitemap';
 import { availabilityNote, heroAvailabilityNote, isRollingOut, ROLLOUT_WORDING } from '../copy/availability';
 import { shellAr } from '../copy/shell.ar';
@@ -214,4 +215,32 @@ describe('use-case copy qualifies every feature newer than the latest self-hoste
 it('reads the GitHub star count in Arabic on Arabic pages', () => {
   const root = markup(renderToStaticMarkup(<ArabicUseCasePage slug="support-teams" stars={42} />));
   expect(root.textContent).toContain(shellAr.github.starsLabel(42));
+});
+
+describe('use-case examples', () => {
+  it.each(pages)('shows a refusal beside an answer, and a template, on the %s support page', (_lang, Page, copies) => {
+    const copy = copies['support-teams'];
+    const answers = copy.solutions.find((solution) => solution.id === 'cited-answers')?.answers;
+    const root = markup(renderToStaticMarkup(<Page slug="support-teams" stars={0} />));
+    const section = root.querySelector('section#cited-answers');
+    expect(section?.textContent).toContain(answers?.answered.answer);
+    expect(section?.textContent).toContain(answers?.refused.answer);
+    expect(root.querySelector('section#article-template pre')?.textContent).toBe(copy.template?.markdown);
+  });
+
+  it.each(pages)('links the %s sections to published setup guides in the page language', (lang, _Page, copies) => {
+    const links = Object.values(copies).flatMap((copy) => copy.solutions.flatMap((solution) => solution.links ?? []));
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(publishedDocs.has(link.href), link.href).toBe(true);
+      expect(link.href.startsWith('https://docs.nibleaf.com/ar/')).toBe(lang === 'ar');
+    }
+  });
+
+  it.each(pages)('keeps the %s endpoint code left to right', (_lang, Page) => {
+    const root = markup(renderToStaticMarkup(<Page slug="api-docs" stars={0} />));
+    const code = [...root.querySelectorAll('section#openapi-reference code')];
+    expect(code.length).toBeGreaterThan(0);
+    for (const element of code) expect(element.closest('[dir]')?.getAttribute('dir')).toBe('ltr');
+  });
 });

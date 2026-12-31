@@ -24,6 +24,8 @@ manifest remains the authority for the latest published artifact.
 - The import page now says before you start that private repositories can't be imported yet and how many pages one import takes. On a site that already has pages, it recommends importing into a new site.
 - The summary of a Mintlify import with versions no longer shows the name of the import's temporary version.
 
+- The English and Arabic home pages no longer say Ask AI suggests articles when it can’t answer. It says so and shows your support link if you’ve added one.
+
 - The RTL documentation readiness grader now offers all 27 checks, results and reproduction steps in Arabic.
 
 - Admins can choose audiences by name, unlink a conflicting portal ID in **Test JWT**, and see which invitations were not delivered.
@@ -44,6 +46,8 @@ show a hidden page or restore indexing. The older one-way Git import also hides
 restricted pages and lists their files.
 
 - English and Arabic comparisons clarify GitBook’s team fees. Both platform guides link to instructions for importing documentation and writing in Arabic.
+
+- The support teams page shows what customers see when your docs don't cover a question, and offers an article template to copy. The API page shows a sample endpoint description. Both are in English and Arabic.
 
 - English and Arabic comparisons explain which AI connection can draft pages. Pricing tables retain included features in Markdown. Migration links lead readers to the Docusaurus guide.
 
@@ -434,6 +438,8 @@ the canonical path without guessing from draft content.
   deleting the repository's files. Check the first pull request before merging it:
   Nibleaf still keeps only the title, description and icon at the top of each file
   (#1105, #1121).
+
+- The self-hosting and Cloud pages, in English and Arabic, now cover the first publish, limits and how to export your content. The self-hosting page lists the main server requirements, and the pricing page links to the Docker Compose article.
 
 ## v0.2.1
 
