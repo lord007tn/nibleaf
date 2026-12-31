@@ -15,6 +15,9 @@ describe('loggablePath', () => {
     const token = 'Ab3_-xyz'.repeat(4);
     expect(loggablePath(`/api/public/git/previews/${token}`)).toBe('/api/public/git/previews/[token]');
     expect(loggablePath(`/api/public/git/previews/${token}/`)).toBe('/api/public/git/previews/[token]/');
+    expect(loggablePath(`/api/public/git/previews/${token}/files/projects/p1/assets/a.png`)).toBe(
+      '/api/public/git/previews/[token]/files/projects/p1/assets/a.png',
+    );
     expect(loggablePath(`/git-preview/${token}`)).toBe('/git-preview/[token]');
   });
 

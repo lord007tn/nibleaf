@@ -209,6 +209,14 @@ the canonical path without guessing from draft content.
 - A pull request preview link now ends after 30 days, when the preview of a newer commit is
   ready, or when the pull request closes. Reopening makes a new link at the next sync.
   **Settings → Git** shows an ended preview as expired.
+- **Readers can't open files that only hidden or deleted pages use.** Anyone with the
+  address of such an image or file could still open it. Now it gets a "not found"
+  response, while your team can still open every file. This starts for each site at its
+  next publish, and copies in browsers and caches can last up to a day. Links from outside
+  your docs, such as in a README or an email, stop working when no visible page uses the
+  file. Self-hosted: if images go missing after a publish, set
+  `PUBLISHED_FILES_CHECK=report` on the API service to serve every file again and log what
+  the check would refuse (#1172).
 - Pull request previews no longer include hidden pages or languages that are turned off, or pages
   deleted after the preview was made. They stop when a site is taken down, and their links are
   no longer written to the request log.

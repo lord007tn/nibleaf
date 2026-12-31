@@ -37,6 +37,9 @@ export const env = createEnv({
     API_URL: z.url().default('http://localhost:4311'),
     APP_URL: z.url().default('http://localhost:4310'),
     ADMIN_URL: z.url().default('http://localhost:4315'),
+    /** What happens when a reader asks for a stored file that no page they can
+     *  open uses: `enforce` answers 404, `report` only logs it and serves the file. */
+    PUBLISHED_FILES_CHECK: z.enum(['enforce', 'report']).default('enforce'),
     SITE_BASE_DOMAIN: z.string().optional(),
     // No SaaS default: a self-hoster must not tell their readers to CNAME to a
     // host they don't control. Falls back to SITE_BASE_DOMAIN in dnsRecords().
