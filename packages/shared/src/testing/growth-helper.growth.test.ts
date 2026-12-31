@@ -34,11 +34,15 @@ describe.runIf(growthTestsEnabled)('growth bounds', () => {
     let largeCalls = 0;
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
     try {
-      const [small, large] = growthMs((size) => {
-        now += size;
-        // Two warmups, then a scheduler pause in each of the first two measured calls.
-        if (size === 20 && [3, 4].includes(++largeCalls)) now += 40;
-      }, 5, 20);
+      const [small, large] = growthMs(
+        (size) => {
+          now += size;
+          // Two warmups, then a scheduler pause in each of the first two measured calls.
+          if (size === 20 && [3, 4].includes(++largeCalls)) now += 40;
+        },
+        5,
+        20,
+      );
       expect(large).toBeLessThanOrEqual(linearGrowthLimit(small));
     } finally {
       clock.mockRestore();

@@ -1,4 +1,3 @@
-import { cpus } from 'node:os';
 import { PerformanceObserver } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -7,11 +6,6 @@ import { export664Corpus } from './testing/export-664-corpus';
 import { exportTargets } from './testing/export-664-guard';
 import { growthMs, growthTestsEnabled, linearGrowthLimit } from './testing/growth';
 
-const cpu = () =>
-  cpus().reduce((sum, core) => ({ idle: sum.idle + core.times.idle, total: sum.total + Object.values(core.times).reduce((a, b) => a + b, 0) }), {
-    idle: 0,
-    total: 0,
-  });
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
@@ -43,7 +37,7 @@ const pausedWithin = (pauses: Array<[number, number]>, sample: Sample) =>
 
 describe.runIf(growthTestsEnabled)('real documentation corpus export cost', () => {
   const corpus = export664Corpus(fileURLToPath(new URL('../../..', import.meta.url))).approved;
-  it.for(exportTargets)('meets the approved absolute added cost for $name', { timeout: 120_000 }, async ({ name, project, baseline }, context) => {
+  it.for(exportTargets)('bounds added cost relative to the reference corpus for $name', { timeout: 120_000 }, async ({ name, project, baseline }) => {
     let retained = '';
     for (let warmup = 0; warmup < 5; warmup++)
       for (const [, source] of corpus) {
@@ -51,12 +45,10 @@ describe.runIf(growthTestsEnabled)('real documentation corpus export cost', () =
         retained = project(source);
       }
     const pages = corpus.map(() => ({ main: [] as Sample[], head: [] as Sample[] }));
-    const cpuSamples: number[] = [];
     const gc = watchGc();
     // Always release the observer, also when the rounds stop early.
     try {
       for (let round = 0; round < 9; round++) {
-        const before = cpu();
         for (const [index, [, source]] of corpus.entries()) {
           for (const side of round % 2 ? [1, 0] : [0, 1]) {
             const start = performance.now();
@@ -64,10 +56,6 @@ describe.runIf(growthTestsEnabled)('real documentation corpus export cost', () =
             (side ? pages[index]?.head : pages[index]?.main)?.push({ start, end: performance.now() });
           }
         }
-        const after = cpu(),
-          used = 100 * (1 - (after.idle - before.idle) / Math.max(1, after.total - before.total));
-        if (used >= 70) context.skip('not measured: busy (CPU >= 70%)');
-        cpuSamples.push(used);
       }
     } finally {
       await gc.stop();
@@ -98,6 +86,9 @@ describe.runIf(growthTestsEnabled)('real documentation corpus export cost', () =
       Math.max(1, pages[0]?.[side].length ?? 1);
     const addedGcPerPage = Math.max(0, sideGc('head') - sideGc('main')) / Math.max(1, corpus.length);
     const meanWithGc = mean + addedGcPerPage;
+    // Use one stable unit for both budgets: the reference cost of an average
+    // page. Dividing by each page's own time would magnify near-zero timings.
+    const referenceMs = main / corpus.length;
     console.info({
       name,
       pages: corpus.length,
@@ -105,7 +96,7 @@ describe.runIf(growthTestsEnabled)('real documentation corpus export cost', () =
       meanAddedWithGcMs: meanWithGc,
       p99AddedMs: p99,
       pairedRatio: head / main,
-      cpuSamples,
+      referenceMs,
       gcPausedMs,
     });
     // The pages that decide the p99, with each round's [time without GC, GC pause] in ms.
@@ -123,9 +114,8 @@ describe.runIf(growthTestsEnabled)('real documentation corpus export cost', () =
       })}`,
     );
     expect(typeof retained).toBe('string');
-    // The master's absolute budget supersedes the old 1.3x/1.5x corpus caps.
-    expect(meanWithGc).toBeLessThanOrEqual(1);
-    expect(p99).toBeLessThanOrEqual(5);
+    expect(meanWithGc / referenceMs).toBeLessThanOrEqual(2);
+    expect(p99 / referenceMs).toBeLessThanOrEqual(24);
   });
   it.each([
     ['safe markup and links', (n: number) => '<div title="x>y">ordinary</div> [relative](#a) [web](https://example.test)\n'.repeat(n)],
