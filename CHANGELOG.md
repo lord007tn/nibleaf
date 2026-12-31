@@ -6,6 +6,8 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- Editing text in a note or tab now keeps surrounding Markdown intact, including samples in neighboring tabs.
+
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 - Docusaurus notes, labelled tabs and heading links now display without converting their source. Git sync and publish checks flag omitted components, shared content, replaced labels and duplicate heading IDs. A heading that ends with `{#word}` now uses `word` as its link id and no longer shows it. Links to the old generated id of such a heading need updating.
 

@@ -1,6 +1,7 @@
 import { exceedsUtf8Bytes } from '@nibleaf/shared/page-limits';
 import { createDocument, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { editedComponentSource } from './component-child-source';
 import { type LoadedMarkdown, markdownToEmit } from './editor-change-origin';
 import { FOOTNOTE_LINE } from './footnote-source';
 import { finalLineEnding, matchLines, normalizeLineEndings, readLineEndings } from './line-endings';
@@ -1634,6 +1635,13 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
   if (source.slice(0, source.length - finalLineEnding(source).length) === loaded.serialized) return asWritten;
   try {
     const { doc, schema } = editor.state;
+    const candidate = editedComponentSource(loaded, doc);
+    if (candidate !== undefined) {
+      const parsed = createDocument(storage.parser.parse(candidate), schema);
+      if (storage.serializeBlocks(parsed).markdown === storage.serializeBlocks(doc).markdown) {
+        return { markdown: candidate, rewritten: NOTHING_REWRITTEN };
+      }
+    }
     let groups = grouped.get(loaded);
     if (!groups) {
       groups = groupSource(normalizeLineEndings(source), writtenBlocks(loaded.doc, storage.serializeBlocks(loaded.doc)));
