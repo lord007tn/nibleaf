@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readerBlocks } from '@nibleaf/shared/testing/reader-tree';
 import { Editor } from '@tiptap/core';
 import { afterAll, expect, it } from 'vitest';
 import { emitPreservingSource } from './source-splice';
@@ -27,12 +28,13 @@ const tab = '<Tabs>\n  <Tab title="Node.js">\n    Use the SDK.\n  </Tab>\n</Tabs
 
 it.each([
   ['tab', tab],
+  ['sibling tabs', tab.replace('</Tabs>', '  <Tab title="Two">\n    Keep **this**.\n  </Tab>\n</Tabs>')],
   ['card', '<CardGroup>\n  <Card title="SDK">\n    Use the SDK.\n  </Card>\n</CardGroup>'],
   ['column', '<Columns>\n  <Column>\n    Use the SDK.\n  </Column>\n</Columns>'],
   ['nested card', tab.replace('Use the SDK.', '<Card title="SDK">\n      Use the SDK.\n    </Card>')],
   ['mixed tabs and spaces', tab.replace('    Use', ' \tUse')],
   ['one line', '<Note>Use the SDK.</Note>'],
-  ['fenced example', tab.replace('SDK.', 'SDK.\n\n    ~~~txt\n      inner\n    ~~~')],
+  ['fenced example', tab.replace('SDK.', 'SDK.\n\n    ~~~txt\n    first\n\n      inner\n    ~~~')],
   ['extra indentation', tab.replace('SDK.', 'SDK.\n\n        inner')],
 ])('preserves source outside the edited %s and reloads the same text and code', (name, component) => {
   const source = ['Lead', component, sibling].join('\n\n');
@@ -41,16 +43,36 @@ it.each([
   editor.commands.insertContentAt(1, 'New ');
   expect(emitPreservingSource(editor, loaded).markdown).toBe(`New ${source}`);
 
-  load(source);
+  const original = load(source);
   const { position, code } = inspect();
   expect(position).toBeGreaterThan(0);
-  expect(code).toEqual(name === 'fenced example' ? ['  inner'] : name === 'extra indentation' ? ['inner'] : []);
+  expect(code).toEqual(name === 'fenced example' ? ['first\n\n  inner'] : name === 'extra indentation' ? ['inner'] : []);
   editor.commands.insertContentAt(position, 'Please ');
-  const saved = emitPreservingSource(editor, loaded).markdown;
+  const saved = emitPreservingSource(editor, original).markdown;
   expect(saved.endsWith(sibling)).toBe(true);
-  expect(saved).toContain('Please Use the SDK.');
+  if (!['mixed tabs and spaces', 'one line', 'extra indentation'].includes(name)) {
+    expect(saved).toBe(source.replace('Use', 'Please Use'));
+  }
+  expect(readerBlocks(saved)).toEqual(readerBlocks(source.replace('Use', 'Please Use')));
   const again = load(saved);
   expect(inspect().code).toEqual(code);
   expect(editor.state.doc.textContent).toContain('Please Use the SDK.');
   expect(emitPreservingSource(editor, again).markdown).toBe(saved);
+});
+
+it.each([
+  ['indented fence', tab.replace('Use the SDK.', '~~~txt\n      inner\n    ~~~'), '  inner'],
+  ['previously saved fence', '<Tabs>\n<Tab title="SDK">\n\n~~~\nUse the SDK.\n~~~\n\n</Tab>\n</Tabs>', 'Use the SDK.'],
+  ['page code', '    Use the SDK.', 'Use the SDK.'],
+])('keeps %s as code', (_name, source, expected) => {
+  const original = load(source);
+  expect(inspect().code).toEqual([expected]);
+  expect(emitPreservingSource(editor, original).markdown).toBe(source);
+});
+
+it('reads a later line at the code threshold relative to the first paragraph', () => {
+  const source = '<Note>\n\n  First\n\n    Later\n\n      code\n</Note>';
+  const original = load(source);
+  expect(inspect().code).toEqual(['code']);
+  expect(emitPreservingSource(editor, original).markdown).toBe(source);
 });

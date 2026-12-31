@@ -2,6 +2,7 @@ import { translateFn } from '@nibleaf/i18n';
 import { DOCUMENTATION_COMPONENTS, type DocumentationComponentDefinition } from '@nibleaf/shared/documentation-components';
 import { fencedMarkdownLines } from '@nibleaf/shared/markdown-code';
 import { scanAuthoredEmbeds } from '@nibleaf/shared/reader-embeds';
+import { dedentComponentBodies } from '@nibleaf/shared/reader-markdown';
 import { randomUUID } from '@nibleaf/shared/uuid';
 import { mergeAttributes, Node } from '@tiptap/core';
 import type { DOMOutputSpec, Node as PMNode } from '@tiptap/pm/model';
@@ -96,6 +97,12 @@ function frameImageIndent(node: PMNode, delim: string | undefined): string | und
  * the component closes (`writeChildrenCloser`).
  */
 export const writeChildrenOpener = (state: SerializeState, node: PMNode, tag: string): void => {
+  openChildren(state, node, tag);
+  const children = state as ChildrenState;
+  if (node.attrs.sourceBodyIndent && children.delim !== undefined) children.delim += node.attrs.sourceBodyIndent;
+};
+
+function openChildren(state: SerializeState, node: PMNode, tag: string) {
   const children = state as ChildrenState;
   writeAdjacentComponent(children, node);
   const nested = node.attrs.sourceNestedOpen && isAuthoredBlockComponent(node.firstChild);
@@ -109,7 +116,7 @@ export const writeChildrenOpener = (state: SerializeState, node: PMNode, tag: st
   const open = openTight.get(state) ?? [];
   open.push({ node, start: children.output.length });
   openTight.set(state, open);
-};
+}
 
 /**
  * A component's closing tag after its children: on the line right after them where the
@@ -121,6 +128,7 @@ export const writeChildrenOpener = (state: SerializeState, node: PMNode, tag: st
  */
 export const writeChildrenCloser = (state: SerializeState, node: PMNode, tag: string): void => {
   const children = state as ChildrenState;
+  if (node.attrs.sourceBodyIndent && children.delim) children.delim = children.delim.slice(0, -node.attrs.sourceBodyIndent.length);
   const { output } = children;
   const open = openTight.get(state);
   const opened = open?.[open.length - 1]?.node === node ? open.pop() : undefined;
@@ -1897,7 +1905,7 @@ function videoEmbedPlaceholder(range: SourceRange, frame: { open: TagToken; clos
     if (typeof value === 'string' && value.startsWith('{')) return null;
     caption = typeof value === 'string' ? value : '';
     frameOpen = frame.open.end - range.start;
-    frameClose = frame.close.start - range.start;
+    frameClose = range.source.length - frame.close.raw.length;
   } else if (range.name !== 'iframe' && range.name !== 'video') return null;
   const inner = range.source.slice(frameOpen, frameClose);
   const embeds = scanAuthoredEmbeds(inner);
@@ -1927,6 +1935,7 @@ function metadataAttributes(
   definition: SupportedDefinition,
   layout: ChildrenLayout | null,
   adjacent: boolean,
+  indent?: string,
 ): string {
   // A tight layout (#606) is kept as a line break after the opener and before the closer.
   const sourceOpen = layout?.open === undefined ? open.raw : `${open.raw}\n`;
@@ -1939,13 +1948,14 @@ function metadataAttributes(
       return value === '' || value === false || value == null ? '' : ` data-${name}="${escapeOpenerAttribute(String(value))}"`;
     })
     .join('');
+  const bodyIndent = indent ? ` data-mdx-body-indent="${indent}"` : '';
   const imageIndent = layout?.imageIndent === undefined ? '' : ` data-mdx-source-image-indent="${encodeMdxSource(layout.imageIndent)}"`;
   const sourceAdjacent = adjacent ? ' data-mdx-source-adjacent=""' : '';
   const nestedOpen = layout?.nestedOpen ? ' data-mdx-nested-open=""' : '';
   const nestedClose = layout?.nestedClose ? ' data-mdx-nested-close=""' : '';
   return ` data-mdx-source-open="${encodeMdxSource(sourceOpen)}" data-mdx-source-close="${encodeMdxSource(sourceClose)}" data-mdx-source-original="${encodeMdxSource(
     JSON.stringify(effective),
-  )}"${known}${imageIndent}${sourceAdjacent}${nestedOpen}${nestedClose}`;
+  )}"${known}${bodyIndent}${imageIndent}${sourceAdjacent}${nestedOpen}${nestedClose}`;
 }
 
 /** Where the line holding `at` starts. */
@@ -2102,10 +2112,14 @@ function indentedComponentCode(
  * Converts MDX-only syntax into HTML that markdown-it/DOMParser can safely feed
  * to ProseMirror. Serializers restore the source metadata before persistence.
  */
-function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens): string {
+function prepareMdxForEditor(input: string, blockTokens?: MarkdownBlockTokens): string {
   // Stop at the end of each line. A multiline whitespace match would retry
   // the entire trailing blank suffix once per line (#647).
-  if (!source || (!source.includes('<') && !source.includes('{') && !/^[^\S\r\n\u2028\u2029]*(?:import|export)\s/m.test(source))) return source;
+  if (!input || (!input.includes('<') && !input.includes('{') && !/^[^\S\r\n\u2028\u2029]*(?:import|export)\s/m.test(input))) return input;
+  const lines = input.split(/\r\n?|\n/);
+  const authored = lines.slice();
+  const indents = dedentComponentBodies(lines, fencedMarkdownLines(lines));
+  const source = indents.size ? lines.join('\n') : input;
   const readerCode = readerCodeMask(source);
   const mask = codeMask(source, readerCode);
   // Nothing inside code is ever replaced: code is found the way the Markdown
@@ -2123,7 +2137,9 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
   classifyHtml(tokens, pairs);
   // A component holding a fence only the reader reads as one is kept whole, byte
   // for byte: the editor can't hold its children's layout (#589).
-  const readerFences = blockTokens ? unreadFences(layout, readerCode) : [];
+  // A fence immediately after a dedented opener is inside markdown-it's initial
+  // HTML block. childrenLayout separates it before the actual Markdown parse.
+  const readerFences = blockTokens ? unreadFences(layout, readerCode).filter((span) => !indents.has(lineOf(layout.lineStarts, span.start) - 1)) : [];
   let opaque = keepRawHtml(
     source,
     layout,
@@ -2189,11 +2205,21 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
     const close = index === undefined ? undefined : tokens[pairs.get(index) ?? -1];
     return open && close && !open.closing && !open.selfClosing && !open.broken && close.end === range.end ? { open, close } : undefined;
   };
-  const replacements: Array<{ start: number; end: number; value: string }> = opaque.map((range) => ({
-    start: range.start,
-    end: range.end,
-    value: videoEmbedPlaceholder(range, frameOf(range)) ?? placeholder(range),
-  }));
+  const replacements: Array<{ start: number; end: number; value: string }> = opaque.map((range) => {
+    // Raw HTML can make the entire surrounding component opaque. It then
+    // bypasses the component writer, so store the original body in its place.
+    const first = lineOf(layout.lineStarts, range.start);
+    const last = lineOf(layout.lineStarts, range.end);
+    const original =
+      range.block &&
+      indents.has(first) &&
+      last > first &&
+      range.start === layout.lineStarts[first] &&
+      range.end === (layout.lineStarts[last] ?? 0) + (lines[last]?.length ?? 0)
+        ? { ...range, source: authored.slice(first, last + 1).join('\n') }
+        : range;
+    return { start: range.start, end: range.end, value: videoEmbedPlaceholder(original, frameOf(range)) ?? placeholder(original) };
+  });
   replacements.push(...indentedComponentCode(source, layout, tokens, pairs, overlaps));
   const coveredByOpaque = spanIndex(opaque);
   // A braced identifier in native HTML text (such as a path parameter) can
@@ -2316,8 +2342,9 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
         )}"`
       : ` data-mdx="${definition.canonical}"`;
     const image = tokens[i + 1];
-    const layout = definition.inline || token.selfClosing ? null : childrenLayout(source, token, close, image, nestedComponent);
-    if (layout?.imageIndent !== undefined && image?.name === 'IMG') frameImages.add(image.start);
+    const indent = indents.get(lineOf(layout.lineStarts, token.start));
+    const childLayout = definition.inline || token.selfClosing ? null : childrenLayout(source, token, close, image, nestedComponent);
+    if (childLayout?.imageIndent !== undefined && image?.name === 'IMG') frameImages.add(image.start);
     const previous = tokens[i - 1];
     const adjacent =
       !definition.inline &&
@@ -2326,10 +2353,14 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
       componentBounds.has(previous.start) &&
       (previous.closing || previous.selfClosing) &&
       isNextLine(source, previous.end, token.start);
-    const open = `<${wrapper}${marker}${metadataAttributes(token, close, definition, layout, Boolean(adjacent))}>`;
+    const open = `<${wrapper}${marker}${metadataAttributes(token, close, definition, childLayout, Boolean(adjacent), indent)}>`;
     // Children on the very next line would be read as the raw text of the HTML block the
     // tag opens: a blank line there, in the same quote, has them read as Markdown (#606).
-    replacements.push({ start: token.start, end: token.end, value: token.selfClosing ? `${open}</${wrapper}>` : `${open}${layout?.open ?? ''}` });
+    replacements.push({
+      start: token.start,
+      end: token.end,
+      value: token.selfClosing ? `${open}</${wrapper}>` : `${open}${childLayout?.open ?? ''}`,
+    });
   }
 
   // From the end, skipping any replacement that overlaps one already taken; then
@@ -2389,6 +2420,11 @@ export function sourceMetadataAttributes() {
     sourceAdjacent: {
       default: undefined,
       parseHTML: (element: HTMLElement) => element.hasAttribute('data-mdx-source-adjacent') || undefined,
+      rendered: false,
+    },
+    sourceBodyIndent: {
+      default: undefined,
+      parseHTML: (element: HTMLElement) => /^ +$/.exec(element.getAttribute('data-mdx-body-indent') ?? '')?.[0],
       rendered: false,
     },
     sourceImageIndent: {

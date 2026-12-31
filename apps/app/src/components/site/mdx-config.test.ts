@@ -1,6 +1,6 @@
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import { describe, expect, it } from 'vitest';
-import { normalizeMdxBlocks, readerTagRewriter, rehypeAuthoredComponentProps, sanitizeSchema } from './mdx-config';
+import { MDX_BLOCK_TAGS, normalizeMdxBlocks, readerTagRewriter, rehypeAuthoredComponentProps, sanitizeSchema } from './mdx-config';
 
 describe('math sanitization boundary', () => {
   it('preserves only recognized code markers and strips authored styling and handlers', () => {
@@ -29,6 +29,11 @@ describe('math sanitization boundary', () => {
 });
 
 describe('normalizeMdxBlocks', () => {
+  it.each(MDX_BLOCK_TAGS)('reads nesting spaces in %s as layout', (tag) => {
+    const source = `<${tag}>\n    Body\n</${tag}>`;
+    expect(normalizeMdxBlocks(source)).toContain('\n\nBody\n\n');
+  });
+
   it('inserts blank lines around an opening/closing block tag with adjacent content', () => {
     expect(normalizeMdxBlocks('<Note>\ntext\n</Note>')).toBe('<Note>\n\ntext\n\n</Note>');
     expect(normalizeMdxBlocks('<Callout type="tip">\n**text**\n</Callout>')).toBe('<Callout type="tip">\n\n**text**\n\n</Callout>');

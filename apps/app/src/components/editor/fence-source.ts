@@ -493,7 +493,13 @@ export function writeFence(state: FenceSerializeState, node: PMNode, parent: PMN
   const first = state.closed || output.atLineStart() ? '' : output.sliceFrom(output.lineStart());
   const unchanged = open !== '' && open === String(node.attrs.sourceFenceOpen ?? '');
   const end = unclosedFenceEnd(state, node, parent, index);
-  const lines = unchanged ? sourceLinesFor(node, open, state.delim, first, end !== null) : null;
+  // Component margins were removed before parsing. Validate the fence in that
+  // coordinate system and put the margin back only on nonempty lines.
+  const inComponent = parent && 'type' in parent && parent.attrs.sourceBodyIndent && /^ +$/.test(state.delim);
+  const lines = unchanged ? sourceLinesFor(node, open, inComponent ? '' : state.delim, first, end !== null) : null;
+  if (lines && inComponent) {
+    for (const [i, line] of lines.entries()) if (line) lines[i] = state.delim + line;
+  }
   const marker = FENCE_MARKER.exec(open)?.[1] ?? '```';
   if (lines) {
     state.flushClose();

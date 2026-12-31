@@ -148,7 +148,7 @@ translation_key: 'product/migrate-from-readme'
 | التنبيهات برموز تعبيرية، مثل `> 🚧 Title` | لا تُحوَّل. يرى القرّاء اقتباسًا فيه الرمز. | استبدل بها `<Info>` أو `<Check>` أو `<Warning>` أو `<Danger>`، واكتب العنوان بخط عريض في أول سطر. |
 | `<Callout>` | يتغيّر. يبقى النص، لكن يكون لكل التنبيهات اللون نفسه والأيقونة نفسها. | غيّر `<Callout icon="🚧" theme="warn">` إلى `<Warning>`، و`</Callout>` إلى `</Warning>`. |
 | تبويبات الشيفرة | تتغيّر. تظهر الكتل واحدة تحت الأخرى مع أسمائها. | ضع الكتل داخل `<CodeGroup>`، مع سطر فارغ قبل كل كتلة وبعدها. |
-| `<Tabs>` و`<Cards>` و`<Columns>` | تتغيّر. يظهر النص الذي بداخلها كشيفرة، لأن ReadMe يزيحه أربع مسافات. | احذف المسافات من بداية هذه الأسطر. وغيّر `<Cards columns={2}>` إلى `<CardGroup cols="2">`، و`</Cards>` إلى `</CardGroup>`. |
+| `<Tabs>` و`<Cards>` و`<Columns>` | يحتفظ النص بتنسيقه. | غيّر `<Cards columns={2}>` إلى `<CardGroup cols="2">`، و`</Cards>` إلى `</CardGroup>`. |
 | `<Accordion>` | يبقى. | لا شيء. |
 | `<Table>` | يتعطل. تنقص خلايا، وتظهر الوسوم كشيفرة. | أعد كتابته كجدول Markdown. وتبقى الجداول المكتوبة بـ `\|`. |
 | الصور | تُنسخ إلى Nibleaf، حتى من `<Image>`. وتُفقد شروحها. | اكتب الشروح المهمة كنص. |
@@ -181,26 +181,6 @@ translation_key: 'product/migrate-from-readme'
 Never commit it.
 
 </Warning>
-```
-
-وغيّر هذه التبويبات:
-
-```mdx
-<Tabs>
-  <Tab title="Node.js">
-    Use the SDK.
-  </Tab>
-</Tabs>
-```
-
-إلى هذه:
-
-```mdx
-<Tabs>
-<Tab title="Node.js">
-Use the SDK.
-</Tab>
-</Tabs>
 ```
 
 ## عناوين الصفحات والروابط القديمة

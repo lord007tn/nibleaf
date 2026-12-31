@@ -6,6 +6,8 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
+- Existing pages now show text indented to match its component as ordinary text instead of code, both in the reader and the visual editor.
+
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.

@@ -5,7 +5,7 @@
  * re-exports it for the reader). Pure string work; no parsers.
  */
 import { type DocumentationComponentContract, documentationComponentContractEntries } from './documentation-component-contract';
-import { fencedMarkdownLines, type MarkdownLineKind, markdownFenceLines } from './markdown-code';
+import { fencedMarkdownLines, type MarkdownLineKind, markdownFenceLines, markdownIndent, removeMarkdownIndent } from './markdown-code';
 import { inlineCodeSpans, matchOneLineElement, removeMdxCommentsOutsideCode, replaceSelfClosingTags } from './markup-scan';
 import { rewriteReaderEmbeds } from './reader-embeds';
 
@@ -65,7 +65,7 @@ const MAX_OPENER_LINES = 32;
  *  `>` would otherwise start a blockquote and the tag would render as text. Only
  *  a run of non-blank prose lines that forms a whole opener is joined. `from`, when
  *  given, gets the input line each output line starts at. */
-const joinMultilineOpeners = (lines: readonly string[], fenced: readonly boolean[], from?: number[]): { lines: string[]; fenced: boolean[] } => {
+const prepareComponentLines = (lines: readonly string[], fenced: readonly boolean[], from?: number[]): { lines: string[]; fenced: boolean[] } => {
   const out: string[] = [];
   const outFenced: boolean[] = [];
   const openerEnd = (i: number): number => {
@@ -90,8 +90,57 @@ const joinMultilineOpeners = (lines: readonly string[], fenced: readonly boolean
     outFenced.push(false);
     i = end;
   }
+  dedentComponentBodies(out, outFenced);
   return { lines: out, fenced: outFenced };
 };
+
+/** Read a separate margin for each balanced component. A less-indented sibling
+ * limits that margin. Neither the body of a fence nor a nested component does. */
+export function dedentComponentBodies(lines: string[], fenced: readonly boolean[]) {
+  interface Body {
+    start: number;
+    name: string;
+    margin: number;
+    needsIndent: boolean;
+    rows: number[];
+  }
+  const stack: Body[] = [];
+  const indents = new Map<number, string>();
+  for (const [index, line] of lines.entries()) {
+    const parent = stack.at(-1);
+    if (!fenced[index] && CLOSE_TAG.test(line)) {
+      if (parent && line.trim().toLowerCase() === `</${parent.name}>`) {
+        stack.pop();
+        const outer = stack.at(-1);
+        const { margin, rows, start } = parent;
+        const opening = markdownIndent(lines[start] ?? '');
+        // Leave shallow layouts alone: CommonMark already accepts up to three
+        // spaces, and the editor preserves those on images and fence markers.
+        if (parent.needsIndent && margin > opening && Number.isFinite(margin)) {
+          if (outer) outer.needsIndent = true;
+          indents.set(start, ' '.repeat(margin - opening));
+          for (const row of rows) lines[row] = removeMarkdownIndent(lines[row] ?? '', margin);
+        }
+        outer?.rows.push(index);
+      }
+      continue;
+    }
+    if (parent) {
+      parent.rows.push(index);
+      if (line.trim() && !(fenced[index] && fenced[index - 1])) {
+        const width = markdownIndent(line);
+        parent.margin = Math.min(parent.margin, width);
+        // Component tags already have their own layout. Only their Markdown needs a margin.
+        if (width >= 4 && !COMPONENT_LINE.test(line)) parent.needsIndent = true;
+      }
+    }
+    if (!fenced[index] && (parent || markdownIndent(line) < 4) && OPEN_TAG.test(line)) {
+      const name = line.trimStart().slice(1).split(/[\s>]/, 1)[0] ?? '';
+      stack.push({ start: index, name: name.toLowerCase(), margin: Number.POSITIVE_INFINITY, needsIndent: false, rows: [] });
+    }
+  }
+  return indents;
+}
 
 /** MDX comments are authoring notes: MDX drops them, so the reader must not show
  *  them (or any link inside them). Fenced code and inline code keep them as written;
@@ -190,7 +239,7 @@ export const readerLineView = (authoredSource: readonly string[]): ReaderLineVie
   // each resulting line comes from.
   const stripped = stripMdxComments(authoredSource, fencedMarkdownLines(authoredSource));
   const from: number[] = [];
-  const { lines: authored, fenced: authoredFences } = joinMultilineOpeners(stripped, fencedMarkdownLines(stripped), from);
+  const { lines: authored, fenced: authoredFences } = prepareComponentLines(stripped, fencedMarkdownLines(stripped), from);
   const lines: string[] = [];
   const origins: number[] = [];
   for (const [index, line] of authored.entries())
@@ -221,7 +270,7 @@ export function normalizeMdxBlocks(src: string): string {
   // Code samples are never rewritten: every step below skips fenced lines.
   const authoredSource = src.split('\n');
   const source = stripMdxComments(authoredSource, fencedMarkdownLines(authoredSource));
-  const { lines: authored, fenced: authoredFences } = joinMultilineOpeners(source, fencedMarkdownLines(source));
+  const { lines: authored, fenced: authoredFences } = prepareComponentLines(source, fencedMarkdownLines(source));
   const lines = authored.flatMap((line, index) => (authoredFences[index] ? [line] : expandOneLineBlock(line)));
   const fenced = fencedMarkdownLines(lines);
   const out: string[] = [];
