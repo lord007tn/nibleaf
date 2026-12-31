@@ -16,6 +16,8 @@ manifest remains the authority for the latest published artifact.
 - Docusaurus notes, labelled tabs and heading links now display without converting their source. Git sync and publish checks flag omitted components, shared content, replaced labels and duplicate heading IDs. A heading that ends with `{#word}` now uses `word` as its link id and no longer shows it. Links to the old generated id of such a heading need updating.
 - English and Arabic comparison pages show the product and a passage of Arabic with code. The GitBook and Mintlify
   alternatives pages list what an import moves, changes and loses.
+- The import page now says before you start that private repositories can't be imported yet and how many pages one import takes. On a site that already has pages, it recommends importing into a new site.
+- The summary of a Mintlify import with versions no longer shows the name of the import's temporary version.
 
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
 - Mintlify imports now hide restricted pages, keep pages out of search when requested, and list the affected files. Check earlier imports before publishing. Nibleaf cannot detect sign-in if no file mentions it.
