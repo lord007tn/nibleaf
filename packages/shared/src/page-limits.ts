@@ -138,6 +138,7 @@ const HTML_ELEMENTS = new Set(
     .join(' ')
     .split(' '),
 );
+export const isHtmlElement = (name: string) => HTML_ELEMENTS.has(name) || NOT_NESTING.has(name);
 /** How tags compare: registry components by their exact name, everything else as HTML does. */
 const tagKey = (name: string) => (COMPONENTS.has(name) ? name : name.toLowerCase());
 

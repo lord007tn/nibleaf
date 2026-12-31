@@ -3,7 +3,7 @@ title: 'Move from Docusaurus'
 description: 'Bring the docs folder of a Docusaurus site into Nibleaf, see what is kept, changed, and lost, and keep your old links working.'
 audience: 'documentation owners moving a Docusaurus site'
 content_type: 'how-to'
-last_reviewed: '2026-12-28'
+last_reviewed: '2026-12-29'
 verified_against: 'apps/server/src/actions/importers/docusaurus.test.ts, apps/app/src/components/docusaurus-pages.test.tsx, apps/server/src/actions/git, apps/app/src/components/settings/git-workflow.tsx, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -112,41 +112,21 @@ steps 4 and 6.
 | A `#` heading at the top of a page | Kept in the text, so readers see it under the page title. | Delete it if the page also has a `title`. Otherwise, move it to `title`. |
 | `sidebar_label` | Lost. | Set **Sidebar title** in **Page settings → More options**. |
 | `id`, `slug`, and `tags` | Lost, with the pages that list each tag. | Nothing for `id`. For `slug`, see [addresses](#page-addresses-and-old-links). For `tags`, link related pages to each other. |
-| Notes such as `:::note` and `:::tip` | Not converted. Readers see the `:::` lines as text. | Replace with `<Note>`, `<Tip>`, `<Warning>`, or `<Danger>`. Write a title as a bold first line. |
-| `<Tabs>` and `<TabItem>` | Changed. The tabs work, but are labeled "Tab 1" and "Tab 2". | Replace `<TabItem value="npm" label="npm">` with `<Tab title="npm">`, and `</TabItem>` with `</Tab>`. |
+| Notes such as `:::note` and `:::tip` | Standalone notes with matching opening and closing fences appear as callouts. | Preview notes inside lists or quotes and titles with links. |
+| `<Tabs>` and `<TabItem>` | Tabs use plain text labels from `label` or `values`, then `value`, then a numbered label. | Use plain text for labels and a static default. |
 | Code blocks and `title="…"` | Kept. | Nothing. |
 | Highlighted lines and `showLineNumbers` | Lost. `highlight-next-line` comments show in the code. Without a `title`, `showLineNumbers` shows as the title. | Delete the highlight comments, `showLineNumbers`, and line ranges such as `{2}`. Keep the code itself. |
-| `import` lines | Not converted. Readers see them as text. | Delete them. |
-| Custom React components | Lost. Readers see nothing in their place, and you get no warning. | Replace with text or a [Nibleaf component](/product/markdown-mdx). |
-| Shared parts, such as `_support.mdx` | Changed. Each file becomes a page, and pages that used it show nothing in its place. | Paste the text into each page and delete the file. |
+| `import` and `export` declarations | The reader hides complete imports (including `import type`), simple variable exports and simple `export function` or `export default function` declarations. Functions with nested blocks can remain visible. | Keep declarations together. Leave a blank line between the group and any text before or after it. Preview complex statements. |
+| Custom React components | Unsupported components are omitted. | Review the warnings and replace missing content with text or a [Nibleaf component](/product/markdown-mdx). |
+| Shared parts, such as `_support.mdx` | Each file becomes a page. Its content does not appear where you used it. | Check who can read the separate page before publishing. |
 | Links to a file, such as `./setup.md` | Kept, also with a heading such as `./setup.md#install`, if neither page moves. Links to or from a page that moves break, such as an `index.md` that becomes `/reference-2`. | Fix links to files you renamed, and the links inside every page that moved. |
 | Links without `.md`, or starting with `/docs/` | Break if the page's address changed. | Link to the file or the new address. |
-| Heading ids, such as `{#install}` | Not converted. Readers see the id, and links to it break. | Delete the id and link to the heading's text, such as `#install-the-app`. |
+| Heading IDs such as `{#install}` | The first heading with this ID gets the link. Later duplicates get a number suffix. | Use unique IDs. The Svelte markers `{#each}`, `{#if}`, `{#await}`, `{#key}` and `{#snippet}` stay visible. |
 | Images in `static` or next to pages | Lost. Pages still point to the old place. | Upload each image in the editor. |
 | Blog | Not imported. | Copy posts you want to keep into `docs`. |
 | Redirects in `docusaurus.config.js` | Not imported. | Add them in **Settings → Redirects**. |
 
-For example, change this note:
-
-```md
-:::danger[Do not skip backups]
-
-An upgrade can't be undone.
-
-:::
-```
-
-to this:
-
-```mdx
-<Danger>
-
-**Do not skip backups**
-
-An upgrade can't be undone.
-
-</Danger>
-```
+The visual editor protects Docusaurus blocks and keeps their source. To change a block, choose **Edit as Markdown (advanced)**.
 
 ## Page addresses and old links
 
@@ -188,8 +168,7 @@ like any other.
 
 ## Check before you publish
 
-1. Search the files in your new repository for `:::`, `TabItem`, `import`, and
-   `{#`. None should be left in the text of a page.
+1. Review warnings for omitted components and shared content, replaced labels and duplicate IDs in **Recent operations** and the publish checks. All site members can see the sync results.
 2. Select **Preview** and look at pages that had tabs, images, or your own
    components.
 3. Select **Publish** and fix the pages under **Broken links**. This check

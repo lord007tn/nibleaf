@@ -5,6 +5,7 @@
  * re-exports it for the reader). Pure string work; no parsers.
  */
 import { type DocumentationComponentContract, documentationComponentContractEntries } from './documentation-component-contract';
+import { scanDocusaurus } from './docusaurus';
 import { fencedMarkdownLines, type MarkdownLineKind, markdownFenceLines, markdownIndent, removeMarkdownIndent } from './markdown-code';
 import { inlineCodeSpans, matchOneLineElement, removeMdxCommentsOutsideCode, replaceSelfClosingTags } from './markup-scan';
 import { rewriteReaderEmbeds } from './reader-embeds';
@@ -268,7 +269,7 @@ export const readerLineView = (authoredSource: readonly string[]): ReaderLineVie
  *  (**bold**, [links]) renders literally. Idempotent. */
 export function normalizeMdxBlocks(src: string): string {
   // Code samples are never rewritten: every step below skips fenced lines.
-  const authoredSource = src.split('\n');
+  const authoredSource = scanDocusaurus(src).markdown.split('\n');
   const source = stripMdxComments(authoredSource, fencedMarkdownLines(authoredSource));
   const { lines: authored, fenced: authoredFences } = prepareComponentLines(source, fencedMarkdownLines(source));
   const lines = authored.flatMap((line, index) => (authoredFences[index] ? [line] : expandOneLineBlock(line)));
