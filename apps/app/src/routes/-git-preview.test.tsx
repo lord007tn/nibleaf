@@ -82,6 +82,29 @@ it('builds preview links with the version slug and opens snapshot pages in place
   await act(async () => root.unmount());
 });
 
+it('loads the site’s own images from the preview, and leaves code and other services alone', async () => {
+  window.scrollTo = vi.fn();
+  window.history.replaceState(null, '', '/git-preview/token');
+  const file = '/api/public/assets/projects/docs/assets/photo.png';
+  const content = `![own](${file})\n\n![other](https://images.example/resize?src=${file})\n\n[file](${file})\n\n\`${file}\``;
+  const filesUrl = 'https://app.example.test/api/public/git/previews/TOKEN/files/';
+  vi.spyOn(Route, 'useLoaderData').mockReturnValue({ snapshot: { ...snapshot, pages: [page('Intro', 'intro', content)] }, filesUrl } as never);
+  const Page = Route.options.component as ComponentType;
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => root.render(<Page />));
+  await vi.waitFor(() => expect(container.querySelectorAll('article img')).toHaveLength(2));
+  const own = '/api/public/git/previews/TOKEN/files/projects/docs/assets/photo.png';
+  expect([...container.querySelectorAll('article img')].map((image) => image.getAttribute('src'))).toEqual([
+    own,
+    `https://images.example/resize?src=${file}`,
+  ]);
+  expect(container.querySelector('article p a')?.getAttribute('href')).toBe(`https://app.example.test${own}`);
+  expect(container.querySelector('article code')?.textContent).toBe(file);
+  await act(async () => root.unmount());
+});
+
 it('keeps a link’s #fragment and scrolls to that heading once the page renders', async () => {
   window.scrollTo = vi.fn();
   const scrolled: string[] = [];
