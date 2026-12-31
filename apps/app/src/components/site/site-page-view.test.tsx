@@ -309,3 +309,11 @@ it('rewrites an absolute project-home URL without reusing the current page path'
     }),
   ).toBe('/sites/p1/ar#install');
 });
+
+it('keeps uploaded files outside the page, version and language prefixes', () => {
+  const file = '/api/public/assets/projects/p1/assets/manual.pdf?download=1#page=2';
+  const site = { projectId: 'p1', lang: 'ar', defaultLanguage: 'en', version: 'v2' };
+  expect(resolveDocHref(file, site)).toBe(file);
+  expect(resolveDocHref(file, undefined)).toBe(file);
+  expect(resolveDocHref('/api/public/assets-other', { projectId: 'p1' })).toBe('/sites/p1/api/public/assets-other');
+});
