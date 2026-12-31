@@ -33,7 +33,9 @@ it.each([
   ['English', DocumentationPlatformsPage],
   ['Arabic', ArabicDocumentationPlatformsPage],
 ] as const)('shows both examples as short code blocks in the %s platform guide', (_language, Page) => {
-  const blocks = [...parse(renderToStaticMarkup(<Page />)).querySelectorAll('pre')].map((block) => block.textContent);
+  const page = parse(renderToStaticMarkup(<Page />));
+  // The mixed-direction passage on the same page has its own code block and its own test.
+  const blocks = [...page.querySelectorAll('pre')].filter((block) => !block.closest('[data-example]')).map((block) => block.textContent);
   expect(blocks).toEqual([DIRECTION_EXAMPLE, FALLBACK_EXAMPLE]);
   for (const example of [DIRECTION_EXAMPLE, FALLBACK_EXAMPLE]) expect(example.split('\n').length).toBeLessThanOrEqual(15);
 });
