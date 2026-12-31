@@ -630,7 +630,7 @@ describe('a quoted list item’s paragraph that opens with bold (#604)', () => {
     }
   });
 
-  it('corpus page 859 reads back with no text added and no more lost than main', () => {
+  it('corpus page 859 reads back with no text added or lost', () => {
     const page = serializerCorpus()[859];
     if (!page) throw new Error('No page 859');
     for (const edited of [false, true]) {
@@ -638,8 +638,8 @@ describe('a quoted list item’s paragraph that opens with bold (#604)', () => {
       if (edited) applyCorpusEdits(editor as unknown as DifferentialEditor, page.edits);
       const saved = getMarkdown(editor);
       const reloaded = open(saved);
-      // Main lost one character here, unedited and edited: the `+` of the `<Tabs>`-led item (#871).
-      expect(textChange(editor.state.doc.textContent, reloaded.state.doc.textContent)).toEqual({ lost: 1, added: 0 });
+      // Main lost the `+` of the `<Tabs>`-led item (#871), unedited and edited: a paragraph that says only that (#1187).
+      expect(textChange(editor.state.doc.textContent, reloaded.state.doc.textContent)).toEqual({ lost: 0, added: 0 });
       expect(saved).not.toContain('****');
       expect(saved).toContain(`> - # See\n>\n>   ![an image](/x.png)\n>\n>   **bold at the end** 🚀 ${edited ? 'tare' : 'tab here'}\n`);
       // The second save rewrites only the HTML-led items main rewrites too (#871); the

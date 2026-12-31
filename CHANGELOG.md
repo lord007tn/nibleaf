@@ -81,6 +81,10 @@ before it sends a suggestion the author has not been told about.
 
 The editor now also says so when Enter or a joined paragraph shows readers the text
 of a footnote that nothing on the page refers to, or hides other text in it.
+It does so whatever else was edited on the page.
+
+A footnote whose label has a backslash, such as `[^a\]b]`, stays a footnote when it is edited.
+A paragraph that says only `+`, `1.` or `1)`, or starts with `1)` and a space, is no longer saved as a list.
 
 ### Publishing
 
