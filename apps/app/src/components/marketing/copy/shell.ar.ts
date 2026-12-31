@@ -12,7 +12,7 @@ export const shellAr: ShellCopy = {
     { label: 'المزايا', href: '/ar#features' },
     { label: 'حالات الاستخدام', href: '/ar#use-cases' },
     { label: 'الأسعار', href: '/ar/pricing' },
-    { label: 'الوثائق', href: 'https://docs.nibleaf.com?lang=ar', external: true },
+    { label: 'الوثائق', href: 'https://docs.nibleaf.com/ar/getting-started/introduction', external: true },
     { label: 'الاستضافة الذاتية', href: '/ar/self-hosting' },
   ],
   login: { label: 'تسجيل الدخول', href: '/sign-in' },
@@ -65,17 +65,17 @@ export const shellAr: ShellCopy = {
       {
         title: 'موارد',
         links: [
-          { label: 'الوثائق', href: 'https://docs.nibleaf.com?lang=ar', external: true },
+          { label: 'الوثائق', href: 'https://docs.nibleaf.com/ar/getting-started/introduction', external: true },
           { label: 'المدونة', href: '/ar/blog' },
           { label: 'الأدلة العربية', href: '/ar/guides' },
           { label: 'للمطورين', href: '/developers' },
-          { label: 'أداة فحص جاهزية RTL', href: '/tools/rtl-documentation-readiness' },
+          { label: 'أداة فحص جاهزية RTL', href: '/ar/tools/rtl-documentation-readiness' },
         ],
       },
       {
         title: 'الشركة',
         links: [
-          { label: 'من نحن', href: '/about' },
+          { label: 'من نحن', href: '/ar/about' },
           { label: 'تواصل معنا', href: '/ar/contact' },
           { label: 'الشروط', href: '/terms' },
           { label: 'الخصوصية', href: '/privacy' },

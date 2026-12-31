@@ -375,3 +375,11 @@ describe('Fix buttons', () => {
     expect(names).toEqual(['Fix “Guide”: Duplicate titles · /web/guide', 'Fix “Guide”: Duplicate titles · /cli/guide']);
   });
 });
+
+it('shows omitted components as warnings and lists each affected line', async () => {
+  await render(['5', '9'].map((detail) => check({ code: 'mdx-component', detail })));
+  if (rows()[0]?.[1] === 'false') await toggle('mdx-component');
+  expect(container.textContent).toContain('Component omitted');
+  expect(container.textContent).toContain('Line 5, Line 9');
+  expect(container.textContent).toContain('Get started');
+});

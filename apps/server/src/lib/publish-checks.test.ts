@@ -596,3 +596,22 @@ describe('over-long links in the dialog', () => {
     expect(check?.detail.endsWith('…')).toBe(true);
   });
 });
+
+it('reports omitted MDX and duplicate ids by line without blocking publication', () => {
+  const content =
+    "import Tabs from '@theme/Tabs'\nimport Part from './_part.mdx'\n\n<Part />\n<Chart />\n<Tabs>\n<TabItem label={title} value=\"ok\">\n\nBody\n\n</TabItem>\n</Tabs>\n\n## A {#same}\n## B {#same}\n\n~~~\n<Example />\n~~~";
+  const checks = collectPublishChecks(snapshot([page({ path: 'sample', content })]));
+  expect(checks.map(({ code, detail, severity }) => [code, detail, severity])).toEqual(
+    expect.arrayContaining([
+      ['mdx-partial', '4', 'warning'],
+      ['mdx-component', '5', 'warning'],
+      ['mdx-label', '7', 'warning'],
+      ['mdx-heading', '15', 'warning'],
+    ]),
+  );
+  expect(checks.filter((c) => c.code.startsWith('mdx-'))).toHaveLength(4);
+});
+
+it('limits component warnings per page', () => {
+  expect(codes(snapshot([page({ path: 'a', content: '<Thing />\n'.repeat(600) })]), 'mdx-component')).toHaveLength(10);
+});

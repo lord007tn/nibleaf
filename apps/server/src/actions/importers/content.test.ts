@@ -1,5 +1,39 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { deriveTitle, parseFrontmatter, serializeGitPage } from './content';
+import { deriveTitle, MAX_IMPORT_FILES, parseFrontmatter, serializeGitPage } from './content';
+
+describe('the import limits in the guides', () => {
+  /** The introduction and the first two sections. */
+  const topOf = (path: string) =>
+    readFileSync(resolve(import.meta.dirname, '../../../../../docs', path), 'utf8')
+      .split(/^## /m)
+      .slice(0, 3)
+      .join('')
+      .replace(/\s+/g, ' ');
+
+  it.each([
+    ['product/migration.mdx', "Private repositories can't be imported yet.", 'new site'],
+    ['product/migrate-from-gitbook.mdx', "Private repositories can't be imported yet.", 'new Nibleaf site'],
+    ['ar/product/migration.mdx', 'لا يمكن استيراد المستودعات الخاصة بعد.', 'موقع جديد'],
+    ['ar/product/migrate-from-gitbook.mdx', 'لا يمكن استيراد المستودعات الخاصة بعد.', 'موقع جديد'],
+  ])('%s gives them near the top, with the number the importers enforce', (path, publicOnly, newSite) => {
+    const top = topOf(path);
+    expect([publicOnly, newSite, `${MAX_IMPORT_FILES} `].filter((fact) => !top.includes(fact))).toEqual([]);
+  });
+});
+
+describe('what counts toward the limits in the guides', () => {
+  it.each([
+    ['product/migration.mdx', ['**GitBook:** 500 pages and groups', '**Ghost:** 500 published public posts and pages']],
+    ['product/migrate-from-gitbook.mdx', ['500 pages and groups in one import', 'no `README.md` counts as a group']],
+    ['ar/product/migration.mdx', ['**GitBook:** 500 من الصفحات والمجموعات', '**Ghost:** 500 من المنشورات والصفحات العامة المنشورة']],
+    ['ar/product/migrate-from-gitbook.mdx', ['500 من الصفحات والمجموعات في الاستيراد الواحد', 'ليس فيه `README.md` مجموعةً']],
+  ])('%s names what the importer counts', (path, facts) => {
+    const guide = readFileSync(resolve(import.meta.dirname, '../../../../../docs', path), 'utf8').replace(/\s+/g, ' ');
+    expect(facts.filter((fact) => !guide.includes(fact))).toEqual([]);
+  });
+});
 
 describe('frontmatter round trip', () => {
   it('adds only active visibility flags in a stable order', () => {

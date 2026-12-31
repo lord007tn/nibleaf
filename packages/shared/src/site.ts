@@ -2,6 +2,7 @@ import GithubSlugger from 'github-slugger';
 import { isAddonId, parseAddonConfigRecord, projectConfigWithAddons } from './addons';
 import { markdownLineKinds } from './markdown-code';
 import { displayTitle } from './page-title';
+import { explicitSlug, headingId } from './reader-heading-ids';
 import { languageEndonym, languageNameIn } from './site-language';
 import { navGroupHasPage, startsUngroupedBlock } from './site-nav';
 import { stripMarkdownLinks } from './utils';
@@ -495,14 +496,16 @@ export const extractHeadings = (markdown: string): Heading[] => {
     }
     const heading = parseHeading(line);
     if (heading) {
-      const text = stripInlineMarkdown(heading.text);
+      const id = headingId(heading.text);
+      const text = stripInlineMarkdown(id ? heading.text.slice(0, -id.length - 3).trimEnd() : heading.text);
       headings.push({
         depth: heading.depth,
         text,
-        id: slugger.slug(text),
+        id: id ? explicitSlug(slugger, id) : '',
       });
     }
   }
+  for (const heading of headings) if (!heading.id) heading.id = slugger.slug(heading.text);
   return headings;
 };
 

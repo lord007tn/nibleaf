@@ -34,6 +34,7 @@ describe('machine-readable marketing copy', () => {
     const full = marketingLlmsFull(origin);
     expect(full).toContain('## Public Markdown source inventory');
     for (const url of marketingMarkdownSourceUrls(origin)) expect(full).toContain(`- ${url}\n`);
+    expect(marketingLlms(origin)).toContain(`${origin}/ar/tools/rtl-documentation-readiness.md`);
     expect(marketingLlms(origin)).toContain(`${origin}/_index.md`);
     expect(marketingLlms(origin)).not.toContain(`${origin}/index.md`);
   });
@@ -57,6 +58,8 @@ describe('machine-readable marketing copy', () => {
       '/ar/use-cases/api-docs.md',
       '/cloud.md',
       '/ar/cloud.md',
+      '/about.md',
+      '/ar/about.md',
       '/contact.md',
       '/ar/contact.md',
       '/blog.md',

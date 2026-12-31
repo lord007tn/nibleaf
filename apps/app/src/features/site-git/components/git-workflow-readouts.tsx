@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { FailureMessage } from '@/components/failure-message';
 import type { GitWorkflowStatus } from '@/hooks/api';
 import { localeTag, useFormatters } from '@/lib/format';
+import { mdxWarningLabels } from '@/lib/mdx-warnings';
 import { gitStatusTone } from '../model/git-status';
 import { gitSyncResult } from '../model/git-sync-result';
 
@@ -76,7 +77,8 @@ export function GitPullRequestPreviews({ pullRequests }: { pullRequests: GitWork
                   #{pull.number} {pull.title} <ArrowUpRight className="inline size-3" />
                 </a>
                 <span className="ms-auto text-muted-foreground text-xs">
-                  {t('settings.git.workflow.preview')}: {preview?.status ?? t('settings.git.workflow.pending')}
+                  {t('settings.git.workflow.preview')}:{' '}
+                  {preview?.status === 'EXPIRED' ? t('people.invitations.expired') : (preview?.status ?? t('settings.git.workflow.pending'))}
                 </span>
                 {preview?.url ? (
                   <a className="text-sm underline" href={preview.url} target="_blank" rel="noreferrer">
@@ -129,6 +131,11 @@ function GitOperationFiles({ operation }: { operation: GitWorkflowStatus['operat
               ) : file.hidden ? (
                 <> ({t('editor.pageSettings.hidden')})</>
               ) : null}
+              {file.warnings?.map(({ code, line }) => (
+                <p key={code + line}>
+                  <bdi dir="ltr">{file.path}</bdi>, {t('publish.checks.mdxLine', { line: String(line) })}: {t(mdxWarningLabels[code])}
+                </p>
+              ))}
               {file.restrictionRemoved ? <> {t('settings.git.workflow.result.removed')}</> : null}
               {file.noindex ? <> ({t('editor.pageSettings.noindex')})</> : null}
               {file.address && !file.withoutHistory ? <> ({t('settings.git.workflow.result.address', { path: isolate(file.address) })})</> : null}

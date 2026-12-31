@@ -1,5 +1,6 @@
 import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, NIBLEAF_FACTS, README_FACTS, usd } from '@/lib/comparison-facts';
 import { draftSource } from './ai.ar';
+import { ENTITY_SENTENCE_AR } from './entity-sentence.ar';
 
 /**
  * The Arabic wording of the comparisons in `lib/comparison-data.ts`, written as
@@ -48,7 +49,16 @@ export interface ComparisonText extends PageText {
   verdict: string[];
 }
 
-export type RoundupText = PageText;
+/** Rows are keyed by the `item` of the English row. */
+export interface MigrationText {
+  source: string;
+  rows: Record<string, string>;
+  redirect?: string;
+}
+
+export interface RoundupText extends PageText {
+  migration?: MigrationText;
+}
 
 const AS_OF = checkedOn('ar');
 const { license, release, importNodeLimit } = NIBLEAF_FACTS;
@@ -63,9 +73,6 @@ const ONE_PROJECT = { 1: 'مشروع واحد' } as const;
 const ONE_VERSION = { 1: 'إصدار منشور واحد' } as const;
 const MONTHS = { 2: 'شهرين' } as const;
 const gitbookFreeUsers = ONE_USER[GITBOOK_FACTS.free.users];
-
-const ENTITY_SENTENCE =
-  'Nibleaf منصة توثيق بمحرّر مرئي فوق Markdown، ونشر بإصدارات، ودعم للعربية وRTL، ونطاقات مخصّصة، وبحث، وتحليلات، وخدمة سحابية مجانية خلال المرحلة التجريبية على nibleaf.com.';
 
 const AVAILABLE = `على Nibleaf Cloud وفي الإصدار ${release} للاستضافة الذاتية`;
 
@@ -179,7 +186,7 @@ const mintlify: ComparisonText = {
   heading: 'Nibleaf مقابل Mintlify',
   directAnswer: [
     `Mintlify منصة مُدارة ومصقولة، فيها أدوات API وخيار واجهة مخصّصة (headless). وتشمل خطة Enterprise الاستضافة الذاتية والتصدير الثابت عند الطلب. أما Nibleaf فيقدّم محرّرًا مرئيًا فوق Markdown، وسحابة مجانية خلال المرحلة التجريبية، ودعمًا للعربية وRTL، وإصدارًا عامًا للاستضافة الذاتية الكاملة بترخيص ${license}.`,
-    ENTITY_SENTENCE,
+    ENTITY_SENTENCE_AR,
   ],
   features: {
     'Public self-hosting': {
@@ -296,7 +303,7 @@ const mintlify: ComparisonText = {
     },
     {
       q: 'هل أستطيع ترحيل وثائقي من Mintlify إلى Nibleaf؟',
-      a: `نعم. يستورد Nibleaf مستودعات GitHub العامة التي تحتوي على docs.json أو mint.json، وينقل التنقل والصفحات والهوية البصرية للموقع. يشمل حدّ ${importNodeLimit} عنصر المجموعات والصفحات معًا، ويُتجاوز ما زاد عليه. وتبقى المكوّنات غير المدعومة في ملفات MDX المستوردة لتراجعها يدويًا، لأن Nibleaf لا يضمن انتقال طريقة العرض الخاصة بـ Mintlify.`,
+      a: `نعم. يستورد Nibleaf مستودعات GitHub العامة التي تحتوي على docs.json أو mint.json، وينقل التنقل والصفحات والهوية البصرية للموقع. يشمل حدّ ${importNodeLimit} عنصر المجموعات والصفحات معًا. ويتوقف الاستيراد الأكبر من ذلك، وتبقى مسودتك كما كانت. وتبقى المكوّنات غير المدعومة في ملفات MDX المستوردة لتراجعها يدويًا، لأن Nibleaf لا يضمن انتقال طريقة العرض الخاصة بـ Mintlify.`,
     },
     {
       q: 'ما الذي ينقص Nibleaf اليوم مقارنةً بـ Mintlify؟',
@@ -311,7 +318,7 @@ const gitbook: ComparisonText = {
   heading: 'Nibleaf مقابل GitBook',
   directAnswer: [
     `توفّر GitBook موقعًا مجانيًا ل${gitbookFreeUsers.subject}. وتُحسب تكلفة Premium وUltimate لكل موقع ولكل عضو في الفريق. أما Nibleaf فمنصة توثيق بسحابة مجانية خلال المرحلة التجريبية، وتصدير Markdown، ودعم للعربية وRTL. وتنشر GitBook أيضًا عارض مواقعها بترخيص GPLv3، لكن مساحة العمل والمحرّر يبقيان ضمن الخدمة المستضافة.`,
-    ENTITY_SENTENCE,
+    ENTITY_SENTENCE_AR,
   ],
   features: {
     'Public self-hosting': {
@@ -425,7 +432,7 @@ const docusaurus: ComparisonText = {
   heading: 'Nibleaf مقابل Docusaurus',
   directAnswer: [
     `Docusaurus مولّد مواقع ثابتة مجاني بترخيص MIT، ومصدره من ملفات MDX محفوظ في Git. أما Nibleaf فمنصة توثيق بمحرّر مرئي ونشر وبحث وتحليلات، وسحابة مجانية خلال المرحلة التجريبية، وإصدار عام للاستضافة الذاتية بترخيص ${license}.`,
-    ENTITY_SENTENCE,
+    ENTITY_SENTENCE_AR,
   ],
   features: {
     'Open source': { feature: 'مفتوح المصدر', nibleaf: license, competitor: 'MIT' },
@@ -533,7 +540,7 @@ export const COMPARISONS_AR: Record<string, ComparisonText> = {
 /** The tools the /alternatives pages list, by name. */
 export const ALTERNATIVES_AR: Record<string, { description: string; bestFor: string }> = {
   Nibleaf: {
-    description: `${ENTITY_SENTENCE} الإفصاح: Nibleaf منتجنا. يشمل المنتج الكتابة ثنائية الاتجاه عبر GitHub، ومعاينات طلبات السحب، والوصول الخاص للقرّاء، ومراجع OpenAPI يعرضها Scalar. ${ASK_AI} ${SUPPORT_MCP} وما زال ينقصه SAML/SCIM والمحتوى المتكيّف.`,
+    description: `${ENTITY_SENTENCE_AR} الإفصاح: Nibleaf منتجنا. يشمل المنتج الكتابة ثنائية الاتجاه عبر GitHub، ومعاينات طلبات السحب، والوصول الخاص للقرّاء، ومراجع OpenAPI يعرضها Scalar. ${ASK_AI} ${SUPPORT_MCP} وما زال ينقصه SAML/SCIM والمحتوى المتكيّف.`,
     bestFor: 'الفِرق التي تريد محرّرًا مُدارًا في المتصفح، وتصدير Markdown، ودعمًا مدمجًا للعربية وRTL خلال المرحلة التجريبية المجانية للسحابة.',
   },
   Docusaurus: {
@@ -566,14 +573,33 @@ const isNibleafFree = (infrastructure: string) => ({
   a: `Nibleaf Cloud مجاني خلال المرحلة التجريبية، بحدود استخدام عادل وبلا بطاقة دفع. ولا توجد اليوم خطة سحابية مدفوعة. وإصدار الاستضافة الذاتية مجاني بترخيص ${license}، ${infrastructure}`,
 });
 
+const OPEN_SOURCE = `Nibleaf مفتوح المصدر بترخيص ${license}. ويمكنك تشغيل المنتج كاملًا على خادمك باستخدام Docker Compose.`;
+
 export const ROUNDUPS_AR: Record<string, RoundupText> = {
   mintlify: {
     metaTitle: 'بدائل Mintlify: 5 أدوات مستضافة ومفتوحة المصدر (2026)',
     metaDescription: 'قارن خمسة بدائل لـ Mintlify في المحرّر وسير عمل API والاستضافة والعربية وRTL والأسعار والتوفّر العام المُتحقَّق منه.',
     heading: 'بدائل Mintlify',
+    migration: {
+      source: `يقرأ Nibleaf ملف \`docs.json\` أو \`mint.json\` من مستودع GitHub عام، حتى ${importNodeLimit} مجموعة وصفحة في كل استيراد. ويتوقف الاستيراد إذا أُدرجت في التنقّل صفحة لا ملف لها في المستودع. لا توجد معاينة، فاستورد إلى موقع جديد أولًا.`,
+      rows: {
+        pages: 'الصفحات ومجموعات التنقّل',
+        languages: 'اللغات والإصدارات',
+        images: 'الصور الموجودة في المستودع',
+        branding: 'اللون الأساسي والشعار وأيقونة الموقع وروابط التنقّل، إذا لم تكن مضبوطة في موقعك على Nibleaf',
+        addresses: 'تُبنى روابط الصفحات من أسماء مجموعات التنقّل واسم الملف',
+        components: 'تصبح التبويبات والخطوات والأقسام القابلة للطي نصًا عاديًا، تحت عنوان إذا كان لها عنوان',
+        restricted: 'تُخفى عن جميع القرّاء الصفحات التي يحدّدها المستودع على أنها مقيّدة',
+        dashboardAccess: 'القيود المضبوطة في لوحة تحكم Mintlify فقط. تحقّق ممّن يستطيع قراءة هذه الصفحات قبل النشر',
+        redirects: 'عمليات إعادة التوجيه، دون تحذير',
+        api: 'صفحات API المولَّدة من ملف OpenAPI',
+        snippets: 'لا يُدرج نص المقاطع القابلة لإعادة الاستخدام، ولا تُعرض مكوّنات React المخصّصة. ويبقى النص الموجود داخل المكوّن ظاهرًا',
+      },
+    },
     directAnswer: [
+      OPEN_SOURCE,
       'يعتمد أفضل بديل لـ Mintlify على سير العمل. يقدّم Nibleaf محرّرًا مرئيًا فوق Markdown، ودعمًا للعربية وRTL، وسحابة مجانية خلال المرحلة التجريبية، وإصدارًا عامًا للاستضافة الذاتية. وDocusaurus وStarlight مولّدا مواقع ثابتة، وتبدأ Scalar من API، وGitBook محرّر مستضاف آخر.',
-      ENTITY_SENTENCE,
+      ENTITY_SENTENCE_AR,
     ],
     faqs: [
       {
@@ -595,9 +621,30 @@ export const ROUNDUPS_AR: Record<string, RoundupText> = {
     metaTitle: 'بدائل GitBook: 5 أدوات مفتوحة المصدر ومستضافة (2026)',
     metaDescription: 'قارن خمسة بدائل لـ GitBook في المحرّر وسير عمل Git والاستضافة والنطاقات المخصّصة والأسعار والتوفّر العام المُتحقَّق منه.',
     heading: 'بدائل GitBook',
+    migration: {
+      source: `يقرأ Nibleaf مساحة GitBook من مستودع Git Sync العام الخاص بها على GitHub، حتى ${importNodeLimit} من الصفحات والمجموعات في الاستيراد الواحد. وقبل أن تستورد، تعرض المعاينة الروابط المعطّلة وعمليات إعادة التوجيه والمحتوى الذي سيتغيّر. ولا تذكر مجموعات الصفحات في العناوين، ولا المتغيّرات، ولا الملفات المرفقة، ولا صور الغلاف، ولا الوسوم.`,
+      rows: {
+        pages: 'الصفحات والصفحات الفرعية وترتيبها',
+        blocks: 'التنبيهات والتبويبات والخطوات وكتل الشيفرة والمعادلات',
+        images: 'الصور وشروحها',
+        links: 'الروابط بين الصفحات',
+        redirects: 'حتى 100 عملية إعادة توجيه في `.gitbook.yaml`، إذا لم يكن في موقعك على Nibleaf أي منها بعد',
+        addresses: 'لا يبقى اسم مجموعة الصفحات في روابط صفحاتها',
+        conditions: 'تُخفى الصفحات التي لها شرط `if`، لكن كل القرّاء يرون النص الموجود داخل كتل `{% if %}`',
+        reusable: 'يُنسخ المحتوى القابل لإعادة الاستخدام إلى كل صفحة تستخدمه، إلا إذا كان في ملفه شرط `if`',
+        variables: 'تعرض المتغيّرات أسماءها بدلًا من قيمها',
+        api: 'تصبح عمليات API بطاقات',
+        schemas: 'مخططات API',
+        covers: 'صور الغلاف والوسوم وكلمات البحث، دون تحذير',
+        imageSizes: 'مقاسات الصور والصور المخصّصة للوضع الداكن',
+        site: 'التعليقات وطلبات التغيير وتصميم الموقع ونطاقك',
+      },
+      redirect: 'ليبقى رابط قديم يعمل، أضفه إلى `.gitbook.yaml` قبل الاستيراد:',
+    },
     directAnswer: [
+      OPEN_SOURCE,
       'إذا كان محرّر GitBook الكتلي يعجبك لكنك تريد نموذج ملكية أو تسعير مختلفًا، فقارن سير الكتابة أولًا. يوفّر Nibleaf محرّرًا في المتصفح وتصدير Markdown، وDocusaurus وStarlight خياران ثابتان لسير docs-as-code، وتبدأ Scalar من API، وMintlify هي أقرب منصة مستضافة لوثائق المطورين. وتوفّر GitBook نفسها عارضًا للقرّاء بترخيص GPLv3 يمكنك استضافته، من دون مساحة عملها الكاملة.',
-      ENTITY_SENTENCE,
+      ENTITY_SENTENCE_AR,
     ],
     faqs: [
       {
@@ -624,7 +671,7 @@ export const ROUNDUPS_AR: Record<string, RoundupText> = {
     heading: 'بدائل ReadMe',
     directAnswer: [
       'أقوى ما في ReadMe أنها مركز مستضاف لمراجع API. ويجمع Nibleaf بين الأدلة ووثائق المنتج والتحرير من المتصفح والعربية وRTL ومراجع OpenAPI يعرضها Scalar، على السحابة وفي الاستضافة الذاتية.',
-      ENTITY_SENTENCE,
+      ENTITY_SENTENCE_AR,
     ],
     faqs: [
       {

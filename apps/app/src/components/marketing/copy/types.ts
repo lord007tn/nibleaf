@@ -16,6 +16,7 @@
  * availability on Nibleaf Cloud is worded only through `availability.ts`.
  */
 
+import type { ComparisonImage, MigrationOutcome } from '@/lib/comparison-data';
 import type { RolloutCapability } from './availability';
 import type { ContactKey } from './contact-addresses';
 
@@ -31,7 +32,7 @@ interface NavLink extends Cta {
 }
 
 /** Keys into the media manifest (`media/manifest.ts`). Copy supplies the alt text. */
-export type MarketingMediaKey = 'hero-chat' | 'chat' | 'search' | 'insights' | 'mcp' | 'editor' | 'arabic' | 'themes';
+export type MarketingMediaKey = 'hero-chat' | 'chat' | 'search' | 'insights' | 'mcp' | 'editor' | 'arabic' | 'themes' | 'reader';
 
 export interface MediaRef {
   key: MarketingMediaKey;
@@ -251,6 +252,19 @@ export interface CloudCopy {
   selfHost: { title: string; body: string; cta: Cta };
 }
 
+/** The About page's values, in the order `about-view.tsx` shows them. */
+export type AboutValueKey = 'source' | 'content' | 'languages' | 'cloud';
+
+/** `/about` and `/ar/about`. */
+export interface AboutCopy {
+  meta: MarketingPageMeta;
+  header: { eyebrow: string; title: string; body: string };
+  mission: { title: string; paragraphs: string[] };
+  values: { title: string; items: Record<AboutValueKey, { title: string; body: string }> };
+  stack: { title: string; paragraphs: string[] };
+  finalCta: { title: string; body: string; primary: Cta; secondary: Cta };
+}
+
 /** `/contact` and `/ar/contact`. The addresses are in `contact-addresses.ts`. */
 export interface ContactCopy {
   meta: MarketingPageMeta;
@@ -298,6 +312,10 @@ export type ComparisonSourceKey =
  */
 export interface ComparisonPageCopy {
   hero: { compareEyebrow: string; alternativesEyebrow: string; disclosure: (asOf: string) => string; availability: RichText };
+  /** The capture each page shows; the page's data picks one. */
+  images: Record<ComparisonImage, Omit<MediaRef, 'key'>>;
+  /** On the alternatives pages of tools with an importer. */
+  migration: { title: (competitor: string) => string; outcomes: Record<MigrationOutcome, string>; guide: string };
   /** Shown on the GitBook and Mintlify pages. */
   guide: { label: string; text: RichText };
   alternatives: { title: string; ourProduct: string; bestFor: string };

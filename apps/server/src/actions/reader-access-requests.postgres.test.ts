@@ -215,6 +215,42 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('reader access req
     expect(await db.prisma.readerSession.count({ where: { readerId: reader.id, revokedAt: null } })).toBe(0);
   });
 
+  it('leaves the request unanswered when the invitation fails, so it can be approved again', async () => {
+    const { project, team, reader } = await site();
+    const request = await db.prisma.readerAccessRequest.create({ data: { projectId: project.id, email: reader.email as string } });
+    const links = () => db.prisma.readerInvitation.findMany({ where: { readerId: reader.id, revokedAt: null }, select: { id: true } });
+    const before = await links();
+    const approve = () => requests.approveReaderAccessRequest(project.id, request.id, team.admin?.id as string);
+    /** Backends waiting for this test's own transaction, and no others. */
+    const blockedBy = (holder: number | undefined) => db.prisma.$queryRaw<Array<{ pid: number }>>`
+      SELECT pid FROM pg_stat_activity WHERE ${holder}::int = ANY(pg_blocking_pids(pid))`;
+
+    // Fail the invitation in the database: cancel it while it waits for the reader's row.
+    let failure: unknown = null;
+    await db.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "reader" WHERE "id" = ${reader.id} FOR UPDATE`;
+        const [holder] = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
+        const attempt = approve().then(
+          () => null,
+          (error: unknown) => error,
+        );
+        await vi.waitFor(async () => expect(await blockedBy(holder?.pid)).toHaveLength(1), { timeout: 5000, interval: 20 });
+        const [waiting] = await blockedBy(holder?.pid);
+        await db.prisma.$queryRaw`SELECT pg_cancel_backend(${waiting?.pid}::int)`;
+        failure = await attempt;
+      },
+      { timeout: 15_000 },
+    );
+    expect(failure).not.toBeNull();
+    expect((await requestRows(project.id))[0]).toMatchObject({ status: 'PENDING', decidedAt: null, decidedById: null });
+    expect(await links()).toEqual(before);
+    expect(emails).toEqual([]);
+
+    expect(await approve()).toMatchObject({ readerId: reader.id, delivery: 'queued' });
+    expect((await requestRows(project.id))[0]?.status).toBe('APPROVED');
+  });
+
   it('does not let one site act on another site’s request', async () => {
     const first = await site();
     const second = await site();
