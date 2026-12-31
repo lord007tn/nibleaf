@@ -1621,6 +1621,19 @@ function readsAs(read: readonly WrittenBlock[], written: readonly WrittenBlock[]
 
 const grouped = new WeakMap<LoadedPage, GroupedSource>();
 
+// Only paired block components from the loaded document can have Markdown
+// children. A comparison, autolink or literal tag in a code span cannot.
+function containsComponent(block: PMNode): boolean {
+  const component = (node: PMNode) => Boolean(node.isBlock && node.attrs.sourceOpen && node.attrs.sourceClose);
+  let found = component(block);
+  if (!found)
+    block.descendants((node) => {
+      if (component(node)) found = true;
+      return !found && !node.isTextblock;
+    });
+  return found;
+}
+
 /** One formatted paragraph can need the whole-block writer while a separate
  * component needs its original children. Restrict this pass to stable block
  * boundaries. Definitions, moves and ambiguous groups need the page splice. */
@@ -1632,7 +1645,7 @@ function independentEdits(
   serialize: (block: PMNode) => string,
 ): string | undefined {
   const { source } = loaded;
-  if (!source.includes('<') || source.includes('[^') || loaded.doc.childCount !== doc.childCount) return;
+  if (!source.includes('<') || source.includes('[^') || loaded.doc.childCount !== doc.childCount || !containsComponent(loaded.doc)) return;
   const current = writtenBlocks(doc, storage.serializeBlocks(doc));
   let groupedSource = grouped.get(loaded);
   if (!groupedSource) {
@@ -1652,7 +1665,7 @@ function independentEdits(
     const after = current[group.block];
     if (!before || !after) return;
     if (before.node === after.node) {
-      if (sourceText(groupedSource, group).includes('<')) kept = true;
+      if (containsComponent(before.node)) kept = true;
       continue;
     }
     if (originals.has(after.node) || before.node.type !== after.node.type) return;
