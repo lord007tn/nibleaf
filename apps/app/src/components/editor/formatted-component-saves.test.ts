@@ -35,7 +35,10 @@ function check(body: string, action: Action) {
   const saved = emitPreservingSource(editor, loaded).markdown;
   expect(saved).toContain(sibling);
   expect(readerBlocks(saved)).toEqual(readerBlocks(page(expected)));
-  expect(load(saved).serialized).toBe(written);
+  const reopened = load(saved).serialized;
+  expect(reopened).toBe(load(page(load(expected).serialized)).serialized);
+  // Markdown consumes the space after Enter, just as it does outside a tab.
+  expect(reopened).toBe(written.replace('\n\n next\n', '\n\nnext\n').replace('\n\n-  next\n', '\n\n- next\n'));
 }
 
 it('keeps the other tab intact when typing in or deleting from formatted text', () => {
@@ -63,14 +66,25 @@ it('keeps the original sample when adding or removing a mark', () => {
 
 it('keeps a sibling sample through paragraph and list splits and joins', () => {
   for (const list of [false, true]) {
-    check(list ? '- Text next' : 'Text next', (pos) => {
-      editor.commands.setTextSelection(pos + 4);
-      if (list) expect(editor.commands.splitListItem('listItem')).toBe(true);
-      else expect(editor.commands.splitBlock()).toBe(true);
-    });
+    for (const value of ['Textnext', 'Text next'])
+      check(list ? `- ${value}` : value, (pos) => {
+        editor.commands.setTextSelection(pos + 4);
+        if (list) expect(editor.commands.splitListItem('listItem')).toBe(true);
+        else expect(editor.commands.splitBlock()).toBe(true);
+      });
     check(list ? '- First\n- Text' : 'First\n\nText', (pos) => {
       editor.commands.setTextSelection(pos);
       expect(editor.commands.joinBackward()).toBe(true);
     });
   }
 });
+
+it('compares inline edits with the same standalone edit and a reopened tab', () => {
+  for (const body of ['**Text**', '_Text_', '[Text](/guide)', '`Text`', 'Text  \nnext', 'Text\nnext', 'Text &amp; more', 'Text \\*literal\\*']) {
+    for (const offset of [0, 2, 4]) {
+      for (const inserted of ['x', '&', '*', '\u0639']) {
+        check(body, (pos) => editor.view.dispatch(editor.state.tr.insertText(inserted, pos + offset)));
+      }
+    }
+  }
+}, 60_000);

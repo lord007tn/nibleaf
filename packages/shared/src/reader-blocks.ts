@@ -11,6 +11,9 @@ import { normalizeMdxBlocks } from './reader-markdown';
 
 const reader = unified().use(remarkParse).use(remarkGfm).freeze();
 
+/** Block positions in the original source, before reader normalization. */
+export const authoredBlocks = (markdown: string) => reader.parse(markdown).children;
+
 export const readerTree = (markdown: string): Root => reader.parse(normalizeMdxBlocks(markdown));
 
 /** Each top-level block, without where it is on the page, to compare two pages. */

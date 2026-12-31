@@ -1698,9 +1698,12 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
     const { doc, schema } = editor.state;
     const parse = (text: string) => createDocument(storage.parser.parse(normalizeLineEndings(text)), schema);
     const serialize = (block: PMNode) => storage.serializeBlocks(schema.topNodeType.create(null, block)).markdown;
+    let expected = doc;
     const candidate = exceedsUtf8Bytes(source, SPLICE_MAX_BYTES)
       ? undefined
-      : (editedComponentSource(loaded, doc, serialize, parse) ?? independentEdits(loaded, doc, storage, parse, serialize));
+      : (editedComponentSource(loaded, doc, serialize, parse, (normalized) => {
+          expected = normalized;
+        }) ?? independentEdits(loaded, doc, storage, parse, serialize));
     if (candidate !== undefined && !exceedsUtf8Bytes(candidate, SPLICE_MAX_BYTES)) {
       const parsed = parse(candidate);
       const comparable = (node: PMNode) =>
@@ -1709,7 +1712,7 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
           .markdown.split('\n')
           .map((line) => line.trimEnd())
           .join('\n');
-      if (comparable(parsed) === comparable(doc)) {
+      if (comparable(parsed) === comparable(expected)) {
         return { markdown: candidate, rewritten: NOTHING_REWRITTEN };
       }
     }

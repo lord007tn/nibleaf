@@ -1,7 +1,7 @@
 import { type MdxNode, parseMdxWithRanges } from '@nibleaf/shared/mdx-tokens';
-import { readerBlocks } from '@nibleaf/shared/reader-blocks';
+import { authoredBlocks, readerBlocks } from '@nibleaf/shared/reader-blocks';
 import { MDX_BLOCK_TAGS } from '@nibleaf/shared/reader-markdown';
-import type { Node as PMNode } from '@tiptap/pm/model';
+import { Fragment, type Node as PMNode, Slice } from '@tiptap/pm/model';
 import type { LoadedPage } from './source-splice';
 
 const components = new Set(MDX_BLOCK_TAGS.map((name) => name.toLowerCase()));
@@ -81,6 +81,120 @@ function writtenLine(block: PMNode, written: string, offset: number) {
   return body.slice(offset).split('\n', 1)[0];
 }
 
+// Rewrite only the changed children of a uniquely identified component.
+// The editor can normalize entities, line wrapping and marks, so use block
+// positions from the authored Markdown instead of searching for visible text.
+function editedChildren(
+  loaded: LoadedPage,
+  doc: PMNode,
+  serialize: (block: PMNode) => string,
+  parse: (source: string) => PMNode,
+  onSplit?: (normalized: PMNode) => void,
+) {
+  let before = loaded.doc;
+  let after = doc;
+  while (before.sameMarkup(after) && !before.isTextblock) {
+    let first = 0;
+    while (first < Math.min(before.childCount, after.childCount) && before.child(first) === after.child(first)) first++;
+    let left = before.childCount;
+    let right = after.childCount;
+    while (left > first && right > first && before.child(left - 1) === after.child(right - 1)) {
+      left--;
+      right--;
+    }
+    if (left === first || right === first) return;
+    const old = Fragment.fromArray(before.content.content.slice(first, left));
+    let next = Fragment.fromArray(after.content.content.slice(first, right));
+    const opening = String(before.attrs.sourceOpen ?? '').trim();
+    if (opening && old.content.every(isEditable) && next.content.every(isEditable)) {
+      const { source } = loaded;
+      const { nodes, ranges } = parseMdxWithRanges(source, components);
+      const matches: Span[] = [];
+      const collect = (node: MdxNode) => {
+        if (node.kind !== 'element') return;
+        const span = ranges.get(node);
+        if (span && node.raw.trim() === opening && node.closeRaw) {
+          matches.push({ start: span.start + node.raw.length, end: span.end - node.closeRaw.length });
+        }
+        node.children.forEach(collect);
+      };
+      nodes.forEach(collect);
+      const match = matches[0];
+      if (!match || matches.length !== 1) return;
+      const body = source.slice(match.start, match.end);
+      const blocks = authoredBlocks(body);
+      if (blocks.length !== before.childCount) return;
+      const from = blocks[first]?.position?.start.offset;
+      const to = blocks[left - 1]?.position?.end.offset;
+      if (from === undefined || to === undefined) return;
+      const indent = body.slice(body.lastIndexOf('\n', from - 1) + 1, from);
+      if (!/^ {0,3}$/.test(indent)) return;
+      const original = body.slice(from, to);
+      const read = parse(original).content;
+      const list = old.childCount === 1 && old.firstChild?.type.name.endsWith('List');
+      if (
+        list &&
+        read.firstChild &&
+        next.childCount === 1 &&
+        next.firstChild?.type === read.firstChild.type &&
+        read.firstChild.type === old.firstChild?.type
+      ) {
+        // A component can make the editor mark even a tight list loose.
+        // Retain the list layout the reader sees in the source.
+        if (read.childCount !== 1 || !read.firstChild.content.eq(old.firstChild.content)) return;
+        next = Fragment.from(read.firstChild.copy(next.firstChild.content));
+      } else if (!read.eq(old)) return;
+      if (
+        old.textBetween(0, old.size).trimEnd() === next.textBetween(0, next.size).trimEnd() &&
+        old.size !== next.size &&
+        left === right &&
+        old.firstChild?.isTextblock
+      )
+        return;
+      const written = next.content.map(serialize).join('\n\n');
+      const eol = body.includes('\r\n') ? '\r\n' : '\n';
+      let replacement = written.replaceAll('\n', eol + indent);
+      const actual = readerBlocks(indent + replacement);
+      const expected = readerBlocks(written);
+      if (actual.length !== expected.length || actual.some((block, i) => block !== expected[i])) return;
+      // Enter immediately before a space leaves that space in the new
+      // paragraph. Markdown consumes it on reload. Compare only this split
+      // against the standalone writer's reload, keeping all other nodes.
+      if (
+        onSplit &&
+        next.textBetween(0, next.size) === old.textBetween(0, old.size) &&
+        (right === left + 1 || (list && next.firstChild?.childCount === (old.firstChild?.childCount ?? 0) + 1))
+      ) {
+        const reopened = parse(written).content;
+        const at = next.findDiffStart(reopened);
+        const end = next.findDiffEnd(reopened);
+        if (at != null && end && end.b === at && /^ +$/.test(next.textBetween(at, end.a))) {
+          let pos = -1;
+          doc.descendants((node, offset) => {
+            if (node === after.child(first)) pos = offset;
+          });
+          if (pos >= 0) {
+            // Extra marker padding can absorb the next component into the list.
+            const normalized = reopened.content.map(serialize).join('\n\n');
+            replacement = normalized.replaceAll('\n', eol + indent);
+            const blocks = readerBlocks(indent + replacement);
+            if (blocks.length !== expected.length || blocks.some((block, i) => block !== expected[i])) return;
+            onSplit(doc.replace(pos + at, pos + end.a, Slice.empty));
+          }
+        }
+      }
+      return source.slice(0, match.start + from) + replacement + source.slice(match.start + to);
+    }
+    if (left !== first + 1 || right !== first + 1) return;
+    before = before.child(first);
+    after = after.child(first);
+  }
+}
+
+function isEditable(node: PMNode) {
+  return ['paragraph', 'bulletList', 'orderedList'].includes(node.type.name);
+}
+
 /** Preserve the surrounding source for in-place typing. A structural change
  * (including moving or duplicating a block) uses the normal block writer. */
 export function editedComponentSource(
@@ -88,6 +202,7 @@ export function editedComponentSource(
   doc: PMNode,
   serialize: (block: PMNode) => string,
   parse: (source: string) => PMNode,
+  onSplit?: (normalized: PMNode) => void,
 ): string | undefined {
   if (!loaded.source.includes('<') || loaded.source.includes('[^')) return;
   const originals = new Map<PMNode, number>();
@@ -154,7 +269,7 @@ export function editedComponentSource(
     for (let i = 0; i < before.childCount; i++) if (!visit(before.child(i), after.child(i), after)) return false;
     return true;
   };
-  if (!visit(loaded.doc, doc) || !edits.length) return;
+  if (!visit(loaded.doc, doc) || !edits.length) return editedChildren(loaded, doc, serialize, parse, onSplit);
   let cursor = 0;
   let output = '';
   for (const edit of edits) {
