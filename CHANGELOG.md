@@ -34,7 +34,7 @@ manifest remains the authority for the latest published artifact.
 - **Upgrade:** Apply the nullable `reader_invitation.deliveryFailedAt` migration before updating the server and worker. Older versions ignore the column.
 
 - On pages up to 64 KiB, typing or deleting plain text in a note or tab can now leave neighboring samples and formatting intact.
-- Editing a formatted paragraph alongside a separate note or tab can now preserve the original Markdown in both blocks.
+- On pages up to 64 KiB, typing in a formatted paragraph separated from a note or tab by a blank line can now leave the component intact. Pages with front matter, definitions, footnotes, adjacent blocks or paragraph splits still use the usual save process.
 - Ghost imports omit member-only cards, list affected posts in the summary, and count skipped drafts, scheduled posts, and email-only posts.
 - Mintlify imports now hide restricted pages, keep pages out of search when requested, and list the affected files. Check earlier imports before publishing. Nibleaf cannot detect sign-in if no file mentions it.
 
