@@ -314,6 +314,40 @@ describe('a GitBook space', () => {
     ]);
   });
 
+  it('keeps ordinary variables visible alongside prose about visitors', async () => {
+    files({
+      'a.md':
+        'A visitor sees <code class="expression">space.vars.version</code> and <code class="expression" title="Visitor count">space.vars.total</code>',
+    });
+    const result = await importPages();
+    expect(at(result, 'a').hidden).toBeFalsy();
+    expect((await preview()).blocks).toEqual([{ kind: 'variables', page: 'a.md', count: 1 }]);
+  });
+
+  it.each(['Public', '<code class="expression">space.vars.more</code>'])(
+    'reports variables in a page title once per page with body %s',
+    async (body) => {
+      files({ 'a.md': `# Version <code class="expression">space.vars.version</code>\n\n${body}` });
+      const result = await importPages();
+      expect(at(result, 'a').title).toBe('Version space.vars.version');
+      expect(result.summary.warnings.filter((line) => /variables/i.test(line))).toEqual([expect.stringMatching(/\(1\).*a.md/)]);
+      expect((await preview()).blocks).toEqual([{ kind: 'variables', page: 'a.md', count: 1 }]);
+    },
+  );
+
+  it('omits encoded visitor expressions before lifting the title', async () => {
+    files({ 'a.md': '# Version <code class="expression">vis&#105;tor.claims ? "PRIVATE" : ""</code>\n\nPublic' });
+    const result = await importPages();
+    expect(at(result, 'a').title).toBe('Version');
+    expect((await preview()).blocks).toEqual([{ kind: 'condition', page: 'a.md', count: 1 }]);
+  });
+
+  it('checks unresolved title conditions before removing markup', async () => {
+    files({ 'a.md': '# Version &lt;code class="expression"&gt;visitor.claims&lt;/code&gt;\n\nPublic' });
+    expect(at(await importPages(), 'a').hidden).toBe(true);
+    expect((await preview()).blocks).toContainEqual({ kind: 'unreadable_condition', page: 'a.md' });
+  });
+
   it('counts visitor expressions and preserves ordinary variables', async () => {
     files({
       'one.md': '<code class="expression">visitor.claims.pro ? "SECRET" : ""</code>',
@@ -321,6 +355,7 @@ describe('a GitBook space', () => {
     });
     const result = await importPages();
     expect(JSON.stringify(result)).not.toContain('SECRET');
+    expect(result.summary.warnings).toContainEqual(expect.stringMatching(/conditional blocks.*expressions.*\(1\).*one.md/i));
     expect((await preview()).blocks).toEqual([
       { page: 'one.md', kind: 'condition', count: 1 },
       { page: 'two.md', kind: 'variables', count: 1 },
@@ -696,13 +731,13 @@ describe('GitBook page visibility and reusable files', () => {
     '&#x7B;% endif %}text',
     '<pre><code>{% if x %}text</code></pre>',
     '{% raw %}{% else %}text{% endraw %}',
-    '<code class="expression">vis&#105;tor.claims ? "text" : ""</code>',
+    '&lt;code class="expression"&gt;visitor.claims ? "text" : ""&lt;/code&gt;',
   ])('hides and names pages with remaining conditions: %s', async (source) => {
     files({ 'a.md': source });
     const result = await importPages();
     expect(at(result, 'a').hidden).toBe(true);
     expect(at(result, 'a').content).toContain('text');
-    expect(result.summary.warnings).toContainEqual(expect.stringMatching(/a.md.*condition tags.*hidden/));
+    expect(result.summary.warnings).toContainEqual(expect.stringMatching(/a.md.*condition.*expression.*hidden/i));
     expect((await preview()).blocks).toContainEqual({ kind: 'unreadable_condition', page: 'a.md' });
   });
   it('keeps Markdown condition examples visible', async () => {

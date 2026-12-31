@@ -711,6 +711,19 @@ describe('GitBook source boundaries', () => {
     expect(hasUnreadableConditions(long)).toBe(false);
     expect(hasUnreadableConditions(`${long}\n\n\`{% if x %}\``)).toBe(true);
   });
+  it('keeps the literal content of whitespace-controlled raw blocks', () => {
+    const result = convert('{%- raw -%}{% if x %}literal{% endif %}{%- endraw -%}');
+    expect(result.content).toBe('{% if x %}literal{% endif %}');
+    expect(result.changes).toContainEqual({ kind: 'unsupported', name: 'raw' });
+  });
+  it('keeps ordinary variables when the opening tag mentions visitors', () => {
+    const result = convert('<code class="expression" title="Visitor count">space.vars.total</code>');
+    expect(result.content).toContain('space.vars.total');
+    expect(result.changes).toContainEqual({ kind: 'variables' });
+  });
+  it('removes visitor expressions written with character references', () => {
+    expect(convert('<code class="expression">vis&#105;tor.claims ? "text" : ""</code>').content).toBe('');
+  });
   it('removes raw wrappers and reports unsupported formatting', () => {
     const result = convert('{% raw %}{% if a %}example{% endraw %}');
     expect(result.content).toBe('{% if a %}example');
