@@ -74,7 +74,8 @@ export const claimAt = (payload: JWTPayload, path: string): unknown => {
   let value: unknown = payload;
   for (const segment of path.split('.')) {
     const record = z.record(z.string(), z.unknown()).safeParse(value);
-    if (!record.success) return undefined;
+    // Only what the token itself has: every object inherits names like `constructor`.
+    if (!(record.success && Object.hasOwn(record.data, segment))) return undefined;
     value = record.data[segment];
   }
   return value;

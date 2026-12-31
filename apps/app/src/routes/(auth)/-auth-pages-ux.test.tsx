@@ -10,6 +10,7 @@ type Meta = { signupDisabled: boolean; providers: { google: boolean } };
 
 const mocks = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'ar',
+  supportEmail: undefined as string | undefined,
   loaderData: null as Meta | null,
   send: vi.fn(),
   verify: vi.fn(),
@@ -28,6 +29,15 @@ vi.mock('@nibleaf/i18n/react', async () => {
     );
   return { useT: () => t, useLocale: () => ({ t, locale: mocks.locale }) };
 });
+vi.mock('@/env', () => ({
+  env: {
+    VITE_APP_URL: 'https://docs.example.test',
+    VITE_GITHUB_URL: 'https://github.com/example/nibleaf',
+    get VITE_SUPPORT_EMAIL() {
+      return mocks.supportEmail;
+    },
+  },
+}));
 // The auth surfaces translate through AUTH_MESSAGES (MKT-001); give them the
 // same translator and locale as the @nibleaf/i18n/react mock above.
 vi.mock('@/lib/auth-messages', async () => {
@@ -90,6 +100,7 @@ describe('auth pages', () => {
 
   beforeEach(() => {
     mocks.locale = 'en';
+    mocks.supportEmail = undefined;
     mocks.loaderData = { signupDisabled: false, providers: { google: true } };
     mocks.send.mockResolvedValue({ error: null });
     // A send-wait is kept per flow in this tab; each test starts without one.
@@ -137,6 +148,39 @@ describe('auth pages', () => {
     await reachCodeStep(Page);
     expect(container.querySelector('form')?.textContent).toContain('No code? Check your spam folder.');
   });
+
+  it.each(pages)('%s names the support address after the spam hint, in two lines of help', async (_name, Page) => {
+    mocks.supportEmail = 'help@example.test';
+    await reachCodeStep(Page);
+    const link = container.querySelector<HTMLAnchorElement>('a[href^="mailto:"]');
+    expect(link?.getAttribute('href')).toBe('mailto:help@example.test');
+    expect(container.querySelector('form')?.textContent).toContain('No code? Check your spam folder.For help, email help@example.test.');
+    // The email itself says when the code expires; three lines would be too many.
+    expect(container.textContent).not.toContain('The code expires in');
+  });
+
+  it('keeps the support address left-to-right inside the Arabic sentence', async () => {
+    mocks.locale = 'ar';
+    mocks.supportEmail = 'help@example.test';
+    await reachCodeStep(signIn);
+    const link = container.querySelector<HTMLAnchorElement>('a[href^="mailto:"]');
+    expect(link?.textContent).toBe('help@example.test');
+    expect(link?.getAttribute('dir')).toBe('ltr');
+    expect(link?.className).toContain('[unicode-bidi:isolate]');
+    expect(link?.parentElement?.textContent).toBe('للمساعدة، راسل help@example.test.');
+  });
+
+  it.each(pages.flatMap(([name, Page]) => [undefined, '', 'help', 'Support <help@example.test>'].map((value) => [name, value, Page] as const)))(
+    '%s keeps the code step unchanged when the support address is %j',
+    async (_name, value, Page) => {
+      mocks.supportEmail = value;
+      await reachCodeStep(Page);
+      expect(container.textContent).toContain('The code expires in 10 minutes and can be used once.');
+      expect(container.textContent).toContain('No code? Check your spam folder.');
+      expect(container.textContent).not.toContain('For help');
+      expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
+    },
+  );
 
   describe('PUBLIC-10: the first render is the final form', () => {
     it.each(pages)('%s renders Google in the server HTML from the loader, with no placeholder', (_name, Page) => {
@@ -301,12 +345,12 @@ describe('auth pages', () => {
       if (container.querySelector('#name')) await enter('#name', 'Ada');
       await enter('#email', 'ada@example.com');
       await submit();
-      const send = container.querySelector<HTMLButtonElement>('button[type="submit"]');
-      expect(send?.disabled).toBe(true);
-      expect(send?.textContent).toContain('30');
       expect(status('resend-status')).toBe('You can request a new code in 30 seconds.');
-      // Enter in the email field cannot send while the wait runs.
-      await act(async () => container.querySelector('form')?.requestSubmit());
+      expect(container.textContent).not.toContain('We sent');
+      expect(container.querySelector<HTMLInputElement>('[data-input-otp]')?.disabled).toBe(false);
+      expect(button('Resend in 30s')?.disabled).toBe(true);
+      await enter('[data-input-otp]', '123456');
+      expect(mocks.verify).toHaveBeenCalledTimes(1);
       expect(mocks.send).toHaveBeenCalledTimes(1);
     });
 

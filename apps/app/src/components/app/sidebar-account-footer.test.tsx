@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   theme: 'light' as 'light' | 'dark' | 'system',
   setTheme: vi.fn(),
   setLocale: vi.fn(),
+  supportEmail: undefined as string | undefined,
 }));
 
 vi.mock('@nibleaf/i18n/react', () => ({
@@ -40,6 +41,13 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({}) }));
 vi.mock('@/services/auth-client', () => ({ authClient: { useSession: () => ({ data: mocks.session }) } }));
 vi.mock('@/services/dashboard-session', () => ({ signOutDashboard: vi.fn() }));
+vi.mock('@/env', () => ({
+  env: {
+    get VITE_SUPPORT_EMAIL() {
+      return mocks.supportEmail;
+    },
+  },
+}));
 vi.mock('@/lib/links', () => ({ GITHUB_URL: 'https://github.com/example/nibleaf' }));
 
 // The real language and shortcuts dialogs: the bug was the closing menu
@@ -63,6 +71,7 @@ beforeEach(() => {
   mocks.session = null;
   mocks.routeSession = null;
   mocks.theme = 'light';
+  mocks.supportEmail = undefined;
   window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as never;
 });
 afterEach(async () => {
@@ -180,5 +189,38 @@ describe('sidebar account footer (audit WORKSPACE-17 and 28)', () => {
       'account.menu.whatsNew': 'https://github.com/example/nibleaf/releases',
       'account.menu.reportProblem': 'https://github.com/example/nibleaf/issues/new/choose',
     });
+  });
+
+  it('offers "Email support" with the help items when the operator set an address', async () => {
+    mocks.session = { user: { name: 'Ada Lovelace', email: 'ada@example.test' } };
+    mocks.supportEmail = 'help+docs@example.test';
+    await render();
+    await openMenu();
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a[role="menuitem"]')];
+    expect(links.map((link) => link.textContent?.trim())).toEqual([
+      'account.menu.help',
+      'account.menu.whatsNew',
+      'account.menu.emailSupport',
+      'account.menu.reportProblem',
+    ]);
+    expect(links[2]?.getAttribute('href')).toBe('mailto:help+docs@example.test');
+  });
+
+  it.each([
+    undefined,
+    '',
+    'help',
+    'Support <help@example.test>',
+    'mailto:help@example.test',
+    'help@example.test?bcc=other@example.test',
+    'help@example.test, other@example.test',
+  ])('adds no support item for %j', async (value) => {
+    mocks.session = { user: { name: 'Ada Lovelace', email: 'ada@example.test' } };
+    mocks.supportEmail = value;
+    await render();
+    await openMenu();
+    expect(item('account.menu.reportProblem')).toBeDefined();
+    expect(item('account.menu.emailSupport')).toBeUndefined();
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
   });
 });

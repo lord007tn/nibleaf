@@ -21,7 +21,7 @@ first-class Arabic/RTL support, custom domains, and a free cloud beta at
 
 <br />
 
-<img src=".github/assets/landing.png" alt="Nibleaf — the open-source documentation platform" width="840" />
+<img src=".github/assets/landing.png" alt="The Nibleaf home page, with the headline “Docs that answer your customers” beside a docs site and an AI answer that lists its sources." width="840" />
 
 </div>
 
@@ -31,7 +31,7 @@ first-class Arabic/RTL support, custom domains, and a free cloud beta at
 
 Nibleaf lets you write documentation in Markdown/MDX, organize it into a navigable tree,
 and publish a fast, searchable, multilingual site — with versioned deploys, custom
-domains, per-site teams, and analytics. Run it with the guided installer or Docker
+domains, team roles per website, and analytics. Run it with the guided installer or Docker
 Compose, or use the hosted beta. It's the docs platform you can operate end to end:
 no per-seat pricing for the self-hosted edition, no proprietary content format, and
 your content stays in your database.
@@ -52,26 +52,28 @@ your content stays in your database.
 **The published docs site** — three-column layout, instant `⌘K` search, and a scroll-spy
 table of contents:
 
-<img src=".github/assets/docs-en.png" alt="A published Nibleaf documentation site" width="840" />
+<img src=".github/assets/docs-en.png" alt="A published docs site with the page list on the left, a guide with a code block and a tip in the middle, and the page outline on the right." width="840" />
 
-**The editor** — Visual, Rich text, and full-canvas Markdown editing, plus a preview action
-that opens the saved draft in a separate tab, a drag-and-drop page tree, branches,
-anchored comments, and one-click publish:
+**The editor** — one visual editor, with **Show formatting toolbar** and
+**Edit as Markdown (advanced)** in the page's ⋯ menu, plus a preview action
+that opens the saved draft in a separate tab, a drag-and-drop page tree, versions,
+anchored comments, and a review of your changes before you publish:
 
-<img src=".github/assets/editor.png" alt="The Nibleaf editor" width="840" />
+<img src=".github/assets/editor.png" alt="The Nibleaf editor with the page tree on the left and an open page showing a code block, a tip with a commented sentence, and a table." width="840" />
 
 ## ✨ Features
 
 Private customer documentation supports dedicated reader accounts, audience/page rules, and signed JWT/JWKS portal handoff. See [Private reader access](docs/private-reader-access.md) for integration, key rotation, caching, and recovery guidance.
 
-- **Rich editor** — rich-text and raw Markdown/MDX editing with draft preview in a separate tab, a Notion-style
+- **Rich editor** — one visual editor, with **Show formatting toolbar** and **Edit as Markdown (advanced)**
+  in the page's ⋯ menu, draft preview in a separate tab, a Notion-style
   block handle + slash menu, and a drag-and-drop, nestable page tree.
 - **MDX components** — callouts, cards, steps, tabs, code groups, accordions,
   param/response fields, frames, tooltips, inline icons, KaTeX math, and Mermaid.
   Markdown ZIP export retains authored Markdown/MDX bodies, and Git sync preserves
   component source while serializing supported page metadata and normalizing leading
   blank lines. Visual editing supports the components in the
-  [component reference](https://docs.nibleaf.com/use-nibleaf/markdown-mdx); custom components
+  [Markdown and MDX component reference](https://docs.nibleaf.com/use-nibleaf/markdown-mdx); custom components
   and expressions are retained as read-only source, with surrounding content editable.
   Static HTML and PDF use portable rendering with different component limits.
 - **Versioned publishing** — immutable snapshots; atomic roll-forward; readers never see a
@@ -81,8 +83,8 @@ Private customer documentation supports dedicated reader accounts, audience/page
 - **OpenAPI + Scalar** — upload an OpenAPI 3.x JSON/YAML document, pull it from a public URL,
   or read it from the connected public GitHub/GitLab repository; published snapshots get an
   API Reference navigation section with schemas, generated code samples, and browser try-it.
-- **Branches** — git-style, database-backed branches: fork, edit in isolation, and merge
-  into `main`.
+- **Versions** — docs for different releases of your product: a new version starts as a copy,
+  readers can switch between versions, and you can promote one into `main`.
 - **Anchored comments** — Figma-style review comments pinned to the exact block.
 - **Tenant-safe search** — built-in Orama full-text/fuzzy search remains the default and
   immediate rollback; source builds also support an optional Qdrant BM25+dense hybrid path, privacy-safe
@@ -98,15 +100,15 @@ Private customer documentation supports dedicated reader accounts, audience/page
   website by signing in or with an expiring personal key, read its docs and analytics, draft and
   translate pages, and publish only after a confirmed preview. Results link back to the dashboard
   for review. MCP is off by default (`MCP_ENABLED=false`) until an operator enables it; see the
-  [guide](https://docs.nibleaf.com/use-nibleaf/ai-assistants).
+  [AI assistant guide](https://docs.nibleaf.com/use-nibleaf/ai-assistants).
 - **Multilingual & RTL** — 12 interface locale options (some strings still in English), arbitrary BCP-47 content languages,
   per-language page trees, RTL layout, `hreflang`, and localized dashboard / editor / site chrome.
 - **Custom domains & subdomains** — guided DNS + verification, wildcard project subdomains,
   and host-based published-site routing.
 - **SEO built in** — SSR, per-page canonical / Open Graph / Twitter / JSON-LD, sitemap,
   robots, `hreflang`, and `noindex` controls.
-- **Per-site teams** — each site is its own workspace with role-based members
-  (owner / admin / editor) via better-auth organizations.
+- **Teams** — an organization owns your websites. Its Owner and Admins can open every website;
+  each Member gets the websites you choose, with a role on each (Admin / Editor / Viewer).
 - **Analytics** — page views, unique visitors, top pages, top searches, plus device and
   language breakdowns.
 - **Platform admin** — an internal operator panel for customers, sites, deployments, and roles.
@@ -319,8 +321,9 @@ cp .env.example .env
 # start development datastores and Mailpit (local email capture)
 docker compose -f docker-compose.dev.yml up -d
 
-# generate the client, create the schema, and seed a demo workspace
+# generate the client and interface messages, create the schema, and seed a demo workspace
 pnpm db:generate
+pnpm build:server
 pnpm db:deploy      # or: pnpm db:migrate  (creates a new migration)
 pnpm db:seed
 

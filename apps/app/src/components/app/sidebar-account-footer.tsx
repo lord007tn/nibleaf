@@ -17,12 +17,13 @@ import { INTERFACE_LOCALES } from '@nibleaf/i18n';
 import { useLocale } from '@nibleaf/i18n/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouteContext } from '@tanstack/react-router';
-import { BookOpen, Bug, ChevronsUpDown, Keyboard, Languages, LogOut, Sparkles, UserRound } from 'lucide-react';
+import { BookOpen, Bug, ChevronsUpDown, Keyboard, Languages, LogOut, Mail, Sparkles, UserRound } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { InterfaceLanguageDialog } from '@/components/interface-language-dialog';
 import { docsUrl } from '@/lib/docs-url';
 import { GITHUB_URL } from '@/lib/links';
+import { supportEmail } from '@/lib/support-email';
 import { authClient } from '@/services/auth-client';
 import { signOutDashboard } from '@/services/dashboard-session';
 import { KeyboardShortcutsDialog } from './keyboard-shortcuts-dialog';
@@ -78,6 +79,7 @@ export function SidebarAccountFooter() {
   // Sign-out resets the whole cache for the next account, so it uses the real client.
   const queryClient = useQueryClient();
   const initials = accountInitials(user);
+  const support = supportEmail();
 
   return (
     <>
@@ -184,6 +186,12 @@ export function SidebarAccountFooter() {
                   <Keyboard className="size-4" />
                   {t('account.menu.shortcuts')}
                 </DropdownMenuItem>
+                {support ? (
+                  <DropdownMenuItem render={<a href={`mailto:${support}`} />}>
+                    <Mail className="size-4" />
+                    {t('account.menu.emailSupport')}
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem render={<a href={`${GITHUB_URL}/issues/new/choose`} rel="noopener noreferrer" target="_blank" />}>
                   <Bug className="size-4" />
                   {t('account.menu.reportProblem')}

@@ -66,6 +66,10 @@ describe('claim mapping and replay keys', () => {
     expect(claimStrings(payload.groups)).toEqual(['customers']);
   });
 
+  it('reads only the claims the token has, not what every object inherits', () => {
+    for (const path of ['constructor', 'toString', 'profile.constructor']) expect(claimAt({ profile: {} }, path)).toBeUndefined();
+  });
+
   it('binds replay hashes to both issuer and jti', () => {
     const hash = jwtReplayHash(issuer, 'one-use');
     expect(hash).toMatch(/^[a-f0-9]{64}$/);

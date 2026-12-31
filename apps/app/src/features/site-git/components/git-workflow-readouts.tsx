@@ -77,7 +77,8 @@ export function GitPullRequestPreviews({ pullRequests }: { pullRequests: GitWork
                   #{pull.number} {pull.title} <ArrowUpRight className="inline size-3" />
                 </a>
                 <span className="ms-auto text-muted-foreground text-xs">
-                  {t('settings.git.workflow.preview')}: {preview?.status ?? t('settings.git.workflow.pending')}
+                  {t('settings.git.workflow.preview')}:{' '}
+                  {preview?.status === 'EXPIRED' ? t('people.invitations.expired') : (preview?.status ?? t('settings.git.workflow.pending'))}
                 </span>
                 {preview?.url ? (
                   <a className="text-sm underline" href={preview.url} target="_blank" rel="noreferrer">

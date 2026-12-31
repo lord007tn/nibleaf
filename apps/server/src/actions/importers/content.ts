@@ -40,14 +40,18 @@ export function parseFrontmatter(raw: string): { meta: Record<string, string>; b
   if (!match?.[1]) {
     return { meta: {}, body: raw };
   }
+  return { meta: readDisplaySettings(match[1]), body: raw.slice(match[0].length) };
+}
+
+export function readDisplaySettings(source: string) {
   const meta: Record<string, string> = {};
-  for (const line of match[1].split(/\r?\n/)) {
+  for (const line of source.split(/\r?\n/)) {
     const kv = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
     if (kv?.[1]) {
       meta[kv[1].toLowerCase()] = unquoteFrontmatterValue((kv[2] ?? '').trim());
     }
   }
-  return { meta, body: raw.slice(match[0].length) };
+  return meta;
 }
 
 const frontmatterValue = (value: string): string => JSON.stringify(value);
