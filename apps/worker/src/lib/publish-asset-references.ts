@@ -1,9 +1,23 @@
+import { prisma } from '@nibleaf/database';
+import { logger } from '@nibleaf/logger';
 import { AssetBuildTokens, assetReferenceIndexBuild, type PublishedAssetReferences } from '@nibleaf/shared/asset-references';
 import type { SiteSnapshot } from '@nibleaf/shared/site';
 
 // Shared by all publish jobs in this process; each project has a smaller share of the same build capacity.
 const globalBuild = new AssetBuildTokens(64 * 1024 * 1024, 4 * 1024 * 1024);
 const projects = new Map<string, { tokens: AssetBuildTokens; at: number }>();
+
+/** The site's stored file names. Null when they can't be read: the publish
+ *  then has no list of files readers can reach, and serves all. */
+const storedAssetKeys = async (projectId: string): Promise<string[] | null> => {
+  try {
+    const rows = await prisma.asset.findMany({ where: { projectId }, select: { key: true } });
+    return rows.map((row) => row.key);
+  } catch (err) {
+    logger.warn({ err, projectId }, 'Could not read stored file names; this publish serves every stored file');
+    return null;
+  }
+};
 
 export const buildDeploymentAssetReferences = async (snapshot: SiteSnapshot): Promise<PublishedAssetReferences> => {
   const projectId = snapshot.project.id;
@@ -17,7 +31,7 @@ export const buildDeploymentAssetReferences = async (snapshot: SiteSnapshot): Pr
     projects.set(projectId, quota);
   }
   quota.at = Date.now();
-  const build = assetReferenceIndexBuild(snapshot);
+  const build = assetReferenceIndexBuild(snapshot, undefined, await storedAssetKeys(projectId));
   let step = build.next();
   while (!step.done) {
     let units = step.value;

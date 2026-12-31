@@ -71,6 +71,7 @@ does not reach a container unless Compose passes it in `environment` or
 | `STORAGE_PUBLIC_URL` | Recommended | Empty | Public asset base, often a bucket or CDN URL. |
 | `STORAGE_CORS_ALLOWED_ORIGINS` | No | `APP_URL` | Browser origins allowed to upload directly. |
 | `STORAGE_AUTO_CORS` | No | `true` | Let Nibleaf configure supported bucket CORS automatically. |
+| `PUBLISHED_FILES_CHECK` | No | `enforce` | `enforce` refuses readers a file that the published site does not use. `report` serves it and only logs it. The server refuses to start with any other value. See [If images break after an upgrade](/self-hosting/configuration#if-images-break-after-an-upgrade). |
 | `MAXIO_SECURE_COOKIES` | No | `true` | Require HTTPS for bundled maxio console cookies. |
 
 ## Authentication and email

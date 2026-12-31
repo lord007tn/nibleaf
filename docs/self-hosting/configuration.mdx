@@ -70,6 +70,16 @@ TLS. For R2, S3, Backblaze B2, or another compatible provider, make the endpoint
 region, path-style behavior, credentials, bucket, CORS origins, and public URL
 agree. Upload and open a real image before inviting writers.
 
+### If images break after an upgrade
+
+Readers can open an uploaded file only if the published site uses it
+([details](/private-reader-access#files-that-only-hidden-pages-use)). Each site starts
+to follow this at its next publish. If images that should show go missing after that,
+set `PUBLISHED_FILES_CHECK=report` on the API service and restart it. Readers can then
+open every file again, and the API log names the site and the file each time the check
+would have refused one, at most once an hour for each file. Report what you find, then
+set it back to `enforce`, the default.
+
 ## Configure sign-up and mail
 
 Sign-in uses email codes, or Google when `GOOGLE_CLIENT_ID` and

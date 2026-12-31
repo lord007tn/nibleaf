@@ -15,6 +15,7 @@ type HonoVariables = RequestIdVariables & {
   membership: MembershipContext | null;
   /** Present when the request is authenticated via an SDK API key. */
   apiKey: ApiKeyContext | null;
+  otp?: { email: string | null; type: unknown };
   /** Interface locale selected by Paraglide or resolved from Accept-Language. */
   locale: Locale;
 };

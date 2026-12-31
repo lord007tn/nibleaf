@@ -30,14 +30,15 @@ import { ApiResponseError } from '@/hooks/api/client-helpers';
 import { loadRouteDashboardLocale } from '@/lib/dashboard-locale-route';
 import { previewScope } from '@/lib/git-preview';
 import { setPendingDestination } from '@/lib/invitations';
+import { rehypePreviewFiles } from '@/lib/preview-files';
 import { safeDecode } from '@/lib/site-paths';
 
 export const Route = createFileRoute('/git-preview/$token')({
   staticData: { dashboardLocale: true },
-  loader: async ({ params, preload }): Promise<{ snapshot: SiteSnapshot } | { snapshot: null }> => {
+  loader: async ({ params, preload }): Promise<{ snapshot: SiteSnapshot; filesUrl: string | null } | { snapshot: null }> => {
     await loadRouteDashboardLocale(preload);
     try {
-      return JSON.parse(await getGitPreviewFn({ data: { token: params.token } })) as { snapshot: SiteSnapshot };
+      return JSON.parse(await getGitPreviewFn({ data: { token: params.token } })) as { snapshot: SiteSnapshot; filesUrl: string | null };
     } catch (error) {
       // A preview of a site that is not public opens only for its members.
       if (error instanceof ApiResponseError && error.status === 404 && error.reason === 'private') return { snapshot: null };
@@ -82,8 +83,8 @@ function GitPreviewUnavailable() {
 }
 
 function GitPreviewRoute() {
-  const { snapshot } = Route.useLoaderData();
-  return snapshot ? <GitPreviewPage snapshot={snapshot} /> : <PrivatePreview />;
+  const data = Route.useLoaderData();
+  return data.snapshot ? <GitPreviewPage snapshot={data.snapshot} filesUrl={data.filesUrl} /> : <PrivatePreview />;
 }
 
 /** A signed-out visitor, or someone outside the site, opened a private site's preview. */
@@ -109,7 +110,12 @@ function PrivatePreview() {
   );
 }
 
-function GitPreviewPage({ snapshot }: { snapshot: SiteSnapshot }) {
+function GitPreviewPage({ snapshot, filesUrl }: { snapshot: SiteSnapshot; filesUrl: string | null }) {
+  const projectId = snapshot.project.id;
+  const rehypePlugins = useMemo(
+    () => (filesUrl ? [[rehypePreviewFiles, { filesUrl, projectId }] satisfies [typeof rehypePreviewFiles, unknown]] : []),
+    [filesUrl, projectId],
+  );
   const [requested, setRequested] = useState<{ language?: string; versionId?: string }>({});
   const scope = useMemo(() => previewScope(snapshot, requested), [snapshot, requested]);
   const { pages, language, version } = scope;
@@ -312,7 +318,7 @@ function GitPreviewPage({ snapshot }: { snapshot: SiteSnapshot }) {
               </div>
               <Markdown
                 content={page.content}
-                site={{ projectId: snapshot.project.id, lang: page.languageCode, defaultLanguage, version: versionSlug, languages, path: page.path }}
+                site={{ projectId, lang: page.languageCode, defaultLanguage, version: versionSlug, languages, path: page.path, rehypePlugins }}
               />
             </>
           ) : (
