@@ -439,7 +439,7 @@ export const useCasesAr: Record<UseCaseSlug, UseCaseCopy> = {
           ],
           requestLabel: 'مثال على الطلب',
           request: `curl -X POST https://api.example.com/v1/invoices \\
-  -H "Authorization: Bearer YOUR_API_KEY" \\
+  -H "Authorization: Bearer $API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"customer_id": "cus_42", "amount": 15000, "currency": "SAR"}'`,
           caption: 'مثال على وصف نقطة طرفية في واجهة برمجية خيالية للفوترة. يبقى اتجاه الشيفرة من اليسار إلى اليمين في الصفحات العربية.',
