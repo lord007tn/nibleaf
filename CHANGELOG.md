@@ -216,6 +216,18 @@ the canonical path without guessing from draft content.
   file. Self-hosted: if images go missing after a publish, set
   `PUBLISHED_FILES_CHECK=report` on the API service to serve every file again and log what
   the check would refuse (#1172).
+- **New browser ids no longer make a search or question look repeated.** Nibleaf counted
+  ids that the visitor's browser sends. From this version on, a search term or question
+  counts once per visitor network and day, using a daily hash of the network address; the
+  address is never stored. Searches and questions recorded earlier count as before, so
+  nothing disappears from your lists. If you self-host, make sure your proxy forwards
+  visitor addresses and `ANALYTICS_HASH_SALT` is your own secret, not the sample value,
+  or new terms stay hidden and new questions aren't listed as repeated (#1026).
+- A page problem you dismissed no longer comes back because of a vote with a date in the
+  future. An event dated more than five minutes ahead now gets the server's time (#1028).
+- A site's **Overview** reads the questions readers asked at most once every 30 seconds,
+  so opening it often puts less load on ClickHouse. Dismissed problems and deleted
+  conversations still disappear at once (#1027).
 - Pull request previews no longer include hidden pages or languages that are turned off, or pages
   deleted after the preview was made. They stop when a site is taken down, and their links are
   no longer written to the request log.

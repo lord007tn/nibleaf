@@ -197,7 +197,7 @@ In ClickHouse mode, `get_top_searches` and `get_failed_searches` read the same
 search model as the dashboard's **Search** section:
 
 - typeahead keystrokes collapse into one settled search, the final query;
-- a term's text is shown only when at least two distinct visits searched for it.
+- a term's text is shown only after searches from at least two different networks or days.
   Rarer terms are counted but hidden;
 - failed terms returned no results, or returned results that nobody clicked.
 

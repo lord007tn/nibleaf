@@ -1,4 +1,4 @@
-import { LOW_HELPFULNESS_RATE } from '@nibleaf/clickhouse';
+import { LOW_HELPFULNESS_RATE, MAX_EVENT_LEAD_MS } from '@nibleaf/clickhouse';
 import { Prisma, prisma } from '@nibleaf/database';
 import type { AnalyticsRange } from '@nibleaf/validators';
 
@@ -59,8 +59,11 @@ export const relationalViewSummary = async (projectIds: string[], interval: Retu
 
 /** The PostgreSQL twin of ClickHouse's `queryPageFeedbackVotes`: the same pages
  * (existing ones most readers did not find helpful), shape, order and rule for
- * `voters` (votes without a session count as one). */
-export const relationalPageFeedbackVotes = async (projectId: string, since: Date, limit: number) => {
+ * `voters` (votes without a session count as one). This table doesn't keep when
+ * a vote arrived, and its browser may date it slightly ahead, so the window
+ * starts that much later: every vote counted was cast within it. */
+export const relationalPageFeedbackVotes = async (projectId: string, window: { since: Date; until: Date }, limit: number) => {
+  const since = new Date(window.since.getTime() + MAX_EVENT_LEAD_MS);
   const rows = await prisma.$transaction(async (tx) => {
     // Opening an overview must not leave a long scan running on a busy site.
     await tx.$executeRaw`SET LOCAL statement_timeout = 5000`;
@@ -72,7 +75,7 @@ export const relationalPageFeedbackVotes = async (projectId: string, since: Date
           count(DISTINCT "sessionId") FILTER (WHERE query = 'not_helpful')
             + (count(*) FILTER (WHERE query = 'not_helpful' AND "sessionId" IS NULL) > 0)::int AS voters
         FROM analytics_event
-        WHERE "projectId" = ${projectId} AND type = 'feedback' AND query IN ('helpful', 'not_helpful') AND "createdAt" >= ${since}
+        WHERE "projectId" = ${projectId} AND type = 'feedback' AND query IN ('helpful', 'not_helpful') AND "createdAt" >= ${since} AND "createdAt" <= ${window.until}
           AND path IN (SELECT path FROM page WHERE "projectId" = ${projectId} AND kind = 'PAGE')
         GROUP BY path
       )

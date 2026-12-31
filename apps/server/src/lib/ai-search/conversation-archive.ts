@@ -1,7 +1,15 @@
 import { createHash, createHmac } from 'node:crypto';
 import { createJob, QueueNames } from '@nibleaf/bullmq';
 import { resolveAiConversationKey, resolveAiConversationTransportKey, sealAiConversation } from '@nibleaf/bullmq/jobs/ai-conversations';
-import { aiFeedbackRowSchema, aiTurnRowSchema, classifyUserAgent, keys, redactConversationText, redactReaderText } from '@nibleaf/clickhouse';
+import {
+  aiFeedbackRowSchema,
+  aiTurnRowSchema,
+  classifyUserAgent,
+  keys,
+  redactConversationText,
+  redactReaderText,
+  visitorKey,
+} from '@nibleaf/clickhouse';
 import { markAnalyticsStoragePending } from '@nibleaf/database';
 import { createLogger } from '@nibleaf/logger';
 import { normalizeArabicSearchText } from '@nibleaf/search';
@@ -26,7 +34,8 @@ export interface ChatTurnCapture extends CapturePolicy {
   versionSlug: string;
   language: string;
   visibility: 'public' | 'private';
-  sessionId?: string;
+  /** Where the question came from, only to count visitors: hashed, never stored. */
+  network?: string;
   /** The reader's user agent; declared bots are recorded as actor_type 'bot'. */
   userAgent?: string;
   pagePath?: string;
@@ -111,11 +120,12 @@ export const readerChatPolicy = (config: unknown, captureSetting: boolean) => {
 };
 export const aiConversationContentAllowed = (policy: CapturePolicy): boolean =>
   policy.captureSetting && aiConversationCaptureReady() && (policy.consentRequired ? policy.consent === 'granted' : policy.consent !== 'denied');
-const hash = (value: string) => {
+const hashSalt = () => {
   const salt = keys().ANALYTICS_HASH_SALT;
   if (!salt) throw new Error('archive hash configuration');
-  return createHmac('sha256', salt).update(value).digest('hex');
+  return salt;
 };
+const hash = (value: string) => createHmac('sha256', hashSalt()).update(value).digest('hex');
 const normalizeConversationQuestion = (value: string) =>
   normalizeArabicSearchText(value.normalize('NFKC').toLowerCase())
     .replace(/[\p{P}\p{S}]/gu, ' ')
@@ -130,6 +140,8 @@ const scope = (c: ChatFeedbackCapture | ChatTurnCapture) => ({
 const expiry = (date: Date) => new Date(date.getTime() + env.AI_CONVERSATION_RETENTION_DAYS * 86_400_000).toISOString();
 export const buildAiTurnRow = (c: ChatTurnCapture) => {
   const allowed = aiConversationContentAllowed(c);
+  // Follow-ups ("can I do that for one notebook?") group by their standalone rewrite.
+  const questionKey = allowed && c.question ? hash(normalizeConversationQuestion(c.rewrittenQuery || c.question)) : '';
   const redact = (v?: string, limit?: number) => (allowed ? redactConversationText(v ?? '', limit) : '');
   // What people type loses links and long numbers too, as search terms do.
   const redactTyped = (v?: string, limit?: number) => (allowed ? redactReaderText(v ?? '', limit) : '');
@@ -154,15 +166,14 @@ export const buildAiTurnRow = (c: ChatTurnCapture) => {
     visibility: c.visibility,
     consent_state: c.consent,
     content_captured: allowed ? 1 : 0,
-    session_hash: sessionHash(c),
+    session_hash: questionVisitor(c, questionKey),
     page_path: redactConversationText(c.pagePath ?? '').split(/[?#]/u)[0],
     status: c.status,
     no_answer_reason: c.noAnswerReason ?? '',
     question: redactTyped(c.question, 1000),
     rewritten_query: redactTyped(c.rewrittenQuery),
     answer: redact(c.answer),
-    // Follow-ups ("can I do that for one notebook?") group by their standalone rewrite.
-    question_key: allowed && c.question ? hash(normalizeConversationQuestion(c.rewrittenQuery || c.question)) : '',
+    question_key: questionKey,
     citations: sources(c.citations),
     suggestions: sources(c.suggestions),
     provider: c.provider ?? '',
@@ -227,9 +238,18 @@ const record = async (c: ChatFeedbackCapture | ChatTurnCapture, kind: 'ai-conver
 export const recordAiChatTurn = (capture: ChatTurnCapture): Promise<void> => record(capture, 'ai-conversation-turn');
 export const recordAiChatFeedback = (capture: ChatFeedbackCapture): Promise<void> => record(capture, 'ai-conversation-feedback');
 
-/** The analytics session hash (same scheme as analytics_events), only with
- * consent: "not required" counts only where the site really doesn't ask. */
-const sessionHash = (c: Pick<ChatTurnCapture, 'consent' | 'consentRequired' | 'sessionId' | 'tenantId' | 'projectId'>) =>
-  c.sessionId && (c.consent === 'granted' || (c.consent === 'not_required' && !c.consentRequired))
-    ? hash(`session:${JSON.stringify([c.tenantId, c.projectId])}:${c.sessionId}`)
-    : null;
+/** Counts the different visitors who asked a question (see `visitorKey`). The
+ * network is used only with consent: "not required" counts only where the site
+ * really doesn't ask. Everyone else is the unknown visitor, who adds nothing to
+ * the known ones: asking again with another consent value never counts twice. */
+const questionVisitor = (c: ChatTurnCapture, questionKey: string) => {
+  if (!questionKey) return null;
+  const consented = c.consent === 'granted' || (c.consent === 'not_required' && !c.consentRequired);
+  return visitorKey(hashSalt(), {
+    tenantId: c.tenantId,
+    projectId: c.projectId,
+    network: consented ? c.network : undefined,
+    subject: questionKey,
+    at: c.occurredAt,
+  });
+};
