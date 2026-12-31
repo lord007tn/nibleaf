@@ -45,7 +45,7 @@ export const marketingEventBody = z.discriminatedUnion('event', [
         .object({
           ...common,
           input_mode: z.literal('html'),
-          page_path: z.literal('/tools/rtl-documentation-readiness'),
+          page_path: z.enum(['/tools/rtl-documentation-readiness', '/ar/tools/rtl-documentation-readiness']),
           rubric_version: z.string().regex(/^\d+\.\d+\.\d+$/u),
         })
         .strict(),

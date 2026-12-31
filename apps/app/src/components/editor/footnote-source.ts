@@ -11,6 +11,9 @@ const FOOTNOTE_START = new RegExp(`^${OPENING}`);
 /** The same, on a line of its own. */
 export const FOOTNOTE_LINE = new RegExp(`^ {0,3}${OPENING}`);
 
+/** Labels are the same whatever their case and spaces, also to published readers. */
+export const labelKey = (label: string): string => label.trim().replace(/\s+/g, ' ').toLowerCase().toUpperCase();
+
 interface BlockState {
   src: string;
   bMarks: number[];

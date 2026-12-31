@@ -55,6 +55,21 @@ describe('competitor facts', () => {
     }
   });
 
+  it('says that restrictions set only in Mintlify’s dashboard do not carry over', () => {
+    const lost = (pages: typeof roundups) =>
+      pages.find(({ slug }) => slug === 'mintlify')?.migration?.rows.find(({ item }) => item === 'dashboardAccess');
+    expect(lost(roundups)).toMatchObject({ outcome: 'lost', text: expect.stringMatching(/only in Mintlify’s dashboard.*before you publish/) });
+    expect(lost(roundupsAr)).toMatchObject({ outcome: 'lost', text: expect.stringMatching(/لوحة تحكم Mintlify فقط.*قبل النشر/) });
+  });
+
+  it('says that a Mintlify import over the limit stops', () => {
+    const answer = (pages: typeof comparisons) => pages.find(({ slug }) => slug === 'nibleaf-vs-mintlify')?.faqs[3]?.a;
+    expect(answer(comparisons)).toContain('A larger import stops, and your draft stays as it was.');
+    expect(answer(comparisonsAr)).toContain('ويتوقف الاستيراد الأكبر من ذلك، وتبقى مسودتك كما كانت.');
+    expect(answer(comparisons)).not.toContain('skipped');
+    expect(answer(comparisonsAr)).not.toContain('يُتجاوز');
+  });
+
   it('states current Nibleaf capabilities with rollout and infrastructure boundaries', () => {
     expect(serialized).not.toMatch(/v0\.2\.0|next self-hosted release|read-only MCP|no tracker|instant publishing/i);
     expect(serialized).toContain('are available on Nibleaf Cloud and in self-hosted v0.2.1.');
@@ -212,6 +227,11 @@ describe('Arabic comparisons', () => {
     expect(Object.keys(ALTERNATIVES_AR).sort()).toEqual(
       [...new Set(roundups.flatMap(({ alternatives }) => alternatives.map(({ name }) => name)))].sort(),
     );
+    for (const { slug, migration } of roundups) {
+      const arabic = ROUNDUPS_AR[slug]?.migration;
+      expect(Object.keys(arabic?.rows ?? {}).sort()).toEqual((migration?.rows.map(({ item }) => item) ?? []).sort());
+      expect(Boolean(arabic?.redirect)).toBe(Boolean(migration?.redirect));
+    }
     const tables = [nibleafPricing, ...[...comparisons, ...roundups].map(({ competitorPricing }) => competitorPricing)];
     expect(Object.keys(PRICING_AR).sort()).toEqual([...new Set(tables.map(({ productName }) => productName))].sort());
     for (const { productName, rows } of tables) {

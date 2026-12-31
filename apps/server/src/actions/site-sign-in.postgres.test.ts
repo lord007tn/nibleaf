@@ -430,6 +430,30 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('site email-code s
     await noCodeSent();
   });
 
+  it('checks the current reader email when granting a session', async () => {
+    const { project, reader, readerEmail } = await site('READERS');
+    await post(`sign-in/${project.id}/start`, { email: readerEmail });
+    const code = await nextCode();
+    let pending: ReturnType<typeof post> | undefined;
+    await db.prisma.$transaction(
+      async (tx) => {
+        const [holder] = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid FROM "reader" WHERE "id"=${reader.id} FOR UPDATE`;
+        pending = post(`sign-in/${project.id}/verify`, { email: readerEmail, code });
+        await vi.waitFor(
+          async () =>
+            expect(await tx.$queryRaw`SELECT pid FROM pg_stat_activity WHERE ${holder?.pid}::int=ANY(pg_blocking_pids(pid))`).toHaveLength(1),
+          { timeout: 4000 },
+        );
+        await tx.reader.update({ where: { id: reader.id }, data: { email: 'new@example.invalid' } });
+      },
+      { timeout: 10_000 },
+    );
+    const response = await pending;
+    expect(response?.status).toBe(400);
+    expect(response?.headers.getSetCookie()).toEqual([]);
+    expect(await db.prisma.readerSession.count({ where: { readerId: reader.id } })).toBe(0);
+  });
+
   it('refuses a code when the team member was suspended after it was sent', async () => {
     const { project, user, memberEmail } = await site('READERS');
     await post(`sign-in/${project.id}/start`, { email: memberEmail });

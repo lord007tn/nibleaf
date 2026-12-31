@@ -4,6 +4,7 @@ import { arabicSeoText } from '@/components/marketing/arabic-seo-messages';
 import { sendMarketingCtaEvent } from '@/lib/marketing-analytics';
 import { ArabicShell } from './arabic-shell';
 import { docusaurusGuide } from './copy/migration-guides';
+import { MixedDirectionExample } from './mixed-direction-example';
 
 interface Platform {
   name: string;
@@ -154,6 +155,8 @@ export function ArabicDocumentationPlatformsPage() {
           </div>
         </section>
 
+        <MixedDirectionExample lang="ar" />
+
         <section className="border-border border-y bg-card/40">
           <div className="mx-auto max-w-4xl px-6 py-16">
             <h2 className="font-semibold text-3xl tracking-tight">{t('marketing.arabicSeo.comparison.optionsHeading')}</h2>
@@ -289,7 +292,7 @@ export function ArabicDocumentationPlatformsPage() {
               </a>
               <a
                 className="inline-flex h-11 items-center rounded-md border border-background/30 px-5 font-medium text-sm hover:bg-background/10"
-                href="/tools/rtl-documentation-readiness"
+                href="/ar/tools/rtl-documentation-readiness"
                 onClick={() => sendMarketingCtaEvent({ destination: 'rtl_tool', language: 'ar', placement: 'final' })}
               >
                 {t('marketing.arabicSeo.cta.checkExistingHtml')}
