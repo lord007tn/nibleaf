@@ -4,7 +4,8 @@ import type { ChangelogEntry, SiteShell } from '@/hooks/api/types';
 import { SiteChangelogView } from './site-changelog';
 
 // An API server from before the count was removed still sends `pages`.
-const entries = [{ version: 7, date: '2026-08-21T10:00:00.000Z', title: 'Search', pages: 48 }] as ChangelogEntry[];
+const release = { version: 7, date: '2026-08-21T10:00:00.000Z', title: 'Search', pages: 48 };
+const entries: ChangelogEntry[] = [release];
 
 describe('SiteChangelogView', () => {
   it.each([

@@ -1015,17 +1015,17 @@ export const answerSite = async (identifier: string, query: string, lang?: strin
   return { ...answer, quotaRemaining: quota.remaining };
 };
 
+/** Without a page count: `pagesCount` includes hidden pages. */
 const changelogEntries = async (projectId: string) => {
   const deployments = await prisma.deployment.findMany({
     where: { projectId, status: 'READY' },
     orderBy: { version: 'desc' },
-    select: { version: true, completedAt: true, commitMessage: true, pagesCount: true },
+    select: { version: true, completedAt: true, commitMessage: true },
   });
   return deployments.map((d) => ({
     version: d.version,
     date: d.completedAt,
     title: d.commitMessage || `Published v${d.version}`,
-    pages: d.pagesCount,
   }));
 };
 

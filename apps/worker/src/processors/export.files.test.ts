@@ -127,7 +127,7 @@ const exportFiles = async (...formats: ExportFormat[]): Promise<Record<string, s
     opts: { attempts: 1 },
   } as Parameters<typeof handleExportJobs>[0]);
   return Object.fromEntries(
-    mocks.put.mock.calls.map(([storageKey, bytes]: [string, Uint8Array]) => [
+    mocks.put.mock.calls.map(([storageKey, bytes]) => [
       storageKey.split('/').at(-1),
       Object.keys(unzipSync(bytes))
         .filter((name) => name.startsWith('assets/'))

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { logger } from '@nibleaf/logger';
+import { assetKeysIn } from '@nibleaf/shared/asset-references';
 import { type CalloutType, normalizeType } from '@nibleaf/shared/callouts';
 import { pageDescription } from '@nibleaf/shared/markdown-text';
 import { replaceTags } from '@nibleaf/shared/markup-scan';
@@ -53,6 +54,24 @@ export const selectPublishedAssets = (snapshot: SiteSnapshot, manifest: ExportAs
   const declaredBytes = referenced.reduce((total, asset) => total + asset.size, 0);
   if (declaredBytes > maxBytes) throw new Error(`Export assets exceed the ${maxBytes}-byte limit.`);
   return referenced;
+};
+
+/** The pages a static HTML export holds: no hidden page, and no language that is switched off. */
+const staticHtmlPages = (snapshot: SiteSnapshot): SnapshotPage[] => {
+  const servedLanguages = new Set(publicLanguages(snapshot.project.languages).map((language) => language.code));
+  return snapshot.pages.filter((page) => page.kind === 'PAGE' && !page.hidden && servedLanguages.has(page.languageCode));
+};
+
+/** The files a static HTML export holds: those its own pages or the site
+ * settings use, read as the live site reads them. Unlike the live site, the
+ * export has no groups and no API reference, so their files stay out. */
+export const selectStaticHtmlAssets = (snapshot: SiteSnapshot, manifest: ExportAssetManifestItem[]): ExportAssetManifestItem[] => {
+  const settings = { ...snapshot.project, languages: publicLanguages(snapshot.project.languages) };
+  const used = assetKeysIn(
+    [staticHtmlPages(snapshot), settings],
+    manifest.map((asset) => asset.key),
+  );
+  return manifest.filter((asset) => used.has(asset.key));
 };
 
 export interface RenderedArtifact {
@@ -619,8 +638,7 @@ export const renderStaticHtml = (snapshot: SiteSnapshot, assets: ExportAsset[]):
   // the live reader and PDF export by omitting hidden pages entirely, including
   // from the bundled client-side search index. Markdown ZIP remains the format
   // that intentionally preserves hidden source with `hidden: true` frontmatter.
-  const servedLanguages = new Set(publicLanguages(snapshot.project.languages).map((language) => language.code));
-  const pages = snapshot.pages.filter((page) => page.kind === 'PAGE' && !page.hidden && servedLanguages.has(page.languageCode));
+  const pages = staticHtmlPages(snapshot);
   for (const page of pages) files[outputPath(snapshot, page)] = strToU8(pageDocument(snapshot, page, assets));
   for (const asset of assets) files[assetName(asset)] = asset.bytes;
   const first = pages.find((page) => !page.hidden) ?? pages[0];

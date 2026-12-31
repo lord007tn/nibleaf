@@ -17,6 +17,7 @@ import {
   renderMarkdownZip,
   renderStaticHtml,
   selectPublishedAssets,
+  selectStaticHtmlAssets,
 } from '../exports/render';
 import { trackExportLifecycle } from '../lib/export-analytics';
 
@@ -42,19 +43,30 @@ const streamBytes = async (key: string, maxBytes: number): Promise<Uint8Array> =
 };
 
 /** Only package objects referenced by the immutable published snapshot. Draft-
- * only uploads are deliberately excluded from static output. */
-const loadReferencedAssets = async (snapshot: SiteSnapshot, manifest: ExportAssetManifestItem[], exportJobId: string): Promise<ExportAsset[]> => {
-  const referenced = selectPublishedAssets(snapshot, manifest, env.EXPORT_MAX_ASSET_BYTES);
-  const assets: ExportAsset[] = [];
-  let remaining = env.EXPORT_MAX_ASSET_BYTES;
-  for (const asset of referenced) {
+ * only uploads are deliberately excluded from static output. Each file is read
+ * once, and each format gets only the files it holds. */
+const loadReferencedAssets = async (
+  snapshot: SiteSnapshot,
+  manifest: ExportAssetManifestItem[],
+  formats: ExportFormat[],
+  exportJobId: string,
+): Promise<(format: ExportFormat) => ExportAsset[]> => {
+  const maxBytes = env.EXPORT_MAX_ASSET_BYTES;
+  const published = formats.some((format) => format !== 'STATIC_HTML') ? selectPublishedAssets(snapshot, manifest, maxBytes) : [];
+  const staticHtml = formats.includes('STATIC_HTML') ? selectStaticHtmlAssets(snapshot, manifest) : [];
+  const needed = new Set([...published, ...staticHtml]);
+  const declaredBytes = [...needed].reduce((total, asset) => total + asset.size, 0);
+  if (declaredBytes > maxBytes) throw new Error(`Export assets exceed the ${maxBytes}-byte limit.`);
+  const loaded = new Map<string, ExportAsset>();
+  let remaining = maxBytes;
+  for (const asset of needed) {
     await checkCancelled(exportJobId);
-    if (asset.size > remaining) throw new Error(`Export assets exceed the ${env.EXPORT_MAX_ASSET_BYTES}-byte limit.`);
+    if (asset.size > remaining) throw new Error(`Export assets exceed the ${maxBytes}-byte limit.`);
     const bytes = await streamBytes(asset.key, remaining);
     remaining -= bytes.byteLength;
-    assets.push({ ...asset, bytes });
+    loaded.set(asset.key, { ...asset, bytes });
   }
-  return assets;
+  return (format) => (format === 'STATIC_HTML' ? staticHtml : published).flatMap(({ key }) => loaded.get(key) ?? []);
 };
 
 const rendererFor = async (format: ExportFormat, snapshot: SiteSnapshot, assets: ExportAsset[], exportJobId: string): Promise<RenderedArtifact> => {
@@ -111,10 +123,10 @@ const renderExport = async (bullJob: Job<ExportJobData>): Promise<{ artifacts: n
   await trackExportLifecycle(row.projectId, row.id, { name: 'export_started', operationId: row.id, itemCount: row.formats.length });
   const snapshot = row.snapshot.snapshot as unknown as SiteSnapshot;
   try {
-    const assets = await loadReferencedAssets(snapshot, row.snapshot.assets as unknown as ExportAssetManifestItem[], exportJobId);
+    const assetsFor = await loadReferencedAssets(snapshot, row.snapshot.assets as unknown as ExportAssetManifestItem[], row.formats, exportJobId);
     for (const format of row.formats) {
       await checkCancelled(exportJobId);
-      const artifact = await rendererFor(format, snapshot, assets, exportJobId);
+      const artifact = await rendererFor(format, snapshot, assetsFor(format), exportJobId);
       await checkCancelled(exportJobId);
       const label = fileLabel(format);
       const fileName = `${snapshot.project.slug}-v${row.snapshot.deploymentVersion}-${label}.${artifact.extension}`;

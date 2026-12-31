@@ -2430,18 +2430,6 @@
   "site_changelogsubtitle": "Каждое обновление отправляется в эту документацию.",
   "site_changelogempty": "Релизов пока нет.",
   "site_changelogrelease": "Релиз",
-  "site_changelogpagecount": [
-    {
-      "declarations": ["input count", "input form"],
-      "selectors": ["form"],
-      "match": {
-        "form=one": "{count} страница",
-        "form=few": "{count} страницы",
-        "form=many": "{count} страниц",
-        "form=*": "{count} страницы"
-      }
-    }
-  ],
   "site_feedbackquestion": "Была ли эта страница полезной?",
   "site_feedbackyes": "Да",
   "site_feedbackno": "Нет",
