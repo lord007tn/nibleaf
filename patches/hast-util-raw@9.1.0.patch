@@ -1,0 +1,114 @@
+diff --git a/lib/index.js b/lib/index.js
+index 6d3c9f0..de8a7c4 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -33,7 +33,7 @@ import structuredClone from '@ungap/structured-clone'
+ import {fromParse5} from 'hast-util-from-parse5'
+ import {toParse5} from 'hast-util-to-parse5'
+ import {htmlVoidElements} from 'html-void-elements'
+-import {Parser, Token, TokenizerMode, html} from 'parse5'
++import {InsertionMode, Parser, Token, TokenizerMode, html} from 'parse5'
+ import {pointEnd, pointStart} from 'unist-util-position'
+ import {visit} from 'unist-util-visit'
+ import {webNamespaces} from 'web-namespaces'
+@@ -86,6 +86,8 @@ export function raw(tree, options) {
+     options: options || {}
+   }
+ 
++  state.parser.onEndTag = onEndTag
++
+   one(tree, state)
+   resetTokenizer(state, pointStart())
+ 
+@@ -307,6 +309,9 @@ function comment(node, state) {
+  *   Nothing.
+  */
+ function handleRaw(node, state) {
++  // parse5 8 appends text to a token in runs, read later from the input we drop here.
++  flushRun(state)
++
+   // Reset preprocessor:
+   // See: <https://github.com/inikulin/parse5/blob/6f7ca60/packages/parse5/lib/tokenizer/preprocessor.ts#L18-L31>.
+   state.parser.tokenizer.preprocessor.html = ''
+@@ -407,6 +412,8 @@ function unknown(node_, state) {
+ function resetTokenizer(state, point) {
+   setPoint(state, point)
+ 
++  flushRun(state)
++
+   // Process final characters if they’re still there after hibernating.
+   /** @type {Token.CharacterToken} */
+   // @ts-expect-error: private.
+@@ -451,6 +458,72 @@ function resetTokenizer(state, point) {
+   state.parser.tokenizer.currentToken = null
+   // @ts-expect-error: private.
+   state.parser.tokenizer.currentAttr = {name: '', value: ''}
++  // @ts-expect-error: private.
++  state.parser.tokenizer.currentAttrLocation = null
++  // @ts-expect-error: private.
++  state.parser.tokenizer.currentAttrNames = null
++}
++
++/**
++ * Handle an end tag, closing an SVG or MathML element as parse5 7 did.
++ *
++ * parse5 8 ignores `</title>` in `<svg><title><icon></title></svg>` because
++ * `icon` is HTML and still open, so the rest of the page ends up in `icon`.
++ *
++ * @this {Parser<DefaultTreeAdapterMap>}
++ *   Parser.
++ * @param {Token.TagToken} token
++ *   End tag.
++ * @returns {undefined}
++ *   Nothing.
++ */
++function onEndTag(token) {
++  const open = this.openElements
++  const name = token.tagName
++
++  if (
++    !this.currentNotInHTML &&
++    this.insertionMode !== InsertionMode.TEXT &&
++    this.insertionMode !== InsertionMode.IN_SELECT &&
++    this.insertionMode !== InsertionMode.IN_SELECT_IN_TABLE &&
++    !this.activeFormattingElements.getElementEntryInScopeWithTagName(name)
++  ) {
++    const index = Math.max(
++      open.indexOfTopmostByName(html.NS.SVG, name),
++      open.indexOfTopmostByName(html.NS.MATHML, name)
++    )
++
++    if (
++      index > 0 &&
++      index > open.indexOfTopmostByName(html.NS.HTML, name) &&
++      !open.hasSpecialElementAbove(index)
++    ) {
++      // @ts-expect-error: private.
++      this.skipNextNewLine = false
++      this.currentToken = token
++      open.shortenToLength(index)
++      return
++    }
++  }
++
++  Parser.prototype.onEndTag.call(this, token)
++}
++
++/**
++ * Append the input that parse5 8 read but did not add to its token yet.
++ *
++ * @param {State} state
++ *   Info passed around about the current state.
++ * @returns {undefined}
++ *   Nothing.
++ */
++function flushRun(state) {
++  // @ts-expect-error: private.
++  state.parser.tokenizer._flushRun('')
++  // @ts-expect-error: private.
++  state.parser.tokenizer.runStart = 0
++  // @ts-expect-error: private.
++  state.parser.tokenizer.runEnd = 0
+ }
+ 
+ /**
