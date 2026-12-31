@@ -299,8 +299,8 @@ have changed. A publish preview is project-wide.
 
 1. Generate a secret, for example with `openssl rand -hex 32`.
 2. Set `INTERNAL_API_SECRET` to that same value for the app and API services, then recreate them.
-3. The app and API read forwarding headers only from a trusted proxy. They trust loopback, private, link-local, unique-local and carrier-grade NAT addresses by default. If your proxy or CDN connects from a public address, add its addresses to `TRUSTED_PROXY_ADDRESSES` on both services. It is good practice to strip untrusted forwarding headers at the ingress.
-4. Set `TRUSTED_PROXY_HOPS` to the same value on both services. Count every address after the client in `X-Forwarded-For` from a trusted proxy, including private addresses. Check the chain each service receives before choosing the count.
+3. The app, admin and API read forwarding headers only from a trusted proxy. They trust loopback, private, link-local, unique-local and carrier-grade NAT addresses by default. If your proxy or CDN connects from a public address, add its addresses to `TRUSTED_PROXY_ADDRESSES` on each receiving service. If the app or admin connects to the API from a public address, add its outgoing address to `TRUSTED_PROXY_ADDRESSES` on the API. It is good practice to strip untrusted forwarding headers at the ingress.
+4. Set `TRUSTED_PROXY_HOPS` to the same value on both services. Count every address after the client in `X-Forwarded-For` from a trusted proxy, including private addresses. Check the chain each service receives before choosing the count. An incorrect hop count can select the wrong client address.
 5. Raise `RATE_LIMIT_PUBLIC_PER_MIN` only if real readers still hit the limit.
 
 All three Compose files pass these settings to both services.
@@ -309,6 +309,7 @@ All three Compose files pass these settings to both services.
 | --- | --- | --- | --- |
 | Private proxy | `203.0.113.7` | `0` | `203.0.113.7` |
 | CDN then private proxy | `203.0.113.7, 198.51.100.9` | `1` | `203.0.113.7` |
+| CDN then load balancer then private proxy | `203.0.113.7, 198.51.100.9, 172.18.0.2` | `2` | `203.0.113.7` |
 | Listed public proxy | `203.0.113.7` | `0` | `203.0.113.7` |
 | Direct connection from an unlisted public address | Ignored | — | Socket peer |
 

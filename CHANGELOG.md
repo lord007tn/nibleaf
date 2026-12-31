@@ -6,7 +6,7 @@ manifest remains the authority for the latest published artifact.
 
 ## Unreleased
 
-- **Upgrade action** — The app and API now read forwarding headers only from trusted proxies. If your proxy or CDN connects to Nibleaf from a public address, set `TRUSTED_PROXY_ADDRESSES` to its addresses or CIDR ranges on both services. Otherwise all visitors share the proxy’s rate limits. Look for a one-time warning naming this setting or readers seeing “Too many requests”.
+- **Upgrade action** — The app, admin and API now read forwarding headers only from trusted proxies. If your proxy or CDN connects to Nibleaf from a public address, set `TRUSTED_PROXY_ADDRESSES` to its addresses or CIDR ranges on each receiving service. If the app or admin connects to the API from a public address, add its outgoing address to `TRUSTED_PROXY_ADDRESSES` on the API. Otherwise all visitors share the proxy’s rate limits. Look for a one-time warning naming this setting or readers seeing “Too many requests”. The source Compose file now publishes the app and API ports on loopback only.
 
 - Colleagues sharing an office connection can sign up together. Sign-in codes have separate limits per email address and per network.
 

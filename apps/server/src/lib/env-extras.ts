@@ -60,11 +60,7 @@ export const envExtras = createEnv({
     /** Count every address after the client in X-Forwarded-For, private ones included.
      *  Use the same count on app and API. */
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(8).default(0),
-    /** Shared secret between the app's SSR proxy and this API. When set, the
-     *  `x-nibleaf-client-ip` rate-limit hint is only honoured on requests that
-     *  also carry a matching `x-nibleaf-internal` header — without it a browser
-     *  could spoof the hint through the app's /api proxy into fresh buckets.
-     *  Unset (default) the hint is ignored entirely, which is the safe default. */
+    /** SSR address hints require both a trusted peer and a matching secret. */
     INTERNAL_API_SECRET: z.string().optional(),
   },
   runtimeEnv: process.env,

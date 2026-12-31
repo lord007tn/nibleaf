@@ -29,12 +29,13 @@ it('supplies the direct peer to reader fingerprints before route limits', async 
 });
 it('uses the direct peer for Better Auth rate keys', async () => {
   const context = await auth.$context;
-  const get = vi.fn(async () => null);
+  const consume = vi.fn(async () => ({ allowed: true, retryAfter: null }));
   const previous = context.options.rateLimit;
   try {
-    context.options.rateLimit = { ...previous, customStorage: { get, set: async () => undefined } };
+    const rateLimit = { ...previous, customStorage: { consume } };
+    context.options.rateLimit = rateLimit;
     await app.request('/api/auth/list-sessions', {}, bindings);
-    expect(get).toHaveBeenCalledWith(expect.stringContaining(peer));
+    expect(consume).toHaveBeenCalledWith(expect.stringContaining(peer), expect.any(Object));
   } finally {
     context.options.rateLimit = previous;
   }

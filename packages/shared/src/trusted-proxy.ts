@@ -1,5 +1,5 @@
-import { BlockList, isIP, SocketAddress } from 'node:net';
-import { isPrivateIp, normalizeIp } from '@nibleaf/shared/client-ip';
+import { BlockList, isIP } from 'node:net';
+import { normalizeIp } from '@nibleaf/shared/client-ip';
 import { z } from 'zod';
 
 export const trustedProxyAddresses = z
@@ -7,7 +7,16 @@ export const trustedProxyAddresses = z
   .trim()
   .default('')
   .transform((value, ctx) => {
-    const extra = new BlockList();
+    const proxies = new BlockList();
+    proxies.addAddress('::1', 'ipv6');
+    proxies.addSubnet('fc00::', 7, 'ipv6');
+    proxies.addSubnet('fe80::', 10, 'ipv6');
+    proxies.addSubnet('127.0.0.0', 8);
+    proxies.addSubnet('10.0.0.0', 8);
+    proxies.addSubnet('172.16.0.0', 12);
+    proxies.addSubnet('192.168.0.0', 16);
+    proxies.addSubnet('169.254.0.0', 16);
+    proxies.addSubnet('100.64.0.0', 10);
     for (const raw of value ? value.split(',') : []) {
       const entry = raw.trim();
       const [address = '', prefix, ...rest] = entry.split('/');
@@ -22,29 +31,26 @@ export const trustedProxyAddresses = z
         return z.NEVER;
       }
       const family = version === 4 ? 'ipv4' : 'ipv6';
-      if (prefix === undefined) extra.addAddress(address, family);
-      else extra.addSubnet(address, Number(prefix), family);
+      if (prefix === undefined) proxies.addAddress(address, family);
+      else proxies.addSubnet(address, Number(prefix), family);
     }
     return (peer: string) => {
       const ip = normalizeIp(peer);
-      if (isIP(ip) === 6) {
-        const canonical = new SocketAddress({ address: ip, family: 'ipv6' }).address;
-        return isPrivateIp(canonical) || extra.check(canonical, 'ipv6');
-      }
-      return isPrivateIp(ip) || extra.check(ip, 'ipv4');
+      return proxies.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4');
     };
   });
 
 let warned = false;
 const names = ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto'];
 
-// Runtimes without a socket address retain the supplied forwarding headers.
+// Undefined denotes a Fetch request without a socket. Null denotes an
+// existing socket whose remote address is unavailable.
 export function filterForwardingHeaders(
-  headers: Pick<Headers, 'has' | 'delete'>,
+  headers: Pick<Headers, 'has' | 'delete' | 'set'>,
   peer: string | null | undefined,
   trusted: (peer: string) => boolean,
 ) {
-  if (!peer || trusted(peer)) return;
+  if (peer === undefined || (peer && trusted(peer))) return;
   if (!warned && names.some((name) => headers.has(name))) {
     warned = true;
     console.warn(
@@ -52,5 +58,15 @@ export function filterForwardingHeaders(
     );
   }
   for (const name of names) headers.delete(name);
-  return peer;
+  // The HTTP proxy omits any fields named by Connection.
+  headers.delete('connection');
+  if (peer) headers.set('x-forwarded-for', peer);
+}
+
+export function prepareProxyRequest(
+  request: { headers: Headers; runtime?: { node?: { req: { socket?: { remoteAddress?: string } } } } },
+  trusted: (peer: string) => boolean,
+) {
+  const socket = request.runtime?.node?.req.socket;
+  filterForwardingHeaders(request.headers, socket ? (socket.remoteAddress ?? null) : undefined, trusted);
 }

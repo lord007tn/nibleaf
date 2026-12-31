@@ -1,10 +1,10 @@
 import { timingSafeEqual } from 'node:crypto';
 import { isIPv6, SocketAddress } from 'node:net';
-import { getConnInfo } from '@hono/node-server/conninfo';
+import type { HttpBindings } from '@hono/node-server';
 import { filterForwardingHeaders } from '@nibleaf/shared/trusted-proxy';
 import type { Context, MiddlewareHandler } from 'hono';
 import { AppError } from '@/errors';
-import { clientIpFromForwardedFor, isPrivateIp, normalizeIp } from '@/lib/client-ip';
+import { clientIpFromForwardedFor, normalizeIp } from '@/lib/client-ip';
 import { envExtras } from '@/lib/env-extras';
 import type { HonoEnv } from '@/lib/hono/context';
 
@@ -37,14 +37,12 @@ const secretMatches = (candidate: string | undefined, secret: string): boolean =
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
-/** The direct TCP peer of this request, or null when the runtime exposes no
- *  socket info (e.g. tests invoking app.fetch directly). */
-const socketAddress = (ctx: Context<HonoEnv>): string | null => {
-  try {
-    return getConnInfo(ctx).remote.address ?? null;
-  } catch {
-    return null;
-  }
+// Hono's Node adapter reads incoming.socket.remoteAddress. Direct Fetch
+// calls have no Node bindings.
+const socketAddress = (ctx: Context<HonoEnv>) => {
+  const bindings = ctx.env as (HttpBindings & { server?: HttpBindings }) | undefined;
+  const socket = (bindings?.server ?? bindings)?.incoming?.socket;
+  return socket ? (socket.remoteAddress ?? null) : undefined;
 };
 
 export function prepareForwardingHeaders(ctx: Context<HonoEnv>) {
@@ -52,30 +50,23 @@ export function prepareForwardingHeaders(ctx: Context<HonoEnv>) {
   if (cached !== undefined) return cached;
   const peer = socketAddress(ctx);
   filterForwardingHeaders(ctx.req.raw.headers, peer, envExtras.TRUSTED_PROXY_ADDRESSES);
-  ctx.set('socketPeer', peer);
-  return peer;
+  ctx.set('socketPeer', peer ?? null);
+  return peer ?? null;
 }
 
 /**
  * Resolve the rate-limit bucket key for a request. Priority:
- *  1. `x-nibleaf-client-ip` — set by our own app SSR proxy, which knows the
- *     real visitor IP (SSR loader fetches otherwise all originate from the app
- *     container's address and would share one bucket). The app's nitro /api
- *     proxy forwards browser-supplied headers, so a private peer alone is NOT
- *     proof the hint came from our SSR code — the hint is only honoured when
- *     INTERNAL_API_SECRET is configured AND the request carries the matching
- *     `x-nibleaf-internal` header (plus a private direct peer).
+ *  1. `x-nibleaf-client-ip` from a trusted app peer with the matching internal secret.
  *  2. `x-forwarded-for` — configured trust boundary (see lib/client-ip.ts).
  *  3. The actual socket remote address (direct connections / dev).
- * Never a shared constant: worst case is 'unknown', which only happens when a
- * runtime has neither headers nor socket info.
+ * Requests on sockets without an address share the 'unknown' key.
  */
 const clientAddress = (ctx: Context<HonoEnv>): string => {
   const peer = prepareForwardingHeaders(ctx);
   const hinted = ctx.req.header('x-nibleaf-client-ip')?.trim();
   const secret = envExtras.INTERNAL_API_SECRET;
   const trustedInternal = Boolean(secret) && secretMatches(ctx.req.header('x-nibleaf-internal'), secret as string);
-  if (hinted && trustedInternal && peer && isPrivateIp(peer)) {
+  if (hinted && trustedInternal && peer && envExtras.TRUSTED_PROXY_ADDRESSES(peer)) {
     return hinted;
   }
   const forwarded = clientIpFromForwardedFor(ctx.req.header('x-forwarded-for'), envExtras.TRUSTED_PROXY_HOPS);

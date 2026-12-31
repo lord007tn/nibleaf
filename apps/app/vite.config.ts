@@ -83,17 +83,19 @@ export default defineConfig(({ mode }) => {
     target: apiTarget,
     changeOrigin: true,
     bypass(req) {
-      const peer = filterForwardingHeaders(
+      filterForwardingHeaders(
         {
+          set: (name, value) => {
+            req.headers[name] = value;
+          },
           has: (name) => Object.hasOwn(req.headers, name),
           delete: (name) => {
             delete req.headers[name];
           },
         },
-        req.socket.remoteAddress,
+        req.socket.remoteAddress ?? null,
         configEnv.TRUSTED_PROXY_ADDRESSES,
       );
-      if (peer) req.headers['x-forwarded-for'] = peer;
     },
   };
   const dashboardPreload = dashboardPreloadPlugin();

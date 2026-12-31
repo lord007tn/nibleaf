@@ -22,7 +22,7 @@ vi.mock('got', () => ({ default: mocks.got }));
 vi.mock('@/lib/blog', () => ({ BLOG_ENTRIES: [] }));
 // So is the help panel's script, which carries messages in every language.
 vi.mock('@/lib/help-panel-script.server', () => ({ helpPanelScriptResponse: vi.fn() }));
-vi.mock('@/env.server', async () => ({
+vi.mock('@/env.server', () => ({
   serverEnv: {
     APP_URL: 'http://public-dashboard.example:4410',
     get PORT() {
@@ -31,7 +31,6 @@ vi.mock('@/env.server', async () => ({
     get NITRO_PORT() {
       return mocks.nitroPort;
     },
-    TRUSTED_PROXY_ADDRESSES: (await import('@nibleaf/shared/trusted-proxy')).trustedProxyAddresses.parse(''),
     TRUSTED_PROXY_HOPS: 0,
     INTERNAL_API_SECRET: 'synthetic-internal-secret',
     CUSTOM_DOMAIN_EDGE_SECRET: '',
@@ -77,7 +76,7 @@ describe('SSR RPC request context through the loopback proxy', () => {
       ['203.0.113.7', '192.0.2.1', '203.0.113.7'],
       ['203.0.113.7', null, '203.0.113.7'],
     ] as const)('uses the same visitor for browser and SSR requests from %s with %s', async (peer, chain, expected) => {
-      const { prepareProxyRequest } = await import('../lib/trusted-proxy.server');
+      const { prepareProxyRequest, trustedProxyAddresses } = await import('@nibleaf/shared/trusted-proxy');
       const incoming = (path: string) => {
         const req = Object.assign(
           new Request(`http://public-dashboard.example:4410${path}`, {
@@ -90,7 +89,7 @@ describe('SSR RPC request context through the loopback proxy', () => {
           }),
           { runtime: { node: { req: { socket: { remoteAddress: peer } } } } },
         );
-        prepareProxyRequest(req);
+        prepareProxyRequest(req, trustedProxyAddresses.parse(''));
         return req;
       };
       const browser = incoming('/api/public/sites/synthetic-site');

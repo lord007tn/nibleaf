@@ -298,6 +298,9 @@ importers:
       '@nibleaf/server':
         specifier: workspace:*
         version: link:../server
+      '@nibleaf/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@t3-oss/env-core':
         specifier: ^0.13.11
         version: 0.13.11(typescript@7.1.2)(valibot@1.5.0(typescript@7.1.2))(zod@4.6.7)
