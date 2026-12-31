@@ -39,6 +39,15 @@ describe('localized transactional email rendering', () => {
     expect(email.text).toContain('123456');
   });
 
+  it('names only the configured support address in the sign-in alert', async () => {
+    const plain = await renderNewSignInEmail({});
+    expect(plain.text).toContain('sign out other sessions immediately.');
+    expect(plain.html).not.toContain('@nibleaf.com');
+    const email = await renderNewSignInEmail({ supportEmail: 'help@example.test' });
+    expect(email.text).toContain('help@example.test');
+    expect(email.html).toContain('help@example.test');
+  });
+
   it('renders Arabic email chrome with RTL direction', async () => {
     const email = await renderNewSignInEmail({ language: 'ar' });
 

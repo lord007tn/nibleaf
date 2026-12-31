@@ -278,7 +278,20 @@ nothing from its content. Direct requests for the content, such as a file or
 
 Who can open an uploaded file depends on what they may read:
 
-- Someone who can read the whole site can open any file of the site.
+- Your team can open any file of the site.
+- A reader who can read the whole site can open the files that the published site uses.
 - A reader limited to some pages can open a file only if one of those pages, or the
   site's own design, such as its logo, uses it.
 - The logo and icon on the sign-in page are public.
+
+## Files that only hidden pages use
+
+On public and private sites, readers can open an uploaded file only if the published
+site uses it: on a page they can open, in the API reference, or in the site's own design.
+Files that only hidden or deleted pages use get a "not found" response. Your team can
+still open every file in the dashboard.
+
+This starts the next time you publish the site. A copy in a browser or cache can last up
+to a day. Links from outside your docs, such as in a README or an email, stop working
+when no visible page uses the file. To keep such a link working, use the file on a page
+that readers can open.

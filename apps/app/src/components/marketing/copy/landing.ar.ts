@@ -17,7 +17,7 @@ export const landingAr: LandingCopy = {
       'اكتب في محرر بصري وانشر موقع توثيق سهل البحث. يسأل قرّاؤك فتصلهم إجابة بالذكاء الاصطناعي تُحيل إلى القسم الذي جاءت منه. ثم اعرف ما لم يجدوه وأكمل النقص، حتى من Claude أو ChatGPT.',
     primaryCta: { label: 'ابدأ مجانًا', href: '/sign-up' },
     secondaryCta: { label: 'استضفه على خوادمك', href: '/ar/self-hosting' },
-    tertiaryLink: { label: 'تصفّح وثائقنا، المنشورة على Nibleaf نفسه', href: 'https://docs.nibleaf.com?lang=ar' },
+    tertiaryLink: { label: 'تصفّح وثائقنا، المنشورة على Nibleaf نفسه', href: 'https://docs.nibleaf.com/ar/getting-started/introduction' },
     assurances: ['مجاني خلال المرحلة التجريبية، بلا بطاقة دفع', 'مفتوح المصدر بترخيص AGPL-3.0', 'العربية والإنجليزية، من اليمين إلى اليسار'],
     availabilityNote: heroAvailabilityNote('ar'),
     media: {
@@ -45,7 +45,7 @@ export const landingAr: LandingCopy = {
         icon: 'support',
         title: 'نستخدمه بأنفسنا',
         body: 'وثائق Nibleaf نفسها تُكتب وتُنشر على Nibleaf.',
-        href: 'https://docs.nibleaf.com?lang=ar',
+        href: 'https://docs.nibleaf.com/ar/getting-started/introduction',
       },
       {
         icon: 'exports',
@@ -309,11 +309,11 @@ export const landingAr: LandingCopy = {
       {
         featured: true,
         q: 'ماذا يحدث لبيانات قرّائي؟',
-        a: `لا تحفظ تحليلات القرّاء عناوين IP. وإذا كان موقعك يطلب موافقة القرّاء، فلا تُربط زياراتهم ببعضها إلا بعد موافقتهم. ولا تُحفظ كلمات البحث إلا إذا فعّلت ذلك، ولا تظهر الكلمة إلا بعد أن تبحث عنها زيارتان مختلفتان على الأقل. ويرسل المساعد الأسئلة والمقاطع المطابقة إلى مزوّد الذكاء الاصطناعي المُعدّ للموقع، وفق شروط ذلك المزوّد. ويمكنك إيقاف حفظ محادثات المساعد. ${groupAvailabilityNote('منظومة التحليلات الموصوفة هنا', ['readerAnalytics'], 'ar') ?? ''}`,
+        a: `لا تحفظ تحليلات القرّاء عناوين IP. وإذا كان موقعك يطلب موافقة القرّاء، فلا تُربط زياراتهم ببعضها إلا بعد موافقتهم. ولا تُحفظ كلمات البحث إلا إذا فعّلت ذلك، ولا تظهر الكلمة إلا بعد البحث عنها من شبكتين مختلفتين أو في يومين مختلفين على الأقل. ويرسل المساعد الأسئلة والمقاطع المطابقة إلى مزوّد الذكاء الاصطناعي المُعدّ للموقع، وفق شروط ذلك المزوّد. ويمكنك إيقاف حفظ محادثات المساعد. ${groupAvailabilityNote('منظومة التحليلات الموصوفة هنا', ['readerAnalytics'], 'ar') ?? ''}`,
       },
     ],
     moreLinks: [
-      { label: 'أسئلة أخرى في صفحة الأسعار (بالإنجليزية)', href: '/pricing#faq' },
+      { label: 'أسئلة أخرى في صفحة الأسعار', href: '/ar/pricing#faq' },
       { label: 'اقرأ المدونة', href: '/ar/blog' },
     ],
   },

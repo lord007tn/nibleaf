@@ -14,7 +14,8 @@ import {
   refreshAiUsageDaily,
 } from './ai-conversations';
 import { eventToClickHouseRow, getClickHouseClient } from './client';
-import { buildAnalyticsEvent } from './events';
+import { buildAnalyticsEvent, UNKNOWN_VISITOR } from './events';
+import { VISITOR_COUNT_CASES } from './testing';
 
 // Never run synthetic writes against a default or production database.
 const integration = process.env.CLICKHOUSE_URL ? describe : describe.skip;
@@ -290,8 +291,10 @@ integration('AI archive SQL integration', () => {
         unanswered: 1,
         notHelpful: 1,
         conversations: 1,
+        visitors: 1,
         conversationId: c1,
         citedPageIds: [''],
+        expiresInMs: expect.any(Number),
       };
       expect(await queryAiQuestionProblems(scope, 50)).toEqual([problem]);
       // Conversations are counted, not turns; the wording and link come from the
@@ -310,12 +313,34 @@ integration('AI archive SQL integration', () => {
       const badAnswer = asked(other, 5, { question: 'latest failure', citations: cites('install', 'second') });
       const secondBadAnswer = asked(reader, 4, { citations: cites('upgrade') });
       const rare = 'c'.repeat(64);
+      // One visitor who starts a new conversation each time: not a repeated question.
+      const alone = 'f'.repeat(64);
+      // Saved before visitor keys, with a plain hash or without one: counted by conversation.
+      const old = '9'.repeat(64);
+      const oldAndNew = '8'.repeat(64);
+      // One reader who asks with and without consent, and readers who only ask without.
+      const changedConsent = '7'.repeat(64);
+      const unknownOnly = '6'.repeat(64);
+      const visitor = (digit: string) => `v1${digit.repeat(62)}`;
       await client.insert({
         table: 'ai_conversation_turns',
         format: 'JSONEachRow',
         values: [
-          asked(reader, 1, { status: 'no_answer' }),
-          asked(reader, 2, { status: 'no_answer' }),
+          ...['1', '1', '1'].map((digit) => asked(randomUUID(), 6, { status: 'no_answer', question_key: alone, session_hash: visitor(digit) })),
+          ...['1'.repeat(64), '1'.repeat(64), null].map((session_hash) =>
+            asked(randomUUID(), 6, { status: 'no_answer', question_key: old, session_hash }),
+          ),
+          ...[null, visitor('1'), visitor('1')].map((session_hash) =>
+            asked(randomUUID(), 6, { status: 'no_answer', question_key: oldAndNew, session_hash }),
+          ),
+          ...[UNKNOWN_VISITOR, visitor('1')].map((session_hash) =>
+            asked(randomUUID(), 6, { status: 'no_answer', question_key: changedConsent, session_hash }),
+          ),
+          ...[UNKNOWN_VISITOR, UNKNOWN_VISITOR].map((session_hash) =>
+            asked(randomUUID(), 6, { status: 'no_answer', question_key: unknownOnly, session_hash }),
+          ),
+          asked(reader, 1, { status: 'no_answer', session_hash: visitor('1') }),
+          asked(reader, 2, { status: 'no_answer', session_hash: visitor('2') }),
           asked(reader, 3, { status: 'no_answer' }),
           secondBadAnswer,
           badAnswer,
@@ -350,12 +375,71 @@ integration('AI archive SQL integration', () => {
           unanswered: 1,
           notHelpful: 2,
           conversations: 2,
+          // Two visitor keys, plus both conversations from before them.
+          visitors: 4,
           conversationId: other,
           citedPageIds: ['install', 'upgrade'],
         },
-        expect.objectContaining({ key: rare, question: 'asked once', conversations: 1, notHelpful: 0, citedPageIds: [] }),
+        // More conversations, but fewer visitors: listed after.
+        expect.objectContaining({ key: old, conversations: 3, visitors: 3 }),
+        expect.objectContaining({ key: oldAndNew, conversations: 3, visitors: 2 }),
+        expect.objectContaining({ key: alone, conversations: 3, visitors: 1 }),
+        expect.objectContaining({ key: unknownOnly, conversations: 2, visitors: 1 }),
+        expect.objectContaining({ key: changedConsent, conversations: 2, visitors: 1 }),
+        expect.objectContaining({ key: rare, question: 'asked once', conversations: 1, visitors: 1, notHelpful: 0, citedPageIds: [] }),
       ]);
       expect(await queryAiQuestionProblems(problemScope, 1)).toHaveLength(1);
+      // Old, known and unknown visitors together, one question per case.
+      const caseScope = { tenantId: tenant, projectId: randomUUID() };
+      const caseKey = (index: number) => String(index).padStart(64, '0');
+      const oldConversations = { old1: randomUUID(), old2: randomUUID() };
+      await client.insert({
+        table: 'ai_conversation_turns',
+        format: 'JSONEachRow',
+        values: VISITOR_COUNT_CASES.flatMap(([, , rows], index) =>
+          rows.map((row) =>
+            asked(row === 'old1' || row === 'old2' ? oldConversations[row] : randomUUID(), 6, {
+              project_id: caseScope.projectId,
+              status: 'no_answer',
+              question_key: caseKey(index),
+              session_hash: row.startsWith('old') ? null : row,
+            }),
+          ),
+        ),
+      });
+      const counted = await queryAiQuestionProblems(caseScope, 50);
+      expect(VISITOR_COUNT_CASES.map(([label], index) => [label, counted.find(({ key }) => key === caseKey(index))?.visitors])).toEqual(
+        VISITOR_COUNT_CASES.map(([label, count]) => [label, count]),
+      );
+      // How long a question may still be kept: until the first of its turns or ratings expires.
+      const expiryScope = { tenantId: tenant, projectId: randomUUID() };
+      const soon = () => new Date(Date.now() + 40_000).toISOString();
+      const turnsToExpire = ['1', '2', '3'].map((key) =>
+        asked(randomUUID(), 6, { project_id: expiryScope.projectId, status: 'no_answer', question_key: key.repeat(64) }),
+      );
+      const [expiringTurn, ratedTurn] = turnsToExpire as [AiTurnRow, AiTurnRow];
+      expiringTurn.expires_at = soon();
+      await client.insert({ table: 'ai_conversation_turns', format: 'JSONEachRow', values: turnsToExpire });
+      await client.insert({
+        table: 'ai_conversation_feedback',
+        format: 'JSONEachRow',
+        values: [
+          {
+            ...feedback(0, 'down', 6),
+            project_id: expiryScope.projectId,
+            conversation_id: ratedTurn.conversation_id,
+            turn_id: ratedTurn.turn_id,
+            expires_at: soon(),
+          },
+        ],
+      });
+      const expiring = await queryAiQuestionProblems(expiryScope, 50);
+      const left = (key: string) => expiring.find((row) => row.key === key.repeat(64))?.expiresInMs ?? Number.NaN;
+      for (const key of ['1', '2']) {
+        expect(left(key)).toBeGreaterThan(0);
+        expect(left(key)).toBeLessThanOrEqual(40_000);
+      }
+      expect(left('3')).toBeGreaterThan(80_000_000);
       const gapProject = randomUUID();
       const gapTurn = { ...base, project_id: gapProject, cost_known: 0, turn_id: randomUUID() };
       await client.insert({ table: 'ai_conversation_turns', format: 'JSONEachRow', values: [gapTurn] });

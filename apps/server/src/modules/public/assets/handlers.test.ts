@@ -43,7 +43,7 @@ describe('public asset delivery', () => {
     mocks.isProjectTakenDown.mockResolvedValue(false);
     mocks.getProjectAssetAccess.mockResolvedValue({ kind: 'public', allowedPageIds: null });
     mocks.isPrivateSiteBrandingAsset.mockResolvedValue(false);
-    mocks.findUnique.mockResolvedValue({ projectId: 'project-a' });
+    mocks.findUnique.mockResolvedValue({ id: 'asset-1', projectId: 'project-a' });
     mocks.headObject.mockResolvedValue({ ContentType: 'image/png' });
     mocks.getObjectStream.mockImplementation(async () => Readable.from([Buffer.from('image-bytes')]));
   });
@@ -70,7 +70,11 @@ describe('public asset delivery', () => {
     expect(response.headers.get('content-type')).toBe('image/png');
     expect(response.headers.get('cache-control')).toBe('public, max-age=86400');
     expect(response.headers.get('x-robots-tag')).toBeNull();
-    expect(mocks.getProjectAssetAccess).toHaveBeenCalledWith('project-a', 'projects/project-a/assets/logo.png', expect.any(Headers));
+    expect(mocks.getProjectAssetAccess).toHaveBeenCalledWith(
+      'project-a',
+      { id: 'asset-1', key: 'projects/project-a/assets/logo.png' },
+      expect.any(Headers),
+    );
     expect(mocks.headObject).toHaveBeenCalledWith('projects/project-a/assets/logo.png');
   });
 

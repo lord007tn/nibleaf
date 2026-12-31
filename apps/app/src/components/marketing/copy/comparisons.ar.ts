@@ -1,5 +1,6 @@
 import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, NIBLEAF_FACTS, README_FACTS, usd } from '@/lib/comparison-facts';
 import { draftSource } from './ai.ar';
+import { ENTITY_SENTENCE_AR } from './entity-sentence.ar';
 
 /**
  * The Arabic wording of the comparisons in `lib/comparison-data.ts`, written as
@@ -72,9 +73,6 @@ const ONE_PROJECT = { 1: 'مشروع واحد' } as const;
 const ONE_VERSION = { 1: 'إصدار منشور واحد' } as const;
 const MONTHS = { 2: 'شهرين' } as const;
 const gitbookFreeUsers = ONE_USER[GITBOOK_FACTS.free.users];
-
-const ENTITY_SENTENCE =
-  'Nibleaf منصة توثيق بمحرّر مرئي فوق Markdown، ونشر بإصدارات، ودعم للعربية وRTL، ونطاقات مخصّصة، وبحث، وتحليلات، وخدمة سحابية مجانية خلال المرحلة التجريبية على nibleaf.com.';
 
 const AVAILABLE = `على Nibleaf Cloud وفي الإصدار ${release} للاستضافة الذاتية`;
 
@@ -188,7 +186,7 @@ const mintlify: ComparisonText = {
   heading: 'Nibleaf مقابل Mintlify',
   directAnswer: [
     `Mintlify منصة مُدارة ومصقولة، فيها أدوات API وخيار واجهة مخصّصة (headless). وتشمل خطة Enterprise الاستضافة الذاتية والتصدير الثابت عند الطلب. أما Nibleaf فيقدّم محرّرًا مرئيًا فوق Markdown، وسحابة مجانية خلال المرحلة التجريبية، ودعمًا للعربية وRTL، وإصدارًا عامًا للاستضافة الذاتية الكاملة بترخيص ${license}.`,
-    ENTITY_SENTENCE,
+    ENTITY_SENTENCE_AR,
   ],
   features: {
     'Public self-hosting': {
@@ -320,7 +318,7 @@ const gitbook: ComparisonText = {
   heading: 'Nibleaf مقابل GitBook',
   directAnswer: [
     `توفّر GitBook موقعًا مجانيًا ل${gitbookFreeUsers.subject}. وتُحسب تكلفة Premium وUltimate لكل موقع ولكل عضو في الفريق. أما Nibleaf فمنصة توثيق بسحابة مجانية خلال المرحلة التجريبية، وتصدير Markdown، ودعم للعربية وRTL. وتنشر GitBook أيضًا عارض مواقعها بترخيص GPLv3، لكن مساحة العمل والمحرّر يبقيان ضمن الخدمة المستضافة.`,
-    ENTITY_SENTENCE,
+    ENTITY_SENTENCE_AR,
   ],
   features: {
     'Public self-hosting': {
@@ -434,7 +432,7 @@ const docusaurus: ComparisonText = {
   heading: 'Nibleaf مقابل Docusaurus',
   directAnswer: [
     `Docusaurus مولّد مواقع ثابتة مجاني بترخيص MIT، ومصدره من ملفات MDX محفوظ في Git. أما Nibleaf فمنصة توثيق بمحرّر مرئي ونشر وبحث وتحليلات، وسحابة مجانية خلال المرحلة التجريبية، وإصدار عام للاستضافة الذاتية بترخيص ${license}.`,
-    ENTITY_SENTENCE,
+    ENTITY_SENTENCE_AR,
   ],
   features: {
     'Open source': { feature: 'مفتوح المصدر', nibleaf: license, competitor: 'MIT' },
@@ -542,7 +540,7 @@ export const COMPARISONS_AR: Record<string, ComparisonText> = {
 /** The tools the /alternatives pages list, by name. */
 export const ALTERNATIVES_AR: Record<string, { description: string; bestFor: string }> = {
   Nibleaf: {
-    description: `${ENTITY_SENTENCE} الإفصاح: Nibleaf منتجنا. يشمل المنتج الكتابة ثنائية الاتجاه عبر GitHub، ومعاينات طلبات السحب، والوصول الخاص للقرّاء، ومراجع OpenAPI يعرضها Scalar. ${ASK_AI} ${SUPPORT_MCP} وما زال ينقصه SAML/SCIM والمحتوى المتكيّف.`,
+    description: `${ENTITY_SENTENCE_AR} الإفصاح: Nibleaf منتجنا. يشمل المنتج الكتابة ثنائية الاتجاه عبر GitHub، ومعاينات طلبات السحب، والوصول الخاص للقرّاء، ومراجع OpenAPI يعرضها Scalar. ${ASK_AI} ${SUPPORT_MCP} وما زال ينقصه SAML/SCIM والمحتوى المتكيّف.`,
     bestFor: 'الفِرق التي تريد محرّرًا مُدارًا في المتصفح، وتصدير Markdown، ودعمًا مدمجًا للعربية وRTL خلال المرحلة التجريبية المجانية للسحابة.',
   },
   Docusaurus: {
@@ -601,7 +599,7 @@ export const ROUNDUPS_AR: Record<string, RoundupText> = {
     directAnswer: [
       OPEN_SOURCE,
       'يعتمد أفضل بديل لـ Mintlify على سير العمل. يقدّم Nibleaf محرّرًا مرئيًا فوق Markdown، ودعمًا للعربية وRTL، وسحابة مجانية خلال المرحلة التجريبية، وإصدارًا عامًا للاستضافة الذاتية. وDocusaurus وStarlight مولّدا مواقع ثابتة، وتبدأ Scalar من API، وGitBook محرّر مستضاف آخر.',
-      ENTITY_SENTENCE,
+      ENTITY_SENTENCE_AR,
     ],
     faqs: [
       {
@@ -646,7 +644,7 @@ export const ROUNDUPS_AR: Record<string, RoundupText> = {
     directAnswer: [
       OPEN_SOURCE,
       'إذا كان محرّر GitBook الكتلي يعجبك لكنك تريد نموذج ملكية أو تسعير مختلفًا، فقارن سير الكتابة أولًا. يوفّر Nibleaf محرّرًا في المتصفح وتصدير Markdown، وDocusaurus وStarlight خياران ثابتان لسير docs-as-code، وتبدأ Scalar من API، وMintlify هي أقرب منصة مستضافة لوثائق المطورين. وتوفّر GitBook نفسها عارضًا للقرّاء بترخيص GPLv3 يمكنك استضافته، من دون مساحة عملها الكاملة.',
-      ENTITY_SENTENCE,
+      ENTITY_SENTENCE_AR,
     ],
     faqs: [
       {
@@ -673,7 +671,7 @@ export const ROUNDUPS_AR: Record<string, RoundupText> = {
     heading: 'بدائل ReadMe',
     directAnswer: [
       'أقوى ما في ReadMe أنها مركز مستضاف لمراجع API. ويجمع Nibleaf بين الأدلة ووثائق المنتج والتحرير من المتصفح والعربية وRTL ومراجع OpenAPI يعرضها Scalar، على السحابة وفي الاستضافة الذاتية.',
-      ENTITY_SENTENCE,
+      ENTITY_SENTENCE_AR,
     ],
     faqs: [
       {

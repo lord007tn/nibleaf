@@ -7,8 +7,13 @@ import { handleTabKeyDown } from './utils';
 // ─── Tabs ───────────────────────────────────────────────────────────────────
 
 export function Tabs({ children, language }: { children?: ReactNode; language?: string }) {
-  const tabs = Children.toArray(children).filter((child) => isValidElement<{ title?: string; children?: ReactNode }>(child));
-  const [active, setActive] = useState(0);
+  const tabs = Children.toArray(children).filter((child) => isValidElement<{ selected?: boolean; title?: string; children?: ReactNode }>(child));
+  const [active, setActive] = useState(() =>
+    Math.max(
+      0,
+      tabs.findIndex((tab) => tab.props.selected === true),
+    ),
+  );
   const tabsId = useId();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const t = siteContentT(language);

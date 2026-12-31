@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-/** `/ar/contact` and `/ar/cloud`: Arabic pages on the English layouts and facts. */
+/** `/ar/about`, `/ar/contact` and `/ar/cloud`: Arabic pages on the English layouts and facts. */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { BLOG_ENTRIES, type BlogEntry } from '@/lib/blog';
+import { articleHead } from '@/lib/blog-seo';
 import { marketingHtmlToMarkdown } from '@/lib/marketing-markdown';
+import { ArticlePage } from './blog';
 import { MarketingDataContext } from './page-data';
 import { loadMarketingPage, MARKETING_ROUTES, marketingCounterpart } from './routes';
 
@@ -13,7 +16,7 @@ type Head = {
   links: { rel: string; hrefLang?: string; href: string }[];
   scripts: { children: string }[];
 };
-const pages = ['/contact', '/cloud'] as const;
+const pages = ['/about', '/contact', '/cloud'] as const;
 const arabicLetters = /[؀-ۿ]/;
 const pathOf = (href: string) => new URL(href, 'https://nibleaf.com').pathname;
 
@@ -127,6 +130,44 @@ describe.each(pages)('/ar%s', (english) => {
     const footer = [...root.querySelectorAll('footer a')].map((link) => link.getAttribute('href'));
     expect(footer).toContain(arabic);
     expect(footer).not.toContain(english);
+  });
+});
+
+describe('the author link of an article', () => {
+  it.each([
+    ['ar', '/ar/about'],
+    ['en', '/about'],
+  ] as const)('opens the About page in the article’s language (%s)', (language, about) => {
+    const root = document.createElement('div');
+    const entry = { dateModified: '2026-11-01', datePublished: '2026-11-01', description: '', language, slug: 'fixture-article', title: 'Fixture' };
+    root.innerHTML = renderToStaticMarkup(<ArticlePage entry={entry}>{null}</ArticlePage>);
+    expect(root.querySelector('a[rel="author"]')?.getAttribute('href')).toBe(about);
+  });
+});
+
+describe('an Arabic article', () => {
+  const arabic = BLOG_ENTRIES.find((entry) => entry.language === 'ar' && entry.translationOf);
+  if (!arabic) throw new Error('No translated Arabic article');
+  const root = document.createElement('div');
+  root.innerHTML = renderToStaticMarkup(<ArticlePage entry={arabic}>{null}</ArticlePage>);
+  const hrefs = (selector: string) => [...root.querySelectorAll(selector)].map((link) => link.getAttribute('href'));
+
+  it('sits in the Arabic header, menu and footer', () => {
+    expect(root.firstElementChild?.getAttribute('lang')).toBe('ar');
+    expect(root.firstElementChild?.getAttribute('dir')).toBe('rtl');
+    expect(hrefs('header nav a')).toContain('/ar/pricing');
+    expect(hrefs('footer a')).toContain('/ar/about');
+    expect(hrefs('footer a')).not.toContain('/about');
+  });
+
+  it('switches to the same article in English', () => {
+    expect(new Set(hrefs('header a[hreflang="en"]'))).toEqual(new Set([`/blog/${arabic.translationOf}`]));
+  });
+
+  it('names the Arabic About page as its author’s address', () => {
+    const author = (entry: BlogEntry) => pathOf(JSON.parse(articleHead(entry).scripts[0]?.children ?? '{}').author.url);
+    expect(author(arabic)).toBe('/ar/about');
+    expect(author({ ...arabic, language: 'en' })).toBe('/about');
   });
 });
 

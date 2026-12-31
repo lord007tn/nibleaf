@@ -448,7 +448,15 @@ async function provisionWorkspace(user: { id: string; name?: string | null; emai
   }
 }
 
+export const otpRateLimit = { window: 5 * 60, max: 3 };
+
+// Only the gateway's recipient- and address-limited POSTs replace the plugin's
+// shared IP counter. Direct handler calls keep the plugin rule.
+const limitedOtpRequests = new WeakSet<Request>();
+const otpRule = (request: Request, rule: { max: number; window: number }) => (limitedOtpRequests.has(request) ? (false as const) : rule);
+
 const authInstance = betterAuth({
+  rateLimit: { customRules: { '/email-otp/send-verification-otp': otpRule, '/sign-in/email-otp': otpRule } },
   database: prismaAdapter(prisma, { provider: 'postgresql' }),
   // Organization access and admissions use our resource-addressed APIs.
   // No plugin read or write may bypass those guards or expose organization metadata.
@@ -530,7 +538,7 @@ const authInstance = betterAuth({
       },
       expiresIn: AUTH_OTP_EXPIRY_SECONDS,
       allowedAttempts: 3,
-      rateLimit: { window: 5 * 60, max: 3 },
+      rateLimit: otpRateLimit,
       resendStrategy: 'rotate',
       storeOTP: 'hashed',
       async sendVerificationOTP({ email, otp, type }, context) {
@@ -625,7 +633,9 @@ const authInstance = betterAuth({
           const target = await prisma.user.findUnique({ where: { id: session.userId }, select: { suspendedAt: true } });
           if (target?.suspendedAt) {
             throw new APIError('FORBIDDEN', {
-              message: 'This account has been suspended. Contact support@nibleaf.com if you believe this is a mistake.',
+              message: env.SUPPORT_EMAIL
+                ? `This account has been suspended. Contact ${env.SUPPORT_EMAIL} if you believe this is a mistake.`
+                : 'This account has been suspended.',
             });
           }
           return { data: session };
@@ -657,7 +667,11 @@ const authInstance = betterAuth({
             }
             await sendMail(
               user.email,
-              await renderNewSignInEmail({ ipAddress: session.ipAddress ?? undefined, language: resolveRequestLocale(context?.headers) }),
+              await renderNewSignInEmail({
+                supportEmail: env.SUPPORT_EMAIL,
+                ipAddress: session.ipAddress ?? undefined,
+                language: resolveRequestLocale(context?.headers),
+              }),
             );
           } catch {
             // never block sign-in
@@ -679,6 +693,11 @@ const authInstance = betterAuth({
 });
 
 export const auth = withRequiredAuthEmailScope(authInstance);
+
+export const handleRateLimitedOtp = (request: Request) => {
+  limitedOtpRequests.add(request);
+  return auth.handler(request);
+};
 
 /** Verifies an MCP OAuth access token against this instance's own JWKS. */
 export const verifyMcpAccessToken = mcpOAuth
