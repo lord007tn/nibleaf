@@ -11,11 +11,11 @@
     }
   },
   "scripts": {
-    "dev": "pnpm run with-env tsx watch --clear-screen=false src/index.ts",
+    "dev": "pnpm run with-env node --watch --watch-preserve-output --import tsx src/index.ts",
     "build": "tsdown",
     "start": "node ./dist/index.mjs",
     "with-env": "dotenv -e ../../.env --",
-    "seed": "pnpm with-env tsx ./src/database/seed/index.ts",
+    "seed": "pnpm with-env ../../node_modules/.bin/tsx ./src/database/seed/index.ts",
     "clean": "git clean -xdf .cache .turbo dist node_modules",
     "test": "vitest run --fsModuleCachePath node_modules/.vitest-cache",
     "test:growth": "vitest run --mode growth --no-file-parallelism --maxWorkers=1 --testTimeout=120000 growth",
