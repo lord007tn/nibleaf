@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { loadEnvFile } from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { prepareLocal } from './prepare-local.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const envFile = new URL('../.env', import.meta.url);
@@ -16,6 +17,7 @@ const filters = {
   full: [],
 };
 if (!Object.hasOwn(filters, mode)) throw new Error('Usage: node scripts/dev.mjs [app|full]');
+prepareLocal();
 const child = spawn(
   process.execPath,
   [fileURLToPath(new URL('../node_modules/turbo/bin/turbo', import.meta.url)), 'watch', 'dev', ...filters[mode]],

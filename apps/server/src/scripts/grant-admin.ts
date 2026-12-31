@@ -4,7 +4,7 @@
  * mint the first admin.
  *
  *   docker compose exec -T server /app/docker-entrypoint.sh grant-admin <email> [admin|user]
- *   pnpm --filter @nibleaf/server with-env tsx src/scripts/grant-admin.ts <email> [admin|user]
+ *   pnpm --filter @nibleaf/server with-env ../../node_modules/.bin/tsx src/scripts/grant-admin.ts <email> [admin|user]
  */
 import { prisma } from '@nibleaf/database';
 

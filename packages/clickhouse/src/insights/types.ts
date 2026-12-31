@@ -97,7 +97,7 @@ export interface PageAttention {
 }
 
 /** Search terms are only returned when the project opted in AND enough distinct
- * visits searched for the same normalized term (k-anonymity threshold). */
+ * visitors searched for the same normalized term (k-anonymity threshold). */
 export type SearchTermsVisibility =
   | 'visible'
   /** The project has not enabled "store public search terms". */
@@ -242,7 +242,7 @@ export interface PageDetailInsights {
 export interface SearchInsights {
   meta: InsightsMeta;
   searchTermsVisibility: SearchTermsVisibility;
-  /** Minimum distinct visits before a term's text is shown. */
+  /** Minimum distinct visitors before a term's text is shown. */
   termVisibilityThreshold: number;
   kpis: {
     /** Settled searches (typeahead keystrokes collapsed into the final query). */
