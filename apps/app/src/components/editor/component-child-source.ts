@@ -83,12 +83,18 @@ function writtenLine(block: PMNode, written: string, offset: number) {
 
 /** Preserve the surrounding source for in-place typing. A structural change
  * (including moving or duplicating a block) uses the normal block writer. */
-export function editedComponentSource(loaded: LoadedPage, doc: PMNode, serialize: (block: PMNode) => string): string | undefined {
+export function editedComponentSource(
+  loaded: LoadedPage,
+  doc: PMNode,
+  serialize: (block: PMNode) => string,
+  parse: (source: string) => PMNode,
+): string | undefined {
   if (!loaded.source.includes('<') || loaded.source.includes('[^')) return;
-  const originals = new Set<PMNode>();
-  loaded.doc.descendants((node) => {
-    originals.add(node);
+  const originals = new Map<PMNode, number>();
+  loaded.doc.descendants((node, pos) => {
+    originals.set(node, pos);
   });
+  let checkedSpace = false;
   const edits: (Span & { value: string })[] = [];
   const visit = (before: PMNode, after: PMNode, parent?: PMNode): boolean => {
     if (before === after) return true;
@@ -118,6 +124,17 @@ export function editedComponentSource(loaded: LoadedPage, doc: PMNode, serialize
       // the whitespace-tolerant reparse cannot distinguish a moved space.
       const literal = loaded.source.slice(line.start, line.end);
       if (loaded.source.indexOf(literal, line.start + 1) !== -1) return false;
+      // A decoded entity can make the first literal match a later copy.
+      // When trimming would hide the entire edit, check the proposed position
+      // with a visible character in a temporary parse of the original page.
+      if (literal.trimEnd() === value.slice(line.offset).split('\n', 1)[0]?.trimEnd()) {
+        const pos = originals.get(before);
+        if (pos === undefined || checkedSpace) return false; // At most one extra parse per save.
+        checkedSpace = true;
+        const probe = `${loaded.source.slice(0, line.end)}x${loaded.source.slice(line.end)}`;
+        const at = line.offset + literal.length;
+        if (parse(probe).nodeAt(pos)?.text !== `${old.slice(0, at)}x${old.slice(at)}`) return false;
+      }
       const from = loaded.source.lastIndexOf('\n', line.start - 1) + 1;
       const to = loaded.source.indexOf('\n', line.end);
       const prefix = loaded.source.slice(from, line.start);
