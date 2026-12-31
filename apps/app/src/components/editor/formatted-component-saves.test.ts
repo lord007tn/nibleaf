@@ -64,6 +64,41 @@ it('keeps the original sample when adding or removing a mark', () => {
   }
 });
 
+for (const [name, dominant, local] of [
+  ['CRLF page with LF children', '\r\n', '\n'],
+  ['LF page with CRLF children', '\n', '\r\n'],
+] as const) {
+  it.each(['paragraph', 'list'])(`${name} keeps unchanged lines in a formatted %s`, (kind) => {
+    const prefix = kind === 'list' ? '- ' : '';
+    const hardBreak = kind === 'list' ? '' : '\\';
+    const body = ['**Text**', 'second', 'third', 'last'].map((line) => prefix + line).join(hardBreak + local);
+    const source = page('BODY').replaceAll('\n', dominant).replace('BODY', body);
+    const loaded = load(source);
+    editor.commands.setTextSelection({ from: position('Text'), to: position('Text') + 4 });
+    expect(editor.commands.toggleBold()).toBe(true);
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('**Text**' + hardBreak + local, 'Text' + hardBreak + dominant));
+  });
+
+  it(`${name} uses the page ending when a separate paragraph also changes`, () => {
+    const intro = ['Lead **bold**', '', 'One', '', 'Two', '', 'Three', '', 'Four', '', 'Five', '', 'Six', ''].join(dominant);
+    const source = intro + dominant + page('- **Text**\n- second\n- third').replaceAll('\n', local);
+    const loaded = load(source);
+    editor.commands.setTextSelection({ from: position('Text'), to: position('Text') + 4 });
+    expect(editor.commands.toggleBold()).toBe(true);
+    editor.view.dispatch(editor.state.tr.insertText('New ', position('Lead')));
+    expect(emitPreservingSource(editor, loaded).markdown).toBe('New ' + source.replace('**Text**' + local, 'Text' + dominant));
+  });
+
+  it(`${name} keeps the page ending for new lines after Enter before a space`, () => {
+    const body = ['- Text next', '- second', '- third', '- last'].join(local);
+    const source = page('BODY').replaceAll('\n', dominant).replace('BODY', body);
+    const loaded = load(source);
+    editor.commands.setTextSelection(position('Text') + 4);
+    expect(editor.commands.splitListItem('listItem')).toBe(true);
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('- Text next' + local, '- Text' + dominant + '- next' + dominant));
+  });
+}
+
 it('keeps a sibling sample through paragraph and list splits and joins', () => {
   for (const list of [false, true]) {
     for (const value of ['Textnext', 'Text next'])
