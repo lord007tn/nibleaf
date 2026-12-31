@@ -2336,6 +2336,7 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
       const indent = line === undefined ? '' : source.slice(line, token.start);
       const start =
         pair &&
+        !layout.indented[pair.start] &&
         /^ {4,}$/.test(indent) &&
         layout.containerEnd[lineOf(layout.lineStarts, token.start)] === layout.lineStarts.length + 1 &&
         source.slice(leadStartOf(source, pair.start), pair.start) === indent
