@@ -12,12 +12,12 @@ describe('marketing sitemap', () => {
       '/documentation-platforms': '2026-12-29',
       '/ar/documentation-platforms': '2026-12-29',
       '/ar/guides': '2026-12-27',
-      '/cloud': '2026-11-07',
-      '/ar/cloud': '2026-12-29',
-      '/pricing': '2026-12-29',
-      '/ar/pricing': '2026-12-29',
-      '/self-hosting': '2026-12-27',
-      '/ar/self-hosting': '2026-12-27',
+      '/cloud': '2026-12-31',
+      '/ar/cloud': '2026-12-31',
+      '/pricing': '2026-12-31',
+      '/ar/pricing': '2026-12-31',
+      '/self-hosting': '2026-12-31',
+      '/ar/self-hosting': '2026-12-31',
       '/about': '2026-11-07',
       '/ar/about': '2026-12-29',
       '/contact': '2026-08-15',
@@ -63,8 +63,8 @@ describe('marketing sitemap', () => {
     const xml = marketingSitemap('https://nibleaf.com');
 
     expect(xml.match(/<url>/g)).toHaveLength(entries.length);
-    expect(xml).toContain('<loc>https://nibleaf.com/pricing</loc>\n    <lastmod>2026-12-29</lastmod>');
-    expect(xml).toContain('<loc>https://nibleaf.com/cloud</loc>\n    <lastmod>2026-11-07</lastmod>');
+    expect(xml).toContain('<loc>https://nibleaf.com/pricing</loc>\n    <lastmod>2026-12-31</lastmod>');
+    expect(xml).toContain('<loc>https://nibleaf.com/cloud</loc>\n    <lastmod>2026-12-31</lastmod>');
     expect(xml).not.toContain('<priority>');
     expect(xml).not.toContain('<changefreq>');
   });
