@@ -207,6 +207,14 @@ export function PricingView({ copy, lang }: { copy: PricingCopy; lang: Marketing
                 </span>
               </summary>
               <p className="pb-4 text-muted-foreground text-sm leading-relaxed">{t(item.a)}</p>
+              {item.link && (
+                <a
+                  className="-mt-2 mb-2 inline-flex min-h-11 items-center gap-2 font-medium text-primary text-sm underline-offset-4 hover:underline"
+                  href={item.link.href}
+                >
+                  {item.link.label} <ArrowRight aria-hidden="true" className={`${arrow} shrink-0`} />
+                </a>
+              )}
             </details>
           ))}
         </div>

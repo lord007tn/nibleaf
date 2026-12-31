@@ -26,17 +26,17 @@ export const cloudEn: CloudCopy = {
       },
       {
         title: 'Your first publish',
-        body: 'Sign up with an email address or Google account, name your site, write two pages and select Publish. The guide takes about 10 minutes.',
+        body: 'Sign up with an email address or Google account, name your site and write two pages. Select Publish, review the changes and select Publish now. The guide takes about 10 minutes.',
         link: { label: 'Follow the first-site guide', href: 'https://docs.nibleaf.com/getting-started/cloud' },
       },
       {
         title: 'Limits',
-        body: 'Several people can’t type in the same page at once, and there is no SAML or SCIM. AI answers, imports and exports have usage limits. The beta has no uptime or support guarantee.',
+        body: 'There’s no live co-editing on the same page, and no SAML or SCIM. AI answers, imports and exports have usage limits. The beta has no uptime or support guarantee.',
         link: { label: 'Read the known limitations', href: 'https://docs.nibleaf.com/reference/known-limitations' },
       },
       {
         title: 'If you leave',
-        body: 'Export your published pages as Markdown files, a PDF or a static HTML site. Comments, analytics and team members are not in the export.',
+        body: 'Download every page in your published version as Markdown. PDF and HTML include only pages readers can open when you export. Exports leave out comments, analytics and team members.',
         link: { label: 'Export your docs', href: 'https://docs.nibleaf.com/use-nibleaf/exports' },
       },
     ],

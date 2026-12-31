@@ -230,7 +230,7 @@ export interface PricingCopy {
   };
   /** Three items, shown with the free, fair-use and no-paid-plan icons in that order. */
   finePrint: { eyebrow: string; title: string; items: { title: string; body: string }[] };
-  faq: { eyebrow: string; title: string; items: { q: string; a: string }[] };
+  faq: { eyebrow: string; title: string; items: { q: string; a: string; link?: Cta }[] };
   finalCta: { title: string; body: string; primary: Cta; secondary: Cta };
 }
 

@@ -24,7 +24,7 @@ export const selfHostingAr: SelfHostingCopy = {
     guide: { label: 'اتّبع دليل الاستضافة الذاتية خطوة بخطوة', href: '/blog/self-host-documentation-site-docker-compose-ar' },
   },
   requirements: {
-    title: 'ما يحتاج إليه خادمك',
+    title: 'المتطلبات الرئيسية للخادم',
     items: [
       { title: 'الخادم', body: 'نظام Linux بمعمارية amd64 (x86_64)، مع Docker Engine وDocker Compose v2. لا تدعم الصورة المنشورة معمارية ARM.' },
       { title: 'العناوين', body: 'اسم نطاق للوحة التحكم، وآخر لتخزين الملفات، ووكيل عكسي يتولى TLS.' },
@@ -35,7 +35,7 @@ export const selfHostingAr: SelfHostingCopy = {
         body: 'خدمة Qdrant لميزة «اسأل المساعد»، وخدمة ClickHouse لتحليلات البحث والقرّاء. يعمل النشر والبحث المدمج دونهما.',
       },
     ],
-    link: { label: 'اقرأ دليل التثبيت', href: 'https://docs.nibleaf.com/ar/getting-started/self-hosted' },
+    link: { label: 'اطّلع على القائمة الكاملة في دليل التثبيت', href: 'https://docs.nibleaf.com/ar/getting-started/self-hosted' },
   },
   architecture: {
     title: 'ما الذي تتضمنه المنظومة',
@@ -64,22 +64,22 @@ export const selfHostingAr: SelfHostingCopy = {
     items: [
       {
         title: 'ما يمكنك تشغيله',
-        body: 'انشر قاعدة معرفة عامة أو مركز مساعدة أو دليلًا لمنتجك. وإذا أردت ويكي داخليًا، فاجعل قراءة الموقع متاحة لفريقك وحده.',
+        body: 'قاعدة معرفة عامة، أو مركز مساعدة، أو ويكي لا يقرؤه إلا فريقك.',
         link: { label: 'اختر من يستطيع قراءة موقعك', href: 'https://docs.nibleaf.com/ar/secure-access/private-reader-access' },
       },
       {
         title: 'أول نشر',
-        body: 'بعد انتهاء المُثبِّت، سجّل الدخول وأنشئ موقعًا واكتب صفحتين، ثم اختر «نشر». بعد ذلك افتح الموقع دون تسجيل الدخول، وابحث عن عبارة من الصفحة الثانية.',
+        body: 'بعد انتهاء المُثبِّت، سجّل الدخول وأنشئ موقعًا واكتب صفحتين. اختر «نشر»، وراجع التغييرات، ثم اختر «انشر الآن». وإذا كان الموقع عامًا، فافتحه دون تسجيل الدخول، وابحث عن عبارة من الصفحة الثانية.',
         link: { label: 'انشر تغييراتك', href: 'https://docs.nibleaf.com/ar/use-nibleaf/publishing' },
       },
       {
         title: 'القيود',
-        body: 'لا يستطيع عدة أشخاص الكتابة في الصفحة نفسها في الوقت نفسه، ولا يتوفر SAML أو SCIM. وأنت من يشغّل الخادم، فتتولى المراقبة والترقيات والاستعادة.',
+        body: 'لا يتوفر التحرير المشترك المباشر في الصفحة نفسها، ولا SAML أو SCIM. وأنت من يشغّل الخادم، فتتولى المراقبة والترقيات والاستعادة.',
         link: { label: 'اقرأ القيود المعروفة', href: 'https://docs.nibleaf.com/ar/reference/known-limitations' },
       },
       {
         title: 'إذا قررت المغادرة',
-        body: 'صدّر صفحاتك المنشورة ملفات Markdown أو موقع HTML ثابتًا. لا يشمل التصدير التعليقات ولا التحليلات ولا أعضاء الفريق.',
+        body: 'نزّل كل صفحات إصدارك المنشور بصيغة Markdown. أما موقع HTML الثابت فلا يحتوي إلا على الصفحات التي يستطيع القرّاء فتحها عند إنشاء التصدير. لا يشمل التصدير التعليقات ولا التحليلات ولا أعضاء الفريق.',
         link: { label: 'صدّر وثائقك', href: 'https://docs.nibleaf.com/ar/use-nibleaf/exports' },
       },
     ],

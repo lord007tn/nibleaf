@@ -1,6 +1,8 @@
 import { draftSource, readerSetup } from '@/components/marketing/copy/ai.en';
+import type { PricingCopy } from '@/components/marketing/copy/types';
+
 /** Marketing FAQ shared by the visible page and matching FAQPage JSON-LD. */
-export const marketingFaqs: { q: string; a: string }[] = [
+export const marketingFaqs: PricingCopy['faq']['items'] = [
   {
     q: 'Can I use Nibleaf Cloud now?',
     a: 'Yes. Nibleaf Cloud is free during the beta, with no card at sign-up. It provides managed docs hosting, sign-in, publishing, built-in search, and custom domains. No paid cloud plan is offered today.',
@@ -23,11 +25,12 @@ export const marketingFaqs: { q: string; a: string }[] = [
   },
   {
     q: 'What does a self-hosted server need?',
-    a: 'A Linux amd64 server with Docker Engine and Docker Compose v2, one hostname for the dashboard and another for storage, a reverse proxy that handles TLS, and a way to sign in: Postmark or SMTP for emailed codes, or Google.',
+    a: 'The main requirements are a Linux amd64 server with Docker Engine and Docker Compose v2, one hostname for the dashboard and another for storage, a reverse proxy that handles TLS, and a way to sign in: Postmark or SMTP for emailed codes, or Google.',
+    link: { label: 'See the full list in the installation guide', href: 'https://docs.nibleaf.com/getting-started/self-hosted' },
   },
   {
     q: 'How do I take my content with me if I leave?',
-    a: 'Export your published pages as Markdown files or a static HTML site. You can also download your draft pages as Markdown. Comments, analytics and team members are not in the export.',
+    a: 'Download every page in your published version as Markdown. Static HTML includes only pages readers can open when you export. You can also download your draft pages as Markdown. Exports leave out comments, analytics and team members.',
   },
   {
     q: 'Can I use my own object storage?',
