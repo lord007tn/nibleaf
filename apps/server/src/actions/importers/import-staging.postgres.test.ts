@@ -106,6 +106,67 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
     return { org, user, project, main, language, page, run, comment };
   };
 
+  const existingSite = async () => {
+    const site = await fixture();
+    const projectId = site.project.id;
+    await db.prisma.language.create({ data: { projectId, code: 'fr', label: 'French', position: 1 } });
+    const other = await branches.createBranch(projectId, { name: 'stable' });
+    const query = { where: { projectId }, orderBy: { id: 'asc' } } as const;
+    const snapshot = async () => ({
+      languages: await db.prisma.language.findMany(query),
+      translations: await db.prisma.projectTranslation.findMany({ where: { projectId } }),
+      versions: await db.prisma.branch.findMany(query),
+      pages: await db.prisma.page.findMany(query),
+    });
+    return { ...site, other, snapshot, before: await snapshot() };
+  };
+
+  it.each([false, true])('rolls back language changes after a missing page (replace=%s)', async (replace) => {
+    const { run, snapshot, before } = await existingSite();
+    const languages = [
+      { language: 'ar', default: true, pages: ['intro'] },
+      { language: 'en', hidden: true, pages: ['missing'] },
+    ];
+    source.files.set('docs.json', JSON.stringify({ navigation: { languages } }));
+    await expect(run(replace)).rejects.toMatchObject({ code: 'import:incomplete' });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it.each(['main', 'stable'])('keeps the existing %s version intact if a later page is missing', async (version) => {
+    const { run, snapshot, before } = await existingSite();
+    const versions = [{ version, default: true, pages: ['welcome', 'intro', 'missing'] }];
+    source.files.set('docs.json', JSON.stringify({ navigation: { versions } }));
+    source.files.set('welcome.mdx', '# Changed');
+    await expect(run()).rejects.toMatchObject({ code: 'import:incomplete' });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it.each([false, true])('reports replacement only when it replaced the draft (replace=%s)', async (replace) => {
+    const { run, snapshot, before, page, other } = await existingSite();
+    const report = await run(replace);
+    const after = await snapshot();
+    expect(after.languages).toEqual(before.languages);
+    expect(after.pages.filter((row) => row.branchId === other.id)).toEqual(before.pages.filter((row) => row.branchId === other.id));
+    expect(after.pages.some((row) => row.id === page.id)).toBe(!replace);
+    expect(report.warnings.some((warning) => warning.includes('Replaced the existing draft navigation'))).toBe(replace);
+  });
+
+  it.each([false, true])('excludes linked .mintignore files from the draft (replace=%s)', async (replace) => {
+    const { run, snapshot, before, main, page } = await existingSite();
+    source.files.set('intro.mdx', '[Internal](/internal)\n\n[Public](/public)');
+    source.files.set('.mintignore', 'internal.mdx');
+    source.files.set('internal.mdx', 'Internal notes');
+    source.files.set('public.mdx', 'Public notes');
+    const report = await run(replace);
+    const after = await snapshot();
+    expect(after.languages).toEqual(before.languages);
+    expect(after.pages.filter((row) => row.branchId !== main.id)).toEqual(before.pages.filter((row) => row.branchId !== main.id));
+    expect(after.pages.some((row) => row.id === page.id)).toBe(!replace);
+    expect(after.pages.some((row) => row.slug === 'internal')).toBe(false);
+    expect(after.pages.some((row) => row.slug === 'public')).toBe(!replace);
+    expect(report.imported).toBe(replace ? 1 : 2);
+  });
+
   /** Runs `look` while an import has pages in its staging versions. */
   const duringImport = async <T>(run: () => Promise<unknown>, look: () => Promise<T>): Promise<T[]> => {
     const seen: T[] = [];
