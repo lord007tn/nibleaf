@@ -27,11 +27,17 @@ Schedule a maintenance window: these commands stop all application writers and
 maxio until both copies are complete. Stop any external writer too. Do not use this
 procedure while other processes are still uploading or publishing.
 
-First run `docker compose ps --all` in the same terminal. It must list the containers
-of the installation you want to back up. If `COMPOSE_PROJECT_NAME` or `COMPOSE_FILE` is
-set in this terminal, the block uses it, and can stop and back up another installation.
-If the list is empty or shows another installation, open a new terminal, return to the
-deployment directory and check again.
+Before you run the block, make two checks in the same terminal:
+
+1. `docker compose --profile admin config --services` must list `admin`. If it does not,
+   Compose is reading the source-build file, and this block does not work with that file.
+2. `docker compose ps --all` must list the containers of the installation you want to back
+   up. If `COMPOSE_PROJECT_NAME` or `COMPOSE_FILE` is set in this terminal, the block uses
+   it, and can stop and back up another installation.
+
+If a check fails, open a new terminal and return to the deployment directory. In a
+repository checkout, run `export COMPOSE_FILE=docker-compose.prod.yml` again. Then repeat
+both checks.
 
 This block dumps Postgres in custom format, then archives the bundled maxio volume:
 
@@ -59,19 +65,30 @@ These commands find the volume mounted at `/data` in the stopped maxio container
 they work with any Compose project name and stop if it cannot be identified.
 
 The backup is complete only when the last line is `Backup complete. STAMP=…`. Keep the
-`STAMP` value: the restore test asks for it. If this line does not appear, the block
-stopped at the first error. Your terminal stays open, and the services may be down.
-Read the error, fix the problem and run the block again. To bring the site back
-first, run `docker compose up -d`.
+`STAMP` value: the restore test asks for it.
+
+If this line does not appear, the block stopped at the first error. Your terminal stays
+open, and the services may be down. Read the error and fix the problem. Delete the files
+of the failed run, because they can look like a good backup. They are in `backups`, and
+their names contain the time the run started: `nibleaf-db-<time>.dump`,
+`nibleaf-storage-<time>.tar.gz`, `env-<time>` and `compose-<time>.yml`. Then run the block
+again.
+
+To bring the site back first, repeat the two checks above. Run `docker compose up -d` only
+if both show the right installation.
+
+If you run the admin panel, use `docker compose --profile admin up -d` instead, here and as
+the `up` line in the block. Without the profile, the panel stays stopped. With it, Compose
+also starts a panel that you never used.
 
 External R2 or S3 buckets are not in the maxio volume. Before you run the block, delete
 the four lines from `MAXIO_VOLUME=` to `docker run`, and the storage file name from the
-`ls` line. Back up the bucket with provider versioning, replication, or an independent
-bucket backup.
+`ls` line. If your Compose file has no `maxio` service, also delete the line
+`docker compose stop maxio`. Back up the bucket with provider versioning, replication, or
+an independent bucket backup.
 
-On Coolify, use `scripts/backup.sh` instead of this block, because the block uses the
-database user `nibleaf` and Coolify generates another one. The comments at the top of
-the script list the values to set.
+On Coolify, do not use this block. It uses the database user `nibleaf`, and Coolify
+generates another one. Follow [Back up on Coolify](#back-up-on-coolify).
 
 In a repository checkout, `bash scripts/backup.sh` discovers the selected
 Compose project's server (including stopped containers) and maxio volume, fails if bundled storage is
@@ -90,6 +107,23 @@ control. Without those keys, stored credentials cannot be decrypted.
 
 Ship both artifacts off-host with separate credentials and record identifiers,
 sizes, timestamps, retention, and the application release.
+
+### Back up on Coolify
+
+These steps come from reading the script. They are
+[not tested on a Coolify server](https://github.com/lord007tn/nibleaf/issues/1305).
+
+1. Copy [`scripts/backup.sh`](https://github.com/lord007tn/nibleaf/blob/v0.3.0/scripts/backup.sh)
+   to the host. It is also in a repository checkout at the `v0.3.0` tag.
+2. Stop only the `app`, `admin`, `server`, `worker` and `maxio` containers, with
+   `docker stop`. Do not remove them. Do not stop the whole resource in Coolify, because
+   the script needs Postgres running.
+3. Run the script with the directory and values that the comments at its top list for
+   Coolify. The backup is complete only when the last line contains `backup complete:`. If
+   it does not, delete the files of that run.
+4. Start the same containers again with `docker start`, even if the script failed.
+5. Keep a protected copy of the environment values of the resource in Coolify. They hold
+   the secrets that `.env` holds on other installations, and the script does not save them.
 
 ## Test a restore
 
@@ -120,7 +154,7 @@ it stopped: read the error and do not continue.
 
 Set the first five values:
 
-- `STAMP`: the value that the backup printed. Your backup files end with it.
+- `STAMP`: the value in the backup file names, between `nibleaf-db-` and `.dump`.
 - `COMPOSE_PROJECT_NAME`: a name that no installation on this host uses. Both shipped
   Compose files are named `nibleaf`, which is the live site.
 - `BACKUPS`: the directory that holds the backup files.
@@ -370,13 +404,17 @@ has fixed container names and joins the network of the live site.
 This check restores the database into a temporary Postgres container without a network,
 and reads the storage archive to the end. You do not need the database user that Coolify
 generated. The check does not start Nibleaf, so it does not prove that the restored
-application works. There are
-[no tested steps for that on Coolify yet](https://github.com/lord007tn/nibleaf/issues/1305).
+application works. It does not cover the environment values from Coolify either. Without
+the encryption keys in them, stored Git and integration credentials cannot be decrypted.
+Keep a protected copy. There are
+[no tested steps for a full restore on Coolify yet](https://github.com/lord007tn/nibleaf/issues/1305).
 
 You can run it on any host that has Docker and a copy of the backup files. Set the first
 three values:
 
-- `STAMP`: the value that `scripts/backup.sh` printed after `backup complete:`.
+- `STAMP`: the value that `scripts/backup.sh` printed between `backup complete:` and
+  `(project`. It is the date, the time and a process number, for example
+  `20270101-120000-12345`.
 - `BACKUPS`: the directory that holds the backup files.
 - `BACKUP_STORAGE`: `bundled` for the bundled maxio storage, `external` for R2 or S3. With
   `external`, the check covers only the database.
@@ -384,7 +422,7 @@ three values:
 ```bash
 (
   set -eu
-  STAMP=YYYYMMDD-HHMMSS
+  STAMP=YYYYMMDD-HHMMSS-NNNNN
   BACKUPS=/path/to/backups
   BACKUP_STORAGE=bundled
   ls -lh "$BACKUPS/nibleaf-db-$STAMP.dump"
@@ -412,11 +450,12 @@ three values:
 )
 ```
 
-The backup passes only when the last line is `Check finished. The database was restored.`
-Compare the number of projects above it with your site.
+The files pass this check only when the last line is
+`Check finished. The database was restored.` Compare the number of projects above it with
+the number your site had when you made the backup.
 
-The container holds a copy of your data. Delete it when you finish. Also delete it before
-you run the check again:
+The container holds a copy of your data, even if the check failed. Always delete it when
+you finish, and before you run the check again:
 
 ```bash
 docker rm -fv nibleaf-restore-check
