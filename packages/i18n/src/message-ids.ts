@@ -2296,6 +2296,7 @@ export const MESSAGE_IDS = {
   'settings.import.mintlify.title': 'settings_import_mintlify_title',
   'settings.import.mintlify.description': 'settings_import_mintlify_description',
   'settings.import.mintlify.repo': 'settings_import_mintlify_repo',
+  'settings.import.mintlify.ignoreLimit': 'settings_import_mintlify_ignorelimit',
   'settings.import.mintlify.limits': 'settings_import_mintlify_limits',
   'settings.import.mintlify.branch': 'settings_import_mintlify_branch',
   'settings.import.mintlify.invalidRepo': 'settings_import_mintlify_invalidrepo',

@@ -504,6 +504,11 @@ describe('Mintlify and GitBook imports own their request', () => {
       refusal(422, { code: 'import:incomplete', details: { path: 'guides/intro.mdx', sourceFile: 'docs.json' } }),
       () => `${t('settings.import.incomplete')} (docs.json: guides/intro.mdx)`,
     ],
+    [
+      '.mintignore limit',
+      refusal(413, { code: 'import:limit', details: { reason: 'mintignore_limit' } }),
+      () => t('settings.import.mintlify.ignoreLimit'),
+    ],
     ['import:limit', refusal(413, { code: 'import:limit' }), () => t('settings.import.limit')],
     [
       'import:limit with a node limit',

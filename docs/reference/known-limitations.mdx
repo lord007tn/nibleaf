@@ -48,10 +48,6 @@ In GitBook and Mintlify, **Replace the current draft with this repository** dele
 
 An unfinished `import-…` version left **before upgrading** can still go live. Ask the operator to remove it before publishing. New temporary import versions stay out of publishes. [#1020](https://github.com/lord007tn/nibleaf/issues/1020)
 
-Mintlify can overwrite existing versions, including main, before the import succeeds. Those changes can go live during the import and remain if it fails. Import into an empty site first. [#1081](https://github.com/lord007tn/nibleaf/issues/1081)
-
-Mintlify imports can follow links to files excluded by `.mintignore` and expose them when you publish. Import from a copy without those files and review the page tree before publishing. [#1185](https://github.com/lord007tn/nibleaf/issues/1185)
-
 Imports can hide many restricted pages at once. Review who should have access and show approved pages individually, since there is no bulk action. [#1197](https://github.com/lord007tn/nibleaf/issues/1197)
 
 The GitBook preview report, the older Git import and import warnings can repeat source addresses, including tokens inside them. Remove secrets from the source before importing and redact reports before sharing. [#1073](https://github.com/lord007tn/nibleaf/issues/1073)
@@ -93,8 +89,6 @@ When a GitBook page and group share an address, each import can duplicate a whol
 Removing a category or setting in GitBook can leave the previous value in Nibleaf. Clear it manually after importing. [#1019](https://github.com/lord007tn/nibleaf/issues/1019)
 
 If the import screen fails to refresh, its advice to use a new site can reflect an earlier page count. Check the page tree before choosing the destination. [#1229](https://github.com/lord007tn/nibleaf/issues/1229)
-
-Mintlify reports that it replaced navigation even when you kept the draft. Check the page tree before undoing anything. [#1021](https://github.com/lord007tn/nibleaf/issues/1021)
 
 GitBook previews share import slots and GitHub request limits across sites on a server. Space out previews and wait for the limit to reset. [#1029](https://github.com/lord007tn/nibleaf/issues/1029)
 

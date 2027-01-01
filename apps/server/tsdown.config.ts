@@ -8,5 +8,8 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: true,
-  copy: [{ from: 'src/assets/og/*', to: 'dist/assets/og' }],
+  copy: [
+    { from: 'src/actions/importers/mintignore-worker.mjs', to: 'dist' },
+    { from: 'src/assets/og/*', to: 'dist/assets/og' },
+  ],
 });

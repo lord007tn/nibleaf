@@ -79,3 +79,33 @@ export const resolveMintlifyConfigAsset = (
   const path = repoPathForReference(reference, configPath, projectRoot);
   return path && blobs.has(path) ? rawUrl(path) : undefined;
 };
+
+// Absolute GitHub URLs bypass relative path resolution. Check the requested
+// ref and the revision pinned at download before even looking up a stored copy.
+export const isIgnoredMintlifyImage = (
+  source: string,
+  repo: {
+    owner: string;
+    name: string;
+    ref: string;
+    branch: string;
+    ignored: ReadonlySet<string>;
+  },
+) => {
+  if (!repo.ignored.size || !URL.canParse(source)) return false;
+  const url = new URL(source);
+  const parts = cleanReference(url.pathname).slice(1).split('/');
+  if (url.hostname === 'api.github.com' && parts.shift() !== 'repos') return false;
+  if (parts.shift()?.toLowerCase() !== repo.owner.toLowerCase() || parts.shift()?.toLowerCase() !== repo.name.toLowerCase()) return false;
+  if (url.hostname === 'api.github.com') {
+    return parts.shift() === 'contents' && [repo.ref, repo.branch].includes(url.searchParams.get('ref') ?? '') && repo.ignored.has(parts.join('/'));
+  }
+  if (url.hostname === 'github.com') {
+    const kind = parts.shift();
+    if (kind !== 'raw' && kind !== 'blob') return false;
+  } else if (url.hostname !== 'raw.githubusercontent.com' && url.hostname !== 'raw.github.com') return false;
+  const path = parts.join('/');
+  return [repo.ref, repo.branch, `refs/heads/${repo.ref}`, `refs/tags/${repo.ref}`].some(
+    (ref) => path.startsWith(`${ref}/`) && repo.ignored.has(path.slice(ref.length + 1)),
+  );
+};

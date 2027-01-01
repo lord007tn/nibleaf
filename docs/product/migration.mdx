@@ -117,6 +117,12 @@ Private repositories can't be imported yet, and Nibleaf can't read docs that are
 in a Mintlify workspace. Don't make a private repository public for the import:
 anyone could then read it, also its earlier versions.
 
+Nibleaf saves languages, versions and pages together. A source version named `main` goes to the matching version only when the import succeeds.
+If the source also names another version as its default, the two versions stay separate.
+If only other existing versions receive pages, the main draft stays as it was.
+
+Nibleaf skips files excluded by `.mintignore` beside the configuration file. If navigation lists an excluded page, the import stops.
+
 Nibleaf hides restricted and hidden Mintlify pages and keeps hidden pages and
 pages marked `noindex` out of search. If Mintlify requires sign-in but no file
 mentions `public` or an access group, Nibleaf cannot detect it, so check who can

@@ -622,14 +622,22 @@ function marketingRobots(origin: string): string {
 /** Serve the four SEO docs at the APP origin's root. On the cloud marketing
  *  origin the full marketing documents (URLs built from the request origin); on
  *  any other origin a minimal robots.txt, with the marketing-only files 404ed. */
+/** The scheme the reader asked with, as the proxy in front reports it. Only the
+ *  two real schemes are taken from the header, because the value ends up in
+ *  links and redirects. A chain of proxies sends a list; the first entry is the
+ *  reader's. */
+const forwardedScheme = (request: Request, fallback: string): string => {
+  const forwarded = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  return forwarded === 'http' || forwarded === 'https' ? forwarded : fallback;
+};
+
 function serveRootSeo(pathname: string, host: string, bare: string, request: Request): Response | null {
   if (pathname === '/.well-known/security.txt') {
     const isMarketing = IS_CLOUD_MARKETING && (bare === MARKETING_HOST || host === MARKETING_HOST);
     if (!isMarketing) {
       return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
     }
-    const proto = request.headers.get('x-forwarded-proto') || 'https';
-    const origin = `${proto}://${host}`;
+    const origin = `${forwardedScheme(request, 'https')}://${host}`;
     const expires = new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString();
     const body = [
       'Contact: mailto:security@nibleaf.com',
@@ -659,10 +667,7 @@ function serveRootSeo(pathname: string, host: string, bare: string, request: Req
     }
     return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   }
-  // Only the two real schemes are taken from the header: its value ends up in links.
-  const forwardedProto = request.headers.get('x-forwarded-proto');
-  const proto = forwardedProto === 'http' || forwardedProto === 'https' ? forwardedProto : 'https';
-  const origin = `${proto}://${host}`;
+  const origin = `${forwardedScheme(request, 'https')}://${host}`;
   const body =
     file === 'openapi.json'
       ? `${JSON.stringify(nibleafPublicOpenApi(origin), null, 2)}\n`
@@ -798,7 +803,7 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
   if (isGetLike && url.pathname.length > 1 && url.pathname.endsWith('/')) {
     // Fall back to the request's own scheme so a proxy-less self-host on plain
     // http does not get bounced onto an https URL it never served.
-    const proto = request.headers.get('x-forwarded-proto') || url.protocol.replace(':', '') || 'https';
+    const proto = forwardedScheme(request, url.protocol.replace(':', '') || 'https');
     return Response.redirect(`${proto}://${host}${url.pathname.replace(/\/+$/, '')}${url.search}`, 308);
   }
 
@@ -873,10 +878,7 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
     const isMarkdownCandidate = marketingMarkdownPaths.has(documentUrl.pathname);
     // Behind the TLS proxy the request arrives as plain http. Links sent back
     // use the scheme the reader asked with, so they never cost an extra redirect.
-    // Only the two real schemes are taken from the header: its value ends up in links.
-    const forwardedProtocol = documentRequest.headers.get('x-forwarded-proto');
-    const protocol =
-      forwardedProtocol === 'http' || forwardedProtocol === 'https' ? forwardedProtocol : documentUrl.protocol.replace(':', '') || 'https';
+    const protocol = forwardedScheme(documentRequest, documentUrl.protocol.replace(':', '') || 'https');
     const origin = `${protocol}://${documentUrl.host}`;
     const publicUrl = `${origin}${documentUrl.pathname}${documentUrl.search}`;
     if (preferred === 'text/markdown' && documentUrl.pathname === '/pricing') {
@@ -1063,7 +1065,7 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
     if (isGetLike && DOMAIN_SEO_FILE.test(url.pathname)) {
       const projectId = await resolveHost(bare);
       if (projectId) {
-        const proto = request.headers.get('x-forwarded-proto') || 'https';
+        const proto = forwardedScheme(request, 'https');
         // Always resolves to a Response (restrictive fallback for a private or
         // unreachable site) — never fall through to the /sites rewrite, which
         // would render the SPA shell as sitemap.xml/robots.txt.
@@ -1093,8 +1095,7 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
         // Stamp the real domain origin so the SSR head builds canonical/og/hreflang
         // against the custom domain root, not the internal /sites/:id origin.
         const rewritten = new Request(url, routedRequest);
-        const proto = request.headers.get('x-forwarded-proto') || 'https';
-        rewritten.headers.set('x-nibleaf-site-origin', `${proto}://${host}`);
+        rewritten.headers.set('x-nibleaf-site-origin', `${forwardedScheme(request, 'https')}://${host}`);
         return renderHtml(rewritten);
       }
     }
