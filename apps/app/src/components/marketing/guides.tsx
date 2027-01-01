@@ -2,6 +2,7 @@ import { ArrowRight, BookOpen, CheckCircle2, Compass, Languages } from 'lucide-r
 import { useState } from 'react';
 import { Eyebrow, MarketingShell, outlineButton, primaryButton } from '@/components/cloud-marketing';
 import { ArabicShell } from '@/components/marketing/arabic-shell';
+import { docsUrl } from '@/lib/docs-url';
 import { GUIDE_PILLARS, GUIDES, type GuideLocale, guidePillar } from '@/lib/guides';
 
 const copy = {
@@ -169,7 +170,7 @@ export function GuidesHub({ locale, stars = 0 }: { locale: GuideLocale; stars?: 
           <h2 className="mt-4 font-semibold text-3xl tracking-tight rtl:tracking-normal">{t.ctaTitle}</h2>
           <p className="mt-3 max-w-2xl text-background/75">{t.ctaBody}</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <a className={primaryButton} href="https://docs.nibleaf.com">
+            <a className={primaryButton} href={locale === 'ar' ? docsUrl('ar', 'getting-started/introduction') : 'https://docs.nibleaf.com'}>
               {t.docs}
             </a>
             <a
