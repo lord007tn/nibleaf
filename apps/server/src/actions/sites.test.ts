@@ -127,9 +127,18 @@ describe('getSitePage lede vs excerpt', () => {
 
   it('never falls back to public access when the current setting cannot be read', async () => {
     await getSite('project-1');
-    mocks.projectFindUnique.mockRejectedValueOnce(new Error('visibility unavailable'));
+    const lookup = mocks.projectFindUnique.getMockImplementation();
+    mocks.projectFindUnique.mockImplementation(async (query) => {
+      if (query.select.accessMode) throw new Error('visibility unavailable');
+      return lookup?.(query);
+    });
     await expect(getSite('project-1')).rejects.toThrow('visibility unavailable');
     expect(resolveViewerAccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the plain site not-found response for an unknown id', async () => {
+    mocks.projectFindUnique.mockResolvedValueOnce(null);
+    await expect(getSite('unknown')).rejects.toHaveProperty('details', { identifier: 'unknown' });
   });
 
   it('evicts public documents and cards only for the site whose mode changed', async () => {

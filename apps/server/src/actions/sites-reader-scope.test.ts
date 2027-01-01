@@ -78,6 +78,7 @@ import { rollbackDeployment } from './deployments';
 
 import {
   answerSite,
+  getLiveChrome,
   getProjectAssetAccess,
   getSite,
   getSiteChangelog,
@@ -172,7 +173,7 @@ const assetMetadata = (row: { id: string; version: number } | null) =>
       }
     : null;
 
-const assetAccess = (key: string) => getProjectAssetAccess('project-1', { id: key, key }, new Headers());
+const assetAccess = async (key: string) => getProjectAssetAccess('project-1', { id: key, key }, new Headers(), await getLiveChrome('project-1'));
 
 const pageReader = (...ids: string[]) => ({ kind: 'reader', readerId: 'reader-1', allowedPageIds: new Set(ids) });
 const siteReader = { kind: 'reader', readerId: 'reader-1', allowedPageIds: null };

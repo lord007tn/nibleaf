@@ -120,6 +120,13 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
       position,
       hidden: false,
     })),
+    openapi: {
+      title: 'API Reference',
+      path: 'api-reference',
+      contentHash: 'hash-1',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+      document: { openapi: '3.1.0', info: { title: 'Private API', version: '1' }, paths: {} },
+    },
     generatedAt: '2026-11-01T00:00:00.000Z',
   });
 
@@ -331,6 +338,36 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
     app.request(path, { ...init, headers: { 'user-agent': 'Mozilla/5.0 (matrix)', ...site.headers[viewer], ...(init.headers ?? {}) } });
 
   describe.each(['WORKSPACE', 'READERS'] as const)('another server changes a public site to %s', (mode) => {
+    it.each(['openapi.json', 'og/guide.png', 'events'])('rechecks %s before answering', async (path) => {
+      await setMode('PUBLIC');
+      const url = `/api/public/sites/${site.projectId}/${path}`;
+      const init =
+        path === 'events'
+          ? {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ payload: { name: 'page_view', path: '/guide' } }),
+            }
+          : {};
+      const before = await request(url, 'anonymous', init);
+      expect(before.status).toBe(200);
+      await readerAccess.setProjectAccessMode(site.projectId, site.memberId, { mode });
+      const etag = before.headers.get('etag');
+      const after = await request(url, 'anonymous', etag ? { headers: { 'if-none-match': etag } } : init);
+      expect(after.status).toBe(404);
+      expect(after.headers.get('cache-control')).toBe('private, no-store');
+    });
+
+    it('serves the site immediately when it becomes public again', async () => {
+      await setMode(mode);
+      const url = `/api/public/sites/${site.projectId}/page?path=guide`;
+      expect((await request(url, 'anonymous')).status).toBe(404);
+      await readerAccess.setProjectAccessMode(site.projectId, site.memberId, { mode: 'PUBLIC' });
+      const response = await request(url, 'anonymous');
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain(SECRET_TITLES[0]);
+    });
+
     it.each([
       'site shell',
       'page',
@@ -579,8 +616,8 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
       expect(await answer(token, { 'x-test-user': memberId }), 'taken down, member').toEqual(unknown);
     });
 
-    it('serves the files its visible pages use until the site is taken down, and refuses all others alike', async () => {
-      const { projectId, token } = await previewOfDraft();
+    it('rechecks visibility and moderation for cached preview files, including for members', async () => {
+      const { projectId, token, memberId } = await previewOfDraft();
       const files = Object.fromEntries(['visible-guide', 'hidden-alpha'].map((name) => [name, `projects/${projectId}/assets/${randomUUID()}.png`]));
       const stored = await db.prisma.gitPreview.findUniqueOrThrow({ where: { token } });
       let text = JSON.stringify(stored.snapshot);
@@ -599,10 +636,29 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
       expect(refused[0]).toBe(404);
       expect(await answer(await open(`projects/${projectId}/assets/missing.png`))).toEqual(refused);
       expect(await answer(await open(files['visible-guide'], 'x'.repeat(32)))).toEqual(refused);
+      const asMember = () =>
+        app.request(`/api/public/git/previews/${token}/files/${files['visible-guide']}`, { headers: { 'x-test-user': memberId } });
+      for (const mode of ['READERS', 'WORKSPACE'] as const) {
+        await readerAccess.setProjectAccessMode(projectId, memberId, { mode });
+        expect(await answer(await open(files['visible-guide']))).toEqual(refused);
+        expect((await asMember()).status).toBe(200);
+        await readerAccess.setProjectAccessMode(projectId, memberId, { mode: 'PUBLIC' });
+        expect((await open(files['visible-guide'])).status).toBe(200);
+      }
       await db.prisma.project.update({ where: { id: projectId }, data: { takedownAt: new Date() } });
-      sites.invalidatePublishedSiteConfig(projectId);
       expect(await answer(await open(files['visible-guide']))).toEqual(refused);
+      expect(await answer(await asMember())).toEqual(refused);
     });
+  });
+
+  it('honors takedown and restoration from another server without waiting for the settings cache', async () => {
+    await setMode('PUBLIC');
+    const paths = [`/api/public/sites/${site.projectId}/page?path=guide`, `/api/public/assets/${site.assetKey}`];
+    for (const path of paths) expect((await request(path, 'anonymous')).status).toBe(200);
+    for (const takedownAt of [new Date(), null]) {
+      await db.prisma.project.update({ where: { id: site.projectId }, data: { takedownAt } });
+      for (const path of paths) expect((await request(path, 'anonymous')).status).toBe(takedownAt ? 404 : 200);
+    }
   });
 
   it('stops serving a site the moment it is switched to private', async () => {

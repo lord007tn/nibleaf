@@ -97,4 +97,8 @@ export class TtlCache<K, V> {
   delete(key: K): boolean {
     return this.lru.delete(key);
   }
+
+  keys(): IterableIterator<K> {
+    return this.lru.keys();
+  }
 }

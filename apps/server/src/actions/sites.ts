@@ -50,6 +50,7 @@ import { buildChangelogRss } from '@/lib/changelog-rss';
 import type { HonoEnv } from '@/lib/hono/context';
 import { buildLlmsFullTxt, buildLlmsTxt } from '@/lib/llms-txt';
 import { LruCache, TtlCache } from '@/lib/lru';
+import { invalidatePreviewFiles } from '@/lib/preview-files';
 import { sanitizePublishedSiteActionUrls } from '@/lib/published-action-urls';
 import { logUnusedFile, publishedFileList } from '@/lib/published-files';
 import { buildPublishedPageMarkdown } from '@/lib/published-markdown';
@@ -66,17 +67,8 @@ import { matchedSearchSection } from '@/lib/search-sections';
 import { trackProjectEvent, trackProjectEvents } from './analytics';
 import { stableHash } from './importers/content';
 import { createNotificationsForOrgMembers } from './notifications';
-import { isSiteMemberOrThrow, resolveViewerAccess, type ViewerAccess } from './reader-access';
+import { isSiteMemberOrThrow, isSiteMemberRequest, resolveViewerAccess, type ViewerAccess } from './reader-access';
 import { type StarterDeployment, starterDeploymentSelect, untouchedStarter } from './starter-indexing';
-
-/** Resolve a published site by its canonical project id. */
-const resolveProjectId = async (identifier: string): Promise<string> => {
-  const byId = await prisma.project.findUnique({ where: { id: identifier }, select: { id: true } });
-  if (!byId) {
-    throw notFound('site', { identifier });
-  }
-  return byId.id;
-};
 
 interface PublishedSite {
   starterNoindex: boolean;
@@ -142,6 +134,7 @@ export const invalidatePublishedSiteConfig = (projectId: string): void => {
 export const invalidatePublishedSiteAccess = (projectId: string): void => {
   invalidatePublishedSiteConfig(projectId);
   purgePublishedResponses(projectId);
+  invalidatePreviewFiles(projectId);
 };
 
 /** A plan assignment or entitlement applies to every website of the organization.
@@ -160,13 +153,13 @@ export const invalidateOrganizationPublishedConfig = async (organizationId: stri
   }
 };
 
-const getLiveChrome = async (projectId: string): Promise<LiveChromeRow | null> => {
+export const getLiveChrome = async (projectId: string): Promise<LiveChromeRow | null> => {
   const cached = liveChromeCache.get(projectId);
   if (cached) {
     // Like the READY deployment id, visibility comes from PostgreSQL. A replica
     // can miss a notification or finish filling its cache after the write.
-    const current = await prisma.project.findUnique({ where: { id: projectId }, select: { accessMode: true } });
-    if (current?.accessMode === cached.accessMode) return cached;
+    const current = await prisma.project.findUnique({ where: { id: projectId }, select: { accessMode: true, takedownAt: true } });
+    if (current?.accessMode === cached.accessMode && Boolean(current.takedownAt) === Boolean(cached.takedownAt)) return cached;
     invalidatePublishedSiteAccess(projectId);
     if (!current) return null;
   }
@@ -192,23 +185,25 @@ const getLiveChrome = async (projectId: string): Promise<LiveChromeRow | null> =
   // evaluated per request (expiry is time-based), see overlayLiveChrome.
   const stamped = live ? { ...live, defaultPlan: await loadDefaultDeliveryPlan(), stamp: await assetReferences.stamp(projectId, live) } : null;
   // Public bodies can outlive the 15s settings entry on an idle replica.
-  if (!cached && live && live.accessMode !== 'PUBLIC') purgePublishedResponses(projectId);
+  if (!cached && live && (live.accessMode !== 'PUBLIC' || live.takedownAt)) purgePublishedResponses(projectId);
   if (stamped && stamped.stamp !== null) liveChromeCache.set(projectId, stamped);
   return stamped;
 };
 
-/** Moderation gate reusable by public surfaces that never load a snapshot (asset
- *  proxy, event tracking). Reads through the same 15s live-chrome cache, so a
- *  takedown stops every public surface within one TTL. */
-export const isProjectTakenDown = async (projectId: string): Promise<boolean> => {
-  const live = liveChromeCache.get(projectId) ?? (await getLiveChrome(projectId).catch(() => null));
-  return Boolean(live?.takedownAt);
+const requireSite = async (projectId: string) => {
+  const live = await getLiveChrome(projectId);
+  if (!live) throw notFound('site', { identifier: projectId });
+  return live;
 };
 
-const getProjectDeliveryAccess = async (projectId: string, headers: Headers): Promise<ViewerAccess | null> => {
-  const live = await getLiveChrome(projectId).catch(() => null);
-  if (!live || live.takedownAt) return null;
-  return resolveViewerAccess(projectId, live.accessMode, headers);
+export const isProjectTakenDown = async (projectId: string): Promise<boolean> => Boolean((await requireSite(projectId)).takedownAt);
+
+/** Preview files follow the dashboard membership rule of getReadyGitPreview.
+ * Reader invitations never grant access to unpublished pages. */
+export const canReadPreviewFiles = async (projectId: string, headers: Headers): Promise<boolean> => {
+  const live = await getLiveChrome(projectId);
+  if (!live || live.takedownAt) return false;
+  return live.accessMode === 'PUBLIC' || isSiteMemberRequest(projectId, headers);
 };
 
 /** Whether a viewer may read site-wide material that no page grant covers, such
@@ -370,11 +365,10 @@ const wholeSiteFileAccess = async (
 /** Whether `key` is the logo or favicon a private site's sign-in screen shows
  *  to visitors who can't read the site yet. Only those exact configured
  *  branding files qualify; every other asset of the site stays private. */
-export const isPrivateSiteBrandingAsset = async (projectId: string, key: string): Promise<boolean> => {
-  const live = await getLiveChrome(projectId).catch(() => null);
-  if (!live || live.takedownAt || live.accessMode === 'PUBLIC') return false;
+export const isPrivateSiteBrandingAsset = async (projectId: string, key: string, live: LiveChromeRow): Promise<boolean> => {
+  if (live.takedownAt || live.accessMode === 'PUBLIC') return false;
   // The sign-in screen shows the branding readers see: with a versioned theme, the published one.
-  const deployment = await loadLiveDeployment(projectId).catch(() => null);
+  const deployment = await loadLiveDeployment(projectId);
   const config = deployment ? overlayLiveChrome(deployment.frozen.project, live).config : live.config;
   const branding = ((config ?? {}) as { branding?: Record<string, unknown> }).branding ?? {};
   return [branding.logoLight, branding.logoDark, branding.favicon].some((value) => {
@@ -396,9 +390,9 @@ export const getProjectAssetAccess = async (
   projectId: string,
   asset: { id: string; key: string },
   headers: Headers,
+  live: LiveChromeRow | null,
 ): Promise<ViewerAccess | null> => {
   const { key } = asset;
-  const live = await getLiveChrome(projectId).catch(() => null);
   if (!live || live.takedownAt) return null;
   const viewer = await resolveViewerAccess(projectId, live.accessMode, headers);
   if (!viewer) return null;
@@ -476,13 +470,8 @@ const publishedProject = (frozen: SiteSnapshot, live: LiveChromeRow): PublicSnap
 };
 
 const getPublished = async (projectId: string): Promise<PublishedSite> => {
-  // Live chrome doubles as the moderation gate: a taken-down project stops
-  // serving within the cache TTL (15s). notFound (not forbidden) so a taken
-  // down site's existence is not advertised.
-  const live = await getLiveChrome(projectId);
-  if (!live || live.takedownAt) {
-    throw notFound('site', { identifier: projectId, reason: live?.takedownAt ? 'takedown' : 'delivery_configuration_unavailable' });
-  }
+  const live = await requireSite(projectId);
+  if (live.takedownAt) throw notFound('site', { identifier: projectId, reason: 'takedown' });
   const deployment = await loadLiveDeployment(projectId);
   if (!deployment) {
     throw notFound('site', { identifier: projectId, reason: 'not_published' });
@@ -1030,16 +1019,12 @@ const notifyFeedback = async (projectId: string, body: PublicAnalyticsEvent): Pr
 /** Record a public pageview for a published site. Derives the device class from
  *  the User-Agent (and country from a CDN geo header, when present) so the
  *  analytics breakdowns are populated. */
-export const recordSiteEvent = async (identifier: string, body: PublicAnalyticsEvent) => {
-  const projectId = await resolveProjectId(identifier);
-  // A taken-down project must not keep accumulating analytics rows — this is the
-  // one public write path that never goes through getPublished's gate.
-  if (await isProjectTakenDown(projectId)) {
-    throw notFound('site', { identifier, reason: 'takedown' });
-  }
+export const recordSiteEvent = async (projectId: string, body: PublicAnalyticsEvent) => {
+  const live = await requireSite(projectId);
+  if (live.takedownAt) throw notFound('site', { identifier: projectId, reason: 'takedown' });
   const headers = getContext<HonoEnv>().req.raw.headers;
-  if (!(await getProjectDeliveryAccess(projectId, headers))) {
-    throw notFound('site', { identifier, reason: 'private' });
+  if (!(await resolveViewerAccess(projectId, live.accessMode, headers))) {
+    throw notFound('site', { identifier: projectId, reason: 'private' });
   }
   const device = deviceFromUserAgent(headers.get('user-agent'));
   const country = headers.get('cf-ipcountry') ?? headers.get('x-vercel-ip-country') ?? undefined;
@@ -1257,11 +1242,10 @@ export const resolveSiteSlug = async (slug: string): Promise<string | null> => {
 /** Used only by the authenticated internal collector / direct API observer.
  * Project identity is resolved here, never trusted as tenant context. */
 export const recordCrawlerRequest = async (
-  identifier: string,
+  projectId: string,
   payload: AnalyticsPayload,
   options: { userAgent: string; eventId: string; occurredAt: string },
 ) => {
-  const projectId = await resolveProjectId(identifier);
   if (await isProjectTakenDown(projectId)) return;
   await trackProjectEvent(projectId, payload, { ...options, source: 'public_site', consentState: 'unknown', device: 'bot' });
 };

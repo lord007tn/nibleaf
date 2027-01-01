@@ -33,7 +33,17 @@ const ICONS = { globe: Globe, users: Users, mail: Mail } as const;
  * its own Save, not the page's save bar: a change of visibility always goes
  * through its confirmation, alone.
  */
-export function VisibilitySection({ projectId, current, status }: { projectId: string; current: AccessMode; status: SiteAdminState }) {
+export function VisibilitySection({
+  projectId,
+  current,
+  status,
+  hasPublishedVersion,
+}: {
+  projectId: string;
+  current: AccessMode;
+  status: SiteAdminState;
+  hasPublishedVersion?: boolean;
+}) {
   const t = useT();
   const setMode = useSetAccessMode(projectId);
   const failure = useRef<unknown>(null);
@@ -63,7 +73,7 @@ export function VisibilitySection({ projectId, current, status }: { projectId: s
   const chosen = useStore(form.store, (state) => state.values.mode);
   const saved = draft.baseline.mode;
   const { disabled, reason } = decisionProps(modeDecision(status, draft.isSaving));
-  const copy = visibilityChangeCopy(saved, chosen);
+  const copy = visibilityChangeCopy(saved, chosen, hasPublishedVersion);
 
   return (
     <>

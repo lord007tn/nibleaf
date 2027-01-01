@@ -29,10 +29,11 @@ As soon as you save, every Nibleaf server checks the new setting for each new re
 You don't need to publish again. Visitors who haven't signed in see a sign-in page.
 
 > [!WARNING]
-> Browsers and content delivery networks (CDNs) may still show copies they already
-> have. With Nibleaf's cache settings, shared caches can serve page data and text
-> documents for up to 6 minutes, and browsers and shared caches can serve images
-> and other files for up to 24 hours. Your CDN may use different limits.
+> With Nibleaf's cache settings, content delivery networks (CDNs) and other shared
+> caches can show page data and text documents for up to 6 minutes. Browsers that
+> support background checks can reuse stale page data for up to 5 minutes while
+> checking for updates. Browsers and CDNs can show cached images and other files
+> for up to 24 hours. Your CDN may use different limits.
 > Search results can show them for longer, and people keep the copies they saved. Make
 > the site private before you publish anything sensitive for the first time.
 
