@@ -72,8 +72,8 @@ const site = (pages: SnapshotPage[]): SiteSnapshot => ({
 const broken = (content: string) =>
   findBrokenInternalLinks(site([page({ path: 'start', content }), page({ path: 'exists' })])).map((link) => link.href);
 
-it('checks the links readers see after a foreign input', () => {
-  expect(broken('<svg><input value=x>text\n\n## Next\n\nRead [Guide](/guide) or [Overview](/exists).')).toEqual(['/guide']);
+it.each(['<svg><input value=x>text', '<File name="a.ts">'])('checks the links readers see after %s', (start) => {
+  expect(broken(`${start}\n\n## Next\n\nRead [Guide](/guide) or [Overview](/exists).`)).toEqual(['/guide']);
 });
 
 describe('inbound draft page links', () => {

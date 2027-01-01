@@ -5,7 +5,21 @@ import { renderToString } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import RichMarkdown from './markdown-rich';
 
-it.each(['<svg><input value=x>text', '<svg><source>text', '<svg><track>text'])('hydrates %s without rebuilding the article', async (content) => {
+it.each([
+  '<svg><input value=x>text',
+  '<svg><source>text',
+  '<svg><track>text',
+  '<File name="a.ts">\n\n## Next\n\nRead [Guide](/guide).',
+  '<FileTree>\n<File name="a.ts">\n<File name="b.ts">\n</FileTree>',
+  '<FileTree title="src">\n<File name="a.ts" />\n<File name="b.ts">\n</FileTree>',
+  '> text\n<File name="g">',
+  '<File name="x"> rest',
+  'a <Icon name="x"><File name="q"> b',
+  '<Icon name="n">\n<File name="g">',
+  'w <Icon name="g">\n<Note>N</Note>',
+  'w <Icon name="g">\n<Steps><Step>N</Step></Steps>',
+  'w <Icon name="g">\n<FileTree><File name="f" /></FileTree>',
+])('hydrates %s without rebuilding the article', async (content) => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const article = <RichMarkdown content={content} />;
   const host = document.createElement('div');

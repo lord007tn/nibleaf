@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- An unclosed standalone `File` row no longer hides the next file in a file tree or the content after an isolated row.
 - Pages with inputs, sources or tracks inside SVG or MathML now render and keep the text that follows those elements.
 - The blog now covers self-hosted v0.3.0 and the upgrade from v0.2.1 in English and Arabic.
 - On pages up to 64 KiB, formatting text or splitting and joining paragraphs and list items in notes, steps or tabs can now leave nearby samples intact.
