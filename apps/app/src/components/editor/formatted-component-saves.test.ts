@@ -316,13 +316,13 @@ it.each([
   expect(emitPreservingSource(editor, loaded).markdown).toBe(page(expected));
 });
 
-function saveOnce(loaded: ReturnType<typeof load>, untouched: string) {
+function saveWithAttempts(loaded: ReturnType<typeof load>, untouched: string, attempts = 1) {
   const { markdown } = editor.storage as unknown as { markdown: { parser: { parse(text: string): string } } };
   const parse = vi.spyOn(markdown.parser, 'parse');
   try {
     const saved = emitPreservingSource(editor, loaded).markdown;
     // Only whole-page attempts include this untouched part of the page.
-    expect(parse.mock.calls.filter(([text]) => text.includes(untouched))).toHaveLength(1);
+    expect(parse.mock.calls.filter(([text]) => text.includes(untouched))).toHaveLength(attempts);
     return saved;
   } finally {
     parse.mockRestore();
@@ -344,7 +344,7 @@ it.each([
     expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
     editor.view.dispatch(editor.state.tr.insertText('typed'));
   }
-  expect(saveOnce(loaded, 'Deep')).toBe(source.replace(body, expected));
+  expect(saveWithAttempts(loaded, 'Deep')).toBe(source.replace(body, expected));
 });
 
 it('checks whether splitting a heading above a list would pull in code from the next tab', () => {
@@ -353,7 +353,7 @@ it('checks whether splitting a heading above a list would pull in code from the 
     const loaded = load(text);
     editor.commands.setTextSelection(position('beta') + 2);
     expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
-    return saveOnce(loaded, 'Second');
+    return saveWithAttempts(loaded, 'Second');
   };
   const saved = split(source);
   expect(saved).toContain('## be\n\n## ta');
@@ -379,7 +379,7 @@ it.each([
   editor.commands.setTextSelection(position('beta') + (end ? 4 : 2));
   expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
   if (end) editor.view.dispatch(editor.state.tr.insertText('typed'));
-  expect(saveOnce(loaded, 'Deep')).toBe(`<Tabs>\n<Tab title="T">\n${expected}\n</Tab>\n\n<Tab title="O">\n${savedOther}\n</Tab>\n</Tabs>${tail}`);
+  expect(saveWithAttempts(loaded, 'Deep')).toBe(`<Tabs>\n<Tab title="T">\n${expected}\n</Tab>\n\n<Tab title="O">\n${savedOther}\n</Tab>\n</Tabs>${tail}`);
 });
 
 it.each([
@@ -406,7 +406,7 @@ it.each([
     expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
     if (action === 'end') editor.view.dispatch(editor.state.tr.insertText('typed'));
   }
-  expect(saveOnce(loaded, source.slice(source.lastIndexOf('</')))).toBe(expected);
+  expect(saveWithAttempts(loaded, source.slice(source.lastIndexOf('</')))).toBe(expected);
 });
 
 it('keeps the other tab after Enter beside a lone CR in code', () => {
@@ -425,3 +425,107 @@ it('deletes a mixed-ending row without changing the other rows', () => {
   expect(editor.commands.deleteRow()).toBe(true);
   expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('| beta |\n', ''));
 });
+
+// Expected Markdown and whole-page reloads from the existing save path.
+it.each([
+  [
+    'empty nested quote in a tab', 'empty', 1,
+    '<Tabs>\n  <Tab title="A">\n\n  > - > beta\n  </Tab>\n  <Tab title="B">\n- l\n\n      sample\n  </Tab>\n</Tabs>\n\n    ic',
+    '<Tabs>\n<Tab title="A">\n\n> - > \n</Tab>\n\n<Tab title="B">\n- l\n\n  ```\n  sample\n  ```\n</Tab>\n</Tabs>\n\n    ic',
+  ],
+  [
+    'empty numbered item with CRLF', 'empty', 1,
+    '# T\r\n\r\n<Tabs>\r\n  <Tab title="A">\r\n\r\n   > 1. beta\r\n  </Tab>\r\n  <Tab title="B">\r\n- l\r\n\r\n      sample\r\n  </Tab>\r\n</Tabs>\r\n',
+    '# T\r\n\r\n<Tabs>\r\n<Tab title="A">\r\n\r\n> 1. \r\n</Tab>\r\n\r\n<Tab title="B">\r\n- l\r\n\r\n  ```\r\n  sample\r\n  ```\r\n</Tab>\r\n</Tabs>\r\n',
+  ],
+  [
+    'empty triple quote', 'empty', 2,
+    '<Tip>\n  ===\n\n  > > > beta\n</Tip>\n<Note>\n- l\n\n      sample\n</Note>',
+    '<Tip>\n===\n\n> > > \n\n</Tip>\n<Note>\n- l\n\n  ```\n  sample\n  ```\n</Note>',
+  ],
+  [
+    'empty nested quote after code', 'empty', 0,
+    '# T\r\n\r\n<Tip>\r\n       ic\r\n\r\n\r\n   > - > beta\r\n</Tip>\r\n<Note>\n  - l\r\n\r\n        sample\r\n</Note>\r\n',
+    '# T\r\n\r\n<Tip>\r\n```\r\n   ic\r\n```\r\n\r\n> - > \r\n</Tip>\r\n<Note>\n- l\r\n\r\n  ```\r\n  sample\r\n  ```\r\n</Note>\r\n',
+  ],
+  [
+    'heading above math', 'start', 2,
+    '<Tip>\n  ## beta\n  $$\n  x\n  $$\n</Tip>\n<Note>\n  - l\n\n        sample\n</Note>',
+    '<Tip>\n## \n\n## beta\n\n$$\n  x\n  $$\n</Tip>\n<Note>\n- l\n\n        sample\n</Note>',
+  ],
+  [
+    'heading above tab-indented code', 'mid', 1,
+    '<Tabs>\n  <Tab title="A">\n# *x* beta\n\ttab\n  </Tab>\n\n  <Tab title="B">\nSecond\n\n    sample\n  </Tab>\n</Tabs>\n',
+    '<Tabs>\n<Tab title="A">\n# *x* be\n\n# ta\n\n```\ntab\n```\n</Tab>\n\n<Tab title="B">\nSecond\n\n    sample\n</Tab>\n</Tabs>\n',
+  ],
+  [
+    'nested heading above tab-indented code', 'mid', 1,
+    '<Note>\n<Tip>\n### a beta c\n\ttab\n\n</Tip>\n\ntail\n</Note>\n\n<Warning>\n    Second\n</Warning>',
+    '<Note>\n<Tip>\n### a be\n\n### ta c\n\n```\ntab\n```\n\n</Tip>\n\ntail\n</Note>\n\n<Warning>\n    Second\n</Warning>',
+  ],
+  [
+    'underline after a heading', '=', 1,
+    '<Tip>\n### a beta c\n</Tip>\n<Note>\n  ```\n  sample\n  ```\n</Note>',
+    '<Tip>\n### a beta c\n\n=\n</Tip>\n\n<Note>\n  ```\n  sample\n  ```\n</Note>',
+  ],
+  [
+    'fence after a heading', '~~~', 0,
+    '<Tip>\r\n**b** t\r\n## beta\r\n</Tip>\n<Note>\r\n  - l\r\n\r\n        sample\r\n</Note>\r\n',
+    '<Tip>\r\n**b** t\r\n\r\n## beta\r\n\r\n\\~\\~\\~\r\n</Tip>\n<Note>\r\n- l\r\n\r\n        sample\r\n</Note>\r\n',
+  ],
+  [
+    'deletion into the next quote', 'cross', 2,
+    '- item\n\n  <Note>\n  > - 1. nest\n  > - two words\n  > - beta\n  </Note>\n\n<Tip>\n> q\n\n    sample\n</Tip>\n\n    ic\n',
+    '- item\n\n  <Note>\n  > - 1. nest\n  > - two words\n  > - be\n  </Note>\n\n<Tip>\n    sample\n</Tip>\n\n    ic\n',
+  ],
+  [
+    'Delete into the next component', 'Delete', 2,
+    '- item\n\n  <Note>\n  $$\n  x\n  $$\n  > > 1. beta\n\n  </Note>\n\n<Tip>\n    Second\n\n        sample\n</Tip>\n',
+    '- item\n\n  <Note>\n  $$\n  x\n  $$\n\n  > > 1. betaSecond\n\n  </Note>\n\n<Tip>\n        sample\n</Tip>\n',
+  ],
+  [
+    'empty item in a step', 'empty', 1,
+    '<Steps>\n  <Step title="A">\n- item\n\n> lead\n>\n> - a beta c\n  </Step>\n  <Step title="B">\n  - l\n\n        sample\n  </Step>\n</Steps>',
+    '<Steps>\n<Step title="A">\n- item\n\n> lead\n>\n> - \n</Step>\n\n<Step title="B">\n- l\n\n  ```\n  sample\n  ```\n</Step>\n</Steps>',
+  ],
+  [
+    'empty item after indented code', 'empty', 1,
+    '<Tip>\n\ttab\n\n> - beta\n\n</Tip>',
+    '<Tip>\n```\ntab\n```\n\n> - \n\n</Tip>',
+  ],
+  [
+    'removed quoted list', 'list', 1,
+    '- item\r\n\r\n  <Note>\n\n  > lead\n  >\n  > - a beta c\n  > - one\n  >   wrapped\r\n  </Note>\r\n\r\n<Tip>\r\n        sample\r\n</Tip>',
+    '- item\r\n\r\n  <Note>\n\n  > lead\n  </Note>\r\n\r\n<Tip>\r\n        sample\r\n</Tip>',
+  ],
+  [
+    'removed quote paragraph', 'paragraph', 1,
+    '<Tip>\n> lead\n>\n> beta\r\n</Tip>\r\n\r\n<Tip title="B">\r\n        sample\r\n</Tip>',
+    '<Tip>\n> lead\n</Tip>\r\n\r\n<Tip title="B">\r\n        sample\r\n</Tip>',
+  ],
+  [
+    'removed table row', 'row', 1,
+    '<Tip>\n| h |\n| --- |\n| one |\n| beta |\r\n</Tip>\r\n\r\n<Note>\r\n        sample\r\n</Note>',
+    '<Tip>\n| h |\n| --- |\n| one |\n</Tip>\r\n\r\n<Note>\r\n        sample\r\n</Note>',
+  ],
+] as const)('keeps the existing save for %s', (_name, action, attempts, source, expected) => {
+  const loaded = load(source);
+  const pos = position('beta');
+  const $pos = editor.state.doc.resolve(pos);
+  if (action === 'empty') editor.view.dispatch(editor.state.tr.delete($pos.start(), $pos.end()));
+  else if (action === 'cross') editor.view.dispatch(editor.state.tr.delete(pos + 2, position('q') + 1));
+  else if (action === 'list' || action === 'paragraph') {
+    const depth = action === 'paragraph' ? $pos.depth : $pos.depth - 2;
+    editor.view.dispatch(editor.state.tr.delete($pos.before(depth), $pos.after(depth)));
+  } else {
+    editor.commands.setTextSelection(action === 'start' ? pos : action === 'mid' ? pos + 2 : $pos.end());
+    if (action === 'row') expect(editor.commands.deleteRow()).toBe(true);
+    else if (action === 'Delete') expect(editor.commands.keyboardShortcut('Delete')).toBe(true);
+    else {
+      expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+      if (action === '=' || action === '~~~') editor.view.dispatch(editor.state.tr.insertText(action));
+    }
+  }
+  expect(saveWithAttempts(loaded, source.slice(source.lastIndexOf('</')).split('>')[0] + '>', attempts)).toBe(expected);
+});
+
