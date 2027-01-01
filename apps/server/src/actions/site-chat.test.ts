@@ -2,6 +2,7 @@ import { AI_CHAT_EVENT, aiChatFinalEventSchema, aiChatFollowUpsEventSchema, type
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  info: vi.fn(),
   context: vi.fn(),
   runtime: vi.fn(),
   retrieve: vi.fn(),
@@ -37,6 +38,7 @@ const mocks = vi.hoisted(() => ({
   request: { current: new Request('http://localhost/api/public/sites/p/chat', { method: 'POST' }) },
 }));
 
+vi.mock('@nibleaf/logger', () => ({ createLogger: () => ({ info: mocks.info, warn: vi.fn() }) }));
 vi.mock('@/env', () => ({ env: { SEARCH_ANSWER_MIN_CONFIDENCE: 0.2, BETTER_AUTH_SECRET: 'test-secret-test-secret-test-secret-00' } }));
 vi.mock('@/lib/env-extras', () => ({ envExtras: mocks.extras }));
 vi.mock('hono/context-storage', () => ({ getContext: () => ({ req: { raw: mocks.request.current } }) }));
@@ -142,23 +144,22 @@ const searchChunk = (index: number, content: string): SearchChunk => ({
   visible: true,
   content,
 });
+const installPage = {
+  id: 'page-1',
+  kind: 'PAGE',
+  hidden: false,
+  languageCode: 'en',
+  path: 'guides/install',
+  title: 'Install',
+  content: '# Install\n\n## With **npm**\n\nRun the installer.\n\n## Troubleshooting\n',
+};
 const context = (overrides: Record<string, unknown> = {}) => ({
   snapshot: { project: { config: {}, languages: [{ code: 'en', isDefault: true, enabled: true }] } },
   deploymentId: 'deploy-1',
   request: { configuration: { aiConversationCapture: true } },
   scope: { projectId: 'project-1', deploymentId: 'deploy-1', versionSlug: 'v1', language: 'en', visibility: 'public', allowedPageIds: null },
   available: true,
-  versionPages: [
-    {
-      id: 'page-1',
-      kind: 'PAGE',
-      hidden: false,
-      languageCode: 'en',
-      path: 'guides/install',
-      title: 'Install',
-      content: '# Install\n\n## With **npm**\n\nRun the installer.\n\n## Troubleshooting\n',
-    },
-  ],
+  versionPages: [installPage],
   ...overrides,
 });
 const body = (overrides: Partial<SiteChatBody> = {}): SiteChatBody => ({
@@ -324,6 +325,7 @@ describe('reader AI chat stream', () => {
     ]);
     const final = aiChatFinalEventSchema.parse(events.find((event) => event.name === AI_CHAT_EVENT.final)?.value);
     expect(final).toMatchObject({ status: 'answered', answer: 'Run the installer. [S1]', limits: { turnsRemaining: 19, quotaRemaining: 41 } });
+    expect(mocks.info).not.toHaveBeenCalled();
     // Citations are the checked answer's own, from sources resolved to their sections before generation.
     expect(final.citations[0]).toMatchObject({ heading: 'With npm' });
     expect(aiChatFollowUpsEventSchema.parse(events.find((event) => event.name === AI_CHAT_EVENT.followUps)?.value)).toEqual({
@@ -415,6 +417,9 @@ describe('reader AI chat stream', () => {
     expect(mocks.stream).not.toHaveBeenCalled();
     const final = aiChatFinalEventSchema.parse(events.find((event) => event.name === AI_CHAT_EVENT.final)?.value);
     expect(final).toMatchObject({ status: 'no_answer', noAnswerReason: 'low_confidence', citations: [] });
+    expect(mocks.info.mock.calls).toEqual([
+      [{ reason: 'low_confidence', chunkCount: 0, retrievalConfidence: 0.05, pageContext: false }, 'AI chat returned no answer'],
+    ]);
     expect(final.suggestions).toHaveLength(0);
     expect(final.supportUrl).toBeUndefined();
     expect(events.filter((event) => event.type === 'TEXT_MESSAGE_CONTENT')).toHaveLength(1);
@@ -1080,14 +1085,32 @@ describe('reader AI chat stream', () => {
     expect(mocks.served).not.toHaveBeenCalled();
   });
 
-  it('ignores a page context the reader cannot see', async () => {
+  it('uses the visible default-language article when the localized article is hidden', async () => {
+    const published = context();
+    published.scope.language = 'ar';
+    published.snapshot.project.languages.push({ code: 'ar', isDefault: false, enabled: true });
+    published.versionPages.push({ ...installPage, id: 'hidden-ar', languageCode: 'ar', hidden: true });
+    mocks.context.mockResolvedValue(published);
+    mocks.retrieve.mockResolvedValue({ chunks: [], hits: [], confidence: 0, cacheHit: false });
+    await readEvents(await chatSite('project-1', body({ lang: 'ar', pagePath: 'guides/install' })));
+    expect(mocks.retrieve.mock.calls[0]?.[4]).toMatchObject({ page: { id: 'page-1', path: 'guides/install' } });
+  });
+
+  it('ignores a hidden article that exists in the published version', async () => {
+    mocks.context.mockResolvedValue(context({ versionPages: [{ ...installPage, hidden: true }] }));
+    mocks.retrieve.mockResolvedValue({ chunks: [], hits: [], confidence: 0, cacheHit: false });
+    await readEvents(await chatSite('project-1', body({ pagePath: 'guides/install' })));
+    expect(mocks.retrieve.mock.calls[0]?.[4]).toMatchObject({ page: undefined });
+  });
+
+  it.each(['model_declined', 'unverified', 'empty'])('logs only the refusal diagnostics for %s', async (reason) => {
     mocks.stream.mockReturnValue({
       deltas: (async function* () {
         // The model declines without streaming any text.
       })(),
       result: Promise.resolve({
         status: 'no_answer',
-        noAnswerReason: 'model_declined',
+        noAnswerReason: reason,
         answer: 'No.',
         citations: [],
         droppedParagraphs: 0,
@@ -1095,8 +1118,8 @@ describe('reader AI chat stream', () => {
         latencyMs: 1,
       }),
     });
-    await readEvents(await chatSite('project-1', body({ pagePath: 'internal/secret' })));
-    expect(mocks.retrieve.mock.calls[0]?.[4]).toMatchObject({ page: undefined });
+    await readEvents(await chatSite('project-1', body({ pagePath: 'guides/install' })));
+    expect(mocks.info.mock.calls).toEqual([[{ reason, chunkCount: 1, retrievalConfidence: 0.8, pageContext: true }, 'AI chat returned no answer']]);
   });
 });
 
