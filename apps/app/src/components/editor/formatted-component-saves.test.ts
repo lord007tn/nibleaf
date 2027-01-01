@@ -198,6 +198,21 @@ it('keeps the ending after the final changed line of a block', () => {
   expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('beta', '**beta**'));
 });
 
+it.each([
+  ['CRLF', '\r\n', '\n'],
+  ['LF', '\n', '\r\n'],
+] as const)('keeps the original %s after Enter at the end of a line and typing below it', (_name, original, usual) => {
+  const source = ['<Note>', '    Deep', '', '        code', '</Note>', '', '<Note>', 'x', '', `Alpha beta gamma${original}`, 'last', '</Note>'].join(
+    usual,
+  );
+  const loaded = load(source);
+  editor.commands.setTextSelection(position('gamma') + 'gamma'.length);
+  expect(editor.commands.splitBlock()).toBe(true);
+  editor.view.dispatch(editor.state.tr.insertText('typed'));
+  const expected = source.replace(`gamma${original}`, `gamma${original}${usual}typed${usual}`);
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(expected);
+});
+
 it.each(['Tip', 'Note'])('retries the literal save when Enter at the start of a %s fails to reopen', (tag) => {
   const source = `<${tag}>\n  Alpha beta gamma\n</${tag}>\n\n<Note>\n    Deep\n\n        code\n</Note>`;
   const loaded = load(source);
