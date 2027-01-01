@@ -167,3 +167,10 @@ describe('projection robustness (#341)', () => {
     }
   });
 });
+
+it.each([md, portable])('projects paragraphs and samples relative to their tab', (project) => {
+  const source = '<Tabs>\n  <Tab title="A">\n    First\n\n    Second\n\n    ~~~js\n    if (ok)\n      go()\n    ~~~\n  </Tab>\n</Tabs>';
+  const projected = project(source);
+  expect(projected).toContain('First\n\nSecond');
+  expect(projected).toContain('~~~js\nif (ok)\n  go()\n~~~');
+});
