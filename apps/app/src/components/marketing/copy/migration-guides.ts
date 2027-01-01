@@ -14,6 +14,11 @@ export const mintlifyGuide = {
   ar: { label: 'انقل توثيقك إلى Nibleaf', href: 'https://docs.nibleaf.com/ar/use-nibleaf/migration' },
 };
 
+export const gitGuide = {
+  en: { label: 'Connect a GitHub repository', href: 'https://docs.nibleaf.com/use-nibleaf/git-authoring' },
+  ar: { label: 'ربط مستودع GitHub', href: 'https://docs.nibleaf.com/ar/use-nibleaf/git-authoring' },
+};
+
 export const readmeGuide = {
   en: { label: 'Move from ReadMe', href: 'https://docs.nibleaf.com/use-nibleaf/migrate-from-readme' },
   ar: { label: 'الانتقال من ReadMe', href: 'https://docs.nibleaf.com/ar/use-nibleaf/migrate-from-readme' },

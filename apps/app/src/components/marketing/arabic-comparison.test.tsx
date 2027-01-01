@@ -129,6 +129,9 @@ describe('Arabic comparison pages', () => {
           route,
         ).toHaveLength(1);
       }
+      for (const source of root.querySelectorAll('#alternatives td a')) {
+        expect(markdown).toContain(`](${source.getAttribute('href')})`);
+      }
       for (const url of links) {
         expect(publishedDocs.has(url), url).toBe(true);
         expect(markdown).toContain(`](${url})`);
@@ -250,6 +253,7 @@ describe('alternatives and migration', () => {
     ] as const) {
       const opening = root.querySelector('main h1 + p')?.textContent ?? '';
       expect(opening).toContain(lang === 'ar' ? `بدائل ${data.competitorName}` : data.heading);
+      const wiki = data.slug === 'wikijs';
       expect(opening.split('. ')[0]).toContain(lang === 'ar' ? 'مفتوح المصدر' : 'open source');
       expect(opening).toContain(lang === 'ar' ? 'Nibleaf (منتجنا' : 'Nibleaf (our product');
       expect(opening.startsWith(lang === 'ar' ? 'نقارن هنا خمسة' : 'Five ')).toBe(true);
@@ -267,13 +271,42 @@ describe('alternatives and migration', () => {
       expect(table?.querySelectorAll('tbody tr')).toHaveLength(6);
       expect(table?.querySelectorAll('tbody td')).toHaveLength(30);
       expect(table?.textContent).not.toContain(lang === 'ar' ? 'لم نتحقق منه' : 'Not verified');
-      expect(table?.querySelector('a[href="https://scalar.com/pricing"]')?.textContent).toMatch(/\$150.*\$125.*Pro/);
+      if (wiki) {
+        if (lang === 'ar') {
+          const tokens = [...root.querySelectorAll('#alternatives p bdi')].map((node) => node.textContent);
+          expect(tokens).toEqual(expect.arrayContaining(['Wiki.js 2.x', 'Wiki.js 3.x']));
+        }
+        expect(table?.querySelectorAll('td a')).toHaveLength(30);
+        expect(table?.querySelector('a[href="https://github.com/lord007tn/nibleaf/blob/main/LICENSE"]')?.textContent).toBe('AGPL-3.0');
+        const gitCells = [...(table?.querySelectorAll('tbody tr:nth-child(2) td a') ?? [])];
+        expect(gitCells.slice(1, 3).map((cell) => cell.textContent)).toEqual(
+          lang === 'ar' ? ['لا يذكر مزامنة Git', 'لا يتضمّن إضافة لمزامنة Git'] : ['No Git sync listed', 'No Git sync extension bundled'],
+        );
+        expect(gitCells[2]?.getAttribute('href')).toBe('https://www.mediawiki.org/wiki/Bundled_extensions_and_skins');
+        for (const href of [
+          'https://github.com/outline/outline/blob/main/LICENSE',
+          'https://www.mediawiki.org/wiki/Extension:VisualEditor',
+          'https://www.mediawiki.org/wiki/Copyright',
+          'https://docs.astro.build/en/guides/deploy/',
+          'https://js.wiki/blog/',
+          'https://docs.js.wiki/setup/upgrade',
+          'https://docs.js.wiki/setup/requirements',
+          'https://docs.js.wiki/admin/extensions',
+          'https://js.wiki/',
+        ]) {
+          expect(root.querySelector(`#alternatives a[href="${href}"]`)).not.toBeNull();
+        }
+      } else {
+        expect(table?.querySelector('a[href="https://scalar.com/pricing"]')?.textContent).toMatch(/\$150.*\$125.*Pro/);
+      }
       expect(table?.querySelector('a[href="https://github.com/withastro/starlight/blob/main/LICENSE"]')?.textContent).toBe('MIT');
       expect(root.querySelector('#alternatives')?.textContent).toContain(lang === 'ar' ? '1 يناير 2027' : 'January 1, 2027');
       expect(root.querySelector('#alternatives nav')?.getAttribute('aria-label')).toBe(lang === 'ar' ? 'بدائل أخرى' : 'Other alternatives');
       const prefix = lang === 'ar' ? '/ar' : '';
+      expect(root.querySelectorAll('#alternatives nav a')).toHaveLength(3);
+      expect(root.querySelector(`#alternatives nav a[href="${prefix}${data.path}"]`)).toBeNull();
       for (const other of roundups.filter((item) => item.slug !== data.slug)) {
-        expect(root.querySelector(`main a[href="${prefix}${other.path}"]`)).not.toBeNull();
+        expect(root.querySelector(`#alternatives nav a[href="${prefix}${other.path}"]`)).not.toBeNull();
       }
     }
   });
@@ -296,7 +329,7 @@ describe('alternatives and migration', () => {
   });
 
   it.each(migrating)('links the migration guide from the block on %s and %s', (path, _englishPath, arabic, english) => {
-    const guide = path.endsWith('mintlify') ? 'migration' : `migrate-from-${path.split('/').at(-1)}`;
+    const guide = path.endsWith('wikijs') ? 'git-authoring' : path.endsWith('mintlify') ? 'migration' : `migrate-from-${path.split('/').at(-1)}`;
     for (const [root, prefix] of [
       [arabic(), 'ar/'],
       [english(), ''],

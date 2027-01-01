@@ -1,5 +1,5 @@
 import { 'marketing.alternatives.other' as otherAlternatives } from '@nibleaf/i18n/messages';
-import { checkedOn, SCALAR_FACTS } from '@/lib/comparison-facts';
+import { ALTERNATIVES_CHECKED_ON, checkedOn } from '@/lib/comparison-facts';
 import { PRICING_FACTS } from './pricing-facts';
 import type { ComparisonPageCopy } from './types';
 
@@ -61,7 +61,7 @@ export const comparisonPageEn: ComparisonPageCopy = {
   alternatives: {
     navLabel: otherAlternatives({}, { locale: 'en' }),
     ourProduct: 'Our product',
-    checked: `We checked the comparison table on ${checkedOn('en', SCALAR_FACTS.asOf)}.`,
+    checked: `We checked the comparison table on ${checkedOn('en', ALTERNATIVES_CHECKED_ON)}.`,
     title: (name) => `Five ${name} alternatives compared`,
     link: (name) => `${name} alternatives`,
     bestFor: 'Best for:',

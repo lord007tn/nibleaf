@@ -80,14 +80,16 @@ describe('competitor facts', () => {
     { lang: 'ar', pages: roundupsAr },
   ])('shows checked Scalar and Starlight facts and manual migration steps in $lang', ({ pages, lang }) => {
     const english = lang === 'en';
-    for (const { alternatives } of pages) {
-      expect(alternatives.find(({ name }) => name === 'Scalar')?.facts).toMatchObject({
-        editor: english ? 'Web editor, or Markdown and MDX files' : 'محرّر ويب أو ملفات Markdown وMDX',
-        hosting: english ? 'Hosted, with self-hosting for the API reference' : 'مستضاف، ويمكنك استضافة مرجع API ذاتيًا',
-        license: english ? 'MIT for the API reference and client' : 'ترخيص MIT لمرجع API وعميله',
-        domains: english ? 'Included from Pro' : 'متاحة بدءًا من خطة Pro',
-        price: english ? '$150/month, or $125/month billed yearly (Pro)' : '$150 شهريًا أو $125 شهريًا عند الدفع سنويًا (Pro)',
-      });
+    for (const { alternatives, slug } of pages) {
+      if (slug !== 'wikijs') {
+        expect(alternatives.find(({ name }) => name === 'Scalar')?.facts).toMatchObject({
+          editor: english ? 'Web editor, or Markdown and MDX files' : 'محرّر ويب أو ملفات Markdown وMDX',
+          hosting: english ? 'Hosted, with self-hosting for the API reference' : 'مستضاف، ويمكنك استضافة مرجع API ذاتيًا',
+          license: english ? 'MIT for the API reference and client' : 'ترخيص MIT لمرجع API وعميله',
+          domains: english ? 'Included from Pro' : 'متاحة بدءًا من خطة Pro',
+          price: english ? '$150/month, or $125/month billed yearly (Pro)' : '$150 شهريًا أو $125 شهريًا عند الدفع سنويًا (Pro)',
+        });
+      }
       expect(alternatives.find(({ name }) => name === 'Starlight')?.facts).toMatchObject({
         editor: english ? 'Any code editor' : 'أي محرّر شيفرة',
         git: english ? 'Files in your Git repository' : 'ملفات في مستودع Git الخاص بك',
@@ -105,6 +107,41 @@ describe('competitor facts', () => {
     expect(redirects?.outcome).toBe('lost');
     expect(redirects?.text).toContain(lang === 'en' ? 'Settings → Redirects' : 'الإعدادات ← إعادة التوجيه');
     expect(redirects?.text).toMatch(/old-guide.*guides\/setup/);
+  });
+
+  it.each([
+    { lang: 'en', pages: roundups },
+    { lang: 'ar', pages: roundupsAr },
+  ])('checks Wiki.js metadata, sources and migration limits in $lang', ({ pages, lang }) => {
+    const wiki = pages.find(({ slug }) => slug === 'wikijs');
+    if (!wiki) throw new Error('Missing Wiki.js roundup');
+    expect(wiki.metaTitle).toContain('2027');
+    expect(wiki.metaTitle.length).toBeLessThanOrEqual(60);
+    expect(wiki.metaDescription.length).toBeLessThanOrEqual(160);
+    expect(wiki.alternatives.map(({ name }) => name)).toEqual(['Nibleaf', 'BookStack', 'MediaWiki', 'Docusaurus', 'Starlight']);
+    for (const entry of wiki.alternatives) {
+      for (const [field, value] of Object.entries(entry.facts)) {
+        const source = entry.sources?.[field as keyof typeof entry.facts];
+        expect(value).toBeTruthy();
+        expect(source).toMatch(/^https:\/\//u);
+      }
+    }
+    expect(wiki.alternatives[0]?.facts.license).toBe('AGPL-3.0');
+    expect(wiki.alternatives[2]?.facts.license).toBe('GPL-2.0-or-later');
+    expect(wiki.alternatives[2]?.facts.editor).toContain('VisualEditor');
+    const { source, rows } = wiki.migration;
+    expect(source).toContain(lang === 'en' ? 'copy of the repository' : 'نسخة من المستودع');
+    expect(source).toContain('webhook');
+    expect(wiki.faqs[0]?.a).toMatch(/SAML.*Git.*BookStack/u);
+    expect(rows.find(({ item }) => item === 'pages')?.text).toContain(lang === 'en' ? 'Content path' : 'مسار المحتوى');
+    expect(source).toContain(lang === 'en' ? 'no Wiki.js importer' : 'لا يوجد في Nibleaf مستورد خاص بـ Wiki.js');
+    expect(source).toContain(lang === 'en' ? 'private repository' : 'مستودع خاص');
+    expect(source).toMatch(/Git.*Markdown.*GitHub/u);
+    expect(rows.find(({ item }) => item === 'pages')?.text).toMatch(/GitHub.*\.md.*\.mdx/u);
+    const lost = rows.find(({ item }) => item === 'access');
+    expect(lost?.outcome).toBe('lost');
+    expect(lost?.text).toContain(lang === 'en' ? 'Images and attachments' : 'الصور والمرفقات');
+    expect(lost?.text).toContain(lang === 'en' ? 'page history, tags, permissions and comments' : 'سجلّ الصفحات والوسوم والصلاحيات والتعليقات');
   });
 
   it('says any failed Mintlify import preserves the draft', () => {
@@ -207,7 +244,7 @@ const plans = (text: string, path = ''): string[] => {
 /** What must be the same in both languages: everything but the sentences, and the dates and paths each has its own of. */
 const LOCALIZED_VALUES = /(?:^|\.)(?:path|url|sourceUrl|sourceLabel|asOf)$/;
 
-const monthNames = /December|ديسمبر/gu;
+const monthNames = /December|ديسمبر|January|يناير/gu;
 
 describe('Arabic comparisons', () => {
   it('detects a dropped Free plan name at the start of a sentence', () => {
@@ -256,8 +293,9 @@ describe('Arabic comparisons', () => {
   it('carries the English check date', () => {
     for (const [index, english] of [...comparisons, ...roundups].entries()) {
       const arabic = [...comparisonsAr, ...roundupsAr][index]?.competitorPricing.asOf ?? '';
-      expect(english.competitorPricing.asOf).toBe('December 29, 2026');
-      expect(arabic).toBe('29 ديسمبر 2026');
+      const wiki = english.slug === 'wikijs';
+      expect(english.competitorPricing.asOf).toBe(wiki ? 'January 1, 2027' : 'December 29, 2026');
+      expect(arabic).toBe(wiki ? '1 يناير 2027' : '29 ديسمبر 2026');
       expect(numbers(arabic)).toEqual(numbers(english.competitorPricing.asOf));
       expect(arabic.match(monthNames)).toHaveLength(1);
     }
