@@ -3248,6 +3248,7 @@
   "settings_integrations_verifiedtoast": "Integration verified",
   "settings_integrations_deletedtoast": "Integration deleted",
   "settings_integrations_testmessage": "Nibleaf integration verification succeeded.",
+  "marketing.alternatives.other": "Other alternatives",
   "marketing.release.searchPublishing": "Built-in full-text and fuzzy search on every publish",
   "marketing.release.searchCapability": "Built-in full-text and fuzzy search",
   "marketing.release.stack": "PostgreSQL, Hono, TanStack Start, BullMQ, built-in search and S3-compatible storage form the deployment architecture. Optional Qdrant (hybrid retrieval and Ask AI) and ClickHouse (docs-owner insights) services are available on Nibleaf Cloud and in self-hosted v0.2.1. The self-hosted release provides source and Docker Compose deployment configuration; check release assets and prerequisites before installing.",

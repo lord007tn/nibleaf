@@ -1,5 +1,5 @@
 import { draftSource } from '@/components/marketing/copy/ai.en';
-import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, NIBLEAF_FACTS, README_FACTS, usd } from '@/lib/comparison-facts';
+import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, NIBLEAF_FACTS, README_FACTS, SCALAR_FACTS, usd } from '@/lib/comparison-facts';
 import { ENTITY_SENTENCE } from '@/lib/marketing-seo';
 
 /**
@@ -27,6 +27,7 @@ const capitalized = (word: string) => `${word.charAt(0).toUpperCase()}${word.sli
 
 const { starter: mintlifyStarter, pro: mintlifyPro } = MINTLIFY_FACTS;
 const { premium: gitbookPremium, ultimate: gitbookUltimate, perUser: gitbookPerUser } = GITBOOK_FACTS;
+const { pro: scalarPro } = SCALAR_FACTS;
 const { starter: readmeStarter, pro: readmePro } = README_FACTS;
 const mintlifyFreeEditors = `${capitalized(WORDS[MINTLIFY_FACTS.freeEditors])} editors`;
 const gitbookFreeUsers = `${WORDS[GITBOOK_FACTS.free.users]} user`;
@@ -110,6 +111,7 @@ export type AlternativeField = 'editor' | 'git' | 'hosting' | 'license' | 'domai
 export type AlternativeFacts = Record<AlternativeField, string | null>;
 
 interface AlternativeEntry {
+  sources?: Partial<Record<AlternativeField, string>>;
   facts: AlternativeFacts;
   name: string;
   url: string;
@@ -656,8 +658,8 @@ const nibleafVsDocusaurus: Comparison = {
 const nibleafAlternativeEntry: AlternativeEntry = {
   name: 'Nibleaf',
   facts: {
-    editor: 'Visual Markdown',
-    git: 'Two-way GitHub',
+    editor: 'Visual editor for Markdown',
+    git: 'Two-way GitHub sync',
     hosting: 'Hosted or self-hosted',
     license: NIBLEAF_FACTS.license,
     domains: 'Included',
@@ -687,7 +689,19 @@ const docusaurusEntry: AlternativeEntry = {
 
 const starlightEntry: AlternativeEntry = {
   name: 'Starlight',
-  facts: { editor: null, git: null, hosting: 'Self-hosted', license: 'Open source', domains: 'Through your host', price: 'Free' },
+  sources: {
+    editor: 'https://docs.astro.build/en/editor-setup/',
+    git: 'https://docs.astro.build/en/guides/deploy/',
+    license: 'https://github.com/withastro/starlight/blob/main/LICENSE',
+  },
+  facts: {
+    editor: 'Any code editor',
+    git: 'Files in your Git repository',
+    hosting: 'Self-hosted',
+    license: 'MIT',
+    domains: 'Through your host',
+    price: 'Free',
+  },
   url: 'https://starlight.astro.build',
   description: 'This Astro theme builds a static site from Markdown, Markdoc or MDX with search, internationalization and dark mode.',
   bestFor: 'Fast static docs sites with minimal setup, especially if you already like Astro.',
@@ -695,8 +709,23 @@ const starlightEntry: AlternativeEntry = {
 
 const scalarEntry: AlternativeEntry = {
   name: 'Scalar',
-  facts: { editor: null, git: 'Two-way Git sync', hosting: null, license: 'MIT for the API client', domains: null, price: null },
-  url: 'https://scalar.com/pricing',
+  sources: {
+    editor: 'https://scalar.com/products/docs/getting-started',
+    hosting: 'https://github.com/scalar/scalar#readme',
+    domains: 'https://scalar.com/products/docs',
+    // The client license is confirmed separately at https://scalar.com/products/api-client.
+    license: 'https://scalar.com/products/docs',
+    price: SCALAR_FACTS.sourceUrl,
+  },
+  facts: {
+    editor: 'Web editor, or Markdown and MDX files',
+    git: 'Two-way Git sync',
+    hosting: 'Hosted, with self-hosting for the API reference',
+    license: 'MIT for the API reference and client',
+    domains: 'Included from Pro',
+    price: `${usd(scalarPro.monthly)}/month, or ${usd(scalarPro.annual)}/month billed yearly (Pro)`,
+  },
+  url: 'https://scalar.com/products/docs',
   description:
     'Scalar generates interactive references from OpenAPI or AsyncAPI and supports Markdown and MDX guides. Publishing a docs site requires a paid plan after the seven-day trial.',
   bestFor: 'Teams whose documentation is primarily an API reference.',
@@ -723,7 +752,7 @@ const mintlifyEntry: AlternativeEntry = {
     editor: 'Web editor for MDX',
     git: 'GitHub and GitLab',
     hosting: 'Hosted, with self-hosting on Enterprise',
-    license: 'Closed platform',
+    license: 'Platform is not open source',
     domains: 'Included on Free',
     price: 'Free',
   },
@@ -750,7 +779,7 @@ const mintlifyMigration: Migration = {
     {
       item: 'redirects',
       outcome: 'lost',
-      text: 'The import result lists how many redirects were left out. After importing, add each redirect under Settings → Appearance → Redirects, for example `/old-guide` to `/guides/setup`.',
+      text: 'The import result lists how many redirects were left out. After importing, add each redirect under Settings → Redirects, for example `/old-guide` to `/guides/setup`.',
     },
     {
       item: 'api',
@@ -806,13 +835,13 @@ const mintlifyAlternatives: AlternativesRoundup = {
   path: '/alternatives/mintlify',
   competitorName: 'Mintlify',
   competitorUrl: 'https://www.mintlify.com',
-  metaTitle: 'Mintlify alternatives: 5 hosted and open-source tools (2026)',
+  metaTitle: 'Mintlify alternatives: 5 hosted and open-source tools (2027)',
   metaDescription:
     'Compare five Mintlify alternatives by editor, Git workflow, hosting, license, custom domains and starting price. See how to move your docs to Nibleaf.',
   heading: 'Mintlify alternatives',
   breadcrumbName: 'Mintlify alternatives',
   directAnswer: [
-    `The five Mintlify alternatives are Nibleaf (open source under ${NIBLEAF_FACTS.license}), Docusaurus, Starlight, Scalar, and GitBook. You can self-host Nibleaf with Docker Compose.`,
+    `Five Mintlify alternatives are Nibleaf (our product, open source under ${NIBLEAF_FACTS.license}), Docusaurus, Starlight, Scalar, and GitBook. You can self-host Nibleaf with Docker Compose.`,
   ],
   competitorPricing: mintlifyPricing,
   alternatives: [nibleafAlternativeEntry, docusaurusEntry, starlightEntry, scalarEntry, gitbookEntry],
@@ -843,13 +872,13 @@ const gitbookAlternatives: AlternativesRoundup = {
   path: '/alternatives/gitbook',
   competitorName: 'GitBook',
   competitorUrl: 'https://www.gitbook.com',
-  metaTitle: 'GitBook alternatives: 5 open-source and hosted tools (2026)',
+  metaTitle: 'GitBook alternatives: 5 open-source and hosted tools (2027)',
   metaDescription:
     'Compare five GitBook alternatives by editor, Git workflow, hosting, license, custom domains and starting price. See how to move your docs to Nibleaf.',
   heading: 'GitBook alternatives',
   breadcrumbName: 'GitBook alternatives',
   directAnswer: [
-    `The five GitBook alternatives are Nibleaf (open source under ${NIBLEAF_FACTS.license}), Docusaurus, Starlight, Scalar, and Mintlify. You can self-host Nibleaf with Docker Compose.`,
+    `Five GitBook alternatives are Nibleaf (our product, open source under ${NIBLEAF_FACTS.license}), Docusaurus, Starlight, Scalar, and Mintlify. You can self-host Nibleaf with Docker Compose.`,
   ],
   competitorPricing: gitbookPricing,
   alternatives: [nibleafAlternativeEntry, docusaurusEntry, starlightEntry, scalarEntry, mintlifyEntry],
@@ -878,23 +907,28 @@ const readmeAlternatives: AlternativesRoundup = {
   image: 'reader',
   migration: {
     source:
-      'Nibleaf has no ReadMe importer. Export your guides as Markdown, prepare the files by hand and use the GitBook importer. It needs a public GitHub repository. Remove private content before you push any files.',
+      'Nibleaf has no ReadMe importer. Export your guides as Markdown, prepare the files by hand and use the GitBook importer. This importer needs a public GitHub repository. Remove private content before you push any files. For a private repository, use the Git connection instead.',
     rows: [
       { item: 'pages', outcome: 'moves', text: 'Pages, subpages and their order if you list them in `SUMMARY.md`' },
       { item: 'categories', outcome: 'changes', text: 'Category headings in `SUMMARY.md` become sidebar headings' },
+      {
+        item: 'blocks',
+        outcome: 'lost',
+        text: 'Rewrite reusable content, embeds and ReadMe tables in Markdown to keep them. Links such as `doc:limits` break.',
+      },
       { item: 'api', outcome: 'lost', text: 'Rebuild the API reference from your OpenAPI file and recreate versions and translations by hand' },
     ],
   },
   path: '/alternatives/readme',
   competitorName: 'ReadMe',
   competitorUrl: 'https://readme.com',
-  metaTitle: 'ReadMe alternatives: 5 API and product-docs options (2026)',
+  metaTitle: 'ReadMe alternatives: 5 API and product-docs options (2027)',
   metaDescription:
     'Compare five ReadMe alternatives by editor, Git workflow, hosting, license, custom domains and starting price. See how to move your docs to Nibleaf.',
   heading: 'ReadMe alternatives',
   breadcrumbName: 'ReadMe alternatives',
   directAnswer: [
-    `The five ReadMe alternatives are Nibleaf (open source under ${NIBLEAF_FACTS.license}), Scalar, Mintlify, Docusaurus, and Starlight. You can self-host Nibleaf with Docker Compose.`,
+    `Five ReadMe alternatives are Nibleaf (our product, open source under ${NIBLEAF_FACTS.license}), Scalar, Mintlify, Docusaurus, and Starlight. You can self-host Nibleaf with Docker Compose.`,
   ],
   competitorPricing: readmePricing,
   alternatives: [nibleafAlternativeEntry, scalarEntry, mintlifyEntry, docusaurusEntry, starlightEntry],

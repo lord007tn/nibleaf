@@ -136,11 +136,21 @@ function AlternativesTable({ data, copy, lang }: Omit<AlternativesViewProps, 'ni
               <th className="sticky start-0 bg-background py-3 pe-3 text-start font-medium" scope="row">
                 {isolateLatin(labels.fields[field], lang)}
               </th>
-              {data.alternatives.map((alt) => (
-                <td key={alt.name} className="px-3 py-3 text-muted-foreground">
-                  {isolateLatin(alt.facts[field] ?? labels.unverified, lang)}
-                </td>
-              ))}
+              {data.alternatives.map((alt) => {
+                const value = alt.facts[field];
+                const source = alt.sources?.[field];
+                return (
+                  <td key={alt.name} className="px-3 py-3 text-muted-foreground">
+                    {source && value ? (
+                      <a href={source} className="underline underline-offset-4">
+                        {isolateLatin(value, lang)}
+                      </a>
+                    ) : (
+                      isolateLatin(value ?? labels.unverified, lang)
+                    )}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>
@@ -162,16 +172,26 @@ export function AlternativesView({ data, nibleafPricing, copy, lang }: Alternati
         <ol className="mt-6 divide-y divide-border">
           {data.alternatives.map((alt) => (
             <li key={alt.name} className="grid gap-3 py-6 sm:grid-cols-[11rem_1fr] sm:gap-8">
-              <h3 className="font-semibold text-lg">
+              <div className="flex flex-wrap content-start items-baseline gap-2">
+                <h3 className="font-semibold text-lg">
+                  {alt.isNibleaf ? (
+                    alt.name
+                  ) : (
+                    <a
+                      className="inline-flex items-center gap-2 underline underline-offset-4"
+                      href={alt.url}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <bdi>{alt.name}</bdi>
+                      <ExternalLink className="size-4" aria-hidden="true" />
+                    </a>
+                  )}
+                </h3>
                 {alt.isNibleaf ? (
-                  alt.name
-                ) : (
-                  <a className="inline-flex items-center gap-2 underline underline-offset-4" href={alt.url} rel="noopener noreferrer" target="_blank">
-                    <bdi>{alt.name}</bdi>
-                    <ExternalLink className="size-4" aria-hidden="true" />
-                  </a>
-                )}
-              </h3>
+                  <span className="rounded-md bg-muted px-2 py-1 font-medium text-muted-foreground text-xs">{copy.alternatives.ourProduct}</span>
+                ) : null}
+              </div>
               <div className="space-y-2 leading-relaxed">
                 <p>
                   <span className="font-medium">{copy.alternatives.bestFor}</span> {isolateLatin(alt.bestFor, lang)}
@@ -184,11 +204,11 @@ export function AlternativesView({ data, nibleafPricing, copy, lang }: Alternati
             </li>
           ))}
         </ol>
-        <p className="mt-4 text-muted-foreground text-sm leading-relaxed">{isolateLatin(copy.hero.disclosure(data.competitorPricing.asOf), lang)}</p>
+        <p className="mt-4 text-muted-foreground text-sm leading-relaxed">{isolateLatin(copy.alternatives.checked, lang)}</p>
         <p className="mt-3 text-muted-foreground text-sm leading-relaxed">
           <Rich text={copy.hero.availability} lang={lang} linkClassName="underline underline-offset-2" />
         </p>
-        <nav className="mt-6 flex flex-wrap gap-x-6 gap-y-3 text-sm" aria-label={copy.guide.label}>
+        <nav className="mt-6 flex flex-wrap gap-x-6 gap-y-3 text-sm" aria-label={copy.alternatives.navLabel}>
           {['GitBook', 'Mintlify', 'ReadMe']
             .filter((name) => name !== data.competitorName)
             .map((name) => (

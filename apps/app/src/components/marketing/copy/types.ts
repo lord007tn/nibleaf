@@ -368,6 +368,9 @@ export interface ComparisonPageCopy {
   /** Shown on the GitBook and Mintlify pages. */
   guide: { label: string; text: RichText };
   alternatives: {
+    navLabel: string;
+    ourProduct: string;
+    checked: string;
     title: (competitor: string) => string;
     link: (competitor: string) => string;
     bestFor: string;

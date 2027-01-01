@@ -1,5 +1,5 @@
 import type { AlternativeFacts } from '@/lib/comparison-data';
-import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, NIBLEAF_FACTS, README_FACTS, usd } from '@/lib/comparison-facts';
+import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, NIBLEAF_FACTS, README_FACTS, SCALAR_FACTS, usd } from '@/lib/comparison-facts';
 import { draftSource } from './ai.ar';
 import { ENTITY_SENTENCE_AR } from './entity-sentence.ar';
 
@@ -66,6 +66,7 @@ const AS_OF = checkedOn('ar');
 const { license, release, importNodeLimit } = NIBLEAF_FACTS;
 const { starter: mintlifyStarter, pro: mintlifyPro } = MINTLIFY_FACTS;
 const { premium: gitbookPremium, ultimate: gitbookUltimate, perUser: gitbookPerUser } = GITBOOK_FACTS;
+const { pro: scalarPro } = SCALAR_FACTS;
 const { starter: readmeStarter, pro: readmePro } = README_FACTS;
 
 // Counts written as Arabic words. A new value needs its phrase here.
@@ -543,7 +544,7 @@ export const COMPARISONS_AR: Record<string, ComparisonText> = {
 export const ALTERNATIVES_AR: Record<string, { facts: AlternativeFacts; description: string; bestFor: string }> = {
   Nibleaf: {
     facts: {
-      editor: 'محرّر Markdown مرئي',
+      editor: 'محرّر مرئي لملفات Markdown',
       git: 'مزامنة ثنائية الاتجاه مع GitHub',
       hosting: 'مستضاف أو مستضاف ذاتيًا',
       license,
@@ -567,12 +568,26 @@ export const ALTERNATIVES_AR: Record<string, { facts: AlternativeFacts; descript
     bestFor: 'فرق المطورين التي تريد docs-as-code مع تحكم كامل في مشروع React.',
   },
   Starlight: {
-    facts: { editor: null, git: null, hosting: 'استضافة ذاتية', license: 'مفتوح المصدر', domains: 'عبر مزوّد الاستضافة', price: 'مجانًا' },
+    facts: {
+      editor: 'أي محرّر شيفرة',
+      git: 'ملفات في مستودع Git الخاص بك',
+      hosting: 'استضافة ذاتية',
+      license: 'MIT',
+      domains: 'عبر مزوّد الاستضافة',
+      price: 'مجانًا',
+    },
     description: 'ينشئ قالب Astro هذا موقعًا ثابتًا من ملفات Markdown أو Markdoc أو MDX، مع البحث والتدويل والوضع الداكن.',
     bestFor: 'مواقع التوثيق الثابتة السريعة بأقل إعداد، خصوصًا إذا كنت تفضّل Astro.',
   },
   Scalar: {
-    facts: { editor: null, git: 'مزامنة Git ثنائية الاتجاه', hosting: null, license: 'ترخيص MIT لعميل API', domains: null, price: null },
+    facts: {
+      editor: 'محرّر ويب أو ملفات Markdown وMDX',
+      git: 'مزامنة Git ثنائية الاتجاه',
+      hosting: 'مستضاف، ويمكنك استضافة مرجع API ذاتيًا',
+      license: 'ترخيص MIT لمرجع API وعميله',
+      domains: 'متاحة بدءًا من خطة Pro',
+      price: `${usd(scalarPro.monthly)} شهريًا أو ${usd(scalarPro.annual)} شهريًا عند الدفع سنويًا (Pro)`,
+    },
     description:
       'يولّد Scalar مراجع تفاعلية من OpenAPI أو AsyncAPI ويدعم أدلّة Markdown وMDX. يتطلّب نشر موقع توثيق خطة مدفوعة بعد تجربة مدتها سبعة أيام.',
     bestFor: 'الفِرق التي يكون توثيقها في الأساس مرجع API.',
@@ -594,7 +609,7 @@ export const ALTERNATIVES_AR: Record<string, { facts: AlternativeFacts; descript
       editor: 'محرّر ويب لملفات MDX',
       git: 'GitHub وGitLab',
       hosting: 'مستضاف، والاستضافة الذاتية في خطة Enterprise',
-      license: 'المنصة مغلقة المصدر',
+      license: 'المنصة ليست مفتوحة المصدر',
       domains: 'متاحة في خطة Free',
       price: 'مجانًا',
     },
@@ -610,7 +625,7 @@ const isNibleafFree = (infrastructure: string) => ({
 
 export const ROUNDUPS_AR: Record<string, RoundupText> = {
   mintlify: {
-    metaTitle: 'بدائل Mintlify: 5 أدوات مستضافة ومفتوحة المصدر (2026)',
+    metaTitle: 'بدائل Mintlify: 5 أدوات مستضافة ومفتوحة المصدر (2027)',
     metaDescription:
       'قارن خمسة بدائل لـ Mintlify من حيث المحرّر وسير عمل Git والاستضافة والترخيص والنطاقات المخصّصة وأقل سعر، وتعرّف على خطوات نقل وثائقك إلى Nibleaf.',
     heading: 'بدائل Mintlify',
@@ -626,13 +641,13 @@ export const ROUNDUPS_AR: Record<string, RoundupText> = {
         restricted: 'تُخفى عن جميع القرّاء الصفحات التي يحدّدها المستودع على أنها مقيّدة',
         dashboardAccess: 'القيود المضبوطة في لوحة تحكم Mintlify فقط. تحقّق ممّن يستطيع قراءة هذه الصفحات قبل النشر',
         redirects:
-          'تُستبعد عمليات إعادة التوجيه وتعرض نتيجة الاستيراد عددها. بعد الاستيراد، أضف كل عملية في الإعدادات ← المظهر ← إعادة التوجيه، مثلًا من `/old-guide` إلى `/guides/setup`.',
+          'تُستبعد عمليات إعادة التوجيه وتعرض نتيجة الاستيراد عددها. بعد الاستيراد، أضف كل عملية في الإعدادات ← إعادة التوجيه، مثلًا من `/old-guide` إلى `/guides/setup`.',
         api: 'صفحات API المولَّدة من ملف OpenAPI',
         snippets: 'لا يُدرج نص المقاطع القابلة لإعادة الاستخدام، ولا تُعرض مكوّنات React المخصّصة. ويبقى النص الموجود داخل المكوّن ظاهرًا',
       },
     },
     directAnswer: [
-      `بدائل Mintlify الخمسة هي Nibleaf (مفتوح المصدر بترخيص ${license})، وDocusaurus، وStarlight، وScalar، وGitBook. يمكنك استضافة Nibleaf بنفسك باستخدام Docker Compose.`,
+      `نقارن هنا خمسة من بدائل Mintlify، وهي Nibleaf (منتجنا، وهو مفتوح المصدر بترخيص ${license})، وDocusaurus، وStarlight، وScalar، وGitBook. يمكنك استضافة Nibleaf بنفسك باستخدام Docker Compose.`,
     ],
     faqs: [
       {
@@ -651,7 +666,7 @@ export const ROUNDUPS_AR: Record<string, RoundupText> = {
     ],
   },
   gitbook: {
-    metaTitle: 'بدائل GitBook: 5 أدوات مفتوحة المصدر ومستضافة (2026)',
+    metaTitle: 'بدائل GitBook: 5 أدوات مفتوحة المصدر ومستضافة (2027)',
     metaDescription:
       'قارن خمسة بدائل لـ GitBook من حيث المحرّر وسير عمل Git والاستضافة والترخيص والنطاقات المخصّصة وأقل سعر، وتعرّف على خطوات نقل وثائقك إلى Nibleaf.',
     heading: 'بدائل GitBook',
@@ -676,7 +691,7 @@ export const ROUNDUPS_AR: Record<string, RoundupText> = {
       redirect: 'ليبقى رابط قديم يعمل، أضفه إلى `.gitbook.yaml` قبل الاستيراد:',
     },
     directAnswer: [
-      `بدائل GitBook الخمسة هي Nibleaf (مفتوح المصدر بترخيص ${license})، وDocusaurus، وStarlight، وScalar، وMintlify. يمكنك استضافة Nibleaf بنفسك باستخدام Docker Compose.`,
+      `نقارن هنا خمسة من بدائل GitBook، وهي Nibleaf (منتجنا، وهو مفتوح المصدر بترخيص ${license})، وDocusaurus، وStarlight، وScalar، وMintlify. يمكنك استضافة Nibleaf بنفسك باستخدام Docker Compose.`,
     ],
     faqs: [
       {
@@ -698,21 +713,22 @@ export const ROUNDUPS_AR: Record<string, RoundupText> = {
     ],
   },
   readme: {
-    metaTitle: 'بدائل ReadMe: 5 خيارات لوثائق API والمنتجات (2026)',
+    metaTitle: 'بدائل ReadMe: 5 خيارات لوثائق API والمنتجات (2027)',
     metaDescription:
       'قارن خمسة بدائل لـ ReadMe من حيث المحرّر وسير عمل Git والاستضافة والترخيص والنطاقات المخصّصة وأقل سعر، وتعرّف على خطوات نقل وثائقك إلى Nibleaf.',
     heading: 'بدائل ReadMe',
     migration: {
       source:
-        'لا يوجد في Nibleaf مستورد خاص بـ ReadMe. صدّر أدلّتك كملفات Markdown وجهّزها يدويًا ثم استخدم مستورد GitBook. يتطلّب الاستيراد مستودع GitHub عامًا. احذف المحتوى الخاص قبل رفع أي ملفات.',
+        'لا يوجد في Nibleaf مستورد خاص بـ ReadMe. صدّر أدلّتك كملفات Markdown وجهّزها يدويًا ثم استخدم مستورد GitBook. يتطلّب هذا المستورد مستودع GitHub عامًا. احذف المحتوى الخاص قبل رفع أي ملفات. إذا كانت وثائقك في مستودع خاص، فاستخدم اتصال Git بدلًا من ذلك.',
       rows: {
         pages: 'الصفحات والصفحات الفرعية وترتيبها إذا أدرجتها في `SUMMARY.md`',
         categories: 'تصبح عناوين الفئات في `SUMMARY.md` عناوين في الشريط الجانبي',
+        blocks: 'للاحتفاظ بالمحتوى القابل لإعادة الاستخدام والتضمينات وجداول ReadMe، أعِد كتابتها بصيغة Markdown. تتعطّل روابط مثل `doc:limits`.',
         api: 'أعِد بناء مرجع API من ملف OpenAPI وأنشئ الإصدارات والترجمات من جديد يدويًا',
       },
     },
     directAnswer: [
-      `بدائل ReadMe الخمسة هي Nibleaf (مفتوح المصدر بترخيص ${license})، وScalar، وMintlify، وDocusaurus، وStarlight. يمكنك استضافة Nibleaf بنفسك باستخدام Docker Compose.`,
+      `نقارن هنا خمسة من بدائل ReadMe، وهي Nibleaf (منتجنا، وهو مفتوح المصدر بترخيص ${license})، وScalar، وMintlify، وDocusaurus، وStarlight. يمكنك استضافة Nibleaf بنفسك باستخدام Docker Compose.`,
     ],
     faqs: [
       {

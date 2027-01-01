@@ -3293,6 +3293,7 @@
   "settings_integrations_verifiedtoast": "تم التحقق من التكامل",
   "settings_integrations_deletedtoast": "تم حذف التكامل",
   "settings_integrations_testmessage": "نجح التحقق من تكامل Nibleaf.",
+  "marketing.alternatives.other": "بدائل أخرى",
   "marketing.release.searchPublishing": "بحث نصي كامل وتقريبي مدمج مع كل نشر",
   "marketing.release.searchCapability": "بحث نصي كامل وتقريبي مدمج",
   "marketing.release.stack": "تتكون معمارية التشغيل من PostgreSQL وHono وTanStack Start وBullMQ والبحث المدمج وتخزين متوافق مع S3. وتتوفر خدمتان اختياريتان على Nibleaf Cloud وفي الإصدار v0.2.1 للاستضافة الذاتية: Qdrant (للاسترجاع الهجين و«اسأل المساعد») وClickHouse (لرؤى أصحاب الوثائق). ويوفّر إصدار الاستضافة الذاتية الشيفرة المصدرية وإعدادات التشغيل بـ Docker Compose. راجع ملفات الإصدار ومتطلباته قبل التثبيت.",
