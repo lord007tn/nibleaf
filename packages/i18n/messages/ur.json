@@ -1803,6 +1803,7 @@
   "settings_import_mintlify_title": "Mintlify",
   "settings_import_mintlify_description": "نیویگیشن، صفحات اور سائٹ کی برانڈنگ امپورٹ کرتا ہے۔",
   "settings_import_mintlify_repo": "عوامی GitHub ریپوزٹری",
+  "settings_import_mintlify_ignorelimit": "‎.mintignore کو آسان بنائیں اور دوبارہ کوشش کریں۔ زیادہ سے زیادہ 64 KiB، 1024 اصول اور ہر اصول میں 8 وائلڈ کارڈ استعمال کریں۔",
   "settings_import_mintlify_limits": "نجی ریپوزٹریز ابھی درآمد نہیں کی جا سکتیں۔ تمام زبانوں اور ورژنز کو ملا کر حد {limit} صفحات اور گروپس ہے۔",
   "settings_import_mintlify_branch": "برانچ (اختیاری)",
   "settings_import_mintlify_invalidrepo": "فارم کے مالک/ریپو کا استعمال کریں۔",

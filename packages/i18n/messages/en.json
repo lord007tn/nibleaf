@@ -1833,6 +1833,7 @@
   "settings_import_mintlify_title": "Mintlify",
   "settings_import_mintlify_description": "Imports navigation, pages and site branding.",
   "settings_import_mintlify_repo": "Public GitHub repository",
+  "settings_import_mintlify_ignorelimit": "Simplify .mintignore and try again. Use up to 64 KiB, 1024 rules and 8 wildcards per rule.",
   "settings_import_mintlify_limits": "Private repositories can’t be imported yet. The limit is {limit} pages and groups, across all languages and versions.",
   "settings_import_mintlify_branch": "Branch (optional)",
   "settings_import_mintlify_invalidrepo": "Use the form owner/repo.",

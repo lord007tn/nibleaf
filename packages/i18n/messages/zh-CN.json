@@ -1739,6 +1739,7 @@
   "settings_import_mintlify_title": "Mintlify",
   "settings_import_mintlify_description": "导入导航、页面和网站品牌。",
   "settings_import_mintlify_repo": "公开的 GitHub 仓库",
+  "settings_import_mintlify_ignorelimit": "请简化 .mintignore 后重试。文件大小不能超过 64 KiB，最多 1024 条规则，每条规则最多 8 个通配符。",
   "settings_import_mintlify_limits": "目前还不能导入私有仓库。所有语言和版本合计最多 {limit} 个页面和分组。",
   "settings_import_mintlify_branch": "分支机构（可选）",
   "settings_import_mintlify_invalidrepo": "使用所有者/存储库表单。",

@@ -1812,6 +1812,7 @@
   "settings_import_mintlify_title": "Mintlify",
   "settings_import_mintlify_description": "Importa la navegación, las páginas y la marca del sitio.",
   "settings_import_mintlify_repo": "Repositorio público de GitHub",
+  "settings_import_mintlify_ignorelimit": "Simplifica .mintignore y vuelve a intentarlo. Usa hasta 64 KiB, 1024 reglas y 8 comodines por regla.",
   "settings_import_mintlify_limits": "Todavía no se pueden importar repositorios privados. El límite es de {limit} páginas y grupos, entre todos los idiomas y versiones.",
   "settings_import_mintlify_branch": "Sucursal (opcional)",
   "settings_import_mintlify_invalidrepo": "Utilice el formulario propietario/repositorio.",

@@ -1739,6 +1739,7 @@
   "settings_import_mintlify_title": "Mintlify",
   "settings_import_mintlify_description": "Mengimpor navigasi, halaman, dan identitas merek situs.",
   "settings_import_mintlify_repo": "Repositori GitHub publik",
+  "settings_import_mintlify_ignorelimit": "Sederhanakan .mintignore lalu coba lagi. Batasnya 64 KiB, 1024 aturan, dan 8 karakter pengganti per aturan.",
   "settings_import_mintlify_limits": "Repositori privat belum dapat diimpor. Batasnya {limit} halaman dan grup, mencakup semua bahasa dan versi.",
   "settings_import_mintlify_branch": "Cabang (opsional)",
   "settings_import_mintlify_invalidrepo": "Gunakan pemilik formulir/repo.",

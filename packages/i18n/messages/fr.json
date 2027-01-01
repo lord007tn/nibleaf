@@ -1812,6 +1812,7 @@
   "settings_import_mintlify_title": "Mintlify",
   "settings_import_mintlify_description": "Importe la navigation, les pages et l’identité du site.",
   "settings_import_mintlify_repo": "Dépôt GitHub public",
+  "settings_import_mintlify_ignorelimit": "Simplifiez .mintignore et réessayez. Limites de 64 Kio, 1 024 règles et 8 caractères génériques par règle.",
   "settings_import_mintlify_limits": "Les dépôts privés ne peuvent pas encore être importés. La limite est de {limit} pages et groupes, toutes langues et versions confondues.",
   "settings_import_mintlify_branch": "Branche (facultatif)",
   "settings_import_mintlify_invalidrepo": "Utilisez le formulaire propriétaire/dépôt.",

@@ -9,7 +9,6 @@ import { settings_import_mintlify_replaced as replacedMessage } from '@nibleaf/i
 import { settings_import_mintlify_versions as versionsMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_versions';
 import { slugify } from '@nibleaf/shared';
 import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
-import ignore from 'ignore';
 import { badRequest, ImportError } from '@/errors';
 import { importDocumentSchema } from '@/validators/importers';
 import {
@@ -30,8 +29,9 @@ import { type ImportDestinations, ImportFinalPaths } from './final-paths';
 import { RemoteAssetMigrator } from './ghost-assets';
 import { getGitHubDefaultBranch, getGitHubSnapshot, getGitHubTextFile, githubRawUrl } from './github';
 import { cleanUpImport } from './import-failure';
+import { ignoredMintlifyFiles, MAX_MINTIGNORE_BYTES, mintignoreLimit } from './mintignore';
 import { MintlifyAccess } from './mintlify-access';
-import { resolveMintlifyConfigAsset, rewriteMintlifyAssetReferences } from './mintlify-assets';
+import { isIgnoredMintlifyImage, resolveMintlifyConfigAsset, rewriteMintlifyAssetReferences } from './mintlify-assets';
 import { buildMintlifyRouteMap, mintlifyInternalLinkTargets, normalizedSourcePath, rewriteMintlifyInternalLinks } from './mintlify-links';
 import {
   findMintlifyConfigPath,
@@ -96,8 +96,8 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     if (!configPath) {
       throw badRequest('No docs.json or mint.json found — is this a Mintlify docs repository?', { reason: 'mintlify_config_missing' });
     }
-    const requiredFile = async (path: string) => {
-      const raw = await loadText(path);
+    const requiredFile = async (path: string, maxBytes?: number) => {
+      const raw = maxBytes ? await getGitHubTextFile(owner, name, branch, path, maxBytes) : await loadText(path);
       if (raw !== null) return raw;
       const configName = repositoryFileName(path, 'the configuration file');
       throw new ImportError({
@@ -108,11 +108,14 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     };
     const baseDir = configPath.slice(0, configPath.lastIndexOf('/') + 1);
     const exclusions = `${baseDir}.mintignore`;
+    let ignored = new Set<string>();
     if (blobs.has(exclusions)) {
-      const rules = ignore().add(await requiredFile(exclusions));
-      for (const file of blobs) {
-        if (file.startsWith(baseDir) && rules.ignores(file.slice(baseDir.length))) blobs.delete(file);
-      }
+      const text = await requiredFile(exclusions, MAX_MINTIGNORE_BYTES).catch((error: unknown) => {
+        if (error instanceof ImportError && error.code === 'import:limit') throw mintignoreLimit();
+        throw error;
+      });
+      ignored = await ignoredMintlifyFiles(text, blobs, baseDir);
+      for (const file of ignored) blobs.delete(file);
     }
     const configName = repositoryFileName(configPath, 'the configuration file');
     const rawConfig = await requiredFile(configPath);
@@ -152,7 +155,9 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         owner,
         name,
         branch,
+        ref,
         access,
+        ignored,
         sourceUrl: input.sourceUrl,
         defaultLanguageCode: defaultLanguage.code,
         configuredLanguages: languageResult.languages.map(({ code }) => code),
@@ -489,6 +494,8 @@ interface ImportState {
 }
 
 interface RepoRef {
+  ref: string;
+  ignored: ReadonlySet<string>;
   configuredLanguages: readonly string[];
   appOrigins: readonly string[];
   defaultLanguageCode: string;
@@ -664,7 +671,7 @@ const importNodes = async (
       throw new ImportError({
         code: 'import:incomplete',
         message: 'A Mintlify navigation page is missing; the draft was preserved. Check the navigation path and try again.',
-        details: repositoryFileDetails(node.path),
+        details: { ...repositoryFileDetails(node.path), ...(pageFile(baseDir, node.path, repo.ignored) ? { sourceFile: '.mintignore' } : {}) },
       });
     }
     const page = await repo.access.page(filePath);
@@ -743,10 +750,13 @@ const importNodes = async (
           `Page "${node.path}" references ${assetReferences.missing.length} image${assetReferences.missing.length === 1 ? '' : 's'} not found in the repository: ${assetReferences.missing.slice(0, 3).join(', ')}.`,
         );
       }
-      const content = normalizeMintlifyMdx(await assets.rewrite(assetReferences.content), (reference) => {
-        summary.fidelityIssues ??= [];
-        summary.fidelityIssues.push({ kind: 'embed', page: node.path, reference });
-      });
+      const content = normalizeMintlifyMdx(
+        await assets.rewrite(assetReferences.content, (source) => !isIgnoredMintlifyImage(source, repo)),
+        (reference) => {
+          summary.fidelityIssues ??= [];
+          summary.fidelityIssues.push({ kind: 'embed', page: node.path, reference });
+        },
+      );
       await writeImportPageContent(target, id, content);
     });
     summary[outcome === 'imported' ? 'imported' : 'updated']++;

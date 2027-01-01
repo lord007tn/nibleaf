@@ -1739,6 +1739,7 @@
   "settings_import_mintlify_title": "Mintlify",
   "settings_import_mintlify_description": "নেভিগেশন, পৃষ্ঠা ও সাইট ব্র্যান্ডিং ইমপোর্ট করে।",
   "settings_import_mintlify_repo": "পাবলিক GitHub রিপোজিটরি",
+  "settings_import_mintlify_ignorelimit": ".mintignore সহজ করে আবার চেষ্টা করুন। সর্বোচ্চ 64 KiB, 1024টি নিয়ম এবং প্রতি নিয়মে 8টি ওয়াইল্ডকার্ড ব্যবহার করুন।",
   "settings_import_mintlify_limits": "প্রাইভেট রিপোজিটরি এখনও ইমপোর্ট করা যায় না। সব ভাষা ও সংস্করণ মিলিয়ে সীমা {limit}টি পৃষ্ঠা ও গ্রুপ।",
   "settings_import_mintlify_branch": "শাখা (ঐচ্ছিক)",
   "settings_import_mintlify_invalidrepo": "ফর্ম মালিক/রেপো ব্যবহার করুন.",

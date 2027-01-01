@@ -277,7 +277,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
   it.each([false, true])('stops before replacing anything when navigation requires an ignored page (replace=%s)', async (replace) => {
     const { run, snapshot, before } = await existingSite();
     source.files.set('.mintignore', 'intro.mdx');
-    await expect(run(replace)).rejects.toMatchObject({ code: 'import:incomplete' });
+    await expect(run(replace)).rejects.toMatchObject({ code: 'import:incomplete', details: { sourceFile: '.mintignore', path: 'intro' } });
     expect(await snapshot()).toEqual(before);
   });
 

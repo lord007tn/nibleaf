@@ -1812,6 +1812,7 @@
   "settings_import_mintlify_title": "Mintlify",
   "settings_import_mintlify_description": "Importiert Navigation, Seiten und Website-Branding.",
   "settings_import_mintlify_repo": "Öffentliches GitHub-Repository",
+  "settings_import_mintlify_ignorelimit": "Vereinfache .mintignore und versuche es erneut. Maximal 64 KiB, 1024 Regeln und 8 Platzhalter pro Regel.",
   "settings_import_mintlify_limits": "Private Repositorys können noch nicht importiert werden. Das Limit beträgt {limit} Seiten und Gruppen über alle Sprachen und Versionen.",
   "settings_import_mintlify_branch": "Branch (optional)",
   "settings_import_mintlify_invalidrepo": "Verwenden Sie das Formular Eigentümer/Repo.",

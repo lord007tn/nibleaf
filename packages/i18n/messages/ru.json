@@ -1830,6 +1830,7 @@
   "settings_import_mintlify_title": "Mintlify",
   "settings_import_mintlify_description": "Импортирует навигацию, страницы и брендинг сайта.",
   "settings_import_mintlify_repo": "Публичный репозиторий GitHub",
+  "settings_import_mintlify_ignorelimit": "Упростите .mintignore и повторите попытку. Допускается до 64 КиБ, 1024 правил и 8 подстановочных знаков на правило.",
   "settings_import_mintlify_limits": "Приватные репозитории пока нельзя импортировать. Лимит страниц и групп на все языки и версии: {limit}.",
   "settings_import_mintlify_branch": "Ветка (необязательно)",
   "settings_import_mintlify_invalidrepo": "Используйте владельца формы/репозиторий.",

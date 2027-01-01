@@ -1869,6 +1869,7 @@
   "settings_import_mintlify_title": "Mintlify",
   "settings_import_mintlify_description": "يستورد التنقّل والصفحات وهوية الموقع.",
   "settings_import_mintlify_repo": "مستودع GitHub عام",
+  "settings_import_mintlify_ignorelimit": "بسّط ملف ‎.mintignore ثم أعد المحاولة. يجب ألّا يتجاوز حجم الملف 64 كيبيبايت، وعدد القواعد 1024 قاعدة، وعدد أحرف البدل في كل قاعدة 8.",
   "settings_import_mintlify_limits": "لا يمكن استيراد المستودعات الخاصة بعد. الحد الأقصى هو {limit} من الصفحات والمجموعات، في كل اللغات والإصدارات معًا.",
   "settings_import_mintlify_branch": "الفرع (اختياري)",
   "settings_import_mintlify_invalidrepo": "استخدم الصيغة owner/repo.",

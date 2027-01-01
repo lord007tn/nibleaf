@@ -297,6 +297,7 @@ describe('unlisted Mintlify files', () => {
         '<img src="https://github.com/acme/docs/raw/pinned-sha/private/a%20b.png" />',
         '![B](https://github.com/acme/docs/blob/main/private/a%20b.png?raw=true)',
         '![C](https://raw.githubusercontent.com/acme/docs/refs/heads/main/private/a%20b.png)',
+        '![D](https://api.github.com/repos/acme/docs/contents/private/a%20b.png?ref=main)',
         '![Other](https://raw.githubusercontent.com/acme/docs/next/private/a%20b.png)',
         '![Elsewhere](https://raw.githubusercontent.com/other/docs/main/private/a%20b.png)',
       ].join('\n'),
@@ -314,6 +315,22 @@ describe('unlisted Mintlify files', () => {
     await expect(runImport()).rejects.toMatchObject({ code: 'import:limit', details: { reason: 'mintignore_limit' } });
     expect(mem.rows).toEqual([]);
   });
+
+  it('bounds wildcard matching across the tree without blocking the event loop', async () => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('.mintignore', `${'*a'.repeat(8)}b`);
+    mem.repoFiles.set(`${'a'.repeat(190)}.mdx`, 'Unlisted');
+    mem.repoFiles.set('intro.mdx', 'Intro');
+    const tick = vi.fn();
+    const timer = setTimeout(tick, 25);
+    try {
+      await expect(runImport()).rejects.toMatchObject({ code: 'import:limit', details: { reason: 'mintignore_limit' } });
+      expect(tick).toHaveBeenCalledOnce();
+      expect(mem.rows).toEqual([]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }, 4000);
 
   it('stops if a listed .mintignore file cannot be read', async () => {
     setNavigation({ pages: ['intro'] });
