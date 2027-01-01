@@ -341,6 +341,10 @@ describe('code boundaries come from the parsed tree', () => {
     expect(broken('````md\n```\n[a](/missing)\n```\n````\n\n[b](/gone)')).toEqual(['/gone']);
   });
 
+  it('checks the link following the last word of an HTML fragment', () => {
+    expect(broken('<div>AT&T\n\n[Guide](/guide) or [Overview](/exists)\n\n</div>')).toEqual(['/guide']);
+  });
+
   it('ignores links in HTML comments and non-link JSX attributes', () => {
     expect(broken('<!-- [a](/in-comment) -->\n\nText.')).toEqual([]);
     expect(broken('<Card title="[Next](/in-attribute)" />')).toEqual([]);
