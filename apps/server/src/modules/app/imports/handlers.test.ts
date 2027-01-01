@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ role: 'admin', rehearse: vi.fn(), run: vi.fn(), log: vi.fn(), track: vi.fn(), notify: vi.fn() }));
 vi.mock('@/actions/importers', () => ({
-  importers: { gitbook: { run: mocks.run }, mintlify: { run: mocks.run }, ghost: { run: vi.fn() } },
+  importers: { gitbook: { run: mocks.run }, mintlify: { run: mocks.run }, ghost: { run: mocks.run } },
   rehearseGitBookImport: mocks.rehearse,
 }));
 vi.mock('@nibleaf/logger', async (original) => ({
@@ -359,4 +359,13 @@ it('does not repeat the values of a request that is not valid', async () => {
   const response = await post('gitbook', { repo: 'https://user:SECRET@host/x?token=SECRET', branch: 5, sourceUrl: 'SECRET' });
   expect(response.status).toBe(422);
   expect(await response.text()).not.toContain('SECRET');
+});
+
+it.each(['mintlify', 'gitbook', 'ghost', 'gitbook/rehearsal'])('keeps signed source URLs out of failed %s responses', async (route) => {
+  const url = 'https://example.invalid/nav.json?token=fixture';
+  const failure = new AppError({ code: 'page:too_large', message: `Could not save ${url}`, details: { path: url, sourceFile: 'guide.md' } });
+  (route === 'gitbook/rehearsal' ? mocks.rehearse : mocks.run).mockRejectedValue(failure);
+  const answer = await answerOf(await post(route));
+  expect(answer).toMatchObject({ code: failure.code, details: { sourceFile: 'guide.md' } });
+  expect(JSON.stringify(answer)).not.toMatch(/example\.invalid|\?|fixture/);
 });

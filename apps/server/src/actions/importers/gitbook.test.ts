@@ -335,3 +335,12 @@ it.each([
     details: { mayHaveChanged: true },
   });
 });
+
+it('keeps link locations without credentials, queries or fragments in GitBook warnings and fidelity issues', async () => {
+  mem.repoFiles.set('SUMMARY.md', '* [Home](README.md)\n* [Other](https://example.invalid/nav.json?token=fixture#private)');
+  mem.repoFiles.set('README.md', '# Home\n\n[Lost](missing.md?token=fixture#private)');
+  const result = await runImport();
+  expect(result.warnings.join(' ')).toContain('https://example.invalid/nav.json');
+  expect(result.fidelityIssues).toContainEqual({ kind: 'link', page: 'README.md', reference: 'missing.md' });
+  expect(JSON.stringify(result)).not.toMatch(/fixture|private|\?/);
+});

@@ -167,3 +167,10 @@ it.each([
     details: { mayHaveChanged: true },
   });
 });
+
+it('keeps the omitted post count without quoting a signed URL from a Ghost title', async () => {
+  const posts = [{ title: 'https://example.invalid/post?token=fixture#private', html: '<!--kg-gated-block:begin nonMember:true -->private' }];
+  const result = await ghostImporter.run({ organizationId: 'org', projectId: 'project', input: { posts } });
+  expect(result.warnings.join(' ')).toContain('1 post');
+  expect(JSON.stringify(result)).not.toMatch(/fixture|private|\?/);
+});

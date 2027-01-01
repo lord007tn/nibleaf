@@ -1356,3 +1356,11 @@ it('keeps the name of a page that cannot be downloaded out of the answer', async
   expect(error).toMatchObject({ code: 'import:incomplete' });
   expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
 });
+
+it('keeps an external navigation location without its query or fragment in Mintlify warnings', async () => {
+  setNavigation({ pages: ['intro', 'https://example.invalid/nav.json?token=fixture#private'] });
+  mem.repoFiles.set('intro.mdx', '# Intro\n\n[Missing](gone.mdx?token=fixture#private)');
+  const result = await runImport();
+  expect(result.warnings.join(' ')).toContain('https://example.invalid/nav.json');
+  expect(JSON.stringify(result)).not.toMatch(/fixture|private|\?/);
+});
