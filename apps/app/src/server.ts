@@ -659,7 +659,9 @@ function serveRootSeo(pathname: string, host: string, bare: string, request: Req
     }
     return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   }
-  const proto = request.headers.get('x-forwarded-proto') || 'https';
+  // Only the two real schemes are taken from the header: its value ends up in links.
+  const forwardedProto = request.headers.get('x-forwarded-proto');
+  const proto = forwardedProto === 'http' || forwardedProto === 'https' ? forwardedProto : 'https';
   const origin = `${proto}://${host}`;
   const body =
     file === 'openapi.json'
@@ -679,6 +681,7 @@ function serveRootSeo(pathname: string, host: string, bare: string, request: Req
       'cache-control': 'public, max-age=300',
       'content-type': SEO_CONTENT_TYPE[file] ?? 'text/plain; charset=utf-8',
       ...(file === 'openapi.json' ? { 'content-disposition': 'inline; filename="openapi.json"', 'x-content-type-options': 'nosniff' } : {}),
+      ...(file === 'pricing.md' ? { link: markdownCopyLinkHeader(`${origin}/pricing`, `${origin}/llms.txt`) } : {}),
     },
   });
 }

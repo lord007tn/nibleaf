@@ -83,6 +83,14 @@ it('ignores a forwarded scheme that is not http or https', async () => {
   );
 });
 
+it('names /pricing as canonical on /pricing.md and ignores a forwarded scheme that is not http or https', async () => {
+  const response = await server.fetch(new Request('https://nibleaf.com/pricing.md', { headers: { 'x-forwarded-proto': 'https://a.invalid/' } }));
+  expect(response.headers.get('link')).toBe(
+    '<https://nibleaf.com/pricing>; rel="canonical", <https://nibleaf.com/pricing.md>; rel="alternate"; type="text/markdown", <https://nibleaf.com/llms.txt>; rel="describedby"',
+  );
+  expect(await response.text()).not.toContain('a.invalid');
+});
+
 it('gives the search crawler every rule the other crawlers get', async () => {
   const robots = await (await server.fetch(new Request('https://nibleaf.com/robots.txt'))).text();
   const groups = robots.split('\n\n').filter((group) => group.startsWith('User-agent:'));
