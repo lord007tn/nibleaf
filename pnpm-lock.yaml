@@ -235,7 +235,7 @@ overrides:
 
 patchedDependencies:
   entities@9.0.0: 14c524f3d878a549ab4a4cc2b626e2c5b616e1ecc4e350df3939b3e6ff0c9003
-  hast-util-raw@9.1.0: 48c6d29d275365cca2a8707fbf8162f82c1fd83c42811039a1c54c9f9851907a
+  hast-util-raw@9.1.0: 9c2acb2034b3c68bee528a26613ad7c7ce8df05e3e2202ad0fcd08a0c26b6956
   markdown-it-image-lazy-loading@2.0.1: 94044e4c23189f6af6e1a6070ef33b52b0b3b9ea1732b05f7edc2864b4c136b0
 
 importers:
@@ -17472,7 +17472,7 @@ snapshots:
       hast-util-is-body-ok-link: 3.0.1
       hast-util-is-element: 3.0.0
 
-  hast-util-raw@9.1.0(patch_hash=48c6d29d275365cca2a8707fbf8162f82c1fd83c42811039a1c54c9f9851907a):
+  hast-util-raw@9.1.0(patch_hash=9c2acb2034b3c68bee528a26613ad7c7ce8df05e3e2202ad0fcd08a0c26b6956):
     dependencies:
       '@types/hast': 3.0.5
       '@types/unist': 3.0.3
@@ -19593,7 +19593,7 @@ snapshots:
   rehype-raw@7.0.0:
     dependencies:
       '@types/hast': 3.0.5
-      hast-util-raw: 9.1.0(patch_hash=48c6d29d275365cca2a8707fbf8162f82c1fd83c42811039a1c54c9f9851907a)
+      hast-util-raw: 9.1.0(patch_hash=9c2acb2034b3c68bee528a26613ad7c7ce8df05e3e2202ad0fcd08a0c26b6956)
       vfile: 6.0.3
 
   rehype-recma@1.0.0(supports-color@10.2.2):
