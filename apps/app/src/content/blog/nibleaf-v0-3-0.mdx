@@ -21,21 +21,21 @@ If you need a paragraph from an earlier draft, open **History** to compare revis
 
 ## Choose who can open each site
 
-You can keep a public help center and a private support handbook in the same organization. In **People**, choose which sites each member can open and what they can do on each one.
+You can keep a public help center and a private support handbook in the same organization. In **Members**, an Owner or Admin chooses which sites each member can open and assigns a role on each site.
 
-On the private site, you can let readers request access. Once approved, they can sign in with a code sent by email.
+In **Invited readers** mode, you can turn on access requests for the private site. Once approved, readers can sign in with a code sent by email.
 
 ## Check what readers will find
 
 Before you publish, try a question your support team hears often, such as “How do I reset my password?” Save it with the page or section that answers it. The **Publish** panel compares keyword search results on the published site and in your draft. You can see if your rewrite moved the answer down the list.
 
-If you sync with Git, Nibleaf keeps track of hidden pages and pages excluded from search. The sync report lists the affected files.
+If you hide a page or exclude it from search in Git, Nibleaf applies those settings when you publish after syncing. **Recent operations** lists the affected files.
 
 ## Keep translations up to date
 
-When the source page changes, the editor shows what changed since the last review. You can update the translation or mark it as different on purpose.
+After an upgrade, existing translations start as unreviewed. Once you review a translation, the editor shows what has changed in the source page since that review. You can update the translation or mark it as different on purpose.
 
-For example, if English is the default language on your own domain, you can share the Arabic version of `/guides/start` at `/ar/guides/start`. Old links with `?lang=ar` redirect automatically. You don’t need to republish.
+Suppose English is the default language on your domain and both versions of a page use `/guides/start`. If the `ar` prefix is free, the Arabic page opens at `/ar/guides/start`. Old links with `?lang=ar` redirect automatically. You don’t need to republish.
 
 ## Upgrade from v0.2.1
 
@@ -45,4 +45,4 @@ Read the [upgrade guide](https://docs.nibleaf.com/self-hosting/upgrade-v0-3) and
 
 ## Try Nibleaf on your server
 
-Follow the [self-hosting quickstart](https://docs.nibleaf.com/getting-started/self-hosted). Your new account comes with sample pages in the language you chose at signup. Try editing one, then check how readers will find it.
+Follow the [self-hosting quickstart](https://docs.nibleaf.com/getting-started/self-hosted). When you sign up to start your own workspace, your new account comes with sample pages in the language you chose. Try editing one, then check how readers will find it.
