@@ -6,6 +6,9 @@ import { type LineEnding, matchLines, normalizeLineEndings, readLineEndings, res
 import type { LoadedPage } from './source-splice';
 
 const components = new Set(MDX_BLOCK_TAGS.map((name) => name.toLowerCase()));
+// Looking up block offsets parses the component. Bound that extra work
+// even when a single component contains nearly the entire page.
+const MAX_STRUCTURED_BODY = 4096;
 type Span = { start: number; end: number };
 type Line = Span & { offset: number };
 
@@ -139,6 +142,7 @@ function editedChildren(
       const match = matches[0];
       if (!match || matches.length !== 1) return;
       const body = source.slice(match.start, match.end);
+      if (structured && body.length > MAX_STRUCTURED_BODY) return;
       // The snippet writer omits empty paragraphs. It cannot add the blank
       // line needed by Enter at the start, but can keep one already there.
       if (
@@ -154,6 +158,21 @@ function editedChildren(
       const from = blocks[first]?.position?.start.offset;
       const to = blocks[left - 1]?.position?.end.offset;
       if (from === undefined || to === undefined) return;
+      const previous = blocks[first - 1]?.position;
+      const following = blocks[left]?.position;
+      const tightBefore = structured && previous && previous.end.line + 1 === blocks[first]?.position?.start.line;
+      const tightAfter = structured && following && following.start.line - 1 === blocks[left - 1]?.position?.end.line;
+      if (kind === 'heading' && next.childCount > 1) {
+        // A new paragraph can merge with the next line or become a setext heading.
+        if (tightAfter && next.lastChild?.type.name === 'paragraph') return;
+        // Splitting a heading ends a raw HTML block. A list or table
+        // exposed by that break can absorb a later tab's continuation.
+        if (match.parent && !/\n[ \t]*\r?\n/.test(body.slice(0, from))) {
+          const tail = source.slice(match.end, match.parent.end);
+          const nextType = blocks[left]?.type;
+          if (/\n[ \t]*\r?\n/.test(tail) && (nextType === 'list' || nextType === 'table' || /^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]/m.test(tail))) return;
+        }
+      }
       const indent = body.slice(body.lastIndexOf('\n', from - 1) + 1, from);
       if (!/^ {0,3}$/.test(indent)) return;
       const original = body.slice(from, to);
@@ -201,26 +220,22 @@ function editedChildren(
         // A quote with only markers on its first line needs a blank line
         // after the opening tag. The replacement cannot insert one there.
         if (kind === 'blockquote' && /^[ \t>]+(?:\n|$)/.test(written) && /^[ \t]*\r?\n[ \t]*$/.test(body.slice(0, from))) return;
-        // Recheck block boundaries in context. A new paragraph can absorb
-        // the next line or turn it into a setext underline.
-        const updated = body.slice(0, from) + indentLines(written) + body.slice(to);
-        if (authoredBlocks(updated).length !== after.childCount) return;
-        // Splitting a heading can end a raw HTML block. A list just below
-        // it can then take in indented code from the following component.
-        if (next.childCount > 1 && blocks[left]?.type === 'list' && match.parent) {
-          const prefix = source.slice(match.parent.start, match.start);
-          const suffix = source.slice(match.end, match.parent.end);
-          const followingCode = (content: string) =>
-            authoredBlocks(prefix + content + suffix).filter(
-              (block) => block.type === 'code' && (block.position?.start.offset ?? 0) >= prefix.length + content.length,
-            ).length;
-          if (followingCode(updated) < followingCode(body)) return;
-        }
       }
       const reindent = (text: string) => restoreLineEndings(endings, indentLines(text));
       let replacement = reindent(written);
-      const actual = readerBlocks(indent + (kind === 'codeBlock' ? normalizeLineEndings(replacement) : replacement));
-      const expected = readerBlocks(written);
+      // The reader must see the same neighbours around the new blocks as
+      // it sees in isolation. Include only blocks touching this edit.
+      const prefix = tightBefore ? body.slice(body.lastIndexOf('\n', (previous.start.offset ?? 0) - 1) + 1, from - indent.length) : '';
+      const suffix = tightAfter ? body.slice(to, following.end.offset) : '';
+      const precedingBlocks = prefix ? readerBlocks(prefix) : [];
+      const followingBlocks = suffix ? readerBlocks(suffix) : [];
+      const context = prefix + indent + (kind === 'codeBlock' ? normalizeLineEndings(replacement) : replacement) + suffix;
+      // Comments disappear in the reader. Check that the editor still
+      // sees them as separate blocks instead of a lazy continuation.
+      const hiddenNeighbor = (prefix && !precedingBlocks.length) || (suffix && !followingBlocks.length);
+      if (hiddenNeighbor && authoredBlocks(context).length !== next.childCount + (prefix ? 1 : 0) + (suffix ? 1 : 0)) return;
+      const actual = readerBlocks(context);
+      const expected = [...precedingBlocks, ...readerBlocks(written), ...followingBlocks];
       if (actual.length !== expected.length || actual.some((block, i) => block !== expected[i])) return;
       // Enter immediately before a space leaves that space in the new
       // paragraph. Markdown consumes it on reload. Compare only this split

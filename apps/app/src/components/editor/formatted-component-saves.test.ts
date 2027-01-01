@@ -366,6 +366,12 @@ it.each([
   ['  ## beta', '  - first\n\n    more', '## beta\n\ntyped', '- first\n\n    more'],
   ['  ## beta\n  after', '  - first\n\n    more', '## be\n\n## ta\n\nafter', '- first\n\n    more'],
   ['  ## beta\n  - x', '    Second\n\n        sample', '## be\n\n## ta\n\n- x', '```\nSecond\n```\n\n        sample'],
+  [
+    '  ## beta\n  | h |\n  | --- |\n  | x |',
+    '    Second\n\n        sample',
+    '## be\n\n## ta\n\n| h |\n| --- |\n| x |',
+    '```\nSecond\n```\n\n        sample',
+  ],
 ])('splits %s in one attempt when the next tab has a continuation', (body, other, expected, savedOther) => {
   const tail = '\n\n<Note>\n    Deep\n\n        code\n</Note>';
   const loaded = load(`<Tabs>\n  <Tab title="T">\n${body}\n  </Tab>\n  <Tab title="O">\n${other}\n  </Tab>\n</Tabs>${tail}`);
@@ -377,10 +383,21 @@ it.each([
 });
 
 it.each([
-  ['delete', '<Tip>\nIntro\n> - beta\n</Tip>', '<Tip>\nIntro\n\n> - \n</Tip>'],
-  ['start', '<Tip>\n\nIntro\n> 1. beta\n</Tip>', '<Tip>\n\nIntro\n\n> 1. \n> 2. beta\n</Tip>'],
-  ['end', '<Note>\n\n> ## beta\n<Tip>\nin\n</Tip>\n\n</Note>', '<Note>\n\n> ## beta\n>\n> typed\n\n<Tip>\nin\n</Tip>\n\n</Note>'],
-])('keeps quote boundaries in one attempt on %s', (action, source, expected) => {
+  ['emptying a bullet', 'delete', '<Tip>\nIntro\n> - beta\n</Tip>', '<Tip>\nIntro\n\n> - \n</Tip>'],
+  ['splitting a numbered item', 'start', '<Tip>\n\nIntro\n> 1. beta\n</Tip>', '<Tip>\n\nIntro\n\n> 1. \n> 2. beta\n</Tip>'],
+  [
+    'typing above a component',
+    'end',
+    '<Note>\n\n> ## beta\n<Tip>\nin\n</Tip>\n\n</Note>',
+    '<Note>\n\n> ## beta\n>\n> typed\n\n<Tip>\nin\n</Tip>\n\n</Note>',
+  ],
+  [
+    'typing above a comment',
+    'end',
+    '<Note>\n\n> ## beta\n{/* comment */}\n\n</Note>',
+    '<Note>\n\n> ## beta\n>\n> typed\n\n{/* comment */}\n\n</Note>',
+  ],
+])('keeps quote boundaries in one attempt after %s', (_name, action, source, expected) => {
   const loaded = load(source);
   const from = position('beta');
   if (action === 'delete') editor.view.dispatch(editor.state.tr.delete(from, from + 4));
@@ -389,7 +406,7 @@ it.each([
     expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
     if (action === 'end') editor.view.dispatch(editor.state.tr.insertText('typed'));
   }
-  expect(saveOnce(loaded, action === 'end' ? '</Note>' : '</Tip>')).toBe(expected);
+  expect(saveOnce(loaded, source.slice(source.lastIndexOf('</')))).toBe(expected);
 });
 
 it('keeps the other tab after Enter beside a lone CR in code', () => {
