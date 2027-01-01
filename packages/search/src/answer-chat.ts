@@ -1,11 +1,12 @@
+import { chatHistoryExcerpt } from '@nibleaf/shared/ai';
 import { type AnyTextAdapter, chat, type TokenUsage } from '@tanstack/ai';
 import { answerUserPrompt, type GroundedCitation, noAnswer, SOURCE_FIELD_CHARS } from './answer';
-import { type CitationPolicy, validateCitedAnswer } from './answer-validation';
+import { type CitationPolicy, completeChatPrefix, validateCitedAnswer } from './answer-validation';
 import { type SearchChunk, searchChunkSnippet } from './hybrid';
 import { questionLanguage } from './language';
 import type { ChatUsage } from './providers';
 
-export const CHAT_PROMPT_VERSION = 'chat-v8';
+export const CHAT_PROMPT_VERSION = 'chat-v9';
 export const NO_ANSWER_SENTINEL = '[[NO_ANSWER]]';
 export type ChatHistoryMessage = { role: 'user' | 'assistant'; content: string };
 // Wire-compatible with validators' AiChatSource, without a new dependency edge.
@@ -25,7 +26,7 @@ export interface GroundedChatResult {
   model: string;
   latencyMs: number;
   firstTokenMs?: number;
-  /** The provider stopped at the output cap (reasoning tokens count against it). */
+  /** The provider hit its token cap or the server stopped the stream at its byte limit. */
   truncated?: true;
 }
 export const estimateTokens = (text: string): number => Math.ceil(new TextEncoder().encode(text).length / 3);
@@ -36,14 +37,24 @@ export const boundChatHistory = (
 ): ChatHistoryMessage[] => {
   const result: ChatHistoryMessage[] = [];
   let remaining = Math.max(0, Math.floor(maxTokens));
-  for (const message of history.slice(-Math.max(0, Math.floor(maxMessages))).reverse()) {
-    if (result.length >= maxMessages || remaining <= 0) break;
+  for (let index = history.length - 1; index >= 0 && result.length < maxMessages && remaining > 0; index--) {
+    const message = history[index];
+    if (!message) continue;
     let content = (message.role === 'assistant' ? stripMarkers(message.content) : message.content).trim();
-    if (estimateTokens(content) > remaining) {
+    // Reserve the preceding question before taking any part of its answer.
+    let available = remaining;
+    if (message.role === 'assistant') {
+      const question = history[index - 1];
+      if (question?.role !== 'user' || result.length + 2 > maxMessages) continue;
+      available -= estimateTokens(question.content.trim());
+      if (available <= 0) continue;
+    }
+    if (estimateTokens(content) > available) {
       if (result.length) break;
       // A UTF-8 decoder with streaming enabled discards a partial final codepoint.
-      const bytes = new TextEncoder().encode(content).slice(0, remaining * 3);
-      content = new TextDecoder().decode(bytes, { stream: true });
+      const bytes = new TextEncoder().encode(content).subarray(0, available * 3);
+      const prefix = new TextDecoder().decode(bytes, { stream: true });
+      content = message.role === 'assistant' ? chatHistoryExcerpt(content, prefix.length) : prefix;
     }
     if (!content) continue;
     result.unshift({ role: message.role, content });
@@ -64,6 +75,7 @@ How to answer:
 - Start with the direct answer in one or two sentences, ending with its [S#] marker like every other fact. No greetings, no "Great question", no restating the question.
 - For a task, give numbered steps, one action per step, using the exact button, menu and setting names from the sources.
 - Put commands, code and configuration in fenced code blocks; keep identifiers exactly as written.
+- Stay within 1,200 tokens and point readers to the cited section for long commands.
 - Keep paragraphs short (at most three sentences). Use plain words and explain jargon briefly.
 - Speak naturally to the reader. Avoid phrases like "the supplied documentation does not state".
 - Put the [S#] marker of the most specific source section at the end of EVERY paragraph and list item that states a fact.
@@ -144,6 +156,8 @@ const usageFrom = (usage: TokenUsage): ChatUsage => ({
 const DEFAULT_HISTORY_LIMITS = { maxMessages: 6, maxTokens: 1500 };
 /** Output caps of a turn's three provider calls, so callers can bound a turn's spend before it runs. */
 export const CHAT_OUTPUT_TOKEN_LIMITS = { condense: 120, followUps: 400, answer: 1200 } as const;
+// Across 12 locale samples the highest average was 7.15 UTF-8 bytes per token (Hindi).
+export const CHAT_ANSWER_BYTE_LIMIT = 8 * CHAT_OUTPUT_TOKEN_LIMITS.answer;
 /** The most tokens a text can be: one per UTF-8 byte, the most a byte-level
  * tokenizer (or a byte-fallback one) produces for any text, digits and rare
  * characters included. Budgets reserve against this, never against estimates. */
@@ -250,7 +264,7 @@ export const chatCallInputBounds = (shape: ChatTurnShape, sources: SearchChunk[]
  * more of them adds (chatSourcesTokens, beyond CHAT_MIN_SOURCES_TOKENS). */
 export const chatTurnReservation = (shape: ChatTurnShape): number => {
   const input = chatCallInputBounds(shape);
-  const outputs = (input.condense ? CHAT_OUTPUT_TOKEN_LIMITS.condense : 0) + CHAT_OUTPUT_TOKEN_LIMITS.answer + CHAT_OUTPUT_TOKEN_LIMITS.followUps;
+  const outputs = (input.condense ? CHAT_OUTPUT_TOKEN_LIMITS.condense : 0) + CHAT_ANSWER_BYTE_LIMIT + CHAT_OUTPUT_TOKEN_LIMITS.followUps;
   return input.condense + input.generation + input.followUps + outputs + CHAT_MIN_SOURCES_TOKENS;
 };
 
@@ -585,7 +599,9 @@ export const streamGroundedChat = ({
     let released = false;
     let declined = false;
     let firstTokenMs: number | undefined;
-    let outputBytes = 0;
+    const encoder = new TextEncoder();
+    let remaining = new Uint8Array(CHAT_ANSWER_BYTE_LIMIT);
+    let highSurrogate = '';
     const seen: { usage?: ChatUsage; truncated?: true } = {};
     try {
       signal?.throwIfAborted();
@@ -603,27 +619,33 @@ export const streamGroundedChat = ({
         signal?.throwIfAborted();
         if (event.type === 'RUN_ERROR') throw new Error('Chat provider failed.');
         if (event.type !== 'TEXT_MESSAGE_CONTENT' || !event.delta) continue;
-        // A provider may ignore max_tokens or omit usage entirely. One UTF-8
-        // byte per token is the conservative bound already used for admission.
-        // Stop before releasing any over-budget delta; an incomplete answer
-        // follows the existing unverified fallback path.
-        outputBytes += tokenBound(event.delta);
-        if (outputBytes > CHAT_OUTPUT_TOKEN_LIMITS.answer) {
-          seen.truncated = true;
-          controller.abort();
-          break;
-        }
+        // A provider may ignore max_tokens. Keep the in-budget part of even a
+        // single oversized event, stopping at a complete UTF-8 character.
+        // An adapter may split a surrogate pair between two deltas. Count
+        // and emit the character once, after the second half arrives.
+        const joined = highSurrogate + event.delta;
+        highSurrogate = /[\uD800-\uDBFF]$/.test(joined) ? joined.slice(-1) : '';
+        const text = highSurrogate ? joined.slice(0, -1) : joined;
+        if (!text) continue;
+        const { read, written } = encoder.encodeInto(text, remaining);
+        remaining = remaining.subarray(written);
+        const delta = text.slice(0, read);
         firstTokenMs ??= performance.now() - started;
-        fullText += event.delta;
-        if (released) push(event.delta);
+        fullText += delta;
+        if (released) push(delta);
         else if (!declined) {
-          prefix += event.delta;
+          prefix += delta;
           if (prefix.trimStart().startsWith(NO_ANSWER_SENTINEL)) declined = true;
           else if (prefix.trimStart().length >= 24 && !NO_ANSWER_SENTINEL.startsWith(prefix.trimStart())) {
             released = true;
             push(prefix);
             prefix = '';
           }
+        }
+        if (read < text.length) {
+          seen.truncated = true;
+          controller.abort();
+          break;
         }
       }
       signal?.throwIfAborted();
@@ -648,9 +670,9 @@ export const streamGroundedChat = ({
         ...metadata,
       });
       if (declined) return fallback('model_declined');
-      // An answer cut off at the output cap is incomplete, even when what arrived cites well.
-      if (seen.truncated) return fallback('unverified');
-      const validation = validateCitedAnswer(fullText, chunks, question, policy);
+      const answer = seen.truncated ? completeChatPrefix(fullText) : fullText;
+      if (seen.truncated && !answer) return fallback('unverified');
+      const validation = validateCitedAnswer(answer, chunks, question, policy);
       if (validation.status === 'no_answer') return fallback(validation.reason === 'empty' ? 'empty' : 'unverified', validation.reason);
       return { ...validation, ...metadata };
     } catch {

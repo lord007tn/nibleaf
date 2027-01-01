@@ -3,6 +3,7 @@ import { prisma } from '@nibleaf/database';
 import { createLogger } from '@nibleaf/logger';
 import {
   boundChatHistory,
+  CHAT_ANSWER_BYTE_LIMIT,
   CHAT_MIN_SOURCES_TOKENS,
   CHAT_OUTPUT_TOKEN_LIMITS,
   CHAT_PROMPT_VERSION,
@@ -139,8 +140,8 @@ interface TurnOutcome {
   utility?: { model: string; usage?: ChatUsage };
   /** Provider calls that started but never reported usage (stopped, failed, or a
    * provider that omits it): what each probably used, for records flagged as
-   * estimates, and the most it could have used (its prompt at its token bound and
-   * its output cap), which the budgets are charged. A call leaves this list only
+   * estimates, and the allowance charged to budgets (its input bound plus the
+   * stream byte limit for answers or the utility token cap). A call leaves this list only
    * once it reports its usage. */
   unreported: Map<ProviderCall, { input: number; output: number; inputBound: number; outputBound: number }>;
   /** The answer text streamed so far, to estimate an interrupted answer. */
@@ -466,7 +467,7 @@ async function* chatTurnEvents({ context, body, signal, reader, network }: ChatT
         input: expected.generation,
         output: CHAT_OUTPUT_TOKEN_LIMITS.answer,
         inputBound: bounds.generation,
-        outputBound: CHAT_OUTPUT_TOKEN_LIMITS.answer,
+        outputBound: CHAT_ANSWER_BYTE_LIMIT,
       });
       const generation = streamGroundedChat({
         adapter,
@@ -549,10 +550,16 @@ async function* chatTurnEvents({ context, body, signal, reader, network }: ChatT
     // reader who leaves while it is still queued ends the turn at the yield above, so the
     // turn is not counted as a completed answer.
     outcome.finalAt = new Date();
-    if (final.status === 'no_answer')
+    if (final.status === 'no_answer' || outcome.result?.truncated)
       log.info(
-        { reason: final.noAnswerReason, chunkCount: sources.length, retrievalConfidence: retrieval.confidence, pageContext: Boolean(page) },
-        'AI chat returned no answer',
+        {
+          ...(final.noAnswerReason ? { reason: final.noAnswerReason } : {}),
+          truncated: Boolean(outcome.result?.truncated),
+          chunkCount: sources.length,
+          retrievalConfidence: retrieval.confidence,
+          pageContext: Boolean(page),
+        },
+        final.status === 'no_answer' ? 'AI chat returned no answer' : 'AI chat returned an answer',
       );
     const { questions: followUps } = await suggesting;
     if (followUps.length) yield custom(AI_CHAT_EVENT.followUps, { turnId, questions: followUps } satisfies AiChatFollowUpsEvent);
@@ -572,14 +579,18 @@ async function* chatTurnEvents({ context, body, signal, reader, network }: ChatT
     sideCalls.abort();
     // A reader pressing "Stop" ends iteration from outside, skipping catch.
     if (signal.aborted && outcome.status === 'failed') outcome.status = 'cancelled';
-    // An answer cut off mid-stream probably used what it wrote, not its cap (the
-    // budgets are still charged its cap).
+    // An unreported call can stream more than the requested tokens. Estimate
+    // from all the text received, including any discarded tail. The budget
+    // still charges the full allowance even if the reader stopped early.
     const generation = outcome.unreported.get('generation');
-    if (generation && outcome.status !== 'answered' && outcome.status !== 'no_answer')
+    if (generation) {
+      const streamed = estimateTokens(outcome.streamed);
+      const interrupted = outcome.status !== 'answered' && outcome.status !== 'no_answer';
       outcome.unreported.set('generation', {
         ...generation,
-        output: Math.min(CHAT_OUTPUT_TOKEN_LIMITS.answer, estimateTokens(outcome.streamed) + 64),
+        output: interrupted ? Math.min(Math.ceil(CHAT_ANSWER_BYTE_LIMIT / 3), streamed + 64) : Math.max(generation.output, streamed),
       });
+    }
     // The answer time when the reader got a checked answer; otherwise until the turn ended.
     const latencyMs = Math.max(0, outcome.latencyMs ?? Math.round(performance.now() - started));
     void finishTurn({

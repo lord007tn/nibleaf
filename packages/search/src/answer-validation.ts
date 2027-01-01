@@ -1,3 +1,4 @@
+import { markdownFenceLines, openingMarkdownFence } from '@nibleaf/shared/markdown-code';
 import type { GroundedCitation } from './answer';
 import { normalizeArabicSearchText } from './arabic';
 import { type SearchChunk, searchChunkSnippet } from './hybrid';
@@ -30,20 +31,15 @@ const idsIn = (text: string) => [...text.matchAll(/\[(S[1-9][0-9]*)\]/g)].map((m
 /** Blank lines inside matching Markdown fences do not end a block. */
 const markdownBlocks = (text: string): string[] => {
   const blocks: string[] = [];
-  let lines: string[] = [];
-  let fence = '';
-  for (const line of text.split('\n')) {
-    const marker = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-    if (marker?.[1]) {
-      if (!fence) fence = marker[1];
-      else if (marker[1][0] === fence[0] && marker[1].length >= fence.length) fence = '';
-    }
-    if (!line.trim() && !fence) {
-      if (lines.length) blocks.push(lines.join('\n').trim());
-      lines = [];
-    } else lines.push(line);
+  const lines = text.split(/\r?\n/);
+  const { kinds } = markdownFenceLines(lines);
+  let start = 0;
+  for (const [index, line] of lines.entries()) {
+    if (line.trim() || kinds[index] === 'code') continue;
+    if (start < index) blocks.push(lines.slice(start, index).join('\n').trim());
+    start = index + 1;
   }
-  if (lines.length) blocks.push(lines.join('\n').trim());
+  if (start < lines.length) blocks.push(lines.slice(start).join('\n').trim());
   return blocks.filter(Boolean);
 };
 
@@ -65,6 +61,73 @@ const refusalText = (text: string) => {
 };
 
 const isCitationGroup = (label: string) => label.split(/[,;،؛]/u).every((id) => /^S\d+$/u.test(id.trim()));
+
+const step = /^(?:[-*+]|(?:\*\*)?\p{Nd}+[.)])(?:\s|$)/u;
+const tableCells = (line: string) => (line.startsWith('|') && line.endsWith('|') ? line.slice(1, -1).split(/(?<!\\)\|/) : []);
+
+/** Keep a prefix only at a block boundary. Never promote an unfinished line
+ * just because an earlier step in the same Markdown list has a citation. */
+export const completeChatPrefix = (text: string): string => {
+  const lines = text.trimEnd().split(/\r?\n/);
+  const { kinds, closers } = markdownFenceLines(lines);
+  const startsBlock = (index: number) => {
+    const line = lines[index]?.trim();
+    return !line || step.test(line) || /^#{1,6}\s/.test(line) || kinds[index] === 'code' || line.startsWith('|');
+  };
+  let end = 0;
+  let columns = 0;
+  for (const [index, line] of lines.entries()) {
+    if (kinds[index] === 'code') {
+      if (closers.has(index)) end = index + 1;
+      columns = 0;
+      continue;
+    }
+    const content = line.trim();
+    if (!content) {
+      columns = 0;
+      continue;
+    }
+    const cells = tableCells(content);
+    if (columns && content.startsWith('|')) {
+      if (cells.length !== columns) break;
+      end = index + 1;
+      continue;
+    }
+    columns = 0;
+    if (cells.length && cells.every((cell) => /^:?-+:?$/.test(cell.trim())) && tableCells(lines[index - 1]?.trim() ?? '').length === cells.length) {
+      columns = cells.length;
+      continue;
+    }
+    if (!startsBlock(index + 1)) continue;
+    const open = content.lastIndexOf('[');
+    const cited = open >= 0 && content.endsWith(']') && isCitationGroup(content.slice(open + 1, -1));
+    // A full paragraph may put its citation inside the sentence. At the
+    // actual cut, only a terminal citation proves the line was finished.
+    if (!cited && !(index + 1 < lines.length && /[.!?؟。！？।]$/u.test(content) && idsIn(content).length)) continue;
+    const prose = withoutSentenceCitations(content).trimEnd();
+    if (prose.endsWith(':')) continue;
+    // A closing fence or complete table row will carry its introduction
+    // with it. Until then keep the previous block as the safe end.
+    let child = index + 1;
+    while (child < lines.length && !lines[child]?.trim()) child++;
+    const following = lines[child] ?? '';
+    if (kinds[child] === 'code' || following.trimStart().startsWith('|')) continue;
+    if (step.test(following.trimStart())) {
+      if (step.test(content)) {
+        // A sibling step stands on its own, a nested list belongs to this step.
+        if (following.search(/\S/) > line.search(/\S/)) continue;
+      } else {
+        // If the cut is inside the first item, wait for that item's citation.
+        // A later block means the first item already ended.
+        let after = child + 1;
+        while (!startsBlock(after)) after++;
+        if (after === lines.length) continue;
+      }
+    }
+    end = index + 1;
+  }
+  return lines.slice(0, end).join('\n');
+};
 
 /** Each bracket range is visited once, including malformed/nested markers. */
 const withoutSentenceCitations = (sentence: string) => {
@@ -160,7 +223,7 @@ export const validateCitedAnswer = (answer: string, chunks: SearchChunk[], query
     // in . ! ? or ؟) is still a claim. Bounded, so linear.
     const heading = (block: string) =>
       /^#{1,6}[ \t]+\S[^\n]*$/.test(block) || /^(?:\*\*|__)[^\n*_]{0,79}[^\n*_.!?؟](?:\*\*|__):?$/.test(block.trim());
-    const code = (block: string) => /^\s*(`{3,}|~{3,})/.test(block);
+    const code = (block: string) => Boolean(openingMarkdownFence(block.split('\n', 1)[0] ?? ''));
     const list = (block: string) => /^\s*(?:[-*+]|\d+[.)])\s/.test(block);
     const substantive = blocks.map((block, index) => {
       if (heading(block) || code(block)) return false;
