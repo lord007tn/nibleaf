@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildMdxTree, tokenizeMdx } from './mdx-tokens';
 import { normalizePublicMarkdownContent as md, portablePublicMdxMarkdown as portable } from './public-markdown-content';
+import { readerNodes, readerTree } from './testing/reader-tree';
 
 const PRIVATE_USE = /[-]/;
 const collapse = (value: string) => value.replace(/\n{3,}/g, '\n\n');
@@ -166,4 +167,81 @@ describe('projection robustness (#341)', () => {
       if (label === 'deep nesting' || label === 'deep quote markers') expect(output).toContain('x');
     }
   });
+});
+
+it.each([md, portable])('projects paragraphs and samples relative to their tab', (project) => {
+  const source = '<Tabs>\n  <Tab title="A">\n    First\n\n    Second\n\n    ~~~js\n    if (ok)\n      go()\n    ~~~\n  </Tab>\n</Tabs>';
+  const projected = project(source);
+  expect(projected).toContain('First\n\nSecond');
+  expect(projected).toContain('~~~js\nif (ok)\n  go()\n~~~');
+});
+
+const nestedLists = [
+  ['one item', '- a\n\n  ~~~\n  x\n  ~~~\n\n  after', 1, 1],
+  ['nested item', '- a\n  - b\n\n    ~~~\n    x\n    ~~~\n\n    after', 2, 1],
+  ['three steps', ['a', 'b', 'c'].map((label) => `1. ${label}\n\n   ~~~\n   x\n   ~~~\n\n   after`).join('\n\n'), 1, 3],
+] as const;
+it.each(nestedLists)('keeps fenced examples and following prose inside %s', (_name, body, depth, count) => {
+  const source =
+    '<Note>\n' +
+    body
+      .split('\n')
+      .map((line) => (line ? `  ${line}` : ''))
+      .join('\n') +
+    '\n</Note>';
+  for (const page of [source, portable(source), md(source)]) {
+    const lists = [...readerNodes(readerTree(page))].filter((node) => node.type === 'list');
+    expect(lists, page).toHaveLength(depth);
+    const list = lists.at(-1);
+    expect(list?.children, page).toHaveLength(count);
+    if (count === 3) expect(list?.start).toBe(1);
+    for (const item of list?.children ?? []) {
+      expect(
+        item.children.map((n) => n.type),
+        page,
+      ).toEqual(['paragraph', 'code', 'paragraph']);
+      expect(item.children[1]).toMatchObject({ value: 'x' });
+      expect(item.children[2]).toMatchObject({ children: [{ value: 'after' }] });
+    }
+  }
+});
+
+it('keeps a fence inside a footnote definition', () => {
+  const source = '<Tab>\n  Text[^a]\n\n  [^a]: Note\n\n      ~~~\n      x\n      ~~~\n</Tab>';
+  for (const page of [source, portable(source), md(source)]) {
+    const def = [...readerNodes(readerTree(page))].find((node) => node.type === 'footnoteDefinition');
+    expect(def?.children, page).toMatchObject([{ type: 'paragraph' }, { type: 'code', value: 'x' }]);
+  }
+});
+
+it.each(['Note', 'Card', 'Step'])('keeps a list inside %s around a nested callout', (tag) => {
+  for (const margin of ['', '  ', '    ']) {
+    for (const marker of ['- ', '1. ']) {
+      const item = margin + ' '.repeat(marker.length);
+      const source = [
+        `<${tag}>`,
+        `${margin + marker}first`,
+        '',
+        `${item}<Tip>`,
+        `${item}  Body`,
+        `${item}</Tip>`,
+        '',
+        `${margin + marker}next`,
+        `</${tag}>`,
+      ].join('\n');
+      for (const page of [source, portable(source), md(source)]) {
+        const list = [...readerNodes(readerTree(page))].find((node) => node.type === 'list');
+        expect(list?.children, page).toHaveLength(2);
+        expect(list?.children[0] && [...readerNodes(list.children[0])].some((node) => node.type === 'text' && node.value === 'Body'), page).toBe(
+          true,
+        );
+      }
+    }
+  }
+});
+it('keeps a nested quotation when removing a tab margin', () => {
+  const source = '<Tab>\n    > <Card>\n    >   x\n    > </Card>\n\n    y\n</Tab>';
+  const nodes = [...readerNodes(readerTree(source))];
+  expect(nodes.filter((node) => node.type === 'code')).toEqual([]);
+  expect(nodes.some((node) => node.type === 'blockquote')).toBe(true);
 });

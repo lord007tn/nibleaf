@@ -1,8 +1,9 @@
 import { translateFn } from '@nibleaf/i18n';
 import { DOCUMENTATION_COMPONENTS, type DocumentationComponentDefinition } from '@nibleaf/shared/documentation-components';
 import { scanDocusaurus } from '@nibleaf/shared/docusaurus';
-import { fencedMarkdownLines } from '@nibleaf/shared/markdown-code';
+import { fencedMarkdownLines, markdownIndent } from '@nibleaf/shared/markdown-code';
 import { scanAuthoredEmbeds } from '@nibleaf/shared/reader-embeds';
+import { componentMarkdown } from '@nibleaf/shared/reader-markdown';
 import { randomUUID } from '@nibleaf/shared/uuid';
 import { mergeAttributes, Node } from '@tiptap/core';
 import type { DOMOutputSpec, Node as PMNode } from '@tiptap/pm/model';
@@ -98,6 +99,11 @@ function frameImageIndent(node: PMNode, delim: string | undefined): string | und
  */
 export const writeChildrenOpener = (state: SerializeState, node: PMNode, tag: string): void => {
   const children = state as ChildrenState;
+  openChildren(state, node, tag);
+  if (node.attrs.sourceBodyIndent && children.delim !== undefined) children.delim += node.attrs.sourceBodyIndent;
+};
+function openChildren(state: SerializeState, node: PMNode, tag: string) {
+  const children = state as ChildrenState;
   writeAdjacentComponent(children, node);
   const nested = node.attrs.sourceNestedOpen && isAuthoredBlockComponent(node.firstChild);
   if ((!isTightOpen(node) && !nested && frameImageIndent(node, children.delim) === undefined) || !children.output) {
@@ -110,7 +116,7 @@ export const writeChildrenOpener = (state: SerializeState, node: PMNode, tag: st
   const open = openTight.get(state) ?? [];
   open.push({ node, start: children.output.length });
   openTight.set(state, open);
-};
+}
 
 /**
  * A component's closing tag after its children: on the line right after them where the
@@ -122,6 +128,7 @@ export const writeChildrenOpener = (state: SerializeState, node: PMNode, tag: st
  */
 export const writeChildrenCloser = (state: SerializeState, node: PMNode, tag: string): void => {
   const children = state as ChildrenState;
+  if (node.attrs.sourceBodyIndent && children.delim) children.delim = children.delim.slice(0, -node.attrs.sourceBodyIndent.length);
   const { output } = children;
   const open = openTight.get(state);
   const opened = open?.[open.length - 1]?.node === node ? open.pop() : undefined;
@@ -587,7 +594,7 @@ interface Widening {
  * instead made a page of nested components, each holding an unread fence,
  * quadratic.
  */
-function wideningTargets(layout: MarkdownLayout, containers: Container[]): Widening {
+function wideningTargets(layout: MarkdownLayout, containers: Container[], margins: ReadonlyMap<number, string>): Widening {
   const outerHtml = new Int32Array(containers.length).fill(-1);
   const target = new Int32Array(containers.length);
   for (const [index, container] of containers.entries()) {
@@ -595,7 +602,12 @@ function wideningTargets(layout: MarkdownLayout, containers: Container[]): Widen
     const aboveHtml = parent >= 0 ? (outerHtml[parent] ?? -1) : -1;
     outerHtml[index] = aboveHtml >= 0 ? aboveHtml : container.html ? index : -1;
     if (aboveHtml >= 0) target[index] = target[aboveHtml] ?? aboveHtml;
-    else if (parent < 0 || (hasRoom(containers[parent]) && (!isBlockRange(layout, container) || isolated(layout, container)))) target[index] = index;
+    else if (
+      parent < 0 ||
+      (hasRoom(containers[parent]) &&
+        (!isBlockRange(layout, container) || isolated(layout, container) || margins.has(lineOf(layout.lineStarts, container.start))))
+    )
+      target[index] = index;
     else target[index] = target[parent] ?? parent;
   }
   return { outerHtml, target };
@@ -1749,6 +1761,52 @@ function linePrefixedRanges(
   return ranges;
 }
 
+// A task item can discard its first paragraph when it contains a component,
+// or invent an empty task before ordinary bullets. Keep those components as
+// source. Also protect soft wraps and tight star lists newly exposed as prose.
+function unsafeComponentBodies(
+  source: string,
+  layout: MarkdownLayout,
+  containers: Container[],
+  margins: ReadonlyMap<number, string>,
+  mask: Uint8Array,
+) {
+  if (!containers.length || (!margins.size && !/\[[ xX]\]/.test(source))) return [];
+  const tasks = new Map<Container, number>();
+  const bullets = new Set<Container>();
+  const unsafe = new Set<Container>();
+  const rows = layout.lineStarts.map((start, i) => ({ start, end: layout.lineStarts[i + 1] ?? source.length }));
+  const owners = innermostContainers(containers, rows);
+  // A numbered item starts with a digit but is not a wrapped line.
+  const prose = /^(?!\d{1,9}[.)]\s)(?:[\p{L}\p{N}]|[*_~`[]\S)/u;
+  let previous = '';
+  for (const [i, row] of rows.entries()) {
+    const owner = owners[i] ?? -1;
+    const component = containers[owner];
+    const prior = previous;
+    previous = '';
+    if (!component || component.html || mask[row.start]) continue;
+    const line = source.slice(row.start, row.end);
+    const text = line.trim();
+    if (!text || text.endsWith('*/}')) continue;
+    const indent = markdownIndent(line);
+    if (text.startsWith('<')) {
+      // A later sibling at the task's own margin is outside the item.
+      if (!text.startsWith('</') && indent > (tasks.get(component) ?? Number.POSITIVE_INFINITY) && isBlockComponentLine(text)) unsafe.add(component);
+      continue;
+    }
+    const task = /^[-+*][ \t]+\[[ xX]\](?:[ \t]|$)/.test(text);
+    if (task) tasks.set(component, indent);
+    else if (/^[-+*][ \t]/.test(text)) bullets.add(component);
+    if (tasks.has(component) && bullets.has(component)) unsafe.add(component);
+    if ((margins.get(lineOf(layout.lineStarts, component.start))?.length ?? 0) < 4) continue;
+    previous = text;
+    if (!prior || owners[i - 1] !== owner) continue;
+    if ((/^\*\s/.test(prior) && /^\*\s/.test(text)) || (prose.test(prior) && prose.test(text))) unsafe.add(component);
+  }
+  return [...unsafe].map((range) => sourceRange(source, layout, range, range.name));
+}
+
 /** Add raw HTML (comments, and HTML read as indented code inside a component) to
  *  the opaque ranges, widening any raw HTML range to what keeps it byte for byte
  *  (see rawHtmlRange). Ranges inside a wider one are dropped. */
@@ -1759,6 +1817,8 @@ function keepRawHtml(
   pairs: Map<number, number>,
   authored: SourceRange[],
   extra: Array<Span & { inCode: boolean; name: string }>,
+  margins: ReadonlyMap<number, string>,
+  mask: Uint8Array,
 ): SourceRange[] {
   const list: Array<Omit<Container, 'parent'>> = [];
   // For linePrefixedRanges: the containers the editor structures (a broken opener is
@@ -1786,8 +1846,8 @@ function keepRawHtml(
     ...extra.filter((span) => !covered(span.start, span.end)),
   ].sort((a, b) => a.start - b.start);
   const innermost = innermostContainers(containers, candidates);
-  const widening = wideningTargets(layout, containers);
-  const kept = [...opaque];
+  const widening = wideningTargets(layout, containers, margins);
+  const kept = [...opaque, ...unsafeComponentBodies(source, layout, containers, margins, mask)];
   // Many candidates can widen to the same container: it is kept once.
   const keptContainers = new Set<Span>();
   for (const [index, candidate] of candidates.entries()) {
@@ -2110,14 +2170,18 @@ function indentedComponentCode(
  * Converts MDX-only syntax into HTML that markdown-it/DOMParser can safely feed
  * to ProseMirror. Serializers restore the source metadata before persistence.
  */
-function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens): string {
+function prepareMdxForEditor(authored: string, blockTokens?: MarkdownBlockTokens): string {
   // Stop at the end of each line. A multiline whitespace match would retry
   // the entire trailing blank suffix once per line (#647).
   if (
-    !source ||
-    (!source.includes(':::') && !source.includes('<') && !source.includes('{') && !/^[^\S\r\n\u2028\u2029]*(?:import|export)\s/m.test(source))
+    !authored ||
+    (!authored.includes(':::') && !authored.includes('<') && !authored.includes('{') && !/^[^\S\r\n\u2028\u2029]*(?:import|export)\s/m.test(authored))
   )
-    return source;
+    return authored;
+  const margins = new Map<number, string>();
+  const source = componentMarkdown(authored, (line, indent, pattern) => {
+    if (pattern !== 'list' && pattern !== 'quote') margins.set(line, indent);
+  });
   const readerCode = readerCodeMask(source);
   const mask = codeMask(source, readerCode);
   // Nothing inside code is ever replaced: code is found the way the Markdown
@@ -2135,7 +2199,7 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
   classifyHtml(tokens, pairs);
   // A component holding a fence only the reader reads as one is kept whole, byte
   // for byte: the editor can't hold its children's layout (#589).
-  const readerFences = blockTokens ? unreadFences(layout, readerCode) : [];
+  const readerFences = blockTokens ? unreadFences(layout, readerCode).filter((span) => !margins.has(lineOf(layout.lineStarts, span.start) - 1)) : [];
   let opaque = keepRawHtml(
     source,
     layout,
@@ -2151,6 +2215,8 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
         )
         .map((token) => ({ start: token.start, end: token.end, inCode: true, name: token.name })),
     ],
+    margins,
+    mask,
   );
   const protectedBlocks = outermostRanges(scanDocusaurus(source).blocks.filter(({ start }) => !mask[start]));
   if (protectedBlocks.length) {
@@ -2200,7 +2266,9 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
     if (!end) continue;
     // A standalone expression owns any JSX nested inside it. Replace the whole
     // expression once, rather than exposing punctuation around smaller atoms.
-    expressions.push({ start: i, end, source: source.slice(i, end), name: 'Expression', block: wholeLine(layout, i, end) });
+    const lead = leadStartOf(source, i);
+    const quoted = lead >= 0 && source.slice(lead, i).includes('>') && source.startsWith('{/*', i) && source[end] === '\n';
+    expressions.push({ start: i, end, source: source.slice(i, end), name: 'Expression', block: quoted || wholeLine(layout, i, end) });
     i = end - 1;
   }
   opaque = outermostRanges([...opaque, ...modules, ...expressions]);
@@ -2215,11 +2283,30 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
     const close = index === undefined ? undefined : tokens[pairs.get(index) ?? -1];
     return open && close && !open.closing && !open.selfClosing && !open.broken && close.end === range.end ? { open, close } : undefined;
   };
-  const replacements: Array<{ start: number; end: number; value: string }> = opaque.map((range) => ({
-    start: range.start,
-    end: range.end,
-    value: videoEmbedPlaceholder(range, frameOf(range)) ?? placeholder(range),
-  }));
+  let originalLines: string[] | undefined;
+  const replacements: Array<{ start: number; end: number; value: string }> = opaque.map((range) => {
+    // A whole component kept as raw HTML has no child serializer to restore
+    // its margin. Keep the authored lines when both boundaries still match.
+    let original = range;
+    if (source !== authored && range.block && isBlockComponentLine(range.source)) {
+      originalLines ??= authored.split('\n');
+      const first = lineOf(layout.lineStarts, range.start);
+      const last = lineOf(layout.lineStarts, range.end - 1);
+      if (
+        originalLines.length === layout.lineStarts.length &&
+        last > first &&
+        range.start === layout.lineStarts[first] &&
+        range.end === (layout.lineStarts[last + 1] ?? source.length + 1) - 1 &&
+        range.source.startsWith(`${originalLines[first]}\n`) &&
+        range.source.endsWith(`\n${originalLines[last]}`)
+      )
+        original = { ...range, source: originalLines.slice(first, last + 1).join('\n') };
+    }
+    const value = videoEmbedPlaceholder(range, frameOf(range)) ?? placeholder(original);
+    const lead = range.name === 'Expression' && range.block ? leadStartOf(source, range.start) : -1;
+    const prefix = lead < 0 ? '' : source.slice(lead, range.start).trimEnd();
+    return { start: range.start, end: range.end, value: prefix ? `${value}\n${prefix}` : value };
+  });
   replacements.push(...indentedComponentCode(source, layout, tokens, pairs, overlaps));
   const coveredByOpaque = spanIndex(opaque);
   // A braced identifier in native HTML text (such as a path parameter) can
@@ -2266,6 +2353,7 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
     return Boolean(child && tag?.end === start + line.length && child.start >= open.end && child.end <= close.start);
   };
   const frameImages = new Set<number>();
+  const separateClosers = new Set<number>();
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     if (!token || coveredByOpaque(token.start, token.start + 1)) continue;
@@ -2328,7 +2416,8 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
     if (!definition) continue;
     if (token.closing) {
       const wrapper = definition.inline ? 'span' : 'div';
-      replacements.push({ start: token.start, end: token.end, value: `</${wrapper}>` });
+      const separate = separateClosers.has(token.start) && /^\r?\n[^\s<>]/.test(source.slice(token.end, token.end + 3));
+      replacements.push({ start: token.start, end: token.end, value: `</${wrapper}>${separate ? '\n' : ''}` });
       continue;
     }
     const closeIndex = pairs.get(i);
@@ -2342,8 +2431,10 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
         )}"`
       : ` data-mdx="${definition.canonical}"`;
     const image = tokens[i + 1];
-    const layout = definition.inline || token.selfClosing ? null : childrenLayout(source, token, close, image, nestedComponent);
-    if (layout?.imageIndent !== undefined && image?.name === 'IMG') frameImages.add(image.start);
+    const margin = margins.get(lineOf(layout.lineStarts, token.start));
+    if (close && margin !== undefined) separateClosers.add(close.start);
+    const childLayout = definition.inline || token.selfClosing ? null : childrenLayout(source, token, close, image, nestedComponent);
+    if (childLayout?.imageIndent !== undefined && image?.name === 'IMG') frameImages.add(image.start);
     const previous = tokens[i - 1];
     const adjacent =
       !definition.inline &&
@@ -2352,10 +2443,15 @@ function prepareMdxForEditor(source: string, blockTokens?: MarkdownBlockTokens):
       componentBounds.has(previous.start) &&
       (previous.closing || previous.selfClosing) &&
       isNextLine(source, previous.end, token.start);
-    const open = `<${wrapper}${marker}${metadataAttributes(token, close, definition, layout, Boolean(adjacent))}>`;
+    const bodyIndent = margin ? ` data-mdx-body-indent="${margin}"` : '';
+    const open = `<${wrapper}${marker}${bodyIndent}${metadataAttributes(token, close, definition, childLayout, Boolean(adjacent))}>`;
     // Children on the very next line would be read as the raw text of the HTML block the
     // tag opens: a blank line there, in the same quote, has them read as Markdown (#606).
-    replacements.push({ start: token.start, end: token.end, value: token.selfClosing ? `${open}</${wrapper}>` : `${open}${layout?.open ?? ''}` });
+    replacements.push({
+      start: token.start,
+      end: token.end,
+      value: token.selfClosing ? `${open}</${wrapper}>` : `${open}${childLayout?.open ?? ''}`,
+    });
   }
 
   // From the end, skipping any replacement that overlaps one already taken; then
@@ -2415,6 +2511,11 @@ export function sourceMetadataAttributes() {
     sourceAdjacent: {
       default: undefined,
       parseHTML: (element: HTMLElement) => element.hasAttribute('data-mdx-source-adjacent') || undefined,
+      rendered: false,
+    },
+    sourceBodyIndent: {
+      default: undefined,
+      parseHTML: (element: HTMLElement) => /^ +$/.exec(element.getAttribute('data-mdx-body-indent') ?? '')?.[0],
       rendered: false,
     },
     sourceImageIndent: {
@@ -2552,6 +2653,15 @@ const opaqueHtml = (node: PMNode, inline: boolean): DOMOutputSpec => {
 
 const installedMarkdownParsers = new WeakSet<object>();
 
+// The raw range already contains the quote or list prefixes on subsequent lines.
+// Restore only the component layout removed by componentMarkdown.
+function opaqueSource(state: SerializeState, node: PMNode) {
+  const raw = String(node.attrs.source ?? '');
+  if (!raw.includes('\n')) return raw;
+  const children = state as ChildrenState;
+  const margin = children.path?.map(({ parent }) => ('attrs' in parent ? ((parent as PMNode).attrs.sourceBodyIndent ?? '') : '')).join('');
+  return margin ? raw.replace(/\n((?:[ \t]*>)+ ?)?(?=[^\n])/g, (_, prefix = '') => `\n${prefix}${margin}`) : raw;
+}
 const MdxOpaqueBlock = Node.create({
   name: 'mdxOpaqueBlock',
   group: 'block',
@@ -2564,7 +2674,7 @@ const MdxOpaqueBlock = Node.create({
   addStorage: () => ({
     markdown: {
       serialize(state: SerializeState, node: PMNode) {
-        writeBlockTag(state, node, String(node.attrs.source ?? ''));
+        writeBlockTag(state, node, opaqueSource(state, node));
       },
       parse: {
         setup(markdownit) {
@@ -2596,7 +2706,7 @@ const MdxOpaqueInline = Node.create({
   addStorage: () => ({
     markdown: {
       serialize(state: SerializeState, node: PMNode) {
-        state.write(String(node.attrs.source ?? ''));
+        state.write(opaqueSource(state, node));
       },
       parse: {},
     } satisfies MarkdownNodeSpec,

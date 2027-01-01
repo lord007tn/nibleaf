@@ -1998,12 +1998,19 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
   // Nothing to keep: undone to what was loaded, emptied, or a page that saves as it was written.
   if (!loaded || written === '' || markdown === loaded.source) return asWritten;
   const { source } = loaded;
-  if (source.slice(0, source.length - finalLineEnding(source).length) === loaded.serialized) return asWritten;
+  // A restored component margin can make the first serialization byte-identical
+  // even on a mixed-ending page. Keep matching the edited lines there.
+  if (
+    source.slice(0, source.length - finalLineEnding(source).length) === loaded.serialized &&
+    !(source.includes('<') && source.includes('\r') && new Set(readLineEndings(source)?.endings).size > 1)
+  )
+    return asWritten;
   const { doc, schema } = editor.state;
   const parse = (text: string) => createDocument(storage.parser.parse(normalizeLineEndings(text)), schema);
   const serialize = (block: PMNode) => storage.serializeBlocks(schema.topNodeType.create(null, block)).markdown;
   const large = exceedsUtf8Bytes(source, SPLICE_MAX_BYTES);
-  if (large || exceedsUtf8Bytes(written, SPLICE_MAX_BYTES)) {
+  const largeOutput = exceedsUtf8Bytes(written, SPLICE_MAX_BYTES);
+  if (large || largeOutput) {
     try {
       const page = largeComponentEdit(loaded, doc, serialize, parse);
       if (page !== undefined) return { markdown: page, rewritten: NOTHING_REWRITTEN };
@@ -2031,7 +2038,15 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
                 },
               })
             : independentEdits(loaded, doc, storage, parse, serialize, mode === 'literal');
-        if (candidate === undefined || exceedsUtf8Bytes(candidate, SPLICE_MAX_BYTES)) continue;
+        if (candidate === undefined) continue;
+        if (exceedsUtf8Bytes(candidate, SPLICE_MAX_BYTES)) {
+          // The writer can omit enough layout for only the literal edit to cross the limit.
+          if (mode === 'page' && !largeOutput) {
+            const page = largeComponentEdit(loaded, doc, serialize, parse);
+            if (page !== undefined) return { markdown: page, rewritten: NOTHING_REWRITTEN };
+          }
+          continue;
+        }
         if (comparable(parse(candidate)) === comparable(expected)) {
           return { markdown: candidate, rewritten: NOTHING_REWRITTEN };
         }
