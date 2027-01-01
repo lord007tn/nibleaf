@@ -1,7 +1,7 @@
 import { translateFn } from '@nibleaf/i18n';
 import { DOCUMENTATION_COMPONENTS, type DocumentationComponentDefinition } from '@nibleaf/shared/documentation-components';
 import { scanDocusaurus } from '@nibleaf/shared/docusaurus';
-import { fencedMarkdownLines } from '@nibleaf/shared/markdown-code';
+import { fencedMarkdownLines, markdownIndent } from '@nibleaf/shared/markdown-code';
 import { scanAuthoredEmbeds } from '@nibleaf/shared/reader-embeds';
 import { componentMarkdown } from '@nibleaf/shared/reader-markdown';
 import { randomUUID } from '@nibleaf/shared/uuid';
@@ -1772,10 +1772,9 @@ function unsafeComponentBodies(
   mask: Uint8Array,
 ) {
   if (!containers.length || (!margins.size && !/\[[ xX]\]/.test(source))) return [];
-  const tasks = new Set<Container>();
+  const tasks = new Map<Container, number>();
   const bullets = new Set<Container>();
   const unsafe = new Set<Container>();
-  const nested = new Set(containers.filter((c) => !c.html).map((c) => c.parent));
   const rows = layout.lineStarts.map((start, i) => ({ start, end: layout.lineStarts[i + 1] ?? source.length }));
   const owners = innermostContainers(containers, rows);
   // A numbered item starts with a digit but is not a wrapped line.
@@ -1787,12 +1786,19 @@ function unsafeComponentBodies(
     const prior = previous;
     previous = '';
     if (!component || component.html || mask[row.start]) continue;
-    const text = source.slice(row.start, row.end).trim();
-    if (!text || text.startsWith('<') || text.endsWith('*/}')) continue;
+    const line = source.slice(row.start, row.end);
+    const text = line.trim();
+    if (!text || text.endsWith('*/}')) continue;
+    const indent = markdownIndent(line);
+    if (text.startsWith('<')) {
+      // A later sibling at the task's own margin is outside the item.
+      if (!text.startsWith('</') && indent > (tasks.get(component) ?? Number.POSITIVE_INFINITY) && isBlockComponentLine(text)) unsafe.add(component);
+      continue;
+    }
     const task = /^[-+*][ \t]+\[[ xX]\](?:[ \t]|$)/.test(text);
-    if (task) tasks.add(component);
+    if (task) tasks.set(component, indent);
     else if (/^[-+*][ \t]/.test(text)) bullets.add(component);
-    if (tasks.has(component) && (nested.has(owner) || bullets.has(component))) unsafe.add(component);
+    if (tasks.has(component) && bullets.has(component)) unsafe.add(component);
     if ((margins.get(lineOf(layout.lineStarts, component.start))?.length ?? 0) < 4) continue;
     previous = text;
     if (!prior || owners[i - 1] !== owner) continue;
