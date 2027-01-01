@@ -5,7 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
-- On pages over 64 KiB, editing a single standalone component up to 64 KiB can now preserve the original Markdown around it.
+- On pages over 64 KiB without link definitions, editing one standalone component up to 4 KiB can now preserve the Markdown around it.
 - On pages up to 64 KiB, editing a heading, quote, table cell or fenced code block in a tab can now leave samples in other tabs intact.
 - An unclosed standalone `File` row no longer hides the next file in a file tree or the content after an isolated row.
 - Pages with inputs, sources or tracks inside SVG or MathML now render and keep the text that follows those elements.

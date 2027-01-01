@@ -112,6 +112,9 @@ interface MarkdownStorage {
 /** Past this, reading the page back takes too long while someone writes (about 55 ms at
  *  this size in Chrome, on a laptop). Only check a standalone component above it. */
 export const SPLICE_MAX_BYTES = 64 * 1024;
+// Checking both versions of a component with inline formatting gets
+// expensive while typing. Keep this smaller than the whole-page limit.
+const COMPONENT_MAX_BYTES = 4 * 1024;
 
 const NOTHING_REWRITTEN: readonly RewrittenPart[] = [];
 const NO_USES: LabelUses = { named: new Set(), used: new Set() };
@@ -1819,7 +1822,9 @@ function containsComponent(block: PMNode): boolean {
 // boundaries must be unique on the entire page, even in code examples.
 function largeComponentEdit(loaded: LoadedPage, doc: PMNode, serialize: (block: PMNode) => string, parse: (source: string) => PMNode) {
   const { source } = loaded;
-  if (loaded.doc.childCount !== doc.childCount || !source.includes('<') || source.includes('[^')) return;
+  // A list rewrite can drop a definition used anywhere on the page. Even
+  // nested and multiline reference definitions contain the delimiter `]:`.
+  if (loaded.doc.childCount !== doc.childCount || !source.includes('<') || source.includes('[^') || source.includes(']:')) return;
   let changed = -1;
   for (let i = 0; i < doc.childCount; i++) {
     if (loaded.doc.child(i) === doc.child(i)) continue;
@@ -1832,6 +1837,15 @@ function largeComponentEdit(loaded: LoadedPage, doc: PMNode, serialize: (block: 
   const open = String(before.attrs.sourceOpen ?? '').trim();
   const close = String(before.attrs.sourceClose ?? '').trim();
   if (!open || !close || !before.sameMarkup(after)) return;
+  const diff = before.content.findDiffStart(after.content);
+  if (diff === null) return;
+  const previous = before.nodeAt(diff);
+  const next = after.nodeAt(diff);
+  if (previous?.isBlock && next?.isBlock && previous.type !== next.type) return;
+  // Markdown trims paragraph margins on reload. A trailing space would
+  // also trigger an extra parse to check its location in the source.
+  const block = after.resolve(diff).parent;
+  if (block.isTextblock && /^[ \t]|[ \t]$/.test(block.textContent)) return;
   const start = source.indexOf(open);
   const last = source.indexOf(close);
   if (start < 0 || last <= start || start !== source.lastIndexOf(open) || last !== source.lastIndexOf(close)) return;
@@ -1839,17 +1853,18 @@ function largeComponentEdit(loaded: LoadedPage, doc: PMNode, serialize: (block: 
   if (start && !/\r?\n\r?\n$/.test(source.slice(Math.max(0, start - 4), start))) return;
   if (end !== source.length && !/^\r?\n(?:\r?\n|$)/.test(source.slice(end))) return;
   const original = source.slice(start, end);
-  if (exceedsUtf8Bytes(original, SPLICE_MAX_BYTES)) return;
+  if (exceedsUtf8Bytes(original, COMPONENT_MAX_BYTES)) return;
   const expected = serialize(after);
-  if (exceedsUtf8Bytes(expected, SPLICE_MAX_BYTES)) return;
+  if (exceedsUtf8Bytes(expected, COMPONENT_MAX_BYTES)) return;
   const target = doc.type.create(null, after);
   const candidate = editedComponentSource(
     { source: original, serialized: serialize(before), doc: doc.type.create(null, before) },
     target,
     serialize,
     parse,
+    { pageEnding: readLineEndings(source)?.dominant ?? '\n' },
   );
-  if (!candidate || exceedsUtf8Bytes(candidate, SPLICE_MAX_BYTES) || !candidate.startsWith(open) || !candidate.endsWith(close)) return;
+  if (!candidate || exceedsUtf8Bytes(candidate, COMPONENT_MAX_BYTES) || !candidate.startsWith(open) || !candidate.endsWith(close)) return;
   const standalone = parse(original);
   if (standalone.childCount !== 1 || !standalone.firstChild?.eq(before)) return;
   const reopened = parse(candidate);

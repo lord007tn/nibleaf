@@ -140,8 +140,8 @@ it.each([
     if (node.text === 'Text here') editor.view.dispatch(editor.state.tr.insertText('New ', pos));
   });
   const saved = emitPreservingSource(editor, loaded).markdown;
-  expect(saved.slice(0, 100)).toBe(`${expected}\n\n${tail}`.slice(0, 100));
-  expect(saved === `${expected}\n\n${tail}`).toBe(true);
+  expect(saved.endsWith(`\n\n${tail}`)).toBe(true);
+  expect(saved.slice(0, -tail.length - 2)).toBe(expected);
 });
 
 it('uses the page ending for new lines in a large page with an LF component', () => {
@@ -152,7 +152,32 @@ it('uses the page ending for new lines in a large page with an LF component', ()
   });
   expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
   editor.view.dispatch(editor.state.tr.insertText('typed'));
-  expect(emitPreservingSource(editor, loaded).markdown.slice(0, 48)).toBe(source.replace('Text here\n', 'Text here\n\r\n  typed\r\n').slice(0, 48));
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('Text here\n', 'Text here\n\r\n  typed\r\n'));
+});
+
+it.each([
+  ['reference inside a quote', '<Note>\nText [foo]\n</Note>\n\n> [foo]: /x'],
+  ['changed block type', '<Note>\n  Text here\n</Note>'],
+  ['trailing space', '<Note>\n  Text here\n</Note>'],
+  ['component above 4 KiB', `<Note>\n  Text here\n\n${'a'.repeat(4096)}\n</Note>`],
+])('skips building a component candidate for a %s', (reason, component) => {
+  const loaded = load(`${component}\n\n${largePadding}`);
+  let start = -1;
+  loaded.doc.descendants((node, pos) => {
+    if (node.text?.startsWith('Text')) start = pos;
+  });
+  expect(start).toBeGreaterThan(0);
+  editor.commands.setTextSelection(start);
+  if (reason === 'changed block type') expect(editor.commands.setHeading({ level: 2 })).toBe(true);
+  else if (reason === 'trailing space') editor.view.dispatch(editor.state.tr.insertText(' ', start + 'Text here'.length));
+  else editor.view.dispatch(editor.state.tr.insertText('New ', start));
+  const candidate = vi.spyOn(componentSource, 'editedComponentSource');
+  try {
+    emitPreservingSource(editor, loaded);
+    expect(candidate).not.toHaveBeenCalled();
+  } finally {
+    candidate.mockRestore();
+  }
 });
 
 it('preserves the numbered list margin inside an edited note', () => {
