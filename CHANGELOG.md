@@ -12,6 +12,7 @@ for downloadable self-host assets.
 - On pages up to 64 KiB, typing in a formatted paragraph separated from a note or tab by a blank line can now leave the component intact. Pages with front matter, definitions, footnotes or adjacent blocks still use the usual save process for these separate edits.
 - Names such as AT&T and R&D now keep their final letters at the end of raw HTML blocks.
 - The Markdown copy of a page (`/guide.md`, or the page requested as Markdown) now names the page as its canonical address in the `Link` header, so search engines file the copy under the page instead of treating it as a second page.
+- **Self-hosting:** links and redirects take only `http` or `https` from the proxy's `X-Forwarded-Proto` header, and use the first entry when a chain of proxies sends a list such as `https, http`.
 
 ## v0.3.0
 
