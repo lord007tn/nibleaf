@@ -56,10 +56,6 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 describe('capture policy', () => {
-  it('retains truncation without retaining denied text', () => {
-    const turn = { ...capture, consent: 'denied' as const, truncated: true };
-    expect(buildAiTurnRow(turn)).toMatchObject({ truncated: 1, question: '', answer: '', content_captured: 0 });
-  });
   it.each(['denied', 'granted', 'not_required', 'unknown'] as const)('enforces consent %s', (consent) => {
     expect(aiConversationContentAllowed({ captureSetting: true, consent, consentRequired: true })).toBe(consent === 'granted');
     expect(aiConversationContentAllowed({ captureSetting: true, consent, consentRequired: false })).toBe(consent !== 'denied');

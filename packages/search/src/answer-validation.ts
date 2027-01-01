@@ -1,3 +1,4 @@
+import { markdownFenceLines, openingMarkdownFence } from '@nibleaf/shared/markdown-code';
 import type { GroundedCitation } from './answer';
 import { normalizeArabicSearchText } from './arabic';
 import { type SearchChunk, searchChunkSnippet } from './hybrid';
@@ -27,27 +28,18 @@ export const citationFor = (id: string, chunks: SearchChunk[], query: string): G
 
 const idsIn = (text: string) => [...text.matchAll(/\[(S[1-9][0-9]*)\]/g)].map((match) => match[1] as string);
 
-const nextFence = (line: string, fence: string, requireBareClose = false) => {
-  const marker = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-  if (!marker?.[1]) return fence;
-  if (!fence) return marker[1];
-  if (requireBareClose && line.slice(marker[0].length).trim()) return fence;
-  return marker[1][0] === fence[0] && marker[1].length >= fence.length ? '' : fence;
-};
-
 /** Blank lines inside matching Markdown fences do not end a block. */
 const markdownBlocks = (text: string): string[] => {
   const blocks: string[] = [];
-  let lines: string[] = [];
-  let fence = '';
-  for (const line of text.split('\n')) {
-    fence = nextFence(line, fence);
-    if (!line.trim() && !fence) {
-      if (lines.length) blocks.push(lines.join('\n').trim());
-      lines = [];
-    } else lines.push(line);
+  const lines = text.split(/\r?\n/);
+  const { kinds } = markdownFenceLines(lines);
+  let start = 0;
+  for (const [index, line] of lines.entries()) {
+    if (line.trim() || kinds[index] === 'code') continue;
+    if (start < index) blocks.push(lines.slice(start, index).join('\n').trim());
+    start = index + 1;
   }
-  if (lines.length) blocks.push(lines.join('\n').trim());
+  if (start < lines.length) blocks.push(lines.slice(start).join('\n').trim());
   return blocks.filter(Boolean);
 };
 
@@ -70,21 +62,56 @@ const refusalText = (text: string) => {
 
 const isCitationGroup = (label: string) => label.split(/[,;،؛]/u).every((id) => /^S\d+$/u.test(id.trim()));
 
-/** Keep whole steps, paragraphs and closed code before a cut. Leave the
- * citation checks (including uncited and unknown claims) to validation. */
+const step = /^(?:[-*+]|(?:\*\*)?\p{Nd}+[.)])(?:\s|$)/u;
+const tableCells = (line: string) => (line.startsWith('|') && line.endsWith('|') ? line.slice(1, -1).split(/(?<!\\)\|/) : []);
+
+/** Keep a prefix only at a block boundary. Never promote an unfinished line
+ * just because an earlier step in the same Markdown list has a citation. */
 export const completeChatPrefix = (text: string): string => {
-  const lines = text.split('\n');
-  let fence = '';
+  const lines = text.trimEnd().split(/\r?\n/);
+  const { kinds, closers } = markdownFenceLines(lines);
   let end = 0;
+  let columns = 0;
   for (const [index, line] of lines.entries()) {
-    const previous = fence;
-    fence = nextFence(line, fence, true);
-    if (fence) continue;
-    const content = line.trimEnd();
+    if (kinds[index] === 'code') {
+      if (closers.has(index)) end = index + 1;
+      columns = 0;
+      continue;
+    }
+    const content = line.trim();
+    if (!content) {
+      columns = 0;
+      continue;
+    }
+    const cells = tableCells(content);
+    if (columns && content.startsWith('|')) {
+      if (cells.length !== columns) break;
+      end = index + 1;
+      continue;
+    }
+    columns = 0;
+    if (cells.length && cells.every((cell) => /^:?-+:?$/.test(cell.trim())) && tableCells(lines[index - 1]?.trim() ?? '').length === cells.length) {
+      columns = cells.length;
+      continue;
+    }
+    const next = lines[index + 1]?.trim();
+    if (next && !step.test(next) && !/^#{1,6}\s/.test(next) && kinds[index + 1] !== 'code') continue;
     const open = content.lastIndexOf('[');
-    const endsWithCitation = open >= 0 && content.endsWith(']') && isCitationGroup(content.slice(open + 1, -1));
-    const sentence = /[.!?؟。！？।]$/u.test(content) && !/^\s*\d+\.$/.test(content);
-    if (previous || endsWithCitation || sentence) end = index + 1;
+    const cited = open >= 0 && content.endsWith(']') && isCitationGroup(content.slice(open + 1, -1));
+    // A full paragraph may put its citation inside the sentence. At the
+    // actual cut, only a terminal citation proves the line was finished.
+    if (!cited && !(index + 1 < lines.length && /[.!?؟。！？।]$/u.test(content) && idsIn(content).length)) continue;
+    const prose = withoutSentenceCitations(content).trimEnd();
+    if (prose.endsWith(':')) continue;
+    // A step introducing a fence or nested list needs that content too.
+    // A completed child advances the prefix past both of them.
+    if (step.test(content)) {
+      let child = index + 1;
+      while (child < lines.length && !lines[child]?.trim()) child++;
+      const following = lines[child] ?? '';
+      if (kinds[child] === 'code' || (step.test(following.trimStart()) && following.search(/\S/) > line.search(/\S/))) continue;
+    }
+    end = index + 1;
   }
   return lines.slice(0, end).join('\n');
 };
@@ -183,7 +210,7 @@ export const validateCitedAnswer = (answer: string, chunks: SearchChunk[], query
     // in . ! ? or ؟) is still a claim. Bounded, so linear.
     const heading = (block: string) =>
       /^#{1,6}[ \t]+\S[^\n]*$/.test(block) || /^(?:\*\*|__)[^\n*_]{0,79}[^\n*_.!?؟](?:\*\*|__):?$/.test(block.trim());
-    const code = (block: string) => /^\s*(`{3,}|~{3,})/.test(block);
+    const code = (block: string) => Boolean(openingMarkdownFence(block.split('\n', 1)[0] ?? ''));
     const list = (block: string) => /^\s*(?:[-*+]|\d+[.)])\s/.test(block);
     const substantive = blocks.map((block, index) => {
       if (heading(block) || code(block)) return false;

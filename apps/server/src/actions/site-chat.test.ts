@@ -759,7 +759,6 @@ describe('reader AI chat stream', () => {
     expect(aiChatFinalEventSchema.parse(events.find((event) => event.name === AI_CHAT_EVENT.final)?.value)).toMatchObject({
       status: 'answered',
       answer: 'Run the installer. [S1]',
-      truncated: true,
     });
     const input = chatCallInputBounds(shape);
     expect(mocks.reserve.mock.calls[0]?.[2]).toBe(
@@ -769,15 +768,14 @@ describe('reader AI chat stream', () => {
     await vi.waitFor(() => expect(mocks.settle).toHaveBeenCalled());
     // Suggestions reported 40 tokens. The aborted generation reported nothing.
     expect(mocks.settle.mock.calls[0]?.[3]).toBe(chatCallInputBounds(shape, read).generation + 9600 + 40);
-    await vi.waitFor(() =>
-      expect(mocks.recordTurn).toHaveBeenCalledWith(expect.objectContaining({ truncated: true, usageEstimated: true, outputTokens: 3210 })),
-    );
+    await vi.waitFor(() => expect(mocks.recordTurn).toHaveBeenCalledWith(expect.objectContaining({ usageEstimated: true, outputTokens: 3210 })));
+    expect(mocks.recordTurn.mock.calls[0]?.[0]).not.toHaveProperty('truncated');
     expect(mocks.info.mock.calls).toEqual([
       [{ truncated: true, chunkCount: 1, retrievalConfidence: 0.8, pageContext: false }, 'AI chat returned an answer'],
     ]);
   });
 
-  it('marks a cut refusal in the final event, content-free log and archive', async () => {
+  it('marks a cut refusal only in the content-free log', async () => {
     const actual = await vi.importActual<typeof import('@nibleaf/search')>('@nibleaf/search');
     const adapter = fakeText();
     adapter.setResponses([{ text: 'Run the comm', finishReason: 'length' }]);
@@ -786,9 +784,9 @@ describe('reader AI chat stream', () => {
     expect(aiChatFinalEventSchema.parse(events.find((event) => event.name === AI_CHAT_EVENT.final)?.value)).toMatchObject({
       status: 'no_answer',
       noAnswerReason: 'unverified',
-      truncated: true,
     });
-    await vi.waitFor(() => expect(mocks.recordTurn).toHaveBeenCalledWith(expect.objectContaining({ truncated: true })));
+    await vi.waitFor(() => expect(mocks.recordTurn).toHaveBeenCalled());
+    expect(mocks.recordTurn.mock.calls[0]?.[0]).not.toHaveProperty('truncated');
     expect(mocks.info.mock.calls).toEqual([
       [{ reason: 'unverified', truncated: true, chunkCount: 1, retrievalConfidence: 0.8, pageContext: false }, 'AI chat returned no answer'],
     ]);

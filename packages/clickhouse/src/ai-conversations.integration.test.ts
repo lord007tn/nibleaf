@@ -462,7 +462,6 @@ integration('AI archive SQL integration', () => {
       const partialTurn = {
         ...base,
         project_id: partialScope.projectId,
-        truncated: 1,
         turn_id: randomUUID(),
         utility_model: 'test-mini',
         utility_input_tokens: 5,
@@ -479,7 +478,7 @@ integration('AI archive SQL integration', () => {
       expect(partial.find((r) => r.model === 'test-mini')).toMatchObject({ questions: 0, input_tokens: 5, cost_micros: 0 });
       expect((await queryAiConversationSummary(partialScope, {})).usage).toEqual(partialUsage);
       const [partialDetail] = (await queryAiConversation(partialScope, partialTurn.conversation_id))?.turns ?? [];
-      expect(partialDetail).toMatchObject({ truncated: true, inputTokens: null, outputTokens: null, costUsd: null });
+      expect(partialDetail).toMatchObject({ inputTokens: null, outputTokens: null, costUsd: null });
       // A vote on a day without questions still shows in the daily series.
       const voteScope = { tenantId: tenant, projectId: randomUUID() };
       const voteTurn = { ...base, project_id: voteScope.projectId, conversation_id: randomUUID(), turn_id: randomUUID() };

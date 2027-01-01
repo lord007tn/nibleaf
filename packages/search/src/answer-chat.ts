@@ -1,3 +1,4 @@
+import { chatHistoryExcerpt } from '@nibleaf/shared/ai';
 import { type AnyTextAdapter, chat, type TokenUsage } from '@tanstack/ai';
 import { answerUserPrompt, type GroundedCitation, noAnswer, SOURCE_FIELD_CHARS } from './answer';
 import { type CitationPolicy, completeChatPrefix, validateCitedAnswer } from './answer-validation';
@@ -36,14 +37,24 @@ export const boundChatHistory = (
 ): ChatHistoryMessage[] => {
   const result: ChatHistoryMessage[] = [];
   let remaining = Math.max(0, Math.floor(maxTokens));
-  for (const message of history.slice(-Math.max(0, Math.floor(maxMessages))).reverse()) {
-    if (result.length >= maxMessages || remaining <= 0) break;
+  for (let index = history.length - 1; index >= 0 && result.length < maxMessages && remaining > 0; index--) {
+    const message = history[index];
+    if (!message) continue;
     let content = (message.role === 'assistant' ? stripMarkers(message.content) : message.content).trim();
-    if (estimateTokens(content) > remaining) {
+    // Reserve the preceding question before taking any part of its answer.
+    let available = remaining;
+    if (message.role === 'assistant') {
+      const question = history[index - 1];
+      if (question?.role !== 'user' || result.length + 2 > maxMessages) continue;
+      available -= estimateTokens(question.content.trim());
+      if (available <= 0) continue;
+    }
+    if (estimateTokens(content) > available) {
       if (result.length) break;
       // A UTF-8 decoder with streaming enabled discards a partial final codepoint.
-      const bytes = new TextEncoder().encode(content).slice(0, remaining * 3);
-      content = new TextDecoder().decode(bytes, { stream: true });
+      const bytes = new TextEncoder().encode(content).subarray(0, available * 3);
+      const prefix = new TextDecoder().decode(bytes, { stream: true });
+      content = message.role === 'assistant' ? chatHistoryExcerpt(content, prefix.length) : prefix;
     }
     if (!content) continue;
     result.unshift({ role: message.role, content });
@@ -590,6 +601,7 @@ export const streamGroundedChat = ({
     let firstTokenMs: number | undefined;
     const encoder = new TextEncoder();
     let remaining = new Uint8Array(CHAT_ANSWER_BYTE_LIMIT);
+    let highSurrogate = '';
     const seen: { usage?: ChatUsage; truncated?: true } = {};
     try {
       signal?.throwIfAborted();
@@ -609,9 +621,15 @@ export const streamGroundedChat = ({
         if (event.type !== 'TEXT_MESSAGE_CONTENT' || !event.delta) continue;
         // A provider may ignore max_tokens. Keep the in-budget part of even a
         // single oversized event, stopping at a complete UTF-8 character.
-        const { read, written } = encoder.encodeInto(event.delta, remaining);
+        // An adapter may split a surrogate pair between two deltas. Count
+        // and emit the character once, after the second half arrives.
+        const joined = highSurrogate + event.delta;
+        highSurrogate = /[\uD800-\uDBFF]$/.test(joined) ? joined.slice(-1) : '';
+        const text = highSurrogate ? joined.slice(0, -1) : joined;
+        if (!text) continue;
+        const { read, written } = encoder.encodeInto(text, remaining);
         remaining = remaining.subarray(written);
-        const delta = event.delta.slice(0, read);
+        const delta = text.slice(0, read);
         firstTokenMs ??= performance.now() - started;
         fullText += delta;
         if (released) push(delta);
@@ -624,7 +642,7 @@ export const streamGroundedChat = ({
             prefix = '';
           }
         }
-        if (read < event.delta.length) {
+        if (read < text.length) {
           seen.truncated = true;
           controller.abort();
           break;

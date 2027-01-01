@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+/** A history excerpt ends before the next paragraph or step. When even the
+ * opening block exceeds the limit, retain its start without a split surrogate. */
+export const chatHistoryExcerpt = (text: string, maxChars: number) => {
+  if (text.length <= maxChars) return text;
+  const prefix = text.slice(0, maxChars).replace(/[\uD800-\uDBFF]$/, '');
+  const boundary = [...prefix.matchAll(/\n(?=\r?\n|[ \t]*(?:[-*+]|\d+[.)])\s)/g)].at(-1);
+  return prefix.slice(0, boundary?.index).trimEnd();
+};
+
 export const AI_PROVIDER_IDS = ['openai', 'openrouter'] as const;
 export const aiProviderIdSchema = z.enum(AI_PROVIDER_IDS);
 export const aiSelectionSchema = z.enum(['instance', ...AI_PROVIDER_IDS, 'disabled']);

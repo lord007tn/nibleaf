@@ -168,7 +168,7 @@ describe('streaming grounded chat with real TanStack fake adapter', () => {
     const generation = streamDeltas([`${start}\ud83d`, '\ude00. [S1]']);
     const parts = await collect(generation.deltas);
     expect(parts.join('')).toBe(`${start}😀. [S1]`);
-    expect(parts.every((part) => part.isWellFormed())).toBe(true);
+    expect(parts.every((part) => !/[\uD800-\uDFFF]/u.test(part))).toBe(true);
     expect((await generation.result).truncated).toBeUndefined();
   });
   it('keeps the complete prefix of one oversized delta', async () => {
@@ -243,7 +243,7 @@ describe('streaming grounded chat with real TanStack fake adapter', () => {
     const result = await streamGroundedChat({ adapter, model: 'fake', question: 'How?', history: [], chunks, language: 'en' }).result;
     expect(result).toMatchObject({ status: 'no_answer', noAnswerReason: 'unverified', truncated: true, citations: [] });
   });
-  it.each([
+  it.each<[string, string]>([
     ['1. Open settings. [S1]\n2. Choose storage. [S2]', '\n3. Enter your bucket na'],
     ['1. Open settings. [S1]', '\n2.'],
     ...[
@@ -255,7 +255,7 @@ describe('streaming grounded chat with real TanStack fake adapter', () => {
       '**2.',
       '٣.',
       '३.',
-    ].map((tail) => ['1. Open settings. [S1]', `\n${tail}`] as const),
+    ].map((tail): [string, string] => ['1. Open settings. [S1]', `\n${tail}`]),
     ['Open settings. [S1]', '\n\nRun this command: [S2]\n\n```sh\ninstall'],
     ['Open settings. [S1]', '\n\nDo the following: [S1]\n\n1. Ope'],
     ['1. Open settings. [S1]', '\n2. Run the command below. [S2]\n\n   ```sh\n   install'],
@@ -265,6 +265,7 @@ describe('streaming grounded chat with real TanStack fake adapter', () => {
     ['Open settings. [S1]', '\n\nThe bucket is safe to delete. [S1]\nbut only if it is em'],
     ['Open settings. [S1]', '\n\n1. Select the bucket.\n2. Press Delete.\n\nThis requires [S'],
     ['Open settings. [S1]\n\n| Key | Value |\n| --- | :---: |\n| A | One [S2] |', '\n| B | Tw'],
+    ['Open settings. [S1]\n\n| Key | Value |\n| --- | :---: |\n| A | One [S2] |', '\n| B | Two [S1]'],
     ['Open settings. [S1]\n\n```code``` is inline. [S2]\n\nNext. [S1]', '\n\nOpe'],
     ['10. Run this. [S1]\n    ```sh\n    echo one\n\n    echo two\n    ```', '\n11. Ope'],
     ['Set up storage. [S1]', '\n\nRun this:\n\n```sh\ninstall --bucket\n\n--region [S2]'],
