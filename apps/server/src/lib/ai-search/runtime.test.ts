@@ -265,13 +265,18 @@ describe('reading the rest of pages that appear only thinly', () => {
     expect(result.confidence).toBeGreaterThanOrEqual(0.5);
   });
 
-  it('keeps the requested article and both thin matches inside the section limit', async () => {
-    const sections = (id: string) => Array.from({ length: 6 }, (_, index) => hit(`${id}-${index}`, id, 0.8));
-    const main = [hit('install', 'install'), hit('sync', 'sync'), ...sections('other')];
-    const { search } = stub(main, { export: sections('export'), install: sections('install'), sync: sections('sync') });
-    const result = await retrieveChatContext(searchScope, 'how?', runtime, { page: { id: 'export', title: 'Export' } }, search);
-    expect(result.chunks).toHaveLength(12);
-    expect(result.chunks.map((chunk) => chunk.id)).toEqual(expect.arrayContaining(['export-0', 'install-0', 'sync-0', 'other-3']));
+  it.each([0, 1, 2])('keeps all six article sections ahead of extra sections from %i thin pages', async (count) => {
+    const sections = (id: string) => Array.from({ length: 6 }, (_, index) => hit(`${id}-${index}`, id, 1 / (index + 2)));
+    const thin = ['install', 'sync'].slice(0, count);
+    const main = [...thin.map((id) => hit(id, id)), ...sections('other')];
+    const article = sections('export');
+    const { search } = stub(main, { export: article, install: sections('install'), sync: sections('sync') });
+    const result = await retrieveChatContext(searchScope, 'Summarize this page', runtime, { page: { id: 'export', title: 'Export' } }, search);
+    const read = result.chunks.map((chunk) => chunk.id);
+    expect(read).toHaveLength(12);
+    expect(read.filter((id) => id.startsWith('export-'))).toEqual(['export-0', 'export-1', 'export-2', 'export-3', 'export-4', 'export-5']);
+    expect(read).toEqual(expect.arrayContaining([...thin, 'other-0']));
+    for (const id of thin) expect(read.indexOf(`${id}-0`)).toBeGreaterThan(read.indexOf('export-5'));
   });
 
   it('never reads a page outside the reader’s grants', async () => {

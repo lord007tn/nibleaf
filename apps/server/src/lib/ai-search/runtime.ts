@@ -340,8 +340,7 @@ const WIDENED_PAGES = 2;
 const WIDEN_FROM_TOP = 8;
 /** The sections an answer reads (`selectAnswerChunks`' default). */
 const ANSWER_SECTIONS = 12;
-/** Keep room for the best main results when adding sections from other pages. */
-const KEPT_RESULTS = 6;
+const PAGE_SECTIONS = 6;
 /** Thin pages among the best-ranked results, the best-scored first: the answer
  * also reads their other sections. Each is a page the reader may read, since it
  * came from their own results; `best` is its best main-search score. */
@@ -361,19 +360,24 @@ export const pagesToWiden = (hits: HybridChunkHit[]): { id: string; title: strin
     .map(([id, page]) => ({ id, title: page.title, best: page.best }));
 };
 
-/** The sections an answer reads when pages were widened, in ranking order: the
- * best main results, then each widened page's best sections up to its share,
- * then the rest by score. */
-const widenedAnswerSections = (hits: HybridChunkHit[], main: HybridChunkHit[], pages: string[]): HybridChunkHit[] => {
-  const chosen = new Set(main.slice(0, KEPT_RESULTS).map((hit) => hit.chunk.id));
-  // The requested page can share the remaining places with both thin pages.
-  const perPage = Math.floor((ANSWER_SECTIONS - KEPT_RESULTS) / Math.max(WIDENED_PAGES, pages.length));
+/** Reserve the requested article first. Split the remaining places between
+ * direct matches and extra sections, filling unused places by score. */
+const widenedAnswerSections = (hits: HybridChunkHit[], main: HybridChunkHit[], pages: string[], asked: HybridChunkHit[]): HybridChunkHit[] => {
+  const chosen = new Set(asked.map((hit) => hit.chunk.id));
+  const extra = Math.floor((ANSWER_SECTIONS - chosen.size) / 2);
+  const perPage = Math.floor(extra / WIDENED_PAGES);
+  for (const hit of main) if (chosen.size < ANSWER_SECTIONS - extra) chosen.add(hit.chunk.id);
   for (const pageId of pages) {
     const share = hits.filter((hit) => hit.chunk.pageId === pageId && !chosen.has(hit.chunk.id)).slice(0, perPage);
     for (const hit of share) chosen.add(hit.chunk.id);
   }
   for (const hit of hits) if (chosen.size < ANSWER_SECTIONS) chosen.add(hit.chunk.id);
-  return hits.filter((hit) => chosen.has(hit.chunk.id));
+  const selected = hits.filter((hit) => chosen.has(hit.chunk.id));
+  if (!asked.length || !pages.length) return selected;
+  // Context fitting reads a prefix. Preserve the ranking of direct matches
+  // and article sections before spending tokens on supplementary passages.
+  const direct = new Set([...main, ...asked].map((hit) => hit.chunk.id));
+  return selected.sort((a, b) => Number(direct.has(b.chunk.id)) - Number(direct.has(a.chunk.id)));
 };
 
 type HybridSearch = (
@@ -486,9 +490,7 @@ export const retrieveChatLanguages = async (
     const best =
       [primary, ...fallbacks].sort((left, right) => (right.searchConfidence ?? right.confidence) - (left.searchConfidence ?? left.confidence))[0] ??
       primary;
-    // A weak match in another language must not displace a usable current page.
-    if (best.confidence < env.SEARCH_ANSWER_MIN_CONFIDENCE) return primary.confidence > best.confidence ? primary : best;
-    if (best === primary) return primary;
+    if (best === primary || best.confidence < env.SEARCH_ANSWER_MIN_CONFIDENCE) return best;
 
     // A cross-language hit may identify a translated guide that the original
     // wording missed. Read that actual translation, rather than relabeling a hit.
@@ -526,8 +528,11 @@ export const retrieveChatContext = async (
 ): Promise<ChatRetrieval> => {
   const page = options.page && (scope.allowedPageIds === null || scope.allowedPageIds.has(options.page.id)) ? options.page : undefined;
   const pageSearch = (target: { id: string; title: string }, language = scope.language) =>
-    search({ ...scope, language, allowedPageIds: new Set([target.id]) }, `${target.title} ${query}`, 6, options.signal, runtime);
-  const [main, asked] = await Promise.all([search(scope, query, 12, options.signal, runtime), page ? pageSearch(page, page.languageCode) : null]);
+    search({ ...scope, language, allowedPageIds: new Set([target.id]) }, `${target.title} ${query}`, PAGE_SECTIONS, options.signal, runtime);
+  const [main, asked] = await Promise.all([
+    search(scope, query, ANSWER_SECTIONS, options.signal, runtime),
+    page ? pageSearch(page, page.languageCode) : null,
+  ]);
   const widen =
     options.widen === false || main.confidence < env.SEARCH_ANSWER_MIN_CONFIDENCE
       ? []
@@ -557,8 +562,7 @@ export const retrieveChatContext = async (
   for (const { target, lane } of widened)
     for (const [index, hit] of lane.chunks.entries()) add({ ...hit, score: Math.min(hit.score, target.best) - (index + 1) * 1e-6 });
   const hits = [...merged.values()].sort((left, right) => right.score - left.score || left.chunk.id.localeCompare(right.chunk.id));
-  if (extraPages.length && page && asked?.chunks.length) extraPages.unshift(page.id);
-  const read = extraPages.length ? widenedAnswerSections(hits, main.chunks, extraPages) : hits;
+  const read = widenedAnswerSections(hits, main.chunks, extraPages, asked?.chunks ?? []);
   return {
     chunks: selectAnswerChunks(read, ANSWER_SECTIONS),
     hits,

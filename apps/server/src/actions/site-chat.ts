@@ -549,6 +549,11 @@ async function* chatTurnEvents({ context, body, signal, reader, network }: ChatT
     // reader who leaves while it is still queued ends the turn at the yield above, so the
     // turn is not counted as a completed answer.
     outcome.finalAt = new Date();
+    if (final.status === 'no_answer')
+      log.info(
+        { reason: final.noAnswerReason, chunkCount: sources.length, retrievalConfidence: retrieval.confidence, pageContext: Boolean(page) },
+        'AI chat returned no answer',
+      );
     const { questions: followUps } = await suggesting;
     if (followUps.length) yield custom(AI_CHAT_EVENT.followUps, { turnId, questions: followUps } satisfies AiChatFollowUpsEvent);
     yield { type: EventType.RUN_FINISHED, threadId, runId, finishReason: 'stop', timestamp: Date.now() };
