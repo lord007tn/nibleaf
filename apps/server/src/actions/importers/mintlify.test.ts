@@ -258,6 +258,37 @@ beforeEach(() => {
 });
 
 describe('unlisted Mintlify files', () => {
+  it.each([false, true])('applies .mintignore beside docs.json before reading any page (replace=%s)', async (replaceExisting) => {
+    mem.repoFiles.set('docs/docs.json', JSON.stringify({ navigation: { pages: ['intro'] } }));
+    mem.repoFiles.set('docs/.mintignore', '# Drafts\r\nprivate/\r\n*.mdx\r\n!intro.mdx\r\n!allowed.mdx');
+    mem.repoFiles.set('docs/intro.mdx', '[One](/private/one) [Two](/two) [Allowed](/allowed)');
+    mem.repoFiles.set('docs/private/one.md', 'Private');
+    mem.repoFiles.set('docs/two.mdx', '---\npublic: false\n---\nHidden');
+    mem.repoFiles.set('docs/allowed.mdx', '[Two](/two)');
+    const reads = vi.spyOn(mem.repoFiles, 'get');
+    try {
+      await runImport({ replaceExisting });
+      expect(reads).not.toHaveBeenCalledWith('docs/private/one.md');
+      expect(reads).not.toHaveBeenCalledWith('docs/two.mdx');
+      expect(mem.rows.filter((row) => row.kind === 'PAGE').map((row) => row.slug)).toEqual(replaceExisting ? ['intro'] : ['intro', 'allowed']);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it('stops if a listed .mintignore file cannot be read', async () => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('.mintignore', 'internal.mdx');
+    mem.repoFiles.set('intro.mdx', 'Intro');
+    const read = vi.spyOn(mem.repoFiles, 'get').mockReturnValueOnce(undefined);
+    try {
+      await expect(runImport()).rejects.toMatchObject({ code: 'import:incomplete', details: { path: '.mintignore' } });
+      expect(mem.rows).toEqual([]);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   const scan = (count: number, read: (file: string) => Promise<string | null>) => {
     const access = new MintlifyAccess(read, false);
     const files = new Set([

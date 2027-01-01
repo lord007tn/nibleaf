@@ -7,6 +7,7 @@ import { settings_import_mintlify_replaced as replacedMessage } from '@nibleaf/i
 import { settings_import_mintlify_versions as versionsMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_versions';
 import { slugify } from '@nibleaf/shared';
 import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
+import ignore from 'ignore';
 import { badRequest, ImportError } from '@/errors';
 import { importDocumentSchema } from '@/validators/importers';
 import {
@@ -93,15 +94,26 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
     if (!configPath) {
       throw badRequest('No docs.json or mint.json found — is this a Mintlify docs repository?', { reason: 'mintlify_config_missing' });
     }
-    const configName = repositoryFileName(configPath, 'the configuration file');
-    const rawConfig = await loadText(configPath);
-    if (rawConfig === null) {
+    const requiredFile = async (path: string) => {
+      const raw = await loadText(path);
+      if (raw !== null) return raw;
+      const configName = repositoryFileName(path, 'the configuration file');
       throw new ImportError({
         code: 'import:incomplete',
         message: `Could not download ${configName} from the repository.`,
-        details: repositoryFileDetails(configPath),
+        details: repositoryFileDetails(path),
       });
+    };
+    const baseDir = configPath.slice(0, configPath.lastIndexOf('/') + 1);
+    const exclusions = `${baseDir}.mintignore`;
+    if (blobs.has(exclusions)) {
+      const rules = ignore().add(await requiredFile(exclusions));
+      for (const file of blobs) {
+        if (file.startsWith(baseDir) && rules.ignores(file.slice(baseDir.length))) blobs.delete(file);
+      }
     }
+    const configName = repositoryFileName(configPath, 'the configuration file');
+    const rawConfig = await requiredFile(configPath);
     let parsedConfig: unknown;
     try {
       parsedConfig = JSON.parse(rawConfig);
@@ -130,8 +142,6 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       if (Array.isArray(config.redirects) && config.redirects.length) {
         summary.warnings.push(redirectsMessage({ count: config.redirects.length, file: configName }, { locale }));
       }
-      // Nav page paths are relative to the config file's directory.
-      const baseDir = configPath.includes('/') ? `${configPath.slice(0, configPath.lastIndexOf('/'))}/` : '';
       const currentTarget = await defaultImportTarget(projectId);
       const defaultLanguage = await prisma.language.findUniqueOrThrow({ where: { id: currentTarget.languageId }, select: { code: true } });
       const languageResult = parseMintlifyLanguages(config);

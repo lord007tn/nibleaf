@@ -233,6 +233,13 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
     expect(report.imported).toBe(replace ? 1 : 2);
   });
 
+  it.each([false, true])('stops before replacing anything when navigation requires an ignored page (replace=%s)', async (replace) => {
+    const { run, snapshot, before } = await existingSite();
+    source.files.set('.mintignore', 'intro.mdx');
+    await expect(run(replace)).rejects.toMatchObject({ code: 'import:incomplete' });
+    expect(await snapshot()).toEqual(before);
+  });
+
   /** Runs `look` while an import has pages in its staging versions. */
   const duringImport = async <T>(run: () => Promise<unknown>, look: () => Promise<T>): Promise<T[]> => {
     const seen: T[] = [];
