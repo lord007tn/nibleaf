@@ -59,7 +59,10 @@ vi.mock('../languages', () => ({
     mem.languages.push(language);
     return language;
   },
-  updateLanguage: async () => ({}),
+  updateLanguage: async (_projectId: string, id: string, body: { isDefault?: boolean; enabled: boolean }) => {
+    const language = mem.languages.find((row) => row.id === id);
+    if (language) Object.assign(language, body);
+  },
 }));
 vi.mock('../projects', () => ({ assertProjectInOrg: async () => ({ id: 'project', config: null }) }));
 vi.mock('../assets', () => ({ findImportedAsset: vi.fn(), storeAsset: vi.fn() }));

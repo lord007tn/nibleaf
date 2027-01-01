@@ -1,4 +1,5 @@
 import { type Prisma, prisma } from '@nibleaf/database';
+import type { Locale } from '@nibleaf/i18n/locales';
 import { settings_import_mintlify_dashboard as dashboardMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_dashboard';
 import { settings_import_mintlify_keptdefault } from '@nibleaf/i18n/messages/settings_import_mintlify_keptdefault';
 import { settings_import_mintlify_languages as languagesMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_languages';
@@ -160,6 +161,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       const assets = new RemoteAssetMigrator(projectId, 'mintlify');
       const history = createImportHistory(userId);
       const state: ImportState = {
+        locale,
         reserve: [],
         pages: 0,
         versions: new Set(),
@@ -293,15 +295,11 @@ const ensureVersionTarget = async (
   target: ImportTarget,
   version: { name: string; isDefault: boolean },
   current: string,
-  summary: ImportSummary,
   state: ImportState,
 ): Promise<ImportTarget> => {
   const { projectId } = target;
   const { name } = version;
   const planned = state.staged.get(name) ?? state.existingVersions.get(name)?.copy;
-  if (version.isDefault && (name === current || state.existingVersions.has(name))) {
-    summary.warnings.push(settings_import_mintlify_keptdefault({ version: name, current }));
-  }
   if (planned) return { ...target, branchId: planned };
   if (name === current || name === state.defaultName) return target;
 
@@ -315,7 +313,6 @@ const ensureVersionTarget = async (
   if (existing && draft !== undefined) {
     state.temporaryIds.push(copy);
     state.existingVersions.set(name, { id: existing.id, copy, draft });
-    if (version.isDefault) summary.warnings.push(settings_import_mintlify_keptdefault({ version: name, current }));
   } else {
     state.staged.set(name, copy);
   }
@@ -341,19 +338,23 @@ const importNavigation = async (
   if (versions.length === 0) partitions.push({ nodes: unversioned, target: defaultTarget });
   else {
     // Reserve the site's default name even when a different source version is first.
-    state.siteDefault ??= (await getDefaultBranch(defaultTarget.projectId)).name;
+    if (!state.siteDefault) {
+      const { name } = await getDefaultBranch(defaultTarget.projectId);
+      state.siteDefault = name;
+      if (
+        versions.some((version) => version.name === name) ||
+        languageNavigation.some(({ nodes }) => partitionMintlifyVersions(nodes).versions.some((version) => version.name === name))
+      )
+        state.defaultName = name;
+    }
     const current = state.siteDefault;
-    if (
-      versions.some((version) => version.name === current) ||
-      languageNavigation.some(({ nodes }) => partitionMintlifyVersions(nodes).versions.some((version) => version.name === current))
-    )
-      state.defaultName = current;
     for (const version of versions.sort((left, right) => Number(right.isDefault) - Number(left.isDefault))) {
       state.versions.add(version.name);
-      partitions.push({
-        nodes: version.isDefault ? [...unversioned, ...version.nodes] : version.nodes,
-        target: await ensureVersionTarget(defaultTarget, version, current, summary, state),
-      });
+      const target = await ensureVersionTarget(defaultTarget, version, current, state);
+      if (version.isDefault && (version.name === current || target.branchId !== defaultTarget.branchId)) {
+        summary.warnings.push(settings_import_mintlify_keptdefault({ version: version.name, current }, { locale: state.locale }));
+      }
+      partitions.push({ nodes: version.isDefault ? [...unversioned, ...version.nodes] : version.nodes, target });
     }
   }
   for (const partition of partitions) {
@@ -444,7 +445,9 @@ const applyLanguages = async (tx: Prisma.TransactionClient, projectId: string, s
       enabled: language.isDefault || language.enabled,
       ...(language.isDefault ? { isDefault: true } : {}),
     };
-    const saved = existing ?? (await createLanguage(projectId, { ...body, code: language.code }, tx));
+    const saved =
+      existing ??
+      (await createLanguage(projectId, { code: language.code, label: language.label, direction: language.direction, enabled: body.enabled }, tx));
     await updateLanguage(projectId, saved.id, { ...body, config: language.config, translation: language.translation }, tx);
     for (const [id, branchId] of moves) {
       await tx.page.updateMany({ where: { projectId, branchId: id }, data: { languageId: saved.id, branchId } });
@@ -454,6 +457,7 @@ const applyLanguages = async (tx: Prisma.TransactionClient, projectId: string, s
 };
 
 interface ImportState {
+  locale?: Locale;
   languages: Map<string, LanguagePlan>;
   temporaryIds: string[];
   reserve: Array<() => Promise<void>>;

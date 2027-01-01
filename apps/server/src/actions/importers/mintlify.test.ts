@@ -1163,6 +1163,20 @@ describe('a source version the site already has', () => {
     },
   );
 
+  it('reports version collisions and replacement in the selected interface language', async () => {
+    siteHas('v2');
+    setNavigation({ versions: [...versions, { version: 'main', pages: ['welcome'] }] });
+    mem.repoFiles.set('welcome.mdx', '# Welcome');
+    const report = await mintlifyImporter.run({
+      organizationId: 'org',
+      projectId: 'project',
+      locale: 'ar',
+      input: { repo: 'acme/docs', replaceExisting: true },
+    });
+    expect(report.warnings).toContain('استُوردت صفحات «v2» إلى الإصدار الذي يحمل الاسم نفسه. ويبقى «main» الإصدار الافتراضي.');
+    expect(report.warnings).toContain('استُبدلت قائمة التنقّل في المسودة بقائمة المستودع.');
+  });
+
   it('names a default version that was renamed by its current name', async () => {
     siteHas('v2');
     vi.mocked(getDefaultBranch).mockResolvedValueOnce({ id: 'main-version', name: 'stable' } as never);

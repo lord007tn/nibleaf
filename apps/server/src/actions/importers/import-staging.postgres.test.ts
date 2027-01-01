@@ -397,6 +397,26 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
     expect(await db.prisma.page.count({ where: { projectId: project.id, title: { in: ['Old', 'Introduction'] } } })).toBe(0);
   });
 
+  it('rolls back language and named-version writes when a name is taken at promotion', async () => {
+    const { project, run, before, snapshot } = await existingSite();
+    const versions = [
+      { version: 'main', default: true, pages: ['intro'] },
+      { version: 'stable', pages: ['intro'] },
+      { version: 'v1', pages: ['intro'] },
+    ];
+    source.files.set('docs.json', JSON.stringify({ navigation: { languages: [{ language: 'ar', versions }] } }));
+    let created = false;
+    source.beforePage = async () => {
+      if (created) return;
+      await db.prisma.branch.create({ data: { projectId: project.id, name: 'v1' } });
+      created = true;
+    };
+    await expect(run(true)).rejects.toMatchObject({ status: 409 });
+    const after = await snapshot();
+    expect(after.versions.filter((version) => version.name === 'v1')).toHaveLength(1);
+    expect({ ...after, versions: after.versions.filter((version) => version.name !== 'v1') }).toEqual(before);
+  });
+
   it('removes what a stopped server left at the next import, and never a version that is still reported', async () => {
     const { project, run } = await fixture();
     const person = await branches.createBranch(project.id, { name: 'import-gitbook-notes' });
