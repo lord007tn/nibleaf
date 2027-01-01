@@ -7,6 +7,7 @@ for downloadable self-host assets.
 
 - Compare five Wiki.js alternatives in English and Arabic and learn how to move Markdown pages to Nibleaf.
 - The GitBook, Mintlify and ReadMe alternatives pages now compare five tools side by side in English and Arabic. Each page explains how to move your documentation to Nibleaf.
+- On pages over 64 KiB without link definitions, editing words in one standalone component up to 1 KiB can now preserve the Markdown around it.
 - Mintlify imports now save languages and versions together with pages, respect `.mintignore`, and report navigation replacement only when it happened.
 - Verifying an email address a second time now takes you to log in. Your invitation or original destination is preserved.
 - On pages up to 64 KiB, editing a heading, quote, table cell or fenced code block in a tab can now leave samples in other tabs intact.
@@ -18,6 +19,7 @@ for downloadable self-host assets.
 - Names such as AT&T and R&D now keep their final letters at the end of raw HTML blocks.
 - The Markdown copy of a page (`/guide.md`, or the page requested as Markdown) now names the page as its canonical address in the `Link` header, so search engines file the copy under the page instead of treating it as a second page.
 - **Self-hosting:** links and redirects take only `http` or `https` from the proxy's `X-Forwarded-Proto` header, and use the first entry when a chain of proxies sends a list such as `https, http`.
+- Messages about redirect problems, and the redirects guide, now name the page where it is: **Settings → Redirects**, in every dashboard language. The Mintlify import warning about skipped logos and favicons now names **Settings → Appearance → Branding**.
 
 ## v0.3.0
 

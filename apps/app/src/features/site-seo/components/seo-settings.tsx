@@ -23,7 +23,7 @@ const dirOf = (language: Pick<Language, 'direction'> | undefined) => (language ?
 
 /**
  * Site configuration → SEO, in the editor's Configuration tab and Settings →
- * Appearance. One explicit-save form edits the active scope: "Default" edits
+ * SEO. One explicit-save form edits the active scope: "Default" edits
  * the project's SEO, a language scope that language's override. An upload
  * fills the social image in the draft; only Save stores it.
  */
