@@ -5,8 +5,8 @@ for downloadable self-host assets.
 
 ## Unreleased
 
-- Formatting text or splitting and joining paragraphs and list items in a tab can now leave samples in other tabs intact.
-- On pages up to 64 KiB, typing in a formatted paragraph separated from a note or tab by a blank line can now leave the component intact. Pages with front matter, definitions, footnotes, adjacent blocks or paragraph splits still use the usual save process.
+- On pages up to 64 KiB, formatting text or splitting and joining paragraphs and list items in a tab can now leave samples in other tabs intact.
+- On pages up to 64 KiB, typing in a formatted paragraph separated from a note or tab by a blank line can now leave the component intact. Pages with front matter, definitions, footnotes or adjacent blocks still use the usual save process for these separate edits.
 
 ## v0.3.0
 

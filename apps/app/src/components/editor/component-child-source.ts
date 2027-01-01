@@ -85,6 +85,7 @@ function writtenLine(block: PMNode, written: string, offset: number) {
 interface ChildEditOptions {
   pageEnding?: LineEnding;
   onSplit?: (normalized: PMNode) => void;
+  literalOnly?: boolean;
 }
 
 // Rewrite only the changed children of a uniquely identified component.
@@ -136,6 +137,9 @@ function editedChildren(
       const indent = body.slice(body.lastIndexOf('\n', from - 1) + 1, from);
       if (!/^ {0,3}$/.test(indent)) return;
       const original = body.slice(from, to);
+      // The first line's prefix is outside the slice. Only put that prefix
+      // back on subsequent lines when they already share it.
+      if (indent && original.split(/\r\n?|\n/).some((line, i) => i > 0 && line.trim() && !line.startsWith(indent))) return;
       const read = parse(original).content;
       const list = old.childCount === 1 && old.firstChild?.type.name.endsWith('List');
       if (
@@ -157,9 +161,13 @@ function editedChildren(
         old.firstChild?.isTextblock
       )
         return;
-      const written = next.content.map(serialize).join('\n\n');
+      // Empty editor paragraphs have no Markdown of their own. Joining
+      // them as blocks would add two extra line breaks for each one.
+      const write = (fragment: Fragment) => fragment.content.map(serialize).filter(Boolean).join('\n\n');
+      const written = write(next);
+      if (!written) return;
       const endings = readLineEndings(original, pageEnding ?? readLineEndings(source)?.dominant);
-      const reindent = (text: string) => restoreLineEndings(endings, text.replaceAll('\n', `\n${indent}`));
+      const reindent = (text: string) => restoreLineEndings(endings, text.replace(/\n(?=[^\n])/g, `\n${indent}`));
       let replacement = reindent(written);
       const actual = readerBlocks(indent + replacement);
       const expected = readerBlocks(written);
@@ -182,7 +190,8 @@ function editedChildren(
           });
           if (pos >= 0 && doc.resolve(pos + at).parentOffset === 0) {
             // Extra marker padding can absorb the next component into the list.
-            const normalized = reopened.content.map(serialize).join('\n\n');
+            const normalized = write(reopened);
+            if (!normalized) return;
             replacement = reindent(normalized);
             const blocks = readerBlocks(indent + replacement);
             if (blocks.length !== expected.length || blocks.some((block, i) => block !== expected[i])) return;
@@ -275,7 +284,10 @@ export function editedComponentSource(
     for (let i = 0; i < before.childCount; i++) if (!visit(before.child(i), after.child(i), after)) return false;
     return true;
   };
-  if (!visit(loaded.doc, doc) || !edits.length) return editedChildren(loaded, doc, serialize, parse, options);
+  if (!visit(loaded.doc, doc) || !edits.length) {
+    if (options.literalOnly) return;
+    return editedChildren(loaded, doc, serialize, parse, options);
+  }
   let cursor = 0;
   let output = '';
   for (const edit of edits) {
