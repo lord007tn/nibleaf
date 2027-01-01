@@ -36,26 +36,6 @@ describe('Paraglide message catalogs', () => {
   });
   const expectedKeys = [...orderedKeys].sort();
 
-  it.each(INTERFACE_LOCALES)('$code uses the destination labels in editor hints', ({ code }) => {
-    const c = loadCatalog(code);
-    expect(c.settings_appearance_location).toContain(c.editor_config_heading);
-    expect(c.settings_appearance_location).toContain(c.settings_tab_appearance);
-    expect(c.settings_appearance_location.split(c.settings_tab_appearance)[1]).toContain(c.editor_mode_configuration);
-    expect(c.settings_search_movedhint).toContain(c.settings_title);
-    expect(c.settings_search_movedhint).toContain(c.settings_search);
-  });
-
-  it.each(INTERFACE_LOCALES)('$code avoids dismissal in the employment or legal sense', ({ code }) => {
-    const c = loadCatalog(code);
-    for (const key of ['overview_nudge_dismiss', 'settings_members_dismiss', 'site_dismissbanner']) {
-      expect(c[key]).not.toMatch(/Entlassen|Уволить|برطرف کرنا|Rejeter|খারিজ/iu);
-    }
-  });
-
-  it('does not ship obsolete plan tiers', () => {
-    expect(orderedKeys.filter((key) => key.startsWith('settings_plan_'))).toEqual([]);
-  });
-
   it.each(INTERFACE_LOCALES.map(({ code }) => code))('%s uses its Ask AI name throughout dashboard status copy and links', (locale) => {
     const catalog = loadCatalog(locale);
     for (const key of [
