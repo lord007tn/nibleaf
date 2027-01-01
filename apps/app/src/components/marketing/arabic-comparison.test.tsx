@@ -81,7 +81,7 @@ describe('Arabic comparison pages', () => {
     expect(root.firstElementChild?.getAttribute('dir')).toBe('rtl');
     expect(root.querySelectorAll('h1')).toHaveLength(1);
     const main = root.querySelector('main');
-    expect(main?.textContent).toContain('الإفصاح: نحن نبني Nibleaf');
+    expect(main?.textContent).toContain(englishPath.startsWith('/alternatives/') ? 'منتجنا' : 'الإفصاح: نحن نبني Nibleaf');
     expect(main?.textContent).toContain('29 ديسمبر 2026');
     const switches = [...root.querySelectorAll('header a[hreflang="en"]')].map((link) => link.getAttribute('href'));
     expect(new Set(switches)).toEqual(new Set([englishPath]));
@@ -224,19 +224,57 @@ describe('Arabic text with code', () => {
   });
 });
 
-describe('moving from GitBook or Mintlify', () => {
-  const migrating = pages.filter(([path]) => /alternatives\/(?:gitbook|mintlify)$/.test(path));
+describe('alternatives and migration', () => {
+  const migrating = pages.filter(([path]) => path.includes('/alternatives/'));
   const rows = (root: HTMLElement) =>
     [...root.querySelectorAll('main #migration [data-outcome]')].map((list) => ({
       outcome: list.getAttribute('data-outcome'),
       items: [...list.querySelectorAll('li')].map((row) => row.getAttribute('data-item')),
     }));
 
-  it.each(migrating)('opens %s and %s with the licence and self-hosting', (_path, _englishPath, arabic, english) => {
-    for (const root of [arabic(), english()]) {
+  it('marks an unknown fact without treating it as a missing feature', () => {
+    const data = structuredClone(roundups[0]);
+    const first = data?.alternatives[0];
+    if (!data || !first) throw new Error('Missing test roundup');
+    first.facts.editor = null;
+    const root = render(<AlternativesPage data={data} nibleafPricing={nibleafPricing} />);
+    expect(root.querySelector('#alternatives tbody td')?.textContent).toBe('Not verified');
+  });
+
+  it.each(migrating)('answers the query before the table on %s and %s', (path, _englishPath, arabic, english) => {
+    const data = roundups.find((entry) => path.endsWith(`/${entry.slug}`));
+    if (!data) throw new Error(path);
+    for (const [root, lang] of [
+      [arabic(), 'ar'],
+      [english(), 'en'],
+    ] as const) {
       const opening = root.querySelector('main h1 + p')?.textContent ?? '';
+      expect(opening).toContain(lang === 'ar' ? `بدائل ${data.competitorName}` : data.heading);
+      expect(opening.split('. ')[0]).toContain(lang === 'ar' ? 'مفتوح المصدر' : 'open source');
+      expect(opening).toContain(lang === 'ar' ? 'Nibleaf (منتجنا' : 'Nibleaf (our product');
+      expect(opening.startsWith(lang === 'ar' ? 'نقارن هنا خمسة' : 'Five ')).toBe(true);
+      expect(root.querySelector('#alternatives ol li')?.textContent).toContain(lang === 'ar' ? 'منتجنا' : 'Our product');
       expect(opening).toContain('AGPL-3.0');
       expect(opening).toContain('Docker Compose');
+      const names = data.alternatives.map((alt) => alt.name);
+      for (const name of names) expect(opening).toContain(name);
+      const table = root.querySelector('main h1 + p + section table');
+      expect(table?.parentElement?.classList.contains('overflow-x-auto')).toBe(true);
+      expect(table?.parentElement?.tabIndex).toBe(0);
+      expect([...root.querySelectorAll('#alternatives thead th')].slice(1).map((th) => th.textContent)).toEqual(names);
+      expect([...root.querySelectorAll('#alternatives ol h3')].map((h) => h.textContent)).toEqual(names);
+      expect(root.querySelector('#alternatives h2')?.textContent).toContain(data.competitorName);
+      expect(table?.querySelectorAll('tbody tr')).toHaveLength(6);
+      expect(table?.querySelectorAll('tbody td')).toHaveLength(30);
+      expect(table?.textContent).not.toContain(lang === 'ar' ? 'لم نتحقق منه' : 'Not verified');
+      expect(table?.querySelector('a[href="https://scalar.com/pricing"]')?.textContent).toMatch(/\$150.*\$125.*Pro/);
+      expect(table?.querySelector('a[href="https://github.com/withastro/starlight/blob/main/LICENSE"]')?.textContent).toBe('MIT');
+      expect(root.querySelector('#alternatives')?.textContent).toContain(lang === 'ar' ? '1 يناير 2027' : 'January 1, 2027');
+      expect(root.querySelector('#alternatives nav')?.getAttribute('aria-label')).toBe(lang === 'ar' ? 'بدائل أخرى' : 'Other alternatives');
+      const prefix = lang === 'ar' ? '/ar' : '';
+      for (const other of roundups.filter((item) => item.slug !== data.slug)) {
+        expect(root.querySelector(`main a[href="${prefix}${other.path}"]`)).not.toBeNull();
+      }
     }
   });
 
@@ -250,15 +288,15 @@ describe('moving from GitBook or Mintlify', () => {
     expect(rows(arabic())).toEqual(expected);
   });
 
-  it.each(migrating)('puts the import section of %s and %s before the list of alternatives', (_path, _englishPath, arabic, english) => {
+  it.each(migrating)('shows the table and list before migration on %s and %s', (_path, _englishPath, arabic, english) => {
     for (const root of [arabic(), english()]) {
-      const sections = [...root.querySelectorAll('main figure, main #migration, main ol')].map((node) => node.id || node.tagName);
-      expect(sections).toEqual(['FIGURE', 'migration', 'OL']);
+      const sections = [...root.querySelectorAll('main #alternatives table, main #migration, main ol')].map((node) => node.id || node.tagName);
+      expect(sections).toEqual(['TABLE', 'OL', 'migration']);
     }
   });
 
   it.each(migrating)('links the migration guide from the block on %s and %s', (path, _englishPath, arabic, english) => {
-    const guide = path.endsWith('gitbook') ? 'migrate-from-gitbook' : 'migration';
+    const guide = path.endsWith('mintlify') ? 'migration' : `migrate-from-${path.split('/').at(-1)}`;
     for (const [root, prefix] of [
       [arabic(), 'ar/'],
       [english(), ''],

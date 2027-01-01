@@ -3239,6 +3239,7 @@
   "settings_integrations_verifiedtoast": "انضمام کی توثیق ہو گئی",
   "settings_integrations_deletedtoast": "انضمام حذف کر دیا گیا",
   "settings_integrations_testmessage": "Nibleaf انضمام کی توثیق کامیاب ہوگئی ۔",
+  "marketing.alternatives.other": "دیگر متبادل",
   "marketing.release.searchPublishing": "ہر اشاعت پر بلٹ اِن مکمل متن اور تقریبی تلاش",
   "marketing.release.searchCapability": "بلٹ اِن مکمل متن اور تقریبی تلاش",
   "marketing.release.stack": "PostgreSQL، Hono، TanStack Start، BullMQ، بلٹ اِن تلاش، S3-compatible storage اور اختیاری Qdrant و ClickHouse خدمات deployment architecture بناتی ہیں۔ Guided Docker Compose installer pinned public container سے v0.2.1 انسٹال کرتا ہے؛ یہ container صرف linux/amd64 کے لیے شائع ہوتا ہے۔",
