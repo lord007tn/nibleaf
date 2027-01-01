@@ -316,29 +316,50 @@ it.each([
   expect(emitPreservingSource(editor, loaded).markdown).toBe(page(expected));
 });
 
+function saveOnce(loaded: ReturnType<typeof load>, untouched: string) {
+  const { markdown } = editor.storage as unknown as { markdown: { parser: { parse(text: string): string } } };
+  const parse = vi.spyOn(markdown.parser, 'parse');
+  try {
+    const saved = emitPreservingSource(editor, loaded).markdown;
+    // Only whole-page attempts include text from the untouched sibling.
+    expect(parse.mock.calls.filter(([text]) => text.includes(untouched))).toHaveLength(1);
+    return saved;
+  } finally {
+    parse.mockRestore();
+  }
+}
+
 it.each([
   ['splitting a heading directly above text', '## beta\nafter', '## beta\n\ntyped\n\nafter'],
   ['emptying a quote', '> beta', '\n> \n'],
+  ['emptying a nested quote before a list', '> > beta\n>\n> - a\n> - b', '\n> > \n>\n> - a\n> - b'],
+  ['emptying a quote after a blank line', '\n> beta', '\n> '],
 ])('makes one full-page attempt after %s', (_name, body, expected) => {
   const source = `<Tip>\n${body}\n</Tip>\n\n<Note>\n    Deep\n\n        code\n</Note>`;
   const loaded = load(source);
   const from = position('beta');
-  if (body.startsWith('>')) editor.view.dispatch(editor.state.tr.delete(from, from + 4));
+  if (body.trimStart().startsWith('>')) editor.view.dispatch(editor.state.tr.delete(from, from + 4));
   else {
     editor.commands.setTextSelection(from + 4);
     expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
     editor.view.dispatch(editor.state.tr.insertText('typed'));
   }
-  const { markdown } = editor.storage as unknown as { markdown: { parser: { parse(text: string): string } } };
-  const parse = vi.spyOn(markdown.parser, 'parse');
-  try {
-    const saved = emitPreservingSource(editor, loaded).markdown;
-    expect(saved).toBe(source.replace(body, expected));
-    // Only a whole-page candidate includes the untouched second note.
-    expect(parse.mock.calls.filter(([text]) => text.includes('Deep'))).toHaveLength(1);
-  } finally {
-    parse.mockRestore();
-  }
+  expect(saveOnce(loaded, 'Deep')).toBe(source.replace(body, expected));
+});
+
+it('checks whether splitting a heading above a list would pull in code from the next tab', () => {
+  const source = page('## beta\n- item');
+  const split = (text: string) => {
+    const loaded = load(text);
+    editor.commands.setTextSelection(position('beta') + 2);
+    expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+    return saveOnce(loaded, 'Second');
+  };
+  const saved = split(source);
+  expect(saved).toContain('## be\n\n## ta');
+  expect(saved).toContain('\n        sample\n');
+  const plain = source.replace('\n\n        sample', '');
+  expect(split(plain)).toBe(plain.replace('## beta', '## be\n\n## ta'));
 });
 
 it('keeps the other tab after Enter beside a lone CR in code', () => {

@@ -126,16 +126,16 @@ function editedChildren(
       // while letting it recognize fences followed by CRLF or a lone CR.
       const markup = kind === 'codeBlock' ? source.replace(/\r(?=\n)/g, ' ').replace(/\r/g, '\n') : source;
       const { nodes, ranges } = parseMdxWithRanges(markup, components);
-      const matches: Span[] = [];
-      const collect = (node: MdxNode) => {
+      const matches: (Span & { parent: Span | undefined })[] = [];
+      const collect = (node: MdxNode, parent?: Span) => {
         if (node.kind !== 'element') return;
         const span = ranges.get(node);
         if (span && node.raw.trim() === opening && node.closeRaw) {
-          matches.push({ start: span.start + node.raw.length, end: span.end - node.closeRaw.length });
+          matches.push({ start: span.start + node.raw.length, end: span.end - node.closeRaw.length, parent });
         }
-        node.children.forEach(collect);
+        for (const child of node.children) collect(child, span);
       };
-      nodes.forEach(collect);
+      for (const node of nodes) collect(node);
       const match = matches[0];
       if (!match || matches.length !== 1) return;
       const body = source.slice(match.start, match.end);
@@ -198,6 +198,24 @@ function editedChildren(
         if (indentLines(write(old)) !== normalizeLineEndings(original)) return;
         if (kind === 'table' && !written.startsWith('|')) return;
         if (kind !== 'codeBlock' && !parse(written).content.eq(next)) return;
+        // A quote with only markers on its first line needs a blank line
+        // after the opening tag. The replacement cannot insert one there.
+        if (kind === 'blockquote' && /^[ \t>]+(?:\n|$)/.test(written) && /^[ \t]*\r?\n[ \t]*$/.test(body.slice(0, from))) return;
+        // Recheck block boundaries in context. A new paragraph can absorb
+        // the next line or turn it into a setext underline.
+        const updated = body.slice(0, from) + indentLines(written) + body.slice(to);
+        if (authoredBlocks(updated).length !== after.childCount) return;
+        // Splitting a heading can end a raw HTML block. A list just below
+        // it can then take in indented code from the following component.
+        if (next.childCount > 1 && blocks[left]?.type === 'list' && match.parent) {
+          const prefix = source.slice(match.parent.start, match.start);
+          const suffix = source.slice(match.end, match.parent.end);
+          const followingCode = (content: string) =>
+            authoredBlocks(prefix + content + suffix).filter(
+              (block) => block.type === 'code' && (block.position?.start.offset ?? 0) >= prefix.length + content.length,
+            ).length;
+          if (followingCode(updated) < followingCode(body)) return;
+        }
       }
       const reindent = (text: string) => restoreLineEndings(endings, indentLines(text));
       let replacement = reindent(written);
