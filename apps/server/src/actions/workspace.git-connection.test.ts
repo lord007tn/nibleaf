@@ -75,8 +75,8 @@ const BOOKKEEPING = {
   lastImportedAt: STORED.lastImportedAt,
   lastSyncAt: STORED.lastSyncAt,
   lastSyncStatus: 'failed',
-  lastSyncError: STORED.lastSyncError,
 };
+const STORED_BOOKKEEPING = { ...BOOKKEEPING, lastSyncError: STORED.lastSyncError };
 
 beforeEach(() => {
   db.git = { ...STORED };
@@ -124,7 +124,7 @@ describe('a repository save through the real validator and merge', () => {
     '%s: stores exactly the connection, keeps the flags, the bookkeeping, the secret and the rest of the settings',
     async (_provider, values, connection) => {
       const read = await saveConnection(values);
-      expect(db.git).toEqual({ ...connection, connected: true, autoPublish: true, ...BOOKKEEPING });
+      expect(db.git).toEqual({ ...connection, connected: true, autoPublish: true, ...STORED_BOOKKEEPING });
       expect(read.git).toEqual({ ...connection, connected: true, autoPublish: true, ...BOOKKEEPING, webhookConfigured: true });
       // What the form reads back is what it judged the save by (its `toSent`): a clean echo.
       expect(gitConnectionValues(read.git)).toEqual(sentGitConnectionValues(values));
@@ -183,9 +183,9 @@ describe('an instant write through the real validator and merge (#780)', () => {
     '%s: each change stores only that change, reads back the bookkeeping and keeps the private secret',
     async (_provider, connection) => {
       for (const change of CHANGES) {
-        db.git = { ...connection, ...BOOKKEEPING };
+        db.git = { ...connection, ...STORED_BOOKKEEPING };
         const read = await writeInstant(change);
-        expect(db.git).toEqual({ ...connection, ...change, ...BOOKKEEPING });
+        expect(db.git).toEqual({ ...connection, ...change, ...STORED_BOOKKEEPING });
         expect(read.git).toEqual({ ...connection, ...change, ...BOOKKEEPING, webhookConfigured: true });
         expect(db.secret).toBe('f00d');
         expect(db.legacy).toEqual({ integrations: { slack: { webhookUrl: 'https://hooks.slack.com/services/x' } } });

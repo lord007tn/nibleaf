@@ -19,6 +19,7 @@ import { CLEANUP_TRANSACTION, isCleanupLockTimeout, limitCleanupLockWait } from 
 import { deriveTitle, humanize, MAX_IMPORT_FILES } from './importers/content';
 import { getGitHubTextFile, listGitHubFiles } from './importers/github';
 import { ensureGroupPage, type ImportTarget } from './importers/persistence';
+import { importName } from './importers/repository-file';
 import { assertLanguageInProject, getDefaultLanguage } from './languages';
 import { createPage } from './pages';
 import { readProjectGitSettings, writeProjectSettings } from './project-settings-storage';
@@ -437,7 +438,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     } catch (error) {
       if (!(error instanceof GitSourceTooLarge)) throw error;
       summary.skipped++;
-      summary.tooLarge.push(file.path);
+      summary.tooLarge.push(importName(file.path));
       continue;
     }
     if (text === null) {
@@ -542,7 +543,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     summary[result]++;
     if (plan.fields.hidden) {
       summary.hidden ??= [];
-      summary.hidden.push(plan.file.source);
+      summary.hidden.push(importName(plan.file.source));
     }
   };
   for (const plan of plans) {
@@ -577,7 +578,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
         });
         if (outcome !== 'updated') {
           if (outcome === 'too-large') {
-            summary.tooLarge.push(plan.file.source);
+            summary.tooLarge.push(importName(plan.file.source));
             recordImport(plan, 'skipped');
           } else summary.skipped++;
           continue;
@@ -599,7 +600,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     // A new page has no stored body: over the cap it is skipped and reported.
     if (exceedsUtf8Bytes(plan.fields.content, MAX_PAGE_CONTENT_BYTES)) {
       summary.skipped++;
-      summary.tooLarge.push(plan.file.source);
+      summary.tooLarge.push(importName(plan.file.source));
       continue;
     }
     // A new file always gets a new page; createPage picks a slug no sibling

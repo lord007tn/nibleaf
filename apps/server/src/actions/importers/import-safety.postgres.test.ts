@@ -110,7 +110,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
       expect.arrayContaining([
         { kind: 'link', page: 'intro', reference: '/missing' },
         { kind: 'embed', page: 'intro', reference: 'https://frame.example.test/tour' },
-        { kind: 'link', page: 'intro', reference: 'https://nibleaf.com/pages/next?lang=ar#start' },
+        { kind: 'link', page: 'intro', reference: 'https://nibleaf.com/pages/next' },
       ]),
     );
   });
@@ -155,7 +155,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     expect(english.some((page) => page.content === 'Arabic hidden content.')).toBe(false);
     expect(english.some((page) => page.content === 'English hidden content.')).toBe(true);
     expect(english.find((page) => page.slug === 'intro')?.content).toContain('<a href="/intro?x=1&amp;lang=ar">Arabic introduction</a>');
-    expect(report.fidelityIssues).toContainEqual({ kind: 'link', page: 'intro', reference: foreign });
+    expect(report.fidelityIssues).toContainEqual({ kind: 'link', page: 'intro', reference: 'https://help.test/ar/hidden' });
   });
 
   it('promotes an explicit Arabic link to the Arabic route, without English fallback', async () => {
@@ -179,7 +179,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     expect(imported.content).toContain('[Next](/arabic/next?lang=ar#start)');
     const arabic = await db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, path: 'arabic/next' }, include: { language: true } });
     expect(arabic.language.code).toBe('ar');
-    expect(report.fidelityIssues).toContainEqual({ kind: 'link', page: 'intro', reference: 'https://nibleaf.com/pages/missing?lang=ar' });
+    expect(report.fidelityIssues).toContainEqual({ kind: 'link', page: 'intro', reference: 'https://nibleaf.com/pages/missing' });
   });
 
   it('keeps page IDs on preserving re-import after a version was promoted', async () => {

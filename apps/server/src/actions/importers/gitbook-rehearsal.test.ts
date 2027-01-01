@@ -276,7 +276,7 @@ for (const [label, block, options = {}] of [
     });
     const report = await preview();
     // The page was parsed for its headings, which is where the preview used to fail.
-    expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['nothing']);
+    expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['…']);
     await runImport({ expected: report.guard });
     const content = mem.rows.find(({ slug }) => slug === 'home')?.content ?? '';
     expect(content).toContain('A\uFFFD\uFFFDB');
@@ -530,8 +530,8 @@ describe('what a preview reports', () => {
     ]);
     expect(report.links).toEqual([{ page: 'README.md', reference: 'absent.md' }]);
     expect(report.anchors).toEqual([
-      { page: 'README.md', target: 'setup', fragment: 'custom-anchor' },
-      { page: 'README.md', target: 'home', fragment: 'nowhere' },
+      { page: 'README.md', target: 'setup', fragment: '…' },
+      { page: 'README.md', target: 'home', fragment: '…' },
     ]);
     expect(report.blocks).toEqual([
       { page: 'README.md', kind: 'condition', count: 1 },
@@ -634,7 +634,8 @@ it('keeps source queries, fragments and include arguments out of the preview, it
   const report = await preview();
   expect(report.importable).toBe(false);
   expect(report.blockers).toHaveLength(2);
-  for (const block of report.blockers) expect(block).toMatchObject({ kind: 'include', from: 'README.md' });
+  expect(report.skipped).toContainEqual({ path: 'b'.repeat(200), reason: 'not_in_summary' });
+  for (const block of report.blockers) expect(block).toMatchObject({ kind: 'include', path: '{% include %}', from: 'README.md' });
   const wording = { t: (key: string) => key, number: String, dateTime: String, language: String };
   for (const text of [JSON.stringify(report), JSON.stringify(rehearsalSections(report, wording)), rehearsalMarkdown(report, wording)]) {
     expect(text).toContain('README.md');

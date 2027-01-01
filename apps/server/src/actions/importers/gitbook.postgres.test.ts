@@ -217,7 +217,7 @@ describe.skipIf(process.env.GITBOOK_REHEARSAL !== '1')('GitBook with real Postgr
       expect(page?.content).not.toContain('\n/\n');
       expect(page?.content).toContain('[Again](https://nibleaf.com/pages/readme?lang=ar#start)');
       expect(result).toMatchObject({
-        fidelityIssues: expect.arrayContaining([{ kind: 'link', page: 'readme.md', reference: 'https://nibleaf.com/pages/readme?lang=ar#start' }]),
+        fidelityIssues: expect.arrayContaining([{ kind: 'link', page: 'readme.md', reference: 'https://nibleaf.com/pages/readme' }]),
       });
     } finally {
       fetchSpy.mockRestore();

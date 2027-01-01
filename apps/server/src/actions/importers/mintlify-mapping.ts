@@ -1,6 +1,7 @@
 import { slugify } from '@nibleaf/shared';
 import { type LanguageConfig, languageConfigSchema, type ProjectConfig, projectConfigSchema } from '@nibleaf/validators';
 import { importDocumentSchema, nonEmptyImportStringSchema } from '../../validators/importers';
+import { importLocation, importName } from './repository-file';
 
 /**
  * Pure mapping logic for the Mintlify importer: locate the config file,
@@ -158,7 +159,7 @@ const parsePagesArray = (entries: unknown, warnings: string[]): NavNode[] => {
     const pageEntry = asString(entry);
     if (pageEntry) {
       if (isExternalUrl(pageEntry)) {
-        warnings.push(`Skipped external navigation link "${pageEntry}".`);
+        warnings.push(`Skipped external navigation link "${importLocation(pageEntry)}".`);
         continue;
       }
       const path = normalizePagePath(pageEntry);
@@ -171,7 +172,7 @@ const parsePagesArray = (entries: unknown, warnings: string[]): NavNode[] => {
       const page = asString(entry.page) ?? asString(entry.path);
       if (page) {
         if (isExternalUrl(page)) {
-          warnings.push(`Skipped external navigation link "${page}".`);
+          warnings.push(`Skipped external navigation link "${importLocation(page)}".`);
           continue;
         }
         const path = normalizePagePath(page);
@@ -216,11 +217,11 @@ const resolveDivisions = (container: Dict, warnings: string[]): NavNode[] => {
           // the navbar (handled by the config mapping), not the page tree.
           continue;
         }
-        warnings.push(`Navigation ${label} "${title ?? '(unnamed)'}" has no pages and was skipped.`);
+        warnings.push(`Navigation ${label} "${importName(title ?? '(unnamed)')}" has no pages and was skipped.`);
         continue;
       }
       if (origin === 'language') {
-        warnings.push(`Navigation ${label} "${title ?? '(unnamed)'}" was imported as a top-level group.`);
+        warnings.push(`Navigation ${label} "${importName(title ?? '(unnamed)')}" was imported as a top-level group.`);
       }
       nodes.push({
         kind: 'group',
@@ -257,7 +258,7 @@ const parseContainerObject = (entry: Dict, warnings: string[]): NavNode[] => {
       }
     }
     if (children.length === 0) {
-      warnings.push(`Navigation group "${groupTitle}" has no pages and was skipped.`);
+      warnings.push(`Navigation group "${importName(groupTitle)}" has no pages and was skipped.`);
       return [];
     }
     const extension = isDict(entry['x-nibleaf']) ? entry['x-nibleaf'] : undefined;
@@ -317,7 +318,7 @@ export const parseMintlifyNavigation = (config: Dict): MintlifyNavResult => {
       wrapper.children.push(...parsed);
     }
     if (versionGroups.size > 0) {
-      warnings.push(`Detected versioned navigation: ${[...versionGroups.keys()].join(', ')}.`);
+      warnings.push(`Detected versioned navigation: ${[...versionGroups.keys()].map(importName).join(', ')}.`);
     }
     return { nodes, warnings };
   }
@@ -396,13 +397,13 @@ export const parseMintlifyLanguages = (config: Dict): MintlifyLanguageResult => 
     }
     const normalizedCode = code.toLowerCase();
     if (seen.has(normalizedCode)) {
-      warnings.push(`Skipped duplicate language navigation for "${code}".`);
+      warnings.push(`Skipped duplicate language navigation for "${importName(code)}".`);
       continue;
     }
     seen.add(normalizedCode);
     const nodes = inheritFlags(inheritFlags(resolveDivisions(entry, warnings), entry), navigation);
     if (nodes.length === 0) {
-      warnings.push(`Navigation language "${code}" has no pages and was skipped.`);
+      warnings.push(`Navigation language "${importName(code)}" has no pages and was skipped.`);
       continue;
     }
 
@@ -410,7 +411,7 @@ export const parseMintlifyLanguages = (config: Dict): MintlifyLanguageResult => 
     const rawConfig = extension && isDict(extension.config) ? extension.config : undefined;
     const checkedConfig = rawConfig ? languageConfigSchema.safeParse(rawConfig) : undefined;
     if (checkedConfig && !checkedConfig.success) {
-      warnings.push(`Skipped invalid x-nibleaf.config for language "${code}".`);
+      warnings.push(`Skipped invalid x-nibleaf.config for language "${importName(code)}".`);
     }
     const rawTranslation = extension && isDict(extension.translation) ? extension.translation : undefined;
     const name = rawTranslation ? asString(rawTranslation.name) : undefined;
@@ -498,7 +499,7 @@ const toNavLink = (entry: unknown, warnings: string[]): NavLink | null => {
     return null;
   }
   const name = asString(entry.label) ?? asString(entry.name);
-  const href = safeUrl(asString(entry.href) ?? asString(entry.url), warnings, `navbar link "${name ?? '?'}"`);
+  const href = safeUrl(asString(entry.href) ?? asString(entry.url), warnings, `navbar link "${importName(name ?? '?')}"`);
   if (!name || !href) {
     return null;
   }
@@ -540,7 +541,7 @@ export const mapMintlifyConfig = (config: Dict, nav: NavNode[], options: Mintlif
     if (HEX_COLOR.test(primary)) {
       patch.styling = { primaryColor: primary };
     } else {
-      warnings.push(`Skipped colors.primary "${primary}" — not a 3/6-digit hex color.`);
+      warnings.push(`Skipped colors.primary "${importName(primary)}" — not a 3/6-digit hex color.`);
     }
   }
 
@@ -626,7 +627,7 @@ export const mapMintlifyConfig = (config: Dict, nav: NavNode[], options: Mintlif
       if (!name || !url) {
         continue;
       }
-      const href = safeUrl(isExternalUrl(url) ? url : `/${url.replace(/^\/+/, '')}`, warnings, `tab "${name}"`);
+      const href = safeUrl(isExternalUrl(url) ? url : `/${url.replace(/^\/+/, '')}`, warnings, `tab "${importName(name)}"`);
       if (href) {
         tabs.push({ label: label(name), href, ...(isExternalUrl(href) ? { external: true } : {}) });
       }

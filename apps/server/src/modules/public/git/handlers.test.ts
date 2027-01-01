@@ -5,6 +5,9 @@ import { AppError } from '@/errors';
 import type { HonoEnv } from '@/lib/hono/context';
 
 const mocks = vi.hoisted(() => ({
+  importGit: vi.fn(),
+  store: vi.fn(),
+  warn: vi.fn(),
   organization: vi.fn(),
   organizationUpdate: vi.fn(),
   secretFind: vi.fn(),
@@ -30,9 +33,18 @@ vi.mock('@/actions/git/workflow', () => ({
   queueGitOperation: vi.fn(),
   recordWebhookDelivery: vi.fn(),
 }));
-vi.mock('@/actions/git-import', () => ({ importFromGitProvider: vi.fn() }));
+vi.mock('@/actions/git-import', () => ({ importFromGitProvider: mocks.importGit }));
+vi.mock('@nibleaf/logger', async (original) => ({
+  ...(await original<typeof import('@nibleaf/logger')>()),
+  logger: { warn: mocks.warn },
+}));
+vi.mock('@/actions/project-settings-storage', async (original) => ({
+  ...(await original<typeof import('@/actions/project-settings-storage')>()),
+  writeProjectSettings: mocks.store,
+}));
 vi.mock('@/env', () => ({ env: {} }));
 
+import { runGitWebhookSync } from '@/actions/git-webhook';
 import handlers from './handlers';
 
 const app = new Hono<HonoEnv>();
@@ -59,6 +71,18 @@ describe('legacy one-way Git webhook', () => {
     mocks.secretUpsert.mockImplementation(async ({ create }: { create: { secret: string } }) => ({ secret: create.secret }));
     mocks.stripCopy.mockResolvedValue({ count: 1 });
     mocks.organization.mockResolvedValue({ metadata: JSON.stringify({ git: { repo: 'acme/docs', webhookSecret: 'metadata-secret' } }) });
+  });
+
+  it('stores a fixed webhook failure and logs only the diagnostic description', async () => {
+    const url = 'https://example.invalid/nav.json?token=fixture#private';
+    mocks.importGit.mockRejectedValueOnce(new Error(url));
+    mocks.store.mockResolvedValueOnce(undefined);
+    await runGitWebhookSync('org', 'site', url);
+    expect(mocks.store).toHaveBeenCalledOnce();
+    const change = mocks.store.mock.calls[0]?.[1];
+    expect(change({ git: {}, legacy: {} }).git).toMatchObject({ lastSyncStatus: 'failed', lastSyncError: 'import:failed' });
+    expect(mocks.warn).toHaveBeenCalledWith({ projectId: 'site', cause: expect.objectContaining({ name: 'Error' }) }, 'git webhook sync failed');
+    expect(JSON.stringify(mocks.warn.mock.calls)).not.toContain('fixture');
   });
 
   it('verifies deliveries with the server-side secret', async () => {

@@ -9,6 +9,7 @@ import {
 import { Hono } from 'hono';
 import { importFromGitProvider } from '@/actions/git-import';
 import { rotateGitWebhookSecret } from '@/actions/git-webhook-secret';
+import { importFailure } from '@/actions/importers/import-failure';
 import { createNotificationsForOrgMembers } from '@/actions/notifications';
 import {
   createProjectSearchReindex,
@@ -50,7 +51,10 @@ const app = new Hono<HonoEnv>()
     const user = getContextUserOrThrow();
     // Always present — the module is mounted under /projects/:projectId/settings.
     const projectId = ctx.req.param('projectId') ?? '';
-    const summary = await importFromGitProvider(organizationId, projectId);
+    const summary = await importFromGitProvider(organizationId, projectId).catch((error: unknown) => {
+      // One-way Git writes each page directly, so a later failure can leave earlier writes in place.
+      throw importFailure(error, { projectId, importer: 'git', progress: { stage: 'pages', mayHaveChanged: true } });
+    });
     // Tell the acting admin's fellow members (bell inbox). Best-effort.
     await createNotificationsForOrgMembers(
       projectId,

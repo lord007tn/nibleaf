@@ -75,6 +75,8 @@ export const getScopedWorkspaceSettings = async (organizationId: string, role: s
     webhookConfigured: Boolean(await getGitWebhookSecret(id)),
   };
   delete git.webhookSecret;
+  // Older webhook runs stored the provider's message. Leave it in storage only.
+  delete git.lastSyncError;
   if (!roleAtLeast(role, MemberRole.ADMIN)) {
     for (const field of ['cloneUrl', 'instanceUrl'] as const) {
       if (!(field in git)) continue;

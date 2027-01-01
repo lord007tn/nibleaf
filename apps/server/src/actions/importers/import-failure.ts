@@ -9,7 +9,7 @@ const log = createLogger({ module: 'imports' });
 
 interface FailedImport {
   projectId: string;
-  importer: ImporterSourceId;
+  importer: ImporterSourceId | 'git';
   progress: ImportProgress;
 }
 
@@ -64,7 +64,6 @@ const checkedAnswer = (answer: AppError): AppError => {
     message: shared ? 'The import could not be saved.' : answer.message,
     ...(Object.keys(details).length > 0 ? { details } : {}),
     ...(answer.entityType ? { entityType: answer.entityType } : {}),
-    ...(answer.cause === undefined ? {} : { cause: answer.cause }),
   });
 };
 
@@ -93,12 +92,13 @@ const answerTo = (error: unknown, { stage, mayHaveChanged }: ImportProgress): Ap
  * logged with the site, the importer and how far it got.
  */
 export const importFailure = (error: unknown, context: FailedImport): AppError => {
-  const answer = checkedAnswer(answerTo(error, context.progress));
+  const answer = answerTo(error, context.progress);
   if (answer.cause !== undefined || answer.status >= 500) {
     const { projectId, importer, progress } = context;
     const event = { projectId, importer, stage: progress.stage, answer: answer.code, cause: describeError(answer.cause ?? error) };
     if (answer.status >= 500) log.error(event, 'import failed');
     else log.warn(event, 'import refused');
   }
-  return answer;
+  // The global middleware logs 5xx answers too. Only our own diagnostic above may inspect the cause.
+  return checkedAnswer(answer);
 };

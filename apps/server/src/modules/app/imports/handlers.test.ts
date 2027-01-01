@@ -31,6 +31,7 @@ vi.mock('@/middlewares/guard', async (original) => ({
   },
 }));
 
+import { importFailure } from '@/actions/importers/import-failure';
 import { AppError, conflict } from '@/errors';
 import handlers from './handlers';
 
@@ -368,4 +369,15 @@ it.each(['mintlify', 'gitbook', 'ghost', 'gitbook/rehearsal'])('keeps signed sou
   const answer = await answerOf(await post(route));
   expect(answer).toMatchObject({ code: failure.code, details: { sourceFile: 'guide.md' } });
   expect(JSON.stringify(answer)).not.toMatch(/example\.invalid|\?|fixture/);
+});
+
+it('does not pass a raw cause to the global 5xx logger after describing the import failure', () => {
+  const error = importFailure(new Error('https://example.invalid/nav.json?token=fixture#private'), {
+    projectId: 'p1',
+    importer: 'gitbook',
+    progress: { stage: 'source', mayHaveChanged: false },
+  });
+  expect(error.code).toBe('import:failed');
+  expect(error.cause).toBeUndefined();
+  expect(JSON.stringify(mocks.log.mock.calls)).not.toContain('fixture');
 });

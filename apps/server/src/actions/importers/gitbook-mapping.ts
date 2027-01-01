@@ -7,6 +7,7 @@ import { parse as parseYaml } from 'yaml';
 import { humanize, stableHash } from './content';
 import { plainGitBookText, safeDecodeUri } from './gitbook-markdown';
 import { stripHeadingEnd } from './gitbook-tokens';
+import { importLocation, importName } from './repository-file';
 
 /**
  * GitBook Git Sync repository layout → an ordered page plan. Pure (no prisma /
@@ -116,20 +117,22 @@ export const parseGitBookConfig = (
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed as Record<string, unknown>;
       else if (parsed) throw new TypeError('GitBook settings are a YAML mapping.');
     } catch {
-      warnings.push(`${configPath} is not valid YAML — GitBook defaults were used.`);
+      warnings.push(`${importName(configPath)} is not valid YAML — GitBook defaults were used.`);
     }
   }
   const string = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
   let root = joinInside(directory, string(data.root) ?? './');
   if (root === undefined) {
-    warnings.push(`${configPath ?? '.gitbook.yaml'} sets a root outside the repository — the configuration directory was used.`);
+    warnings.push(`${importName(configPath ?? '.gitbook.yaml')} sets a root outside the repository — the configuration directory was used.`);
     root = directory;
   }
   const structure = data.structure && typeof data.structure === 'object' ? (data.structure as Record<string, unknown>) : {};
   const relative = (value: string | undefined, fallback: string) => {
     const path = value ? joinInside(value) : fallback;
     if (path !== undefined && path !== '') return path;
-    warnings.push(`${configPath ?? '.gitbook.yaml'} sets a structure path "${value}" outside the space root — "${fallback}" was used.`);
+    warnings.push(
+      `${importName(configPath ?? '.gitbook.yaml')} sets a structure path "${importName(value ?? fallback)}" outside the space root — "${fallback}" was used.`,
+    );
     return fallback;
   };
   const redirects: GitBookSpaceConfig['redirects'] = [];
@@ -219,7 +222,7 @@ export const parseGitBookSummary = (
 
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) {
       ancestors.push({ indent, page: parent });
-      warnings.push(`SUMMARY.md links to the external URL "${target}" — external navigation links are not imported.`);
+      warnings.push(`SUMMARY.md links to the external URL "${importLocation(target)}" — external navigation links are not imported.`);
       skipped.push({ path: target, reason: 'external' });
       continue;
     }
@@ -228,17 +231,19 @@ export const parseGitBookSummary = (
     ancestors.push({ indent, page: page ?? parent });
     if (page !== undefined && parent !== undefined) subpages.set(parent, (subpages.get(parent) ?? new Set()).add(page));
     if (!path || !isMarkdown(path)) {
-      warnings.push(`SUMMARY.md entry "${title}" does not point to a Markdown page and was skipped.`);
+      warnings.push(`SUMMARY.md entry "${importName(title)}" does not point to a Markdown page and was skipped.`);
       skipped.push({ path: target, reason: 'not_markdown' });
       continue;
     }
     if (seen.has(path) && target.includes('#')) {
-      warnings.push(`SUMMARY.md shortcut "${title}" links to a section of "${path}" — section shortcuts are not imported as sidebar entries.`);
+      warnings.push(
+        `SUMMARY.md shortcut "${importName(title)}" links to a section of "${importName(path)}" — section shortcuts are not imported as sidebar entries.`,
+      );
       skipped.push({ path: target, reason: 'section_link' });
       continue;
     }
     if (seen.has(path)) {
-      warnings.push(`SUMMARY.md lists "${path}" more than once — only the first entry was imported.`);
+      warnings.push(`SUMMARY.md lists "${importName(path)}" more than once — only the first entry was imported.`);
       skipped.push({ path, reason: 'duplicate' });
       continue;
     }
@@ -353,7 +358,9 @@ export const planGitBookNavigation = (
         slug = fallback;
         let suffix = 2;
         while (used.has(slug) && used.get(slug) !== identity) slug = `${fallback}-${suffix++}`;
-        warnings.push(`"${claimedBy}" and "${identity}" share the slug "${original}" — "${identity}" was imported as "${slug}".`);
+        warnings.push(
+          `"${importName(claimedBy)}" and "${importName(identity)}" share the slug "${importName(original)}" — "${importName(identity)}" was imported as "${importName(slug)}".`,
+        );
       }
       used.set(slug, identity);
       const segments = [...parentSegments, slug];
@@ -407,7 +414,9 @@ export const planGitBookRedirects = (
     const destination = joinInside(redirect.to.split('#', 1)[0] ?? redirect.to);
     const route = destination === undefined ? undefined : routes.get(withoutExtension(destination) || '.');
     if (!route) {
-      warnings.push(`Redirect "${redirect.from}" → "${redirect.to}" was skipped: the destination page was not imported.`);
+      warnings.push(
+        `Redirect "${importLocation(redirect.from)}" → "${importLocation(redirect.to)}" was skipped: the destination page was not imported.`,
+      );
       rules.push({ ...redirect, status: 'no_destination' });
       continue;
     }
@@ -424,7 +433,7 @@ export const planGitBookRedirects = (
     const [issue] = validateRedirectGraph(kept).issues;
     if (issue) {
       status = 'invalid';
-      warnings.push(`Redirects from .gitbook.yaml were not applied: ${issue.message}`);
+      warnings.push(`Redirects from .gitbook.yaml were not applied: ${issue.code}`);
     } else warnings.push(`Applied ${kept.length} redirect${kept.length === 1 ? '' : 's'} from .gitbook.yaml.`);
   }
   rules.push(

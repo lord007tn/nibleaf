@@ -18,7 +18,7 @@ import {
 import { readImportFrontmatter } from './import-frontmatter';
 import { importCodeLines, importParagraphEnds, protectImportCode } from './import-markdown-code';
 import { markdownReferences, replaceImportReferences } from './import-references';
-import { repositoryFileDetails } from './repository-file';
+import { importLocation, importName, repositoryFileDetails } from './repository-file';
 
 /**
  * GitBook Git Sync Markdown → Nibleaf Markdown/MDX. GitBook stores its blocks
@@ -556,7 +556,7 @@ const liftHeading = (body: string): { title?: string; body: string } => {
  * expanded). Code — fenced and inline — is protected from every rewrite.
  */
 export const convertGitBookMarkdown = (source: string, context: GitBookConversionContext): GitBookConversionResult => {
-  const warnings = new Set<string>();
+  const warnings = new Map<string, string>();
   const issues: ImportFidelityIssue[] = [];
   const changes = new Map<string, GitBookBlockChange>();
   const changed = (change: GitBookBlockChange) => changes.set(`${change.kind}:${change.name ?? ''}`, change);
@@ -730,13 +730,13 @@ export const convertGitBookMarkdown = (source: string, context: GitBookConversio
         const src = attributes.src ?? '';
         if (src) {
           const href = context.resolveFile(src);
-          if (!href) warnings.add(`File "${src}" could not be found in the repository; the link was kept as-is.`);
+          if (!href) warnings.set(`file:${src}`, `File "${importLocation(src)}" could not be found in the repository; the link was kept as-is.`);
           const name = safeDecodeUri(posix.basename(src.split(/[?#]/)[0] ?? src));
           output.push(`\n<Card title="${attr(name)}" href="${attr(href ?? src)}" icon="file">\n\n${caption}\n\n</Card>\n`);
         }
       }
     } else if (openapi.has(token.name) && closing) {
-      warnings.add('OpenAPI blocks were converted to links — import the specification under API reference to render it.');
+      warnings.set('openapi', 'OpenAPI blocks were converted to links — import the specification under API reference to render it.');
       const { src, spec, path = '', method = '' } = attributes;
       const operation = `${method.toUpperCase()} ${path}`.trim();
       changed({ kind: 'openapi', ...(operation ? { name: operation } : {}) });
@@ -752,7 +752,7 @@ export const convertGitBookMarkdown = (source: string, context: GitBookConversio
       const name = token.name.startsWith('end') ? token.name.slice(3) : token.name;
       if (!KNOWN_TAGS.has(name)) {
         changed({ kind: 'unsupported', name });
-        warnings.add(`Unsupported GitBook block "{% ${name} %}" was removed; its content was kept.`);
+        warnings.set(`block:${name}`, `Unsupported GitBook block "{% ${importName(name)} %}" was removed; its content was kept.`);
       }
     }
   }
@@ -826,7 +826,7 @@ export const convertGitBookMarkdown = (source: string, context: GitBookConversio
   content = content.replace(/\n{3,}/g, '\n\n');
   return {
     content: protectedCode.restore(normalizeImportFidelity(content, unmapped).trim()),
-    warnings: [...warnings],
+    warnings: [...warnings.values()],
     changes: [...changes.values()],
     issues,
   };
@@ -917,7 +917,7 @@ export const expandGitBookIncludes = async (
     const path = resolve(reference, sourceFile);
     if (!path) {
       if (notes.missing) {
-        notes.missing(reference.slice(0, 200), sourceFile);
+        notes.missing(reference, sourceFile);
         replacements.push('');
         continue;
       }
@@ -928,7 +928,7 @@ export const expandGitBookIncludes = async (
       });
     }
     if (stack.includes(path)) {
-      warnings.push(`Reusable content "${path}" includes itself or nests too deeply — the nested include was skipped.`);
+      warnings.push(`Reusable content "${importName(path)}" includes itself or nests too deeply — the nested include was skipped.`);
       notes.nested?.(path);
       replacements.push('');
       continue;

@@ -25,6 +25,7 @@
       "default": "./src/dashboard-catalog.server.ts"
     },
     "./request-locale": "./src/request-locale.ts",
+    "./message-ids": "./src/message-ids.ts",
     "./messages": "./src/paraglide/messages.js",
     "./messages/*": "./src/paraglide/messages/*.js",
     "./runtime": "./src/paraglide/runtime.js"

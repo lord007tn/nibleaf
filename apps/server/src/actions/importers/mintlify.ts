@@ -54,8 +54,8 @@ import {
   reserveImportPage,
   writeImportPageContent,
 } from './persistence';
-import { repositoryFileDetails, repositoryFileName } from './repository-file';
-import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
+import { importLocation, importName, repositoryFileDetails, repositoryFileName } from './repository-file';
+import { emptySummary, type ImporterSource, type ImportSummary, importResult, startImportProgress } from './types';
 
 /**
  * Mintlify importer: pull a public GitHub docs repo (docs.json 2024+ schema or
@@ -200,7 +200,9 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         const resolvedNavigation = resolvedLanguages.map(({ language }) => language);
         const current = resolvedNavigation.find((language) => language.isDefault);
         if (current)
-          summary.warnings.push(languagesMessage({ languages: [...state.languages.keys()].join(', '), current: current.code }, { locale }));
+          summary.warnings.push(
+            languagesMessage({ languages: [...state.languages.keys()].map(importName).join(', '), current: importName(current.code) }, { locale }),
+          );
         for (const { language, target } of resolvedLanguages) {
           await importNavigation(
             language.nodes,
@@ -233,7 +235,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       for (const prepare of state.prepare) prepare();
       for (const write of state.write) await write();
       if (state.versions.size > 0) {
-        summary.warnings.push(versionsMessage({ versions: [...state.versions].join(', ') }, { locale }));
+        summary.warnings.push(versionsMessage({ versions: [...state.versions].map(importName).join(', ') }, { locale }));
       }
       summary.assetsImported = assets.migrated;
       summary.assetsSkipped = assets.skipped;
@@ -290,7 +292,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       summary.warnings.push(...importHistoryWarnings(history));
       if (input.replaceExisting && state.writesMain) summary.warnings.push(replacedMessage({}, { locale }));
 
-      return summary;
+      return importResult(summary);
     } catch (error) {
       await cleanUpImport({ projectId, importer: 'mintlify', progress }, 1 + staged.size + temporaryIds.length, () =>
         discardImportStaging(projectId, replacementBranch.id, [...staged.values(), ...temporaryIds]),
@@ -361,7 +363,9 @@ const importNavigation = async (
       state.versions.add(version.name);
       const target = await ensureVersionTarget(defaultTarget, version, current, state);
       if (version.isDefault && (version.name === current || target.branchId !== defaultTarget.branchId)) {
-        summary.warnings.push(settings_import_mintlify_keptdefault({ version: version.name, current }, { locale: state.locale }));
+        summary.warnings.push(
+          settings_import_mintlify_keptdefault({ version: importName(version.name), current: importName(current) }, { locale: state.locale }),
+        );
       }
       partitions.push({ nodes: version.isDefault ? [...unversioned, ...version.nodes] : version.nodes, target });
     }
@@ -382,7 +386,7 @@ const importNavigation = async (
     const removedPlaceholders = await removeImportPlaceholders(partition.target);
     if (removedPlaceholders > 0) {
       summary.warnings.push(
-        `Removed ${removedPlaceholders} untouched starter placeholder page${removedPlaceholders === 1 ? '' : 's'}${languageCode ? ` from ${languageCode}` : ''}.`,
+        `Removed ${removedPlaceholders} untouched starter placeholder page${removedPlaceholders === 1 ? '' : 's'}${languageCode ? ` from ${importName(languageCode)}` : ''}.`,
       );
     }
     const currentRoutes = new Map(buildMintlifyRouteMap(partition.nodes));
@@ -547,7 +551,7 @@ const addLinkedPages = async (
     children,
   });
   summary.warnings.push(
-    `Imported ${linkedPages.length} linked page${linkedPages.length === 1 ? ' that was' : 's that were'} not listed in ${languageCode ? `${languageCode} ` : ''}Mintlify navigation.`,
+    `Imported ${linkedPages.length} linked page${linkedPages.length === 1 ? ' that was' : 's that were'} not listed in ${languageCode ? `${importName(languageCode)} ` : ''}Mintlify navigation.`,
   );
 };
 
@@ -635,7 +639,7 @@ const importNodes = async (
       let groupSlug = slugify(node.slug ?? node.title);
       if (!groupSlug) {
         groupSlug = `group-${stableHash(node.title)}`;
-        summary.warnings.push(`Group "${node.title}" has no Latin characters to build a slug from — imported as "${groupSlug}".`);
+        summary.warnings.push(`Group "${importName(node.title)}" has no Latin characters to build a slug from — imported as "${groupSlug}".`);
       }
       state.pages++;
       const groupId = await ensureGroupPage(target, {
@@ -688,18 +692,22 @@ const importNodes = async (
     // only the frontmatter is stripped into title/description/icon.
     const { meta, body, data, unreadable } = page;
     if (languageCode && meta.lang && meta.lang.toLowerCase() !== languageCode.toLowerCase()) {
-      summary.warnings.push(`Page "${node.path}" declares lang "${meta.lang}" but is navigated under "${languageCode}".`);
+      summary.warnings.push(
+        `Page "${importName(node.path)}" declares lang "${importName(meta.lang)}" but is navigated under "${importName(languageCode)}".`,
+      );
     }
     const fileBase = node.path.split('/').filter(Boolean).pop() ?? 'page';
     let slug = slugify(fileBase);
     if (!slug) {
       slug = `page-${stableHash(node.path)}`;
-      summary.warnings.push(`Page "${node.path}" has no Latin characters to build a slug from — imported as "${slug}".`);
+      summary.warnings.push(`Page "${importName(node.path)}" has no Latin characters to build a slug from — imported as "${importName(slug)}".`);
     }
     const claimedBy = usedSlugs.get(slug);
     if (claimedBy !== undefined && claimedBy !== node.path) {
       const fullPathSlug = slugify(node.path.split('/').filter(Boolean).join('-')) || `page-${stableHash(node.path)}`;
-      summary.warnings.push(`Pages "${claimedBy}" and "${node.path}" share the slug "${slug}" — "${node.path}" was imported as "${fullPathSlug}".`);
+      summary.warnings.push(
+        `Pages "${importName(claimedBy)}" and "${importName(node.path)}" share the slug "${importName(slug)}" — "${importName(node.path)}" was imported as "${importName(fullPathSlug)}".`,
+      );
       slug = fullPathSlug;
     }
     usedSlugs.set(slug, node.path);
@@ -747,7 +755,7 @@ const importNodes = async (
       );
       if (assetReferences.missing.length > 0) {
         summary.warnings.push(
-          `Page "${node.path}" references ${assetReferences.missing.length} image${assetReferences.missing.length === 1 ? '' : 's'} not found in the repository: ${assetReferences.missing.slice(0, 3).join(', ')}.`,
+          `Page "${importName(node.path)}" references ${assetReferences.missing.length} image${assetReferences.missing.length === 1 ? '' : 's'} not found in the repository: ${assetReferences.missing.slice(0, 3).map(importLocation).join(', ')}.`,
         );
       }
       const content = normalizeMintlifyMdx(
