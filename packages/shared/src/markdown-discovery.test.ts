@@ -5,6 +5,7 @@ import {
   documentUrlForBase,
   markdownAliasPath,
   markdownAlternateUrl,
+  markdownCopyLinkHeader,
   markdownDiscoveryLinkHeader,
 } from './markdown-discovery';
 
@@ -25,6 +26,12 @@ describe('llms.txt v2 Markdown discovery', () => {
   it('advertises both the Markdown alternate and covering llms index', () => {
     expect(markdownDiscoveryLinkHeader('https://docs.example.com/start', 'https://docs.example.com/llms.txt')).toBe(
       '<https://docs.example.com/start.md>; rel="alternate"; type="text/markdown", <https://docs.example.com/llms.txt>; rel="describedby"',
+    );
+  });
+
+  it('names the page as canonical on its Markdown copy', () => {
+    expect(markdownCopyLinkHeader('https://docs.example.com/start?lang=ar', 'https://docs.example.com/llms.txt')).toBe(
+      '<https://docs.example.com/start?lang=ar>; rel="canonical", <https://docs.example.com/start.md?lang=ar>; rel="alternate"; type="text/markdown", <https://docs.example.com/llms.txt>; rel="describedby"',
     );
   });
 

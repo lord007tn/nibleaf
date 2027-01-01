@@ -10,6 +10,7 @@ import {
   documentUrlForBase,
   markdownAliasPath,
   markdownAlternateUrl,
+  markdownCopyLinkHeader,
   markdownDiscoveryLinkHeader,
 } from '@nibleaf/shared/markdown-discovery';
 import { type PathLanguage, publishedSitePath, siteLanguagePrefix } from '@nibleaf/shared/site-language';
@@ -496,11 +497,10 @@ const siteMarkdownUnavailableResponse = (origin: string): Response => {
 
 const addMarkdownDiscovery = (response: Response, canonicalUrl: string, llmsUrl: string): Response => {
   const decorated = new Response(response.body, response);
-  decorated.headers.set('Link', markdownDiscoveryLinkHeader(canonicalUrl, llmsUrl));
+  const isMarkdown = decorated.headers.get('content-type')?.startsWith('text/markdown') ?? false;
+  decorated.headers.set('Link', (isMarkdown ? markdownCopyLinkHeader : markdownDiscoveryLinkHeader)(canonicalUrl, llmsUrl));
   appendVary(decorated.headers, 'Accept');
-  if (decorated.headers.get('content-type')?.startsWith('text/markdown')) {
-    decorated.headers.set('Content-Location', markdownAlternateUrl(canonicalUrl));
-  }
+  if (isMarkdown) decorated.headers.set('Content-Location', markdownAlternateUrl(canonicalUrl));
   return decorated;
 };
 
