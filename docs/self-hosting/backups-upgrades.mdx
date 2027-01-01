@@ -4,7 +4,7 @@ description: 'Capture Postgres and object storage as one recovery set, test rest
 audience: 'self-hosted Nibleaf operators'
 content_type: 'how-to'
 last_reviewed: '2027-01-01'
-verified_against: 'scripts/backup.sh, docker-compose.prod.yml, scripts/self-host-release.mjs, and packages/database/prisma/migrations'
+verified_against: 'scripts/backup.sh, docker-compose.prod.yml, docker-compose.coolify.yml, scripts/self-host-release.mjs, and packages/database/prisma/migrations'
 lang: 'en'
 dir: 'ltr'
 translation_key: 'self-hosting/backups-upgrades'
@@ -24,34 +24,54 @@ the source-build stack.
 ## Create a backup
 
 Schedule a maintenance window: these commands stop all application writers and
-maxio until both copies are complete. Stop any external writer too. Use the
-existing `.env` and Compose project. The shell exits on the first failure,
-leaving services stopped for investigation. Do not use this procedure while
-other processes are still uploading or publishing.
+maxio until both copies are complete. Stop any external writer too. Do not use this
+procedure while other processes are still uploading or publishing.
 
-Dump Postgres in custom format, then archive the bundled maxio volume:
+First run `docker compose ps --all` in the same terminal. It must list the containers
+of the installation you want to back up. If `COMPOSE_PROJECT_NAME` or `COMPOSE_FILE` is
+set in this terminal, the block uses it, and can stop and back up another installation.
+If the list is empty or shows another installation, open a new terminal, return to the
+deployment directory and check again.
+
+This block dumps Postgres in custom format, then archives the bundled maxio volume:
 
 ```bash
-set -eu
-mkdir -m 700 -p backups
-STAMP=$(date +%Y%m%d-%H%M%S)
-docker compose --profile admin stop app admin server worker
-docker compose stop maxio
-docker compose exec -T postgres pg_dump -U nibleaf -d nibleaf --format=custom > "backups/nibleaf-db-$STAMP.dump"
-MAXIO_VOLUME=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$(docker compose ps --all -q maxio)")
-test -n "$MAXIO_VOLUME"
-docker volume inspect "$MAXIO_VOLUME" >/dev/null
-docker run --rm -v "$MAXIO_VOLUME":/data:ro -v "$PWD/backups":/backup alpine:3.22 tar czf "/backup/nibleaf-storage-$STAMP.tar.gz" -C /data .
-cp -p .env "backups/env-$STAMP"
-cp -p "${COMPOSE_FILE:-docker-compose.yml}" "backups/compose-$STAMP.yml"
-ls -lh "backups/nibleaf-db-$STAMP.dump" "backups/nibleaf-storage-$STAMP.tar.gz"
-docker compose up -d
+(
+  set -eu
+  mkdir -m 700 -p backups
+  STAMP=$(date +%Y%m%d-%H%M%S)
+  docker compose --profile admin stop app admin server worker
+  docker compose stop maxio
+  docker compose exec -T postgres pg_dump -U nibleaf -d nibleaf --format=custom > "backups/nibleaf-db-$STAMP.dump"
+  MAXIO_VOLUME=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$(docker compose ps --all -q maxio)")
+  test -n "$MAXIO_VOLUME"
+  docker volume inspect "$MAXIO_VOLUME" >/dev/null
+  docker run --rm -v "$MAXIO_VOLUME":/data:ro -v "$PWD/backups":/backup alpine:3.22 tar czf "/backup/nibleaf-storage-$STAMP.tar.gz" -C /data .
+  cp -p .env "backups/env-$STAMP"
+  cp -p "${COMPOSE_FILE:-docker-compose.yml}" "backups/compose-$STAMP.yml"
+  ls -lh "backups/nibleaf-db-$STAMP.dump" "backups/nibleaf-storage-$STAMP.tar.gz"
+  docker compose up -d
+  echo "Backup complete. STAMP=$STAMP"
+)
 ```
 
 These commands find the volume mounted at `/data` in the stopped maxio container, so
-they work with any Compose project name and stop if it cannot be identified. External
-R2 or S3 buckets are not in this volume, so skip those lines and use provider versioning,
-replication, or an independent bucket backup.
+they work with any Compose project name and stop if it cannot be identified.
+
+The backup is complete only when the last line is `Backup complete. STAMP=…`. Keep the
+`STAMP` value: the restore test asks for it. If this line does not appear, the block
+stopped at the first error. Your terminal stays open, and the services can still be
+stopped. Read the error, fix the problem and run the block again. To bring the site back
+first, run `docker compose up -d`.
+
+External R2 or S3 buckets are not in the maxio volume. Before you run the block, delete
+the four lines from `MAXIO_VOLUME=` to `docker run`, and the storage file name from the
+`ls` line. Back up the bucket with provider versioning, replication, or an independent
+bucket backup.
+
+On Coolify, use `scripts/backup.sh` instead of this block, because the block uses the
+database user `nibleaf` and Coolify generates another one. The comments at the top of
+the script list the values to set.
 
 In a repository checkout, `bash scripts/backup.sh` discovers the selected
 Compose project's server (including stopped containers) and maxio volume, fails if bundled storage is
@@ -80,7 +100,7 @@ It covers installations that use the published production Compose file, where al
 is in named volumes. The database user and name `nibleaf`, and the image that the saved
 files select, are right for that file. The test does not cover:
 
-- Coolify installations. See [issue #1094](https://github.com/lord007tn/nibleaf/issues/1094).
+- Coolify installations. Use [Check a backup from Coolify](#check-a-backup-from-coolify).
 - Installations that keep data in host directories (bind mounts). The restore block
   refuses them.
 
@@ -100,7 +120,7 @@ it stopped: read the error and do not continue.
 
 Set the first five values:
 
-- `STAMP`: the suffix that your backup files share.
+- `STAMP`: the value that the backup printed. Your backup files end with it.
 - `COMPOSE_PROJECT_NAME`: a name that no installation on this host uses. Both shipped
   Compose files are named `nibleaf`, which is the live site.
 - `BACKUPS`: the directory that holds the backup files.
@@ -341,6 +361,66 @@ uploaded assets, authentication isolation, and public search.
 
 Record elapsed time and every manual step. A backup job exit code without a
 successful isolated restore is not recovery evidence.
+
+## Check a backup from Coolify
+
+Do not use the restore test above with the Compose file that Coolify generates. That file
+has fixed container names and joins the network of the live site.
+
+This check restores the database into a temporary Postgres container without a network,
+and reads the storage archive to the end. You do not need the database user that Coolify
+generated. The check does not start Nibleaf, so it does not prove that the restored
+application works. There are
+[no tested steps for that on Coolify yet](https://github.com/lord007tn/nibleaf/issues/1305).
+
+You can run it on any host that has Docker and a copy of the backup files. Set the first
+three values:
+
+- `STAMP`: the value that `scripts/backup.sh` printed after `backup complete:`.
+- `BACKUPS`: the directory that holds the backup files.
+- `BACKUP_STORAGE`: `bundled` for the bundled maxio storage, `external` for R2 or S3. With
+  `external`, the check covers only the database.
+
+```bash
+(
+  set -eu
+  STAMP=YYYYMMDD-HHMMSS
+  BACKUPS=/path/to/backups
+  BACKUP_STORAGE=bundled
+  ls -lh "$BACKUPS/nibleaf-db-$STAMP.dump"
+  case $BACKUP_STORAGE in
+    bundled) tar tzf "$BACKUPS/nibleaf-storage-$STAMP.tar.gz" >/dev/null ;;
+    external) ;;
+    *)
+      echo 'Set BACKUP_STORAGE to bundled or external' >&2
+      exit 1
+      ;;
+  esac
+  docker run -d --name nibleaf-restore-check --network none -e POSTGRES_USER=nibleaf -e POSTGRES_DB=nibleaf -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+  TRIES=0
+  until docker exec nibleaf-restore-check pg_isready -h 127.0.0.1 -U nibleaf -d nibleaf; do
+    TRIES=$((TRIES + 1))
+    if [ "$TRIES" -ge 60 ]; then
+      echo 'Postgres did not accept connections in time. Read its log: docker logs nibleaf-restore-check' >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  docker exec -i nibleaf-restore-check pg_restore -U nibleaf -d nibleaf --no-owner --no-privileges --exit-on-error < "$BACKUPS/nibleaf-db-$STAMP.dump"
+  docker exec nibleaf-restore-check psql -U nibleaf -d nibleaf -c 'SELECT count(*) AS projects FROM project'
+  echo 'Check finished. The database was restored.'
+)
+```
+
+The backup passes only when the last line is `Check finished. The database was restored.`
+Compare the number of projects above it with your site.
+
+The container holds a copy of your data. Delete it when you finish. Also delete it before
+you run the check again:
+
+```bash
+docker rm -fv nibleaf-restore-check
+```
 
 ## Upgrade a pinned release
 

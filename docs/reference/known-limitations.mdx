@@ -138,11 +138,9 @@ The help panel can lose a page after a redirect behind a proxy, stay blank in ol
 
 The v0.2.1 worker, the service that processes publish jobs, can publish later edits instead of the reviewed pages. Stop the old application and all its workers before starting v0.3.0. Review and submit any waiting manual publishes again. [#1084](https://github.com/lord007tn/nibleaf/issues/1084)
 
-The restore drill covers the production Compose setup with named volumes. Coolify uses different settings. Test with an isolated copy of your own deployment before upgrading. [#1094](https://github.com/lord007tn/nibleaf/issues/1094)
+The full restore test covers the production Compose setup with named volumes. On Coolify, [the backup check](/self-hosting/backups-upgrades#check-a-backup-from-coolify) restores the database but does not start the application. [#1305](https://github.com/lord007tn/nibleaf/issues/1305)
 
 After upgrading in one step, reload open Add-ons and Publish tabs. Enable the help panel only once you are sure you will stay on v0.3.0. Returning to v0.2.1 requires restoring the pre-upgrade backup and loses later changes. [#1065](https://github.com/lord007tn/nibleaf/issues/1065)
-
-The backup example leaves strict error handling enabled. Run it in a separate shell so a later failed command cannot close your SSH session. [#1093](https://github.com/lord007tn/nibleaf/issues/1093)
 
 The installer does not prompt for support, abuse or legal settings. Set `SUPPORT_EMAIL`, `ABUSE_EMAIL`, `TERMS_URL` and `PRIVACY_URL` in the environment file and recreate the services. [#1219](https://github.com/lord007tn/nibleaf/issues/1219)
 
