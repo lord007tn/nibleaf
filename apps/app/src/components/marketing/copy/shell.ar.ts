@@ -60,6 +60,7 @@ export const shellAr: ShellCopy = {
           { label: 'بدائل Mintlify', href: '/ar/alternatives/mintlify' },
           { label: 'بدائل GitBook', href: '/ar/alternatives/gitbook' },
           { label: 'بدائل ReadMe', href: '/ar/alternatives/readme' },
+          { label: 'بدائل Wiki.js', href: '/ar/alternatives/wikijs' },
         ],
       },
       {

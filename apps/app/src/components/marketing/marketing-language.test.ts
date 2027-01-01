@@ -34,6 +34,7 @@ describe('marketingCounterpart', () => {
     '/alternatives/mintlify',
     '/alternatives/gitbook',
     '/alternatives/readme',
+    '/alternatives/wikijs',
     '/blog',
   ])('maps %s both ways', (path) => {
     expect(marketingCounterpart(path)).toBe(`/ar${path}`);
@@ -160,6 +161,7 @@ describe('Arabic addresses', () => {
     '/ar/contact',
     '/ar/compare/nibleaf-vs-mintlify',
     '/ar/alternatives/readme',
+    '/ar/alternatives/wikijs',
     '/ar/blog',
   ])(
     '%s renders its own Arabic page instead of redirecting',

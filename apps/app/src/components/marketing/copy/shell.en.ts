@@ -56,6 +56,7 @@ export const shellEn: ShellCopy = {
           { label: 'Mintlify alternatives', href: '/alternatives/mintlify' },
           { label: 'GitBook alternatives', href: '/alternatives/gitbook' },
           { label: 'ReadMe alternatives', href: '/alternatives/readme' },
+          { label: 'Wiki.js alternatives', href: '/alternatives/wikijs' },
         ],
       },
       {

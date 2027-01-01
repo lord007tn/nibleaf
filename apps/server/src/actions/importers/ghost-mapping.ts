@@ -286,6 +286,7 @@ const { MobiledocHtmlRenderer } = require('@tryghost/kg-mobiledoc-html-renderer'
   MobiledocHtmlRenderer: new (options: { cards: unknown[] }) => MobiledocHtmlRendererInstance;
 };
 const { HtmlNode } = require('@tryghost/kg-default-nodes') as typeof import('@tryghost/kg-default-nodes');
+const { getRenderedVisibility } = require('@tryghost/kg-default-nodes/visibility') as typeof import('@tryghost/kg-default-nodes/visibility');
 const lexicalRenderer = new LexicalHTMLRenderer({
   nodes: [HtmlNode],
   // Lexical otherwise returns the prefix before an unsupported node.
@@ -344,7 +345,9 @@ const visibleToVisitors = (card: unknown) => {
   if (!isDict(card) || !('visibility' in card)) return true;
   const visibility = card.visibility;
   if (!isDict(visibility)) return false;
-  if ('web' in visibility) return isDict(visibility.web) && visibility.web.nonMember === true;
+  // Ghost hides unknown web segments even when nonMember is true. Count the
+  // omission before rendering so plaintext fallback cannot restore the card.
+  if ('web' in visibility) return isDict(visibility.web) && visibility.web.nonMember === true && getRenderedVisibility(visibility).web.nonMember;
   // Older Ghost exports used these flags instead of web.nonMember.
   if ('emailOnly' in visibility) return visibility.emailOnly === false;
   return visibility.showOnWeb === true;
