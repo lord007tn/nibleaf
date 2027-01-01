@@ -118,7 +118,7 @@
     "rehype-katex": "7.0.1",
     "rehype-sanitize": "6.0.0",
     "remark-math": "6.0.0",
-    "markdown-it": "15.1.0"
+    "markdown-it": "15.0.3"
   },
   "devDependencies": {
     "@nibleaf/tsconfig": "workspace:*",
