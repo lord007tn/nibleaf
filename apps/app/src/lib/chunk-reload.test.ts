@@ -1,4 +1,6 @@
-import { isModuleNotFoundError } from '@tanstack/router-core';
+import { lazyRouteComponent } from '@tanstack/react-router';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reloadOnceOnChunkLoadFailure } from './chunk-reload';
 import { runOptionalLoad, runSpeculative, setNavigationPending } from './document-recovery';
@@ -67,15 +69,19 @@ describe('reload once after a chunk fails to load', () => {
     vi.restoreAllMocks();
   });
 
-  it.each(['/app', '/app/projects/p1/editor'])('leaves reload to the person on %s, including in the router', (pathname) => {
+  it.each(['/app', '/app/projects/p1/editor'])('leaves reload to the person on %s, including in the router', async (pathname) => {
     const page = openDocument(memoryStorage());
+    vi.stubGlobal('sessionStorage', window.sessionStorage);
     window.location.pathname = pathname;
     const error = chunkError();
-    expect(() => failChunkLoad(error)).toThrow(error);
+    const Route = lazyRouteComponent(async () => {
+      failChunkLoad(error);
+      return { default: () => null };
+    });
+    await Route.preload?.();
+    expect(() => renderToStaticMarkup(createElement(Route))).toThrow(error);
     vi.runOnlyPendingTimers();
     expect(page.reload).not.toHaveBeenCalled();
-    // TanStack's lazyRouteComponent reloads independently when this predicate matches.
-    expect(isModuleNotFoundError(error)).toBe(false);
   });
 
   it('registers one listener and reloads the page the first time a chunk fails', () => {
@@ -89,6 +95,15 @@ describe('reload once after a chunk fails to load', () => {
     expect(() => failChunkLoad(chunkError())).toThrow();
     vi.runOnlyPendingTimers();
     expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps reader recovery on a custom-domain article whose path starts with /app', () => {
+    const page = openDocument(memoryStorage());
+    window.location.pathname = '/app/guide';
+    vi.stubGlobal('document', { querySelector: () => ({ content: 'site' }) });
+    expect(() => failChunkLoad(chunkError())).toThrow();
+    vi.runOnlyPendingTimers();
+    expect(page.reload).toHaveBeenCalledOnce();
   });
 
   it('never reloads twice for the same failing chunk, however long the reloaded page takes to fail', () => {

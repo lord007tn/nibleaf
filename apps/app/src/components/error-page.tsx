@@ -2,13 +2,21 @@ import { Button } from '@nibleaf/design-system/components/ui/button';
 import { useStandaloneT } from '@nibleaf/i18n/standalone';
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { Link, useRouter } from '@tanstack/react-router';
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
+import { DASHBOARD_CHUNK } from '@/lib/chunk-reload';
 import { reloadDocument } from '@/lib/document-recovery';
+
+/** A surrounding shell can move its recovery action into the failed route. */
+export const RouteErrorTarget = createContext<((node: HTMLDivElement | null) => void) | null>(null);
 
 export function ErrorPage({ error, reset }: ErrorComponentProps) {
   const t = useStandaloneT();
   const router = useRouter();
   const [retrying, setRetrying] = useState(false);
+  const target = useContext(RouteErrorTarget);
+  if (target && error instanceof Error && error.message.startsWith(DASHBOARD_CHUNK)) {
+    return <div className="grid min-h-screen place-items-center" ref={target} />;
+  }
   // In a site's help panel, home is that site's: any other page would refuse the frame.
   const { panelSite } = router.options.context;
   // Set by a loader whose retry cannot succeed in place; its text ships with that loader.

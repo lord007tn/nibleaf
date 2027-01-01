@@ -6,6 +6,7 @@ import { parseMarkdownParseOverflow } from '@nibleaf/shared/page-limits';
 import { isLocatablePublishCheck, publishFixSearch } from '@nibleaf/shared/publish-check-codes';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useUnknownEntry } from '@/components/app/dashboard-update';
 import type { PublishCheck } from '@/hooks/api/types';
 import { useFormatters } from '@/lib/format';
 import { languageName } from '@/lib/language-name';
@@ -76,6 +77,7 @@ const MENTIONS = { code: 'api-mention', severity: 'warning' } as const;
 const groupChecks = (checks: readonly PublishCheck[], mentions: boolean): CheckGroup[] => {
   const groups = new Map<string, CheckGroup>();
   for (const check of checks) {
+    if (!Object.hasOwn(CHECK_META, check.code)) continue;
     const key = groupKey(check);
     const group = groups.get(key) ?? { code: check.code, severity: check.severity, rows: [] };
     groups.set(key, group);
@@ -165,6 +167,8 @@ export function PublishChecks({
   const t = useT();
   const { count } = useFormatters();
   const headingId = useId();
+  const unknown = !loading && !failed && checks.some((check) => !Object.hasOwn(CHECK_META, check.code));
+  const noticeTarget = useUnknownEntry(unknown);
   const groups = useMemo(
     () => (loading || failed ? [] : groupChecks(checks, intentional.length > 0 || mentionsUnchecked)),
     [checks, intentional, mentionsUnchecked, loading, failed],
@@ -265,7 +269,11 @@ export function PublishChecks({
         {questions?.(rowState(QUESTIONS))}
         {warnings.map(row)}
         {loading ? ['a', 'b', 'c'].map((key) => <CheckRowSkeleton key={key} />) : null}
-        {!loading && !failed && groups.length === 0 ? <p className="py-3 text-muted-foreground text-sm">{t('publish.checks.allClear')}</p> : null}
+        {unknown ? (
+          <div ref={noticeTarget}>{!noticeTarget && <p className="py-3 text-muted-foreground text-sm">{t('publish.preflightFailed')}</p>}</div>
+        ) : !loading && !failed && groups.length === 0 ? (
+          <p className="py-3 text-muted-foreground text-sm">{t('publish.checks.allClear')}</p>
+        ) : null}
       </div>
     </section>
   );

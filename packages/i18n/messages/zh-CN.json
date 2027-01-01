@@ -1,4 +1,6 @@
 {
+  "dashboard_update": "请重新加载页面以使用新版 Nibleaf。",
+  "dashboard_reload": "重新加载",
   "settings_import_sourceurl": "来源网站 URL（可选）",
   "settings_import_ghostomitted": "已省略以下 {count} 篇文章中仅限会员阅读的内容：{titles}。",
   "settings_import_ghostmore": "{titles}，另有 {count} 篇",

@@ -1,5 +1,6 @@
 import { createFileRoute, Navigate, Outlet, redirect } from '@tanstack/react-router';
 import { CommandPaletteProvider } from '@/components/app/command-palette';
+import { DashboardUpdate } from '@/components/app/dashboard-update';
 import { SwitcherProvider } from '@/components/app/org-switcher/switcher-provider';
 import { SkipToContent } from '@/components/app/skip-to-content';
 import { SupportAccessBanner } from '@/components/app/support-access-banner';
@@ -90,7 +91,9 @@ function AppGuard() {
         {/* One switcher and one palette for every signed-in screen (org pages, site pages, editor). */}
         <SwitcherProvider>
           <CommandPaletteProvider>
-            <Outlet />
+            <DashboardUpdate>
+              <Outlet />
+            </DashboardUpdate>
           </CommandPaletteProvider>
         </SwitcherProvider>
       </ProjectProvider>

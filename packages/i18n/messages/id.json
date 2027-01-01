@@ -1,4 +1,6 @@
 {
+  "dashboard_update": "Muat ulang halaman untuk menggunakan versi baru Nibleaf.",
+  "dashboard_reload": "Muat ulang",
   "settings_import_sourceurl": "URL situs sumber (opsional)",
   "settings_import_ghostomitted": "Teks khusus anggota dihilangkan dari {count} postingan: {titles}.",
   "settings_import_ghostmore": "{titles} dan {count} lainnya",

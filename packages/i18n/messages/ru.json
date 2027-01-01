@@ -1,4 +1,6 @@
 {
+  "dashboard_update": "Обновите страницу, чтобы использовать новую версию Nibleaf.",
+  "dashboard_reload": "Обновить",
   "settings_import_sourceurl": "URL исходного сайта (необязательно)",
   "settings_import_ghostomitted": "Текст только для участников пропущен в следующих публикациях ({count}): {titles}.",
   "settings_import_ghostmore": "{titles} и ещё {count}",
