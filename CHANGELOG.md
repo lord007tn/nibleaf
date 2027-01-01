@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- The setting that lets readers close the site banner, and the banner's close button, now say “close” in Bengali, Chinese, French, German, Hindi, Portuguese, Russian, Spanish and Urdu.
 - The button to hide suggestions on Overview and Start here now uses clearer wording in Bengali, French, German, Russian and Urdu. Editor hints now match the translated menu labels for Appearance and Search.
 - When Nibleaf updates, open dashboard tabs now offer to reload so you can save your work first.
 - Ask AI no longer refuses longer answers just because of their size. If an answer gets cut off, you can still read the complete parts that pass the source checks.
