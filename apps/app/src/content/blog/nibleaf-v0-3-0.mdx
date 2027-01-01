@@ -1,0 +1,48 @@
+---
+title: 'Nibleaf v0.3.0 for self-hosted documentation'
+metaTitle: 'What’s new in self-hosted Nibleaf v0.3.0'
+description: 'Publish a correction while other pages stay in draft, check what readers find in search and plan your upgrade from v0.2.1.'
+datePublished: '2027-01-01'
+dateModified: '2027-01-01'
+tags: ['release', 'self-hosting']
+related: ['nibleaf-v0-3-0-ar', 'self-host-documentation-site-docker-compose', 'nibleaf-integrations']
+translationOf: 'nibleaf-v0-3-0-ar'
+readingMinutes: 2
+---
+
+Nibleaf is an open-source platform for writing and publishing documentation in your browser.
+When you self-host v0.3.0, you can manage several sites in one organization, recover earlier drafts and review translations when the original changes.
+
+## Correct one page while the team keeps writing
+
+Suppose a reader spots a wrong command in your installation guide. Your team is halfway through rewriting the troubleshooting guide. A teammate with the Viewer role can propose a correction to the published page and choose an editor to review it. When the editor approves and publishes the correction, the unfinished guide stays in draft.
+
+If you need a paragraph from an earlier draft, open **History** to compare revisions and restore the one you want. If you deleted the whole page, you have 30 days to recover it from **Trash**.
+
+## Choose who can open each site
+
+You can keep a public help center and a private support handbook in the same organization. In **Members**, an Owner or Admin chooses which sites each member can open and assigns a role on each site.
+
+In **Invited readers** mode, you can turn on access requests for the private site. Once approved, readers can sign in with a code sent by email.
+
+## Check what readers will find
+
+Before you publish, try a question your support team hears often, such as “How do I reset my password?” Save it with the page or section that answers it. The **Publish** panel compares keyword search results on the published site and in your draft. You can see if your rewrite moved the answer down the list.
+
+If you hide a page or exclude it from search in Git, Nibleaf applies those settings when you publish after syncing. **Recent operations** lists the affected files.
+
+## Keep translations up to date
+
+After an upgrade, existing translations start as unreviewed. Once you review a translation, the editor shows what has changed in the source page since that review. You can update the translation or mark it as different on purpose.
+
+Suppose English is the default language on your domain and both versions of a page use `/guides/start`. If the `ar` prefix is free, the Arabic page opens at `/ar/guides/start`. Old links with `?lang=ar` redirect automatically. You don’t need to republish.
+
+## Upgrade from v0.2.1
+
+You can upgrade to v0.3.0 in one step. You need Docker Compose 2.23.1 or newer. Test a restore, then pause writes and take a final backup. Stop the old services, including the workers, before starting v0.3.0. Going back requires restoring that backup. You’ll lose any changes made after it.
+
+Read the [upgrade guide](https://docs.nibleaf.com/self-hosting/upgrade-v0-3) and [known limitations](https://docs.nibleaf.com/reference/known-limitations) before you start. The [release notes](https://docs.nibleaf.com/releases/v0-3-0) cover the other changes.
+
+## Try Nibleaf on your server
+
+Follow the [self-hosting quickstart](https://docs.nibleaf.com/getting-started/self-hosted). When you sign up to start your own workspace, your new account comes with sample pages in the language you chose. Try editing one, then check how readers will find it.
