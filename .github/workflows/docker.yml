@@ -281,7 +281,10 @@ jobs:
           platforms: ${{ inputs.platforms }}
           push: false
           outputs: type=oci,dest=${{ runner.temp }}/nibleaf-image.tar
-          tags: ${{ steps.meta.outputs.tags }}
+          # One name only. A second name adds a second entry to the archive's
+          # index, and skopeo then stops with "more than one image in oci". The
+          # publisher copies this one archive to the SHA tag and the chosen tag.
+          tags: ghcr.io/${{ github.repository }}:${{ steps.source.outputs.image_tag }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
