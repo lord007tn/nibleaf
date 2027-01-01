@@ -126,10 +126,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     const page = await db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, slug: 'intro' } });
     expect(page.content).toBe(`${literal}\n\n${video}`);
     expect(report.fidelityIssues ?? []).toEqual([]);
-    expect(report.warnings).toEqual([
-      expect.stringMatching(/Mintlify dashboard/),
-      'Replaced the existing draft navigation only after the complete Mintlify import succeeded.',
-    ]);
+    expect(report.warnings).toEqual([expect.stringMatching(/Mintlify dashboard/)]);
   });
 
   it('keeps foreign-language discovery out of English and decodes HTML lang entities', async () => {

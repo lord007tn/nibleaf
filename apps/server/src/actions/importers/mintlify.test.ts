@@ -923,10 +923,7 @@ describe('mintlify importNodes slug collisions', () => {
       const pages = mem.rows.filter((row) => row.kind === 'PAGE');
       expect(pages).toHaveLength(1);
       expect(pages[0]?.content).toBe(`# Intro\n\n${literal}\n\n![Real](${hosted})`);
-      expect(summary.warnings).toEqual([
-        expect.stringMatching(/Mintlify dashboard/),
-        'Replaced the existing draft navigation only after the complete Mintlify import succeeded.',
-      ]);
+      expect(summary.warnings).toEqual([expect.stringMatching(/Mintlify dashboard/)]);
     }
     expect(findImportedAsset).toHaveBeenCalledTimes(2);
     expect(storeAsset).not.toHaveBeenCalled();

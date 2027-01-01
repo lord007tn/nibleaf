@@ -1887,6 +1887,7 @@
   "settings_import_mintlify_replaceexisting": "استبدل المسودة الحالية بهذا المستودع",
   "settings_import_mintlify_languages": "استُوردت إعدادات اللغات التالية: {languages}. اللغة الافتراضية هي {current}.",
   "settings_import_mintlify_versions": "استُوردت الإصدارات التالية: {versions}.",
+  "settings_import_mintlify_replaced": "استُبدلت قائمة التنقّل في المسودة بقائمة المستودع.",
   "settings_import_mintlify_keptdefault": "استُوردت صفحات «{version}» إلى الإصدار الذي يحمل الاسم نفسه. ويبقى «{current}» الإصدار الافتراضي.",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "يستورد الصفحات وكتل GitBook والصور وإعادات التوجيه.",

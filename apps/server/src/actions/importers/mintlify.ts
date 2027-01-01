@@ -3,6 +3,7 @@ import { settings_import_mintlify_dashboard as dashboardMessage } from '@nibleaf
 import { settings_import_mintlify_keptdefault } from '@nibleaf/i18n/messages/settings_import_mintlify_keptdefault';
 import { settings_import_mintlify_languages as languagesMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_languages';
 import { settings_import_mintlify_redirects as redirectsMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_redirects';
+import { settings_import_mintlify_replaced as replacedMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_replaced';
 import { settings_import_mintlify_versions as versionsMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_versions';
 import { slugify } from '@nibleaf/shared';
 import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
@@ -266,7 +267,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         },
       );
       summary.warnings.push(...importHistoryWarnings(history));
-      summary.warnings.push('Replaced the existing draft navigation only after the complete Mintlify import succeeded.');
+      if (input.replaceExisting && state.writesMain) summary.warnings.push(replacedMessage({}, { locale }));
 
       return summary;
     } catch (error) {

@@ -1830,6 +1830,7 @@
   "settings_import_mintlify_replaceexisting": "Aktuellen Entwurf durch dieses Repository ersetzen",
   "settings_import_mintlify_languages": "Die Spracheinstellungen für {languages} wurden importiert. Die Standardsprache ist {current}.",
   "settings_import_mintlify_versions": "Diese Versionen wurden importiert: {versions}.",
+  "settings_import_mintlify_replaced": "Die Navigation des Entwurfs wurde durch die des Repositorys ersetzt.",
   "settings_import_mintlify_keptdefault": "„{version}“ wurde in die Version mit diesem Namen importiert. „{current}“ bleibt die Standardversion.",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "Importiert Seiten, GitBook-Blöcke, Bilder und Weiterleitungen.",

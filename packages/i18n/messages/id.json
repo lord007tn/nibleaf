@@ -1757,6 +1757,7 @@
   "settings_import_mintlify_replaceexisting": "Ganti draf saat ini dengan repositori ini",
   "settings_import_mintlify_languages": "Pengaturan bahasa untuk {languages} diimpor. Bahasa default adalah {current}.",
   "settings_import_mintlify_versions": "Versi yang diimpor: {versions}.",
+  "settings_import_mintlify_replaced": "Navigasi draf diganti dengan navigasi dari repositori.",
   "settings_import_mintlify_keptdefault": "“{version}” diimpor ke versi dengan nama itu. “{current}” tetap menjadi versi default.",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "Mengimpor halaman, blok GitBook, gambar, dan pengalihan.",

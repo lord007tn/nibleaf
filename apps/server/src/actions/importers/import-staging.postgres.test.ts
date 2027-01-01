@@ -200,7 +200,8 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
   it('keeps main when only a named version receives pages, even with replace on', async () => {
     const { run, snapshot, before, main, other } = await existingSite();
     source.files.set('docs.json', JSON.stringify({ navigation: { versions: [{ version: 'stable', pages: ['intro'] }] } }));
-    await run(true);
+    const report = await run(true);
+    expect(report.warnings.join(' ')).not.toContain('Replaced the existing draft navigation');
     const after = await snapshot();
     expect(after.pages.filter((row) => row.branchId === main.id)).toEqual(before.pages.filter((row) => row.branchId === main.id));
     expect(after.pages.find((row) => row.slug === 'intro')?.branchId).toBe(other.id);

@@ -1830,6 +1830,7 @@
   "settings_import_mintlify_replaceexisting": "Remplacer le brouillon actuel par ce dépôt",
   "settings_import_mintlify_languages": "Les paramètres de langue ont été importés pour {languages}. La langue par défaut est {current}.",
   "settings_import_mintlify_versions": "Versions importées : {versions}.",
+  "settings_import_mintlify_replaced": "La navigation du dépôt a remplacé celle du brouillon.",
   "settings_import_mintlify_keptdefault": "« {version} » a été importée dans la version du même nom. « {current} » reste la version par défaut.",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "Importe les pages, les blocs GitBook, les images et les redirections.",
