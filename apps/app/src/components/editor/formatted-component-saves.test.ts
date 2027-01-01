@@ -270,7 +270,6 @@ it.each([
 
 it.each([
   ['heading', '  ## Text{break}\n  After'],
-  ['quote', '  > Before{break}  >\n  > Text\n  >\n  > After'],
   ['table', '  | Column |\n  | --- |{break}  | Text |\n  | After |'],
   ['fenced code', '\n```js{break}Text\n\n  nested\n```\n'],
 ])('keeps untouched lines when editing a %s on a mixed-ending page', (_name, body) => {
@@ -288,7 +287,6 @@ it.each([
 
 it.each([
   ['heading', '## Text', '## Text\n\ntyped'],
-  ['quote', '> Text', '> Text\n>\n> typed'],
   ['code', '\n```js\nText\n\n  nested\n```\n', '\n```js\nText\ntyped\n\n  nested\n```\n'],
 ])('keeps the original line ending after Enter at the end of a %s', (_name, body, expected) => {
   const source = page(body).replace('Text\n', 'Text\r\n');
@@ -297,6 +295,34 @@ it.each([
   expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
   editor.view.dispatch(editor.state.tr.insertText('typed'));
   expect(emitPreservingSource(editor, loaded).markdown).toBe(page(expected).replace('Text\n', 'Text\r\n'));
+});
+
+// A bare > can be an empty quote or a paragraph separator. Both use the
+// page writer, including its normalization of the unedited sample.
+it.each([
+  ['\n', '\r\n'],
+  ['\r\n', '\n'],
+  ['\n', '\r'],
+])('uses the page writer for a quote with a bare marker (%j and %j)', (usual, local) => {
+  const source = page(`  > Before${local}${['  >', '  > Text', '  >', '  > After'].join(usual)}`, usual);
+  const loaded = load(source);
+  editor.view.dispatch(editor.state.tr.insertText('New ', position('Text')));
+  expect(saveWithAttempts(loaded, 'Second', 0)).toBe(
+    '<Tabs>\n<Tab title="Intro">\n> Before\n>\n> New Text\n>\n> After\n</Tab>\n\n<Tab title="Sample">\n```\nSecond\n```\n\n        sample\n</Tab>\n</Tabs>'.replaceAll(
+      '\n',
+      usual,
+    ),
+  );
+});
+
+it('uses the page writer after Enter inserts a bare quote marker', () => {
+  const loaded = load(page('> Text\r'));
+  editor.commands.setTextSelection(position('Text') + 4);
+  expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+  editor.view.dispatch(editor.state.tr.insertText('typed'));
+  expect(saveWithAttempts(loaded, 'Second', 0)).toBe(
+    '<Tabs>\n<Tab title="Intro">\n> Text\n>\n> typed\n</Tab>\n\n<Tab title="Sample">\n```\nSecond\n```\n\n        sample\n</Tab>\n</Tabs>',
+  );
 });
 
 it('leaves uneven quote indentation and blank lines beside an edited heading intact', () => {
@@ -333,7 +359,7 @@ it.each([
   ['splitting a heading directly above text', '## beta\nafter', '## beta\n\ntyped\n\nafter'],
   ['emptying a quote', '> beta', '\n> \n'],
   ['emptying a nested quote before a list', '> > beta\n>\n> - a\n> - b', '\n> > \n>\n> - a\n> - b'],
-  ['emptying a quote after a blank line', '\n> beta', '\n> '],
+  ['emptying a quote after a blank line', '\n> beta', '\n> \n'],
 ])('makes one full-page attempt after %s', (_name, body, expected) => {
   const source = `<Tip>\n${body}\n</Tip>\n\n<Note>\n    Deep\n\n        code\n</Note>`;
   const loaded = load(source);
@@ -359,7 +385,7 @@ it('checks whether splitting a heading above a list would pull in code from the 
   expect(saved).toContain('## be\n\n## ta');
   expect(saved).toContain('\n        sample\n');
   const plain = source.replace('\n\n        sample', '');
-  expect(split(plain)).toBe(plain.replace('## beta', '## be\n\n## ta'));
+  expect(split(plain)).toBe('<Tabs>\n<Tab title="Intro">\n## be\n\n## ta\n\n- item\n</Tab>\n\n<Tab title="Sample">\nSecond\n</Tab>\n</Tabs>');
 });
 
 it.each([
@@ -379,7 +405,9 @@ it.each([
   editor.commands.setTextSelection(position('beta') + (end ? 4 : 2));
   expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
   if (end) editor.view.dispatch(editor.state.tr.insertText('typed'));
-  expect(saveWithAttempts(loaded, 'Deep')).toBe(`<Tabs>\n<Tab title="T">\n${expected}\n</Tab>\n\n<Tab title="O">\n${savedOther}\n</Tab>\n</Tabs>${tail}`);
+  expect(saveWithAttempts(loaded, 'Deep')).toBe(
+    `<Tabs>\n<Tab title="T">\n${expected}\n</Tab>\n\n<Tab title="O">\n${savedOther}\n</Tab>\n</Tabs>${tail}`,
+  );
 });
 
 it.each([
@@ -429,82 +457,108 @@ it('deletes a mixed-ending row without changing the other rows', () => {
 // Expected Markdown and whole-page reloads from the existing save path.
 it.each([
   [
-    'empty nested quote in a tab', 'empty', 1,
+    'empty nested quote in a tab',
+    'empty',
+    1,
     '<Tabs>\n  <Tab title="A">\n\n  > - > beta\n  </Tab>\n  <Tab title="B">\n- l\n\n      sample\n  </Tab>\n</Tabs>\n\n    ic',
     '<Tabs>\n<Tab title="A">\n\n> - > \n</Tab>\n\n<Tab title="B">\n- l\n\n  ```\n  sample\n  ```\n</Tab>\n</Tabs>\n\n    ic',
   ],
   [
-    'empty numbered item with CRLF', 'empty', 1,
+    'empty numbered item with CRLF',
+    'empty',
+    1,
     '# T\r\n\r\n<Tabs>\r\n  <Tab title="A">\r\n\r\n   > 1. beta\r\n  </Tab>\r\n  <Tab title="B">\r\n- l\r\n\r\n      sample\r\n  </Tab>\r\n</Tabs>\r\n',
     '# T\r\n\r\n<Tabs>\r\n<Tab title="A">\r\n\r\n> 1. \r\n</Tab>\r\n\r\n<Tab title="B">\r\n- l\r\n\r\n  ```\r\n  sample\r\n  ```\r\n</Tab>\r\n</Tabs>\r\n',
   ],
   [
-    'empty triple quote', 'empty', 2,
+    'empty triple quote',
+    'empty',
+    2,
     '<Tip>\n  ===\n\n  > > > beta\n</Tip>\n<Note>\n- l\n\n      sample\n</Note>',
     '<Tip>\n===\n\n> > > \n\n</Tip>\n<Note>\n- l\n\n  ```\n  sample\n  ```\n</Note>',
   ],
   [
-    'empty nested quote after code', 'empty', 0,
+    'empty nested quote after code',
+    'empty',
+    0,
     '# T\r\n\r\n<Tip>\r\n       ic\r\n\r\n\r\n   > - > beta\r\n</Tip>\r\n<Note>\n  - l\r\n\r\n        sample\r\n</Note>\r\n',
     '# T\r\n\r\n<Tip>\r\n```\r\n   ic\r\n```\r\n\r\n> - > \r\n</Tip>\r\n<Note>\n- l\r\n\r\n  ```\r\n  sample\r\n  ```\r\n</Note>\r\n',
   ],
   [
-    'heading above math', 'start', 2,
+    'heading above math',
+    'start',
+    2,
     '<Tip>\n  ## beta\n  $$\n  x\n  $$\n</Tip>\n<Note>\n  - l\n\n        sample\n</Note>',
     '<Tip>\n## \n\n## beta\n\n$$\n  x\n  $$\n</Tip>\n<Note>\n- l\n\n        sample\n</Note>',
   ],
   [
-    'heading above tab-indented code', 'mid', 1,
+    'heading above tab-indented code',
+    'mid',
+    1,
     '<Tabs>\n  <Tab title="A">\n# *x* beta\n\ttab\n  </Tab>\n\n  <Tab title="B">\nSecond\n\n    sample\n  </Tab>\n</Tabs>\n',
     '<Tabs>\n<Tab title="A">\n# *x* be\n\n# ta\n\n```\ntab\n```\n</Tab>\n\n<Tab title="B">\nSecond\n\n    sample\n</Tab>\n</Tabs>\n',
   ],
   [
-    'nested heading above tab-indented code', 'mid', 1,
+    'nested heading above tab-indented code',
+    'mid',
+    1,
     '<Note>\n<Tip>\n### a beta c\n\ttab\n\n</Tip>\n\ntail\n</Note>\n\n<Warning>\n    Second\n</Warning>',
     '<Note>\n<Tip>\n### a be\n\n### ta c\n\n```\ntab\n```\n\n</Tip>\n\ntail\n</Note>\n\n<Warning>\n    Second\n</Warning>',
   ],
   [
-    'underline after a heading', '=', 1,
+    'underline after a heading',
+    '=',
+    1,
     '<Tip>\n### a beta c\n</Tip>\n<Note>\n  ```\n  sample\n  ```\n</Note>',
     '<Tip>\n### a beta c\n\n=\n</Tip>\n\n<Note>\n  ```\n  sample\n  ```\n</Note>',
   ],
   [
-    'fence after a heading', '~~~', 0,
+    'fence after a heading',
+    '~~~',
+    0,
     '<Tip>\r\n**b** t\r\n## beta\r\n</Tip>\n<Note>\r\n  - l\r\n\r\n        sample\r\n</Note>\r\n',
     '<Tip>\r\n**b** t\r\n\r\n## beta\r\n\r\n\\~\\~\\~\r\n</Tip>\n<Note>\r\n- l\r\n\r\n        sample\r\n</Note>\r\n',
   ],
   [
-    'deletion into the next quote', 'cross', 2,
+    'deletion into the next quote',
+    'cross',
+    2,
     '- item\n\n  <Note>\n  > - 1. nest\n  > - two words\n  > - beta\n  </Note>\n\n<Tip>\n> q\n\n    sample\n</Tip>\n\n    ic\n',
     '- item\n\n  <Note>\n  > - 1. nest\n  > - two words\n  > - be\n  </Note>\n\n<Tip>\n    sample\n</Tip>\n\n    ic\n',
   ],
   [
-    'Delete into the next component', 'Delete', 2,
+    'Delete into the next component',
+    'Delete',
+    2,
     '- item\n\n  <Note>\n  $$\n  x\n  $$\n  > > 1. beta\n\n  </Note>\n\n<Tip>\n    Second\n\n        sample\n</Tip>\n',
     '- item\n\n  <Note>\n  $$\n  x\n  $$\n\n  > > 1. betaSecond\n\n  </Note>\n\n<Tip>\n        sample\n</Tip>\n',
   ],
   [
-    'empty item in a step', 'empty', 1,
+    'empty item in a step',
+    'empty',
+    1,
     '<Steps>\n  <Step title="A">\n- item\n\n> lead\n>\n> - a beta c\n  </Step>\n  <Step title="B">\n  - l\n\n        sample\n  </Step>\n</Steps>',
     '<Steps>\n<Step title="A">\n- item\n\n> lead\n>\n> - \n</Step>\n\n<Step title="B">\n- l\n\n  ```\n  sample\n  ```\n</Step>\n</Steps>',
   ],
+  ['empty item after indented code', 'empty', 1, '<Tip>\n\ttab\n\n> - beta\n\n</Tip>', '<Tip>\n```\ntab\n```\n\n> - \n\n</Tip>'],
   [
-    'empty item after indented code', 'empty', 1,
-    '<Tip>\n\ttab\n\n> - beta\n\n</Tip>',
-    '<Tip>\n```\ntab\n```\n\n> - \n\n</Tip>',
-  ],
-  [
-    'removed quoted list', 'list', 1,
+    'removed quoted list',
+    'list',
+    1,
     '- item\r\n\r\n  <Note>\n\n  > lead\n  >\n  > - a beta c\n  > - one\n  >   wrapped\r\n  </Note>\r\n\r\n<Tip>\r\n        sample\r\n</Tip>',
     '- item\r\n\r\n  <Note>\n\n  > lead\n  </Note>\r\n\r\n<Tip>\r\n        sample\r\n</Tip>',
   ],
   [
-    'removed quote paragraph', 'paragraph', 1,
+    'removed quote paragraph',
+    'paragraph',
+    1,
     '<Tip>\n> lead\n>\n> beta\r\n</Tip>\r\n\r\n<Tip title="B">\r\n        sample\r\n</Tip>',
     '<Tip>\n> lead\n</Tip>\r\n\r\n<Tip title="B">\r\n        sample\r\n</Tip>',
   ],
   [
-    'removed table row', 'row', 1,
+    'removed table row',
+    'row',
+    1,
     '<Tip>\n| h |\n| --- |\n| one |\n| beta |\r\n</Tip>\r\n\r\n<Note>\r\n        sample\r\n</Note>',
     '<Tip>\n| h |\n| --- |\n| one |\n</Tip>\r\n\r\n<Note>\r\n        sample\r\n</Note>',
   ],
@@ -526,6 +580,6 @@ it.each([
       if (action === '=' || action === '~~~') editor.view.dispatch(editor.state.tr.insertText(action));
     }
   }
-  expect(saveWithAttempts(loaded, source.slice(source.lastIndexOf('</')).split('>')[0] + '>', attempts)).toBe(expected);
+  const closingTag = source.slice(source.lastIndexOf('</'), source.lastIndexOf('>') + 1);
+  expect(saveWithAttempts(loaded, closingTag, attempts)).toBe(expected);
 });
-

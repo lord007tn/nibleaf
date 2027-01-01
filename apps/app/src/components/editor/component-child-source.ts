@@ -123,6 +123,9 @@ function editedChildren(
       next.firstChild?.type.name === kind &&
       (next.childCount === 1 || (kind === 'heading' && next.childCount === 2 && ['heading', 'paragraph'].includes(next.lastChild?.type.name ?? '')));
     if (opening && (structuredEdit || (old.content.every(isEditable) && next.content.every(isEditable)))) {
+      // A deletion can join a quote in a list to text in another component.
+      // The individual block pass cannot see the other end of that edit.
+      if (kind === 'blockquote' && pageEnding && loaded.doc.firstChild?.type.name.endsWith('List')) return;
       if (kind === 'codeBlock' && (!old.firstChild?.attrs.sourceFenceOpen || !old.firstChild.attrs.sourceFenceClose)) return;
       const { source } = loaded;
       // The tokenizer splits on LF. Keep offsets into the original page
@@ -163,8 +166,10 @@ function editedChildren(
       const tightBefore = structured && previous && previous.end.line + 1 === blocks[first]?.position?.start.line;
       const tightAfter = structured && following && following.start.line - 1 === blocks[left - 1]?.position?.end.line;
       if (kind === 'heading' && next.childCount > 1) {
-        // A new paragraph can merge with the next line or become a setext heading.
-        if (tightAfter && next.lastChild?.type.name === 'paragraph') return;
+        // A split can change how the following line or a new Markdown marker reads.
+        if (tightAfter) return;
+        const last = next.lastChild;
+        if (last?.type.name === 'paragraph' && /^[ \t]*(?:=+|-+|~{3,}|`{3,}|\$\$)/.test(last.textContent)) return;
         // Splitting a heading ends a raw HTML block. A list or table
         // exposed by that break can absorb a later tab's continuation.
         if (match.parent && !/\n[ \t]*\r?\n/.test(body.slice(0, from))) {
@@ -216,10 +221,16 @@ function editedChildren(
         // unsupported edits before building and reopening the entire page.
         if (indentLines(write(old)) !== normalizeLineEndings(original)) return;
         if (kind === 'table' && !written.startsWith('|')) return;
+        // Empty markers can become literal text without a surrounding blank line.
+        if (kind === 'blockquote' && /^[ \t]*>(?:[ \t>+*-]|\d{1,9}[.)])*$/m.test(written)) return;
+        // Removing the last line leaves its ending outside the replacement.
+        // Let the page writer match the surviving line to its own ending.
+        if (body.includes('\r')) {
+          const lines = endings?.lines ?? original.split('\n');
+          const saved = indentLines(written).split('\n');
+          if (saved.length < lines.length && saved.at(-1) !== lines.at(-1) && new Set(readLineEndings(body)?.endings).size > 1) return;
+        }
         if (kind !== 'codeBlock' && !parse(written).content.eq(next)) return;
-        // A quote with only markers on its first line needs a blank line
-        // after the opening tag. The replacement cannot insert one there.
-        if (kind === 'blockquote' && /^[ \t>]+(?:\n|$)/.test(written) && /^[ \t]*\r?\n[ \t]*$/.test(body.slice(0, from))) return;
       }
       const reindent = (text: string) => restoreLineEndings(endings, indentLines(text));
       let replacement = reindent(written);
