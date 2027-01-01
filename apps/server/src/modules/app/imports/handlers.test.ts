@@ -60,8 +60,12 @@ it.each(['mintlify', 'gitbook'])('passes the interface language to %s', async (p
 
 it('keeps the Mintlify slot until completion even if the connection drops', async () => {
   const connection = new AbortController();
-  const pending = Promise.withResolvers<unknown>();
-  mocks.run.mockReturnValueOnce(pending.promise);
+  let finish: (value: unknown) => void = () => undefined;
+  mocks.run.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
   const first = app.request('/projects/p1/import/mintlify', {
     method: 'POST',
     signal: connection.signal,
@@ -71,7 +75,7 @@ it('keeps the Mintlify slot until completion even if the connection drops', asyn
   await vi.waitFor(() => expect(mocks.run).toHaveBeenCalled());
   connection.abort();
   const second = await post('mintlify');
-  pending.resolve({ imported: 1, updated: 0, skipped: 0, warnings: [] });
+  finish({ imported: 1, updated: 0, skipped: 0, warnings: [] });
   expect((await first).status).toBe(200);
   expect(second.status).toBe(409);
   expect(mocks.run.mock.calls[0]?.[0].signal).toBeUndefined();
