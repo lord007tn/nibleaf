@@ -7,7 +7,7 @@ dateModified: '2027-01-01'
 tags: ['comparison', 'open-source']
 related: ['self-host-documentation-site-docker-compose', 'docs-should-live-in-plain-markdown', 'introducing-nibleaf-open-source-mintlify-alternative']
 translationOf: 'open-source-documentation-tools-ar'
-readingMinutes: 7
+readingMinutes: 8
 faqs:
   - question: 'What is the best open-source documentation tool?'
     answer: 'It depends on the writing workflow. Git-centered teams often prefer Docusaurus or Starlight. Teams that need a browser editor should compare BookStack, Wiki.js, and Nibleaf, then verify each public installation path.'
@@ -47,43 +47,58 @@ Neither model is better. A five-person infra startup and a forty-person team wit
 
 ## The seven tools at a glance
 
-| Tool | Authoring model | Search | i18n / RTL | Hosting | Best for |
-|---|---|---|---|---|---|
-| **Docusaurus** | Git + Markdown/MDX | Algolia DocSearch (free for OSS docs) or local-search plugins | Built-in i18n, RTL locales supported | Static output, host anywhere | React teams shipping versioned product docs |
-| **MkDocs Material** | Git + Markdown | Built-in client-side search with language stemmers | Via `mkdocs-static-i18n` plugin | Static output, host anywhere | Python shops with existing MkDocs sites |
-| **Starlight** | Git + Markdown/MDX | Pagefind, built in, zero config | Built-in routing, fallbacks, full RTL | Static output, host anywhere | Fast, lightweight docs on Astro |
-| **Fumadocs** | Git + MDX inside your app | Orama in-browser index; Algolia swappable | i18n with per-locale search tokenizers | Deploys with your Next.js app | Docs embedded in a Next.js product |
-| **BookStack** | Web editor (WYSIWYG or Markdown), database | Built-in cross-book search | UI translations; no linked translations, RTL rough edges | Self-host (PHP + MySQL) | Internal knowledge bases and team wikis |
-| **Wiki.js** | Web editors, database, optional git sync | Built-in, with pluggable engines | UI translations, locale namespacing | Self-host (Node.js) | Existing installs; v3 has no ETA |
-| **Nibleaf** | Notion-style web editor that round-trips plain Markdown | Built-in Orama rollback path; optional tenant-filtered Qdrant hybrid path since v0.2.1 | Per-language page trees, first-class RTL, hreflang | Nibleaf Cloud or self-hosted Docker Compose | Mixed teams with non-developer writers; Arabic/English docs |
+| Tool | License | Authoring model | Search | i18n / RTL | Hosting | Best for |
+|---|---|---|---|---|---|---|
+| **Docusaurus** | MIT | Git + Markdown/MDX | Algolia DocSearch or community local-search plugins | Built-in i18n, RTL locales supported | Static output, host anywhere | React teams shipping versioned product docs |
+| **MkDocs Material** | MIT | Git + Markdown | Built-in client-side search with language stemmers | Translated UI with RTL; one project per language with a language selector | Static output, host anywhere | Existing MkDocs sites; end of life on May 5, 2027 |
+| **Starlight** | MIT | Git + Markdown/MDX | Pagefind, built in, zero config | Built-in routing, fallbacks, full RTL | Static output, host anywhere | Lightweight docs on Astro |
+| **Fumadocs** | MIT | Git + MDX inside your app | Built-in ZBSearch; Algolia and others swappable | Per-locale pages with fallback; search filters by locale | Deploys with your app | Docs embedded in a Next.js or other React product |
+| **BookStack** | MIT | Web editor (WYSIWYG or Markdown), database | Built-in search across books | UI translations; no documented way to link translated pages | Self-host (PHP + MySQL or MariaDB) | Internal knowledge bases and team wikis |
+| **Wiki.js** | AGPL-3.0 | Web editors, database, optional Git sync | Built-in PostgreSQL full-text search | UI translations; pages can be linked as alternate languages | Self-host (Node.js + PostgreSQL) | Team wikis that want Git sync; 3.x is a new major version |
+| **Nibleaf** | AGPL-3.0 | Notion-style web editor that round-trips plain Markdown | Built-in Orama search; optional tenant-filtered Qdrant hybrid path since v0.2.1 | Per-language page trees, first-class RTL, hreflang | Nibleaf Cloud or self-hosted Docker Compose | Mixed teams with non-developer writers; Arabic/English docs |
 
 ## The docs-as-code generators
 
 ### Docusaurus
 
-Meta's [Docusaurus](https://docusaurus.io/docs) is a practical default for engineering-led public product docs. It has a deep ecosystem: MDX components, [document versioning](https://docusaurus.io/docs/versioning), a mature i18n system that handles RTL locales, and a broad plugin API. Search defaults to Algolia DocSearch — free for qualifying open-source documentation — with community plugins if you would rather keep search local. The tradeoffs are real but manageable: builds are heavier than the newer generators, and customization means writing React. If you're weighing it against a platform-style tool, we wrote a detailed [Nibleaf vs. Docusaurus comparison](/compare/nibleaf-vs-docusaurus). The guide [Move from Docusaurus](https://docs.nibleaf.com/use-nibleaf/migrate-from-docusaurus) explains how to bring pages into Nibleaf through Git and check MDX components.
+Meta's [Docusaurus](https://docusaurus.io/docs) is a practical default for engineering-led public product docs. It has a deep ecosystem: MDX components, [document versioning](https://docusaurus.io/docs/versioning), a mature i18n system that handles RTL locales, and a broad plugin API. Algolia DocSearch is the [officially supported search](https://docusaurus.io/docs/search), and its free program accepts [public technical documentation and technical blogs](https://docsearch.algolia.com/docs/who-can-apply). Community plugins cover local search. The main tradeoff is that deeper customization means writing React. If you're weighing it against a platform-style tool, we wrote a detailed [Nibleaf vs. Docusaurus comparison](/compare/nibleaf-vs-docusaurus). The guide [Move from Docusaurus](https://docs.nibleaf.com/use-nibleaf/migrate-from-docusaurus) explains how to bring pages into Nibleaf through Git and check MDX components.
 
 ### MkDocs Material
 
-For years the answer for Python shops, and still an excellent tool — but go in with eyes open. In November 2025 the maintainers shipped 9.7.0 as the **last feature release**, made the previously paid Insiders features free, and announced they're building [Zensical](https://squidfunk.github.io/mkdocs-material/blog/2025/11/05/zensical/), a successor that reads existing `mkdocs.yml` configs. Critical fixes are promised for at least 12 months. Existing sites are fine; for a brand-new project, evaluate Zensical alongside it. The tool itself is genuinely pleasant: pure YAML configuration, built-in client-side search with language-specific stemmers, and i18n via the `mkdocs-static-i18n` plugin.
+For years this was the answer for Python shops, but it now has an end date. In November 2025 the maintainers shipped 9.7.0 as the [last release with new features](https://squidfunk.github.io/mkdocs-material/changelog/) and made the former Insiders features free. Critical fixes and security updates continue until the project [reaches end of life on May 5, 2027](https://github.com/squidfunk/mkdocs-material#readme).
+
+The same team now builds [Zensical](https://zensical.org/), an MIT-licensed successor. Version 0.1.0 [ended its alpha series](https://zensical.org/upcoming-changes/) in November 2026, and it reads your existing `mkdocs.yml`. It doesn't run arbitrary MkDocs plugins, and it [silently ignores settings for plugins it doesn't support](https://zensical.org/docs/compatibility/mkdocs/plugins/), so go through your plugin list before you switch. That matters most for multilingual sites: the [`mkdocs-static-i18n` plugin](https://github.com/ultrabug/mkdocs-static-i18n) is frozen, and Zensical's plugin page doesn't list it. Material's own advice is [one project per language](https://squidfunk.github.io/mkdocs-material/setup/changing-the-language/), joined by a language selector.
+
+For an existing site, test the move to Zensical before May. For a new project, don't start on Material.
 
 ### Starlight
 
-Astro's [Starlight](https://starlight.astro.build/) is a strong fit when you want fast static output with little setup. Full-text search via Pagefind works out of the box with no third-party service. Its [internationalization support](https://starlight.astro.build/guides/i18n/) includes multilingual routing, fallback content for untranslated pages, and RTL layout. Because it is an Astro integration, docs can share a codebase with an Astro marketing site. The ecosystem is younger than Docusaurus's, and versioned docs require community plugins rather than a first-party feature.
+Astro's [Starlight](https://starlight.astro.build/) is a strong fit when you want static output with little setup. Full-text search via Pagefind works out of the box with no third-party service. Its [internationalization support](https://starlight.astro.build/guides/i18n/) includes multilingual routing, fallback content for untranslated pages, and RTL layout. Because it is an Astro integration, docs can share a codebase with an Astro marketing site. Versioned docs need a [community plugin](https://starlight.astro.build/resources/plugins/) because versioning is not a first-party feature.
 
 ### Fumadocs
 
-The newest of the four, and the right choice for one specific situation: your docs should live *inside* your Next.js application, sharing its components and design system. It also supports TanStack Start and React Router. Search is built in via Orama running in the browser, with per-locale tokenizers for i18n and an Algolia option for large sites. It's more of a flexible framework than a batteries-included theme — expect to write some React — and it's maintained primarily by one prolific developer, which is worth weighing for long-lived projects.
+[Fumadocs](https://www.fumadocs.dev/) is the right choice for one specific situation: your docs should live *inside* your application, sharing its components and design system. Next.js is the usual host, and it also supports React Router, TanStack Start, Waku, and Astro. [Built-in search](https://www.fumadocs.dev/docs/headless/search/orama) now uses ZBSearch, served from a route in your app or as a static index, and it covers every language without extra configuration. Algolia and other engines can replace it. It's more of a flexible framework than a batteries-included theme, so expect to write some React. One developer has made [most of its commits](https://github.com/fuma-nama/fumadocs/graphs/contributors), which is worth weighing for long-lived projects.
 
 ## The web-editor platforms
 
 ### BookStack
 
-A deliberately simple PHP/Laravel wiki with a fixed books → chapters → pages hierarchy, WYSIWYG and Markdown editors, built-in cross-book search, diagrams.net drawing support, and enterprise auth (OIDC, SAML2, LDAP). It's reliable, actively maintained, and easy to run. Its honest limits: it's shaped like an internal knowledge base, not a public docs site, its community-translated UI has no linked-translation model for multilingual *content*, and RTL layout has long-standing rough edges tracked in open issues.
+[BookStack](https://www.bookstackapp.com/) is a deliberately simple PHP/Laravel wiki with a fixed books → chapters → pages hierarchy, WYSIWYG and Markdown editors, built-in search across books, diagrams.net drawing support, and enterprise auth (OIDC, SAML2, LDAP). It's actively maintained, with version 26.12 released in December 2026. Its honest limits: it's shaped like an internal knowledge base, not a public docs site. Its [language documentation](https://www.bookstackapp.com/docs/admin/language-config/) covers translating the interface, including Arabic, but doesn't describe linking translated *content* or make any promise about right-to-left layout. Test both with real pages if you need them.
 
 ### Wiki.js
 
-A Node.js wiki with multiple editors, pluggable search and auth, and a notable trick: two-way sync of content to a git repository, softening the database lock-in problem. The concern in 2026 is project momentum. The stable 2.5.x branch receives maintenance releases, but the v3 rewrite has been in development since 2021 with no ETA, and v2 sees few new features in the meantime. Fine to keep running if you're already on it; hard to recommend starting a new deployment on a codebase in this state.
+[Wiki.js](https://js.wiki/) is a Node.js wiki with several editors, including Markdown and a visual editor, plus OIDC, LDAP, and SAML sign-in. Its notable trick is two-way sync of content with a Git repository, which softens the database lock-in problem.
+
+If you read that version 3 had no release date, that has changed: the [stable 3.0 release](https://js.wiki/blog) arrived on November 1, 2026, and new 3.x versions have followed every few days. Version 3 [needs PostgreSQL 17 or newer](https://docs.js.wiki/setup/requirements) and can link pages as [alternate languages of each other](https://docs.js.wiki/admin/locale). If you run 2.x, [an in-place upgrade isn't possible](https://docs.js.wiki/setup/upgrade). You export a migration package and import it into a new 3.x installation, and some diagrams, formulas, tabs, and relative links need fixing afterwards. Version 3 is two months old, so rehearse the migration or pilot with real pages before you commit.
+
+#### What to use instead of Wiki.js
+
+If that migration has you looking around, the answer depends on who reads the pages:
+
+- **An internal team wiki** → **BookStack**. It has the same browser-first workflow and enterprise sign-in, with a stricter book and chapter structure. You give up two-way Git sync, which BookStack doesn't list as a feature.
+- **Public product documentation** → **Docusaurus** or **Starlight** if your writers work in Git. If they need a browser editor, evaluate **Nibleaf**, which is our own project.
+
+Nibleaf has no Wiki.js importer. Content moves as Markdown: sync your wiki to a GitHub repository, then [connect that repository to Nibleaf](https://docs.nibleaf.com/use-nibleaf/git-authoring). Expect to rewrite anything that uses Wiki.js-only syntax, such as content blocks and tabs. Check links and images on every page before you switch.
 
 <Callout title="Disclosure">
 Nibleaf is our project, so read the next section with that in mind. The competitor assessments above are as accurate as we could make them — several of those tools are excellent, and we say so.
@@ -93,21 +108,23 @@ Nibleaf is our project, so read the next section with that in mind. The competit
 
 Nibleaf is an AGPL-3.0 project for teams stuck between the two models: they want the web-editor experience so non-developers can contribute, but they also need Markdown export. Its public repository and pinned container release can be installed with Docker Compose. The editor is a Notion-style block editor with a slash menu that round-trips Markdown stored in the database. Publishing creates immutable snapshots, so readers do not see in-progress edits.
 
-Search includes an Orama full-text and fuzzy path behind a Cmd+K UI, so the built-in mode does not require an Algolia account. v0.2.0 adds an optional Qdrant BM25+dense path, privacy-safe diagnostics, and grounded answers that require explicit operator and project opt-in; the hybrid path needs a Qdrant service and an AI provider key. Arabic projects keep language-aware normalization, and the i18n model uses per-language page trees with RTL layout, hreflang, and an English and Arabic interface. Nibleaf also includes custom-domain verification, SSR metadata, sitemaps, product analytics, team roles, and anchored review comments. The hosted service runs behind Cloudflare, whose delivery and security processing is described in the privacy policy.
+Search includes an Orama full-text and fuzzy path behind a Cmd+K UI, so the built-in mode does not require an Algolia account. v0.2.1 added an optional Qdrant BM25+dense path, privacy-safe diagnostics, and grounded answers that require explicit operator and project opt-in; the hybrid path needs a Qdrant service and an AI provider key. Arabic projects keep language-aware normalization, and the i18n model uses per-language page trees with RTL layout, hreflang, and an English and Arabic interface. Nibleaf also includes custom-domain verification, SSR metadata, sitemaps, product analytics, team roles, and anchored review comments. The hosted service runs behind Cloudflare, whose delivery and security processing is described in the privacy policy.
 
 The deployment design includes the app, API, worker, PostgreSQL, a Redis-compatible cache, and S3-compatible storage. The public repository, pinned container release, and guided installer provide an anonymous installation path. The managed cloud is available in [free beta](/pricing) at nibleaf.com.
 
 ## How to choose
 
-- **Your engineers write the docs and live in git** → **Docusaurus** if you want versioning and the biggest ecosystem, **Starlight** if you want the fastest output and best built-in i18n. Both are excellent; you won't regret either.
-- **Docs must live inside your Next.js app** → **Fumadocs**.
-- **You're a Python shop already on MkDocs** → stay on **Material**, and watch Zensical for new projects.
+- **Your engineers write the docs and live in git** → **Docusaurus** if you want versioning built in, **Starlight** if you want search, language fallbacks, and RTL with little setup.
+- **Docs must live inside your Next.js or other React app** → **Fumadocs**.
+- **You're a Python shop already on MkDocs** → test your site with **Zensical** now, and plan the move before Material's end of life on May 5, 2027.
 - **You need an internal team wiki, not public product docs** → **BookStack**.
-- **You're already running Wiki.js** → keep it patched, but don't start there today.
-- **Non-developers need to contribute or you're shipping Arabic/RTL docs** → evaluate **Nibleaf Cloud** or follow the [self-hosting guide](/self-hosting). If you're coming from a hosted platform, our [Mintlify alternatives guide](/alternatives/mintlify) covers that migration path, and you can [try the cloud beta](/sign-up) without a card.
+- **You want a team wiki with Git sync, or already run Wiki.js** → **Wiki.js 3.x**, after a pilot or a rehearsed migration.
+- **Non-developers need to contribute or you're shipping Arabic/RTL docs** → evaluate **Nibleaf Cloud** or follow the [self-hosting guide](/self-hosting). You can [try the cloud beta](/sign-up) without a card.
 
-Sources reviewed 2026-09-03: [Docusaurus documentation](https://docusaurus.io/docs), [Starlight documentation](https://starlight.astro.build/), [GitBook Git Sync](https://gitbook.com/docs/getting-started/git-sync), and [Mintlify documentation](https://mintlify.com/docs). Product behavior and pricing can change; verify the current source and release you intend to use.
+If you're leaving a hosted tool rather than starting fresh, begin with what you would be giving up. Our guides to alternatives for [GitBook](/alternatives/gitbook), [Mintlify](/alternatives/mintlify), and [ReadMe](/alternatives/readme) compare the options for each. If you're still choosing between two hosted products, read [GitBook vs Mintlify](/blog/gitbook-vs-mintlify) first.
+
+Facts checked on January 1, 2027. Licenses come from the LICENSE file in each project's repository: [Docusaurus](https://github.com/facebook/docusaurus/blob/main/LICENSE), [MkDocs Material](https://github.com/squidfunk/mkdocs-material/blob/master/LICENSE), [Starlight](https://github.com/withastro/starlight/blob/main/LICENSE), [Fumadocs](https://github.com/fuma-nama/fumadocs/blob/dev/LICENSE), [BookStack](https://github.com/BookStackApp/BookStack/blob/development/LICENSE), [Wiki.js](https://github.com/requarks/wiki/blob/scarlett/LICENSE), and [Nibleaf](https://github.com/lord007tn/nibleaf/blob/main/LICENSE). Other sources: [Docusaurus documentation](https://docusaurus.io/docs), [Starlight documentation](https://starlight.astro.build/), [GitBook Git Sync](https://gitbook.com/docs/getting-started/git-sync), and [Mintlify documentation](https://mintlify.com/docs). Product behavior and pricing can change; verify the current source and release you intend to use.
 
 <Note>
-Competitor claims were checked against official documentation and release announcements, with the page re-reviewed on September 3, 2026. Corrections can be sent to support@nibleaf.com.
+Competitor claims were checked against official documentation and release announcements on January 1, 2027. Corrections can be sent to support@nibleaf.com.
 </Note>
