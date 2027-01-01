@@ -16,6 +16,8 @@ describe('visibility choices', () => {
   });
 
   it('explains each change of visibility in its own words', () => {
+    expect(visibilityChangeCopy('PUBLIC', 'READERS', false).description).toBe('settings.visibility.confirmUnpublishedBody');
+    expect(visibilityChangeCopy('PUBLIC', 'WORKSPACE', true).description).toBe('settings.visibility.confirmPrivateBody');
     expect(visibilityChangeCopy('PUBLIC', 'READERS').title).toBe('settings.visibility.confirmPrivateTitle');
     expect(visibilityChangeCopy('PUBLIC', 'WORKSPACE').title).toBe('settings.visibility.confirmPrivateTitle');
     expect(visibilityChangeCopy('READERS', 'PUBLIC').title).toBe('settings.visibility.confirmPublicTitle');

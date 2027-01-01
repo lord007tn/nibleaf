@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- Making a site private now requires sign-in immediately on every Nibleaf server. The confirmation explains how long browsers and CDNs may still show previously cached pages and files.
 - The button to hide suggestions on Overview and Start here now uses clearer wording in Bengali, French, German, Russian and Urdu. Editor hints now match the translated menu labels for Appearance and Search.
 - When Nibleaf updates, open dashboard tabs now offer to reload so you can save your work first.
 - Ask AI no longer refuses longer answers just because of their size. If an answer gets cut off, you can still read the complete parts that pass the source checks.
