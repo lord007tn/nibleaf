@@ -1778,7 +1778,8 @@ function unsafeComponentBodies(
   const nested = new Set(containers.filter((c) => !c.html).map((c) => c.parent));
   const rows = layout.lineStarts.map((start, i) => ({ start, end: layout.lineStarts[i + 1] ?? source.length }));
   const owners = innermostContainers(containers, rows);
-  const prose = /^(?:[\p{L}\p{N}]|[*_~`[]\S)/u;
+  // A numbered item starts with a digit but is not a wrapped line.
+  const prose = /^(?!\d{1,9}[.)]\s)(?:[\p{L}\p{N}]|[*_~`[]\S)/u;
   let previous = '';
   for (const [i, row] of rows.entries()) {
     const owner = owners[i] ?? -1;

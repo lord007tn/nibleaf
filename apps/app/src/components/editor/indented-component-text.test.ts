@@ -302,3 +302,9 @@ it.each([
 ])('keeps paragraph breaks and list markers when editing %s', (body) => {
   for (const [open, close] of wrappers) checkListEdits([open, body, close].join('\n'));
 });
+
+it('keeps a nested numbered list editable when its item contains a one-line component', () => {
+  const source = '<Note>\n    1. alpha\n       1. nested\n\n          <Tip>tango</Tip>\n\n    2. bravo\n</Note>';
+  expect(load(source).doc.textContent).toBe('alphanestedtangobravo');
+  checkListEdits(source);
+});
