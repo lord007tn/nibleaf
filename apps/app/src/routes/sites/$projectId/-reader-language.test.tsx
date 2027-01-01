@@ -103,7 +103,8 @@ async function renderReader(url: string, ready: string) {
   document.body.append(container);
   root = createRoot(container);
   await act(async () => root?.render(<RouterProvider router={router} />));
-  await vi.waitFor(() => expect(container.querySelector(ready)).not.toBeNull());
+  // The router shows a pending page for at least 500 ms, and the first page also loads its modules.
+  await vi.waitFor(() => expect(container.querySelector(ready)).not.toBeNull(), { timeout: 3000 });
   return Object.assign(container, { router, queryClient });
 }
 
