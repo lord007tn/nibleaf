@@ -70,6 +70,10 @@ const tableCells = (line: string) => (line.startsWith('|') && line.endsWith('|')
 export const completeChatPrefix = (text: string): string => {
   const lines = text.trimEnd().split(/\r?\n/);
   const { kinds, closers } = markdownFenceLines(lines);
+  const startsBlock = (index: number) => {
+    const line = lines[index]?.trim();
+    return !line || step.test(line) || /^#{1,6}\s/.test(line) || kinds[index] === 'code' || line.startsWith('|');
+  };
   let end = 0;
   let columns = 0;
   for (const [index, line] of lines.entries()) {
@@ -94,8 +98,7 @@ export const completeChatPrefix = (text: string): string => {
       columns = cells.length;
       continue;
     }
-    const next = lines[index + 1]?.trim();
-    if (next && !step.test(next) && !/^#{1,6}\s/.test(next) && kinds[index + 1] !== 'code') continue;
+    if (!startsBlock(index + 1)) continue;
     const open = content.lastIndexOf('[');
     const cited = open >= 0 && content.endsWith(']') && isCitationGroup(content.slice(open + 1, -1));
     // A full paragraph may put its citation inside the sentence. At the
@@ -103,13 +106,23 @@ export const completeChatPrefix = (text: string): string => {
     if (!cited && !(index + 1 < lines.length && /[.!?؟。！？।]$/u.test(content) && idsIn(content).length)) continue;
     const prose = withoutSentenceCitations(content).trimEnd();
     if (prose.endsWith(':')) continue;
-    // A step introducing a fence or nested list needs that content too.
-    // A completed child advances the prefix past both of them.
-    if (step.test(content)) {
-      let child = index + 1;
-      while (child < lines.length && !lines[child]?.trim()) child++;
-      const following = lines[child] ?? '';
-      if (kinds[child] === 'code' || (step.test(following.trimStart()) && following.search(/\S/) > line.search(/\S/))) continue;
+    // A closing fence or complete table row will carry its introduction
+    // with it. Until then keep the previous block as the safe end.
+    let child = index + 1;
+    while (child < lines.length && !lines[child]?.trim()) child++;
+    const following = lines[child] ?? '';
+    if (kinds[child] === 'code' || following.trimStart().startsWith('|')) continue;
+    if (step.test(following.trimStart())) {
+      if (step.test(content)) {
+        // A sibling step stands on its own, a nested list belongs to this step.
+        if (following.search(/\S/) > line.search(/\S/)) continue;
+      } else {
+        // If the cut is inside the first item, wait for that item's citation.
+        // A later block means the first item already ended.
+        let after = child + 1;
+        while (!startsBlock(after)) after++;
+        if (after === lines.length) continue;
+      }
     }
     end = index + 1;
   }

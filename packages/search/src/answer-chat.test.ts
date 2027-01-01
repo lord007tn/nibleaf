@@ -237,12 +237,15 @@ describe('streaming grounded chat with real TanStack fake adapter', () => {
     expect(await result).toMatchObject({ noAnswerReason: 'unverified', validationFailure: 'unknown_citation' });
   });
   it('settles without a delta consumer', async () => expect(await run('Yes [S1]').result).toMatchObject({ status: 'answered' }));
-  it('rejects a single incomplete paragraph even with a citation before the cut', async () => {
-    const adapter = fakeText();
-    adapter.setResponses([{ text: 'Use s3 for storage [S1]. Then set the bucket', finishReason: 'length' }]);
-    const result = await streamGroundedChat({ adapter, model: 'fake', question: 'How?', history: [], chunks, language: 'en' }).result;
-    expect(result).toMatchObject({ status: 'no_answer', noAnswerReason: 'unverified', truncated: true, citations: [] });
-  });
+  it.each(['Use s3 for storage [S1]. Then set the bucket', 'Set up storage. [S1]\n~~~sh\ninstall --bucket'])(
+    'refuses when the cut leaves no complete block: %s',
+    async (text) => {
+      const adapter = fakeText();
+      adapter.setResponses([{ text, finishReason: 'length' }]);
+      const result = await streamGroundedChat({ adapter, model: 'fake', question: 'How?', history: [], chunks, language: 'en' }).result;
+      expect(result).toMatchObject({ status: 'no_answer', noAnswerReason: 'unverified', truncated: true, citations: [] });
+    },
+  );
   it.each<[string, string]>([
     ['1. Open settings. [S1]\n2. Choose storage. [S2]', '\n3. Enter your bucket na'],
     ['1. Open settings. [S1]', '\n2.'],
