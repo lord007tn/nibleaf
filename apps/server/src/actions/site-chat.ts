@@ -3,6 +3,7 @@ import { prisma } from '@nibleaf/database';
 import { createLogger } from '@nibleaf/logger';
 import {
   boundChatHistory,
+  CHAT_ANSWER_BYTE_LIMIT,
   CHAT_MIN_SOURCES_TOKENS,
   CHAT_OUTPUT_TOKEN_LIMITS,
   CHAT_PROMPT_VERSION,
@@ -465,7 +466,7 @@ async function* chatTurnEvents({ context, body, signal, reader, network }: ChatT
         input: expected.generation,
         output: CHAT_OUTPUT_TOKEN_LIMITS.answer,
         inputBound: bounds.generation,
-        outputBound: CHAT_OUTPUT_TOKEN_LIMITS.answer,
+        outputBound: CHAT_ANSWER_BYTE_LIMIT,
       });
       const generation = streamGroundedChat({
         adapter,

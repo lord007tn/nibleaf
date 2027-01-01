@@ -322,10 +322,11 @@ See the [complete settings reference](/reference/environment-variables).
 
 Chat utility calls disable reasoning. Suggestions use an adaptive 4–7 second
 deadline for the usual bounded source context, capped by
-`SEARCH_CHAT_SUGGESTIONS_TIMEOUT_MS`. Visible answer output also has a server-side
-1200 UTF-8 byte bound (conservatively no more than the 1200-token output cap),
-even if a provider ignores its token limit or reports no usage. An answer
-cut off at either limit is withdrawn through the existing no-answer path.
+`SEARCH_CHAT_SUGGESTIONS_TIMEOUT_MS`. Nibleaf asks the provider for at most
+1,200 tokens per answer and stops the stream at 9,600 UTF-8 bytes. At either
+limit, it drops the unfinished part and checks the remaining text against the
+usual citation rules. If the provider reports no usage for the answer, the
+budget counts the input bound plus 9,600 tokens, even for a short answer.
 
 ## Keep AI conversation history and feedback
 

@@ -27,17 +27,21 @@ export const citationFor = (id: string, chunks: SearchChunk[], query: string): G
 
 const idsIn = (text: string) => [...text.matchAll(/\[(S[1-9][0-9]*)\]/g)].map((match) => match[1] as string);
 
+const nextFence = (line: string, fence: string, requireBareClose = false) => {
+  const marker = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+  if (!marker?.[1]) return fence;
+  if (!fence) return marker[1];
+  if (requireBareClose && line.slice(marker[0].length).trim()) return fence;
+  return marker[1][0] === fence[0] && marker[1].length >= fence.length ? '' : fence;
+};
+
 /** Blank lines inside matching Markdown fences do not end a block. */
 const markdownBlocks = (text: string): string[] => {
   const blocks: string[] = [];
   let lines: string[] = [];
   let fence = '';
   for (const line of text.split('\n')) {
-    const marker = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-    if (marker?.[1]) {
-      if (!fence) fence = marker[1];
-      else if (marker[1][0] === fence[0] && marker[1].length >= fence.length) fence = '';
-    }
+    fence = nextFence(line, fence);
     if (!line.trim() && !fence) {
       if (lines.length) blocks.push(lines.join('\n').trim());
       lines = [];
@@ -65,6 +69,25 @@ const refusalText = (text: string) => {
 };
 
 const isCitationGroup = (label: string) => label.split(/[,;،؛]/u).every((id) => /^S\d+$/u.test(id.trim()));
+
+/** Keep whole steps, paragraphs and closed code before a cut. Leave the
+ * citation checks (including uncited and unknown claims) to validation. */
+export const completeChatPrefix = (text: string): string => {
+  const lines = text.split('\n');
+  let fence = '';
+  let end = 0;
+  for (const [index, line] of lines.entries()) {
+    const previous = fence;
+    fence = nextFence(line, fence, true);
+    if (fence) continue;
+    const content = line.trimEnd();
+    const open = content.lastIndexOf('[');
+    const endsWithCitation = open >= 0 && content.endsWith(']') && isCitationGroup(content.slice(open + 1, -1));
+    const sentence = /[.!?؟。！？।]$/u.test(content) && !/^\s*\d+\.$/.test(content);
+    if (previous || endsWithCitation || sentence) end = index + 1;
+  }
+  return lines.slice(0, end).join('\n');
+};
 
 /** Each bracket range is visited once, including malformed/nested markers. */
 const withoutSentenceCitations = (sentence: string) => {

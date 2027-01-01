@@ -212,9 +212,12 @@ describe('streaming grounded chat with real TanStack fake adapter', () => {
   });
   it.each([
     ['1. Open settings. [S1]\n2. Choose storage. [S2]', '\n3. Enter your bucket na'],
+    ['1. Open settings. [S1]', '\n2.'],
     ['Set up storage. [S1]', '\n\nRun this:\n\n```sh\ninstall --bucket\n\n--region [S2]'],
     ['Set up storage. [S1]', '\n~~~sh\ninstall --bucket'],
+    ['Set up storage. [S1]\n\n```sh\ninstall\n```', '\n\nThen choo'],
     ['Set up storage. [S1]', '\n\nA second claim [S2] that ends mid'],
+    ['Use the storage guide [S1] for details.', '\n\nThen set up'],
     ['Set up storage. [S1]', ''],
   ])('validates only the complete blocks at the provider limit: %s %s', async (complete, tail) => {
     const adapter = fakeText();
@@ -228,6 +231,12 @@ describe('streaming grounded chat with real TanStack fake adapter', () => {
     adapter.setResponses([{ text: 'Use storage. [S99]\n\nThen choo', finishReason: 'length' }]);
     const result = await streamGroundedChat({ adapter, model: 'fake', question: 'How?', history: [], chunks, language: 'en' }).result;
     expect(result).toMatchObject({ status: 'no_answer', noAnswerReason: 'unverified', validationFailure: 'unknown_citation', truncated: true });
+  });
+  it('still removes uncited paragraphs before a cut', async () => {
+    const adapter = fakeText();
+    adapter.setResponses([{ text: 'First. [S1]\n\nUnsupported.\n\nSecond. [S2]\n\nThird ste', finishReason: 'length' }]);
+    const result = await streamGroundedChat({ adapter, model: 'fake', question: 'How?', history: [], chunks, language: 'en' }).result;
+    expect(result).toMatchObject({ status: 'answered', answer: 'First. [S1]\n\nSecond. [S2]', droppedParagraphs: 1, truncated: true });
   });
   it('keeps the empty-answer reason for a blank completion', async () => {
     expect(await run('  ').result).toMatchObject({ status: 'no_answer', noAnswerReason: 'empty' });
@@ -500,6 +509,7 @@ describe('a bounded context and strict reservations', () => {
   it('bounds the largest reservation any turn makes under the limits', () => {
     const historyLimits = { maxMessages: 6, maxTokens: 1500 };
     const largest = largestChatTurnTokens({ questionMax: 500, historyLimits });
+    expect(2 * largest).toBeLessThanOrEqual(150_000);
     const hostile: ChatTurnShape = {
       question: '文'.repeat(500),
       history: Array.from({ length: 6 }, (_, index) => ({ role: index % 2 ? ('assistant' as const) : ('user' as const), content: '1 '.repeat(375) })),

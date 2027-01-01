@@ -81,6 +81,7 @@ vi.mock('@nibleaf/search', async (importOriginal) => {
     CHAT_PROMPT_VERSION: actual.CHAT_PROMPT_VERSION,
     questionLanguage: actual.questionLanguage,
     noAnswer: actual.noAnswer,
+    CHAT_ANSWER_BYTE_LIMIT: actual.CHAT_ANSWER_BYTE_LIMIT,
     CHAT_OUTPUT_TOKEN_LIMITS: actual.CHAT_OUTPUT_TOKEN_LIMITS,
     boundChatHistory: actual.boundChatHistory,
     estimateTokens: actual.estimateTokens,
@@ -106,6 +107,7 @@ vi.mock('@nibleaf/search', async (importOriginal) => {
 });
 
 import {
+  CHAT_ANSWER_BYTE_LIMIT,
   CHAT_MIN_SOURCES_TOKENS,
   CHAT_OUTPUT_TOKEN_LIMITS,
   CHAT_SOURCES_HEADROOM_TOKENS,
@@ -189,7 +191,7 @@ const readUntil = async (reader: ReadableStreamDefaultReader<Uint8Array>, done: 
   }
   return text;
 };
-const reservation = { allowed: true, turnIndex: 0, turnsRemaining: 19, reservedTokens: 9000, reservedAt: new Date('2026-11-06T10:00:00.000Z') };
+const reservation = { allowed: true, turnIndex: 0, turnsRemaining: 19, reservedAt: new Date('2026-11-06T10:00:00.000Z') };
 /** Every content-free event recorded so far, in order. */
 const recorded = () => mocks.recordEvents.mock.calls.flatMap(([, , events]) => events as Array<{ name: string } & Record<string, unknown>>);
 
@@ -199,7 +201,7 @@ describe('reader AI chat stream', () => {
     mocks.request.current = new Request('http://localhost/api/public/sites/p/chat', { method: 'POST' });
     mocks.context.mockResolvedValue(context());
     mocks.runtime.mockResolvedValue({ providerId: 'openrouter', answerModel: 'openai/test-answer-model', answersEnabled: true });
-    mocks.reserve.mockImplementation(async () => ({ ...reservation }));
+    mocks.reserve.mockImplementation(async (_project: string, _conversation: string, reservedTokens: number) => ({ ...reservation, reservedTokens }));
     mocks.extend.mockImplementation(async (_project: string, _conversation: string, hold: { reservedTokens: number }, wanted: number) => {
       hold.reservedTokens += wanted;
       return wanted;
@@ -347,7 +349,7 @@ describe('reader AI chat stream', () => {
     expect(mocks.reserve).toHaveBeenCalledWith('project-1', final.conversationId, reserved, undefined, CHAT_SOURCES_HEADROOM_TOKENS);
     expect(reserved).toBeGreaterThan(chatTurnReservation(chatTurnShape(body(), 'en')));
     expect(mocks.extend).not.toHaveBeenCalled();
-    expect(mocks.settle).toHaveBeenCalledWith('project-1', final.conversationId, reservation, 160);
+    expect(mocks.settle).toHaveBeenCalledWith('project-1', final.conversationId, { ...reservation, reservedTokens: reserved }, 160);
     expect(recorded().map((event) => event.name)).toEqual(['question_asked', 'first_token', 'answer_completed']);
     expect(recorded()[0]).toMatchObject({ turnId: final.turnId, turnIndex: 0, followUp: false, pageContext: true });
     expect(recorded()[1]).toMatchObject({ ttftMs: expect.any(Number) });
@@ -751,15 +753,15 @@ describe('reader AI chat stream', () => {
     adapter.setResponses([{ text: `Run the installer. [S1]\n\n${'more '.repeat(4000)}` }]);
     mocks.stream.mockImplementationOnce((options) => actual.streamGroundedChat({ ...options, adapter }));
     const shape = chatTurnShape(body(), 'en');
-    const hold = chatTurnReservation(shape);
-    mocks.reserve.mockResolvedValueOnce({ ...reservation, reservedTokens: hold });
     const events = await readEvents(await chatSite('project-1', body()));
     expect(events.find((event) => event.name === AI_CHAT_EVENT.final)?.value).toMatchObject({
       status: 'answered',
       answer: 'Run the installer. [S1]',
     });
     const input = chatCallInputBounds(shape);
-    expect(hold).toBe(input.generation + input.followUps + CHAT_MIN_SOURCES_TOKENS + 9600 + CHAT_OUTPUT_TOKEN_LIMITS.followUps);
+    expect(mocks.reserve.mock.calls[0]?.[2]).toBe(
+      input.generation + input.followUps + CHAT_MIN_SOURCES_TOKENS + 9600 + CHAT_OUTPUT_TOKEN_LIMITS.followUps,
+    );
     const read = mocks.stream.mock.calls[0]?.[0].chunks;
     await vi.waitFor(() => expect(mocks.settle).toHaveBeenCalled());
     // Suggestions reported 40 tokens. The aborted generation reported nothing.
@@ -804,7 +806,7 @@ describe('reader AI chat stream', () => {
     expect(turn.inputTokens).toBe(30 + chatCallInputTokens(shape, read).generation);
     // The budgets: never charged more than the turn reserved.
     const [, , hold, charged] = mocks.settle.mock.calls.at(-1) ?? [];
-    expect(charged).toBe(40 + chatCallInputBounds(shape, read).generation + CHAT_OUTPUT_TOKEN_LIMITS.answer);
+    expect(charged).toBe(40 + chatCallInputBounds(shape, read).generation + CHAT_ANSWER_BYTE_LIMIT);
     expect(charged).toBeLessThanOrEqual(hold.reservedTokens);
   });
 
@@ -978,7 +980,10 @@ describe('reader AI chat stream', () => {
   it('releases the reserved turn when the daily quota refuses it', async () => {
     mocks.quota.mockResolvedValue({ allowed: false, remaining: 0 });
     await readEvents(await chatSite('project-1', body()));
-    expect(mocks.release).toHaveBeenCalledWith('project-1', '0b6a1d2e-7c1f-4f5e-9d8a-2b3c4d5e6f70', reservation);
+    expect(mocks.release).toHaveBeenCalledWith('project-1', '0b6a1d2e-7c1f-4f5e-9d8a-2b3c4d5e6f70', {
+      ...reservation,
+      reservedTokens: chatTurnReservation(chatTurnShape(body(), 'en')),
+    });
   });
 
   it('charges a stopped follow-up for its interrupted answer, flagged as an estimate', async () => {
@@ -1028,7 +1033,7 @@ describe('reader AI chat stream', () => {
     const read = mocks.stream.mock.calls[0]?.[0].chunks as SearchChunk[];
     expect(read).toHaveLength(12);
     const bounds = chatCallInputBounds(chatTurnShape(body({ question: 'And only one notebook?', history }), 'en'), read);
-    expect(spent).toBe(100 + bounds.generation + CHAT_OUTPUT_TOKEN_LIMITS.answer);
+    expect(spent).toBe(100 + bounds.generation + CHAT_ANSWER_BYTE_LIMIT);
     expect(mocks.suggest).not.toHaveBeenCalled();
     expect(spent).toBeGreaterThan(Number(turn.inputTokens) + Number(turn.outputTokens));
     // Analytics events carry provider-reported facts only.
