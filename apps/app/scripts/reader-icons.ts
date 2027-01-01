@@ -27,7 +27,7 @@ export const KNOWN_MARKETING_READER_ICONS: ReadonlySet<string> = new Set([
   'globe',
   'languages',
   'life-buoy',
-  'link-2',
+  'link-horizontal',
   'menu',
   'moon',
   'palette',
