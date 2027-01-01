@@ -76,12 +76,13 @@ vi.mock('@nibleaf/database', () => ({
     project: { update: vi.fn(async () => ({})) },
     language: {
       findUniqueOrThrow: vi.fn(async () => ({ code: 'en' })),
-      findFirst: vi.fn(
-        async ({ where }: { where: { code: { equals: string } } }) =>
-          [...mem.languages.values()]
-            .map((language) => ({ ...language, updatedAt: new Date(0) }))
-            .find((language) => language.code.toLowerCase() === where.code.equals.toLowerCase()) ?? null,
-      ),
+      findMany: async () =>
+        [...mem.languages.values()].map((language) => ({
+          ...language,
+          isDefault: language.code === 'en',
+          updatedAt: new Date(0),
+          projectTranslations: [],
+        })),
     },
   },
 }));

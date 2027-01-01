@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { type Prisma, prisma } from '@nibleaf/database';
 import type { Locale } from '@nibleaf/i18n/locales';
 import { settings_import_mintlify_dashboard as dashboardMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_dashboard';
@@ -68,7 +69,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
 
   async run({ organizationId, projectId, userId, locale, input, signal, progress = startImportProgress() }): Promise<ImportSummary> {
     await assertProjectInOrg(organizationId, projectId);
-    const draft = await captureImportDraft(projectId);
+    const [draft, initialLanguages] = await Promise.all([captureImportDraft(projectId), languageSnapshot(prisma, projectId)]);
     // Read settings after the fingerprint: a change during this read or the
     // download must invalidate promotion rather than restore stale settings.
     const project = await assertProjectInOrg(organizationId, projectId);
@@ -185,7 +186,10 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
           .sort((left, right) => Number(right.language.isDefault) - Number(left.language.isDefault));
         const resolvedLanguages: Array<{ language: MintlifyLanguageNavigation; target: ImportTarget }> = [];
         for (const { language, position } of orderedLanguages) {
-          const target = await planLanguage(defaultTarget, language, position, state);
+          const existing = initialLanguages.byCode.get(language.code.toLowerCase());
+          const languageCode = existing?.code ?? language.code;
+          state.languages.set(languageCode, { existing, language, position, moves: new Map() });
+          const target = { ...defaultTarget, languageId: existing?.id ?? defaultTarget.languageId, languageCode };
           resolvedLanguages.push({ language: { ...language, code: target.languageCode }, target });
         }
         const resolvedNavigation = resolvedLanguages.map(({ language }) => language);
@@ -271,7 +275,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
           signal,
           apply: async (tx) => {
             signal?.throwIfAborted();
-            await applyLanguages(tx, projectId, state);
+            await applyLanguages(tx, projectId, state, initialLanguages.defaultLanguage);
             for (const [name, { id, copy, draft }] of state.existingVersions) {
               await mergeBranch(projectId, copy, {}, { expectedDraft: draft, history, into: { tx, id, name } });
             }
@@ -415,27 +419,35 @@ const importNavigation = async (
   }
 };
 
+const languageSnapshot = async (db: Prisma.TransactionClient, projectId: string) => {
+  const rows = await db.language.findMany({
+    where: { projectId },
+    select: {
+      id: true,
+      code: true,
+      isDefault: true,
+      updatedAt: true,
+      projectTranslations: { where: { projectId }, select: { id: true, updatedAt: true, name: true, description: true } },
+    },
+  });
+  return { defaultLanguage: rows.find((row) => row.isDefault), byCode: new Map(rows.map((row) => [row.code.toLowerCase(), row])) };
+};
+
+type LanguageRow = Awaited<ReturnType<typeof languageSnapshot>>['defaultLanguage'];
+
 interface LanguagePlan {
   language: MintlifyLanguageNavigation;
   position: number;
-  existing: { id: string; updatedAt: Date } | null;
+  existing: LanguageRow;
   moves: Map<string, string>;
 }
 
-const planLanguage = async (target: ImportTarget, language: MintlifyLanguageNavigation, position: number, state: ImportState) => {
-  const existing = await prisma.language.findFirst({
-    where: { projectId: target.projectId, code: { equals: language.code, mode: 'insensitive' } },
-  });
-  const languageCode = existing?.code ?? language.code;
-  state.languages.set(languageCode, { existing, language, position, moves: new Map() });
-  return { ...target, languageId: existing?.id ?? target.languageId, languageCode };
-};
-
-const applyLanguages = async (tx: Prisma.TransactionClient, projectId: string, state: ImportState) => {
-  // Check before changing the default, which also updates the previous default.
+const applyLanguages = async (tx: Prisma.TransactionClient, projectId: string, state: ImportState, previousDefault: LanguageRow) => {
+  // A default switch also writes the old default, even if the source omits it.
+  const current = await languageSnapshot(tx, projectId);
+  if (!isDeepStrictEqual(current.defaultLanguage, previousDefault)) throw draftChanged();
   for (const [code, { existing }] of state.languages) {
-    const current = await tx.language.findFirst({ where: { projectId, code: { equals: code, mode: 'insensitive' } } });
-    if (current?.id !== existing?.id || current?.updatedAt.getTime() !== existing?.updatedAt.getTime()) throw draftChanged();
+    if (!isDeepStrictEqual(current.byCode.get(code.toLowerCase()), existing)) throw draftChanged();
   }
   for (const { existing, language, position, moves } of state.languages.values()) {
     const body = {

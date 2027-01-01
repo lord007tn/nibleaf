@@ -40,7 +40,7 @@ vi.mock('@nibleaf/database', () => ({
       deleteMany: async () => ({ count: 1 }),
       findFirst: async ({ where }: { where: { name: string } }) => mem.branches.find(({ name }) => name === where.name),
     },
-    language: { findUniqueOrThrow: async () => ({ code: 'en' }), findFirst: async () => null },
+    language: { findUniqueOrThrow: async () => ({ code: 'en' }), findMany: async () => [] },
   },
 }));
 vi.mock('../branches', () => ({

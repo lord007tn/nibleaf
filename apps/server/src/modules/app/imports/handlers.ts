@@ -72,7 +72,6 @@ const app = new Hono<HonoEnv>()
     const projectId = ctx.req.param('projectId') ?? '';
     const summary = await trackedImport(projectId, 'mintlify', (progress) =>
       importers.mintlify.run({
-        signal: ctx.req.raw.signal,
         locale: ctx.var.locale,
         organizationId,
         projectId,
