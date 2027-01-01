@@ -791,6 +791,11 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
   const host = effectiveRequestHost(request, url);
   const bare = host.split(':')[0] ?? '';
   const isCustomDomain = Boolean(host) && !ownHosts.has(host) && !ownHosts.has(bare);
+  // A cached primary domain can suggest a redirect, but cannot authorize it.
+  const redirectMeta = async (projectId: string) => {
+    const meta = await requestSiteMeta(projectId);
+    return !requestHasCredentials && meta?.primaryDomain && meta.primaryDomain !== bare ? requestSiteMeta(projectId, true) : meta;
+  };
   // Consolidate the marketing origin: www.nibleaf.com would otherwise resolve as
   // an unknown custom domain and serve duplicate 200 content on every path.
   if (IS_CLOUD_MARKETING && bare === `www.${MARKETING_HOST}`) {
@@ -929,7 +934,7 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
     if (isGetLike && (isCustomDomain ? url.pathname === '/embed.js' : /^\/sites\/[^/]+\/embed\.js$/.test(url.pathname))) {
       const projectId = await publishedProjectId();
       if (projectId) {
-        const meta = await requestSiteMeta(projectId);
+        const meta = await requestSiteMeta(projectId, true);
         const primary = meta && !meta.isPrivate && meta.primaryDomain !== bare ? meta.primaryDomain : null;
         return helpPanelScriptResponse({ base: primary ? `https://${primary}` : undefined, linkOnly: !meta?.helpPanelOrigins.length });
       }
@@ -938,7 +943,7 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
       const match = /^\/sites\/([^/]+)(?:\/(.*))?$/.exec(url.pathname);
       const projectId = isCustomDomain && !isAppOwnedPath(url.pathname) ? await resolveHost(bare) : match?.[1];
       if (projectId && (isDocumentPath(url.pathname) || url.pathname.endsWith('/changelog/rss.xml'))) {
-        let meta = await requestSiteMeta(projectId);
+        let meta = await requestSiteMeta(projectId, isPanel);
         const path = isCustomDomain ? url.pathname.slice(1) : (match?.[2] ?? '');
         if (isPanel && meta?.helpPanelOrigins.length) {
           const location = helpPanelLanguageTarget({
@@ -1023,7 +1028,7 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
         // Never consolidate the machine files (robots/sitemap/llms) — they were
         // handled above; a transient proxy failure must not turn into a 301.
         if (siteMatch?.[1] && !APP_SEO_FILE.test(url.pathname)) {
-          const meta = await requestSiteMeta(siteMatch[1]);
+          const meta = await redirectMeta(siteMatch[1]);
           // Consolidate SEO equity: when a verified primary custom domain exists,
           // 301 the internal /sites/:id URL onto it. Loop-safe: on the primary
           // domain itself the request is a custom-domain request, not this branch.
@@ -1078,7 +1083,7 @@ const handleRequestInner: RequestHandler<Register> = async (incoming, ...rest) =
     if (!isAppOwnedPath(url.pathname)) {
       const projectId = await resolveHost(bare);
       if (projectId) {
-        const meta = await requestSiteMeta(projectId);
+        const meta = await redirectMeta(projectId);
         // A secondary (non-primary) custom domain 301s onto the primary. Only
         // redirect when the hosts actually differ — never from the primary
         // itself, and never for the machine files handled above.

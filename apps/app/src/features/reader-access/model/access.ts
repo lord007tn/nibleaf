@@ -18,9 +18,13 @@ export const ACCESS_MODES: ReadonlyArray<{ mode: AccessMode; icon: 'globe' | 'us
 ];
 
 /** What changing from `from` to `to` means for the people reading the site. */
-export function visibilityChangeCopy(from: AccessMode, to: AccessMode): { title: MessageKey; description: MessageKey } {
+export function visibilityChangeCopy(from: AccessMode, to: AccessMode, hasPublishedVersion = true): { title: MessageKey; description: MessageKey } {
   if (to === 'PUBLIC') return { title: 'settings.visibility.confirmPublicTitle', description: 'settings.visibility.confirmPublicBody' };
-  if (from === 'PUBLIC') return { title: 'settings.visibility.confirmPrivateTitle', description: 'settings.visibility.confirmPrivateBody' };
+  if (from === 'PUBLIC')
+    return {
+      title: 'settings.visibility.confirmPrivateTitle',
+      description: hasPublishedVersion ? 'settings.visibility.confirmPrivateBody' : 'settings.visibility.confirmUnpublishedBody',
+    };
   return to === 'WORKSPACE'
     ? { title: 'settings.visibility.confirmToTeamTitle', description: 'settings.visibility.confirmToTeamBody' }
     : { title: 'settings.visibility.confirmToReadersTitle', description: 'settings.visibility.confirmToReadersBody' };

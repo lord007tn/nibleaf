@@ -3,7 +3,7 @@ title: 'Make your docs private'
 description: 'Limit who can read your published docs, invite readers into audiences, sign readers in from your own portal, and revoke access quickly.'
 audience: 'site admins and customer-portal developers'
 content_type: 'how-to'
-last_reviewed: '2026-12-29'
+last_reviewed: '2027-01-02'
 verified_against: 'apps/app/src/features/reader-access/components, apps/app/src/features/reader-access/model/access.ts, apps/server/src/actions/reader-access.ts, apps/server/src/actions/site-sign-in.ts, apps/server/src/lib/reader-jwt.ts, apps/server/src/env.ts, apps/server/src/middlewares/app.ts, and packages/i18n/messages'
 lang: 'en'
 dir: 'ltr'
@@ -25,13 +25,15 @@ to be the site's Owner or an Admin.
      open the dashboard or edit anything, and they don't take a seat.
 3. Select **Save visibility**, then confirm with **Change visibility**.
 
-Saving changes who can read your site from then on. You don't need to publish again. On a
-private site, people who open a page in a browser without signing in see a sign-in page
-instead of your docs.
+As soon as you save, every Nibleaf server checks the new setting for each new request.
+You don't need to publish again. Visitors who haven't signed in see a sign-in page.
 
 > [!WARNING]
-> Making a site private doesn't take back what was already public. Pages can stay
-> reachable for up to about 6 minutes, and images and other files for up to a day.
+> With Nibleaf's cache settings, content delivery networks (CDNs) and other shared
+> caches can show page data and text documents for up to 6 minutes. Browsers that
+> support background checks can reuse stale page data for up to 5 minutes while
+> checking for updates. Browsers and CDNs can show cached images and other files
+> for up to 24 hours. Your CDN may use different limits.
 > Search results can show them for longer, and people keep the copies they saved. Make
 > the site private before you publish anything sensitive for the first time.
 
