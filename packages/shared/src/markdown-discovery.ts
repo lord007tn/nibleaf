@@ -63,6 +63,11 @@ export const markdownAlternateUrl = (canonicalUrl: string): string => {
 export const markdownDiscoveryLinkHeader = (canonicalUrl: string, llmsUrl: string): string =>
   `<${markdownAlternateUrl(canonicalUrl)}>; rel="alternate"; type="text/markdown", <${llmsUrl}>; rel="describedby"`;
 
+/** `Link` value for the Markdown copy of a page. It names the page as canonical,
+ *  so a search engine that crawls the copy files it under the page. */
+export const markdownCopyLinkHeader = (canonicalUrl: string, llmsUrl: string): string =>
+  `<${canonicalUrl}>; rel="canonical", ${markdownDiscoveryLinkHeader(canonicalUrl, llmsUrl)}`;
+
 /** Join a canonical site base that may itself contain a path (`/sites/:id`). */
 export const documentUrlForBase = (base: string, pathname: string, search = ''): string => {
   const normalizedBase = withoutTrailingSlashes(base);

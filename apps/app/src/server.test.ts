@@ -114,6 +114,7 @@ describe('published Markdown edge routing', () => {
     expect(proxiedUrl.searchParams.get('lang')).toBe('ar');
     expect(response.headers.get('link')).toContain('/sites/project-1/ar/%D8%A7%D9%84%D9%85%D9%82%D8%AF%D9%85%D8%A9.md');
     expect(response.headers.get('link')).not.toContain('%25D8');
+    expect(response.headers.get('link')).toMatch(/^<[^>]*\/sites\/project-1\/ar\/%D8%A7%D9%84%D9%85%D9%82%D8%AF%D9%85%D8%A9>; rel="canonical", /);
   });
 
   it('keeps an index page distinct from the root Markdown alias', async () => {
@@ -224,6 +225,7 @@ describe('published Markdown edge routing', () => {
       );
       expect(response.status).toBe(200);
       expect(response.headers.get('link')).toContain(`${origin}${path}.md`);
+      expect(response.headers.get('link')).not.toContain('rel="canonical"');
       expect(response.headers.get(SITE_MARKDOWN_ALTERNATE_HEADER)).toBeNull();
       expect(mocks.startHandler).toHaveBeenCalledOnce();
       // The HTML never waits on a second, full Markdown render to decide the header.

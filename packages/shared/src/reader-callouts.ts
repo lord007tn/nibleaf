@@ -12,7 +12,7 @@ import {
 } from './documentation-component-contract';
 import type { ReaderHastNode } from './reader-heading-ids';
 import { normalizeMdxBlocks } from './reader-markdown';
-import { readerSanitizeSchema } from './reader-sanitize';
+import { readerSanitizeSchema, rehypeReaderVoidElements } from './reader-sanitize';
 
 /*
  * Which one-line callouts the published reader shows as callouts, read from the tree it renders
@@ -31,6 +31,7 @@ const reader = unified()
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
   .use(rehypeSanitize, readerSanitizeSchema)
+  .use(rehypeReaderVoidElements)
   .freeze();
 
 /**

@@ -5,6 +5,7 @@ import {
   documentationReaderTag,
 } from './documentation-component-contract';
 import { READER_EMBED_TAG } from './reader-embeds';
+import type { ReaderHastNode } from './reader-heading-ids';
 
 /*
  * The reader's sanitize schema, shared by the article renderer and by the parser
@@ -89,3 +90,29 @@ export const readerSanitizeSchema: SanitizeOptions = {
     img: [...(defaultSchema.attributes?.img ?? []), 'width', 'height', ['loading', 'eager', 'lazy'], ['decoding', 'sync', 'async', 'auto']],
   },
 };
+
+// Inside SVG or MathML even a void element can have children.
+const VOID_ELEMENTS = new Set(['br', 'hr', 'img', 'input', 'source', 'track']);
+
+/** Keep misplaced children immediately after their element, in document order.
+ * Nested void elements write to the same list so each node moves at most once. */
+export function rehypeReaderVoidElements() {
+  return (tree: ReaderHastNode) => {
+    const visit = (parent: ReaderHastNode, siblings?: ReaderHastNode[]): void => {
+      const children = parent.children;
+      if (!children?.length) return;
+      let output = siblings;
+      for (const [index, child] of children.entries()) {
+        output?.push(child);
+        if (!child.children?.length) continue;
+        if (child.tagName && VOID_ELEMENTS.has(child.tagName)) {
+          output ??= children.slice(0, index + 1);
+          visit(child, output);
+          child.children = [];
+        } else visit(child);
+      }
+      if (output && !siblings) parent.children = output;
+    };
+    visit(tree);
+  };
+}

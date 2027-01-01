@@ -10,6 +10,7 @@ import {
   documentUrlForBase,
   markdownAliasPath,
   markdownAlternateUrl,
+  markdownCopyLinkHeader,
   markdownDiscoveryLinkHeader,
 } from '@nibleaf/shared/markdown-discovery';
 import { type PathLanguage, publishedSitePath, siteLanguagePrefix } from '@nibleaf/shared/site-language';
@@ -496,11 +497,10 @@ const siteMarkdownUnavailableResponse = (origin: string): Response => {
 
 const addMarkdownDiscovery = (response: Response, canonicalUrl: string, llmsUrl: string): Response => {
   const decorated = new Response(response.body, response);
-  decorated.headers.set('Link', markdownDiscoveryLinkHeader(canonicalUrl, llmsUrl));
+  const isMarkdown = decorated.headers.get('content-type')?.startsWith('text/markdown') ?? false;
+  decorated.headers.set('Link', (isMarkdown ? markdownCopyLinkHeader : markdownDiscoveryLinkHeader)(canonicalUrl, llmsUrl));
   appendVary(decorated.headers, 'Accept');
-  if (decorated.headers.get('content-type')?.startsWith('text/markdown')) {
-    decorated.headers.set('Content-Location', markdownAlternateUrl(canonicalUrl));
-  }
+  if (isMarkdown) decorated.headers.set('Content-Location', markdownAlternateUrl(canonicalUrl));
   return decorated;
 };
 
@@ -659,7 +659,9 @@ function serveRootSeo(pathname: string, host: string, bare: string, request: Req
     }
     return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   }
-  const proto = request.headers.get('x-forwarded-proto') || 'https';
+  // Only the two real schemes are taken from the header: its value ends up in links.
+  const forwardedProto = request.headers.get('x-forwarded-proto');
+  const proto = forwardedProto === 'http' || forwardedProto === 'https' ? forwardedProto : 'https';
   const origin = `${proto}://${host}`;
   const body =
     file === 'openapi.json'
@@ -679,6 +681,7 @@ function serveRootSeo(pathname: string, host: string, bare: string, request: Req
       'cache-control': 'public, max-age=300',
       'content-type': SEO_CONTENT_TYPE[file] ?? 'text/plain; charset=utf-8',
       ...(file === 'openapi.json' ? { 'content-disposition': 'inline; filename="openapi.json"', 'x-content-type-options': 'nosniff' } : {}),
+      ...(file === 'pricing.md' ? { link: markdownCopyLinkHeader(`${origin}/pricing`, `${origin}/llms.txt`) } : {}),
     },
   });
 }
