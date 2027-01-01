@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { Editor } from '@tiptap/core';
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import { emitPreservingSource } from './source-splice';
 import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-editor';
 
@@ -314,4 +314,46 @@ it.each([
   editor.commands.setTextSelection(position('Text'));
   expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
   expect(emitPreservingSource(editor, loaded).markdown).toBe(page(expected));
+});
+
+it.each([
+  ['splitting a heading directly above text', '## beta\nafter', '## beta\n\ntyped\n\nafter'],
+  ['emptying a quote', '> beta', '\n> \n'],
+])('makes one full-page attempt after %s', (_name, body, expected) => {
+  const source = `<Tip>\n${body}\n</Tip>\n\n<Note>\n    Deep\n\n        code\n</Note>`;
+  const loaded = load(source);
+  const from = position('beta');
+  if (body.startsWith('>')) editor.view.dispatch(editor.state.tr.delete(from, from + 4));
+  else {
+    editor.commands.setTextSelection(from + 4);
+    expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+    editor.view.dispatch(editor.state.tr.insertText('typed'));
+  }
+  const { markdown } = editor.storage as unknown as { markdown: { parser: { parse(text: string): string } } };
+  const parse = vi.spyOn(markdown.parser, 'parse');
+  try {
+    const saved = emitPreservingSource(editor, loaded).markdown;
+    expect(saved).toBe(source.replace(body, expected));
+    // Only a whole-page candidate includes the untouched second note.
+    expect(parse.mock.calls.filter(([text]) => text.includes('Deep'))).toHaveLength(1);
+  } finally {
+    parse.mockRestore();
+  }
+});
+
+it('keeps the other tab after Enter beside a lone CR in code', () => {
+  const source = page('\n```js\nbeta\rx\n```\n');
+  const loaded = load(source);
+  editor.commands.setTextSelection(position('beta') + 4);
+  expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+  editor.view.dispatch(editor.state.tr.insertText('typed'));
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('beta\r', 'beta\rtyped\n'));
+});
+
+it('deletes a mixed-ending row without changing the other rows', () => {
+  const source = page('| a |\n| --- |\r\n| beta |\n| x |');
+  const loaded = load(source);
+  editor.commands.setTextSelection(position('beta'));
+  expect(editor.commands.deleteRow()).toBe(true);
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('| beta |\n', ''));
 });
