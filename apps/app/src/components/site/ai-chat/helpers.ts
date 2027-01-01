@@ -1,3 +1,4 @@
+import { chatHistoryExcerpt } from '@nibleaf/shared/ai';
 import type { AiChatConsent, AiChatErrorCode, AiChatFinalEvent, AiChatHistoryMessage } from '@nibleaf/validators';
 
 export function deriveConsent(required: boolean, stored: string | null): AiChatConsent {
@@ -15,7 +16,7 @@ export function buildHistory(turns: Array<{ question: string; final: AiChatFinal
   return turns
     .flatMap(({ question, final }): AiChatHistoryMessage[] => [
       { role: 'user', content: question.trim().slice(0, 4000) },
-      { role: 'assistant', content: final.answer.trim().slice(0, 4000) },
+      { role: 'assistant', content: chatHistoryExcerpt(final.answer.trim(), 4000) },
     ])
     .filter(({ content }) => content.length > 0)
     .slice(-12);
