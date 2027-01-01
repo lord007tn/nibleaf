@@ -175,6 +175,7 @@ interface ComponentBody {
   closed?: boolean;
   literal?: boolean;
   restored?: number;
+  removed?: number;
   start: number;
   name: string;
   quote: string;
@@ -237,10 +238,11 @@ export function componentMarkdown(source: string, visit?: (line: number, indent:
       // Only a list's continuation prefix belongs to the outer container.
       // A four-column top-level sample remains ordinary indented code.
       let container = body?.container ?? '';
-      if (!body && !quote && column) {
+      if (column && !quote) {
         containers ??= markdownBudgetLines(lines);
-        container = line.slice(0, containers.facts[i]?.content ?? 0);
-        if (column >= markdownIndent(container) + 4) continue;
+        const prefix = line.slice(0, containers.facts[i]?.content ?? 0);
+        if (prefix.length > container.length) container = prefix;
+        if (!body && column >= markdownIndent(container) + 4) continue;
       }
       const start = i - joinedRows.size;
       const end = starts[n + 1] ?? lines.length;
@@ -279,13 +281,19 @@ export function componentMarkdown(source: string, visit?: (line: number, indent:
   // tags in a four-column example stay literal, including their children.
   for (const body of bodies) {
     const outer = body.parent;
-    body.literal = !!outer && (outer.literal || body.opening >= outer.margin + 4);
+    body.literal = !!outer && (outer.literal || body.opening >= Math.max(outer.margin, markdownIndent(body.container)) + 4);
     if (!body.closed || body.literal) continue;
     const { margin, rows, quote, container, start } = body;
     if (quote) visit?.(start, '', 'quote');
     else if (container) visit?.(start, '', 'list');
     if (!Number.isFinite(margin)) continue;
+    // The outer component has already moved the item and its opening
+    // tag. Move its contents by the same amount, preserving the item's
+    // own continuation prefix even when a nested component is shallow.
     const width = markdownIndent(container);
+    const inherited = outer?.removed ?? 0;
+    const prefix = removeMarkdownIndent(container, inherited);
+    const marker = quote && !outer?.quote ? removeMarkdownIndent(quote, inherited) : quote;
     // Continuation lines (for example, a Frame's iframe attributes) do
     // not start indented code. Leave shallow bodies alone unless a block
     // reaches four columns, or the opening fence itself needs moving.
@@ -297,11 +305,10 @@ export function componentMarkdown(source: string, visit?: (line: number, indent:
         const line = lines[row] ?? '';
         if (markdownIndent(line.slice(quote.length)) < 4) return false;
         containers ??= markdownBudgetLines(lines);
-        return startsFence(row) || !!quote || !containers.facts[row]?.content;
+        return startsFence(row) || !!quote || !containers.facts[row]?.content || OPEN_TAG.test(line);
       });
     if (
-      margin <= width ||
-      !deepBlock ||
+      (!(inherited && (container || marker !== quote)) && (margin <= width || !deepBlock)) ||
       rows.every((row) => !lines[row]?.trim() || (/\/>\s*$/.test(lines[row] ?? '') && COMPONENT_LINE.test(lines[row] ?? '')))
     )
       continue;
@@ -312,13 +319,22 @@ export function componentMarkdown(source: string, visit?: (line: number, indent:
       outer.restored = outer.margin;
     }
     body.restored = margin;
+    const base = deepBlock ? Math.max(width, margin) : width;
+    body.removed = base - markdownIndent(prefix);
     let fenceMargin = 0;
+    let containedFence = false;
+    let footnote = false;
     for (const row of rows) {
       const raw = lines[row] ?? '';
       if (!raw.startsWith(quote)) continue;
       const content = raw.slice(quote.length);
-      let columns = margin;
-      if (fenced[row]) {
+      let columns = base;
+      if (!fenced[row] && content.trim() && markdownIndent(content) < margin + 4) footnote = /^[ \t]*\[\^[^\]]+\]:/.test(content);
+      if (fenced[row] && startsFence(row)) {
+        containers ??= markdownBudgetLines(lines);
+        containedFence = (containers.facts[row]?.content ?? 0) > quote.length + width || footnote;
+      }
+      if (fenced[row] && !containedFence) {
         if (startsFence(row)) {
           // A sample may start further left than its opening marker.
           // Strip only the indent common to all its nonblank lines.
@@ -333,7 +349,7 @@ export function componentMarkdown(source: string, visit?: (line: number, indent:
         } else columns = closers.has(row) ? markdownIndent(content) : fenceMargin;
       }
       if (!content || markdownIndent(content) < width) continue;
-      const next = quote + container + removeMarkdownIndent(content, columns);
+      const next = marker + prefix + removeMarkdownIndent(content, columns);
       if (next !== raw) {
         lines[row] = next;
         changed = true;
@@ -619,7 +635,8 @@ export function normalizeMdxBlocks(src: string): string {
     // tags into CommonMark code blocks.
     const quote = quotePrefix.exec(authoredLine)?.[0] ?? '';
     const rest = authoredLine.slice(quote.length);
-    const prefix = quote || (prefixes.at(-1) ?? (/^[ \t]+</.test(authoredLine) ? authoredLine.slice(0, containers?.[i]?.content ?? 0) : ''));
+    const item = /^[ \t]+</.test(authoredLine) ? authoredLine.slice(0, containers?.[i]?.content ?? 0) : '';
+    const prefix = quote || item || prefixes.at(-1) || '';
     const line = COMPONENT_LINE.test(rest) ? prefix + rest.trim() : authoredLine;
     if (OPEN_TAG.test(rest)) {
       prefixes.push(prefix);

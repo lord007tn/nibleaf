@@ -376,7 +376,10 @@ export function editedComponentSource(
       // component margin, and an indented sample retains four columns of code.
       const quoted = prefix.includes('>') && /^[ \t]*>[ \t]*</m.test(loaded.source);
       const margin = code ? prefix.replace(/^ {4,}$/, '    ') : quoted ? prefix.replace(/^(?:[ \t]*>)+ ?/, '').trimStart() : prefix.trimStart();
-      const actual = readerBlocks(margin + replacement + (leading ? '' : suffix));
+      // For a plain edit at the start of a list item, the marker belongs to
+      // the containing list. The caller still reparses the complete candidate.
+      const item = !code && /^(?:[-*+]|\d{1,9}[.)])[ \t]+$/.test(margin) && /^[\p{L}\p{N} ]+$/u.test(replacement);
+      const actual = readerBlocks((item ? '' : margin) + replacement + (leading ? '' : suffix));
       const expected = readerBlocks(code ? `~~~\n${replacement}\n~~~` : replacement);
       if (actual.length !== expected.length || actual.some((block, i) => block !== expected[i])) return false;
       edits.push({ start: line.start, end: line.end, value: replacement });

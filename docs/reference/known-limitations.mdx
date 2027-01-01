@@ -14,7 +14,19 @@ Before editing, importing or upgrading Nibleaf v0.3.0, check the limits below. K
 
 ## Writing and editing
 
-When upgrading from v0.3.0, check code samples inside tabs, cards and other Markdown components. The reader, editor and exports now treat shared indentation as layout, even on existing pages. To keep code as code, put it in a fenced code block before upgrading. [#1146](https://github.com/lord007tn/nibleaf/issues/1146)
+Before upgrading from v0.3.0, put code samples inside tabs, steps and other components in fenced code blocks. The reader, editor and exports now ignore indentation shared by the component’s contents, even on pages you have already published. [#1146](https://github.com/lord007tn/nibleaf/issues/1146)
+
+- An indented sample on its own without a fence used to appear as code. Terminal output and YAML can now run together as one paragraph. A line starting with `# ` becomes a heading. HTML is read as HTML, and a placeholder such as `<id>` can disappear.
+- If you indent `Send this:` by two or three spaces, leave a blank line and indent `GET /v1/users` by four spaces, the request now appears as text. Indented code needs four **more** spaces than the shared indentation.
+- Lists and quotes that contain components can change shape. Check which items contain the text and examples.
+
+In your existing Compose directory, replace `NEW_TAG` with the new image tag and run its counter against the current database without restarting any service.
+
+```sh
+NIBLEAF_VERSION=NEW_TAG docker compose -f docker-compose.prod.yml run --rm --no-deps --pull always --entrypoint node server --import tsx apps/server/src/scripts/component-exposure.ts
+```
+
+The single JSON line counts published pages and sites, those to check (`affected`) and matches by pattern, which can overlap.
 
 In v0.3.0, the editor keeps the rest of the page intact when you type or delete text in a component’s one-line plain paragraph or indented code line. A single formatting change, paragraph split or join, or edit to a repeated line can still make the editor save the whole page the old way and change text you never touched. Pages with footnotes or over 64 KiB also use the old save. For those pages or edits, choose **Edit as Markdown (advanced)** before making any changes and check the preview before publishing. [#1245](https://github.com/lord007tn/nibleaf/issues/1245)
 
@@ -35,8 +47,6 @@ Outside Frame, the editor can read a backslash before a quote differently from t
 A component with an expression containing tags or quotes can open as plain source or save incorrectly. Use simple quoted values or keep editing the source externally. [#714](https://github.com/lord007tn/nibleaf/issues/714)
 
 Markdown exports can add blank lines around embedded HTML to make it safe. Compare lists and paragraph breaks with the published page before reusing the export. [#684](https://github.com/lord007tn/nibleaf/issues/684)
-
-Readers can see ordinary text inside a tab, card or column as code when it starts with four spaces. Remove the extra indentation and preview the page. [#1146](https://github.com/lord007tn/nibleaf/issues/1146)
 
 Cards show the icon name and link as text fields while you write. Check the icon and open the link in the preview. [#964](https://github.com/lord007tn/nibleaf/issues/964)
 

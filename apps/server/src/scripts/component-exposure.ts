@@ -40,6 +40,11 @@ export async function exposure(sites: AsyncIterable<Page[]>) {
 }
 
 async function run() {
+  if (!process.env.POSTGRES_URL?.trim()) {
+    console.error('POSTGRES_URL is required.');
+    process.exitCode = 1;
+    return;
+  }
   const { prisma } = await import('@nibleaf/database');
   // Match the reader's latest READY snapshot. Load one site at a time.
   async function* livePages() {
@@ -48,11 +53,17 @@ async function run() {
       const project = await prisma.project.findFirst({
         where: after ? { id: { gt: after } } : {},
         orderBy: { id: 'asc' },
-        select: { id: true, deployments: { where: { status: 'READY' }, orderBy: { version: 'desc' }, take: 1, select: { snapshot: true } } },
+        select: { id: true },
       });
       if (!project) return;
       after = project.id;
-      const snapshot = project.deployments[0]?.snapshot;
+      // Limit the snapshot query itself, independent of Prisma's relation loading strategy.
+      const deployment = await prisma.deployment.findFirst({
+        where: { projectId: project.id, status: 'READY' },
+        orderBy: { version: 'desc' },
+        select: { snapshot: true },
+      });
+      const snapshot = deployment?.snapshot;
       if (snapshot) yield (snapshot as unknown as { pages: Page[] }).pages;
     }
   }
