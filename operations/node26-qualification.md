@@ -4,11 +4,10 @@ Nibleaf qualifies Node 26.13.0 on Alpine 3.24 for its container services under
 issue #51's explicit qualification option. This is a Nibleaf compatibility
 decision, not a claim of upstream Ghost support.
 
-The installed `@tryghost/kg-lexical-html-renderer@1.5.0` declares
-`^22.22.2 || ^24.15.0`; `@tryghost/kg-mobiledoc-html-renderer@7.2.3` declares
-`^22.13.1 || ^24.0.0`. Both exclude Node 26. The latest published Lexical
-renderer checked on 2026-11-08, 1.5.3, still excludes Node 26; Mobiledoc's
-latest remains 7.2.3. No engine declarations are patched or suppressed.
+The installed `@tryghost/kg-lexical-html-renderer@1.5.9` and
+`@tryghost/kg-default-nodes@2.4.5` support Node 26 from 26.13.0.
+`@tryghost/kg-mobiledoc-html-renderer@7.2.3` still declares
+`^22.13.1 || ^24.0.0`. No engine declarations are patched or suppressed.
 
 The reachable importer uses the official renderers through CommonJS
 `createRequire`, then converts their HTML with Turndown. Qualification exercises
