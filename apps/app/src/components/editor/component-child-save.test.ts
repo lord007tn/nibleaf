@@ -111,6 +111,50 @@ it.each([
   }
 });
 
+const largePadding = 'x'.repeat(SPLICE_MAX_BYTES);
+const expanding = '[y] zz '.repeat(8800);
+const prose = `${'A line of **prose** with some words.\n\n'.repeat(1900)}done`;
+const definition = '<Note>\n- Text here\n\n  [foo]: /x\n</Note>';
+const edited = '<Note>\n- New Text here\n</Note>';
+
+it.each([
+  ['shortcut', `See [foo].\n\n${definition}`, `See [foo](/x).\n\n${edited}`, largePadding],
+  ['image', `![a][foo]\n\n${definition}`, `![a](/x)\n\n${edited}`, largePadding],
+  ['shadowed target', `See [foo].\n\n${definition.replace('/x', '/right')}\n\n[foo]: /wrong`, `See [foo](/right).\n\n${edited}`, prose],
+  ['expanded page', `${expanding} see [foo]\n\n${definition}`, `${'\\[y\\] zz '.repeat(8800)}see [foo](/x)\n\n${edited}`, 'last'],
+  [
+    'numbered step',
+    'See [foo].\n\n<Steps>\n<Step title="A">\n1. Text here\n\n   [foo]: /x\n</Step>\n</Steps>',
+    'See [foo](/x).\n\n<Steps>\n<Step title="A">\n1. New Text here\n</Step>\n</Steps>',
+    largePadding,
+  ],
+  [
+    'tab',
+    'See [foo].\n\n<Tabs>\n<Tab title="A">\n- Text here\n\n  [foo]: /x\n</Tab>\n</Tabs>',
+    'See [foo](/x).\n\n<Tabs>\n<Tab title="A">\n- New Text here\n</Tab>\n</Tabs>',
+    largePadding,
+  ],
+])('keeps the resolved link when editing a list containing its definition (%s)', (_name, source, expected, tail) => {
+  const loaded = load(`${source}\n\n${tail}`);
+  loaded.doc.descendants((node, pos) => {
+    if (node.text === 'Text here') editor.view.dispatch(editor.state.tr.insertText('New ', pos));
+  });
+  const saved = emitPreservingSource(editor, loaded).markdown;
+  expect(saved.slice(0, 100)).toBe(`${expected}\n\n${tail}`.slice(0, 100));
+  expect(saved === `${expected}\n\n${tail}`).toBe(true);
+});
+
+it('uses the page ending for new lines in a large page with an LF component', () => {
+  const source = `<Note>\n  Text here\n</Note>\r\n\r\n${largePadding}\r\n\r\nother\r\n`;
+  const loaded = load(source);
+  loaded.doc.descendants((node, pos) => {
+    if (node.text === 'Text here') editor.commands.setTextSelection(pos + node.text.length);
+  });
+  expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+  editor.view.dispatch(editor.state.tr.insertText('typed'));
+  expect(emitPreservingSource(editor, loaded).markdown.slice(0, 48)).toBe(source.replace('Text here\n', 'Text here\n\r\n  typed\r\n').slice(0, 48));
+});
+
 it('preserves the numbered list margin inside an edited note', () => {
   edit('1. Step\n\n    <Note>\n      Text\n    </Note>');
 });
