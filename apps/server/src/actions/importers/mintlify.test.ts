@@ -86,6 +86,7 @@ vi.mock('@nibleaf/database', () => ({
   },
 }));
 vi.mock('../branches', () => ({
+  mergeBranch: vi.fn(),
   captureImportDraft: vi.fn(async () => 'draft-before-source-read'),
   createImportVersionBranch: vi.fn(async () => ({ id: `other-version-${mem.nextId++}`, name: 'import-mintlify-0b1c2d3e' })),
   createImportReplacementBranch: vi.fn(async () => ({ id: 'import-branch', name: 'import-mintlify-9f8e7d6c' })),
@@ -748,7 +749,7 @@ describe('Mintlify replacement safety', () => {
   it.each([
     ['one set of pages', [{ group: 'Docs', pages: ['intro'] }], false],
     ['languages', { languages: [{ language: 'en', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, false],
-    ['versions', { versions: [{ version: 'v2', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, true],
+    ['versions', { versions: [{ version: 'v2', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, false],
   ])('knows whether the site may have changed when a source with %s fails', async (_case, navigation, mayHaveChanged) => {
     setNavigation(navigation);
     mem.repoFiles.set('intro.mdx', '# Intro');

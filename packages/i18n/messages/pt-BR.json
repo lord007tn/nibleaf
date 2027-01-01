@@ -1829,6 +1829,7 @@
   "settings_import_mintlify_search": "Ativamos “Ocultar dos mecanismos de busca” nestas páginas. Arquivos ({count}): {files}.",
   "settings_import_mintlify_replaceexisting": "Substituir o rascunho atual por este repositório",
   "settings_import_mintlify_languages": "As configurações de idioma de {languages} foram importadas. O idioma padrão é {current}.",
+  "settings_import_mintlify_versions": "Versões importadas: {versions}.",
   "settings_import_mintlify_keptdefault": "“{version}” foi importada para a versão com esse nome. “{current}” continua sendo a versão padrão.",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "Importa páginas, blocos do GitBook, imagens e redirecionamentos.",

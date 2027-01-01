@@ -44,6 +44,7 @@ vi.mock('@nibleaf/database', () => ({
   },
 }));
 vi.mock('../branches', () => ({
+  getDefaultBranch: async () => ({ name: 'main' }),
   captureImportDraft: async () => 'draft',
   createImportReplacementBranch: async () => ({ id: 'default-version', name: 'import-mintlify-a' }),
   createImportVersionBranch: async () => ({ id: `version-${++mem.versions}` }),

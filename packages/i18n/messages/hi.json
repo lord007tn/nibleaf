@@ -1757,6 +1757,7 @@
   "settings_import_mintlify_search": "इन पेजों के लिए “खोज इंजन से छिपाएँ” चालू किया गया है। फ़ाइलें ({count}): {files}.",
   "settings_import_mintlify_replaceexisting": "मौजूदा ड्राफ़्ट को इस रिपॉज़िटरी से बदलें",
   "settings_import_mintlify_languages": "{languages} की भाषा सेटिंग आयात की गईं। डिफ़ॉल्ट भाषा {current} है।",
+  "settings_import_mintlify_versions": "ये संस्करण आयात किए गए: {versions}।",
   "settings_import_mintlify_keptdefault": "“{version}” को उसी नाम के संस्करण में आयात किया गया। “{current}” अब भी डिफ़ॉल्ट संस्करण है।",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "पेज, GitBook ब्लॉक, चित्र और रीडायरेक्ट आयात करता है।",

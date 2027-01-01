@@ -160,6 +160,52 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
     expect(await snapshot()).toEqual(before);
   });
 
+  it.each([false, true])('lands main and stable only after both are ready (replace=%s)', async (replace) => {
+    const { run, snapshot, before, main, other, page } = await existingSite();
+    const versions = [
+      { version: 'main', default: true, pages: ['intro'] },
+      { version: 'stable', pages: ['welcome'] },
+    ];
+    source.files.set('docs.json', JSON.stringify({ navigation: { versions } }));
+    source.files.set('welcome.mdx', '# Changed');
+    const report = await run(replace);
+    const after = await snapshot();
+    expect(after.languages).toEqual(before.languages);
+    expect(after.versions.map((v) => v.id)).toEqual(before.versions.map((v) => v.id));
+    expect(after.pages.find((row) => row.branchId === other.id)).toMatchObject({
+      id: before.pages.find((row) => row.branchId === other.id)?.id,
+      content: '# Changed',
+    });
+    expect(after.pages.some((row) => row.id === page.id)).toBe(!replace);
+    expect(after.pages.find((row) => row.slug === 'intro')?.branchId).toBe(main.id);
+    expect(report).toMatchObject({ imported: 1, updated: 1 });
+    expect(JSON.stringify(report)).not.toContain('import-mintlify-');
+  });
+
+  it('separates a non-default source main from the source default', async () => {
+    const { run, snapshot, main, page } = await existingSite();
+    const versions = [
+      { version: 'next', default: true, pages: ['intro'] },
+      { version: 'main', pages: ['old'] },
+    ];
+    source.files.set('docs.json', JSON.stringify({ navigation: { versions } }));
+    source.files.set('old.mdx', 'Old');
+    await run();
+    const after = await snapshot();
+    expect(after.pages).toContainEqual(page);
+    expect(after.pages.find((row) => row.slug === 'old')?.branchId).toBe(main.id);
+    expect(after.pages.find((row) => row.slug === 'intro')?.branchId).toBe(after.versions.find((row) => row.name === 'next')?.id);
+  });
+
+  it('keeps main when only a named version receives pages, even with replace on', async () => {
+    const { run, snapshot, before, main, other } = await existingSite();
+    source.files.set('docs.json', JSON.stringify({ navigation: { versions: [{ version: 'stable', pages: ['intro'] }] } }));
+    await run(true);
+    const after = await snapshot();
+    expect(after.pages.filter((row) => row.branchId === main.id)).toEqual(before.pages.filter((row) => row.branchId === main.id));
+    expect(after.pages.find((row) => row.slug === 'intro')?.branchId).toBe(other.id);
+  });
+
   it.each([false, true])('reports replacement only when it replaced the draft (replace=%s)', async (replace) => {
     const { run, snapshot, before, page, other } = await existingSite();
     const report = await run(replace);

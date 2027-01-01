@@ -3,6 +3,7 @@ import { settings_import_mintlify_dashboard as dashboardMessage } from '@nibleaf
 import { settings_import_mintlify_keptdefault } from '@nibleaf/i18n/messages/settings_import_mintlify_keptdefault';
 import { settings_import_mintlify_languages as languagesMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_languages';
 import { settings_import_mintlify_redirects as redirectsMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_redirects';
+import { settings_import_mintlify_versions as versionsMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_versions';
 import { slugify } from '@nibleaf/shared';
 import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
 import { badRequest, ImportError } from '@/errors';
@@ -12,10 +13,11 @@ import {
   createImportReplacementBranch,
   createImportVersionBranch,
   getDefaultBranch,
+  mergeBranch,
   promoteImportReplacementBranch,
 } from '../branches';
 import { draftChanged, importTransactionFailure } from '../import-draft';
-import { createImportHistory, type ImportHistory, importHistoryWarnings } from '../import-overwrite';
+import { createImportHistory, importHistoryWarnings } from '../import-overwrite';
 import { discardImportStaging } from '../import-staging';
 import { createLanguage, updateLanguage } from '../languages';
 import { assertProjectInOrg } from '../projects';
@@ -153,12 +155,12 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         staged,
         temporaryIds,
         languages: new Map(),
-        defaultName: replacementBranch.name,
+        existingVersions: new Map(),
+        writesMain: false,
         paths: new ImportFinalPaths(),
         routes: new Map(),
         prepare: [],
         write: [],
-        history,
       };
       summary.warnings.push(...languageResult.warnings);
       let chromeNodes: NavNode[];
@@ -199,8 +201,6 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
           throw badRequest(`${configName} has an empty navigation — nothing to import.`, { reason: 'no_pages' });
         }
         chromeNodes = nodes;
-        // So are the pages of a version the site already has.
-        progress.mayHaveChanged = partitionMintlifyVersions(nodes).versions.length > 0;
         await importNavigation(nodes, defaultTarget, undefined, input.replaceExisting !== true, repository, baseDir, blobs, assets, summary, state);
       }
       // A setting on the last page can change the default for the whole site.
@@ -211,7 +211,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       for (const prepare of state.prepare) prepare();
       for (const write of state.write) await write();
       if (state.versions.size > 0) {
-        summary.warnings.push(`Imported Mintlify versions as Nibleaf documentation versions: ${[...state.versions].join(', ')}.`);
+        summary.warnings.push(versionsMessage({ versions: [...state.versions].join(', ') }, { locale }));
       }
       summary.assetsImported = assets.migrated;
       summary.assetsSkipped = assets.skipped;
@@ -254,10 +254,14 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         staged,
         {
           temporaryIds,
+          skipMain: !state.writesMain,
           signal,
           apply: async (tx) => {
             signal?.throwIfAborted();
             await applyLanguages(tx, projectId, state);
+            for (const [name, { id, copy, draft }] of state.existingVersions) {
+              await mergeBranch(projectId, copy, {}, { expectedDraft: draft, history, into: { tx, id, name } });
+            }
           },
         },
       );
@@ -274,43 +278,37 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
   },
 };
 
-/** The version pages for `name` go to: one this import is filling, or one the site already has. */
-const findVersion = async (projectId: string, name: string, defaultTarget: ImportTarget, state: ImportState): Promise<string | undefined> => {
-  const own = state.defaultName === name ? defaultTarget.branchId : state.staged.get(name);
-  if (own) return own;
-  return (await prisma.branch.findFirst({ where: { projectId, name, importStagingAt: null }, select: { id: true } }))?.id;
-};
-
 const ensureVersionTarget = async (
-  projectId: string,
-  defaultTarget: ImportTarget,
+  target: ImportTarget,
   version: { name: string; isDefault: boolean },
+  current: string,
   summary: ImportSummary,
   state: ImportState,
 ): Promise<ImportTarget> => {
-  const { history } = state;
-  if (version.isDefault) {
-    if (state.defaultName !== version.name) {
-      const collision = await findVersion(projectId, version.name, defaultTarget, state);
-      if (!collision) {
-        state.defaultName = version.name;
-      } else {
-        // The site's own default, not `state.defaultName`: that can be this import's temporary version, which nobody can see.
-        const { name: current } = await getDefaultBranch(projectId);
-        summary.warnings.push(settings_import_mintlify_keptdefault({ version: version.name, current }));
-        return { ...defaultTarget, branchId: collision, history };
-      }
-    }
-    return defaultTarget;
+  const { projectId } = target;
+  const { name } = version;
+  const planned = state.staged.get(name) ?? state.existingVersions.get(name)?.copy;
+  if (version.isDefault && (name === current || state.existingVersions.has(name))) {
+    summary.warnings.push(settings_import_mintlify_keptdefault({ version: name, current }));
   }
-  let branchId = await findVersion(projectId, version.name, defaultTarget, state);
-  if (!branchId) {
-    // Staged under a name of its own, so a retry never finds it by the source's name.
-    branchId = (await createImportVersionBranch(projectId, defaultTarget.branchId, 'mintlify')).id;
-    state.staged.set(version.name, branchId);
+  if (planned) return { ...target, branchId: planned };
+  if (name === current || name === state.defaultName) return target;
+
+  const existing = await prisma.branch.findFirst({ where: { projectId, name, importStagingAt: null }, select: { id: true } });
+  if (!existing && version.isDefault && !state.defaultName) {
+    state.defaultName = name;
+    return target;
   }
-  // A version the site already has is written in place, where people can edit it.
-  return { ...defaultTarget, branchId, history };
+  const draft = existing ? await captureImportDraft(projectId, existing.id) : undefined;
+  const { id: copy } = await createImportVersionBranch(projectId, target.branchId, 'mintlify', existing?.id);
+  if (existing && draft !== undefined) {
+    state.temporaryIds.push(copy);
+    state.existingVersions.set(name, { id: existing.id, copy, draft });
+    if (version.isDefault) summary.warnings.push(settings_import_mintlify_keptdefault({ version: name, current }));
+  } else {
+    state.staged.set(name, copy);
+  }
+  return { ...target, branchId: copy };
 };
 
 const importNavigation = async (
@@ -328,24 +326,29 @@ const importNavigation = async (
 ) => {
   repository.access.navigation(sourceNodes, { hidden: languageNavigation.find((language) => language.code === languageCode)?.enabled === false });
   const { unversioned, versions } = partitionMintlifyVersions(sourceNodes);
-  const partitions =
-    versions.length === 0
-      ? [{ nodes: [...unversioned], target: defaultTarget, versionName: undefined }]
-      : await Promise.all(
-          [...versions]
-            .sort((left, right) => Number(right.isDefault) - Number(left.isDefault))
-            .map(async (version) => {
-              state.versions.add(version.name);
-              return {
-                nodes: version.isDefault ? [...unversioned, ...version.nodes] : [...version.nodes],
-                target: await ensureVersionTarget(defaultTarget.projectId, defaultTarget, version, summary, state),
-                versionName: version.name,
-              };
-            }),
-        );
+  const partitions: Array<{ nodes: NavNode[]; target: ImportTarget }> = [];
+  if (versions.length === 0) partitions.push({ nodes: unversioned, target: defaultTarget });
+  else {
+    // Reserve the site's default name even when a different source version is first.
+    state.siteDefault ??= (await getDefaultBranch(defaultTarget.projectId)).name;
+    const current = state.siteDefault;
+    if (
+      versions.some((version) => version.name === current) ||
+      languageNavigation.some(({ nodes }) => partitionMintlifyVersions(nodes).versions.some((version) => version.name === current))
+    )
+      state.defaultName = current;
+    for (const version of versions.sort((left, right) => Number(right.isDefault) - Number(left.isDefault))) {
+      state.versions.add(version.name);
+      partitions.push({
+        nodes: version.isDefault ? [...unversioned, ...version.nodes] : version.nodes,
+        target: await ensureVersionTarget(defaultTarget, version, current, summary, state),
+      });
+    }
+  }
   for (const partition of partitions) {
     if (includeLinkedPages) await addLinkedPages(partition.nodes, languageCode, repository, baseDir, blobs, summary);
     const versionKey = partition.target.branchId;
+    if (versionKey === defaultTarget.branchId) state.writesMain = true;
     const pending = languageCode ? state.languages.get(languageCode) : undefined;
     if (pending && !pending.existing) {
       // Pages need a language FK. Isolate each new language/version pair in
@@ -448,12 +451,14 @@ interface ImportState {
   /** The versions this import adds: the source's name and the staging version that gets it at the end. */
   staged: Map<string, string>;
   /** What the source calls the version that goes to main. */
-  defaultName: string;
+  defaultName?: string;
+  siteDefault?: string;
+  writesMain: boolean;
+  existingVersions: Map<string, { id: string; copy: string; draft: string }>;
   paths: ImportFinalPaths;
   routes: Map<string, Map<string, ReadonlyMap<string, string>>>;
   prepare: Array<() => void>;
   write: Array<() => Promise<void>>;
-  history: ImportHistory;
 }
 
 interface RepoRef {

@@ -1756,6 +1756,7 @@
   "settings_import_mintlify_search": "已为这些页面启用“对搜索引擎隐藏”。 文件 ({count}): {files}.",
   "settings_import_mintlify_replaceexisting": "使用此仓库替换当前草稿",
   "settings_import_mintlify_languages": "已导入以下语言的设置：{languages}。默认语言为 {current}。",
+  "settings_import_mintlify_versions": "已导入以下版本：{versions}。",
   "settings_import_mintlify_keptdefault": "“{version}”已导入到同名版本。“{current}”仍是默认版本。",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "导入页面、GitBook 区块、图片和重定向。",
