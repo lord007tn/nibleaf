@@ -65,12 +65,11 @@ it('saves a tab edit independently of a paragraph with a link', () => {
 });
 
 // Both edits have independent expected bytes from the original page.
-it('saves separate edits in either order and keeps the existing fallback for a nested note before a paragraph', () => {
+it('saves separate edits in either order without moving a paragraph into a nested tab', () => {
   for (const paragraph of ['Lead **bold**', 'Lead *italic*', 'Lead [link](/guide)', 'Lead `code`']) {
     for (const block of [unknown, nested, tabs, list]) {
       for (const position of [0, 1]) {
         for (const ending of ['\n', '\r\n']) {
-          const written = paragraph.replace('Lead', 'New Lead');
           const component = block.replaceAll('\n', ending);
           const page = (left: string, right: string) => (position ? [left, right] : [right, left]).join('\n\n');
           const source = page(paragraph, component);
@@ -78,31 +77,7 @@ it('saves separate edits in either order and keeps the existing fallback for a n
           type('Lead', 'New ');
           type('Text', 'Edited ');
           const saved = emitPreservingSource(editor, loaded).markdown;
-          // When the nested Note comes first, the loader on main already
-          // puts the following paragraph in a second tab. Keep its exact
-          // fallback here until the nested wrapper is fixed separately.
-          const expected =
-            block === nested && position === 0
-              ? [
-                  '<Tabs>',
-                  '<Tab>',
-                  '<Note>',
-                  '```',
-                  'Edited Text',
-                  '</div>',
-                  '```',
-                  '</Note>',
-                  '</Tab>',
-                  '',
-                  '<Tab>',
-                  '',
-                  written,
-                  '',
-                  '</Tab>',
-                  '',
-                  '</Tabs>',
-                ].join(ending)
-              : source.replace('Lead', 'New Lead').replace('Text', 'Edited Text');
+          const expected = source.replace('Lead', 'New Lead').replace('Text', 'Edited Text');
           expect(saved).toBe(expected);
           expect(readerBlocks(saved)).toEqual(readerBlocks(expected));
         }

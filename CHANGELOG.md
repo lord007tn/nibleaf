@@ -5,11 +5,13 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- The button to hide suggestions on Overview and Start here now uses clearer wording in Bengali, French, German, Russian and Urdu. Editor hints now match the translated menu labels for Appearance and Search.
 - When Nibleaf updates, open dashboard tabs now offer to reload so you can save your work first.
 - Ask AI no longer refuses longer answers just because of their size. If an answer gets cut off, you can still read the complete parts that pass the source checks.
 - Ask AI now uses the current article as soon as the dialog opens, including when a translation is missing. When search finds only one or two sections of another page, Ask AI can read more of that page for context.
 - Compare five Wiki.js alternatives in English and Arabic and learn how to move Markdown pages to Nibleaf.
 - Ghost imports now report cards hidden by unrecognized web audience settings and keep them out of plain-text fallback. In Lexical posts, bold formatting no longer spreads to the next italic word.
+- Existing pages now show text indented inside tabs, cards and other Markdown components as text in the reader, editor and exports. To keep code as code after upgrading, put it in a fenced code block.
 - The GitBook, Mintlify and ReadMe alternatives pages now compare five tools side by side in English and Arabic. Each page explains how to move your documentation to Nibleaf.
 - On pages over 64 KiB without link definitions, editing words in one standalone component up to 1 KiB can now preserve the Markdown around it.
 - Mintlify imports now save languages and versions together with pages, respect `.mintignore`, and report navigation replacement only when it happened.
@@ -24,6 +26,8 @@ for downloadable self-host assets.
 - The Markdown copy of a page (`/guide.md`, or the page requested as Markdown) now names the page as its canonical address in the `Link` header, so search engines file the copy under the page instead of treating it as a second page.
 - **Self-hosting:** links and redirects take only `http` or `https` from the proxy's `X-Forwarded-Proto` header, and use the first entry when a chain of proxies sends a list such as `https, http`.
 - Messages about redirect problems, and the redirects guide, now name the page where it is: **Settings → Redirects**, in every dashboard language. The Mintlify import warning about skipped logos and favicons now names **Settings → Appearance → Branding**.
+- **Self-hosting:** the backup commands in the guide no longer leave your terminal set to close on the next error. They end with `Backup complete. STAMP=…`, and the backup is complete only when this line appears (#1093). The guide also says how to start the admin panel again after a backup (#1306).
+- **Self-hosting:** the backup guide now has a check for Coolify backups. It restores the database into a temporary container, but does not start the application (#1094).
 
 ## v0.3.0
 

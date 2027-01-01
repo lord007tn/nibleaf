@@ -702,3 +702,31 @@ describe('an untitled page in exports', () => {
     expect(markdown).not.toContain('title:');
   });
 });
+
+it('applies the ordinary HTML policy to indented component samples in every export', () => {
+  const render = (indent: string) => {
+    const content = `<Note>\n${indent}<b onclick="bad()">Label</b> <img src="/icon.png" onerror="bad()" />\n</Note>`;
+    const page = { ...required(snapshot.pages[0]), content };
+    const data = { ...snapshot, pages: [page] };
+    const files = (bytes: Uint8Array, suffix: string) =>
+      Object.entries(unzipSync(bytes))
+        .filter(([name]) => name.endsWith(suffix))
+        .map(([, file]) => new TextDecoder().decode(file));
+    // The source archive copies authored Markdown verbatim. The rendered
+    // site also ships projected .md and llms files for readers.
+    expect(files(renderMarkdownZip(data, []).bytes, '.md')[0]).toContain(content);
+    const site = renderStaticHtml(data, []).bytes;
+    return [
+      normalizePublicMarkdownContent(content),
+      renderPageMarkdown(data, page, []),
+      renderPdfHtml(data, []),
+      ...files(site, '.html'),
+      ...files(site, '.md'),
+      ...files(site, '.txt'),
+    ];
+  };
+  const outputs = render('    ');
+  expect(outputs).toEqual(render(''));
+  expect(outputs.length).toBeGreaterThanOrEqual(5);
+  for (const output of outputs) expect(output).not.toMatch(/<(?:b|img)\b[^>]*\son(?:click|error)=/i);
+});

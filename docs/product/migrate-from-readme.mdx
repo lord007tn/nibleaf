@@ -156,7 +156,7 @@ The second column says what happens if you don't change the file.
 | Emoji callouts, such as `> 🚧 Title` | Not converted. Readers see a quote with the emoji. | Replace with `<Info>`, `<Check>`, `<Warning>`, or `<Danger>`. Write the title as a bold first line. |
 | `<Callout>` | Changed. The text is kept, but every callout has the same color and icon. | Replace `<Callout icon="🚧" theme="warn">` with `<Warning>`, and `</Callout>` with `</Warning>`. |
 | Code tabs | Changed. The blocks show one under the other, with their names. | Put the blocks inside `<CodeGroup>`, with an empty line before and after each one. |
-| `<Tabs>`, `<Cards>`, and `<Columns>` | Changed. The text inside shows as code, because ReadMe indents it by four spaces. | Delete the spaces at the start of these lines. Replace `<Cards columns={2}>` with `<CardGroup cols="2">`, and `</Cards>` with `</CardGroup>`. |
+| `<Tabs>`, `<Cards>`, and `<Columns>` | The reader, editor and exports show indented text as ordinary text. | Replace `<Cards columns={2}>` with `<CardGroup cols="2">`, and `</Cards>` with `</CardGroup>`. |
 | `<Accordion>` | Kept. | Nothing. |
 | `<Table>` | Breaks. Cells are missing, and tags show as code. | Rewrite it as a Markdown table. Tables written with `\|` are kept. |
 | Images | Copied to Nibleaf, also from `<Image>`. Captions are lost. | Write important captions as text. |
@@ -189,26 +189,6 @@ to this:
 Never commit it.
 
 </Warning>
-```
-
-And change these tabs:
-
-```mdx
-<Tabs>
-  <Tab title="Node.js">
-    Use the SDK.
-  </Tab>
-</Tabs>
-```
-
-to this:
-
-```mdx
-<Tabs>
-<Tab title="Node.js">
-Use the SDK.
-</Tab>
-</Tabs>
 ```
 
 ## Page addresses and old links

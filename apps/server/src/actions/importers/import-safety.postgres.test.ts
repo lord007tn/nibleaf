@@ -355,7 +355,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     const state = async () => ({
       draft: await branches.captureImportDraft(project.id),
       pages: await pages(),
-      branches: await db.prisma.branch.findMany({ where: { projectId: project.id } }),
+      branches: await db.prisma.branch.findMany({ where: { projectId: project.id }, orderBy: { id: 'asc' } }),
       assets: await db.prisma.asset.count({ where: { projectId: project.id } }),
       project: await db.prisma.project.findUniqueOrThrow({ where: { id: project.id } }),
     });

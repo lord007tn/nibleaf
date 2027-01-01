@@ -14,6 +14,30 @@ Before editing, importing or upgrading Nibleaf v0.3.0, check the limits below. K
 
 ## Writing and editing
 
+Before upgrading from v0.3.0, put code samples inside tabs, steps and other components in fenced code blocks. The reader, editor and exports now ignore indentation shared by the component’s contents, even on pages you have already published. [#1146](https://github.com/lord007tn/nibleaf/issues/1146)
+
+- An indented sample on its own without a fence used to appear as code. Terminal output and YAML can now run together as one paragraph. A line starting with `# ` becomes a heading. HTML is read as HTML, and a placeholder such as `<id>` can disappear.
+- If you indent `Send this:` by two or three spaces, leave a blank line and indent `GET /v1/users` by four spaces, the request now appears as text. Indented code needs four **more** spaces than the shared indentation.
+- Lists and quotes that contain components can change shape. Check which items contain the text and examples.
+
+If a quoted Card is indented inside a Tab, the visual editor can show the `>` markers as text. Use **Edit as Markdown (advanced)** for that layout and for components the editor keeps as source.
+
+In your Compose directory, replace `NEW_TAG` with the new image tag and run the command for your file to check the current database without restarting any service.
+
+Guided install (`docker-compose.yml`)
+
+```sh
+NIBLEAF_VERSION=NEW_TAG docker compose -f docker-compose.yml run --rm --no-deps --pull=always server node --import tsx apps/server/src/scripts/component-exposure.ts
+```
+
+Install with `docker-compose.prod.yml`
+
+```sh
+NIBLEAF_VERSION=NEW_TAG docker compose -f docker-compose.prod.yml run --rm --no-deps --pull=always server node --import tsx apps/server/src/scripts/component-exposure.ts
+```
+
+The JSON line counts published pages and sites, those whose Markdown changes before rendering (`affected`) and matches by pattern, which can overlap.
+
 In v0.3.0, the editor keeps the rest of the page intact when you type or delete text in a component’s one-line plain paragraph or indented code line. A single formatting change, paragraph split or join, or edit to a repeated line can still make the editor save the whole page the old way and change text you never touched. Pages with footnotes or over 64 KiB also use the old save. For those pages or edits, choose **Edit as Markdown (advanced)** before making any changes and check the preview before publishing. [#1245](https://github.com/lord007tn/nibleaf/issues/1245)
 
 An unclosed `Icon` or `File` on its own line can hide the rest of the page from readers even though search still finds it. End each tag with `/>` and check the preview. [#1261](https://github.com/lord007tn/nibleaf/issues/1261)
@@ -33,8 +57,6 @@ Outside Frame, the editor can read a backslash before a quote differently from t
 A component with an expression containing tags or quotes can open as plain source or save incorrectly. Use simple quoted values or keep editing the source externally. [#714](https://github.com/lord007tn/nibleaf/issues/714)
 
 Markdown exports can add blank lines around embedded HTML to make it safe. Compare lists and paragraph breaks with the published page before reusing the export. [#684](https://github.com/lord007tn/nibleaf/issues/684)
-
-Readers can see ordinary text inside a tab, card or column as code when it starts with four spaces. Remove the extra indentation and preview the page. [#1146](https://github.com/lord007tn/nibleaf/issues/1146)
 
 Cards show the icon name and link as text fields while you write. Check the icon and open the link in the preview. [#964](https://github.com/lord007tn/nibleaf/issues/964)
 
@@ -138,11 +160,9 @@ The help panel can lose a page after a redirect behind a proxy, stay blank in ol
 
 The v0.2.1 worker, the service that processes publish jobs, can publish later edits instead of the reviewed pages. Stop the old application and all its workers before starting v0.3.0. Review and submit any waiting manual publishes again. [#1084](https://github.com/lord007tn/nibleaf/issues/1084)
 
-The restore drill covers the production Compose setup with named volumes. Coolify uses different settings. Test with an isolated copy of your own deployment before upgrading. [#1094](https://github.com/lord007tn/nibleaf/issues/1094)
+The full restore test covers the production Compose setup with named volumes. On Coolify, [the backup check](/self-hosting/backups-upgrades#check-a-backup-from-coolify) restores the database but does not start the application. Test with an isolated copy of your own deployment before upgrading. [#1305](https://github.com/lord007tn/nibleaf/issues/1305)
 
 After upgrading in one step, reload open Add-ons and Publish tabs. Enable the help panel only once you are sure you will stay on v0.3.0. Returning to v0.2.1 requires restoring the pre-upgrade backup and loses later changes. [#1065](https://github.com/lord007tn/nibleaf/issues/1065)
-
-The backup example leaves strict error handling enabled. Run it in a separate shell so a later failed command cannot close your SSH session. [#1093](https://github.com/lord007tn/nibleaf/issues/1093)
 
 The installer does not prompt for support, abuse or legal settings. Set `SUPPORT_EMAIL`, `ABUSE_EMAIL`, `TERMS_URL` and `PRIVACY_URL` in the environment file and recreate the services. [#1219](https://github.com/lord007tn/nibleaf/issues/1219)
 
