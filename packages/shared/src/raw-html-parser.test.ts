@@ -9,6 +9,7 @@ import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
 import { describe, expect, it } from 'vitest';
 import { pageContentFacts } from './publish-checks';
+import { readerRenderedCallouts } from './reader-callouts';
 import { readerHeadings } from './reader-headings';
 import { normalizeMdxBlocks } from './reader-markdown';
 import { readerSanitizeSchema } from './reader-sanitize';
@@ -93,13 +94,17 @@ describe('raw HTML fragments on parse5 8', () => {
     expect(render(content)).toBe(expected);
   });
 
-  // As before parse5 8: a reference that could still go on is dropped, and nothing after it changes.
   it.each([
-    ['<p>Q&fo', '<p>Q</p>'],
-    ['<p>A &amp', '<p>A </p>'],
-    ['<p>A &#65\n\nB', '<p>A \n</p><p>B</p>'],
-  ])('leaves out an unfinished reference at the end of a fragment: %j', (content, expected) => {
+    ['<p>Q&fo', '<p>Q&fo</p>'],
+    ['<p>A &amp', '<p>A &</p>'],
+    ['<p>A &#65\n\nB', '<p>A A\n</p><p>B</p>'],
+  ])('resolves a reference at the end of a fragment: %j', (content, expected) => {
     expect(render(content)).toBe(expected);
+  });
+
+  it('keeps the following callout at its original offset', () => {
+    const lines = ['<div>AT&T', '', '</div>', '', '<Note>Read this</Note>'];
+    expect(readerRenderedCallouts(lines.join('\n'), lines, [{ line: 4, name: 'Note' }])).toEqual(new Set([4]));
   });
 
   // CommonMark starts every raw HTML node at a `<` and ends an inline one at a `>`, so no
