@@ -2,11 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-const source = vi.hoisted(() => ({ files: new Map<string, string>(), beforePage: async (): Promise<void> => undefined }));
+const source = vi.hoisted(() => ({
+  files: new Map<string, string>(),
+  beforeConfig: async (): Promise<void> => undefined,
+  beforePage: async (): Promise<void> => undefined,
+}));
 vi.mock('./github', () => ({
   getGitHubDefaultBranch: async () => 'main',
   getGitHubSnapshot: async () => ({ revision: 'pinned-source', files: [...source.files.keys()].map((path) => ({ path, type: 'blob' })) }),
   getGitHubTextFile: async (_owner: string, _repo: string, _ref: string, path: string) => {
+    if (path === 'docs.json') await source.beforeConfig();
     if (path.endsWith('.mdx')) await source.beforePage();
     return source.files.get(path) ?? null;
   },
@@ -66,6 +71,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
   });
 
   const fixture = async () => {
+    source.beforeConfig = async () => undefined;
     source.beforePage = async () => undefined;
     source.files = new Map([
       ['docs.json', JSON.stringify({ navigation: [{ group: 'Guides', pages: ['intro'] }] })],
@@ -130,6 +136,41 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
     ];
     source.files.set('docs.json', JSON.stringify({ navigation: { languages } }));
     await expect(run(replace)).rejects.toMatchObject({ code: 'import:incomplete' });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it.each(['default', 'translation', 'new translation', 'early label'])('preserves a concurrent %s edit and refuses promotion', async (change) => {
+    const { project, language, run, snapshot, before } = await existingSite();
+    const projectId = project.id;
+    const { updateLanguage } = await import('../languages');
+    const translation = { projectId, languageId: language.id };
+    if (change === 'translation') await db.prisma.projectTranslation.create({ data: { ...translation, name: 'Original' } });
+    const languages = [
+      {
+        language: change === 'default' ? 'ar' : 'en',
+        default: true,
+        pages: ['intro'],
+        'x-nibleaf': { translation: { name: 'Source name', description: 'Source description' } },
+      },
+    ];
+    source.files.set('docs.json', JSON.stringify({ navigation: { languages } }));
+    const edit = async () => {
+      if (change === 'default') {
+        const french = before.languages.find((row) => row.code === 'fr');
+        if (!french) throw new Error('Missing French fixture');
+        await updateLanguage(projectId, french.id, { isDefault: true });
+      } else if (change === 'early label') {
+        await updateLanguage(projectId, language.id, { label: 'My label' });
+      } else {
+        await updateLanguage(projectId, language.id, { translation: { name: 'Mine', description: 'My description' } });
+      }
+      const edited = await snapshot();
+      before.languages = edited.languages;
+      before.translations = edited.translations;
+    };
+    if (change === 'early label') source.beforeConfig = edit;
+    else source.beforePage = edit;
+    await expect(run()).rejects.toMatchObject({ status: 409 });
     expect(await snapshot()).toEqual(before);
   });
 

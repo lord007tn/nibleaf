@@ -276,6 +276,44 @@ describe('unlisted Mintlify files', () => {
     }
   });
 
+  it('matches paths case-sensitively, including a directory of three dots', async () => {
+    setNavigation({ pages: ['api'] });
+    mem.repoFiles.set('.mintignore', 'API.mdx\n.../');
+    mem.repoFiles.set('.../private.mdx', 'Excluded');
+    mem.repoFiles.set('api.mdx', 'Public');
+    expect((await runImport()).imported).toBe(1);
+  });
+
+  it('does not copy excluded absolute GitHub images from this ref or its pinned commit', async () => {
+    setNavigation({ pages: ['intro'] });
+    vi.mocked(findImportedAsset).mockResolvedValue({ url: '/stored.png' } as never);
+    mem.repoFiles.set('.mintignore', 'private/');
+    mem.repoFiles.set('private/a b.png', 'Excluded');
+    mem.repoFiles.set(
+      'intro.mdx',
+      [
+        '![A](https://raw.githubusercontent.com/Acme/docs/main/private/a%20b.png?raw=true)',
+        '<img src="https://github.com/acme/docs/raw/pinned-sha/private/a%20b.png" />',
+        '![B](https://github.com/acme/docs/blob/main/private/a%20b.png?raw=true)',
+        '![C](https://raw.githubusercontent.com/acme/docs/refs/heads/main/private/a%20b.png)',
+        '![Other](https://raw.githubusercontent.com/acme/docs/next/private/a%20b.png)',
+        '![Elsewhere](https://raw.githubusercontent.com/other/docs/main/private/a%20b.png)',
+      ].join('\n'),
+    );
+    await runImport();
+    expect(findImportedAsset).toHaveBeenCalledTimes(2);
+    expect(mem.rows[0]?.content).toContain('![Other](/stored.png)');
+    expect(mem.rows[0]?.content).toContain('![Elsewhere](/stored.png)');
+  });
+
+  it.each(['#'.repeat(65_537), 'x\n'.repeat(1025), '*a'.repeat(9)])('refuses an oversized or complex .mintignore before staging', async (pattern) => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('.mintignore', pattern);
+    mem.repoFiles.set('intro.mdx', 'Intro');
+    await expect(runImport()).rejects.toMatchObject({ code: 'import:limit', details: { reason: 'mintignore_limit' } });
+    expect(mem.rows).toEqual([]);
+  });
+
   it('stops if a listed .mintignore file cannot be read', async () => {
     setNavigation({ pages: ['intro'] });
     mem.repoFiles.set('.mintignore', 'internal.mdx');
