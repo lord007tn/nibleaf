@@ -321,7 +321,7 @@ function saveOnce(loaded: ReturnType<typeof load>, untouched: string) {
   const parse = vi.spyOn(markdown.parser, 'parse');
   try {
     const saved = emitPreservingSource(editor, loaded).markdown;
-    // Only whole-page attempts include text from the untouched sibling.
+    // Only whole-page attempts include this untouched part of the page.
     expect(parse.mock.calls.filter(([text]) => text.includes(untouched))).toHaveLength(1);
     return saved;
   } finally {
@@ -360,6 +360,36 @@ it('checks whether splitting a heading above a list would pull in code from the 
   expect(saved).toContain('\n        sample\n');
   const plain = source.replace('\n\n        sample', '');
   expect(split(plain)).toBe(plain.replace('## beta', '## be\n\n## ta'));
+});
+
+it.each([
+  ['  ## beta', '  - first\n\n    more', '## beta\n\ntyped', '- first\n\n    more'],
+  ['  ## beta\n  after', '  - first\n\n    more', '## be\n\n## ta\n\nafter', '- first\n\n    more'],
+  ['  ## beta\n  - x', '    Second\n\n        sample', '## be\n\n## ta\n\n- x', '```\nSecond\n```\n\n        sample'],
+])('splits %s in one attempt when the next tab has a continuation', (body, other, expected, savedOther) => {
+  const tail = '\n\n<Note>\n    Deep\n\n        code\n</Note>';
+  const loaded = load(`<Tabs>\n  <Tab title="T">\n${body}\n  </Tab>\n  <Tab title="O">\n${other}\n  </Tab>\n</Tabs>${tail}`);
+  const end = !body.includes('\n');
+  editor.commands.setTextSelection(position('beta') + (end ? 4 : 2));
+  expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+  if (end) editor.view.dispatch(editor.state.tr.insertText('typed'));
+  expect(saveOnce(loaded, 'Deep')).toBe(`<Tabs>\n<Tab title="T">\n${expected}\n</Tab>\n\n<Tab title="O">\n${savedOther}\n</Tab>\n</Tabs>${tail}`);
+});
+
+it.each([
+  ['delete', '<Tip>\nIntro\n> - beta\n</Tip>', '<Tip>\nIntro\n\n> - \n</Tip>'],
+  ['start', '<Tip>\n\nIntro\n> 1. beta\n</Tip>', '<Tip>\n\nIntro\n\n> 1. \n> 2. beta\n</Tip>'],
+  ['end', '<Note>\n\n> ## beta\n<Tip>\nin\n</Tip>\n\n</Note>', '<Note>\n\n> ## beta\n>\n> typed\n\n<Tip>\nin\n</Tip>\n\n</Note>'],
+])('keeps quote boundaries in one attempt on %s', (action, source, expected) => {
+  const loaded = load(source);
+  const from = position('beta');
+  if (action === 'delete') editor.view.dispatch(editor.state.tr.delete(from, from + 4));
+  else {
+    editor.commands.setTextSelection(from + (action === 'end' ? 4 : 0));
+    expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+    if (action === 'end') editor.view.dispatch(editor.state.tr.insertText('typed'));
+  }
+  expect(saveOnce(loaded, action === 'end' ? '</Note>' : '</Tip>')).toBe(expected);
 });
 
 it('keeps the other tab after Enter beside a lone CR in code', () => {
