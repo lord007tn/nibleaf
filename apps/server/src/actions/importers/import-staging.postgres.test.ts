@@ -90,8 +90,9 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
         content: 'Hello',
       },
     });
-    const run = (replaceExisting = false) =>
+    const run = (replaceExisting = false, signal?: AbortSignal) =>
       mintlify.mintlifyImporter.run({
+        signal,
         organizationId: org.id,
         projectId: project.id,
         userId: user.id,
@@ -130,6 +131,24 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import staging versions w
     source.files.set('docs.json', JSON.stringify({ navigation: { languages } }));
     await expect(run(replace)).rejects.toMatchObject({ code: 'import:incomplete' });
     expect(await snapshot()).toEqual(before);
+  });
+
+  it('keeps languages and pages together on cancellation and retry', async () => {
+    const { run, before, snapshot, page } = await existingSite();
+    const languages = [{ language: 'ar', default: true, pages: ['intro'], 'x-nibleaf': { translation: { name: 'Arabic docs' } } }];
+    source.files.set('docs.json', JSON.stringify({ navigation: { languages } }));
+    const abort = new AbortController();
+    source.beforePage = async () => abort.abort();
+    await expect(run(false, abort.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(await snapshot()).toEqual(before);
+    const report = await run();
+    const after = await snapshot();
+    const ar = after.languages.find((row) => row.code === 'ar');
+    expect(ar).toMatchObject({ isDefault: true, direction: 'RTL' });
+    expect(after.translations).toMatchObject([{ name: 'Arabic docs', languageId: ar?.id }]);
+    expect(after.pages).toContainEqual(page);
+    expect(after.pages.find((row) => row.slug === 'intro')?.languageId).toEqual(ar?.id);
+    expect(report.warnings).toContain('Imported language settings for ar. The default language is ar.');
   });
 
   it.each(['main', 'stable'])('keeps the existing %s version intact if a later page is missing', async (version) => {

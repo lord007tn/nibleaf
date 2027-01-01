@@ -1846,6 +1846,7 @@
   "settings_import_mintlify_signinone": "Сайт требует входа, поэтому мы скрыли одну страницу без отметки об общем доступе. Сначала настройте доступ читателей или включите показ в панели управления.",
   "settings_import_mintlify_search": "Для этих страниц включена настройка «Скрыть от поисковых систем». Файлы ({count}): {files}.",
   "settings_import_mintlify_replaceexisting": "Заменить текущий черновик этим репозиторием",
+  "settings_import_mintlify_languages": "Импортированы настройки языков {languages}. Язык по умолчанию — {current}.",
   "settings_import_mintlify_keptdefault": "«{version}» импортирована в версию с этим именем. Версия по умолчанию прежняя: «{current}».",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "Импортирует страницы, блоки GitBook, изображения и перенаправления.",

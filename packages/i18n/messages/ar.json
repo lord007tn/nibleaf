@@ -1885,6 +1885,7 @@
   "settings_import_mintlify_signinone": "أخفينا صفحة لم تُحدَّد كصفحة عامة لأن الموقع يتطلّب تسجيل الدخول، فاضبط وصول القرّاء أولًا أو أظهرها من لوحة التحكم.",
   "settings_import_mintlify_search": "فعّلنا خيار «إخفاء من محركات البحث» لهذه الصفحات. الملفات ({count}): {files}.",
   "settings_import_mintlify_replaceexisting": "استبدل المسودة الحالية بهذا المستودع",
+  "settings_import_mintlify_languages": "استُوردت إعدادات اللغات التالية: {languages}. اللغة الافتراضية هي {current}.",
   "settings_import_mintlify_keptdefault": "استُوردت صفحات «{version}» إلى الإصدار الذي يحمل الاسم نفسه. ويبقى «{current}» الإصدار الافتراضي.",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "يستورد الصفحات وكتل GitBook والصور وإعادات التوجيه.",

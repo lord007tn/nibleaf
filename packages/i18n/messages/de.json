@@ -1828,6 +1828,7 @@
   "settings_import_mintlify_signinone": "Wir haben eine Seite ohne öffentliche Freigabe ausgeblendet, weil die Website eine Anmeldung erfordert. Richten Sie zuerst den Lesezugriff ein oder blenden Sie die Seite im Dashboard ein.",
   "settings_import_mintlify_search": "Für diese Seiten wurde „Vor Suchmaschinen verbergen“ aktiviert. Dateien ({count}): {files}.",
   "settings_import_mintlify_replaceexisting": "Aktuellen Entwurf durch dieses Repository ersetzen",
+  "settings_import_mintlify_languages": "Die Spracheinstellungen für {languages} wurden importiert. Die Standardsprache ist {current}.",
   "settings_import_mintlify_keptdefault": "„{version}“ wurde in die Version mit diesem Namen importiert. „{current}“ bleibt die Standardversion.",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "Importiert Seiten, GitBook-Blöcke, Bilder und Weiterleitungen.",

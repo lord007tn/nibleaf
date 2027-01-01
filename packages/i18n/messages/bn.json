@@ -1755,6 +1755,7 @@
   "settings_import_mintlify_signinone": "সাইটে সাইন ইন করতে হয় বলে সর্বজনীন হিসেবে চিহ্নিত নয় এমন একটি পৃষ্ঠা লুকানো হয়েছে। আগে পাঠকদের প্রবেশাধিকার ঠিক করুন অথবা ড্যাশবোর্ড থেকে পৃষ্ঠাটি দেখান।",
   "settings_import_mintlify_search": "এই পৃষ্ঠাগুলোর জন্য “সার্চ ইঞ্জিন থেকে লুকান” চালু করা হয়েছে। ফাইল ({count}): {files}.",
   "settings_import_mintlify_replaceexisting": "বর্তমান খসড়াটি এই রিপোজিটরি দিয়ে প্রতিস্থাপন করুন",
+  "settings_import_mintlify_languages": "এই ভাষাগুলোর সেটিংস আমদানি করা হয়েছে: {languages}। ডিফল্ট ভাষা {current}।",
   "settings_import_mintlify_keptdefault": "“{version}” একই নামের সংস্করণে ইমপোর্ট করা হয়েছে। “{current}” এখনও ডিফল্ট সংস্করণ।",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "পৃষ্ঠা, GitBook ব্লক, ছবি ও রিডাইরেক্ট ইমপোর্ট করে।",

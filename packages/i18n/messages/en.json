@@ -1849,6 +1849,7 @@
   "settings_import_mintlify_signinone": "We hid one page without a public setting because the site uses sign-in, so set up reader access first or show it from the dashboard.",
   "settings_import_mintlify_search": "Turned on \"Hide from search engines\" for these pages. Files ({count}): {files}.",
   "settings_import_mintlify_replaceexisting": "Replace the current draft with this repository",
+  "settings_import_mintlify_languages": "Imported language settings for {languages}. The default language is {current}.",
   "settings_import_mintlify_keptdefault": "Imported \"{version}\" into the version with that name. \"{current}\" is still the default version.",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "Imports pages, GitBook blocks, images and redirects.",

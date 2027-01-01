@@ -1755,6 +1755,7 @@
   "settings_import_mintlify_signinone": "Kami menyembunyikan satu halaman yang tidak ditandai sebagai publik karena situs mengharuskan pembaca masuk. Atur akses pembaca terlebih dahulu atau tampilkan halaman dari dasbor.",
   "settings_import_mintlify_search": "Opsi “Sembunyikan dari mesin pencari” diaktifkan untuk halaman ini. Berkas ({count}): {files}.",
   "settings_import_mintlify_replaceexisting": "Ganti draf saat ini dengan repositori ini",
+  "settings_import_mintlify_languages": "Pengaturan bahasa untuk {languages} diimpor. Bahasa default adalah {current}.",
   "settings_import_mintlify_keptdefault": "“{version}” diimpor ke versi dengan nama itu. “{current}” tetap menjadi versi default.",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "Mengimpor halaman, blok GitBook, gambar, dan pengalihan.",

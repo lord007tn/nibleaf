@@ -1819,6 +1819,7 @@
   "settings_import_mintlify_signinone": "سائٹ پر سائن ان کرنا ضروری ہے، اس لیے ہم نے ایک ایسا صفحہ چھپا دیا ہے جسے عوامی قرار نہیں دیا گیا۔ پہلے قارئین کی رسائی طے کریں یا ڈیش بورڈ سے صفحہ دکھائیں۔",
   "settings_import_mintlify_search": "ان صفحات کے لیے ”سرچ انجنوں سے چھپائیں“ فعال کر دیا گیا ہے۔ فائلیں ({count}): {files}.",
   "settings_import_mintlify_replaceexisting": "موجودہ مسودے کو اس ریپوزٹری سے تبدیل کریں",
+  "settings_import_mintlify_languages": "ان زبانوں کی ترتیبات درآمد ہو گئیں: {languages}۔ طے شدہ زبان {current} ہے۔",
   "settings_import_mintlify_keptdefault": "”{version}“ کو اسی نام کے ورژن میں درآمد کیا گیا۔ ”{current}“ اب بھی ڈیفالٹ ورژن ہے۔",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "صفحات، GitBook بلاکس، تصاویر اور ری ڈائریکٹس امپورٹ کرتا ہے۔",

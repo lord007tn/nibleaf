@@ -132,6 +132,12 @@ export const captureImportDraft = async (projectId: string) => {
   return prisma.$transaction((tx) => draftFingerprint(tx, projectId, main.id), importTransactionOptions).catch(importTransactionFailure);
 };
 
+export interface ImportChanges {
+  temporaryIds: readonly string[];
+  apply(tx: Prisma.TransactionClient): Promise<void>;
+  signal?: AbortSignal;
+}
+
 /** Atomically replace main with a completed import branch and, when supplied,
  * apply the imported project chrome in the same commit.
  *
@@ -152,9 +158,10 @@ export const promoteImportReplacementBranch = async (
   history: ImportHistory = createImportHistory(),
   /** Staging versions that become ordinary ones with this promote: their final name and id. */
   versions: ReadonlyMap<string, string> = new Map(),
+  changes?: ImportChanges,
 ) => {
   await settleImportStaging(projectId, id);
-  if (preserveExisting) return mergeBranch(projectId, id, {}, { expectedDraft, projectConfig, importedIds, history, versions });
+  if (preserveExisting) return mergeBranch(projectId, id, {}, { expectedDraft, projectConfig, importedIds, history, versions, changes });
   const branch = await assertBranchInProject(projectId, id, prisma, { importing: true });
   if (branch.isDefault) throw conflict('The default branch cannot be promoted as an import replacement.');
   const main = await getDefaultBranch(projectId);
@@ -162,8 +169,9 @@ export const promoteImportReplacementBranch = async (
     .$transaction(async (tx) => {
       // Replacing main's pages is a structural page write: project lock first.
       await lockProject(tx, projectId);
-      await assertImportStaging(tx, projectId, [branch.id, ...versions.values()]);
+      await assertImportStaging(tx, projectId, [branch.id, ...versions.values(), ...(changes?.temporaryIds ?? [])]);
       if (expectedDraft !== undefined && !isSameDraft(expectedDraft, await draftFingerprint(tx, projectId, main.id), true)) throw draftChanged();
+      await changes?.apply(tx);
       await carryOverToReplacement(tx, projectId, main.id, branch.id, history);
       // Nobody deleted these pages from the repository: Git sync forgets what it agreed about them, and compares their files afresh.
       await tx.$executeRaw`
@@ -177,6 +185,7 @@ export const promoteImportReplacementBranch = async (
       if (projectConfig !== undefined) {
         await tx.project.update({ where: { id: projectId }, data: { config: projectConfig } });
       }
+      changes?.signal?.throwIfAborted();
     }, importTransactionOptions)
     .catch(importTransactionFailure);
   return main;
@@ -557,6 +566,7 @@ export const mergeBranch = async (
     importedIds?: readonly string[];
     history: ImportHistory;
     versions?: ReadonlyMap<string, string>;
+    changes?: ImportChanges;
   },
 ) => {
   const { branch, main } = await assertPromotable(projectId, id, { importing: importGuard !== undefined });
@@ -565,7 +575,12 @@ export const mergeBranch = async (
       async (tx) => {
         if (importGuard) {
           await lockProject(tx, projectId);
-          await assertImportStaging(tx, projectId, [branch.id, ...(importGuard.versions?.values() ?? [])]);
+          await assertImportStaging(tx, projectId, [
+            branch.id,
+            ...(importGuard.versions?.values() ?? []),
+            ...(importGuard.changes?.temporaryIds ?? []),
+          ]);
+          await importGuard.changes?.apply(tx);
         }
         const state = await readPromoteState(tx, projectId, branch.id, main.id, true);
         const expectedDraft = importGuard?.expectedDraft;
@@ -735,6 +750,7 @@ export const mergeBranch = async (
         if (importGuard?.projectConfig !== undefined) {
           await tx.project.update({ where: { id: projectId }, data: { config: importGuard.projectConfig } });
         }
+        importGuard?.changes?.signal?.throwIfAborted();
       },
       { timeout: 60_000, ...(importGuard ? { isolationLevel: 'Serializable' as const } : {}) },
     )

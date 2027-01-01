@@ -1,6 +1,7 @@
 import { type Prisma, prisma } from '@nibleaf/database';
 import { settings_import_mintlify_dashboard as dashboardMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_dashboard';
 import { settings_import_mintlify_keptdefault } from '@nibleaf/i18n/messages/settings_import_mintlify_keptdefault';
+import { settings_import_mintlify_languages as languagesMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_languages';
 import { settings_import_mintlify_redirects as redirectsMessage } from '@nibleaf/i18n/messages/settings_import_mintlify_redirects';
 import { slugify } from '@nibleaf/shared';
 import type { MintlifyImportBody, ProjectConfig } from '@nibleaf/validators';
@@ -13,7 +14,7 @@ import {
   getDefaultBranch,
   promoteImportReplacementBranch,
 } from '../branches';
-import { importTransactionFailure } from '../import-draft';
+import { draftChanged, importTransactionFailure } from '../import-draft';
 import { createImportHistory, type ImportHistory, importHistoryWarnings } from '../import-overwrite';
 import { discardImportStaging } from '../import-staging';
 import { createLanguage, updateLanguage } from '../languages';
@@ -60,7 +61,7 @@ import { emptySummary, type ImporterSource, type ImportSummary, startImportProgr
 export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
   id: 'mintlify',
 
-  async run({ organizationId, projectId, userId, locale, input, progress = startImportProgress() }): Promise<ImportSummary> {
+  async run({ organizationId, projectId, userId, locale, input, signal, progress = startImportProgress() }): Promise<ImportSummary> {
     await assertProjectInOrg(organizationId, projectId);
     const draft = await captureImportDraft(projectId);
     // Read settings after the fingerprint: a change during this read or the
@@ -119,6 +120,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
 
     const replacementBranch = await createImportReplacementBranch(projectId, 'mintlify', input.replaceExisting !== true);
     const staged = new Map<string, string>();
+    const temporaryIds: string[] = [];
     try {
       const summary = emptySummary();
       summary.warnings.push(dashboardMessage({}, { locale }));
@@ -149,6 +151,8 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         pages: 0,
         versions: new Set(),
         staged,
+        temporaryIds,
+        languages: new Map(),
         defaultName: replacementBranch.name,
         paths: new ImportFinalPaths(),
         routes: new Map(),
@@ -160,18 +164,19 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       let chromeNodes: NavNode[];
 
       if (languageResult.languages.length > 0) {
-        // Languages are the site's own: they are saved right away, not with the pages.
-        progress.mayHaveChanged = true;
         chromeNodes = languageResult.languages.find((language) => language.isDefault)?.nodes ?? languageResult.languages[0]?.nodes ?? [];
         const orderedLanguages = languageResult.languages
           .map((language, position) => ({ language, position }))
           .sort((left, right) => Number(right.language.isDefault) - Number(left.language.isDefault));
         const resolvedLanguages: Array<{ language: MintlifyLanguageNavigation; target: ImportTarget }> = [];
         for (const { language, position } of orderedLanguages) {
-          const target = await ensureLanguageTarget(projectId, defaultTarget, language, position);
+          const target = await planLanguage(defaultTarget, language, position, state);
           resolvedLanguages.push({ language: { ...language, code: target.languageCode }, target });
         }
         const resolvedNavigation = resolvedLanguages.map(({ language }) => language);
+        const current = resolvedNavigation.find((language) => language.isDefault);
+        if (current)
+          summary.warnings.push(languagesMessage({ languages: [...state.languages.keys()].join(', '), current: current.code }, { locale }));
         for (const { language, target } of resolvedLanguages) {
           await importNavigation(
             language.nodes,
@@ -236,6 +241,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         }
       }
 
+      signal?.throwIfAborted();
       progress.stage = 'promote';
       await promoteImportReplacementBranch(
         projectId,
@@ -246,14 +252,22 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
         undefined,
         history,
         staged,
+        {
+          temporaryIds,
+          signal,
+          apply: async (tx) => {
+            signal?.throwIfAborted();
+            await applyLanguages(tx, projectId, state);
+          },
+        },
       );
       summary.warnings.push(...importHistoryWarnings(history));
       summary.warnings.push('Replaced the existing draft navigation only after the complete Mintlify import succeeded.');
 
       return summary;
     } catch (error) {
-      await cleanUpImport({ projectId, importer: 'mintlify', progress }, 1 + staged.size, () =>
-        discardImportStaging(projectId, replacementBranch.id, staged.values()),
+      await cleanUpImport({ projectId, importer: 'mintlify', progress }, 1 + staged.size + temporaryIds.length, () =>
+        discardImportStaging(projectId, replacementBranch.id, [...staged.values(), ...temporaryIds]),
       );
       return importTransactionFailure(error);
     }
@@ -331,6 +345,16 @@ const importNavigation = async (
         );
   for (const partition of partitions) {
     if (includeLinkedPages) await addLinkedPages(partition.nodes, languageCode, repository, baseDir, blobs, summary);
+    const versionKey = partition.target.branchId;
+    const pending = languageCode ? state.languages.get(languageCode) : undefined;
+    if (pending && !pending.existing) {
+      // Pages need a language FK. Isolate each new language/version pair in
+      // its own empty branch until both the language and its pages can land.
+      const staging = await createImportVersionBranch(defaultTarget.projectId, defaultTarget.branchId, 'mintlify');
+      state.temporaryIds.push(staging.id);
+      pending.moves.set(staging.id, versionKey);
+      partition.target = { ...partition.target, branchId: staging.id };
+    }
     const removedPlaceholders = await removeImportPlaceholders(partition.target);
     if (removedPlaceholders > 0) {
       summary.warnings.push(
@@ -339,7 +363,6 @@ const importNavigation = async (
     }
     const currentRoutes = new Map(buildMintlifyRouteMap(partition.nodes));
     const destinations = state.paths.add(partition.target, currentRoutes);
-    const versionKey = partition.target.branchId;
     let languageRoutes = state.routes.get(versionKey);
     if (!languageRoutes) {
       languageRoutes = new Map();
@@ -377,44 +400,48 @@ const importNavigation = async (
   }
 };
 
-const ensureLanguageTarget = async (
-  projectId: string,
-  defaultTarget: ImportTarget,
-  language: MintlifyLanguageNavigation,
-  position: number,
-): Promise<ImportTarget & { languageCode: string }> => {
+interface LanguagePlan {
+  language: MintlifyLanguageNavigation;
+  position: number;
+  existing: { id: string; updatedAt: Date } | null;
+  moves: Map<string, string>;
+}
+
+const planLanguage = async (target: ImportTarget, language: MintlifyLanguageNavigation, position: number, state: ImportState) => {
   const existing = await prisma.language.findFirst({
-    where: { projectId, code: { equals: language.code, mode: 'insensitive' } },
+    where: { projectId: target.projectId, code: { equals: language.code, mode: 'insensitive' } },
   });
-  const body = {
-    label: language.label,
-    direction: language.direction,
-    position,
-    enabled: language.isDefault ? true : language.enabled,
-    ...(language.isDefault ? { isDefault: true } : {}),
-    ...(language.config ? { config: language.config } : {}),
-    ...(language.translation ? { translation: language.translation } : {}),
-  } as const;
-  const persisted = existing
-    ? await updateLanguage(projectId, existing.id, body)
-    : await createLanguage(projectId, {
-        code: language.code,
-        label: language.label,
-        direction: language.direction,
-        isDefault: language.isDefault,
-        enabled: language.isDefault ? true : language.enabled,
-      });
-  if (!existing && (language.config || language.translation)) {
-    await updateLanguage(projectId, persisted.id, {
-      ...(language.config ? { config: language.config } : {}),
-      ...(language.translation ? { translation: language.translation } : {}),
-      position,
-    });
+  const languageCode = existing?.code ?? language.code;
+  state.languages.set(languageCode, { existing, language, position, moves: new Map() });
+  return { ...target, languageId: existing?.id ?? target.languageId, languageCode };
+};
+
+const applyLanguages = async (tx: Prisma.TransactionClient, projectId: string, state: ImportState) => {
+  // Check before changing the default, which also updates the previous default.
+  for (const [code, { existing }] of state.languages) {
+    const current = await tx.language.findFirst({ where: { projectId, code: { equals: code, mode: 'insensitive' } } });
+    if (current?.id !== existing?.id || current?.updatedAt.getTime() !== existing?.updatedAt.getTime()) throw draftChanged();
   }
-  return { projectId, branchId: defaultTarget.branchId, languageId: persisted.id, languageCode: persisted.code };
+  for (const { existing, language, position, moves } of state.languages.values()) {
+    const body = {
+      label: language.label,
+      direction: language.direction,
+      position,
+      enabled: language.isDefault || language.enabled,
+      ...(language.isDefault ? { isDefault: true } : {}),
+    };
+    const saved = existing ?? (await createLanguage(projectId, { ...body, code: language.code }, tx));
+    await updateLanguage(projectId, saved.id, { ...body, config: language.config, translation: language.translation }, tx);
+    for (const [id, branchId] of moves) {
+      await tx.page.updateMany({ where: { projectId, branchId: id }, data: { languageId: saved.id, branchId } });
+      await tx.branch.delete({ where: { projectId, id, importStagingAt: { not: null } } });
+    }
+  }
 };
 
 interface ImportState {
+  languages: Map<string, LanguagePlan>;
+  temporaryIds: string[];
   reserve: Array<() => Promise<void>>;
   pages: number;
   versions: Set<string>;

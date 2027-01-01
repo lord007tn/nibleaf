@@ -1828,6 +1828,7 @@
   "settings_import_mintlify_signinone": "Nous avons masqué une page non marquée comme publique car le site exige une connexion. Configurez d’abord l’accès des lecteurs ou affichez la page depuis le tableau de bord.",
   "settings_import_mintlify_search": "L’option « Masquer des moteurs de recherche » a été activée pour ces pages. Fichiers ({count}): {files}.",
   "settings_import_mintlify_replaceexisting": "Remplacer le brouillon actuel par ce dépôt",
+  "settings_import_mintlify_languages": "Les paramètres de langue ont été importés pour {languages}. La langue par défaut est {current}.",
   "settings_import_mintlify_keptdefault": "« {version} » a été importée dans la version du même nom. « {current} » reste la version par défaut.",
   "settings_import_gitbook_title": "GitBook",
   "settings_import_gitbook_description": "Importe les pages, les blocs GitBook, les images et les redirections.",
