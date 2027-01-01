@@ -6,7 +6,15 @@
  */
 import { type DocumentationComponentContract, documentationComponentContractEntries } from './documentation-component-contract';
 import { scanDocusaurus } from './docusaurus';
-import { fencedMarkdownLines, type MarkdownLineKind, markdownFenceLines, markdownLineKinds } from './markdown-code';
+import {
+  fencedMarkdownLines,
+  type MarkdownLineKind,
+  markdownBudgetLines,
+  markdownFenceLines,
+  markdownIndent,
+  markdownLineKinds,
+  removeMarkdownIndent,
+} from './markdown-code';
 import { inlineCodeSpans, matchOneLineElement, removeMdxCommentsOutsideCode, replaceSelfClosingTags } from './markup-scan';
 import { rewriteReaderEmbeds, scanAuthoredEmbeds } from './reader-embeds';
 
@@ -158,6 +166,124 @@ const strippedLineOrigins = (lines: readonly string[], fenced: readonly boolean[
   }
   return { at, commented };
 };
+
+export type ComponentPattern = 'nested' | 'single' | 'multiple' | 'fence' | 'quote' | 'list';
+const quotePrefix = /^(?:[ \t]*> ?)+/;
+
+interface ComponentBody {
+  start: number;
+  name: string;
+  quote: string;
+  container: string;
+  rows: number[];
+  margin: number;
+  fence: boolean;
+  opening: number;
+}
+
+/** Remove a balanced component's layout before parsing Markdown. A child
+ * belongs to exactly one body. Only direct children set its margin, never
+ * the text inside another component, an MDX comment or a code sample. */
+export function componentMarkdown(source: string, visit?: (line: number, indent: string, pattern: ComponentPattern) => void): string {
+  if (!source.includes('</') || !source.includes('\n')) return source;
+  const lines = source.split('\n');
+  const { kinds, closers } = markdownFenceLines(lines);
+  const fenced = kinds.map((kind) => kind === 'code');
+  const comments = /\{\s*\/\*/.test(source) ? strippedLineOrigins(lines, fenced).commented : [];
+  const parts = lines.map((line) =>
+    line.replace(quotePrefix, (markers) => {
+      // A final > with no following text may end a multiline opener.
+      if (markers === line) return '>';
+      return '';
+    }),
+  );
+  const starts: number[] = [];
+  const joined = joinMultilineOpeners(parts, fenced, starts);
+  const stack: ComponentBody[] = [];
+  let containers: ReturnType<typeof markdownBudgetLines> | undefined;
+  const joinedRows = new Set<number>();
+  const startsFence = (row: number) => fenced[row] && (!fenced[row - 1] || closers.has(row - 1));
+  let changed = false;
+  for (const [n, part] of joined.lines.entries()) {
+    const i = starts[n] as number;
+    const line = lines[i] as string;
+    const body = stack.at(-1);
+    const code = fenced[i];
+    const tag = !code && !comments[i];
+    if (tag && CLOSE_TAG.test(part)) {
+      if (!body || part.trim().toLowerCase() !== `</${body.name}>`) continue;
+      stack.pop();
+      const outer = stack.at(-1);
+      outer?.rows.push(i);
+      const { margin, rows, quote, container, start } = body;
+      if (quote) visit?.(start, '', 'quote');
+      else if (container) visit?.(start, '', 'list');
+      if (!Number.isFinite(margin)) continue;
+      const width = markdownIndent(container);
+      if (margin <= width || !rows.some((row) => (!fenced[row] || startsFence(row)) && markdownIndent((lines[row] ?? '').slice(quote.length)) >= 4))
+        continue;
+      let fenceMargin = 0;
+      for (const row of rows) {
+        const raw = lines[row] ?? '';
+        if (!raw.startsWith(quote)) continue;
+        const content = raw.slice(quote.length);
+        let columns = margin;
+        if (fenced[row]) {
+          if (startsFence(row)) {
+            // A sample may start further left than its opening marker.
+            // Strip only the indent common to all its nonblank lines.
+            fenceMargin = margin;
+            for (let j = row + 1; fenced[j] && !closers.has(j); j++) {
+              const inner = (lines[j] ?? '').slice(quote.length);
+              if (inner.trim()) fenceMargin = Math.min(fenceMargin, markdownIndent(inner));
+            }
+          } else if (!closers.has(row)) columns = fenceMargin;
+        }
+        if (!content || markdownIndent(content) < width) continue;
+        const next = quote + container + removeMarkdownIndent(content, columns);
+        if (next !== raw) {
+          lines[row] = next;
+          changed = true;
+        }
+      }
+      visit?.(
+        start,
+        ' '.repeat(Math.max(0, margin - body.opening)),
+        body.fence ? 'fence' : outer ? 'nested' : rows.length === 1 ? 'single' : 'multiple',
+      );
+      continue;
+    }
+    const column = markdownIndent(body ? line.slice(body.quote.length) : part);
+    if (body) {
+      body.rows.push(i);
+      if (!comments[i] && part.trim() && line.trim() !== body.quote.trim() && (!code || startsFence(i))) {
+        body.margin = Math.min(body.margin, column);
+        if (code) body.fence = true;
+      }
+    }
+    if (tag && OPEN_TAG.test(part)) {
+      const name = part.trimStart().slice(1).split(/[\s>]/, 1)[0] ?? '';
+      const quote = quotePrefix.exec(line)?.[0] ?? '';
+      // Only a list's continuation prefix belongs to the outer container.
+      // A four-column top-level sample remains ordinary indented code.
+      let container = body?.container ?? '';
+      if (!body && !quote && column) {
+        containers ??= markdownBudgetLines(lines);
+        if (containers.kinds[i] === 'indented') continue;
+        container = line.slice(0, containers.facts[i]?.content ?? 0);
+      }
+      const start = i - joinedRows.size;
+      const end = starts[n + 1] ?? lines.length;
+      if (quote && end > i + 1) {
+        lines[i] = quote + part;
+        for (let j = i + 1; j < end; j++) joinedRows.add(j);
+        changed = true;
+      }
+      stack.push({ start, name: name.toLowerCase(), quote, container, rows: [], margin: Number.POSITIVE_INFINITY, opening: column, fence: false });
+    }
+  }
+  return changed ? lines.filter((_, i) => !joinedRows.has(i)).join('\n') : source;
+}
 
 // A one-line block component would otherwise sit inside a Markdown paragraph,
 // rendering a <div> inside a <p> (invalid HTML that breaks hydration). Give it
@@ -407,12 +533,14 @@ function closeStandaloneFiles(source: string): string {
  *  (**bold**, [links]) renders literally. Idempotent. */
 export function normalizeMdxBlocks(src: string): string {
   // Code samples are never rewritten: every step below skips fenced lines.
-  const authoredSource = scanDocusaurus(closeStandaloneFiles(src)).markdown.split('\n');
+  const authoredSource = componentMarkdown(scanDocusaurus(closeStandaloneFiles(src)).markdown).split('\n');
   const source = stripMdxComments(authoredSource, fencedMarkdownLines(authoredSource));
   const { lines: authored, fenced: authoredFences } = joinMultilineOpeners(source, fencedMarkdownLines(source));
   const lines = authored.flatMap((line, index) => (authoredFences[index] ? [line] : expandOneLineBlock(line)));
   const fenced = fencedMarkdownLines(lines);
   const out: string[] = [];
+  const prefixes: string[] = [];
+  const containers = /^(?:[ \t]*)(?:[-*+]|\d+[.)])\s/m.test(src) ? markdownBudgetLines(lines).facts : undefined;
   const outFenced: boolean[] = [];
   const push = (line: string, inCode = false) => {
     out.push(line);
@@ -426,17 +554,22 @@ export function normalizeMdxBlocks(src: string): string {
     }
     // Indentation is visual authoring syntax, not a request to turn component
     // tags into CommonMark code blocks.
-    const line = COMPONENT_LINE.test(authoredLine) ? authoredLine.trim() : authoredLine;
-    if (OPEN_TAG.test(line)) {
+    const quote = quotePrefix.exec(authoredLine)?.[0] ?? '';
+    const rest = authoredLine.slice(quote.length);
+    const prefix = quote || (prefixes.at(-1) ?? (/^[ \t]+</.test(authoredLine) ? authoredLine.slice(0, containers?.[i]?.content ?? 0) : ''));
+    const line = COMPONENT_LINE.test(rest) ? prefix + rest.trim() : authoredLine;
+    if (OPEN_TAG.test(rest)) {
+      prefixes.push(prefix);
       push(line);
       const next = lines[i + 1];
-      if (next !== undefined && next.trim() !== '') {
-        push('');
+      if (next !== undefined && next.trim() !== quote.trim()) {
+        push(quote.trimEnd());
       }
-    } else if (CLOSE_TAG.test(line)) {
+    } else if (CLOSE_TAG.test(rest)) {
+      prefixes.pop();
       const prev = out[out.length - 1];
-      if (prev !== undefined && prev.trim() !== '') {
-        push('');
+      if (prev !== undefined && prev.trim() !== quote.trim()) {
+        push(quote.trimEnd());
       }
       push(line);
     } else {

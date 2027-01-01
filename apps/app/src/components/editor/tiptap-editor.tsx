@@ -159,6 +159,8 @@ function writesIndentedSource(parent: PMNode, index: number): boolean {
   const node = parent.maybeChild(index);
   const indented = node?.attrs.sourceIndentedCode;
   if (!node || typeof indented !== 'string' || node.attrs.language || !parent.attrs?.sourceOpen) return false;
+  // Without a sibling setting the margin, this sample would reopen as prose.
+  if (parent.childCount === 1) return false;
   if (indentedComponentCodeText(indented) !== node.textContent) return false;
   const previous = parent.maybeChild(index - 1);
   return !(previous?.type === node.type && writesIndentedSource(parent, index - 1));

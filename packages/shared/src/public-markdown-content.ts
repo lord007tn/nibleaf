@@ -2,6 +2,7 @@ import { type ExportFallbackContext, escapeDisallowedExportHtml } from './export
 import { closesMarkdownFence, openingMarkdownFence } from './markdown-code';
 import { markdownCodeSpans } from './markup-scan';
 import { buildMdxTree, type MdxNode, tokenizeMdx } from './mdx-tokens';
+import { componentMarkdown } from './reader-markdown';
 
 /** A character reference a Markdown renderer decodes to text: named,
  *  decimal or hexadecimal. */
@@ -300,7 +301,8 @@ const renderNodes = (nodes: readonly MdxNode[], target: Target): Segment[] =>
     }
   });
 
-const projectMdx = (source: string, target: Target): Segment[] => renderNodes(buildMdxTree(tokenizeMdx(source, COMPONENT_NAMES)), target);
+const projectMdx = (source: string, target: Target): Segment[] =>
+  renderNodes(buildMdxTree(tokenizeMdx(componentMarkdown(source), COMPONENT_NAMES)), target);
 
 /**
  * Marked expands leading tabs in quoted code. For a closed fence at the quote's

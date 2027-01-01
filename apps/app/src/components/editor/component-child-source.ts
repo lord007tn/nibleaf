@@ -362,9 +362,9 @@ export function editedComponentSource(
       // Compare only the edited line: a neighboring line in the editor's
       // code block may be a placeholder which must never reach the reader.
       const code = parent.type.name === 'codeBlock';
-      // A list note can be a paragraph in the editor but code in the reader.
-      // Keep the actual indentation whenever it could expose writer escapes.
-      const margin = code || replacement !== value ? prefix : prefix.trimStart();
+      // Check the line in its own Markdown context. A paragraph loses the
+      // component margin, and an indented sample retains four columns of code.
+      const margin = code ? prefix.replace(/^ {4,}$/, '    ') : prefix.replace(/^(?:[ \t]*> ?)+/, '').trimStart();
       const actual = readerBlocks(margin + replacement + suffix);
       const expected = readerBlocks(code ? `~~~\n${replacement}\n~~~` : replacement);
       if (actual.length !== expected.length || actual.some((block, i) => block !== expected[i])) return false;

@@ -167,10 +167,22 @@ it('keeps the same text, code and untouched blocks across component layouts', ()
     for (const output of [saved, getMarkdown(editor)]) {
       expect(readerBlocks(output), source).toEqual(readerBlocks(expected));
       const reopened = load(output);
-      expect(reopened.doc.textContent, source).toBe(edited.textContent);
+      expect(reopened.doc.toString(), `${source}\n${output}`).toBe(edited.toString());
       expect(inspect().code, source).toEqual(code);
       count++;
     }
   }
   expect(count).toBe(1296);
 }, 60_000);
+
+it('keeps the sample as code when deleting the last paragraph removes the indentation reference', () => {
+  const source = '<Note>\n\nText\n\n    sample\n\n</Note>';
+  const original = load(source);
+  const paragraph = original.doc.firstChild?.firstChild;
+  if (!paragraph) throw new Error('Missing paragraph');
+  editor.view.dispatch(editor.state.tr.delete(1, 1 + paragraph.nodeSize));
+  const saved = emitPreservingSource(editor, original).markdown;
+  expect([...readerNodes(readerTree(saved))].flatMap((n) => (n.type === 'code' ? [n.value] : []))).toEqual(['sample']);
+  load(saved);
+  expect(inspect().code).toEqual(['sample']);
+});

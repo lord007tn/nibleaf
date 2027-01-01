@@ -14,6 +14,8 @@ Before editing, importing or upgrading Nibleaf v0.3.0, check the limits below. K
 
 ## Writing and editing
 
+When upgrading from v0.3.0, check code samples inside tabs, cards and other Markdown components. The reader, editor and exports now treat shared indentation as layout, even on existing pages. To keep code as code, put it in a fenced code block before upgrading. [#1146](https://github.com/lord007tn/nibleaf/issues/1146)
+
 In v0.3.0, the editor keeps the rest of the page intact when you type or delete text in a component’s one-line plain paragraph or indented code line. A single formatting change, paragraph split or join, or edit to a repeated line can still make the editor save the whole page the old way and change text you never touched. Pages with footnotes or over 64 KiB also use the old save. For those pages or edits, choose **Edit as Markdown (advanced)** before making any changes and check the preview before publishing. [#1245](https://github.com/lord007tn/nibleaf/issues/1245)
 
 An unclosed `Icon` or `File` on its own line can hide the rest of the page from readers even though search still finds it. End each tag with `/>` and check the preview. [#1261](https://github.com/lord007tn/nibleaf/issues/1261)

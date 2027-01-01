@@ -517,14 +517,14 @@ it('checks generated edits at the start, middle and end of paragraphs and code s
       }
     }
   }
-  // Delete each literal punctuation character as well. In the indented
-  // sample these are data, including the opening angle and the backtick.
+  // Delete punctuation in a real indented code block, four spaces past the tab margin.
+  const codeTabs = tabs.replace('    Text', '    Example\n\n        Text');
   for (const character of punctuation) {
     for (const at of [0, 2, 4]) {
       const initial = 'Text'.slice(0, at) + character + 'Text'.slice(at);
-      const { saved, visible } = changeText(tabs.replace('Text', initial), initial, at, 1, '');
+      const { saved, visible } = changeText(codeTabs.replace('Text', initial), initial, at, 1, '');
       expect(visible).toBe('Text');
-      expect(readerBlocks(saved)).toEqual(readerBlocks(tabs));
+      expect(readerBlocks(saved)).toEqual(readerBlocks(codeTabs));
       cases++;
     }
   }

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { normalizeMdxBlocks } from '@nibleaf/shared/reader-markdown';
 import { lostReaderWords, readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { createDocument, Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -38,8 +39,8 @@ const ORDINARY_FALLBACKS = 8;
  * is the one that reads as the editor has it.
  */
 const READ_OTHERWISE = [289, 447, 763];
-/** Footnote calls readers still have in a block the writer edited, where the serializer's page has only text. All but one: the count was 1 when no call was kept. */
-const CALLS_KEPT = 92;
+/** Footnote calls retained in edited blocks, counted at their positions in the reader's normalized Markdown. */
+const CALLS_KEPT = 89;
 
 /** Pages where the edit deleted a footnote's label, and its text is in the one above, which nothing calls. All reported. */
 const HIDDEN_WORDS = 18;
@@ -131,12 +132,16 @@ const footnotesAsText = (source: string, saved: string) => {
 };
 
 /** The footnote calls in the blocks of `markdown` that are not in `source` as they are. */
-const callsInEdited = (markdown: string, source: string) =>
-  readerTree(markdown)
+const callsInEdited = (markdown: string, source: string) => {
+  // readerTree positions index the normalized page. Tag spacing and child
+  // indentation can move every later footnote relative to the authored page.
+  const normalized = normalizeMdxBlocks(markdown);
+  return readerTree(markdown)
     .children.filter(
-      ({ type, position }) => type !== 'footnoteDefinition' && !source.includes(markdown.slice(position?.start.offset, position?.end.offset)),
+      ({ type, position }) => type !== 'footnoteDefinition' && !source.includes(normalized.slice(position?.start.offset, position?.end.offset)),
     )
     .reduce((sum, block) => sum + [...readerNodes(block)].filter(({ type }) => type === 'footnoteReference').length, 0);
+};
 
 it('every page reads as the one saved before, and few fall back to it', () => {
   const read = (markdown: string) => createDocument(parser.parse(markdown), editor.schema);
