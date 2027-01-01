@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- On pages up to 64 KiB, editing a heading, quote, table cell or fenced code block in a tab can now leave samples in other tabs intact.
 - An unclosed standalone `File` row no longer hides the next file in a file tree or the content after an isolated row.
 - Pages with inputs, sources or tracks inside SVG or MathML now render and keep the text that follows those elements.
 - The blog now covers self-hosted v0.3.0 and the upgrade from v0.2.1 in English and Arabic.
