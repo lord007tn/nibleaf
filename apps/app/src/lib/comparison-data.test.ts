@@ -122,18 +122,26 @@ describe('competitor facts', () => {
     for (const entry of wiki.alternatives) {
       for (const [field, value] of Object.entries(entry.facts)) {
         const source = entry.sources?.[field as keyof typeof entry.facts];
-        if (value === null) {
-          expect(field).toBe('git');
-          expect(['BookStack', 'MediaWiki']).toContain(entry.name);
-        } else expect(source).toMatch(/^https:\/\//u);
+        expect(value).toBeTruthy();
+        expect(source).toMatch(/^https:\/\//u);
       }
     }
+    expect(wiki.alternatives[0]?.facts.license).toBe('AGPL-3.0');
+    expect(wiki.alternatives[2]?.facts.license).toBe('GPL-2.0-or-later');
+    expect(wiki.alternatives[2]?.facts.editor).toContain('VisualEditor');
     const { source, rows } = wiki.migration;
+    expect(source).toContain(lang === 'en' ? 'copy of the repository' : 'نسخة من المستودع');
+    expect(source).toContain('webhook');
+    expect(wiki.faqs[0]?.a).toMatch(/SAML.*Git.*BookStack/u);
+    expect(rows.find(({ item }) => item === 'pages')?.text).toContain(lang === 'en' ? 'Content path' : 'مسار المحتوى');
     expect(source).toContain(lang === 'en' ? 'no Wiki.js importer' : 'لا يوجد في Nibleaf مستورد خاص بـ Wiki.js');
     expect(source).toContain(lang === 'en' ? 'private repository' : 'مستودع خاص');
     expect(source).toMatch(/Git.*Markdown.*GitHub/u);
     expect(rows.find(({ item }) => item === 'pages')?.text).toMatch(/GitHub.*\.md.*\.mdx/u);
-    expect(rows.find(({ item }) => item === 'access')?.text).toContain(lang === 'en' ? 'permissions or comments' : 'أو التعليقات');
+    const lost = rows.find(({ item }) => item === 'access');
+    expect(lost?.outcome).toBe('lost');
+    expect(lost?.text).toContain(lang === 'en' ? 'Images and attachments' : 'الصور والمرفقات');
+    expect(lost?.text).toContain(lang === 'en' ? 'page history, tags, permissions and comments' : 'سجلّ الصفحات والوسوم والصلاحيات والتعليقات');
   });
 
   it('says any failed Mintlify import preserves the draft', () => {

@@ -212,21 +212,23 @@ export function AlternativesView({ data, nibleafPricing, copy, lang }: Alternati
             </li>
           ))}
         </ol>
+        {data.exclusion ? (
+          <p className="mt-4 text-muted-foreground text-sm leading-relaxed">
+            <Rich text={data.exclusion} lang={lang} linkClassName="underline underline-offset-4" />
+          </p>
+        ) : null}
         <p className="mt-4 text-muted-foreground text-sm leading-relaxed">{isolateLatin(copy.alternatives.checked, lang)}</p>
         <p className="mt-3 text-muted-foreground text-sm leading-relaxed">
           <Rich text={copy.hero.availability} lang={lang} linkClassName="underline underline-offset-2" />
         </p>
         <nav className="mt-6 flex flex-wrap gap-x-6 gap-y-3 text-sm" aria-label={copy.alternatives.navLabel}>
-          {Object.entries(alternativeNames).map(([slug, name]) => (
-            <a
-              key={name}
-              aria-current={name === data.competitorName ? 'page' : undefined}
-              className="font-medium underline underline-offset-4"
-              href={`${lang === 'ar' ? '/ar' : ''}/alternatives/${slug}`}
-            >
-              {isolateLatin(copy.alternatives.link(name), lang)}
-            </a>
-          ))}
+          {Object.entries(alternativeNames)
+            .filter(([slug]) => slug !== data.slug)
+            .map(([slug, name]) => (
+              <a key={name} className="font-medium underline underline-offset-4" href={`${lang === 'ar' ? '/ar' : ''}/alternatives/${slug}`}>
+                {isolateLatin(copy.alternatives.link(name), lang)}
+              </a>
+            ))}
         </nav>
       </section>
       <MigrationSection copy={copy} lang={lang} competitor={data.competitorName} migration={data.migration} />
@@ -403,7 +405,7 @@ function PricingSection({
         <div className="max-w-2xl">
           <Eyebrow>{copy.pricing.eyebrow}</Eyebrow>
           <h2 className={`mt-4 font-semibold text-3xl tracking-tight ${arabicHeading}`}>{isolateLatin(title, lang)}</h2>
-          {competitor.productName !== 'Wiki.js' ? <p className="mt-3 text-lg text-muted-foreground">{copy.pricing.lead(competitor.asOf)}</p> : null}
+          {competitor.sourceKind !== 'license' ? <p className="mt-3 text-lg text-muted-foreground">{copy.pricing.lead(competitor.asOf)}</p> : null}
         </div>
         <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-2">
           <PricingTableView copy={copy} lang={lang} table={competitor} />

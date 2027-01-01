@@ -27,6 +27,8 @@ export const GITBOOK_FACTS = {
 
 export const ALTERNATIVES_CHECKED_ON = '2027-01-01';
 
+export const OUTLINE_LICENSE = 'https://github.com/outline/outline/blob/main/LICENSE';
+
 export const WIKIJS_FACTS = {
   asOf: ALTERNATIVES_CHECKED_ON,
   features: 'https://js.wiki/',
