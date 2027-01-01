@@ -169,3 +169,12 @@ describe('ReadMe pages in the reader, changed as the guide says', () => {
     expect(texts(prepared('Getting Started/webhooks/retries.md'), 'th, td')).toEqual(['Try', 'Wait', '1', '5s']);
   });
 });
+
+it('applies the same reader sanitization to indented and ordinary HTML inside a component', () => {
+  const sample = '<b onclick="bad()">Label</b> <img src="/icon.png" onerror="bad()" />';
+  const ordinary = render(`<Note>\n${sample}\n</Note>`);
+  const indented = render(`<Note>\n    ${sample}\n</Note>`);
+  expect(indented.innerHTML).toBe(ordinary.innerHTML);
+  expect(indented.querySelector('b')?.textContent).toBe('Label');
+  expect(indented.querySelector('[onclick], [onerror]')).toBeNull();
+});

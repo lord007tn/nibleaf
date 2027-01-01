@@ -50,9 +50,7 @@ it.each([
   editor.commands.insertContentAt(position, 'Please ');
   const saved = emitPreservingSource(editor, original).markdown;
   expect(saved.endsWith(sibling)).toBe(true);
-  if (!['mixed tabs and spaces', 'one line', 'extra indentation'].includes(name)) {
-    expect(saved).toBe(source.replace('Use', 'Please Use'));
-  }
+  expect(saved).toBe(source.replace('Use', 'Please Use'));
   expect(readerBlocks(saved)).toEqual(readerBlocks(source.replace('Use', 'Please Use')));
   const again = load(saved);
   expect(inspect().code).toEqual(code);
@@ -129,6 +127,8 @@ const bodies = [
   'Text\n\n~~~py\ndef f():\n    return 1\n~~~',
   'Text\n\n<Unknown>\n  raw\n</Unknown>',
   'Text\n\n<Tip>\n  Child\n</Tip>',
+  '- Text\n\n  <Tip>\n    Child\n  </Tip>\n\n- next',
+  '1. Text\n\n   ~~~py\n   def f():\n       return 1\n   ~~~\n\n   after\n\n1. next',
 ];
 function* layouts() {
   for (const unit of ['', '  ', '    ', '\t']) {
@@ -190,7 +190,7 @@ it('keeps the same text, code and untouched blocks across component layouts', ()
       count++;
     }
   }
-  expect(count).toBe(1296);
+  expect(count).toBe(1728);
 }, 60_000);
 
 it('keeps the sample as code when deleting the last paragraph removes the indentation reference', () => {
@@ -203,4 +203,28 @@ it('keeps the sample as code when deleting the last paragraph removes the indent
   expect([...readerNodes(readerTree(saved))].flatMap((n) => (n.type === 'code' ? [n.value] : []))).toEqual(['sample']);
   load(saved);
   expect(inspect().code).toEqual(['sample']);
+});
+
+it.each(['Note', 'Card', 'Step'])('keeps a nested component inside its list item in %s', (tag) => {
+  for (const indent of ['', '  ', '    ']) {
+    for (const marker of ['- ', '1. ']) {
+      const item = indent + ' '.repeat(marker.length);
+      const body = [`${indent + marker}Alpha`, '', `${item}<Tip>`, `${item}  Inside`, `${item}</Tip>`, '', `${indent + marker}Beta`];
+      const block = [`<${tag}>`, ...body, `</${tag}>`].join('\n');
+      const source = tag === 'Step' ? `<Steps>\n${block}\n</Steps>` : block;
+      for (const word of ['Alpha', 'Beta']) {
+        const original = load(source);
+        let position = -1;
+        original.doc.descendants((node, pos) => {
+          if (node.text === word) position = pos;
+        });
+        expect(position, source).toBeGreaterThan(0);
+        expect(original.doc.toString(), source).toContain('callout(paragraph("Inside"))');
+        editor.commands.insertContentAt(position, 'ZZ');
+        const saved = emitPreservingSource(editor, original).markdown;
+        expect(saved, source).toBe(source.replace(word, `ZZ${word}`));
+        expect(load(saved).doc.toString()).toBe(original.doc.toString().replace(word, `ZZ${word}`));
+      }
+    }
+  }
 });

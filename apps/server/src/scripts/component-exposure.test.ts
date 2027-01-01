@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { exposure } from './component-exposure';
 
@@ -20,4 +22,14 @@ it('counts pages and sites once per pattern, excluding groups and code examples'
     quote: { pages: 1, sites: 1 },
     list: { pages: 1, sites: 1 },
   });
+});
+
+it('stops before connecting when the database address is missing', () => {
+  const result = spawnSync(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./component-exposure.ts', import.meta.url))], {
+    env: { ...process.env, POSTGRES_URL: '', NODE_NO_WARNINGS: '1' },
+    encoding: 'utf8',
+  });
+  expect(result.status).toBe(1);
+  expect(result.stdout).toBe('');
+  expect(result.stderr.trim()).toBe('POSTGRES_URL is required.');
 });
