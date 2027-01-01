@@ -5,7 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
-- Import warnings, GitBook previews and one-way Git errors now hide query strings and fragments from source links.
+- Import warnings, GitBook previews and one-way Git errors now hide credentials and query strings from source links.
 - The button to hide suggestions on Overview and Start here now uses clearer wording in Bengali, French, German, Russian and Urdu. Editor hints now match the translated menu labels for Appearance and Search.
 - When Nibleaf updates, open dashboard tabs now offer to reload so you can save your work first.
 - Ask AI no longer refuses longer answers just because of their size. If an answer gets cut off, you can still read the complete parts that pass the source checks.

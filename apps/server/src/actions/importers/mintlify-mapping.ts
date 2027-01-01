@@ -1,7 +1,7 @@
 import { slugify } from '@nibleaf/shared';
 import { type LanguageConfig, languageConfigSchema, type ProjectConfig, projectConfigSchema } from '@nibleaf/validators';
 import { importDocumentSchema, nonEmptyImportStringSchema } from '../../validators/importers';
-import { importLocation, importName } from './repository-file';
+import { importLocation, importName, importTitle } from './repository-file';
 
 /**
  * Pure mapping logic for the Mintlify importer: locate the config file,
@@ -217,11 +217,11 @@ const resolveDivisions = (container: Dict, warnings: string[]): NavNode[] => {
           // the navbar (handled by the config mapping), not the page tree.
           continue;
         }
-        warnings.push(`Navigation ${label} "${importName(title ?? '(unnamed)')}" has no pages and was skipped.`);
+        warnings.push(`Navigation ${label} "${importTitle(title ?? '(unnamed)')}" has no pages and was skipped.`);
         continue;
       }
       if (origin === 'language') {
-        warnings.push(`Navigation ${label} "${importName(title ?? '(unnamed)')}" was imported as a top-level group.`);
+        warnings.push(`Navigation ${label} "${importTitle(title ?? '(unnamed)')}" was imported as a top-level group.`);
       }
       nodes.push({
         kind: 'group',
@@ -258,7 +258,7 @@ const parseContainerObject = (entry: Dict, warnings: string[]): NavNode[] => {
       }
     }
     if (children.length === 0) {
-      warnings.push(`Navigation group "${importName(groupTitle)}" has no pages and was skipped.`);
+      warnings.push(`Navigation group "${importTitle(groupTitle)}" has no pages and was skipped.`);
       return [];
     }
     const extension = isDict(entry['x-nibleaf']) ? entry['x-nibleaf'] : undefined;
@@ -318,7 +318,7 @@ export const parseMintlifyNavigation = (config: Dict): MintlifyNavResult => {
       wrapper.children.push(...parsed);
     }
     if (versionGroups.size > 0) {
-      warnings.push(`Detected versioned navigation: ${[...versionGroups.keys()].map(importName).join(', ')}.`);
+      warnings.push(`Detected versioned navigation: ${[...versionGroups.keys()].map(importTitle).join(', ')}.`);
     }
     return { nodes, warnings };
   }
@@ -499,7 +499,7 @@ const toNavLink = (entry: unknown, warnings: string[]): NavLink | null => {
     return null;
   }
   const name = asString(entry.label) ?? asString(entry.name);
-  const href = safeUrl(asString(entry.href) ?? asString(entry.url), warnings, `navbar link "${importName(name ?? '?')}"`);
+  const href = safeUrl(asString(entry.href) ?? asString(entry.url), warnings, `navbar link "${importTitle(name ?? '?')}"`);
   if (!name || !href) {
     return null;
   }
@@ -541,7 +541,7 @@ export const mapMintlifyConfig = (config: Dict, nav: NavNode[], options: Mintlif
     if (HEX_COLOR.test(primary)) {
       patch.styling = { primaryColor: primary };
     } else {
-      warnings.push(`Skipped colors.primary "${importName(primary)}" — not a 3/6-digit hex color.`);
+      warnings.push(`Skipped colors.primary "${importTitle(primary)}" — not a 3/6-digit hex color.`);
     }
   }
 
@@ -627,7 +627,7 @@ export const mapMintlifyConfig = (config: Dict, nav: NavNode[], options: Mintlif
       if (!name || !url) {
         continue;
       }
-      const href = safeUrl(isExternalUrl(url) ? url : `/${url.replace(/^\/+/, '')}`, warnings, `tab "${importName(name)}"`);
+      const href = safeUrl(isExternalUrl(url) ? url : `/${url.replace(/^\/+/, '')}`, warnings, `tab "${importTitle(name)}"`);
       if (href) {
         tabs.push({ label: label(name), href, ...(isExternalUrl(href) ? { external: true } : {}) });
       }

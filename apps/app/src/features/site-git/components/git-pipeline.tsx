@@ -3,6 +3,7 @@ import { cn } from '@nibleaf/design-system/lib/utils';
 import { useT } from '@nibleaf/i18n/react';
 import { ArrowUpRight, Check, CircleAlert, DownloadCloud, Globe, Hammer, Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { importReasonKey } from '@/components/settings/import-errors';
 import { SettingsSection } from '@/components/settings/section';
 import { useDeployments, useLiveDeployments } from '@/hooks/api';
 import { newestLiveDeployment } from '@/hooks/api/deployment-cache';
@@ -73,10 +74,10 @@ export function GitPipeline({
   const build = pipelineBuild(deployments?.[0]);
   const live = pipelineLive(newestLiveDeployment(deployments, liveDeployments));
 
-  // The sync error is the server's text, rendered as plain text.
+  const reason = sync.kind === 'syncFailed' && sync.error ? importReasonKey(sync.error) : undefined;
   const importDetail =
     sync.kind === 'syncFailed'
-      ? `${t('settings.git.pipeline.syncFailed', { when: dateTime(sync.at) })}${sync.error ? ` — ${sync.error}` : ''}`
+      ? `${t('settings.git.pipeline.syncFailed', { when: dateTime(sync.at) })}${reason ? ` — ${t(reason)}` : ''}`
       : sync.kind === 'synced'
         ? t('settings.git.pipeline.lastSync', { when: dateTime(sync.at) })
         : sync.kind === 'imported'

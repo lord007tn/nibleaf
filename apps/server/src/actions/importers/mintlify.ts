@@ -54,7 +54,7 @@ import {
   reserveImportPage,
   writeImportPageContent,
 } from './persistence';
-import { importLocation, importName, repositoryFileDetails, repositoryFileName } from './repository-file';
+import { importLocation, importName, importTitle, repositoryFileDetails, repositoryFileName } from './repository-file';
 import { emptySummary, type ImporterSource, type ImportSummary, importResult, startImportProgress } from './types';
 
 /**
@@ -235,7 +235,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
       for (const prepare of state.prepare) prepare();
       for (const write of state.write) await write();
       if (state.versions.size > 0) {
-        summary.warnings.push(versionsMessage({ versions: [...state.versions].map(importName).join(', ') }, { locale }));
+        summary.warnings.push(versionsMessage({ versions: [...state.versions].map(importTitle).join(', ') }, { locale }));
       }
       summary.assetsImported = assets.migrated;
       summary.assetsSkipped = assets.skipped;
@@ -364,7 +364,7 @@ const importNavigation = async (
       const target = await ensureVersionTarget(defaultTarget, version, current, state);
       if (version.isDefault && (version.name === current || target.branchId !== defaultTarget.branchId)) {
         summary.warnings.push(
-          settings_import_mintlify_keptdefault({ version: importName(version.name), current: importName(current) }, { locale: state.locale }),
+          settings_import_mintlify_keptdefault({ version: importTitle(version.name), current: importTitle(current) }, { locale: state.locale }),
         );
       }
       partitions.push({ nodes: version.isDefault ? [...unversioned, ...version.nodes] : version.nodes, target });
@@ -639,7 +639,7 @@ const importNodes = async (
       let groupSlug = slugify(node.slug ?? node.title);
       if (!groupSlug) {
         groupSlug = `group-${stableHash(node.title)}`;
-        summary.warnings.push(`Group "${importName(node.title)}" has no Latin characters to build a slug from — imported as "${groupSlug}".`);
+        summary.warnings.push(`Group "${importTitle(node.title)}" has no Latin characters to build a slug from — imported as "${groupSlug}".`);
       }
       state.pages++;
       const groupId = await ensureGroupPage(target, {

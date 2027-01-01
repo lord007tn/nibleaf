@@ -73,6 +73,12 @@ describe('legacy one-way Git webhook', () => {
     mocks.organization.mockResolvedValue({ metadata: JSON.stringify({ git: { repo: 'acme/docs', webhookSecret: 'metadata-secret' } }) });
   });
 
+  it('keeps a known reason for a failed push sync', async () => {
+    mocks.importGit.mockRejectedValueOnce(new AppError({ code: 'http:bad_request', details: { reason: 'no_pages' } }));
+    await runGitWebhookSync('org', 'site', 'main');
+    expect(mocks.store.mock.calls[0]?.[1]({ git: {}, legacy: {} }).git).toMatchObject({ lastSyncStatus: 'failed', lastSyncError: 'no_pages' });
+  });
+
   it('stores a fixed webhook failure and logs only the diagnostic description', async () => {
     const url = 'https://example.invalid/nav.json?token=fixture#private';
     mocks.importGit.mockRejectedValueOnce(new Error(url));

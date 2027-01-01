@@ -266,10 +266,11 @@ it('keeps the address of an include out of the answer, and names the file that h
 });
 
 it.each([
+  ['a nested include', 'README.md', '../docs/my%20file.md', { path: '../docs/my%20file.md', sourceFile: 'README.md' }],
   ['a file name that holds a token', 'private?token=SECRET.md', 'missing.md', { path: 'missing.md' }],
   ['a file name and a reference that both do', 'private?token=SECRET.md', 'https://host/a.md?token=SECRET', {}],
   ['a credential longer than what is shown', 'README.md', `SECRET${'a'.repeat(194)}@host/a.md`, { path: 'README.md' }],
-])('keeps %s out of the answer about a missing include', async (_case, file, reference, details) => {
+])('checks the missing include details for %s', async (_case, file, reference, details) => {
   mem.repoFiles.set(file, `# Page\n\n{% include "${reference}" %}`);
   const error = await runImport().catch((caught: unknown) => caught);
   expect(error).toMatchObject({ code: 'import:incomplete' });

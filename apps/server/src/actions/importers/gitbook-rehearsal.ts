@@ -23,8 +23,14 @@ import { decodeImportEntities } from './import-fidelity';
 import { protectImportCode } from './import-markdown-code';
 import { htmlImageReferences, markdownLinkDefinitions, markdownReferences, replaceImportReferences } from './import-references';
 import { createRehearsalStore, type RehearsalRow } from './import-store';
-import { importLocation, importName, repositoryFileName } from './repository-file';
+import { importLocation, importName, importRelativePath, importTitle } from './repository-file';
 import { emptySummary } from './types';
+
+const blockName = (kind: ImportRehearsalBlock['kind'], name: string) => {
+  if (kind === 'embed') return importLocation(name);
+  if (kind === 'openapi' || kind === 'unsupported') return importTitle(name);
+  return namedFile(name);
+};
 
 const PRIORITY_BLOCKS: ReadonlyArray<ImportRehearsalBlock['kind']> = [
   'page_condition',
@@ -110,7 +116,13 @@ const brokenAnchors = async (pages: ReadonlyArray<{ source: string; row: Rehears
         ids = headingIds(target.content);
         headings.set(target.id, ids);
       }
-      if (ids && !ids.has(fragment)) broken.push({ page: importName(source), target: importName(target.path), fragment: '…' });
+      if (ids && !ids.has(fragment)) {
+        broken.push({
+          page: importName(source),
+          target: importName(target.path),
+          fragment: /^[\p{L}\p{Nd}_-]{1,80}$/u.test(fragment) ? fragment : '…',
+        });
+      }
     }
   }
   return broken;
@@ -212,7 +224,7 @@ export const rehearseGitBookImport = async ({
     const editedAt = stored && changes.some((change) => change !== 'order') ? site.editedAt(stored.id) : undefined;
     return {
       source: importName(source),
-      title: importName(row.title),
+      title: importTitle(row.title),
       plannedPath: importLocation(plannedPath),
       path: importLocation(`/${row.path}`),
       status: !stored ? 'new' : changes.length > 0 ? 'changed' : 'identical',
@@ -258,7 +270,7 @@ export const rehearseGitBookImport = async ({
     createdAt: new Date().toISOString(),
     source: {
       repo: input.repo,
-      ref: importName(space.repo.ref),
+      ref: importTitle(space.repo.ref),
       revision: space.repo.revision,
       ...(space.config.root ? { folder: importName(space.config.root) } : {}),
       ...(input.sourceUrl ? { siteUrl: importLocation(input.sourceUrl) } : {}),
@@ -269,7 +281,7 @@ export const rehearseGitBookImport = async ({
     // Check only the final report: deduplication and page matching need the complete original paths.
     blockers: capped('blockers', [...blockers.values()]).map(({ kind, path, from }) => ({
       kind,
-      path: kind === 'include' ? repositoryFileName(path, '{% include %}') : importName(path),
+      path: kind === 'include' ? (importRelativePath(path) ?? '{% include %}') : importName(path),
       ...(from === undefined ? {} : { from: importName(from) }),
     })),
     pages,
@@ -279,7 +291,7 @@ export const rehearseGitBookImport = async ({
         const editedAt = site.editedAt(page.id);
         const language = 'languageId' in page && page.languageId !== base.target.languageId ? languageCode.get(page.languageId) : undefined;
         return {
-          title: importName(page.title),
+          title: page.title,
           path: importLocation(`/${page.path}`),
           ...(language ? { language } : {}),
           comments: attached.get(page.id)?.comments ?? 0,
@@ -308,11 +320,11 @@ export const rehearseGitBookImport = async ({
     blocks: blocks.map(({ page, name, ...block }) => ({
       ...block,
       page: namedFile(page),
-      ...(name === undefined ? {} : { name: block.kind === 'embed' ? importLocation(name) : namedFile(name) }),
+      ...(name === undefined ? {} : { name: blockName(block.kind, name) }),
     })),
     skipped: capped('skipped', [...space.skipped, ...unlistedFiles(space).map((path) => ({ path, reason: 'not_in_summary' as const }))]).map(
       ({ path, reason }) => ({
-        path: reason === 'external' || reason === 'section_link' ? importLocation(path) : importName(path),
+        path: reason === 'external' || reason === 'section_link' || reason === 'not_markdown' ? importLocation(path) : importName(path),
         reason,
       }),
     ),

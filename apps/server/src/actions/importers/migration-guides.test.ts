@@ -601,7 +601,7 @@ describe('a GitBook space', () => {
       { page: 'guides/webhooks/README.md', kind: 'openapi', name: 'GET /hooks' },
     ]);
     expect(report.links.map(({ reference }) => reference)).toEqual(['missing.md', '/broken/pages/xyz']);
-    expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['…', '…']);
+    expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['retry-limits', 'id-429']);
     // Links to another space are only in the import summary.
     expect(JSON.stringify({ ...report, pages: [] })).not.toContain('app.gitbook.com');
     expect((await importPages()).summary.warnings.join()).toContain('https://app.gitbook.com/s/AbC123/billing');

@@ -5,9 +5,10 @@ import { prisma } from '@nibleaf/database';
 import { logger } from '@nibleaf/logger';
 import type { GitConfigStored } from '@nibleaf/validators';
 import { z } from 'zod';
-import { badRequest } from '@/errors';
+import { AppError, badRequest } from '@/errors';
 import { nextDeploymentVersion, withPublishLock } from './deployments';
 import { importFromGitProvider } from './git-import';
+import { isWebhookFailure } from './git-webhook-error';
 import { describeError } from './importers/describe-error';
 import { logPlatformEvent } from './platform-events';
 import { readProjectGitSettings, writeProjectSettings } from './project-settings-storage';
@@ -137,10 +138,11 @@ export const runGitWebhookSync = async (organizationId: string, projectId: strin
     const { imported, updated, skipped, files } = summary;
     logger.info({ projectId, imported, updated, skipped, files }, 'git webhook sync imported');
   } catch (error) {
+    const reason = error instanceof AppError ? error.details?.reason : undefined;
     await patchStoredGitConfig(projectId, {
       lastSyncAt: new Date().toISOString(),
       lastSyncStatus: 'failed',
-      lastSyncError: 'import:failed',
+      lastSyncError: isWebhookFailure(reason) ? reason : 'import:failed',
     }).catch(() => undefined);
     logger.warn({ cause: describeError(error), projectId }, 'git webhook sync failed');
     return;

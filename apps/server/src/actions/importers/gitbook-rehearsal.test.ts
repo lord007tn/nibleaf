@@ -276,7 +276,7 @@ for (const [label, block, options = {}] of [
     });
     const report = await preview();
     // The page was parsed for its headings, which is where the preview used to fail.
-    expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['…']);
+    expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['nothing']);
     await runImport({ expected: report.guard });
     const content = mem.rows.find(({ slug }) => slug === 'home')?.content ?? '';
     expect(content).toContain('A\uFFFD\uFFFDB');
@@ -530,8 +530,8 @@ describe('what a preview reports', () => {
     ]);
     expect(report.links).toEqual([{ page: 'README.md', reference: 'absent.md' }]);
     expect(report.anchors).toEqual([
-      { page: 'README.md', target: 'setup', fragment: '…' },
-      { page: 'README.md', target: 'home', fragment: '…' },
+      { page: 'README.md', target: 'setup', fragment: 'custom-anchor' },
+      { page: 'README.md', target: 'home', fragment: 'nowhere' },
     ]);
     expect(report.blocks).toEqual([
       { page: 'README.md', kind: 'condition', count: 1 },
@@ -626,7 +626,7 @@ it('keeps source queries, fragments and include arguments out of the preview, it
       `{% include "${'a'.repeat(210)}?token=fixture" %}`,
       `![Image](${url}#private)`,
       '[Lost](missing.md?token=fixture#private)',
-      '[Heading](#private)',
+      '[Heading](#private=value)',
     ].join('\n\n'),
     'extra#private.md': '# Extra',
     [`${'b'.repeat(240)}.md`]: '# Long',
@@ -634,6 +634,7 @@ it('keeps source queries, fragments and include arguments out of the preview, it
   const report = await preview();
   expect(report.importable).toBe(false);
   expect(report.blockers).toHaveLength(2);
+  expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['…']);
   expect(report.skipped).toContainEqual({ path: 'b'.repeat(200), reason: 'not_in_summary' });
   for (const block of report.blockers) expect(block).toMatchObject({ kind: 'include', path: '{% include %}', from: 'README.md' });
   const wording = { t: (key: string) => key, number: String, dateTime: String, language: String };
@@ -641,4 +642,19 @@ it('keeps source queries, fragments and include arguments out of the preview, it
     expect(text).toContain('README.md');
     expect(text).not.toMatch(/fixture|private|\?|a{200}|b{201}/);
   }
+});
+
+it('names missing files relative to the page in a nested folder', async () => {
+  commit({
+    'SUMMARY.md': '* [FAQ](guides/start.md)',
+    'guides/start.md':
+      '# FAQ: billing\n\n{% include "../intro%20one.md" %}\n\n[More](../more.md)\n\n![Lost](../art.png)\n\n[Top](#عنوان-2)\n\n{% swagger path="/items/{id}:cancel" method="post" %}{% endswagger %}',
+  });
+  const report = await preview();
+  expect(report.pages[0]?.title).toBe('FAQ: billing');
+  expect(report.blockers).toContainEqual({ kind: 'include', path: '../intro%20one.md', from: 'guides/start.md' });
+  expect(report.images).toContainEqual({ page: 'guides/start.md', reference: '../art.png', status: 'missing' });
+  expect(report.links).toContainEqual({ page: 'guides/start.md', reference: '../more.md' });
+  expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['عنوان-2']);
+  expect(report.blocks).toContainEqual({ kind: 'openapi', page: 'guides/start.md', name: 'POST /items/{id}:cancel' });
 });

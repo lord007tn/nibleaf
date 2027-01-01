@@ -2,7 +2,7 @@ import { createLogger } from '@nibleaf/logger';
 import { AppError } from '@/errors';
 import { importTransactionFailure } from '../import-draft';
 import { describeError } from './describe-error';
-import { repositoryFileDetails } from './repository-file';
+import { importRelativePath, repositoryFileDetails } from './repository-file';
 import type { ImporterSourceId, ImportProgress } from './types';
 
 const log = createLogger({ module: 'imports' });
@@ -35,7 +35,7 @@ export const cleanUpImport = async (
 const LANGUAGE_TAG = /^[a-z]{2}(?:-[a-z]{2})?$/i;
 
 /** What the details of an answer may hold, whoever wrote them. A reason is always a word from our own source. */
-const checkedDetails = (details: Record<string, unknown>): Record<string, unknown> => {
+const checkedDetails = (details: Record<string, unknown>, include: boolean): Record<string, unknown> => {
   const kept: Record<string, unknown> = {};
   if (typeof details.reason === 'string' && /^[a-z_]{1,40}$/.test(details.reason)) kept.reason = details.reason;
   if (details.provider === 'github') kept.provider = details.provider;
@@ -43,7 +43,8 @@ const checkedDetails = (details: Record<string, unknown>): Record<string, unknow
   if (typeof details.mayHaveChanged === 'boolean') kept.mayHaveChanged = details.mayHaveChanged;
   for (const key of ['path', 'sourceFile']) {
     const value = details[key];
-    const path = typeof value === 'string' ? repositoryFileDetails(value).path : undefined;
+    if (typeof value !== 'string') continue;
+    const path = include && key === 'path' ? importRelativePath(value) : repositoryFileDetails(value).path;
     if (path !== undefined) kept[key] = path;
   }
   if (Array.isArray(details.tags)) kept.tags = details.tags.filter((tag) => typeof tag === 'string' && LANGUAGE_TAG.test(tag));
@@ -56,7 +57,7 @@ const checkedDetails = (details: Record<string, unknown>): Record<string, unknow
  * typed there. Here those names come from the imported source.
  */
 const checkedAnswer = (answer: AppError): AppError => {
-  const details = checkedDetails(answer.details ?? {});
+  const details = checkedDetails(answer.details ?? {}, answer.code === 'import:incomplete' && typeof answer.details?.sourceFile === 'string');
   // These two families write page titles and addresses into the message.
   const shared = /^(?:page|branch):/.test(answer.code);
   return new AppError({
@@ -98,6 +99,14 @@ export const importFailure = (error: unknown, context: FailedImport): AppError =
     const event = { projectId, importer, stage: progress.stage, answer: answer.code, cause: describeError(answer.cause ?? error) };
     if (answer.status >= 500) log.error(event, 'import failed');
     else log.warn(event, 'import refused');
+  }
+  // The one-way importer saves pages as it goes. A conflict cannot undo earlier writes.
+  if (context.importer === 'git' && answer.code === 'database:conflict') {
+    return new AppError({
+      code: answer.code,
+      message: 'The import stopped because of another change. Check your pages before retrying.',
+      details: { mayHaveChanged: true },
+    });
   }
   // The global middleware logs 5xx answers too. Only our own diagnostic above may inspect the cause.
   return checkedAnswer(answer);

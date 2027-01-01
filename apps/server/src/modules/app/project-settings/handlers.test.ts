@@ -92,6 +92,18 @@ describe('website settings partition', () => {
     expect(stored).toMatchObject({ data: { git: { lastSyncStatus: 'failed' } } });
     expect(JSON.stringify(stored)).not.toMatch(/example\.invalid|fixture|private/);
   });
+  it('returns a known sync reason and does not promise rollback on a one-way Git conflict', async () => {
+    mocks.access.mockResolvedValue({ organizationId: 'site-org', role: 'admin' });
+    mocks.git.mockResolvedValue({ settings: { lastSyncStatus: 'failed', lastSyncError: 'no_pages' } });
+    expect(await (await app.request(url)).json()).toMatchObject({ data: { git: { lastSyncError: 'no_pages' } } });
+    mocks.importGit.mockRejectedValue({ code: 'P2034' });
+    const response = await app.request(`${url}/git/import`, { method: 'POST' });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'database:conflict', message: expect.not.stringContaining('preserved'), details: { mayHaveChanged: true } },
+    });
+  });
+
   it('requires fresh access to the identified website', async () => {
     mocks.access.mockRejectedValue(new AppError({ code: 'database:not_found' }));
     expect((await app.request(url)).status).toBe(404);
