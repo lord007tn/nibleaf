@@ -215,7 +215,7 @@ export const BLOG_MANIFEST = [
     description: 'قارن Docusaurus وMkDocs Material وStarlight وFumadocs وBookStack وWiki.js وNibleaf وفق نموذج التأليف والبحث والعربية والاستضافة.',
     language: 'ar',
     datePublished: '2026-09-03',
-    dateModified: '2026-12-29',
+    dateModified: '2027-01-01',
     tags: ['مقارنة', 'مفتوح المصدر', 'منصات التوثيق'],
     related: ['open-source-documentation-tools', 'self-host-documentation-site-docker-compose-ar', 'docs-should-live-in-plain-markdown-ar'],
     translationOf: 'open-source-documentation-tools',
@@ -645,7 +645,7 @@ export const BLOG_MANIFEST = [
     description:
       'A source-backed GitBook and Mintlify comparison covering editors, Git workflows, API docs, pricing, multilingual content, and self-hosting.',
     datePublished: '2026-08-15',
-    dateModified: '2026-12-29',
+    dateModified: '2027-01-01',
     tags: ['comparison', 'gitbook', 'mintlify'],
     related: ['open-source-documentation-tools', 'docs-should-live-in-plain-markdown', 'introducing-nibleaf-open-source-mintlify-alternative'],
     readingMinutes: 8,
@@ -789,7 +789,7 @@ export const BLOG_MANIFEST = [
       'introducing-nibleaf-open-source-mintlify-alternative',
     ],
     translationOf: 'open-source-documentation-tools-ar',
-    readingMinutes: 7,
+    readingMinutes: 8,
     faqs: [
       {
         question: 'What is the best open-source documentation tool?',

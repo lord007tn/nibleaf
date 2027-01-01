@@ -3165,6 +3165,7 @@
   "settings_integrations_verifiedtoast": "整合核实",
   "settings_integrations_deletedtoast": "删除整合",
   "settings_integrations_testmessage": "Nibleaf整合核查成功.",
+  "marketing.alternatives.other": "其他替代方案",
   "marketing.release.searchPublishing": "每次发布均提供内置全文搜索和模糊搜索",
   "marketing.release.searchCapability": "内置全文搜索和模糊搜索",
   "marketing.release.stack": "PostgreSQL、Hono、TanStack Start、BullMQ、内置搜索、兼容 S3 的存储，以及可选的 Qdrant 和 ClickHouse 服务共同构成部署架构。引导式 Docker Compose 安装程序从固定的公共容器安装 v0.2.1，该镜像仅发布 linux/amd64 版本。",

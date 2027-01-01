@@ -23,7 +23,7 @@ const sourceBySlug = new Map(
 
 it('distinguishes team fees from site prices and keeps Mintlify Starter paid', () => {
   const post = sourceBySlug.get('gitbook-vs-mintlify');
-  expect(post).toContain('## Pricing as of December 29, 2026');
+  expect(post).toContain('## Pricing as of January 1, 2027');
   expect(post).toContain('$12 per team member');
   expect(post).toContain('$15 per team member');
   expect(post).toContain('Starter and Pro cost $150 and $450');
@@ -77,7 +77,7 @@ it.each([
   ['documentation-migration-seo-cutover-lab', '2026-12-29'],
   ['documentation-migration-seo-cutover-lab-ar', '2026-12-29'],
   ['open-source-documentation-tools', '2027-01-01'],
-  ['open-source-documentation-tools-ar', '2026-12-29'],
+  ['open-source-documentation-tools-ar', '2027-01-01'],
   ['introducing-nibleaf-open-source-mintlify-alternative', '2027-01-01'],
 ])('dates the last change to %s in its front matter and the manifest', (slug, date) => {
   expect(sourceEntries.find((entry) => entry.slug === slug)?.dateModified).toBe(date);

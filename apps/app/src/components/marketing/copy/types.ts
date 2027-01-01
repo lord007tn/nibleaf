@@ -16,7 +16,7 @@
  * availability on Nibleaf Cloud is worded only through `availability.ts`.
  */
 
-import type { ComparisonImage, MigrationOutcome } from '@/lib/comparison-data';
+import type { AlternativeField, ComparisonImage, MigrationOutcome } from '@/lib/comparison-data';
 import type { RolloutCapability } from './availability';
 import type { ContactKey } from './contact-addresses';
 
@@ -349,6 +349,7 @@ export type ComparisonSourceKey =
   | 'multiRepo'
   | 'selfHosting'
   | 'plans'
+  | 'rtl'
   | 'renderer'
   | 'documentation'
   | 'internationalization';
@@ -359,14 +360,23 @@ export type ComparisonSourceKey =
  * for Arabic, `comparisons.ar.ts`.
  */
 export interface ComparisonPageCopy {
-  hero: { compareEyebrow: string; alternativesEyebrow: string; disclosure: (asOf: string) => string; availability: RichText };
+  hero: { compareEyebrow: string; disclosure: (asOf: string) => string; availability: RichText };
   /** The capture each page shows; the page's data picks one. */
   images: Record<ComparisonImage, Omit<MediaRef, 'key'>>;
-  /** On the alternatives pages of tools with an importer. */
+  /** How to move content from each product. */
   migration: { title: (competitor: string) => string; outcomes: Record<MigrationOutcome, string>; guide: string };
   /** Shown on the GitBook and Mintlify pages. */
   guide: { label: string; text: RichText };
-  alternatives: { title: string; ourProduct: string; bestFor: string };
+  alternatives: {
+    navLabel: string;
+    ourProduct: string;
+    checked: string;
+    title: (competitor: string) => string;
+    link: (competitor: string) => string;
+    bestFor: string;
+    fields: Record<AlternativeField, string>;
+    unverified: string;
+  };
   pricing: {
     eyebrow: string;
     compareTitle: (competitor: string) => string;

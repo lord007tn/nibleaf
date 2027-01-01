@@ -75,10 +75,42 @@ describe('competitor facts', () => {
     }
   });
 
-  it('says that a Mintlify import over the limit stops', () => {
+  it.each([
+    { lang: 'en', pages: roundups },
+    { lang: 'ar', pages: roundupsAr },
+  ])('shows checked Scalar and Starlight facts and manual migration steps in $lang', ({ pages, lang }) => {
+    const english = lang === 'en';
+    for (const { alternatives } of pages) {
+      expect(alternatives.find(({ name }) => name === 'Scalar')?.facts).toMatchObject({
+        editor: english ? 'Web editor, or Markdown and MDX files' : 'محرّر ويب أو ملفات Markdown وMDX',
+        hosting: english ? 'Hosted, with self-hosting for the API reference' : 'مستضاف، ويمكنك استضافة مرجع API ذاتيًا',
+        license: english ? 'MIT for the API reference and client' : 'ترخيص MIT لمرجع API وعميله',
+        domains: english ? 'Included from Pro' : 'متاحة بدءًا من خطة Pro',
+        price: english ? '$150/month, or $125/month billed yearly (Pro)' : '$150 شهريًا أو $125 شهريًا عند الدفع سنويًا (Pro)',
+      });
+      expect(alternatives.find(({ name }) => name === 'Starlight')?.facts).toMatchObject({
+        editor: english ? 'Any code editor' : 'أي محرّر شيفرة',
+        git: english ? 'Files in your Git repository' : 'ملفات في مستودع Git الخاص بك',
+        license: 'MIT',
+      });
+    }
+    const readme = pages.find(({ slug }) => slug === 'readme')?.migration.source;
+    expect(readme).toContain(lang === 'en' ? 'no ReadMe importer' : 'لا يوجد في Nibleaf مستورد خاص بـ ReadMe');
+    expect(readme).toMatch(/Markdown.*GitBook.*GitHub/);
+    expect(readme).toContain(english ? 'private repository' : 'مستودع خاص');
+    expect(pages.find(({ slug }) => slug === 'readme')?.migration.rows).toContainEqual(
+      expect.objectContaining({ outcome: 'lost', text: expect.stringMatching(/Markdown.*doc:limits/) }),
+    );
+    const redirects = pages.find(({ slug }) => slug === 'mintlify')?.migration.rows.find(({ item }) => item === 'redirects');
+    expect(redirects?.outcome).toBe('lost');
+    expect(redirects?.text).toContain(lang === 'en' ? 'Settings → Redirects' : 'الإعدادات ← إعادة التوجيه');
+    expect(redirects?.text).toMatch(/old-guide.*guides\/setup/);
+  });
+
+  it('says any failed Mintlify import preserves the draft', () => {
     const answer = (pages: typeof comparisons) => pages.find(({ slug }) => slug === 'nibleaf-vs-mintlify')?.faqs[3]?.a;
-    expect(answer(comparisons)).toContain('A larger import stops, and your draft stays as it was.');
-    expect(answer(comparisonsAr)).toContain('ويتوقف الاستيراد الأكبر من ذلك، وتبقى مسودتك كما كانت.');
+    expect(answer(comparisons)).toContain('A larger import stops. If any Mintlify import fails, your draft stays as it was.');
+    expect(answer(comparisonsAr)).toContain('يتوقف الاستيراد إذا تجاوز هذا الحدّ. وإذا فشل الاستيراد من Mintlify لأي سبب، تبقى مسودتك كما كانت.');
     expect(answer(comparisons)).not.toContain('skipped');
     expect(answer(comparisonsAr)).not.toContain('يُتجاوز');
   });

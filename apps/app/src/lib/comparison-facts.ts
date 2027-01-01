@@ -7,7 +7,7 @@ import { PRICING_FACTS } from '@/components/marketing/copy/pricing-facts';
  * both languages. The evidence rules in comparison-data.ts apply to every value.
  */
 
-/** The day the competitor pricing pages were last checked. */
+/** Detailed plan tables have a separate review date from the five-tool roundups. */
 const PRICES_CHECKED_ON = '2026-12-29';
 
 export const MINTLIFY_FACTS = {
@@ -23,6 +23,12 @@ export const GITBOOK_FACTS = {
   ultimate: { annual: 250, monthly: 300, credits: 10_000 },
   perUser: { annual: 12, monthly: 15 },
   annualFreeMonths: 2,
+} as const;
+
+export const SCALAR_FACTS = {
+  asOf: '2027-01-01',
+  sourceUrl: 'https://scalar.com/pricing',
+  pro: { monthly: 150, annual: 125 },
 } as const;
 
 export const README_FACTS = {
@@ -45,7 +51,7 @@ export const usd = (amount: number): string => `$${amount}`;
 export const count = (value: number): string => value.toLocaleString('en-US');
 
 /** `December 29, 2026`, or `29 ديسمبر 2026`. */
-export const checkedOn = (lang: 'en' | 'ar'): string =>
+export const checkedOn = (lang: 'en' | 'ar', date = PRICES_CHECKED_ON): string =>
   new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
-    new Date(PRICES_CHECKED_ON),
+    new Date(date),
   );

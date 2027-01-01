@@ -1,3 +1,5 @@
+import { 'marketing.alternatives.other' as otherAlternatives } from '@nibleaf/i18n/messages';
+import { checkedOn, SCALAR_FACTS } from '@/lib/comparison-facts';
 import { PRICING_FACTS } from './pricing-facts';
 import type { ComparisonPageCopy } from './types';
 
@@ -6,7 +8,6 @@ const { selfHostedRelease: release } = PRICING_FACTS;
 export const comparisonPageEn: ComparisonPageCopy = {
   hero: {
     compareEyebrow: 'Comparison',
-    alternativesEyebrow: 'Alternatives',
     disclosure: (asOf) =>
       `We build Nibleaf, so read this page as an informed but interested party: every price was checked against the vendor’s official pricing page as of ${asOf} and links to its source, and everything Nibleaf doesn’t do yet is disclosed plainly.`,
     availability: [
@@ -57,7 +58,23 @@ export const comparisonPageEn: ComparisonPageCopy = {
       '.',
     ],
   },
-  alternatives: { title: 'The alternatives, honestly', ourProduct: 'Our product', bestFor: 'Best for:' },
+  alternatives: {
+    navLabel: otherAlternatives({}, { locale: 'en' }),
+    ourProduct: 'Our product',
+    checked: `We checked the comparison table on ${checkedOn('en', SCALAR_FACTS.asOf)}.`,
+    title: (name) => `Five ${name} alternatives compared`,
+    link: (name) => `${name} alternatives`,
+    bestFor: 'Best for:',
+    unverified: 'Not verified',
+    fields: {
+      editor: 'Editor',
+      git: 'Git workflow',
+      hosting: 'Hosting',
+      license: 'License or source',
+      domains: 'Custom domains',
+      price: 'Starting price',
+    },
+  },
   pricing: {
     eyebrow: 'Pricing',
     compareTitle: (competitor) => `${competitor} pricing vs Nibleaf`,
@@ -91,6 +108,7 @@ export const comparisonPageEn: ComparisonPageCopy = {
       multiRepo: 'Multi-repo on Enterprise',
       selfHosting: 'Self-hosting on Enterprise (pricing)',
       plans: 'Plans and capabilities',
+      rtl: 'GitBook right-to-left text (checked January 1, 2027)',
       renderer: 'Published-site renderer',
       documentation: 'Documentation',
       internationalization: 'Internationalization',

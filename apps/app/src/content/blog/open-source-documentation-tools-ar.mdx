@@ -4,7 +4,7 @@ metaTitle: 'مقارنة 7 أدوات توثيق مفتوحة المصدر في 
 description: 'قارن Docusaurus وMkDocs Material وStarlight وFumadocs وBookStack وWiki.js وNibleaf وفق نموذج التأليف والبحث والعربية والاستضافة.'
 language: 'ar'
 datePublished: '2026-09-03'
-dateModified: '2026-12-29'
+dateModified: '2027-01-01'
 tags: ['مقارنة', 'مفتوح المصدر', 'منصات التوثيق']
 related: ['open-source-documentation-tools', 'self-host-documentation-site-docker-compose-ar', 'docs-should-live-in-plain-markdown-ar']
 translationOf: 'open-source-documentation-tools'
@@ -44,43 +44,58 @@ faqs:
 
 ## الأدوات السبع في نظرة واحدة
 
-| الأداة | نموذج التأليف | البحث | العربية وRTL | الاستضافة | الأنسب لـ |
-| --- | --- | --- | --- | --- | --- |
-| **Docusaurus** | Git وMarkdown/MDX | Algolia أو إضافات محلية | i18n مدمج وRTL | إخراج ثابت | فرق React مع توثيق ذي إصدارات |
-| **MkDocs Material** | Git وMarkdown | بحث محلي بمحللات لغوية | عبر إضافة i18n | إخراج ثابت | فرق Python ومشاريع MkDocs القائمة |
-| **Starlight** | Git وMarkdown/MDX | Pagefind مدمج | توجيه متعدد اللغات وRTL | إخراج ثابت | مواقع Astro السريعة قليلة الإعداد |
-| **Fumadocs** | MDX داخل التطبيق | Orama أو Algolia | مسارات ومحللات لكل لغة | مع تطبيق Next.js | توثيق جزء من منتج React |
-| **BookStack** | محرر مرئي أو Markdown | بحث داخلي | واجهة مترجمة وحدود في ربط الترجمات | PHP وMySQL | قواعد المعرفة الداخلية |
-| **Wiki.js** | عدة محررات وقاعدة بيانات | محركات قابلة للتبديل | مساحات أسماء للغات | Node.js | تثبيتات قائمة تحتاج مزامنة Git |
-| **Nibleaf** | محرر مرئي يعيد Markdown | Orama ومسارات اختيارية في المصدر | أشجار لغات وواجهة عربية وRTL | سحابة تجريبية أو Docker Compose | فرق مختلطة تريد تحريراً مرئياً وملكية Markdown |
+| الأداة | الترخيص | نموذج التأليف | البحث | العربية وRTL | الاستضافة | الأنسب لـ |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Docusaurus** | MIT | Git وMarkdown/MDX | Algolia أو إضافات محلية | i18n مدمج وRTL | إخراج ثابت | فرق React مع توثيق ذي إصدارات |
+| **MkDocs Material** | MIT | Git وMarkdown | بحث محلي بمحللات لغوية | واجهة مترجمة وRTL، ومشروع لكل لغة | إخراج ثابت | مشاريع MkDocs القائمة؛ ينتهي دعمه في 5 مايو 2027 |
+| **Starlight** | MIT | Git وMarkdown/MDX | Pagefind مدمج | توجيه متعدد اللغات وRTL | إخراج ثابت | مواقع Astro قليلة الإعداد |
+| **Fumadocs** | MIT | MDX داخل التطبيق | ZBSearch مدمج، ويمكن استبداله بـ Algolia أو غيره | صفحات لكل لغة وبحث حسب اللغة | مع تطبيقك | توثيق جزء من منتج Next.js أو React |
+| **BookStack** | MIT | محرر مرئي أو Markdown | بحث داخلي | واجهة مترجمة، ولا يذكر التوثيق طريقة لربط الصفحات المترجمة | PHP وMySQL أو MariaDB | قواعد المعرفة الداخلية |
+| **Wiki.js** | AGPL-3.0 | عدة محررات وقاعدة بيانات | بحث مدمج عبر PostgreSQL | واجهة مترجمة وربط الصفحات بين اللغات | Node.js وPostgreSQL | قواعد معرفة داخلية تحتاج مزامنة Git؛ الإصدار 3.x حديث |
+| **Nibleaf** | AGPL-3.0 | محرر مرئي يعيد Markdown | Orama مدمج، ومسار هجين اختياري عبر Qdrant منذ v0.2.1 | أشجار لغات وواجهة عربية وRTL | سحابة تجريبية أو Docker Compose | فرق مختلطة تريد تحريراً مرئياً وملكية Markdown |
 
 ## مولدات docs-as-code
 
 ### Docusaurus
 
-Docusaurus خيار عملي للفرق الهندسية التي تحتاج إصدارات وثائق وMDX ونظام إضافات واسعاً. يملك نظام i18n ناضجاً ويدعم لغات RTL. الكلفة هي بناء أثقل من بعض البدائل، وحاجة التخصيص إلى React. لا تفترض أن Algolia جزء مجاني من كل مشروع؛ تحقق من أهلية DocSearch أو اختر بحثاً محلياً. يشرح دليل [الانتقال من Docusaurus](https://docs.nibleaf.com/ar/use-nibleaf/migrate-from-docusaurus) كيفية نقل الصفحات عبر Git ومراجعة مكوّنات MDX.
+Docusaurus خيار عملي للفرق الهندسية التي تحتاج إصدارات وثائق وMDX ونظام إضافات واسعاً. يملك نظام i18n ناضجاً ويدعم لغات RTL. الكلفة هي حاجة التخصيص العميق إلى React. برنامج Algolia DocSearch المجاني متاح [للتوثيق التقني العام والمدونات التقنية](https://docsearch.algolia.com/docs/who-can-apply)؛ تحقق من أهلية موقعك أو اختر بحثاً محلياً. يشرح دليل [الانتقال من Docusaurus](https://docs.nibleaf.com/ar/use-nibleaf/migrate-from-docusaurus) كيفية نقل الصفحات عبر Git ومراجعة مكوّنات MDX.
 
 ### MkDocs Material
 
-يقدم MkDocs Material إعداداً واضحاً عبر YAML وبحثاً محلياً جيداً، ويظل مناسباً خصوصاً لفرق Python. أعلنت الجهة المطورة أن 9.7.0 كان آخر إصدار ميزات وأن العمل انتقل إلى Zensical المتوافق مع ملفات `mkdocs.yml`. للمشروع القائم، تحقق من نافذة الإصلاحات. للمشروع الجديد، قيّم الاثنين معاً.
+يقدم MkDocs Material إعداداً واضحاً عبر YAML وبحثاً محلياً جيداً، لكن له الآن موعد نهاية. أعلنت الجهة المطورة أن 9.7.0 كان [آخر إصدار يضيف ميزات](https://squidfunk.github.io/mkdocs-material/changelog/). وتستمر الإصلاحات الحرجة والتحديثات الأمنية حتى [نهاية دعم المشروع في 5 مايو 2027](https://github.com/squidfunk/mkdocs-material#readme).
+
+يطوّر الفريق نفسه الآن [Zensical](https://zensical.org/)، وهو بديل بترخيص MIT يقرأ ملف `mkdocs.yml` الحالي. خرج الإصدار 0.1.0 [من المرحلة التجريبية الأولى](https://zensical.org/upcoming-changes/) في نوفمبر 2026. لا يشغّل Zensical أي إضافة MkDocs كانت، بل [يتجاهل إعدادات الإضافات غير المدعومة دون تنبيه](https://zensical.org/docs/compatibility/mkdocs/plugins/)، فراجع قائمة إضافاتك قبل الانتقال. ويهم ذلك المواقع متعددة اللغات خصوصاً: توقف تطوير إضافة [`mkdocs-static-i18n`](https://github.com/ultrabug/mkdocs-static-i18n)، ولا تذكرها صفحة الإضافات في Zensical.
+
+للمشروع القائم، اختبر الانتقال إلى Zensical قبل مايو. وللمشروع الجديد، لا تبدأ بـ MkDocs Material.
 
 ### Starlight
 
-يجمع Starlight بين إخراج Astro السريع وPagefind المدمج ودعم التوجيه متعدد اللغات وRTL. يناسب فريقاً يريد موقعاً ثابتاً بتهيئة محدودة. منظومة الإضافات أصغر من Docusaurus، وتوثيق الإصدارات يعتمد عادة على المجتمع لا على ميزة أساسية.
+يجمع Starlight بين إخراج Astro الثابت وPagefind المدمج ودعم التوجيه متعدد اللغات وRTL. يناسب فريقاً يريد موقعاً ثابتاً بتهيئة محدودة. أما توثيق الإصدارات فيحتاج إلى [إضافة من المجتمع](https://starlight.astro.build/resources/plugins/)، لأنه ليس ميزة أساسية.
 
 ### Fumadocs
 
-اختر Fumadocs عندما يجب أن يعيش التوثيق داخل تطبيق Next.js أو React ويشارك مكوناته ونظامه البصري. يمنحك مرونة كبيرة وبحث Orama، لكنه إطار تتوقع معه كتابة React وصيانة التكامل داخل تطبيقك.
+اختر [Fumadocs](https://www.fumadocs.dev/) عندما يجب أن يعيش التوثيق داخل تطبيقك ويشارك مكوناته ونظامه البصري. يعمل مع Next.js وReact Router وTanStack Start وWaku وAstro. يستخدم [البحث المدمج](https://www.fumadocs.dev/docs/headless/search/orama) الآن ZBSearch ويفهرس كل اللغات دون إعداد إضافي. يمنحك مرونة كبيرة، لكنه إطار تتوقع معه كتابة React وصيانة التكامل داخل تطبيقك. كتب مطوّر واحد [معظم تعديلاته](https://github.com/fuma-nama/fumadocs/graphs/contributors)، فضع ذلك في حسابك للمشاريع الطويلة.
 
 ## منصات المحرر المرئي
 
 ### BookStack
 
-BookStack موسوعة PHP/Laravel واضحة ببنية كتب وفصول وصفحات، ومحررين مرئي وMarkdown، وبحث مدمج وخيارات دخول مؤسسية. قوته في المعرفة الداخلية. لا يملك نموذجاً متكاملاً لربط نسخ المحتوى المترجمة، وتحتاج تجربة RTL إلى اختبار واقعي قبل اعتماده لموقع منتج عربي.
+[BookStack](https://www.bookstackapp.com/) موسوعة PHP/Laravel واضحة ببنية كتب وفصول وصفحات، ومحررين مرئي وMarkdown، وبحث مدمج وخيارات دخول مؤسسية. قوته في المعرفة الداخلية. يشرح [توثيق اللغات](https://www.bookstackapp.com/docs/admin/language-config/) ترجمة الواجهة، ومنها العربية، لكنه لا يذكر ربط نسخ المحتوى المترجمة ولا يعد بدعم التخطيط من اليمين إلى اليسار (RTL). اختبر الأمرين بصفحات حقيقية قبل اعتماده لموقع منتج عربي.
 
 ### Wiki.js
 
-يوفر Wiki.js عدة محررات وخيارات بحث ودخول ومزامنة ثنائية مع مستودع Git. الإصدار المستقر 2.5.x مناسب للتثبيتات القائمة، لكن مسار الإصدار 3 طويل وغير محدد الموعد. افصل بين صلاحية الاستمرار على تثبيت قائم وقرار بدء مشروع جديد.
+يوفر [Wiki.js](https://js.wiki/) عدة محررات وخيارات دخول مؤسسية ومزامنة ثنائية مع مستودع Git. صدر [الإصدار المستقر 3.0](https://js.wiki/blog) في 1 نوفمبر 2026 بعد سنوات من التطوير، وتتوالى إصدارات 3.x منذ ذلك الحين. يتطلب الإصدار 3 قاعدة [PostgreSQL 17 أو أحدث](https://docs.js.wiki/setup/requirements)، ويتيح ربط الصفحات [كنسخ لغوية بعضها من بعض](https://docs.js.wiki/admin/locale).
+
+إذا كنت تستخدم 2.x، [فلا يمكن الترقية في المكان نفسه](https://docs.js.wiki/setup/upgrade). عليك تصدير حزمة ترحيل ثم استيرادها في تثبيت 3.x جديد، وستحتاج بعض المخططات والمعادلات والتبويبات والروابط النسبية إلى إصلاح. عمر الإصدار 3 شهران فقط، فجرّب الترحيل أو اختبر صفحات حقيقية قبل أن تلتزم به.
+
+#### ماذا تستخدم بدلاً من Wiki.js؟
+
+يعتمد الجواب على من يقرأ الصفحات:
+
+- **قاعدة معرفة داخلية للفريق**: اختر **BookStack**. يوفر الكتابة في المتصفح والدخول المؤسسي ببنية كتب وفصول أكثر صرامة، لكن موقعه لا يذكر مزامنة ثنائية مع Git.
+- **توثيق عام لمنتج**: اختر **Docusaurus** أو **Starlight** إذا كان الكتّاب يعملون في Git. وإذا احتاجوا إلى محرّر المتصفح، فقيّم **Nibleaf**، وهو مشروعنا.
+
+لا يملك Nibleaf مستورداً لـ Wiki.js. ينتقل المحتوى بصيغة Markdown: زامن محتواك مع مستودع GitHub، ثم [اربط المستودع بـ Nibleaf](https://docs.nibleaf.com/ar/use-nibleaf/git-authoring). توقّع إعادة كتابة ما يستخدم صياغة خاصة بـ Wiki.js، مثل كتل المحتوى والتبويبات. وراجع الروابط والصور في كل صفحة قبل الانتقال.
 
 <Callout title="إفصاح">
 Nibleaf مشروعنا. لذلك افحص ادعاءاته بالطريقة نفسها التي تفحص بها البدائل: من المصدر والإصدار المنشور وتجربة استعادة قابلة للتكرار.
@@ -94,12 +109,14 @@ Nibleaf مشروع AGPL-3.0 يحاول الجمع بين محرر كتلي دا�
 
 ## كيف تحسم الاختيار؟
 
-- إذا كان المهندسون يكتبون داخل Git، اختبر Docusaurus للإصدارات والمنظومة، وStarlight للبساطة والسرعة ودعم اللغات.
-- إذا كان التوثيق جزءاً من تطبيق Next.js، اختبر Fumadocs.
-- إذا كان لديك مشروع MkDocs مستقر، لا تهاجر لمجرد ظهور بديل؛ قارن كلفة البقاء بخطة Zensical.
-- إذا كان المطلوب قاعدة معرفة داخلية، اختبر BookStack قبل منصات المنتج الأوسع.
+- إذا كان المهندسون يكتبون داخل Git، اختبر Docusaurus للإصدارات والمنظومة، وStarlight للبساطة ودعم اللغات وRTL.
+- إذا كان التوثيق جزءاً من تطبيق Next.js أو React، اختبر Fumadocs.
+- إذا كان لديك مشروع MkDocs Material، اختبر موقعك مع Zensical الآن، وخطّط للانتقال قبل نهاية الدعم في 5 مايو 2027.
+- إذا كان المطلوب قاعدة معرفة داخلية، اختبر BookStack قبل منصات المنتج الأوسع، أو Wiki.js 3.x إذا احتجت إلى مزامنة Git.
 - إذا كان غير المطورين يكتبون باستمرار أو كانت العربية وRTL شرطاً، اختبر Nibleaf مع تصدير واستعادة حقيقيين.
+
+إذا كنت تغادر أداة مستضافة، فابدأ بما ستتخلى عنه. تقارن أدلتنا لبدائل [GitBook](/ar/alternatives/gitbook) و[Mintlify](/ar/alternatives/mintlify) و[ReadMe](/ar/alternatives/readme) الخيارات المتاحة لكل منها.
 
 راجع في عينة واحدة: صفحة طويلة، جدولاً عريضاً، شيفرة مختلطة الاتجاه، صورة، رابطاً داخلياً، ترجمة ذات مسار مختلف، ونتيجة بحث عربية. صدّر العينة ثم أعد استيرادها في بيئة نظيفة. عندها يصبح القرار مبنياً على سير العمل والملكية، لا على عرض توضيحي.
 
-المراجع راجعت في 2026-09-03: [توثيق Docusaurus](https://docusaurus.io/docs)، [توثيق Starlight](https://starlight.astro.build/)، [Git Sync في GitBook](https://gitbook.com/docs/getting-started/git-sync)، و[توثيق Mintlify](https://mintlify.com/docs). قد تتغير المنتجات والأسعار؛ تحقق من المصدر والإصدار الذي ستستخدمه.
+تحققنا من الحقائق في 1 يناير 2027. أخذنا كل ترخيص من ملف LICENSE في مستودع المشروع: [Docusaurus](https://github.com/facebook/docusaurus/blob/main/LICENSE)، [MkDocs Material](https://github.com/squidfunk/mkdocs-material/blob/master/LICENSE)، [Starlight](https://github.com/withastro/starlight/blob/main/LICENSE)، [Fumadocs](https://github.com/fuma-nama/fumadocs/blob/dev/LICENSE)، [BookStack](https://github.com/BookStackApp/BookStack/blob/development/LICENSE)، [Wiki.js](https://github.com/requarks/wiki/blob/scarlett/LICENSE)، و[Nibleaf](https://github.com/lord007tn/nibleaf/blob/main/LICENSE). مراجع أخرى: [توثيق Docusaurus](https://docusaurus.io/docs)، [توثيق Starlight](https://starlight.astro.build/)، [Git Sync في GitBook](https://gitbook.com/docs/getting-started/git-sync)، و[توثيق Mintlify](https://mintlify.com/docs). قد تتغير المنتجات والأسعار؛ تحقق من المصدر والإصدار الذي ستستخدمه.
