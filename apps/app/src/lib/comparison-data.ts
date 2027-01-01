@@ -1,5 +1,16 @@
 import { draftSource } from '@/components/marketing/copy/ai.en';
-import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, NIBLEAF_FACTS, README_FACTS, SCALAR_FACTS, usd } from '@/lib/comparison-facts';
+import type { RichText } from '@/components/marketing/copy/types';
+import {
+  checkedOn,
+  count,
+  GITBOOK_FACTS,
+  MINTLIFY_FACTS,
+  NIBLEAF_FACTS,
+  README_FACTS,
+  SCALAR_FACTS,
+  usd,
+  WIKIJS_FACTS,
+} from '@/lib/comparison-facts';
 import { ENTITY_SENTENCE } from '@/lib/marketing-seo';
 
 /**
@@ -132,6 +143,7 @@ export interface AlternativesRoundup {
   heading: string;
   breadcrumbName: string;
   directAnswer: [string];
+  sources?: RichText;
   competitorPricing: PricingTable;
   alternatives: AlternativeEntry[];
   faqs: FaqEntry[];
@@ -674,6 +686,14 @@ const nibleafAlternativeEntry: AlternativeEntry = {
 
 const docusaurusEntry: AlternativeEntry = {
   name: 'Docusaurus',
+  sources: {
+    editor: 'https://docusaurus.io/docs/markdown-features/react',
+    git: 'https://docusaurus.io/docs/deployment',
+    hosting: 'https://docusaurus.io/docs/deployment',
+    license: 'https://github.com/facebook/docusaurus/blob/main/LICENSE',
+    domains: 'https://docusaurus.io/docs/deployment',
+    price: 'https://github.com/facebook/docusaurus/blob/main/LICENSE',
+  },
   facts: {
     editor: 'Code editor for MDX',
     git: 'Git repository and pull requests',
@@ -693,6 +713,9 @@ const starlightEntry: AlternativeEntry = {
     editor: 'https://docs.astro.build/en/editor-setup/',
     git: 'https://docs.astro.build/en/guides/deploy/',
     license: 'https://github.com/withastro/starlight/blob/main/LICENSE',
+    hosting: 'https://docs.astro.build/en/recipes/docker/',
+    domains: 'https://docs.astro.build/en/guides/deploy/github/',
+    price: 'https://github.com/withastro/starlight/blob/main/LICENSE',
   },
   facts: {
     editor: 'Any code editor',
@@ -952,5 +975,120 @@ const readmeAlternatives: AlternativesRoundup = {
   ],
 };
 
+const bookstack: AlternativeEntry = {
+  name: 'BookStack',
+  url: 'https://www.bookstackapp.com/',
+  sources: {
+    editor: 'https://www.bookstackapp.com/',
+    hosting: 'https://www.bookstackapp.com/',
+    license: 'https://www.bookstackapp.com/',
+    domains: 'https://www.bookstackapp.com/docs/admin/commands/',
+    price: 'https://www.bookstackapp.com/',
+  },
+  facts: { editor: 'Visual or Markdown', git: null, hosting: 'Self-hosted', license: 'MIT', domains: 'Set the site URL', price: 'Free' },
+  description: 'BookStack groups pages into books and chapters. You can search across books or within a single book.',
+  bestFor: 'Teams that organize internal manuals by chapter.',
+};
+
+const mediawikiManual = 'https://www.mediawiki.org/wiki/Manual:What_is_MediaWiki%3F';
+const mediawiki: AlternativeEntry = {
+  name: 'MediaWiki',
+  url: mediawikiManual,
+  sources: {
+    editor: mediawikiManual,
+    hosting: 'https://www.mediawiki.org/wiki/Manual:Installation_guide',
+    license: mediawikiManual,
+    domains: 'https://www.mediawiki.org/wiki/Manual:$wgServer',
+    price: mediawikiManual,
+  },
+  facts: { editor: 'Wikitext', git: null, hosting: 'Self-hosted', license: 'GPL', domains: 'Set the server URL', price: 'Free' },
+  description: 'MediaWiki stores edits in a database and keeps previous versions so contributors can undo changes.',
+  bestFor: 'Teams that maintain a shared reference in wikitext.',
+};
+
+const introduction = 'https://docs.nibleaf.com/getting-started/introduction';
+const wikiJsAlternatives: AlternativesRoundup = {
+  slug: 'wikijs',
+  image: 'editor',
+  path: '/alternatives/wikijs',
+  competitorName: 'Wiki.js',
+  competitorUrl: WIKIJS_FACTS.features,
+  metaTitle: '5 Wiki.js alternatives for wikis and product docs (2027)',
+  metaDescription:
+    'Compare five self-hosted Wiki.js alternatives by editor, Git workflow and license. See when to keep Wiki.js and how to move Markdown pages to Nibleaf.',
+  heading: 'Wiki.js alternatives',
+  breadcrumbName: 'Wiki.js alternatives',
+  directAnswer: [
+    'Five Wiki.js alternatives are Nibleaf (our product), BookStack, MediaWiki, Docusaurus and Starlight. These tools are open source and free to self-host. You pay for your own infrastructure.',
+  ],
+  sources: [
+    'Wiki.js ',
+    { label: '3.0 became stable on November 1, 2026', href: WIKIJS_FACTS.release },
+    '. If you run 2.x, you ',
+    { label: 'cannot upgrade in place', href: WIKIJS_FACTS.upgrade },
+    '. Export a migration package and import it into a new 3.x installation. Wiki.js 3 stores pages in a database and requires ',
+    { label: 'PostgreSQL 17, 18 or 19', href: WIKIJS_FACTS.database },
+    '. It offers ',
+    { label: 'Markdown and visual editors', href: WIKIJS_FACTS.features },
+    ' and supports two-way sync through its ',
+    { label: 'Git storage module', href: WIKIJS_FACTS.storage },
+    '.',
+  ],
+  migration: {
+    source:
+      'Nibleaf has no Wiki.js importer. Start with a new site. Use Wiki.js Git sync to put your Markdown files in a GitHub repository. Keep private pages in a private repository. In Nibleaf, choose Git repository under Settings → Import, then Configure in Git settings. The Git connection works with public and private repositories and keeps syncing.',
+    rows: [
+      {
+        item: 'pages',
+        outcome: 'moves',
+        text: 'As an owner or admin, connect the repository with a fine-grained GitHub token. Select Import existing docs to create drafts from the `.md` and `.mdx` files in the folder you chose.',
+      },
+      {
+        item: 'layout',
+        outcome: 'changes',
+        text: 'Folders become navigation groups. Rewrite Wiki.js-specific formatting in Markdown and check links, images and downloads before publishing.',
+      },
+      {
+        item: 'access',
+        outcome: 'lost',
+        text: 'Markdown files alone do not carry Wiki.js permissions or comments. Save comments separately and set up reader access before publishing. New sites are public by default.',
+      },
+    ],
+  },
+  competitorPricing: {
+    productName: 'Wiki.js',
+    sourceUrl: WIKIJS_FACTS.license,
+    sourceLabel: 'Wiki.js LICENSE',
+    asOf: checkedOn('en', WIKIJS_FACTS.asOf),
+    rows: [{ plan: 'Wiki.js', price: 'Free', includes: 'Self-hosted under AGPL-3.0. You provide the server and PostgreSQL database.' }],
+  },
+  alternatives: [
+    {
+      ...nibleafAlternativeEntry,
+      facts: { ...nibleafAlternativeEntry.facts, license: 'Source code included' },
+      description: 'Write in the browser and save pages as Markdown. You can publish on Nibleaf Cloud or run Nibleaf on your own servers.',
+      sources: {
+        editor: introduction,
+        git: 'https://docs.nibleaf.com/use-nibleaf/git-authoring',
+        hosting: introduction,
+        license: introduction,
+        domains: 'https://docs.nibleaf.com/use-nibleaf/custom-domains',
+        price: introduction,
+      },
+    },
+    bookstack,
+    mediawiki,
+    docusaurusEntry,
+    starlightEntry,
+  ],
+  faqs: [
+    { q: 'When should we keep Wiki.js?', a: 'Keep Wiki.js if your internal wiki needs SAML sign-in. Wiki.js supports it and Nibleaf does not.' },
+    {
+      q: 'Can we move a private wiki without making the repository public?',
+      a: 'Yes. Connect a private GitHub repository and make your Nibleaf site private before you publish.',
+    },
+  ],
+};
+
 export const comparisons = [nibleafVsMintlify, nibleafVsGitbook, nibleafVsDocusaurus];
-export const roundups = [mintlifyAlternatives, gitbookAlternatives, readmeAlternatives];
+export const roundups = [mintlifyAlternatives, gitbookAlternatives, readmeAlternatives, wikiJsAlternatives];

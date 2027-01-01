@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- Compare five Wiki.js alternatives in English and Arabic and learn how to move Markdown pages to Nibleaf.
 - The GitBook, Mintlify and ReadMe alternatives pages now compare five tools side by side in English and Arabic. Each page explains how to move your documentation to Nibleaf.
 - Mintlify imports now save languages and versions together with pages, respect `.mintignore`, and report navigation replacement only when it happened.
 - Verifying an email address a second time now takes you to log in. Your invitation or original destination is preserved.

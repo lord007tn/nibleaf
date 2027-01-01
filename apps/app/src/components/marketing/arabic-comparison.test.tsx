@@ -129,6 +129,9 @@ describe('Arabic comparison pages', () => {
           route,
         ).toHaveLength(1);
       }
+      for (const source of root.querySelectorAll('#alternatives td a')) {
+        expect(markdown).toContain(`](${source.getAttribute('href')})`);
+      }
       for (const url of links) {
         expect(publishedDocs.has(url), url).toBe(true);
         expect(markdown).toContain(`](${url})`);
@@ -250,12 +253,16 @@ describe('alternatives and migration', () => {
     ] as const) {
       const opening = root.querySelector('main h1 + p')?.textContent ?? '';
       expect(opening).toContain(lang === 'ar' ? `بدائل ${data.competitorName}` : data.heading);
-      expect(opening.split('. ')[0]).toContain(lang === 'ar' ? 'مفتوح المصدر' : 'open source');
+      const wiki = data.slug === 'wikijs';
+      if (wiki) expect(opening).toContain(lang === 'ar' ? 'مفتوحة المصدر' : 'open source');
+      else expect(opening.split('. ')[0]).toContain(lang === 'ar' ? 'مفتوح المصدر' : 'open source');
       expect(opening).toContain(lang === 'ar' ? 'Nibleaf (منتجنا' : 'Nibleaf (our product');
       expect(opening.startsWith(lang === 'ar' ? 'نقارن هنا خمسة' : 'Five ')).toBe(true);
       expect(root.querySelector('#alternatives ol li')?.textContent).toContain(lang === 'ar' ? 'منتجنا' : 'Our product');
-      expect(opening).toContain('AGPL-3.0');
-      expect(opening).toContain('Docker Compose');
+      if (!wiki) {
+        expect(opening).toContain('AGPL-3.0');
+        expect(opening).toContain('Docker Compose');
+      }
       const names = data.alternatives.map((alt) => alt.name);
       for (const name of names) expect(opening).toContain(name);
       const table = root.querySelector('main h1 + p + section table');
@@ -266,14 +273,36 @@ describe('alternatives and migration', () => {
       expect(root.querySelector('#alternatives h2')?.textContent).toContain(data.competitorName);
       expect(table?.querySelectorAll('tbody tr')).toHaveLength(6);
       expect(table?.querySelectorAll('tbody td')).toHaveLength(30);
-      expect(table?.textContent).not.toContain(lang === 'ar' ? 'لم نتحقق منه' : 'Not verified');
-      expect(table?.querySelector('a[href="https://scalar.com/pricing"]')?.textContent).toMatch(/\$150.*\$125.*Pro/);
+      if (wiki) {
+        if (lang === 'ar') {
+          const tokens = [...root.querySelectorAll('#alternatives p bdi')].map((node) => node.textContent);
+          expect(tokens).toEqual(expect.arrayContaining(['Wiki.js 2.x', 'Wiki.js 3.x']));
+        }
+        expect(table?.querySelectorAll('td a')).toHaveLength(28);
+        expect([...(table?.querySelectorAll('tbody tr:nth-child(2) td') ?? [])].slice(1, 3).map((cell) => cell.textContent)).toEqual(
+          new Array(2).fill(lang === 'ar' ? 'لم نتحقق منه' : 'Not verified'),
+        );
+        for (const href of [
+          'https://js.wiki/blog/',
+          'https://docs.js.wiki/setup/upgrade',
+          'https://docs.js.wiki/setup/requirements',
+          'https://docs.js.wiki/admin/extensions',
+          'https://js.wiki/',
+        ]) {
+          expect(root.querySelector(`#alternatives a[href="${href}"]`)).not.toBeNull();
+        }
+      } else {
+        expect(table?.textContent).not.toContain(lang === 'ar' ? 'لم نتحقق منه' : 'Not verified');
+        expect(table?.querySelector('a[href="https://scalar.com/pricing"]')?.textContent).toMatch(/\$150.*\$125.*Pro/);
+      }
       expect(table?.querySelector('a[href="https://github.com/withastro/starlight/blob/main/LICENSE"]')?.textContent).toBe('MIT');
       expect(root.querySelector('#alternatives')?.textContent).toContain(lang === 'ar' ? '1 يناير 2027' : 'January 1, 2027');
       expect(root.querySelector('#alternatives nav')?.getAttribute('aria-label')).toBe(lang === 'ar' ? 'بدائل أخرى' : 'Other alternatives');
       const prefix = lang === 'ar' ? '/ar' : '';
-      for (const other of roundups.filter((item) => item.slug !== data.slug)) {
-        expect(root.querySelector(`main a[href="${prefix}${other.path}"]`)).not.toBeNull();
+      expect(root.querySelectorAll('#alternatives nav a')).toHaveLength(4);
+      expect(root.querySelector('#alternatives nav a[aria-current="page"]')?.getAttribute('href')).toBe(`${prefix}${data.path}`);
+      for (const other of roundups) {
+        expect(root.querySelector(`#alternatives nav a[href="${prefix}${other.path}"]`)).not.toBeNull();
       }
     }
   });
@@ -296,7 +325,7 @@ describe('alternatives and migration', () => {
   });
 
   it.each(migrating)('links the migration guide from the block on %s and %s', (path, _englishPath, arabic, english) => {
-    const guide = path.endsWith('mintlify') ? 'migration' : `migrate-from-${path.split('/').at(-1)}`;
+    const guide = path.endsWith('wikijs') ? 'git-authoring' : path.endsWith('mintlify') ? 'migration' : `migrate-from-${path.split('/').at(-1)}`;
     for (const [root, prefix] of [
       [arabic(), 'ar/'],
       [english(), ''],
