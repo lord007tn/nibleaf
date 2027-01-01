@@ -128,3 +128,72 @@ it('compares inline edits with the same standalone edit and a reopened tab', () 
     }
   }
 }, 60_000);
+
+function boldBeta() {
+  const from = position('beta');
+  editor.commands.setTextSelection({ from, to: from + 4 });
+  expect(editor.commands.toggleBold()).toBe(true);
+}
+
+function enterBefore(text: string, count = 1) {
+  editor.commands.setTextSelection(position(text));
+  for (let index = 0; index < count; index++) expect(editor.commands.splitBlock()).toBe(true);
+}
+
+it('keeps an indented sample when typing and formatting in separate notes', () => {
+  const source = '<Note>\n    Deep\n\n        code\n</Note>\n\n<Note title="N">\nAlpha beta gamma\n\nlast\n</Note>';
+  const loaded = load(source);
+  editor.view.dispatch(editor.state.tr.insertText('New ', position('Deep')));
+  boldBeta();
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('Deep', 'New Deep').replace('beta', '**beta**'));
+});
+
+it('keeps the first of two identical note openers when formatting a mixed-ending list', () => {
+  const source = '<Note>\r\n    Deep\r\n\r\n        code\r\n</Note>\r\n\r\n<Note>\n- one\n- Alpha beta gamma\n- two\n</Note>';
+  const loaded = load(source);
+  boldBeta();
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('beta gamma\n', '**beta** gamma\r\n'));
+});
+
+it('keeps the nested Tip source when typing in both a Tip and a tab', () => {
+  const source = '<Tip>\nAlpha **beta** gamma\n</Tip>\n\n<Tabs>\n<Tab title="Intro">\n    Deep\n    <Tip>\n    Inner\n    </Tip>\n</Tab>\n</Tabs>';
+  const loaded = load(source);
+  editor.view.dispatch(editor.state.tr.insertText('New ', position('Alpha')));
+  editor.view.dispatch(editor.state.tr.insertText('New ', position('Deep')));
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('Alpha', 'New Alpha').replace('Deep', 'New Deep'));
+});
+
+it('does not multiply blank lines after Enter twice inside a note', () => {
+  const source = '<Note>\n\nAlpha beta gamma\n\n</Note>\n\nAfter _x_';
+  const loaded = load(source);
+  enterBefore('gamma', 2);
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('gamma', '\n\ngamma'));
+});
+
+it('keeps one blank line after Enter at the start of a tip', () => {
+  const source = '<Tip>\nAlpha beta gamma.\n</Tip>\n\nSetext\n------';
+  const loaded = load(source);
+  enterBefore('Alpha');
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('Alpha', '\nAlpha'));
+});
+
+it('does not indent the blank line between split paragraphs', () => {
+  const source = '<Note>\n  Alpha beta gamma\n</Note>';
+  const loaded = load(source);
+  enterBefore('gamma');
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('gamma', '\n\n  gamma'));
+});
+
+it('does not extend the first item indentation to the rest of an uneven list', () => {
+  const source = '<Note>\n  - one\n- two\n- Alpha beta gamma\n- four\n- five\n</Note>\n\nAfter _x_';
+  const loaded = load(source);
+  boldBeta();
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('  - one', '- one').replace('beta', '**beta**'));
+});
+
+it('keeps the ending after the final changed line of a block', () => {
+  const source = '<Note>\r\nAlpha beta gamma\n</Note>\r\n\r\nAfter _x_\r\n';
+  const loaded = load(source);
+  boldBeta();
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('beta', '**beta**'));
+});
