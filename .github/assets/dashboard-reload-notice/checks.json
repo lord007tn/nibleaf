@@ -1,0 +1,63 @@
+{
+  "attempted": [],
+  "evidence": [
+    {
+      "name": "after-analytics-charts-en-1440-light",
+      "overflow": false,
+      "documents": 2,
+      "unexpected": [
+        "PUT /api/app/me/last-organization"
+      ],
+      "errors": []
+    },
+    {
+      "name": "after-analytics-charts-en-1440-dark",
+      "overflow": false,
+      "documents": 1,
+      "unexpected": [],
+      "errors": []
+    },
+    {
+      "name": "after-analytics-charts-en-390-light",
+      "overflow": false,
+      "documents": 2,
+      "unexpected": [],
+      "errors": []
+    },
+    {
+      "name": "after-analytics-charts-en-390-dark",
+      "overflow": false,
+      "documents": 1,
+      "unexpected": [],
+      "errors": []
+    },
+    {
+      "name": "after-analytics-charts-ar-1440-light",
+      "overflow": false,
+      "documents": 2,
+      "unexpected": [],
+      "errors": []
+    },
+    {
+      "name": "after-analytics-charts-ar-1440-dark",
+      "overflow": false,
+      "documents": 1,
+      "unexpected": [],
+      "errors": []
+    },
+    {
+      "name": "after-analytics-charts-ar-390-light",
+      "overflow": false,
+      "documents": 2,
+      "unexpected": [],
+      "errors": []
+    },
+    {
+      "name": "after-analytics-charts-ar-390-dark",
+      "overflow": false,
+      "documents": 1,
+      "unexpected": [],
+      "errors": []
+    }
+  ]
+}
