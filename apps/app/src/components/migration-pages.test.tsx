@@ -98,13 +98,35 @@ describe('ReadMe pages in the reader, before the changes the guide asks for', ()
     expect(links.map((link) => link.getAttribute('href'))).toEqual([null, null]);
   });
 
-  it('shows the text inside tabs, cards and columns as code', () => {
+  it('shows the text inside tabs, cards and columns as paragraphs', () => {
     const root = exported('Getting Started/webhooks/index.md');
     expect(texts(root, '[role=tab]')).toEqual(['Node.js', 'Python']);
-    expect(texts(root, 'pre code')).toEqual(['Use the SDK.', 'Use the client.', 'What happens on failure.']);
-    expect(texts(exported('Guides/limits.md'), 'pre code')).toEqual(['Free: 60.', 'Pro: 600.']);
-    // An accordion's text is indented less.
-    expect(texts(root, 'section p')).toEqual(['See the status page.']);
+    const columns = exported('Guides/limits.md');
+    expect(texts(root, 'p')).toEqual(expect.arrayContaining(['Use the SDK.', 'Use the client.', 'What happens on failure.', 'See the status page.']));
+    expect(texts(columns, 'p')).toEqual(expect.arrayContaining(['Free: 60.', 'Pro: 600.']));
+    expect([...root.querySelectorAll('pre'), ...columns.querySelectorAll('pre')]).toHaveLength(0);
+  });
+
+  it('keeps extra indentation relative to the first child, and leaves page code alone', () => {
+    const root = render('    page code\n\n<Note>\n\n  First\n\n    Later\n\n      child code\n</Note>');
+    expect(texts(root, 'p')).toEqual(['First', 'Later']);
+    expect(texts(root, 'pre code')).toEqual(['page code', 'child code']);
+  });
+
+  it('reads mixed tabs and spaces by column, including nested cards and one-line components', () => {
+    const root = render(
+      '<Tabs>\n  <Tab title="SDK">\n \t## Install\n\n    - Download\n\n    <Card title="Setup">\n      **Run**\n    </Card>\n    <Tip>Done</Tip>\n  </Tab>\n</Tabs>',
+    );
+    expect(texts(root, 'h2')).toEqual(['Install']);
+    expect(texts(root, 'li')).toEqual(['Download']);
+    expect(texts(root, 'strong')).toEqual(['Run']);
+    expect(texts(root, 'p')).toContain('Done');
+    expect(root.querySelector('pre')).toBeNull();
+  });
+
+  it('removes only the nesting spaces from a fenced example in a tab', () => {
+    const root = render('<Tabs>\n  <Tab title="SDK">\n    ~~~txt\n    <Note>\n      nested\n\n    </Note>\n    ~~~\n  </Tab>\n</Tabs>');
+    expect(root.querySelector('pre code')?.textContent).toBe('<Note>\n  nested\n\n</Note>\n');
   });
 
   it('breaks tables, and shows the wrapping of an HTML block', () => {
@@ -146,4 +168,13 @@ describe('ReadMe pages in the reader, changed as the guide says', () => {
     expect(prepared('Guides/limits.md').querySelector('pre')).toBeNull();
     expect(texts(prepared('Getting Started/webhooks/retries.md'), 'th, td')).toEqual(['Try', 'Wait', '1', '5s']);
   });
+});
+
+it('applies the same reader sanitization to indented and ordinary HTML inside a component', () => {
+  const sample = '<b onclick="bad()">Label</b> <img src="/icon.png" onerror="bad()" />';
+  const ordinary = render(`<Note>\n${sample}\n</Note>`);
+  const indented = render(`<Note>\n    ${sample}\n</Note>`);
+  expect(indented.innerHTML).toBe(ordinary.innerHTML);
+  expect(indented.querySelector('b')?.textContent).toBe('Label');
+  expect(indented.querySelector('[onclick], [onerror]')).toBeNull();
 });

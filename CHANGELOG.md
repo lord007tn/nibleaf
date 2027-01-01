@@ -9,6 +9,7 @@ for downloadable self-host assets.
 - Ask AI now uses the current article as soon as the dialog opens, including when a translation is missing. When search finds only one or two sections of another page, Ask AI can read more of that page for context.
 - Compare five Wiki.js alternatives in English and Arabic and learn how to move Markdown pages to Nibleaf.
 - Ghost imports now report cards hidden by unrecognized web audience settings and keep them out of plain-text fallback. In Lexical posts, bold formatting no longer spreads to the next italic word.
+- Existing pages now show text indented inside tabs, cards and other Markdown components as text in the reader, editor and exports. To keep code as code after upgrading, put it in a fenced code block.
 - The GitBook, Mintlify and ReadMe alternatives pages now compare five tools side by side in English and Arabic. Each page explains how to move your documentation to Nibleaf.
 - On pages over 64 KiB without link definitions, editing words in one standalone component up to 1 KiB can now preserve the Markdown around it.
 - Mintlify imports now save languages and versions together with pages, respect `.mintignore`, and report navigation replacement only when it happened.

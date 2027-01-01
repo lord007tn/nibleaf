@@ -10,7 +10,7 @@ const languages = [
 
 describe.each(languages)('first-save component source preservation (#625), %s', (_language, body, caption, next) => {
   it.each([
-    ['indented text inside a Note', `<Note>\n\n    ${body}\n\n</Note>`, ['callout', 'codeBlock']],
+    ['indented text inside a Note', `<Note>\n\n    ${body}\n\n</Note>`, ['callout']],
     ['a Frame with an HTML image', `<Frame caption="${caption}">\n  <img src="/diagram.png" alt="${caption}" />\n</Frame>`, ['mdxFrame', 'image']],
     ['adjacent parent and child tags', `<Steps>\n<Step title="${caption}">\n\n${body}\n\n</Step>\n</Steps>`, ['mdxSteps', 'mdxStep']],
     [
@@ -41,14 +41,14 @@ describe.each(languages)('first-save component source preservation (#625), %s', 
     }
   });
 
-  it('preserves the indented source after editing and undoing the code text', () => {
+  it('preserves the indented source after editing and undoing the paragraph text', () => {
     const source = `<Note>\n\n    ${body}\n\n</Note>`;
     const editor = new Editor({ element: document.createElement('div'), extensions: buildEditorExtensions() });
     try {
       editor.chain().setMeta('addToHistory', false).setContent(source, { emitUpdate: false }).run();
       editor.commands.setTextSelection(2);
       editor.commands.insertContent('!');
-      expect(getMarkdown(editor)).toBe(`<Note>\n\n\`\`\`\n!${body}\n\`\`\`\n\n</Note>`);
+      expect(getMarkdown(editor)).toBe(`<Note>\n\n    !${body}\n\n</Note>`);
       expect(editor.commands.undo()).toBe(true);
       expect(getMarkdown(editor)).toBe(source);
     } finally {

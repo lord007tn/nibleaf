@@ -13,7 +13,7 @@ export const exportTargets = [
 
 /** Every output is fully rendered and parsed, even when byte-identical or
  * skipped by either production filter. No source scanner is an activity oracle. */
-export const checkHazardMatrix = (sources: Iterable<string>) => {
+export const checkHazardMatrix = (sources: Iterable<string>, referenceSource: (source: string) => string = (source) => source) => {
   const totals = {
     exports: 0,
     active: 0,
@@ -40,7 +40,7 @@ export const checkHazardMatrix = (sources: Iterable<string>) => {
         if (failures.length < 12) failures.push({ index, target: name, reason });
       };
       try {
-        const baseline = mainProject(source),
+        const baseline = mainProject(referenceSource(source)),
           output = project(source);
         const before = inspectExport(baseline),
           after = inspectExport(output);
