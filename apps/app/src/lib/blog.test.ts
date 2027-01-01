@@ -77,7 +77,7 @@ it.each([
   ['documentation-migration-seo-cutover-lab', '2026-12-29'],
   ['documentation-migration-seo-cutover-lab-ar', '2026-12-29'],
   ['open-source-documentation-tools', '2027-01-01'],
-  ['open-source-documentation-tools-ar', '2026-12-29'],
+  ['open-source-documentation-tools-ar', '2027-01-01'],
   ['introducing-nibleaf-open-source-mintlify-alternative', '2027-01-01'],
 ])('dates the last change to %s in its front matter and the manifest', (slug, date) => {
   expect(sourceEntries.find((entry) => entry.slug === slug)?.dateModified).toBe(date);
