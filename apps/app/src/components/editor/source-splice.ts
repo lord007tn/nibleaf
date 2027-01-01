@@ -1998,7 +1998,13 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
   // Nothing to keep: undone to what was loaded, emptied, or a page that saves as it was written.
   if (!loaded || written === '' || markdown === loaded.source) return asWritten;
   const { source } = loaded;
-  if (source.slice(0, source.length - finalLineEnding(source).length) === loaded.serialized) return asWritten;
+  // A restored component margin can make the first serialization byte-identical
+  // even on a mixed-ending page. Keep matching the edited lines there.
+  if (
+    source.slice(0, source.length - finalLineEnding(source).length) === loaded.serialized &&
+    !(source.includes('<') && source.includes('\r') && new Set(readLineEndings(source)?.endings).size > 1)
+  )
+    return asWritten;
   const { doc, schema } = editor.state;
   const parse = (text: string) => createDocument(storage.parser.parse(normalizeLineEndings(text)), schema);
   const serialize = (block: PMNode) => storage.serializeBlocks(schema.topNodeType.create(null, block)).markdown;

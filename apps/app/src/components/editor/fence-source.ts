@@ -493,7 +493,13 @@ export function writeFence(state: FenceSerializeState, node: PMNode, parent: PMN
   const first = state.closed || output.atLineStart() ? '' : output.sliceFrom(output.lineStart());
   const unchanged = open !== '' && open === String(node.attrs.sourceFenceOpen ?? '');
   const end = unclosedFenceEnd(state, node, parent, index);
-  const lines = unchanged ? sourceLinesFor(node, open, state.delim, first, end !== null) : null;
+  let lines = unchanged ? sourceLinesFor(node, open, state.delim, first, end !== null) : null;
+  // The fence was parsed after removing component indentation. Restore that
+  // layout on its nonempty lines only: empty sample lines stay empty.
+  if (!lines && unchanged && parent && 'attrs' in parent && parent.attrs.sourceBodyIndent && /^ +$/.test(state.delim)) {
+    const relative = sourceLinesFor(node, open, '', first, end !== null);
+    if (relative) lines = relative.map((line) => (line ? state.delim + line : ''));
+  }
   const marker = FENCE_MARKER.exec(open)?.[1] ?? '```';
   if (lines) {
     state.flushClose();

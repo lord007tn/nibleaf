@@ -2235,8 +2235,26 @@ function prepareMdxForEditor(authored: string, blockTokens?: MarkdownBlockTokens
     const close = index === undefined ? undefined : tokens[pairs.get(index) ?? -1];
     return open && close && !open.closing && !open.selfClosing && !open.broken && close.end === range.end ? { open, close } : undefined;
   };
+  let originalLines: string[] | undefined;
   const replacements: Array<{ start: number; end: number; value: string }> = opaque.map((range) => {
-    const value = videoEmbedPlaceholder(range, frameOf(range)) ?? placeholder(range);
+    // A whole component kept as raw HTML has no child serializer to restore
+    // its margin. Keep the authored lines when both boundaries still match.
+    let original = range;
+    if (source !== authored && range.block && isBlockComponentLine(range.source)) {
+      originalLines ??= authored.split('\n');
+      const first = lineOf(layout.lineStarts, range.start);
+      const last = lineOf(layout.lineStarts, range.end - 1);
+      if (
+        originalLines.length === layout.lineStarts.length &&
+        last > first &&
+        range.start === layout.lineStarts[first] &&
+        range.end === (layout.lineStarts[last + 1] ?? source.length + 1) - 1 &&
+        range.source.startsWith(`${originalLines[first]}\n`) &&
+        range.source.endsWith(`\n${originalLines[last]}`)
+      )
+        original = { ...range, source: originalLines.slice(first, last + 1).join('\n') };
+    }
+    const value = videoEmbedPlaceholder(range, frameOf(range)) ?? placeholder(original);
     const lead = range.name === 'Expression' && range.block ? leadStartOf(source, range.start) : -1;
     const prefix = lead < 0 ? '' : source.slice(lead, range.start).trimEnd();
     return { start: range.start, end: range.end, value: prefix ? `${value}\n${prefix}` : value };
@@ -2287,6 +2305,7 @@ function prepareMdxForEditor(authored: string, blockTokens?: MarkdownBlockTokens
     return Boolean(child && tag?.end === start + line.length && child.start >= open.end && child.end <= close.start);
   };
   const frameImages = new Set<number>();
+  const separateClosers = new Set<number>();
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     if (!token || coveredByOpaque(token.start, token.start + 1)) continue;
@@ -2349,7 +2368,8 @@ function prepareMdxForEditor(authored: string, blockTokens?: MarkdownBlockTokens
     if (!definition) continue;
     if (token.closing) {
       const wrapper = definition.inline ? 'span' : 'div';
-      replacements.push({ start: token.start, end: token.end, value: `</${wrapper}>` });
+      const separate = separateClosers.has(token.start) && /^\r?\n[^\s<>]/.test(source.slice(token.end, token.end + 3));
+      replacements.push({ start: token.start, end: token.end, value: `</${wrapper}>${separate ? '\n' : ''}` });
       continue;
     }
     const closeIndex = pairs.get(i);
@@ -2364,6 +2384,7 @@ function prepareMdxForEditor(authored: string, blockTokens?: MarkdownBlockTokens
       : ` data-mdx="${definition.canonical}"`;
     const image = tokens[i + 1];
     const margin = margins.get(lineOf(layout.lineStarts, token.start));
+    if (close && margin !== undefined) separateClosers.add(close.start);
     const childLayout = definition.inline || token.selfClosing ? null : childrenLayout(source, token, close, image, nestedComponent);
     if (childLayout?.imageIndent !== undefined && image?.name === 'IMG') frameImages.add(image.start);
     const previous = tokens[i - 1];
@@ -2591,7 +2612,7 @@ function opaqueSource(state: SerializeState, node: PMNode) {
   if (!raw.includes('\n')) return raw;
   const children = state as ChildrenState;
   const margin = children.path?.map(({ parent }) => ('attrs' in parent ? ((parent as PMNode).attrs.sourceBodyIndent ?? '') : '')).join('');
-  return margin ? raw.replace(/\n((?:[ \t]*> ?)*)(?=[^\n])/g, (_, prefix: string) => `\n${prefix}${margin}`) : raw;
+  return margin ? raw.replace(/\n((?:[ \t]*>)+ ?)?(?=[^\n])/g, (_, prefix = '') => `\n${prefix}${margin}`) : raw;
 }
 const MdxOpaqueBlock = Node.create({
   name: 'mdxOpaqueBlock',

@@ -336,8 +336,18 @@ export function editedComponentSource(
         .get(before)
         ?.find((item) => item.offset <= start && end <= item.offset + item.end - item.start);
       if (!line) return false;
-      if (parent?.childCount !== 1 || value.slice(start, tail).includes('\n')) return false;
-      const replacement = writtenLine(parent, serialize(parent), line.offset);
+      if (!parent || value.slice(start, tail).includes('\n')) return false;
+      // A plain leading run can precede emphasis or a link. Leave those
+      // marks and their original syntax outside the edit.
+      const leading =
+        parent.type.name === 'paragraph' &&
+        parent.firstChild === after &&
+        !after.marks.length &&
+        parent.childCount > 1 &&
+        !!parent.child(1).marks.length &&
+        /^[\p{L}\p{N} ]+$/u.test(value);
+      if (parent.childCount !== 1 && !leading) return false;
+      const replacement = leading ? value : writtenLine(parent, serialize(parent), line.offset);
       if (replacement === undefined || replacement.includes('\n')) return false;
       // Opaque children can contain the same words without a corresponding
       // editor text node. The first match may belong to one of them, and
@@ -364,8 +374,9 @@ export function editedComponentSource(
       const code = parent.type.name === 'codeBlock';
       // Check the line in its own Markdown context. A paragraph loses the
       // component margin, and an indented sample retains four columns of code.
-      const margin = code ? prefix.replace(/^ {4,}$/, '    ') : prefix.replace(/^(?:[ \t]*> ?)+/, '').trimStart();
-      const actual = readerBlocks(margin + replacement + suffix);
+      const quoted = prefix.includes('>') && /^[ \t]*>[ \t]*</m.test(loaded.source);
+      const margin = code ? prefix.replace(/^ {4,}$/, '    ') : quoted ? prefix.replace(/^(?:[ \t]*>)+ ?/, '').trimStart() : prefix.trimStart();
+      const actual = readerBlocks(margin + replacement + (leading ? '' : suffix));
       const expected = readerBlocks(code ? `~~~\n${replacement}\n~~~` : replacement);
       if (actual.length !== expected.length || actual.some((block, i) => block !== expected[i])) return false;
       edits.push({ start: line.start, end: line.end, value: replacement });

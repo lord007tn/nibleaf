@@ -80,6 +80,8 @@ it('reads a later line at the code threshold relative to the first paragraph', (
 it.each([
   '<Card\n  title="SDK"\n>\n    Use the SDK.\n</Card>',
   '<Note>\n{/* todo */}\n    Use the SDK.\n</Note>',
+  '<Note>\n{/* first line\n   second line */}\n    Use the SDK.\n</Note>',
+  '<Note>\n    Use the SDK.\n\n    {show && (\n      <Widget />\n    )}\n</Note>',
   '<Tabs>\n  <Tab>\n    <Note>\n    Use the SDK.\n    </Note>\n  </Tab>\n</Tabs>',
   '<Tabs>\n  <Tab>\n      <Note>\n    Use the SDK.\n      </Note>\n  </Tab>\n</Tabs>',
   '<Note>\n    Use the SDK.\n\n    <Card>\n      <div>Raw</div>\n    </Card>\n</Note>',
@@ -103,6 +105,22 @@ it('keeps indentation between lines when the example starts left of the fence', 
   expect([...readerNodes(readerTree(source))].flatMap((n) => (n.type === 'code' ? [n.value] : []))).toEqual(expected);
   expect(emitPreservingSource(editor, original).markdown).toBe(source);
 });
+
+it.each(['def f():\n    return 1', '        def f():\n            return 1'])(
+  'keeps relative whitespace in a sample deeper than the paragraph above it (%s)',
+  (body) => {
+    const source = ['<Note>', '    Use the SDK.', '', '        ~~~python', body, '        ~~~', '</Note>'].join('\n');
+    const expected = ['def f():\n    return 1'];
+    const original = load(source);
+    expect([...readerNodes(readerTree(source))].flatMap((n) => (n.type === 'code' ? [n.value] : []))).toEqual(expected);
+    expect(inspect().code).toEqual(expected);
+    editor.commands.insertContentAt(inspect().position, 'Please ');
+    const saved = emitPreservingSource(editor, original).markdown;
+    expect(saved).toBe(source.replace('Use', 'Please Use'));
+    load(saved);
+    expect(inspect().code).toEqual(expected);
+  },
+);
 
 const bodies = [
   'Text',

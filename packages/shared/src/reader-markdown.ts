@@ -168,9 +168,13 @@ const strippedLineOrigins = (lines: readonly string[], fenced: readonly boolean[
 };
 
 export type ComponentPattern = 'nested' | 'single' | 'multiple' | 'fence' | 'quote' | 'list';
-const quotePrefix = /^(?:[ \t]*> ?)+/;
+const quotePrefix = /^(?:[ \t]*>)+ ?/;
 
 interface ComponentBody {
+  parent?: ComponentBody;
+  closed?: boolean;
+  literal?: boolean;
+  restored?: number;
   start: number;
   name: string;
   quote: string;
@@ -200,6 +204,7 @@ export function componentMarkdown(source: string, visit?: (line: number, indent:
   const starts: number[] = [];
   const joined = joinMultilineOpeners(parts, fenced, starts);
   const stack: ComponentBody[] = [];
+  const bodies: ComponentBody[] = [];
   let containers: ReturnType<typeof markdownBudgetLines> | undefined;
   const joinedRows = new Set<number>();
   const startsFence = (row: number) => fenced[row] && (!fenced[row - 1] || closers.has(row - 1));
@@ -215,42 +220,7 @@ export function componentMarkdown(source: string, visit?: (line: number, indent:
       stack.pop();
       const outer = stack.at(-1);
       outer?.rows.push(i);
-      const { margin, rows, quote, container, start } = body;
-      if (quote) visit?.(start, '', 'quote');
-      else if (container) visit?.(start, '', 'list');
-      if (!Number.isFinite(margin)) continue;
-      const width = markdownIndent(container);
-      if (margin <= width || !rows.some((row) => (!fenced[row] || startsFence(row)) && markdownIndent((lines[row] ?? '').slice(quote.length)) >= 4))
-        continue;
-      let fenceMargin = 0;
-      for (const row of rows) {
-        const raw = lines[row] ?? '';
-        if (!raw.startsWith(quote)) continue;
-        const content = raw.slice(quote.length);
-        let columns = margin;
-        if (fenced[row]) {
-          if (startsFence(row)) {
-            // A sample may start further left than its opening marker.
-            // Strip only the indent common to all its nonblank lines.
-            fenceMargin = margin;
-            for (let j = row + 1; fenced[j] && !closers.has(j); j++) {
-              const inner = (lines[j] ?? '').slice(quote.length);
-              if (inner.trim()) fenceMargin = Math.min(fenceMargin, markdownIndent(inner));
-            }
-          } else if (!closers.has(row)) columns = fenceMargin;
-        }
-        if (!content || markdownIndent(content) < width) continue;
-        const next = quote + container + removeMarkdownIndent(content, columns);
-        if (next !== raw) {
-          lines[row] = next;
-          changed = true;
-        }
-      }
-      visit?.(
-        start,
-        ' '.repeat(Math.max(0, margin - body.opening)),
-        body.fence ? 'fence' : outer ? 'nested' : rows.length === 1 ? 'single' : 'multiple',
-      );
+      body.closed = true;
       continue;
     }
     const column = markdownIndent(body ? line.slice(body.quote.length) : part);
@@ -269,18 +239,111 @@ export function componentMarkdown(source: string, visit?: (line: number, indent:
       let container = body?.container ?? '';
       if (!body && !quote && column) {
         containers ??= markdownBudgetLines(lines);
-        if (containers.kinds[i] === 'indented') continue;
         container = line.slice(0, containers.facts[i]?.content ?? 0);
+        if (column >= markdownIndent(container) + 4) continue;
       }
       const start = i - joinedRows.size;
       const end = starts[n + 1] ?? lines.length;
       if (quote && end > i + 1) {
+        // Quote markers inside a quoted attribute belong to that value.
+        // Join only line breaks between attributes, never inside a value.
+        if (
+          !parts[end]?.trim() ||
+          lines[end]?.trim() === quote.trim() ||
+          parts[end]?.trimStart().startsWith('<iframe') ||
+          lines
+            .slice(i, end)
+            .some((row) => row.trim() === quote.trim() || /[\x22'\x60]/.test(row.replace(/\x22[^\x22]*\x22|'[^']*'|\x60[^\x60]*\x60/g, '')))
+        )
+          continue;
         lines[i] = quote + part;
         for (let j = i + 1; j < end; j++) joinedRows.add(j);
         changed = true;
       }
-      stack.push({ start, name: name.toLowerCase(), quote, container, rows: [], margin: Number.POSITIVE_INFINITY, opening: column, fence: false });
+      const opened: ComponentBody = {
+        parent: body,
+        start,
+        name: name.toLowerCase(),
+        quote,
+        container,
+        rows: [],
+        margin: Number.POSITIVE_INFINITY,
+        opening: column,
+        fence: false,
+      };
+      stack.push(opened);
+      bodies.push(opened);
     }
+  }
+  // A later sibling may establish a smaller base. Resolve parents first so
+  // tags in a four-column example stay literal, including their children.
+  for (const body of bodies) {
+    const outer = body.parent;
+    body.literal = !!outer && (outer.literal || body.opening >= outer.margin + 4);
+    if (!body.closed || body.literal) continue;
+    const { margin, rows, quote, container, start } = body;
+    if (quote) visit?.(start, '', 'quote');
+    else if (container) visit?.(start, '', 'list');
+    if (!Number.isFinite(margin)) continue;
+    const width = markdownIndent(container);
+    // Continuation lines (for example, a Frame's iframe attributes) do
+    // not start indented code. Leave shallow bodies alone unless a block
+    // reaches four columns, or the opening fence itself needs moving.
+    const deepBlock =
+      margin >= 4 ||
+      rows.some((row, index) => {
+        if (fenced[row] && !startsFence(row)) return false;
+        if (index && body.name === 'frame' && !startsFence(row) && (lines[row - 1] ?? '').slice(quote.length).trim()) return false;
+        const line = lines[row] ?? '';
+        if (markdownIndent(line.slice(quote.length)) < 4) return false;
+        containers ??= markdownBudgetLines(lines);
+        return startsFence(row) || !!quote || !containers.facts[row]?.content;
+      });
+    if (
+      margin <= width ||
+      !deepBlock ||
+      rows.every((row) => !lines[row]?.trim() || (/\/>\s*$/.test(lines[row] ?? '') && COMPONENT_LINE.test(lines[row] ?? '')))
+    )
+      continue;
+    // Keep the containing tags' margin too when writing back an indented
+    // sample. Its delimiter is relative to those tags.
+    if (outer && body.fence && outer.margin === body.opening && outer.margin > outer.opening && outer.margin < 4) {
+      visit?.(outer.start, ' '.repeat(outer.margin - outer.opening), 'fence');
+      outer.restored = outer.margin;
+    }
+    body.restored = margin;
+    let fenceMargin = 0;
+    for (const row of rows) {
+      const raw = lines[row] ?? '';
+      if (!raw.startsWith(quote)) continue;
+      const content = raw.slice(quote.length);
+      let columns = margin;
+      if (fenced[row]) {
+        if (startsFence(row)) {
+          // A sample may start further left than its opening marker.
+          // Strip only the indent common to all its nonblank lines.
+          // A fence can sit deeper than the surrounding paragraph. Leaving
+          // four spaces on the marker would turn it into literal code.
+          columns = markdownIndent(content);
+          fenceMargin = columns;
+          for (let j = row + 1; fenced[j] && !closers.has(j); j++) {
+            const inner = (lines[j] ?? '').slice(quote.length);
+            if (inner.trim()) fenceMargin = Math.min(fenceMargin, markdownIndent(inner));
+          }
+        } else columns = closers.has(row) ? markdownIndent(content) : fenceMargin;
+      }
+      if (!content || markdownIndent(content) < width) continue;
+      const next = quote + container + removeMarkdownIndent(content, columns);
+      if (next !== raw) {
+        lines[row] = next;
+        changed = true;
+      }
+    }
+    visit?.(
+      start,
+      container ? '' : ' '.repeat(Math.max(0, margin - (outer?.restored ?? width))),
+      body.fence ? 'fence' : outer ? 'nested' : rows.length === 1 ? 'single' : 'multiple',
+    );
   }
   return changed ? lines.filter((_, i) => !joinedRows.has(i)).join('\n') : source;
 }

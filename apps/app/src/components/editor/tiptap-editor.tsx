@@ -151,19 +151,24 @@ function getCounts(editor: Editor): { words: number; characters: number } {
 }
 
 /**
- * Whether the code block at `index` in `parent` is written back as its authored indented
- * source (#625). Two indented chunks separated only by a blank line read back as one
+ * The indented source to keep for a component code block (#625). Two indented chunks separated only by a blank line read back as one
  * block, so a block right after another indented one is written fenced instead.
  */
-function writesIndentedSource(parent: PMNode, index: number): boolean {
+function indentedSource(parent: PMNode, index: number): string | undefined {
   const node = parent.maybeChild(index);
   const indented = node?.attrs.sourceIndentedCode;
-  if (!node || typeof indented !== 'string' || node.attrs.language || !parent.attrs?.sourceOpen) return false;
+  if (!node || typeof indented !== 'string' || node.attrs.language || !parent.attrs?.sourceOpen) return;
   // Without a sibling setting the margin, this sample would reopen as prose.
-  if (parent.childCount === 1) return false;
-  if (indentedComponentCodeText(indented) !== node.textContent) return false;
+  if (parent.childCount === 1) return;
   const previous = parent.maybeChild(index - 1);
-  return !(previous?.type === node.type && writesIndentedSource(parent, index - 1));
+  if (previous?.type === node.type && indentedSource(parent, index - 1)) return;
+  if (indentedComponentCodeText(indented) === node.textContent) return indented;
+  // A paragraph before an edited line still fixes the component margin.
+  // Keep the line indented so the source-preserving save can verify it.
+  if (previous?.type.name === 'paragraph' && parent.attrs.sourceBodyIndent && node.textContent.trim() && !node.textContent.includes('\n')) {
+    const line = `    ${node.textContent}`;
+    if (indentedComponentCodeText(line) === node.textContent) return line;
+  }
 }
 
 /** CodeBlockLowlight that mirrors the chosen language onto the <pre> as `data-language`,
@@ -229,10 +234,10 @@ const CodeBlock = CodeBlockLowlight.extend({
         serialize(state, node, parent, index) {
           const sourceOpen = String(node.attrs.sourceFenceOpen ?? '');
           const language = String(node.attrs.language ?? '');
-          const indented = node.attrs.sourceIndentedCode;
+          const indented = indentedSource(parent, index);
           const fenceState = state as unknown as FenceSerializeState;
-          if (!fenceState.delim && writesIndentedSource(parent, index)) {
-            state.write(indented);
+          if (indented && (!fenceState.delim || fenceState.delim === parent.attrs.sourceBodyIndent)) {
+            state.write(indented.split('\n').join(`\n${fenceState.delim}`));
             state.closeBlock(node);
             return;
           }

@@ -524,6 +524,7 @@ it('checks generated edits at the start, middle and end of paragraphs and code s
       const initial = 'Text'.slice(0, at) + character + 'Text'.slice(at);
       const { saved, visible } = changeText(codeTabs.replace('Text', initial), initial, at, 1, '');
       expect(visible).toBe('Text');
+      expect(saved).toBe(codeTabs);
       expect(readerBlocks(saved)).toEqual(readerBlocks(codeTabs));
       cases++;
     }
