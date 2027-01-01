@@ -19,6 +19,31 @@ import type { BlogEntry } from './blog';
  * Article bodies remain in the lazy blog route chunk instead of the homepage. */
 export const BLOG_MANIFEST = [
   {
+    slug: 'nibleaf-v0-3-0',
+    title: 'Nibleaf v0.3.0 for self-hosted documentation',
+    metaTitle: 'What’s new in self-hosted Nibleaf v0.3.0',
+    description: 'Publish a correction while other pages stay in draft, check what readers find in search and plan your upgrade from v0.2.1.',
+    datePublished: '2027-01-01',
+    dateModified: '2027-01-01',
+    tags: ['release', 'self-hosting'],
+    related: ['nibleaf-v0-3-0-ar', 'self-host-documentation-site-docker-compose', 'nibleaf-integrations'],
+    translationOf: 'nibleaf-v0-3-0-ar',
+    readingMinutes: 2,
+  },
+  {
+    slug: 'nibleaf-v0-3-0-ar',
+    title: 'ما الجديد في إصدار Nibleaf v0.3.0 للاستضافة الذاتية؟',
+    metaTitle: 'إصدار Nibleaf v0.3.0 للاستضافة الذاتية',
+    description: 'انشر تصحيحًا لصفحة واحدة وأبقِ بقية التعديلات في المسودات. راجع نتائج البحث قبل النشر وتعرّف على خطوات الترقية من v0.2.1.',
+    language: 'ar',
+    datePublished: '2027-01-01',
+    dateModified: '2027-01-01',
+    tags: ['إصدارات', 'الاستضافة الذاتية'],
+    related: ['nibleaf-v0-3-0', 'self-host-documentation-site-docker-compose-ar', 'nibleaf-integrations-ar'],
+    translationOf: 'nibleaf-v0-3-0',
+    readingMinutes: 2,
+  },
+  {
     slug: 'nibleaf-integrations',
     title: 'Nibleaf integrations: choose the connection your docs workflow needs',
     metaTitle: 'Nibleaf integrations: GitHub, analytics and provider limits',

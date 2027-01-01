@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- The blog now covers self-hosted v0.3.0 and the upgrade from v0.2.1 in English and Arabic.
 - On pages up to 64 KiB, typing in a formatted paragraph separated from a note or tab by a blank line can now leave the component intact. Pages with front matter, definitions, footnotes, adjacent blocks or paragraph splits still use the usual save process.
 
 ## v0.3.0
