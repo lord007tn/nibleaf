@@ -59,9 +59,9 @@ it.each([
       }),
   );
   const response = await server.fetch(new Request(`http://nibleaf.com${path}`, { headers: { accept, 'x-forwarded-proto': 'https' } }));
-  expect(response.headers.get('link')).toBe(
-    `<https://nibleaf.com${path}.md>; rel="alternate"; type="text/markdown", <https://nibleaf.com/llms.txt>; rel="describedby"`,
-  );
+  const discovery = `<https://nibleaf.com${path}.md>; rel="alternate"; type="text/markdown", <https://nibleaf.com/llms.txt>; rel="describedby"`;
+  // Only the Markdown copy names the page as canonical; the page itself says so in its HTML.
+  expect(response.headers.get('link')).toBe(accept === 'text/markdown' ? `<https://nibleaf.com${path}>; rel="canonical", ${discovery}` : discovery);
   expect(await response.text()).toContain(body);
 });
 
@@ -72,6 +72,7 @@ it.each(['/ar/compare/nibleaf-vs-gitbook', '/ar/alternatives/mintlify', '/ar/blo
   const response = await server.fetch(new Request(`https://nibleaf.com${path}.md`));
   expect(response.status).toBe(200);
   expect(response.headers.get('content-type')).toContain('text/markdown');
+  expect(response.headers.get('link')).toContain(`<https://nibleaf.com${path}>; rel="canonical"`);
   expect(await response.text()).toContain('# صفحة');
 });
 
@@ -80,6 +81,14 @@ it('ignores a forwarded scheme that is not http or https', async () => {
   expect(response.headers.get('link')).toBe(
     '<https://nibleaf.com/about.md>; rel="alternate"; type="text/markdown", <https://nibleaf.com/llms.txt>; rel="describedby"',
   );
+});
+
+it('names /pricing as canonical on /pricing.md and ignores a forwarded scheme that is not http or https', async () => {
+  const response = await server.fetch(new Request('https://nibleaf.com/pricing.md', { headers: { 'x-forwarded-proto': 'https://a.invalid/' } }));
+  expect(response.headers.get('link')).toBe(
+    '<https://nibleaf.com/pricing>; rel="canonical", <https://nibleaf.com/pricing.md>; rel="alternate"; type="text/markdown", <https://nibleaf.com/llms.txt>; rel="describedby"',
+  );
+  expect(await response.text()).not.toContain('a.invalid');
 });
 
 it('gives the search crawler every rule the other crawlers get', async () => {
