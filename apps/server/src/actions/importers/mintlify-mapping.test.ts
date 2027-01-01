@@ -341,11 +341,11 @@ describe('mapMintlifyConfig', () => {
       [],
     );
     expect(config.branding).toEqual({ logoDark: 'https://cdn.acme.dev/dark.svg' });
-    expect(warnings.filter((w) => w.includes('Settings → Branding'))).toHaveLength(1);
+    expect(warnings.filter((w) => w.includes('Settings → Appearance → Branding'))).toHaveLength(1);
 
     const stringLogo = mapMintlifyConfig({ logo: '/logo.svg' }, []);
     expect(stringLogo.config.branding).toBeUndefined();
-    expect(stringLogo.warnings.filter((w) => w.includes('Settings → Branding'))).toHaveLength(1);
+    expect(stringLogo.warnings.filter((w) => w.includes('Settings → Appearance → Branding'))).toHaveLength(1);
   });
 
   it('keeps repo-relative branding when the importer can resolve it to the source repository', () => {

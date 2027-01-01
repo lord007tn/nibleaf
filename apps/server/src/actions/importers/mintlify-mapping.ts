@@ -587,7 +587,7 @@ export const mapMintlifyConfig = (config: Dict, nav: NavNode[], options: Mintlif
     branding.favicon = faviconUrl;
   }
   if (skippedRepoRelativeBranding) {
-    warnings.push('Skipped repo-relative logo/favicon paths — upload your branding under Settings → Branding instead.');
+    warnings.push('Skipped repo-relative logo/favicon paths. Upload your branding under Settings → Appearance → Branding instead.');
   }
   if (Object.keys(branding).length > 0) {
     patch.branding = branding;
