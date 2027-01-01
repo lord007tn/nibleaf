@@ -39,7 +39,7 @@ function check(body: string, expected: string, action: Action) {
   expect(samples(saved)).toEqual(samples(loaded.source));
   const reopened = load(saved).serialized;
   // Markdown consumes the space after Enter, just as it does outside a tab.
-  expect(reopened).toBe(written.replace('\n\n next\n', '\n\nnext\n').replace('\n\n-  next\n', '\n\n- next\n'));
+  expect(reopened).toBe(written.replace('\n\n next\n', '\n\nnext\n').replace('\n-  next\n', '\n- next\n'));
 }
 
 // Source and the Markdown spelling of the edited paragraph.
@@ -308,7 +308,7 @@ it.each([
   const loaded = load(source);
   editor.view.dispatch(editor.state.tr.insertText('New ', position('Text')));
   expect(saveWithAttempts(loaded, 'Second', 0)).toBe(
-    '<Tabs>\n<Tab title="Intro">\n> Before\n>\n> New Text\n>\n> After\n</Tab>\n\n<Tab title="Sample">\n```\nSecond\n```\n\n        sample\n</Tab>\n</Tabs>'.replaceAll(
+    '<Tabs>\n<Tab title="Intro">\n> Before\n>\n> New Text\n>\n> After\n</Tab>\n\n<Tab title="Sample">\n    Second\n\n        sample\n</Tab>\n</Tabs>'.replaceAll(
       '\n',
       usual,
     ),
@@ -321,7 +321,7 @@ it('uses the page writer after Enter inserts a bare quote marker', () => {
   expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
   editor.view.dispatch(editor.state.tr.insertText('typed'));
   expect(saveWithAttempts(loaded, 'Second', 0)).toBe(
-    '<Tabs>\n<Tab title="Intro">\n> Text\n>\n> typed\n</Tab>\n\n<Tab title="Sample">\n```\nSecond\n```\n\n        sample\n</Tab>\n</Tabs>',
+    '<Tabs>\n<Tab title="Intro">\n> Text\n>\n> typed\n</Tab>\n\n<Tab title="Sample">\n    Second\n\n        sample\n</Tab>\n</Tabs>',
   );
 });
 
@@ -360,7 +360,7 @@ it.each([
   ['emptying a quote', '> beta', '\n> \n'],
   ['emptying a nested quote before a list', '> > beta\n>\n> - a\n> - b', '\n> > \n>\n> - a\n> - b'],
   ['emptying a quote after a blank line', '\n> beta', '\n> \n'],
-])('makes one full-page attempt after %s', (_name, body, expected) => {
+])('checks the saved page only when needed after %s', (_name, body, expected) => {
   const source = `<Tip>\n${body}\n</Tip>\n\n<Note>\n    Deep\n\n        code\n</Note>`;
   const loaded = load(source);
   const from = position('beta');
@@ -370,7 +370,7 @@ it.each([
     expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
     editor.view.dispatch(editor.state.tr.insertText('typed'));
   }
-  expect(saveWithAttempts(loaded, 'Deep')).toBe(source.replace(body, expected));
+  expect(saveWithAttempts(loaded, 'Deep', body.trimStart().startsWith('>') ? 0 : 1)).toBe(source.replace(body, expected));
 });
 
 it('checks whether splitting a heading above a list would pull in code from the next tab', () => {
@@ -385,18 +385,18 @@ it('checks whether splitting a heading above a list would pull in code from the 
   expect(saved).toContain('## be\n\n## ta');
   expect(saved).toContain('\n        sample\n');
   const plain = source.replace('\n\n        sample', '');
-  expect(split(plain)).toBe('<Tabs>\n<Tab title="Intro">\n## be\n\n## ta\n\n- item\n</Tab>\n\n<Tab title="Sample">\nSecond\n</Tab>\n</Tabs>');
+  expect(split(plain)).toBe('<Tabs>\n<Tab title="Intro">\n## be\n\n## ta\n\n- item\n</Tab>\n\n<Tab title="Sample">\n    Second\n</Tab>\n</Tabs>');
 });
 
 it.each([
   ['  ## beta', '  - first\n\n    more', '## beta\n\ntyped', '- first\n\n    more'],
   ['  ## beta\n  after', '  - first\n\n    more', '## be\n\n## ta\n\nafter', '- first\n\n    more'],
-  ['  ## beta\n  - x', '    Second\n\n        sample', '## be\n\n## ta\n\n- x', '```\nSecond\n```\n\n        sample'],
+  ['  ## beta\n  - x', '    Second\n\n        sample', '## be\n\n## ta\n\n- x', '    Second\n\n        sample'],
   [
     '  ## beta\n  | h |\n  | --- |\n  | x |',
     '    Second\n\n        sample',
     '## be\n\n## ta\n\n| h |\n| --- |\n| x |',
-    '```\nSecond\n```\n\n        sample',
+    '    Second\n\n        sample',
   ],
 ])('splits %s in one attempt when the next tab has a continuation', (body, other, expected, savedOther) => {
   const tail = '\n\n<Note>\n    Deep\n\n        code\n</Note>';
@@ -482,7 +482,7 @@ it.each([
     'empty',
     0,
     '# T\r\n\r\n<Tip>\r\n       ic\r\n\r\n\r\n   > - > beta\r\n</Tip>\r\n<Note>\n  - l\r\n\r\n        sample\r\n</Note>\r\n',
-    '# T\r\n\r\n<Tip>\r\n```\r\n   ic\r\n```\r\n\r\n> - > \r\n</Tip>\r\n<Note>\n- l\r\n\r\n  ```\r\n  sample\r\n  ```\r\n</Note>\r\n',
+    '# T\r\n\r\n<Tip>\r\n   ```\r\n   ic\r\n   ```\r\n\r\n   > - > \r\n</Tip>\r\n<Note>\n- l\r\n\r\n  ```\r\n  sample\r\n  ```\r\n</Note>\r\n',
   ],
   [
     'heading above math',
@@ -522,16 +522,16 @@ it.each([
   [
     'deletion into the next quote',
     'cross',
-    2,
+    1,
     '- item\n\n  <Note>\n  > - 1. nest\n  > - two words\n  > - beta\n  </Note>\n\n<Tip>\n> q\n\n    sample\n</Tip>\n\n    ic\n',
-    '- item\n\n  <Note>\n  > - 1. nest\n  > - two words\n  > - be\n  </Note>\n\n<Tip>\n    sample\n</Tip>\n\n    ic\n',
+    '- item\n\n  <Note>\n  > - 1. nest\n  > - two words\n  > - be\n  </Note>\n\n<Tip>\n```\nsample\n```\n</Tip>\n\n    ic\n',
   ],
   [
     'Delete into the next component',
     'Delete',
-    2,
+    1,
     '- item\n\n  <Note>\n  $$\n  x\n  $$\n  > > 1. beta\n\n  </Note>\n\n<Tip>\n    Second\n\n        sample\n</Tip>\n',
-    '- item\n\n  <Note>\n  $$\n  x\n  $$\n\n  > > 1. betaSecond\n\n  </Note>\n\n<Tip>\n        sample\n</Tip>\n',
+    '- item\n\n  <Note>\n  $$\n  x\n  $$\n\n  > > 1. betaSecond\n\n  </Note>\n\n<Tip>\n    ```\n    sample\n    ```\n</Tip>\n',
   ],
   [
     'empty item in a step',

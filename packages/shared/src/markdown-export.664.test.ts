@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import limits from './__fixtures__/export-664-ceilings.json';
@@ -9,6 +10,17 @@ import { checkHazardMatrix } from './testing/export-664-guard';
 import { htmlExportBoundaryCases, seededExportCases } from './testing/export-guard-cases';
 import { reviewedExportCases } from './testing/export-review-cases';
 import { expandedExportStructureCases, exportContentHazardCases, exportInertContextCases } from './testing/export-structure-cases';
+
+// #1146: the walkthrough step now projects like the same hand-written
+// step without the nesting margin. Keep the old exporter as the oracle,
+// including its escaping of the iframe. No other baseline changes.
+const walkthrough = readFileSync(new URL('./__fixtures__/mintlify-video-embeds.mdx', import.meta.url), 'utf8');
+const referenceSource = (source: string) =>
+  source === walkthrough
+    ? source
+        .replace('    Share the recording', 'Share the recording')
+        .replace('    <iframe src="https://www.loom.com/', '<iframe src="https://www.loom.com/')
+    : source;
 
 const matrices = {
   expanded: expandedExportStructureCases,
@@ -33,7 +45,7 @@ const descriptions: Partial<Record<keyof typeof matrices, string>> = {
 it.each((Object.keys(matrices) as Array<keyof typeof matrices>).map((name) => ({ name, description: descriptions[name] ?? name })))(
   'renders every output and preserves inert main bytes, visible author text and outside structure: $description',
   ({ name }) => {
-    const report = checkHazardMatrix(matrices[name]());
+    const report = checkHazardMatrix(matrices[name](), referenceSource);
     console.info(JSON.stringify({ matrix: name, ...report.totals, inactiveHash: report.inactiveHash }));
     const ceiling = limits.matrices[name];
     expect(report.totals.exports).toBe(ceiling.exports);

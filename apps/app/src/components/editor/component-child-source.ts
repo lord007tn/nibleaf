@@ -1,3 +1,4 @@
+import { matchOneLineElement } from '@nibleaf/shared/markup-scan';
 import { type MdxNode, parseMdxWithRanges } from '@nibleaf/shared/mdx-tokens';
 import { authoredBlocks, readerBlocks } from '@nibleaf/shared/reader-blocks';
 import { MDX_BLOCK_TAGS } from '@nibleaf/shared/reader-markdown';
@@ -316,7 +317,7 @@ export function editedComponentSource(
   });
   let checkedSpace = false;
   const edits: (Span & { value: string })[] = [];
-  const visit = (before: PMNode, after: PMNode, parent?: PMNode): boolean => {
+  const visit = (before: PMNode, after: PMNode, parent?: PMNode, inComponent = false): boolean => {
     if (before === after) return true;
     if (originals.has(after)) return false;
     if (!before.sameMarkup(after) || before.childCount !== after.childCount) return false;
@@ -336,8 +337,18 @@ export function editedComponentSource(
         .get(before)
         ?.find((item) => item.offset <= start && end <= item.offset + item.end - item.start);
       if (!line) return false;
-      if (parent?.childCount !== 1 || value.slice(start, tail).includes('\n')) return false;
-      const replacement = writtenLine(parent, serialize(parent), line.offset);
+      if (!parent || value.slice(start, tail).includes('\n')) return false;
+      // A plain leading run can precede emphasis or a link. Leave those
+      // marks and their original syntax outside the edit.
+      const leading =
+        parent.type.name === 'paragraph' &&
+        parent.firstChild === after &&
+        !after.marks.length &&
+        parent.childCount > 1 &&
+        !!parent.child(1).marks.length &&
+        /^[\p{L}\p{N} ]+$/u.test(value);
+      if (parent.childCount !== 1 && !leading) return false;
+      const replacement = leading ? value : writtenLine(parent, serialize(parent), line.offset);
       if (replacement === undefined || replacement.includes('\n')) return false;
       // Opaque children can contain the same words without a corresponding
       // editor text node. The first match may belong to one of them, and
@@ -362,16 +373,29 @@ export function editedComponentSource(
       // Compare only the edited line: a neighboring line in the editor's
       // code block may be a placeholder which must never reach the reader.
       const code = parent.type.name === 'codeBlock';
-      // A list note can be a paragraph in the editor but code in the reader.
-      // Keep the actual indentation whenever it could expose writer escapes.
-      const margin = code || replacement !== value ? prefix : prefix.trimStart();
-      const actual = readerBlocks(margin + replacement + suffix);
+      // Check the line in its own Markdown context. A paragraph loses the
+      // component margin, and an indented sample retains four columns of code.
+      const quoted = prefix.includes('>') && /^[ \t]*>[ \t]*</m.test(loaded.source);
+      const margin = code ? prefix.replace(/^ {4,}$/, '    ') : quoted ? prefix.replace(/^(?:[ \t]*>)+ ?/, '').trimStart() : prefix.trimStart();
+      // For a plain edit at the start of a list item, the marker belongs to
+      // the containing list. The caller still reparses the complete candidate.
+      // A reference definition elsewhere may supply the link in this item.
+      const plain = !code && /^[\p{L}\p{N} ]+$/u.test(replacement);
+      const item = inComponent && plain && !loaded.source.includes(']:') && /^(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?$/.test(margin);
+      // A one-line component owns both tags. Only its body is a paragraph.
+      const inline =
+        inComponent && plain && margin.startsWith('<') && matchOneLineElement(margin + literal + suffix, MDX_BLOCK_TAGS)?.body === literal;
+      const actual = readerBlocks(inline ? replacement : (item ? '' : margin) + replacement + (leading ? '' : suffix));
       const expected = readerBlocks(code ? `~~~\n${replacement}\n~~~` : replacement);
       if (actual.length !== expected.length || actual.some((block, i) => block !== expected[i])) return false;
       edits.push({ start: line.start, end: line.end, value: replacement });
       return true;
     }
-    for (let i = 0; i < before.childCount; i++) if (!visit(before.child(i), after.child(i), after)) return false;
+    // A list can itself contain the component. Editing a sibling item
+    // should not expand the one-line component to a multi-line block.
+    const ownsComponent = before.type.name.endsWith('List') && before.children.some((item) => item.children.some((node) => node.attrs.sourceOpen));
+    const within = inComponent || Boolean(before.attrs.sourceOpen) || ownsComponent;
+    for (let i = 0; i < before.childCount; i++) if (!visit(before.child(i), after.child(i), after, within)) return false;
     return true;
   };
   if (!visit(loaded.doc, doc) || !edits.length) {

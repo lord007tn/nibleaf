@@ -71,6 +71,10 @@ const takeColumns = (line: string, at: LineCursor, columns: number): { cursor: L
   return { cursor: { index, column, spare }, full: left === 0 };
 };
 
+const origin = { index: 0, column: 0, spare: 0 };
+export const markdownIndent = (line: string) => whitespaceAhead(line, origin).columns;
+export const removeMarkdownIndent = (line: string, columns: number) => contentAt(line, takeColumns(line, origin, columns).cursor);
+
 /** Past a `>` at `index`, with its optional following space (one column of a tab). */
 const afterQuoteMarker = (line: string, index: number, column: number): LineCursor => {
   const next = { index: index + 1, column: column + 1, spare: 0 };
