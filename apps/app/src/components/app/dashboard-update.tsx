@@ -7,6 +7,8 @@ import { createPortal } from 'react-dom';
 import { RouteErrorTarget } from '@/components/error-page';
 import { reloadDocument } from '@/lib/document-recovery';
 
+// A dedicated Vite constant keeps this out of the reader's import.meta.env.
+declare const __NIBLEAF_REVISION__: string;
 const CHECK_INTERVAL = 5 * 60_000;
 // This document can leave and re-enter the dashboard without reloading.
 const dismissed = new Set<string>();
@@ -41,26 +43,29 @@ export function DashboardUpdate({ children }: { children: ReactNode }) {
   const lastCheck = useRef(0);
   const pending = useRef(false);
   const lastFailureCheck = useRef(0);
-  const build = import.meta.env.NIBLEAF_REVISION;
-  const check = useCallback(async (urgent = true) => {
-    if (!revision(build) || pending.current || document.hidden) return;
-    const now = Date.now();
-    if (now - (urgent ? lastFailureCheck.current : lastCheck.current) < CHECK_INTERVAL) return;
-    if (urgent) lastFailureCheck.current = now;
-    lastCheck.current = now;
-    pending.current = true;
-    try {
-      // Ordinary dashboard API responses don't carry the revision. Only health does.
-      const response = await fetch('/api/app/health', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
-      if (!response.ok) return;
-      const next = availableUpdate(build, response.headers.get('x-nibleaf-revision'), dismissed);
-      if (next) setUpdate(next);
-    } catch {
-      // Offline or unavailable isn't evidence of an update.
-    } finally {
-      pending.current = false;
-    }
-  }, []);
+  const build = typeof __NIBLEAF_REVISION__ === 'undefined' ? '' : __NIBLEAF_REVISION__;
+  const check = useCallback(
+    async (urgent = true) => {
+      if (!revision(build) || pending.current || document.hidden) return;
+      const now = Date.now();
+      if (now - (urgent ? lastFailureCheck.current : lastCheck.current) < CHECK_INTERVAL) return;
+      if (urgent) lastFailureCheck.current = now;
+      lastCheck.current = now;
+      pending.current = true;
+      try {
+        // Ordinary dashboard API responses don't carry the revision. Only health does.
+        const response = await fetch('/api/app/health', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+        if (!response.ok) return;
+        const next = availableUpdate(build, response.headers.get('x-nibleaf-revision'), dismissed);
+        if (next) setUpdate(next);
+      } catch {
+        // Offline or unavailable isn't evidence of an update.
+      } finally {
+        pending.current = false;
+      }
+    },
+    [build],
+  );
 
   useEffect(() => {
     if (!revision(build)) return;
@@ -75,7 +80,7 @@ export function DashboardUpdate({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', whenVisible);
       window.removeEventListener('vite:preloadError', onFailure);
     };
-  }, [check]);
+  }, [build, check]);
 
   const notice = update ? (
     <Alert className="relative z-30 mx-auto flex w-fit items-center gap-2 px-3 py-2" role="status">

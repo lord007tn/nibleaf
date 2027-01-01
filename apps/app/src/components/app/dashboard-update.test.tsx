@@ -58,7 +58,7 @@ describe('dashboard reload notice', () => {
 
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    vi.stubEnv('NIBLEAF_REVISION', 'first');
+    vi.stubGlobal('__NIBLEAF_REVISION__', 'first');
     vi.stubGlobal('fetch', health);
     revision = 'first';
     root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -67,7 +67,6 @@ describe('dashboard reload notice', () => {
     await act(async () => root.unmount());
     document.body.replaceChildren();
     vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     vi.clearAllMocks();
   });
@@ -118,6 +117,14 @@ describe('dashboard reload notice', () => {
     await failure();
     expect(notice()).toBeNull();
     expect(reloadDocument).not.toHaveBeenCalled();
+  });
+
+  it('does not contact health in a development build', async () => {
+    vi.stubGlobal('__NIBLEAF_REVISION__', 'development');
+    await mount();
+    await failure();
+    expect(health).not.toHaveBeenCalled();
+    expect(notice()).toBeNull();
   });
 
   it('replaces the failed route with one reload notice after confirming the server changed', async () => {
