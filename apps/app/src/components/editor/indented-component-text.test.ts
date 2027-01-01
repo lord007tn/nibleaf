@@ -1,3 +1,4 @@
+import { portablePublicMdxMarkdown } from '@nibleaf/shared/public-markdown-content';
 // @vitest-environment jsdom
 import { readerBlocks, readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { Editor } from '@tiptap/core';
@@ -228,3 +229,71 @@ it.each(['Note', 'Card', 'Step'])('keeps a nested component inside its list item
     }
   }
 });
+
+const inlineList = '1. alpha\n\n   <Note>tango</Note>\n\n2. bravo';
+const tipList = '  - alpha\n\n    <Tip>tango</Tip>\n\n  - bravo';
+const tasks = '    - [ ] alpha\n\n      <Tip>tango</Tip>\n\n    - [ ] bravo';
+const wrappers = [
+  ['<Note>', '</Note>'],
+  ['<Steps>\n<Step>', '</Step>\n</Steps>'],
+] as const;
+const listPages = [
+  inlineList,
+  inlineList.replaceAll('Note', 'Accordion'),
+  ...wrappers.flatMap(([open, close]) =>
+    [inlineList, tipList, tasks, tasks.replace(/^ {2}/gm, ''), tasks.replace(/^ {4}/gm, '')].map((body) => [open, body, close].join('\n')),
+  ),
+];
+
+it.each(listPages)('keeps the component and its text in the first item of %s', (page) => {
+  for (const source of [page, page.replaceAll('\n', '\r\n')]) {
+    for (const output of [source, portablePublicMdxMarkdown(source)]) {
+      const list = [...readerNodes(readerTree(output))].find((node) => node.type === 'list');
+      expect(list?.children, output).toHaveLength(2);
+      const first = list?.children[0];
+      if (!first) throw new Error('Missing first item');
+      const nodes = [...readerNodes(first)];
+      expect(nodes.filter((node) => node.type === 'text').map((node) => node.value)).toEqual(['alpha', 'tango']);
+      if (output === source) {
+        const tag = page.includes('<Tip>') ? 'Tip' : page.includes('<Accordion>') ? 'Accordion' : 'Note';
+        expect(first.children.slice(1)).toMatchObject([
+          { type: 'html', value: `<${tag}>` },
+          { type: 'paragraph', children: [{ value: 'tango' }] },
+          { type: 'html', value: `</${tag}>` },
+        ]);
+      } else if (!page.includes('<Accordion>')) {
+        expect(nodes.some((node) => node.type === 'blockquote')).toBe(true);
+      }
+    }
+    if (page.includes('[ ]')) expect(load(source).doc.toString()).toContain('mdxOpaqueBlock');
+    checkListEdits(source);
+  }
+});
+
+function checkListEdits(source: string) {
+  for (const word of ['alpha', 'tango', 'bravo']) {
+    if (!source.includes(word)) continue;
+    const loaded = load(source);
+    expect(emitPreservingSource(editor, loaded).markdown).toBe(source);
+    let at = -1;
+    loaded.doc.descendants((node, pos) => {
+      if (node.text?.includes(word)) at = pos + node.text.indexOf(word);
+    });
+    if (at < 0) {
+      expect(loaded.doc.toString()).toContain('mdxOpaqueBlock');
+      expect(loaded.serialized).toContain(word);
+      continue;
+    }
+    editor.view.dispatch(editor.state.tr.insertText('ZZ', at));
+    const saved = emitPreservingSource(editor, loaded).markdown;
+    expect(saved).toBe(source.replace(word, `ZZ${word}`));
+    expect(load(saved).doc.toString()).toBe(loaded.doc.toString().replace(word, `ZZ${word}`));
+  }
+}
+
+it.each(['    alpha\n    bravo', '    alpha\n\n    * tango\n    * bravo', '    * alpha\n    * tango\n\n    bravo', '    - alpha\n\n    - [ ] bravo'])(
+  'keeps paragraph breaks and list markers when editing %s',
+  (body) => {
+    for (const [open, close] of wrappers) checkListEdits([open, body, close].join('\n'));
+  },
+);
