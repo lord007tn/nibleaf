@@ -2,7 +2,7 @@ import { exceedsUtf8Bytes } from '@nibleaf/shared/page-limits';
 import { readerBlocks } from '@nibleaf/shared/reader-blocks';
 import { createDocument, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { editedComponentSource } from './component-child-source';
+import { checkedComponentSource, editedComponentSource } from './component-child-source';
 import { type LoadedMarkdown, markdownToEmit } from './editor-change-origin';
 import { type FootnoteLabels, footnoteLabels, LABELS_AS_WRITTEN } from './footnote-labels';
 import { FOOTNOTE_LINE, labelKey } from './footnote-source';
@@ -112,9 +112,9 @@ interface MarkdownStorage {
 /** Past this, reading the page back takes too long while someone writes (about 55 ms at
  *  this size in Chrome, on a laptop). Only check a standalone component above it. */
 export const SPLICE_MAX_BYTES = 64 * 1024;
-// Checking both versions of a component with inline formatting gets
+// Reopening a table with many short rows can be particularly
 // expensive while typing. Keep this smaller than the whole-page limit.
-const COMPONENT_MAX_BYTES = 4 * 1024;
+const COMPONENT_MAX_BYTES = 1024;
 
 const NOTHING_REWRITTEN: readonly RewrittenPart[] = [];
 const NO_USES: LabelUses = { named: new Set(), used: new Set() };
@@ -1818,34 +1818,34 @@ function containsComponent(block: PMNode): boolean {
   return found;
 }
 
-// On a large page, only reparse a single, standalone component. Both
-// boundaries must be unique on the entire page, even in code examples.
-function largeComponentEdit(loaded: LoadedPage, doc: PMNode, serialize: (block: PMNode) => string, parse: (source: string) => PMNode) {
-  const { source } = loaded;
-  // A list rewrite can drop a definition used anywhere on the page. Even
-  // nested and multiline reference definitions contain the delimiter `]:`.
-  if (loaded.doc.childCount !== doc.childCount || !source.includes('<') || source.includes('[^') || source.includes(']:')) return;
+// Find a single path through the transaction. In particular, a changed
+// list or table must still have exactly the same structure and marks.
+function changedChild(before: PMNode, after: PMNode) {
+  if (!before.sameMarkup(after) || before.childCount !== after.childCount) return;
   let changed = -1;
-  for (let i = 0; i < doc.childCount; i++) {
-    if (loaded.doc.child(i) === doc.child(i)) continue;
+  for (let i = 0; i < before.childCount; i++) {
+    if (before.child(i) === after.child(i)) continue;
     if (changed !== -1) return;
     changed = i;
   }
-  if (changed === -1) return;
-  const before = loaded.doc.child(changed);
-  const after = doc.child(changed);
+  if (changed !== -1) return { before: before.child(changed), after: after.child(changed) };
+}
+
+// Spaces that Markdown would collapse or trim cannot survive a reload.
+function plainWords(text: string) {
+  return /^[\p{L}\p{M}\p{N} ]+$/u.test(text) && !/^ | {2}| $/.test(text);
+}
+
+function largeComponentEdit(loaded: LoadedPage, doc: PMNode, serialize: (block: PMNode) => string, parse: (source: string) => PMNode) {
+  const { source } = loaded;
+  // The reader strips MDX comments, including ones between a label and its colon.
+  if (!source.includes('<') || source.includes('[^') || source.includes(']:') || source.includes(']{/*')) return;
+  const change = changedChild(loaded.doc, doc);
+  if (!change) return;
+  const { before, after } = change;
   const open = String(before.attrs.sourceOpen ?? '').trim();
   const close = String(before.attrs.sourceClose ?? '').trim();
   if (!open || !close || !before.sameMarkup(after)) return;
-  const diff = before.content.findDiffStart(after.content);
-  if (diff === null) return;
-  const previous = before.nodeAt(diff);
-  const next = after.nodeAt(diff);
-  if (previous?.isBlock && next?.isBlock && previous.type !== next.type) return;
-  // Markdown trims paragraph margins on reload. A trailing space would
-  // also trigger an extra parse to check its location in the source.
-  const block = after.resolve(diff).parent;
-  if (block.isTextblock && /^[ \t]|[ \t]$/.test(block.textContent)) return;
   const start = source.indexOf(open);
   const last = source.indexOf(close);
   if (start < 0 || last <= start || start !== source.lastIndexOf(open) || last !== source.lastIndexOf(close)) return;
@@ -1854,22 +1854,57 @@ function largeComponentEdit(loaded: LoadedPage, doc: PMNode, serialize: (block: 
   if (end !== source.length && !/^\r?\n(?:\r?\n|$)/.test(source.slice(end))) return;
   const original = source.slice(start, end);
   if (exceedsUtf8Bytes(original, COMPONENT_MAX_BYTES)) return;
-  const expected = serialize(after);
-  if (exceedsUtf8Bytes(expected, COMPONENT_MAX_BYTES)) return;
-  const target = doc.type.create(null, after);
-  const candidate = editedComponentSource(
-    { source: original, serialized: serialize(before), doc: doc.type.create(null, before) },
-    target,
-    serialize,
-    parse,
-    { pageEnding: readLineEndings(source)?.dominant ?? '\n' },
-  );
-  if (!candidate || exceedsUtf8Bytes(candidate, COMPONENT_MAX_BYTES) || !candidate.startsWith(open) || !candidate.endsWith(close)) return;
-  const standalone = parse(original);
-  if (standalone.childCount !== 1 || !standalone.firstChild?.eq(before)) return;
-  const reopened = parse(candidate);
-  if (reopened.childCount !== 1 || !reopened.firstChild || serialize(reopened.firstChild) !== expected) return;
-  return source.slice(0, start) + candidate + source.slice(end);
+
+  function apply(at: number, removed: string, value: string) {
+    if (exceedsUtf8Bytes(serialize(after), COMPONENT_MAX_BYTES)) return;
+    const encoder = new TextEncoder();
+    if (encoder.encode(original).length - encoder.encode(removed).length + encoder.encode(value).length > COMPONENT_MAX_BYTES) return;
+    const candidate = checkedComponentSource(original, at, removed.length, value, after, parse);
+    if (candidate !== undefined) return source.slice(0, start) + candidate + source.slice(end);
+  }
+
+  // A new paragraph after the sole paragraph can use the page's line
+  // ending without reflowing anything or joining a neighboring block.
+  if (before.childCount === 1 && after.childCount === 2 && before.child(0).eq(after.child(0))) {
+    const first = before.child(0);
+    const second = after.child(1);
+    if (first.type.name !== 'paragraph' || !first.sameMarkup(second) || !plainWords(second.textContent) || serialize(second) !== second.textContent)
+      return;
+    const line = serialize(first);
+    const indent = /^\n( {0,3})/.exec(original.slice(open.length))?.[1];
+    if (!line || indent === undefined || original !== `${open}\n${indent}${line}\n${close}`) return;
+    const ending = readLineEndings(source)?.dominant ?? '\n';
+    const insert = ending + indent + second.textContent + ending;
+    return apply(original.length - close.length, '', insert);
+  }
+
+  // Locate the whole changed block, not just a word that could also be
+  // in an attribute or opaque child. A compact table, lazy quote, etc.
+  // cannot be matched by its serialization and needs the regular writer.
+  let block = changedChild(before, after);
+  while (block?.before.attrs.sourceOpen) block = changedChild(block.before, block.after);
+  if (!block) return;
+  let leaf = block;
+  while (!leaf.before.isText) {
+    if (leaf.after.isTextblock && /^[ \t]|[ \t]{2}|[ \t]$/.test(leaf.after.textContent)) return;
+    const child = changedChild(leaf.before, leaf.after);
+    if (!child) return;
+    leaf = child;
+  }
+  const old = leaf.before.text;
+  const next = leaf.after.text;
+  if (!old || !next || !leaf.before.sameMarkup(leaf.after) || !plainWords(old.trim()) || !plainWords(next.trim())) return;
+  if (old.startsWith(' ') !== next.startsWith(' ') || old.endsWith(' ') !== next.endsWith(' ')) return;
+  // Four-space indentation in a tab can load as code. Match the literal
+  // line in that case, without introducing the writer's synthetic fence.
+  const indented = block.before.type.name === 'codeBlock' && !block.before.attrs.sourceFenceOpen;
+  const written = indented ? old : serialize(block.before).replace(/\n$/, '');
+  const at = original.indexOf(written);
+  const offset = written.indexOf(old);
+  if (at < open.length || at !== original.lastIndexOf(written) || offset < 0 || offset !== written.lastIndexOf(old)) return;
+  const prefix = original.slice(original.lastIndexOf('\n', at - 1) + 1, at);
+  if (!/^ *$/.test(prefix) || !/^\r?\n/.test(original.slice(at + written.length))) return;
+  return apply(at + offset, old, next);
 }
 
 /** One formatted paragraph can need the whole-block writer while a separate

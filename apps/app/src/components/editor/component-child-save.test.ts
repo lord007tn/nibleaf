@@ -159,18 +159,23 @@ const commented = 'See [foo].\n\n<Note>\n- Target\n\n  [foo]{/* c */}: /right\n<
 const sentence = 'Target text here with **bold** words.';
 const note = (body: string) => `<Note>\n${body}\n</Note>`;
 const paragraph = note(sentence);
-const limit = note('  Target\n\n' + 'x'.repeat(1024 - note('  Target\n\n').length));
+const limit = note(`  Target\n\n${'x'.repeat(1024 - note('  Target\n\n').length)}`);
 
 it.each([
-  ['reference inside a quote', note('Target [foo]') + '\n\n> [foo]: /x'],
+  ['reference inside a quote', `${note('Target [foo]')}\n\n> [foo]: /x`],
   ['comment inside a definition', commented],
   ['footnote', note('Target [^foot]')],
-  ['duplicate opening tag', paragraph + '\n\n<Note>'],
-  ['duplicate closing tag', paragraph + '\n\n</Note>'],
-  ['no blank line before', 'Intro\n' + paragraph],
-  ['no blank line after', paragraph + '\nMore'],
+  ['duplicate opening tag', `${paragraph}\n\n<Note>`],
+  ['duplicate closing tag', `${paragraph}\n\n</Note>`],
+  ['no blank line before', `Intro\n${paragraph}`],
+  ['no blank line after', `${paragraph}\nMore`],
   ['oversized source', limit.replace('xxx', 'xxxx')],
   ['oversized output', limit],
+  ['replacement alone over the cap', limit.replace('xxx', 'x')],
+  ['oversized UTF-8 source', limit.replace('x', 'س')],
+  ['repeated words in a list', note('- Target\n- Target')],
+  ['unmatched block prefix', note('<Tip>Target</Tip>')],
+  ['empty new paragraph', note('Target'), 'split'],
   ['changed block type', paragraph, 'heading'],
   ['leading space', paragraph, 'leading'],
   ['trailing space', paragraph, 'trailing'],
@@ -187,7 +192,7 @@ it.each([
   ['multiple edits', note('Target\n\nOther'), 'multiple'],
   ['syntax in the edit', paragraph, 'syntax'],
 ] as const)('uses the regular save without parsing or building a replacement for %s', (_reason, component, action) => {
-  const loaded = load(component + '\n\n__untouched__\n\n' + largePadding);
+  const loaded = load(`${component}\n\n__untouched__\n\n${largePadding}`);
   let start = -1;
   loaded.doc.descendants((node, pos) => {
     if (node.text?.startsWith('Target')) start = pos;
@@ -200,7 +205,7 @@ it.each([
     editor.commands.setTextSelection({ from: start, to: middle });
     editor.commands.toggleBold();
   } else if (action === 'multiple') editor.view.dispatch(editor.state.tr.insertText('X', middle + 2).insertText('X', start));
-  else if (action === 'trailing') editor.view.dispatch(editor.state.tr.insertText(' ', start + sentence.length - 4));
+  else if (action === 'trailing') editor.view.dispatch(editor.state.tr.insertText(' ', start + sentence.replaceAll('**', '').length));
   else if (action === 'leading') editor.view.dispatch(editor.state.tr.insertText(' ', start));
   else if (action === 'space' || action === 'word') editor.view.dispatch(editor.state.tr.insertText(action === 'space' ? ' ' : ' new ', middle));
   else if (action === 'split' || action === 'after') {
@@ -211,12 +216,37 @@ it.each([
   expect(loaded.serialized).not.toBe(loaded.source);
   const { markdown } = editor.storage as unknown as { markdown: { parser: { parse(text: string): string } } };
   const parse = vi.spyOn(markdown.parser, 'parse');
-  const candidate = vi.spyOn(componentSource, 'editedComponentSource');
+  const candidate = vi.spyOn(componentSource, 'checkedComponentSource');
   try {
     const result = emitPreservingSource(editor, loaded);
     expect(candidate).not.toHaveBeenCalled();
     expect(parse).not.toHaveBeenCalled();
     expect(result).toEqual(baseline(loaded));
+  } finally {
+    candidate.mockRestore();
+    parse.mockRestore();
+  }
+});
+
+it.each([
+  ['prose', sentence],
+  ['list', '- Target text here\n- other'],
+  ['quote', '> Target text here'],
+  ['table', '| Name | Flag |\n| --- | --- |\n| Target text here | x |'],
+])('checks just the replacement once for a large page with %s', (_kind, body) => {
+  const component = note(body);
+  const loaded = load(`${component}\n\n__untouched__\n\n${largePadding}`);
+  loaded.doc.descendants((node, pos) => {
+    if (node.text?.startsWith('Target')) editor.view.dispatch(editor.state.tr.insertText('New ', pos));
+  });
+  const { markdown } = editor.storage as unknown as { markdown: { parser: { parse(text: string): string } } };
+  const parse = vi.spyOn(markdown.parser, 'parse');
+  const candidate = vi.spyOn(componentSource, 'checkedComponentSource');
+  try {
+    const result = emitPreservingSource(editor, loaded);
+    expect(candidate).toHaveBeenCalledTimes(1);
+    expect(parse.mock.calls.map(([source]) => source)).toEqual([component.replace('Target', 'New Target')]);
+    expect(result.markdown).toBe(loaded.source.replace('Target', 'New Target'));
   } finally {
     candidate.mockRestore();
     parse.mockRestore();
@@ -279,10 +309,12 @@ it('skips a repeated label in an opening tag when editing the matching paragraph
 
 function baseline(loaded: ReturnType<typeof load>) {
   const disabled = vi.spyOn(componentSource, 'editedComponentSource').mockReturnValue(undefined);
+  const bounded = vi.spyOn(componentSource, 'checkedComponentSource').mockReturnValue(undefined);
   try {
     return emitPreservingSource(editor, loaded);
   } finally {
     disabled.mockRestore();
+    bounded.mockRestore();
   }
 }
 
