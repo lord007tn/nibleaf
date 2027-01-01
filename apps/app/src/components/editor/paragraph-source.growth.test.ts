@@ -22,7 +22,7 @@ describe.runIf(growthTestsEnabled)('paragraph source lines growth', () => {
   afterAll(() => editor.destroy());
 
   it('reads the source lines of a page of wrapped paragraphs in one pass', () => {
-    const [small, large] = growthMs(parse, wrapped(1000), wrapped(4000), { budgetMs: 10_000 });
+    const [small, large] = growthMs(parse, wrapped(1000), wrapped(4000), { budgetMs: 10_000, samples: 5, largeRuns: 4 });
     expect(large).toBeLessThanOrEqual(linearGrowthLimit(small));
   });
 
