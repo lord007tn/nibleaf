@@ -1886,6 +1886,8 @@ function largeComponentEdit(loaded: LoadedPage, doc: PMNode, serialize: (block: 
   if (!block) return;
   let leaf = block;
   while (!leaf.before.isText) {
+    // The transaction retains the original fence lines, so a reopened edit cannot match it.
+    if (leaf.before.attrs.sourceFenceLines) return;
     if (leaf.after.isTextblock && /^[ \t]|[ \t]{2}|[ \t]$/.test(leaf.after.textContent)) return;
     const child = changedChild(leaf.before, leaf.after);
     if (!child) return;

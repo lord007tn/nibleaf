@@ -187,20 +187,25 @@ it.each([
   ['different marker in a quoted list', note('> * Target text here\n> * More')],
   ['lazy continuation', note('> Target text here\nmore')],
   ['compact table', note('|Name|Flag|Notes|\n|---|---|---|\n|Target text here|x|y|')],
+  ['fenced code', note('\nIntro\n```js\nbeta\n```\n'), 'fence'],
   ['ambiguous paragraph', note('Target\n\nTarget')],
   ['changed mark', paragraph, 'mark'],
   ['multiple edits', note('Target\n\nOther'), 'multiple'],
   ['syntax in the edit', paragraph, 'syntax'],
 ] as const)('uses the regular save without parsing or building a replacement for %s', (_reason, component, action?: string) => {
-  const loaded = load(`${component}\n\n__untouched__\n\n${largePadding}`);
+  const fenced = action === 'fence';
+  const target = fenced ? 'beta' : 'Target';
+  const tail = fenced ? largePadding : `__untouched__\n\n${largePadding}`;
+  const loaded = load(`${component}\n\n${tail}`);
   let start = -1;
   loaded.doc.descendants((node, pos) => {
-    if (node.text?.startsWith('Target')) start = pos;
+    if (node.text?.startsWith(target)) start = pos;
   });
   expect(start).toBeGreaterThan(0);
   editor.commands.setTextSelection(start);
-  const middle = start + 'Target'.length;
-  if (action === 'heading') expect(editor.commands.setHeading({ level: 2 })).toBe(true);
+  const middle = start + target.length;
+  if (fenced) editor.view.dispatch(editor.state.tr.insertText('X', start + 2));
+  else if (action === 'heading') expect(editor.commands.setHeading({ level: 2 })).toBe(true);
   else if (action === 'mark') {
     editor.commands.setTextSelection({ from: start, to: middle });
     editor.commands.toggleBold();
