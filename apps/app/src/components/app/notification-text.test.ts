@@ -93,11 +93,15 @@ describe('localized notification payloads', () => {
     const admin = notificationText(t, failure, locale, 'admin');
     const editor = notificationText(t, failure, locale, 'notAdmin');
     const pending = notificationText(t, failure, locale, 'pending');
-    expect(admin.body).toContain(t('settings.tab.appearance'));
-    expect(admin.body).toContain(t('settings.redirects'));
+    // Redirects is its own settings page. The Arabic label also appears in the other roles' text, so match the instruction.
+    const openRedirects = `${locale === 'en' ? 'open' : 'افتح'} ${t('settings.redirects')}`;
+    expect(admin.body).toContain(openRedirects);
+    expect(admin.body).not.toContain(t('settings.tab.appearance'));
     expect(admin.body).not.toContain(locale === 'en' ? 'Ask a site Admin' : 'اطلب من مشرف');
     expect(editor.body).toContain(locale === 'en' ? 'Ask a site Admin' : 'اطلب من مشرف');
+    expect(editor.body).not.toContain(openRedirects);
     expect(pending.body).not.toContain(t('settings.tab.appearance'));
+    expect(pending.body).not.toContain(openRedirects);
     expect(pending.body).not.toContain(locale === 'en' ? 'Ask a site Admin' : 'اطلب من مشرف');
   });
 

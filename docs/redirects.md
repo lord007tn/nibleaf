@@ -18,7 +18,7 @@ effect when you publish.
 
 You need to be the site's Owner or an Admin.
 
-1. Open **Settings → Appearance → Redirects**. In the editor, you can also select
+1. Open **Settings → Redirects**. In the editor, you can also select
    **Settings**, then **Redirects**.
 2. Select **Add redirect**.
 3. In **Redirect from path**, enter the old address on your site, such as

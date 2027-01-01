@@ -21,7 +21,7 @@ import { addRow, removeRow, restoreRow, type VariablePair, type VariablesValues,
 
 /**
  * Site configuration → Variables, in the editor's Configuration tab and
- * Settings → Appearance. The ordered pairs are one explicit-save draft: Add,
+ * Settings → Variables. The ordered pairs are one explicit-save draft: Add,
  * Remove and Undo only change the draft, and Save (or Enter, or Ctrl+S)
  * replaces the stored list with it. Rows without a name are not saved.
  */

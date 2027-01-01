@@ -9,7 +9,7 @@ import {
   type PricingTable,
   roundups,
 } from '@/lib/comparison-data';
-import { checkedOn } from '@/lib/comparison-facts';
+import { checkedOn, WIKIJS_FACTS } from '@/lib/comparison-facts';
 
 /**
  * The Arabic comparisons: each English object from comparison-data.ts with its
@@ -33,7 +33,7 @@ const arabicPricing = (table: PricingTable): PricingTable => {
     ...table,
     sourceUrl: text.sourceUrl ?? table.sourceUrl,
     sourceLabel: text.sourceLabel ?? table.sourceLabel,
-    asOf: checkedOn('ar'),
+    asOf: checkedOn('ar', table.productName === 'Wiki.js' ? WIKIJS_FACTS.asOf : undefined),
     rows: table.rows.map((row) => ({ plan: row.plan, ...wording(text.rows, row.plan) })),
     note: text.note,
   };
@@ -63,7 +63,7 @@ const arabicMigration = (english: Migration, text: MigrationText): Migration => 
 });
 
 const arabicRoundup = (english: AlternativesRoundup): AlternativesRoundup => {
-  const text = wording(ROUNDUPS_AR, english.slug);
+  const { overrides, ...text } = wording(ROUNDUPS_AR, english.slug);
   return {
     ...english,
     ...text,
@@ -74,7 +74,7 @@ const arabicRoundup = (english: AlternativesRoundup): AlternativesRoundup => {
     alternatives: english.alternatives.map((entry) => ({
       ...entry,
       url: entry.isNibleaf ? '/ar' : entry.url,
-      ...wording(ALTERNATIVES_AR, entry.name),
+      ...(overrides?.[entry.name] ?? wording(ALTERNATIVES_AR, entry.name)),
     })),
   };
 };

@@ -12,7 +12,7 @@ import type {
   PickReasons,
   PricingTable,
 } from '@/lib/comparison-data';
-import { docusaurusGuide, gitbookGuide, mintlifyGuide, readmeGuide } from './copy/migration-guides';
+import { docusaurusGuide, gitbookGuide, gitGuide, mintlifyGuide, readmeGuide } from './copy/migration-guides';
 import type { ComparisonPageCopy, ComparisonSourceKey, MarketingLang, RichText } from './copy/types';
 import { MarketingMedia } from './media/marketing-media';
 import { MixedDirectionExample } from './mixed-direction-example';
@@ -139,10 +139,11 @@ function AlternativesTable({ data, copy, lang }: Omit<AlternativesViewProps, 'ni
               {data.alternatives.map((alt) => {
                 const value = alt.facts[field];
                 const source = alt.sources?.[field];
+                const href = lang === 'ar' ? source?.replace('https://docs.nibleaf.com/', 'https://docs.nibleaf.com/ar/') : source;
                 return (
                   <td key={alt.name} className="px-3 py-3 text-muted-foreground">
-                    {source && value ? (
-                      <a href={source} className="underline underline-offset-4">
+                    {href && value ? (
+                      <a href={href} className="underline underline-offset-4">
                         {isolateLatin(value, lang)}
                       </a>
                     ) : (
@@ -159,6 +160,8 @@ function AlternativesTable({ data, copy, lang }: Omit<AlternativesViewProps, 'ni
   );
 }
 
+const alternativeNames = { gitbook: 'GitBook', mintlify: 'Mintlify', readme: 'ReadMe', wikijs: 'Wiki.js' };
+
 export function AlternativesView({ data, nibleafPricing, copy, lang }: AlternativesViewProps) {
   return (
     <>
@@ -166,6 +169,11 @@ export function AlternativesView({ data, nibleafPricing, copy, lang }: Alternati
         <h1 className={`text-balance font-semibold text-4xl tracking-tight sm:text-5xl ${arabicHeading}`}>{isolateLatin(data.heading, lang)}</h1>
         <p className="mt-4 text-lg text-muted-foreground leading-relaxed">{isolateLatin(data.directAnswer[0], lang)}</p>
         <AlternativesTable data={data} copy={copy} lang={lang} />
+        {data.sources ? (
+          <p className="mt-6 leading-relaxed">
+            <Rich text={data.sources} lang={lang} linkClassName="underline underline-offset-4" />
+          </p>
+        ) : null}
         <h2 className={`mt-12 font-semibold text-3xl tracking-tight ${arabicHeading}`}>
           {isolateLatin(copy.alternatives.title(data.competitorName), lang)}
         </h2>
@@ -204,19 +212,20 @@ export function AlternativesView({ data, nibleafPricing, copy, lang }: Alternati
             </li>
           ))}
         </ol>
+        {data.exclusion ? (
+          <p className="mt-4 text-muted-foreground text-sm leading-relaxed">
+            <Rich text={data.exclusion} lang={lang} linkClassName="underline underline-offset-4" />
+          </p>
+        ) : null}
         <p className="mt-4 text-muted-foreground text-sm leading-relaxed">{isolateLatin(copy.alternatives.checked, lang)}</p>
         <p className="mt-3 text-muted-foreground text-sm leading-relaxed">
           <Rich text={copy.hero.availability} lang={lang} linkClassName="underline underline-offset-2" />
         </p>
         <nav className="mt-6 flex flex-wrap gap-x-6 gap-y-3 text-sm" aria-label={copy.alternatives.navLabel}>
-          {['GitBook', 'Mintlify', 'ReadMe']
-            .filter((name) => name !== data.competitorName)
-            .map((name) => (
-              <a
-                key={name}
-                className="font-medium underline underline-offset-4"
-                href={`${lang === 'ar' ? '/ar' : ''}/alternatives/${name.toLowerCase()}`}
-              >
+          {Object.entries(alternativeNames)
+            .filter(([slug]) => slug !== data.slug)
+            .map(([slug, name]) => (
+              <a key={name} className="font-medium underline underline-offset-4" href={`${lang === 'ar' ? '/ar' : ''}/alternatives/${slug}`}>
                 {isolateLatin(copy.alternatives.link(name), lang)}
               </a>
             ))}
@@ -262,9 +271,12 @@ function ProductCapture({ copy, lang, image }: PageLanguage & { image: Compariso
 
 const OUTCOMES = ['moves', 'changes', 'lost'] as const;
 
+const migrationGuides: Record<string, typeof gitGuide> = { 'Wiki.js': gitGuide, ReadMe: readmeGuide, GitBook: gitbookGuide, Mintlify: mintlifyGuide };
+
 /** What an import keeps, changes and loses, and the guide that explains it. */
 function MigrationSection({ copy, lang, competitor, migration }: PageLanguage & { competitor: string; migration: Migration }) {
-  const guide = (competitor === 'ReadMe' ? readmeGuide : competitor === 'GitBook' ? gitbookGuide : mintlifyGuide)[lang];
+  const guide = migrationGuides[competitor]?.[lang];
+  if (!guide) throw new Error(`Missing migration guide for ${competitor}`);
   return (
     <section className="mx-auto max-w-4xl px-6 pt-20 pb-8" id="migration">
       <h2 className={`font-semibold text-3xl tracking-tight ${arabicHeading}`}>{isolateLatin(copy.migration.title(competitor), lang)}</h2>
@@ -393,7 +405,7 @@ function PricingSection({
         <div className="max-w-2xl">
           <Eyebrow>{copy.pricing.eyebrow}</Eyebrow>
           <h2 className={`mt-4 font-semibold text-3xl tracking-tight ${arabicHeading}`}>{isolateLatin(title, lang)}</h2>
-          <p className="mt-3 text-lg text-muted-foreground">{copy.pricing.lead(competitor.asOf)}</p>
+          {competitor.sourceKind !== 'license' ? <p className="mt-3 text-lg text-muted-foreground">{copy.pricing.lead(competitor.asOf)}</p> : null}
         </div>
         <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-2">
           <PricingTableView copy={copy} lang={lang} table={competitor} />

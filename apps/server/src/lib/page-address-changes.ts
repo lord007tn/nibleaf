@@ -258,7 +258,7 @@ export const preservePageAddresses = async (
   const refuseUserRule = (rule: RedirectPair) => {
     throw new AppError({
       code: 'page:address_conflict',
-      message: `The user redirect ${rule.from} → ${rule.to} conflicts with this address change. Edit or remove it in Settings → Appearance → Redirects.`,
+      message: `The user redirect ${rule.from} → ${rule.to} conflicts with this address change. Edit or remove it in Settings → Redirects.`,
       details: { reason: 'user_redirect_conflict', from: rule.from, to: rule.to },
     });
   };

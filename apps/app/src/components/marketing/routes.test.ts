@@ -133,6 +133,7 @@ describe('marketing heads (#345)', () => {
     '/alternatives/mintlify',
     '/alternatives/gitbook',
     '/alternatives/readme',
+    '/alternatives/wikijs',
     '/blog',
   ])('pairs %s with its Arabic page through hreflang, both ways', async (path) => {
     for (const page of [path, `/ar${path}`]) {

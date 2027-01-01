@@ -364,6 +364,23 @@ describe('ghostItemToMarkdown', () => {
     lexical: JSON.stringify({ root: { ...JSON.parse(lexical).root, children } }),
   });
 
+  it('keeps public HTML card links and images', async () => {
+    const html = '<p>Keep <a href="https://example.org/guide">this link</a></p><img alt="Photo" src="https://example.org/photo.jpg">';
+    await expect(ghostItemToMarkdown(lexicalPost([{ ...intro, html, visibility: everyone }]))).resolves.toMatchObject({
+      markdown: 'Keep [this link](https://example.org/guide)\n\n![Photo](https://example.org/photo.jpg)',
+      usedFallback: false,
+      omitted: false,
+    });
+  });
+
+  it('reports cards Ghost hides for an unknown web segment and never recovers them from plaintext', async () => {
+    const visibility = { ...everyone, web: { nonMember: true, memberSegment: 'unknown' } };
+    const hidden = { ...intro, visibility };
+    for (const nodes of [[hidden], [unknown, hidden]]) {
+      await expect(ghostItemToMarkdown(lexicalPost(nodes))).resolves.toMatchObject({ markdown: '', omitted: true, usedFallback: false });
+    }
+  });
+
   it.each([
     [{ emailOnly: false, segment: '' }, true],
     [{ emailOnly: true, segment: '' }, false],
