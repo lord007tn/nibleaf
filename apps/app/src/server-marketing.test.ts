@@ -91,6 +91,20 @@ it('names /pricing as canonical on /pricing.md and ignores a forwarded scheme th
   expect(await response.text()).not.toContain('a.invalid');
 });
 
+it.each(['https://a.invalid/', 'gopher'])('keeps a forwarded scheme of %s out of redirects and security.txt', async (scheme) => {
+  const headers = { 'x-forwarded-proto': scheme };
+  const redirect = await server.fetch(new Request('https://nibleaf.com/pricing/', { headers }));
+  expect(redirect.status).toBe(308);
+  expect(redirect.headers.get('location')).toBe('https://nibleaf.com/pricing');
+  const security = await (await server.fetch(new Request('https://nibleaf.com/.well-known/security.txt', { headers }))).text();
+  expect(security).toContain('Canonical: https://nibleaf.com/.well-known/security.txt');
+});
+
+it('takes the scheme from the first entry of a forwarded list', async () => {
+  const redirect = await server.fetch(new Request('http://nibleaf.com/pricing/', { headers: { 'x-forwarded-proto': 'https, http' } }));
+  expect(redirect.headers.get('location')).toBe('https://nibleaf.com/pricing');
+});
+
 it('gives the search crawler every rule the other crawlers get', async () => {
   const robots = await (await server.fetch(new Request('https://nibleaf.com/robots.txt'))).text();
   const groups = robots.split('\n\n').filter((group) => group.startsWith('User-agent:'));
