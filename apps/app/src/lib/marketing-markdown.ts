@@ -16,11 +16,16 @@ const escapeMarkdownTableCell = (value: string): string => value.replace(/\\/g, 
 function extractMarkdownTables(content: Element, document: Document): Map<string, string> {
   const replacements = new Map<string, string>();
   for (const [index, table] of Array.from(content.querySelectorAll('table')).entries()) {
+    const alternatives = table.closest('#alternatives');
     const rows = Array.from(table.querySelectorAll('tr'))
       .map((row) =>
         Array.from(row.children)
           .filter((cell) => cell.nodeName === 'TH' || cell.nodeName === 'TD')
-          .map((cell) => escapeMarkdownTableCell((cell.textContent ?? '').replace(/\s+/g, ' ').trim())),
+          .map((cell) => {
+            const text = escapeMarkdownTableCell((cell.textContent ?? '').replace(/\s+/g, ' ').trim());
+            const source = alternatives ? cell.querySelector('a[href]')?.getAttribute('href') : null;
+            return source ? `[${text}](${source})` : text;
+          }),
       )
       .filter((row) => row.length > 0);
     if (rows.length === 0) continue;

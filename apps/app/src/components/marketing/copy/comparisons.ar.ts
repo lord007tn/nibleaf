@@ -1,7 +1,19 @@
 import type { AlternativeFacts } from '@/lib/comparison-data';
-import { checkedOn, count, GITBOOK_FACTS, MINTLIFY_FACTS, NIBLEAF_FACTS, README_FACTS, SCALAR_FACTS, usd } from '@/lib/comparison-facts';
+import {
+  checkedOn,
+  count,
+  GITBOOK_FACTS,
+  MINTLIFY_FACTS,
+  NIBLEAF_FACTS,
+  OUTLINE_LICENSE,
+  README_FACTS,
+  SCALAR_FACTS,
+  usd,
+  WIKIJS_FACTS,
+} from '@/lib/comparison-facts';
 import { draftSource } from './ai.ar';
 import { ENTITY_SENTENCE_AR } from './entity-sentence.ar';
+import type { RichText } from './types';
 
 /**
  * The Arabic wording of the comparisons in `lib/comparison-data.ts`, written as
@@ -59,6 +71,9 @@ export interface MigrationText {
 
 export interface RoundupText extends PageText {
   directAnswer: [string];
+  sources?: RichText;
+  exclusion?: RichText;
+  overrides?: typeof ALTERNATIVES_AR;
   migration: MigrationText;
 }
 
@@ -93,6 +108,7 @@ const PAGE_TREES = 'العربية وRTL مع شجرة صفحات لكل لغة'
 const FROM_DAY_ONE = 'مدمجة منذ البداية';
 
 export const PRICING_AR: Record<string, PricingText> = {
+  'Wiki.js': { rows: { 'Wiki.js': { price: 'مجانًا', includes: 'استضافة ذاتية بترخيص AGPL-3.0. توفّر أنت الخادم وقاعدة بيانات PostgreSQL.' } } },
   Nibleaf: {
     sourceUrl: '/ar/pricing',
     sourceLabel: 'nibleaf.com/ar/pricing',
@@ -540,21 +556,47 @@ export const COMPARISONS_AR: Record<string, ComparisonText> = {
   'nibleaf-vs-docusaurus': docusaurus,
 };
 
+const nibleafEntry = {
+  facts: {
+    editor: 'محرّر مرئي لملفات Markdown',
+    git: 'مزامنة ثنائية الاتجاه مع GitHub',
+    hosting: 'مستضاف أو مستضاف ذاتيًا',
+    license,
+    domains: 'متاحة',
+    price: 'مجانًا خلال المرحلة التجريبية',
+  },
+  description:
+    'يدعم Nibleaf التحرير والبحث بالعربية وتصدير Markdown ومعاينات طلبات السحب والوصول الخاص للقرّاء. ولا يدعم SAML أو SCIM أو المحتوى المتكيّف.',
+  bestFor: 'الفِرق التي تكتب بالعربية والإنجليزية وتريد اختيار مكان استضافة توثيقها.',
+};
+
 /** The tools the /alternatives pages list, by name. */
 export const ALTERNATIVES_AR: Record<string, { facts: AlternativeFacts; description: string; bestFor: string }> = {
-  Nibleaf: {
+  BookStack: {
     facts: {
-      editor: 'محرّر مرئي لملفات Markdown',
-      git: 'مزامنة ثنائية الاتجاه مع GitHub',
-      hosting: 'مستضاف أو مستضاف ذاتيًا',
-      license,
-      domains: 'متاحة',
-      price: 'مجانًا خلال المرحلة التجريبية',
+      editor: 'محرّر مرئي أو محرّر Markdown',
+      git: 'لا يذكر مزامنة Git',
+      hosting: 'استضافة ذاتية',
+      license: 'MIT',
+      domains: 'حدّد عنوان الموقع',
+      price: 'مجانًا',
     },
-    description:
-      'يدعم Nibleaf التحرير والبحث بالعربية وتصدير Markdown ومعاينات طلبات السحب والوصول الخاص للقرّاء. ولا يدعم SAML أو SCIM أو المحتوى المتكيّف.',
-    bestFor: 'الفِرق التي تكتب بالعربية والإنجليزية وتريد اختيار مكان استضافة توثيقها.',
+    description: 'ينظّم BookStack الصفحات في كتب وفصول. يمكنك البحث في جميع الكتب أو داخل كتاب بعينه.',
+    bestFor: 'الفِرق التي تقسّم أدلّتها الداخلية إلى فصول.',
   },
+  MediaWiki: {
+    facts: {
+      editor: 'Wikitext أو إضافة VisualEditor المرفقة',
+      git: 'لا يتضمّن إضافة لمزامنة Git',
+      hosting: 'استضافة ذاتية',
+      license: 'GPL-2.0-or-later',
+      domains: 'حدّد عنوان الخادم',
+      price: 'مجانًا',
+    },
+    description: 'يحفظ MediaWiki التعديلات في قاعدة بيانات ويحتفظ بالإصدارات السابقة ليتمكّن المساهمون من التراجع عن التغييرات.',
+    bestFor: 'الفِرق التي تكتب مرجعًا مشتركًا بصيغة Wikitext.',
+  },
+  Nibleaf: nibleafEntry,
   Docusaurus: {
     facts: {
       editor: 'محرّر شيفرة لملفات MDX',
@@ -624,6 +666,53 @@ const isNibleafFree = (infrastructure: string) => ({
 });
 
 export const ROUNDUPS_AR: Record<string, RoundupText> = {
+  wikijs: {
+    metaTitle: '5 بدائل لـ Wiki.js لمواقع الويكي وتوثيق المنتجات (2027)',
+    metaDescription:
+      'قارن خمسة بدائل لـ Wiki.js يمكنك استضافتها ذاتيًا من حيث المحرّر وسير عمل Git والترخيص. متى تبقى مع Wiki.js وكيف تنقل صفحات Markdown إلى Nibleaf؟',
+    heading: 'بدائل Wiki.js',
+    directAnswer: [
+      `نقارن هنا خمسة من بدائل Wiki.js، وهي Nibleaf (منتجنا، وهو مفتوح المصدر بترخيص ${license})، وBookStack، وMediaWiki، وDocusaurus، وStarlight. يمكنك استضافة هذه الأدوات ذاتيًا مجانًا. ويمكنك تشغيل Nibleaf باستخدام Docker Compose.`,
+    ],
+    sources: [
+      'أطلق Wiki.js ',
+      { label: 'الإصدار المستقر 3.0 في 1 نوفمبر 2026', href: WIKIJS_FACTS.release },
+      '. إذا كنت تستخدم Wiki.js 2.x، ',
+      { label: 'فلا يمكنك ترقية التثبيت الحالي مباشرةً', href: WIKIJS_FACTS.upgrade },
+      '. حدّث أولًا إلى أحدث إصدار من سلسلة Wiki.js 2.x. ثم صدّر حزمة نقل واستوردها في تثبيت جديد لـ Wiki.js 3.x. يحفظ Wiki.js 3 الصفحات في قاعدة بيانات ويتطلب ',
+      { label: 'PostgreSQL 17 أو 18 أو 19', href: WIKIJS_FACTS.database },
+      '. ويتيح ',
+      { label: 'محرّر Markdown ومحرّرًا مرئيًا ومزامنة ثنائية الاتجاه مع Git', href: WIKIJS_FACTS.features },
+      ' عبر ',
+      { label: 'وحدة تخزين Git', href: WIKIJS_FACTS.storage },
+      '.',
+    ],
+    exclusion: ['استبعدنا Outline لأن ترخيصه ', { label: 'Business Source License', href: OUTLINE_LICENSE }, ' ليس ترخيصًا مفتوح المصدر.'],
+    overrides: {
+      Nibleaf: {
+        ...nibleafEntry,
+        description: 'تكتب في المتصفح ويحفظ Nibleaf كل صفحة بصيغة Markdown. يمكنك النشر على Nibleaf Cloud أو تشغيل Nibleaf على خوادمك.',
+      },
+    },
+    migration: {
+      source:
+        'لا يوجد في Nibleaf مستورد خاص بـ Wiki.js. يمكن لمزامنة Git في Wiki.js حفظ ملفات Markdown في مستودع GitHub. استخدم نسخة من المستودع حتى لا تغيّر طلبات السحب من Nibleaf موقع الويكي. أبقِ الصفحات الخاصة في مستودع خاص. في موقع جديد على Nibleaf، اختر مستودع Git من الإعدادات ← استيراد، ثم اختر الإعداد من إعدادات Git. يعمل اتصال Git مع المستودعات العامة والخاصة. للمزامنة بعد كل دفع، أضف webhook في GitHub.',
+      rows: {
+        pages:
+          'بصفتك مالك الموقع أو مشرفًا، اربط المستودع برمز دقيق الصلاحيات من GitHub. اضبط مسار المحتوى على المجلد الذي يضمّ صفحاتك، مثل `en`. اختر استيراد المستندات الحالية لإنشاء مسودات من ملفات `.md` و`.mdx` في المجلد الذي اخترته.',
+        layout: 'تصبح المجلدات مجموعات في قائمة التنقّل. أعد كتابة التنسيقات الخاصة بـ Wiki.js بصيغة Markdown وراجع الروابط قبل النشر.',
+        access:
+          'تبقى الصور والمرفقات في المستودع. ارفع الصور إلى Nibleaf واستضف المرفقات في مكان يمكن للقرّاء الوصول إليه وحدّث الروابط. لا ينتقل سجلّ الصفحات والوسوم والصلاحيات والتعليقات من Wiki.js. المواقع الجديدة عامة تلقائيًا، لذا اضبط وصول القرّاء قبل النشر.',
+      },
+    },
+    faqs: [
+      {
+        q: 'متى نواصل استخدام Wiki.js؟',
+        a: 'واصل استخدام Wiki.js إذا كنت تستضيف موقع الويكي بنفسك وتحتاج إلى تسجيل الدخول عبر SAML والمزامنة ثنائية الاتجاه مع Git معًا. لا يدعم Nibleaf تسجيل الدخول عبر SAML. يدعم BookStack تسجيل الدخول عبر SAML لكنه لا يذكر مزامنة Git ضمن مزاياه.',
+      },
+      { q: 'هل يمكننا نقل موقع ويكي خاص مع إبقاء المستودع خاصًا؟', a: 'نعم. اربط مستودع GitHub خاصًا واجعل موقعك في Nibleaf خاصًا قبل النشر.' },
+    ],
+  },
   mintlify: {
     metaTitle: 'بدائل Mintlify: 5 أدوات مستضافة ومفتوحة المصدر (2027)',
     metaDescription:

@@ -25,8 +25,22 @@ export const GITBOOK_FACTS = {
   annualFreeMonths: 2,
 } as const;
 
+export const ALTERNATIVES_CHECKED_ON = '2027-01-01';
+
+export const OUTLINE_LICENSE = 'https://github.com/outline/outline/blob/main/LICENSE';
+
+export const WIKIJS_FACTS = {
+  asOf: ALTERNATIVES_CHECKED_ON,
+  features: 'https://js.wiki/',
+  storage: 'https://docs.js.wiki/admin/extensions',
+  release: 'https://js.wiki/blog/',
+  upgrade: 'https://docs.js.wiki/setup/upgrade',
+  database: 'https://docs.js.wiki/setup/requirements',
+  license: 'https://github.com/requarks/wiki/blob/scarlett/LICENSE',
+} as const;
+
 export const SCALAR_FACTS = {
-  asOf: '2027-01-01',
+  asOf: ALTERNATIVES_CHECKED_ON,
   sourceUrl: 'https://scalar.com/pricing',
   pro: { monthly: 150, annual: 125 },
 } as const;
