@@ -6,6 +6,7 @@ for downloadable self-host assets.
 ## Unreleased
 
 - The GitBook, Mintlify and ReadMe alternatives pages now compare five tools side by side in English and Arabic. Each page explains how to move your documentation to Nibleaf.
+- On pages over 64 KiB without link definitions, editing words in one standalone component up to 1 KiB can now preserve the Markdown around it.
 - Mintlify imports now save languages and versions together with pages, respect `.mintignore`, and report navigation replacement only when it happened.
 - Verifying an email address a second time now takes you to log in. Your invitation or original destination is preserved.
 - On pages up to 64 KiB, editing a heading, quote, table cell or fenced code block in a tab can now leave samples in other tabs intact.
