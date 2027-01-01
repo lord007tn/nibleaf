@@ -1619,7 +1619,10 @@ export const resolveGitConflict = async (
     include: { operation: { include: { connection: true } } },
   });
   if (!conflict) throw notFound('git conflict', { id: conflictId });
-  if (conflict.status !== 'OPEN') return conflict;
+  if (conflict.status !== 'OPEN') {
+    const { operation: _operation, ...fields } = conflict;
+    return fields;
+  }
   if (resolution === 'CUSTOM' && customContent === undefined) throw badRequest('Custom resolution content is required. Use null to delete the file.');
   const resolvedContent = resolution === 'OURS' ? conflict.oursContent : resolution === 'THEIRS' ? conflict.theirsContent : (customContent ?? null);
   const updated = await prisma.gitConflict.update({

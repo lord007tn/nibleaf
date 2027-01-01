@@ -1,4 +1,8 @@
+import { Hono } from 'hono';
+import { contextStorage } from 'hono/context-storage';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HonoEnv } from '@/lib/hono/context';
+import handlers from '@/modules/app/git/handlers';
 
 // The real Git crypto runs in this file, so it needs an encryption key before
 // `@/env` loads. 32 zero bytes is obviously not a real key.
@@ -17,6 +21,8 @@ const mocks = vi.hoisted(() => {
     prisma: {
       $transaction: vi.fn(),
       $queryRaw: vi.fn(),
+      gitConflict: { findFirst: vi.fn(), update: vi.fn(), count: vi.fn() },
+      user: { findUnique: vi.fn(async () => ({ suspendedAt: null })) },
       branch: { findFirst: vi.fn() },
       gitAuditEvent: { create: vi.fn() },
       gitConnection: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn(), upsert: vi.fn() },
@@ -34,6 +40,7 @@ vi.mock('@nibleaf/bullmq', () => ({
   QueueNames: { GIT: 'git' },
   QUEUE_CONFIGS: { git: { operationClaimTimeout: 12 * 60 * 1000 } },
 }));
+vi.mock('@/actions/projects', () => ({ assertProjectAccess: async () => ({ organizationId: 'org-1', role: 'admin' }) }));
 vi.mock('@nibleaf/database', () => ({ prisma: mocks.prisma }));
 vi.mock('../branches', () => ({ getDefaultBranch: mocks.getDefaultBranch }));
 vi.mock('../deployments', () => ({ getCurrentSnapshot: mocks.getCurrentSnapshot }));
@@ -145,6 +152,49 @@ beforeEach(() => {
   mocks.provider.verifyWriteAccess.mockResolvedValue(undefined);
   mocks.provider.getBranchSha.mockImplementation(async (_repository: string, branch: string) => (branch === 'main' ? 'base-sha' : 'head-sha'));
   mocks.provider.listThemeRepositoryFiles.mockResolvedValue([remoteFile, newDoc]);
+});
+
+describe('Git route responses', () => {
+  const app = new Hono<HonoEnv>();
+  app.use('*', contextStorage());
+  app.use('*', async (ctx, next) => {
+    ctx.set('user', { id: 'user-1', name: 'User', email: 'user@example.com' });
+    await next();
+  });
+  app.route('/projects/:projectId/git', handlers);
+
+  const request = async (path: string, method = 'GET', body?: object) => {
+    const response = await app.request(`/projects/project-1/git${path}`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(text).not.toContain('credentialEncrypted');
+    expect(text).not.toContain('webhookSecretEncrypted');
+    return JSON.parse(text).data;
+  };
+
+  it('returns configuration flags on status', async () => {
+    mocks.prisma.gitConnection.findUnique.mockResolvedValue({ ...storedConnection(), pullRequests: [] });
+    expect(await request('')).toMatchObject({ credentialConfigured: true, webhookConfigured: true });
+  });
+
+  it('returns configuration flags on save', async () => {
+    installConnection(storedConnection());
+    const result = await request('/connection', 'PUT', { repository: 'acme/docs', baseBranch: 'main', headBranch: 'nibleaf/docs' });
+    expect(result.connection).toMatchObject({ credentialConfigured: true, webhookConfigured: true });
+  });
+
+  it.each(['OPEN', 'RESOLVED'])('returns only the conflict when resolving a %s conflict', async (status) => {
+    const resolved = { id: 'conflict', operationId: 'op', path: 'intro.md', status: 'RESOLVED' };
+    mocks.prisma.gitConflict.findFirst.mockResolvedValue({ ...resolved, status, operation: { connection: storedConnection() } });
+    mocks.prisma.gitConflict.update.mockResolvedValue(resolved);
+    mocks.prisma.gitConflict.count.mockResolvedValue(1);
+    expect(await request('/conflicts/conflict/resolve', 'POST', { resolution: 'OURS' })).toEqual(resolved);
+    expect(mocks.prisma.gitConflict.update).toHaveBeenCalledTimes(status === 'OPEN' ? 1 : 0);
+  });
 });
 
 describe('connectGitHub with the real Git crypto', () => {
