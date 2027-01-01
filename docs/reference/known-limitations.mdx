@@ -23,7 +23,7 @@ Before upgrading from v0.3.0, put code samples inside tabs, steps and other comp
 In your existing Compose directory, replace `NEW_TAG` with the new image tag and run its counter against the current database without restarting any service.
 
 ```sh
-NIBLEAF_VERSION=NEW_TAG docker compose -f docker-compose.prod.yml run --rm --no-deps --pull always --entrypoint node server --import tsx apps/server/src/scripts/component-exposure.ts
+NIBLEAF_VERSION=NEW_TAG docker compose -f docker-compose.prod.yml run --rm --no-deps --pull=always server node --import tsx apps/server/src/scripts/component-exposure.ts
 ```
 
 The single JSON line counts published pages and sites, those to check (`affected`) and matches by pattern, which can overlap.

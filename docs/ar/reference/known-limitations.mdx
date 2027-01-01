@@ -23,7 +23,7 @@ translation_key: 'reference/known-limitations'
 من مجلّد Compose الحالي، استبدل `NEW_TAG` بوسم الصورة الجديدة وشغّل أداة العدّ منها على قاعدة البيانات الحالية دون إعادة تشغيل أي خدمة.
 
 ```sh
-NIBLEAF_VERSION=NEW_TAG docker compose -f docker-compose.prod.yml run --rm --no-deps --pull always --entrypoint node server --import tsx apps/server/src/scripts/component-exposure.ts
+NIBLEAF_VERSION=NEW_TAG docker compose -f docker-compose.prod.yml run --rm --no-deps --pull=always server node --import tsx apps/server/src/scripts/component-exposure.ts
 ```
 
 يعرض سطر JSON واحد عدد الصفحات المنشورة والمواقع، وعدد ما يحتاج منها إلى المراجعة (`affected`)، والأعداد حسب النمط، وقد تنطبق عدّة أنماط على الصفحة أو الموقع نفسه.
