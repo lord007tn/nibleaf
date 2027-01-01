@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   env: { APP_URL: 'https://app.example.test', PUBLISHED_FILES_CHECK: 'enforce' },
   preview: vi.fn(),
   assets: vi.fn(),
-  takenDown: vi.fn(),
+  canRead: vi.fn(),
   stream: vi.fn(),
 }));
 vi.mock('@nibleaf/database', () => ({ prisma: { asset: { findMany: mocks.assets, findUnique: vi.fn(async () => ({ projectId: 'project-1' })) } } }));
@@ -21,11 +21,12 @@ vi.mock('@/actions/git/workflow', () => ({
   queueGitOperation: vi.fn(),
   recordWebhookDelivery: vi.fn(),
 }));
-vi.mock('@/actions/sites', () => ({ isProjectTakenDown: mocks.takenDown }));
+vi.mock('@/actions/sites', () => ({ canReadPreviewFiles: mocks.canRead }));
 vi.mock('@/actions/git-webhook', () => ({}));
 vi.mock('@/actions/git-webhook-secret', () => ({}));
 vi.mock('@/env', () => ({ env: mocks.env }));
 
+import { invalidatePreviewFiles } from '@/lib/preview-files';
 import handlers from './handlers';
 
 const app = new Hono<HonoEnv>();
@@ -61,7 +62,7 @@ beforeEach(() => {
   // A token per test: what a preview shows is remembered for 15 seconds.
   token = `${'t'.repeat(32)}${run++}`;
   mocks.preview.mockResolvedValue({ status: 'READY', snapshot: snapshotWith(CONTENT), completedAt: null });
-  mocks.takenDown.mockResolvedValue(false);
+  mocks.canRead.mockResolvedValue(true);
   const stored = ['draft.png', 'draft.pn', 'own-line.png', 'full.png', 'icon.svg', 'group.svg', 'hidden.png', 'unused.png'];
   mocks.assets.mockResolvedValue(stored.map((name) => ({ key: key(name) })));
   mocks.stream.mockImplementation(async () => Readable.from([Buffer.from('bytes')]));
@@ -91,6 +92,10 @@ describe('files in a pull request preview', () => {
       expect(await response.text()).toBe('bytes');
     }
     expect(mocks.preview).toHaveBeenCalledTimes(1);
+    expect(mocks.canRead).toHaveBeenCalledTimes(NAMES.length);
+    invalidatePreviewFiles('project-1');
+    expect((await preview(`/files/${key('draft.png')}`)).status).toBe(200);
+    expect(mocks.preview).toHaveBeenCalledTimes(2);
   });
 
   it('gives one answer for every refusal, so it never tells whether a file or a preview exists', async () => {
@@ -106,9 +111,9 @@ describe('files in a pull request preview', () => {
     ] as const) {
       refusals[reason] = await answer(await preview(`/files/${name}`));
     }
-    mocks.takenDown.mockResolvedValue(true);
+    mocks.canRead.mockResolvedValue(false);
     refusals['the site is taken down'] = await answer(await preview(`/files/${key('draft.png')}`));
-    mocks.takenDown.mockResolvedValue(false);
+    mocks.canRead.mockResolvedValue(true);
     mocks.preview.mockRejectedValue(notFound('git preview', { reason: 'private' }));
     for (const name of ['draft.png', 'missing.png']) {
       token = `${'u'.repeat(32)}${run++}`;

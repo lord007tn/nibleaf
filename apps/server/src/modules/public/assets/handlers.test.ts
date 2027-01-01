@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   getProjectAssetAccess: vi.fn(),
   isPrivateSiteBrandingAsset: vi.fn(),
   headObject: vi.fn(),
-  isProjectTakenDown: vi.fn(),
+  getLiveChrome: vi.fn(),
   findUnique: vi.fn(),
 }));
 
@@ -18,7 +18,7 @@ vi.mock('@nibleaf/database', () => ({ prisma: { asset: { findUnique: mocks.findU
 vi.mock('@/actions/sites', () => ({
   getProjectAssetAccess: mocks.getProjectAssetAccess,
   isPrivateSiteBrandingAsset: mocks.isPrivateSiteBrandingAsset,
-  isProjectTakenDown: mocks.isProjectTakenDown,
+  getLiveChrome: mocks.getLiveChrome,
 }));
 
 import handlers from './handlers';
@@ -40,7 +40,7 @@ const expectNoStorageCall = () => {
 describe('public asset delivery', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.isProjectTakenDown.mockResolvedValue(false);
+    mocks.getLiveChrome.mockResolvedValue({ takedownAt: null });
     mocks.getProjectAssetAccess.mockResolvedValue({ kind: 'public', allowedPageIds: null });
     mocks.isPrivateSiteBrandingAsset.mockResolvedValue(false);
     mocks.findUnique.mockResolvedValue({ id: 'asset-1', projectId: 'project-a' });
@@ -54,7 +54,6 @@ describe('public asset delivery', () => {
     expect(response.status).toBe(404);
     expectNoStorageCall();
     expect(mocks.getProjectAssetAccess).not.toHaveBeenCalled();
-    expect(mocks.isProjectTakenDown).not.toHaveBeenCalled();
   });
 
   it('requires the confirmation row to belong to the key project', async () => {
@@ -74,6 +73,7 @@ describe('public asset delivery', () => {
       'project-a',
       { id: 'asset-1', key: 'projects/project-a/assets/logo.png' },
       expect.any(Headers),
+      { takedownAt: null },
     );
     expect(mocks.headObject).toHaveBeenCalledWith('projects/project-a/assets/logo.png');
   });
@@ -93,7 +93,7 @@ describe('public asset delivery', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow');
-    expect(mocks.isPrivateSiteBrandingAsset).toHaveBeenCalledWith('project-a', 'projects/project-a/assets/logo.png');
+    expect(mocks.isPrivateSiteBrandingAsset).toHaveBeenCalledWith('project-a', 'projects/project-a/assets/logo.png', { takedownAt: null });
   });
 
   it('hides an asset of a private or unknown project from a visitor without access', async () => {
@@ -105,7 +105,7 @@ describe('public asset delivery', () => {
   });
 
   it('hides an asset of a taken-down project', async () => {
-    mocks.isProjectTakenDown.mockResolvedValue(true);
+    mocks.getLiveChrome.mockResolvedValue({ takedownAt: new Date() });
     const response = await assetRequest('projects/project-a/assets/logo.png');
     expect(response.status).toBe(404);
     expectNoStorageCall();
@@ -148,7 +148,7 @@ describe('public asset delivery', () => {
     const response = await assetRequest(requested);
     expect(response.status).toBe(200);
     expect(await response.text()).toBe('image-bytes');
-    expect(mocks.isProjectTakenDown).not.toHaveBeenCalled();
+    expect(mocks.getLiveChrome).not.toHaveBeenCalled();
     expect(mocks.getProjectAssetAccess).not.toHaveBeenCalled();
     expect(mocks.headObject).toHaveBeenCalledWith(stored);
   });

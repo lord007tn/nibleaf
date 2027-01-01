@@ -32,7 +32,7 @@ import {
   updateReader,
 } from '@/actions/reader-access';
 import { approveReaderAccessRequest, declineReaderAccessRequest, setReaderAccessRequests } from '@/actions/reader-access-requests';
-import { invalidatePublishedSiteConfig } from '@/actions/sites';
+import { invalidatePublishedSiteAccess, invalidatePublishedSiteConfig } from '@/actions/sites';
 import { getContextLocale, getContextUserOrThrow, type HonoEnv } from '@/lib/hono/context';
 import { validator } from '@/lib/hono/validate';
 import routes from './routes';
@@ -42,9 +42,7 @@ const app = new Hono<HonoEnv>()
   .put('/mode', ...routes.updateMode, validator('json', projectAccessModeBody), async (ctx) => {
     const projectId = ctx.req.param('projectId') as string;
     const data = await setProjectAccessMode(projectId, getContextUserOrThrow().id, ctx.req.valid('json'));
-    // Apply the new gate on this instance now, not after the 15-second live
-    // settings cache expires: a site switched to private must stop serving at once.
-    invalidatePublishedSiteConfig(projectId);
+    invalidatePublishedSiteAccess(projectId);
     return ctx.json({ data }, 200);
   })
   .post('/audiences', ...routes.createAudience, validator('json', createAudienceBody), async (ctx) =>

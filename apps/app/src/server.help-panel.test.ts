@@ -272,6 +272,18 @@ describe('redirects inside the panel', () => {
 });
 
 describe('embed.js', () => {
+  it.each([`${APP}/moved/guide`, 'https://old.acme.test/guide'])('rechecks the primary domain before redirecting %s', async (url) => {
+    expect((await open(url)).status).toBe(301);
+    sites.moved = { visibility: 'private', primaryDomain: 'docs.acme.test' };
+    expect((await open(url)).headers.get('location')).toBeNull();
+  });
+
+  it('rechecks the script after a site becomes private', async () => {
+    expect((await script(`${APP}/moved/embed.js`)).body).not.toContain('"linkOnly":true');
+    sites.moved = { visibility: 'private' };
+    expect((await script(`${APP}/moved/embed.js`)).body).toContain('"linkOnly":true');
+  });
+
   const script = async (url: string, init?: RequestInit) => {
     const response = await server.fetch(new Request(url, init));
     return { response, body: await response.text() };

@@ -4495,6 +4495,7 @@ export const MESSAGE_IDS = {
   'settings.visibility.saved': 'settings_visibility_saved',
   'settings.visibility.confirmPrivateTitle': 'settings_visibility_confirmprivatetitle',
   'settings.visibility.confirmPrivateBody': 'settings_visibility_confirmprivatebody',
+  'settings.visibility.confirmUnpublishedBody': 'settings_visibility_confirmunpublishedbody',
   'settings.visibility.confirmPublicTitle': 'settings_visibility_confirmpublictitle',
   'settings.visibility.confirmPublicBody': 'settings_visibility_confirmpublicbody',
   'settings.visibility.confirmToTeamTitle': 'settings_visibility_confirmtoteamtitle',

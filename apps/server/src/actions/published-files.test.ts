@@ -133,6 +133,15 @@ beforeEach(() => {
 });
 
 describe('stored files of a published site', () => {
+  it('returns an uncacheable server error if the warm file access check fails', async () => {
+    expect((await open('visible.png')).status).toBe(200);
+    mocks.projectFindUnique.mockRejectedValueOnce(new Error('visibility unavailable'));
+    const response = await open('visible.png');
+    expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('vary')).toBe('Cookie, Authorization');
+  });
+
   it('refuses a file that only a hidden page uses, without letting a cache keep the answer', async () => {
     const response = await open('hidden.png');
     expect(response.status).toBe(404);

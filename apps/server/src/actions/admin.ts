@@ -7,7 +7,7 @@ import { env } from '@/env';
 import { AppError, notFound } from '@/errors';
 import { type AdminListInput, adminSitePage } from '@/lib/admin-lists';
 import { inviteMember } from './members';
-import { invalidateOrganizationPublishedConfig } from './sites';
+import { invalidateOrganizationPublishedConfig, invalidatePublishedSiteAccess } from './sites';
 import { getProjectUsage } from './usage';
 import { parseWorkspaceMetadata } from './workspace';
 
@@ -882,6 +882,7 @@ export async function takedownProject(projectId: string, reason?: string) {
     throw notFound('Project', { id: projectId });
   }
   await prisma.project.update({ where: { id: projectId }, data: { takedownAt: new Date(), takedownReason: reason?.trim() || null } });
+  invalidatePublishedSiteAccess(projectId);
   return { ok: true as const };
 }
 
@@ -892,5 +893,6 @@ export async function restoreProject(projectId: string) {
     throw notFound('Project', { id: projectId });
   }
   await prisma.project.update({ where: { id: projectId }, data: { takedownAt: null, takedownReason: null } });
+  invalidatePublishedSiteAccess(projectId);
   return { ok: true as const };
 }

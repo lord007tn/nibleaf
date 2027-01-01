@@ -12,7 +12,7 @@ import {
 } from '@/actions/git/workflow';
 import { extractPushBranch, getStoredGitConfig, runGitWebhookSync, verifyGitHubSignature, verifyGitLabToken } from '@/actions/git-webhook';
 import { readGitWebhookSecret } from '@/actions/git-webhook-secret';
-import { isProjectTakenDown } from '@/actions/sites';
+import { canReadPreviewFiles } from '@/actions/sites';
 import { env } from '@/env';
 import { AppError, badRequest, notFound } from '@/errors';
 import { streamStoredAsset } from '@/lib/asset-stream';
@@ -138,7 +138,7 @@ const app = new Hono<HonoEnv>()
     try {
       const key = decodeURIComponent(ctx.req.path.slice(ctx.req.path.indexOf('/files/') + '/files/'.length));
       const open = async () => (await getReadyGitPreview(token, headers)).snapshot as unknown as SiteSnapshot;
-      if (await previewUsesFile({ token, key, headers, open, isTakenDown: isProjectTakenDown })) return await streamStoredAsset(ctx, key, true);
+      if (await previewUsesFile({ token, key, headers, open, canRead: canReadPreviewFiles })) return await streamStoredAsset(ctx, key, true);
     } catch (error) {
       if (!(error instanceof URIError || (error instanceof AppError && error.status === 404))) throw error;
     }
