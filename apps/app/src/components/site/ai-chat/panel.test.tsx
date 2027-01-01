@@ -48,6 +48,7 @@ const phone = () =>
 
 import { writeSiteConsent } from '@/lib/site-consent';
 import Panel from './panel';
+import type { ChatOpenRequest } from './provider';
 
 const text = (id: string, role: Message['role'], content: string): Message => ({ id, role, parts: [{ type: 'text', content }] });
 const roots: Array<() => Promise<void>> = [];
@@ -81,7 +82,7 @@ afterEach(async () => {
   vi.clearAllMocks();
   vi.mocked(window.matchMedia).mockImplementation(desktop);
 });
-const mount = async (request?: { id: number; question?: string; source: 'deep_link' | 'search_handoff' }) => {
+const mount = async (request?: ChatOpenRequest & { id: number }) => {
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
@@ -138,6 +139,22 @@ const finalFor = (conversationId: string) => ({
 });
 
 describe('chat panel', () => {
+  it('opens with the article starters and sends the published path separately from the language and version', async () => {
+    mocks.chat.messages = [];
+    siteVersion = 'v2';
+    vi.useFakeTimers();
+    try {
+      await mount({ id: 1, source: 'page_button', page: { title: 'Introduction', path: 'getting-started/introduction' } });
+      expect(button('How do I get started?')).toHaveLength(0);
+      await act(async () => button('Summarize this page')[0]?.click());
+      expect(mocks.chat.sendMessage).toHaveBeenCalledWith('Summarize this page', {
+        body: expect.objectContaining({ lang: 'en', version: 'v2', pagePath: 'getting-started/introduction' }),
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ends the wait at the checked answer, shows suggestions that arrive after it, and lets a new question through', async () => {
     mocks.chat.messages = [];
     const render = await mount();

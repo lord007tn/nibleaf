@@ -95,6 +95,58 @@ describe('bounded retrieval at the real Qdrant boundary', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it.each(['How do I self-host Nibleaf?', 'How do I get started?', 'Summarize this page', 'What are the main steps on this page?'])(
+    'keeps the requested page when no site search clears the answer threshold for "%s"',
+    async (question) => {
+      const intro = { ...page('en', 1), title: 'Introduction' };
+      const content = 'To get started with self-hosting Nibleaf, run the installer and open the setup wizard.';
+      mocks.query.mockImplementation(async (input) => {
+        if (languageOf(input) === 'ar') return [point('ar', 'ar-1', 0.02)];
+        return pagesOf(input).length === 1 ? [point('en', intro.id, 0.5, { title: intro.title, content })] : [];
+      });
+      const result = await retrieveChatLanguages(
+        { ...scope, language: 'en' },
+        question,
+        {} as never,
+        { languages: ['en', 'ar'], pages: [intro, page('ar', 1)] },
+        { language: 'en', page: intro },
+      );
+      expect(result.confidence).toBeGreaterThanOrEqual(0.2);
+      expect(result.chunks[0]).toMatchObject({ pageId: intro.id, content });
+    },
+  );
+
+  it('reads the answering section on another allowed page without widening reader access', async () => {
+    const intro = page('en', 1);
+    const guide = page('en', 2);
+    const content = 'To self-host Nibleaf, run the installer.';
+    const allowedPageIds = new Set([intro.id, guide.id]);
+    mocks.query.mockImplementation(async (input) => {
+      const ids = pagesOf(input);
+      const hits =
+        ids.length > 1
+          ? [point('en', guide.id, 0.5)]
+          : ids[0] === guide.id
+            ? [{ ...point('en', guide.id, 0.4, { content, ordinal: 1 }), id: 'install' }]
+            : [];
+      return [...hits, point('en', 'forbidden', 1), point('en', guide.id, 1, { visible: false })];
+    });
+    const result = await retrieveChatLanguages(
+      { ...scope, language: 'en', allowedPageIds },
+      'How do I self-host Nibleaf?',
+      {} as never,
+      { languages: ['en'], pages: [intro, guide] },
+      { language: 'en', page: intro },
+    );
+    expect(result.chunks.map((chunk) => chunk.content)).toContain(content);
+    expect(result.hits.every(({ chunk }) => chunk.pageId === guide.id)).toBe(true);
+    expect(mocks.query.mock.calls.map(([input]) => input.filter)).toEqual([
+      filter('en', [...allowedPageIds]),
+      filter('en', [intro.id]),
+      filter('en', [guide.id]),
+    ]);
+  });
+
   it.each([
     [2, 4],
     [30, 5],
