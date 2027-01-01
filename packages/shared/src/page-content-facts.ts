@@ -24,6 +24,7 @@ import { matchTags } from './markup-scan';
 import { type MarkdownParseOverflow, markdownParseBudget } from './page-limits';
 import { READER_EMBED_TAG } from './reader-embeds';
 import { normalizeMdxBlocks } from './reader-markdown';
+import { rehypeReaderVoidElements } from './reader-sanitize';
 import { isAllowedMediaUrl, isSiteMediaPath, videoEmbedFrom, videoPageUrl } from './video-embeds';
 
 /* ------------------------------------------------------------------------ */
@@ -84,7 +85,12 @@ const htmlParser = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
 // GFM is left out for speed: of what it adds, only footnotes render links, and
 // those are in-page (their labels are filtered below); table cells, task lists
 // and strikethrough parse links the same, and its autolink literals are external.
-const readerLinkParser = unified().use(remarkParse).use(remarkMath).use(remarkRehype, { allowDangerousHtml: true }).use(rehypeRaw);
+const readerLinkParser = unified()
+  .use(remarkParse)
+  .use(remarkMath)
+  .use(remarkRehype, { allowDangerousHtml: true })
+  .use(rehypeRaw)
+  .use(rehypeReaderVoidElements);
 /** Without GFM a footnote (`[^1]` with `[^1]: text`) parses as a reference
  *  link; the reader renders it as an in-page footnote, never a page link. */
 const isFootnoteLabel = (identifier: string | undefined): boolean => identifier?.startsWith('^') === true;
