@@ -37,14 +37,14 @@
     "test": "vitest run --fsModuleCachePath node_modules/.vitest-cache"
   },
   "dependencies": {
-    "@inlang/paraglide-js": "3.2.2"
+    "@inlang/paraglide-js": "3.5.1"
   },
   "peerDependencies": {
     "react": "^19.3.1"
   },
   "devDependencies": {
-    "@inlang/plugin-m-function-matcher": "2.4.3",
-    "@inlang/plugin-message-format": "4.6.0",
+    "@inlang/plugin-m-function-matcher": "2.4.6",
+    "@inlang/plugin-message-format": "4.6.4",
     "@nibleaf/tsconfig": "workspace:*",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
