@@ -1021,7 +1021,7 @@
   "settings_visibility_save": "Save visibility",
   "settings_visibility_saved": "Visibility updated.",
   "settings_visibility_confirmprivatetitle": "Make this site private?",
-  "settings_visibility_confirmprivatebody": "People who aren't signed in will see a sign-in page instead of your docs, and search engines will stop listing it.",
+  "settings_visibility_confirmprivatebody": "Nibleaf will require sign-in immediately. Browsers and CDNs may still show cached pages for up to 6 minutes and files for up to 24 hours.",
   "settings_visibility_confirmpublictitle": "Make this site public?",
   "settings_visibility_confirmpublicbody": "Anyone with the link will be able to read every published page, and search engines can list them. Your readers list is kept in case you switch back.",
   "settings_visibility_confirmtoteamtitle": "Limit the site to your team?",

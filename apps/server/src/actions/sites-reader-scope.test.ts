@@ -181,7 +181,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   invalidatePublishedSiteConfig('project-1');
   mocks.projectFindUnique.mockImplementation(async ({ select }: { select: Record<string, unknown> }) =>
-    'name' in select ? liveChrome({ logo: { light: '/api/public/assets/projects/project-1/assets/logo.svg' } }) : { id: 'project-1' },
+    'name' in select
+      ? liveChrome({ logo: { light: '/api/public/assets/projects/project-1/assets/logo.svg' } })
+      : { id: 'project-1', accessMode: 'READERS' },
   );
   const deploymentId = `deployment-${Math.random()}`;
   mocks.deploymentFindFirst.mockImplementation(async () => assetMetadata({ id: deploymentId, version: 3 }));

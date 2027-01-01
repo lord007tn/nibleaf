@@ -28,7 +28,7 @@ vi.mock('@nibleaf/search', async (importOriginal) => ({
   searchDocs: mocks.searchDocs,
 }));
 vi.mock('hono/context-storage', () => ({ getContext: () => ({ req: { raw: { headers: new Headers() } } }) }));
-vi.mock('@/env', () => ({ env: {} }));
+vi.mock('@/env', () => ({ env: { APP_URL: 'https://app.example.test' } }));
 vi.mock('@nibleaf/storage', () => ({ getObjectStream: vi.fn() }));
 vi.mock('@/actions/importers/ghost-assets', () => ({ fetchPublicImage: vi.fn() }));
 vi.mock('@/lib/ai-search/quota', () => ({ consumeAnswerQuota: vi.fn(), recordAnswerServed: vi.fn(async () => undefined) }));
@@ -43,6 +43,7 @@ vi.mock('./analytics', () => ({ trackProjectEvent: vi.fn(), trackProjectEvents: 
 vi.mock('./notifications', () => ({ createNotificationsForOrgMembers: vi.fn() }));
 vi.mock('./reader-access', () => ({ resolveViewerAccess: vi.fn(async () => ({ kind: 'public', allowedPageIds: null })) }));
 
+import { llmsFullTxtCache, llmsTxtCache, siteOgImages } from '@/lib/published-response-cache';
 import og from '@/modules/public/sites/og';
 import { trackProjectEvents } from './analytics';
 import { resolveViewerAccess } from './reader-access';
@@ -116,13 +117,41 @@ describe('getSitePage lede vs excerpt', () => {
             addons: [],
             organization: { usagePlan: null },
           }
-        : { id: 'project-1' },
+        : { id: 'project-1', accessMode: 'PUBLIC' },
     );
     mocks.deploymentFindFirst.mockResolvedValue({ id: `deployment-${Math.random()}`, version: 1 });
     mocks.deploymentFindUnique.mockResolvedValue({ snapshot });
   });
 
   const firstPublish = { id: 'initial', version: 1, pagesCount: 2, commitMessage: 'Publish starter site', createdAt: new Date('2026-08-02') };
+
+  it('never falls back to public access when the current setting cannot be read', async () => {
+    await getSite('project-1');
+    mocks.projectFindUnique.mockRejectedValueOnce(new Error('visibility unavailable'));
+    await expect(getSite('project-1')).rejects.toThrow('visibility unavailable');
+    expect(resolveViewerAccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('evicts public documents and cards only for the site whose mode changed', async () => {
+    const app = new Hono().route('/sites', og);
+    await getSiteLlmsTxt('project-1');
+    await getSiteLlmsFullTxt('project-1');
+    expect((await app.request('/sites/project-1/og/authentication.png')).status).toBe(200);
+    const hasResponse = (cache: { keys(): Iterable<string> }) => [...cache.keys()].some((key) => key.startsWith('project-1:'));
+    const caches = [llmsTxtCache, llmsFullTxtCache, siteOgImages];
+    expect(caches.every(hasResponse)).toBe(true);
+    llmsTxtCache.set('project-10:other', 'other docs');
+    onTestFinished(() => {
+      llmsTxtCache.delete('project-10:other');
+    });
+
+    const lookup = mocks.projectFindUnique.getMockImplementation();
+    mocks.projectFindUnique.mockImplementation(async (query) => ({ ...(await lookup?.(query)), accessMode: 'WORKSPACE' }));
+    vi.mocked(resolveViewerAccess).mockResolvedValue(null);
+    await expect(getSite('project-1')).rejects.toMatchObject({ status: 404 });
+    expect(caches.some(hasResponse)).toBe(false);
+    expect(llmsTxtCache.get('project-10:other')).toBe('other docs');
+  });
 
   it.each([{ version: 2 }, { commitMessage: null }, { commitMessage: 'Release' }])('keeps customer publishes discoverable %j', async (change) => {
     mocks.deploymentFindFirst.mockResolvedValue({ ...firstPublish, ...change });

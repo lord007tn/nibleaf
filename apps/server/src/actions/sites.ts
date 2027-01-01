@@ -53,6 +53,7 @@ import { LruCache, TtlCache } from '@/lib/lru';
 import { sanitizePublishedSiteActionUrls } from '@/lib/published-action-urls';
 import { logUnusedFile, publishedFileList } from '@/lib/published-files';
 import { buildPublishedPageMarkdown } from '@/lib/published-markdown';
+import { llmsFullTxtCache, llmsTxtCache, purgePublishedResponses } from '@/lib/published-response-cache';
 import { filterPagesForReader } from '@/lib/reader-scope';
 import { getCachedIndex } from '@/lib/search-cache';
 import {
@@ -108,20 +109,10 @@ type PublicSnapshotProject = SnapshotProject & { primaryDomain: string | null; a
  *  id and therefore a fresh slot automatically. */
 const snapshotCache = new LruCache<string, SiteSnapshot>(50);
 
-/** Built llms.txt / llms-full.txt bodies are a pure function of the frozen
- *  snapshot's pages, so memoize them per deployment id — llms-full re-serializes
- *  every page's full Markdown, making it the most expensive public response to
- *  rebuild per request. Keyed by (immutable) deployment id, so a re-publish gets
- *  a fresh slot. Privacy is preserved: the visibility/index gate below returns an
- *  empty document BEFORE the cache is consulted, so a private site's content is
- *  never built into, or served from, these caches. */
-const llmsTxtCache = new LruCache<string, string>(50);
-const llmsFullTxtCache = new LruCache<string, string>(50);
-
 /** Live project chrome is NOT frozen — config/appearance edits must show up on
  *  the live site within seconds, so this cache is TTL-bounded at 15s. Executable
  *  redirects are the exception and remain sourced from the READY snapshot. */
-const liveChromeCache = new TtlCache<string, LiveChromeRow | null>(200, 15_000);
+const liveChromeCache = new TtlCache<string, LiveChromeRow>(200, 15_000);
 // Asset delivery accepts up to 15s of deployment lag; getPublished reads the current READY deployment directly.
 const liveDeploymentCache = new TtlCache<string, LiveDeployment | null>(50, 15_000);
 const assetReferences = new AssetReferenceAccess();
@@ -136,13 +127,21 @@ type AssetDeploymentHead = {
 const assetDeploymentHeads = new TtlCache<string, AssetDeploymentHead>(256, 15_000);
 const deploymentMissCache = new TtlCache<string, { deploymentId: string; lookup: Promise<{ id: string; version: number } | null> }>(256, 1000);
 
-/** Apply local settings mutations immediately. Other API replicas remain
- * bounded by the documented 15-second live-chrome TTL. */
+/** Other replicas can reuse appearance settings for 15s, but must check
+ * access against the project row on every request. */
 export const invalidatePublishedSiteConfig = (projectId: string): void => {
   liveChromeCache.delete(projectId);
   liveDeploymentCache.delete(projectId);
   assetDeploymentHeads.delete(projectId);
   deploymentMissCache.delete(projectId);
+};
+
+/** Drop public response bodies as well as the local settings on a mode change.
+ * Frozen deployments and file reference indexes are shared by all modes and
+ * never grant access. */
+export const invalidatePublishedSiteAccess = (projectId: string): void => {
+  invalidatePublishedSiteConfig(projectId);
+  purgePublishedResponses(projectId);
 };
 
 /** A plan assignment or entitlement applies to every website of the organization.
@@ -163,8 +162,13 @@ export const invalidateOrganizationPublishedConfig = async (organizationId: stri
 
 const getLiveChrome = async (projectId: string): Promise<LiveChromeRow | null> => {
   const cached = liveChromeCache.get(projectId);
-  if (cached !== undefined) {
-    return cached;
+  if (cached) {
+    // Like the READY deployment id, visibility comes from PostgreSQL. A replica
+    // can miss a notification or finish filling its cache after the write.
+    const current = await prisma.project.findUnique({ where: { id: projectId }, select: { accessMode: true } });
+    if (current?.accessMode === cached.accessMode) return cached;
+    invalidatePublishedSiteAccess(projectId);
+    if (!current) return null;
   }
   const live = await prisma.project.findUnique({
     where: { id: projectId },
@@ -187,7 +191,9 @@ const getLiveChrome = async (projectId: string): Promise<LiveChromeRow | null> =
   // The canonical default plan rides with the cached row; the plan itself is
   // evaluated per request (expiry is time-based), see overlayLiveChrome.
   const stamped = live ? { ...live, defaultPlan: await loadDefaultDeliveryPlan(), stamp: await assetReferences.stamp(projectId, live) } : null;
-  if (!stamped || stamped.stamp !== null) liveChromeCache.set(projectId, stamped);
+  // Public bodies can outlive the 15s settings entry on an idle replica.
+  if (!cached && live && live.accessMode !== 'PUBLIC') purgePublishedResponses(projectId);
+  if (stamped && stamped.stamp !== null) liveChromeCache.set(projectId, stamped);
   return stamped;
 };
 
@@ -195,7 +201,7 @@ const getLiveChrome = async (projectId: string): Promise<LiveChromeRow | null> =
  *  proxy, event tracking). Reads through the same 15s live-chrome cache, so a
  *  takedown stops every public surface within one TTL. */
 export const isProjectTakenDown = async (projectId: string): Promise<boolean> => {
-  const live = await getLiveChrome(projectId).catch(() => null);
+  const live = liveChromeCache.get(projectId) ?? (await getLiveChrome(projectId).catch(() => null));
   return Boolean(live?.takedownAt);
 };
 
@@ -469,18 +475,17 @@ const publishedProject = (frozen: SiteSnapshot, live: LiveChromeRow): PublicSnap
   };
 };
 
-const getPublished = async (identifier: string): Promise<PublishedSite> => {
-  const projectId = await resolveProjectId(identifier);
+const getPublished = async (projectId: string): Promise<PublishedSite> => {
   // Live chrome doubles as the moderation gate: a taken-down project stops
   // serving within the cache TTL (15s). notFound (not forbidden) so a taken
   // down site's existence is not advertised.
   const live = await getLiveChrome(projectId);
   if (!live || live.takedownAt) {
-    throw notFound('site', { identifier, reason: live?.takedownAt ? 'takedown' : 'delivery_configuration_unavailable' });
+    throw notFound('site', { identifier: projectId, reason: live?.takedownAt ? 'takedown' : 'delivery_configuration_unavailable' });
   }
   const deployment = await loadLiveDeployment(projectId);
   if (!deployment) {
-    throw notFound('site', { identifier, reason: 'not_published' });
+    throw notFound('site', { identifier: projectId, reason: 'not_published' });
   }
   const { frozen } = deployment;
   // Asset requests follow a deployment already observed by the page response, even inside the miss-lookup TTL.
@@ -1162,7 +1167,7 @@ const llmsCacheKey = (deploymentId: string, snapshot: SiteSnapshot): string => {
     .map((l) => `${l.code}=${l.enabled === false ? 0 : 1}${l.config?.seo?.allowIndex === false ? 'n' : 'y'}`)
     .join(',');
   const identity = stableHash(`${snapshot.project.name} ${snapshot.project.description ?? ''}`);
-  return `${deploymentId}:${flags}:${identity}`;
+  return `${snapshot.project.id}:${deploymentId}:${flags}:${identity}`;
 };
 
 export const getSiteLlmsTxt = async (identifier: string): Promise<SiteTextDocument> => {

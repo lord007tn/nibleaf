@@ -6,7 +6,7 @@ import { getObjectStream } from '@nibleaf/storage';
 import { renderAsync } from '@resvg/resvg-js';
 import { imageSize } from 'image-size';
 import { fetchPublicImage } from '@/actions/importers/ghost-assets';
-import { LruCache } from './lru';
+import { siteOgImages as images, pendingSiteOg as pending } from './published-response-cache';
 
 export interface SiteOgData {
   projectId: string;
@@ -25,8 +25,6 @@ const font = {
   defaultFontFamily: 'Noto Sans Arabic',
 };
 const MAX_LOGO_BYTES = 512 * 1024;
-const images = new LruCache<string, Buffer>(16 * 1024 * 1024, (image) => image.byteLength);
-const pending = new Map<string, Promise<Buffer>>();
 let generationWindow = 0;
 let generations = 0;
 
@@ -171,11 +169,11 @@ export const renderSiteOg = async (data: SiteOgData): Promise<Buffer> => {
  * 30 cold generations/minute across all clients. Admission happens before any
  * logo I/O; a random-path flood cannot create an unbounded queue. */
 export const cachedSiteOg = (data: SiteOgData): Promise<Buffer> | null => {
-  const key = siteOgEtag(data);
+  const key = `${data.projectId}:${siteOgEtag(data)}`;
   const cached = images.get(key);
   if (cached) return Promise.resolve(cached);
   const running = pending.get(key);
-  if (running) return running;
+  if (running) return running.image;
   const now = Date.now();
   if (now - generationWindow >= 60_000) {
     generationWindow = now;
@@ -185,10 +183,10 @@ export const cachedSiteOg = (data: SiteOgData): Promise<Buffer> | null => {
   generations += 1;
   const result = renderSiteOg(data)
     .then((image) => {
-      images.set(key, image);
+      if (!pending.get(key)?.invalidated) images.set(key, image);
       return image;
     })
     .finally(() => pending.delete(key));
-  pending.set(key, result);
+  pending.set(key, { image: result, invalidated: false });
   return result;
 };

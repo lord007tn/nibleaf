@@ -934,7 +934,7 @@
   "settings_visibility_save": "保存可见性",
   "settings_visibility_saved": "可见性已更新。",
   "settings_visibility_confirmprivatetitle": "将此网站设为私有？",
-  "settings_visibility_confirmprivatebody": "未登录的人将看到登录页面而不是你的文档，搜索引擎也将停止收录。",
+  "settings_visibility_confirmprivatebody": "Nibleaf 将立即要求访客登录。浏览器和内容分发网络仍可能显示已缓存的页面和文件，页面最长可显示 6 分钟，文件最长可显示 24 小时。",
   "settings_visibility_confirmpublictitle": "将此网站设为公开？",
   "settings_visibility_confirmpublicbody": "任何拥有链接的人都能阅读每个已发布页面，搜索引擎也可以收录。读者列表会保留，以便你日后切换回来。",
   "settings_visibility_confirmtoteamtitle": "将网站限制为仅团队可见？",

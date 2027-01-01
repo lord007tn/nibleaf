@@ -971,7 +971,7 @@
   "settings_visibility_save": "Enregistrer la visibilité",
   "settings_visibility_saved": "Visibilité mise à jour.",
   "settings_visibility_confirmprivatetitle": "Rendre ce site privé ?",
-  "settings_visibility_confirmprivatebody": "Les personnes non connectées verront une page de connexion au lieu de votre documentation, et les moteurs de recherche cesseront de l'indexer.",
+  "settings_visibility_confirmprivatebody": "Nibleaf exigera immédiatement une connexion. Les navigateurs et les CDN pourront encore afficher les pages en cache pendant 6 minutes et les fichiers pendant 24 heures au maximum.",
   "settings_visibility_confirmpublictitle": "Rendre ce site public ?",
   "settings_visibility_confirmpublicbody": "Toute personne disposant du lien pourra lire chaque page publiée, et les moteurs de recherche pourront les indexer. Votre liste de lecteurs est conservée si vous revenez en arrière.",
   "settings_visibility_confirmtoteamtitle": "Réserver le site à votre équipe ?",
