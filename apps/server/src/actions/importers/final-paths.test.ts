@@ -55,7 +55,8 @@ vi.mock('@nibleaf/database', () => ({
     branch: { deleteMany: vi.fn(async () => ({ count: 1 })) },
     language: {
       findUniqueOrThrow: async () => ({ code: mem.language }),
-      findFirst: async ({ where }: { where: { code: { equals: string } } }) => ({ id: `lang-${where.code.equals}`, code: where.code.equals }),
+      findMany: async () =>
+        ['en', 'ar'].map((code) => ({ id: `lang-${code}`, code, isDefault: code === mem.language, updatedAt: new Date(0), projectTranslations: [] })),
     },
   },
 }));
