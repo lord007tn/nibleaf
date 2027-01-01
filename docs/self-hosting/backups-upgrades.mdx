@@ -60,8 +60,8 @@ they work with any Compose project name and stop if it cannot be identified.
 
 The backup is complete only when the last line is `Backup complete. STAMP=…`. Keep the
 `STAMP` value: the restore test asks for it. If this line does not appear, the block
-stopped at the first error. Your terminal stays open, and the services can still be
-stopped. Read the error, fix the problem and run the block again. To bring the site back
+stopped at the first error. Your terminal stays open, and the services may be down.
+Read the error, fix the problem and run the block again. To bring the site back
 first, run `docker compose up -d`.
 
 External R2 or S3 buckets are not in the maxio volume. Before you run the block, delete
