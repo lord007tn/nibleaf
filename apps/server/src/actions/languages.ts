@@ -66,15 +66,18 @@ export const getDefaultLanguage = async (projectId: string, db: Prisma.Transacti
   return defaults[0];
 };
 
-export const createLanguage = async (projectId: string, body: CreateLanguageBody) => {
-  const max = await prisma.language.aggregate({ where: { projectId }, _max: { position: true } });
+const withLanguageTransaction = <T>(tx: Prisma.TransactionClient | undefined, run: (client: Prisma.TransactionClient) => Promise<T>) =>
+  tx ? run(tx) : prisma.$transaction(run);
+
+export const createLanguage = async (projectId: string, body: CreateLanguageBody, transaction?: Prisma.TransactionClient) => {
+  const max = await (transaction ?? prisma).language.aggregate({ where: { projectId }, _max: { position: true } });
   const isDefault = body.isDefault === true;
   // The default language always serves — it is every visitor's fallback.
   if (isDefault && body.enabled === false) {
     throw conflict("The default language can't be disabled.", { code: body.code });
   }
   try {
-    const created = await prisma.$transaction(async (tx) => {
+    const created = await withLanguageTransaction(transaction, async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR NO KEY UPDATE`;
       if (isDefault) {
         await tx.language.updateMany({ where: { projectId, isDefault: true }, data: { isDefault: false } });
@@ -146,8 +149,8 @@ const mergeLanguageConfig = (existing: unknown, patch: UpdateLanguageBody['confi
   return Object.keys(merged).length === 0 ? null : merged;
 };
 
-export const updateLanguage = async (projectId: string, id: string, body: UpdateLanguageBody) => {
-  return prisma.$transaction(async (tx) => {
+export const updateLanguage = async (projectId: string, id: string, body: UpdateLanguageBody, transaction?: Prisma.TransactionClient) => {
+  return withLanguageTransaction(transaction, async (tx) => {
     // Lock the project before reading: config merges and default-language changes
     // must observe the preceding writer's committed state.
     await tx.$queryRaw`SELECT 1 FROM "project" WHERE id = ${projectId} FOR NO KEY UPDATE`;

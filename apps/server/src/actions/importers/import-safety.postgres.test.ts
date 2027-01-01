@@ -126,10 +126,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     const page = await db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, slug: 'intro' } });
     expect(page.content).toBe(`${literal}\n\n${video}`);
     expect(report.fidelityIssues ?? []).toEqual([]);
-    expect(report.warnings).toEqual([
-      expect.stringMatching(/Mintlify dashboard/),
-      'Replaced the existing draft navigation only after the complete Mintlify import succeeded.',
-    ]);
+    expect(report.warnings).toEqual([expect.stringMatching(/Mintlify dashboard/)]);
   });
 
   it('keeps foreign-language discovery out of English and decodes HTML lang entities', async () => {
@@ -943,8 +940,13 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
       const reserve = persistence.reserveImportPage;
       const reservation = vi.spyOn(persistence, 'reserveImportPage').mockImplementation(async (target, page) => {
         const result = await reserve(target, page);
-        if (!saved && page.slug === slug && target.branchId === old?.branchId) {
-          await pageActions.updatePage(project.id, result.id, { content: 'Saved during the import.' }, writer);
+        if (!saved && page.slug === slug && old) {
+          expect(target.branchId).not.toBe(old.branchId);
+          const live =
+            slug === 'old'
+              ? old
+              : await pageActions.createPage(project.id, { branchId: old.branchId, languageId: old.languageId, title: 'Added', slug }, writer);
+          await pageActions.updatePage(project.id, live.id, { content: 'Saved during the import.' }, writer);
           saved = true;
         }
         return result;

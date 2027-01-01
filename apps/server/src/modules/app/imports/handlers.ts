@@ -71,7 +71,14 @@ const app = new Hono<HonoEnv>()
     // Always present — the module is mounted under /projects/:projectId/settings/import.
     const projectId = ctx.req.param('projectId') ?? '';
     const summary = await trackedImport(projectId, 'mintlify', (progress) =>
-      importers.mintlify.run({ locale: ctx.var.locale, organizationId, projectId, userId: user.id, input: ctx.req.valid('json'), progress }),
+      importers.mintlify.run({
+        locale: ctx.var.locale,
+        organizationId,
+        projectId,
+        userId: user.id,
+        input: ctx.req.valid('json'),
+        progress,
+      }),
     );
     await notifyImportCompleted(projectId, user.id, 'Mintlify', summary);
     return ctx.json({ data: summary }, 200);

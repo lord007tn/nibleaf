@@ -194,9 +194,10 @@ export class RemoteAssetMigrator {
     return pending;
   }
 
-  async rewrite(markdown: string): Promise<string> {
+  async rewrite(markdown: string, shouldCopy?: (url: string) => boolean): Promise<string> {
     const protectedCode = this.namespace === 'ghost' ? protectMarkdownCode(markdown) : protectImportCode(markdown);
-    const sources = remoteImageSources(protectedCode.content);
+    const images = remoteImageSources(protectedCode.content);
+    const sources = shouldCopy ? images.filter(shouldCopy) : images;
     if (sources.length === 0) return markdown;
     const replacements = new Map<string, string>();
     for (let index = 0; index < sources.length; index += MAX_CONCURRENT_DOWNLOADS) {
