@@ -30,7 +30,35 @@ index 6d3c9f0..de8a7c4 100644
    // Reset preprocessor:
    // See: <https://github.com/inikulin/parse5/blob/6f7ca60/packages/parse5/lib/tokenizer/preprocessor.ts#L18-L31>.
    state.parser.tokenizer.preprocessor.html = ''
-@@ -407,6 +412,8 @@ function unknown(node_, state) {
+@@ -341,3 +346,27 @@ function handleRaw(node, state) {
++  // parse5 8.1.1 can be waiting for more input after e.g. AT&T or &copy.
++  // Finish only the reference in ordinary HTML text. Sending EOF to the
++  // parser would close open elements (including templates) between fragments.
++  const tokenizer = state.parser.tokenizer
++  if (
++    tokenizer.state === 71 /* CHARACTER_REFERENCE */ &&
++    // @ts-expect-error: private.
++    tokenizer.returnState === TokenizerMode.DATA &&
++    !tokenizer.inForeignNode
++  ) {
++    // The decoder advances to the last matched character. For a literal
++    // ampersand, resume just after it. Replay any remaining letters as text.
++    // @ts-expect-error: private.
++    if (tokenizer.entityDecoder.end() === 0) {
++      // @ts-expect-error: private.
++      tokenizer.preprocessor.pos = tokenizer.entityStartPos
++      // @ts-expect-error: private.
++      tokenizer._emitCodePoint(38)
++    }
++    tokenizer.state = TokenizerMode.DATA
++    tokenizer.write('', false)
++    return
++  }
++
+   // Character references hang, so if we ended there, we need to flush
+   // those too.
+   // We reset the preprocessor as if the document ends here.
+@@ -407,6 +436,8 @@ function unknown(node_, state) {
  function resetTokenizer(state, point) {
    setPoint(state, point)
  
@@ -39,7 +67,7 @@ index 6d3c9f0..de8a7c4 100644
    // Process final characters if they’re still there after hibernating.
    /** @type {Token.CharacterToken} */
    // @ts-expect-error: private.
-@@ -451,6 +458,72 @@ function resetTokenizer(state, point) {
+@@ -451,6 +482,72 @@ function resetTokenizer(state, point) {
    state.parser.tokenizer.currentToken = null
    // @ts-expect-error: private.
    state.parser.tokenizer.currentAttr = {name: '', value: ''}

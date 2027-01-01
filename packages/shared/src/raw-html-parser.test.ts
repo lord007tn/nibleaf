@@ -95,11 +95,18 @@ describe('raw HTML fragments on parse5 8', () => {
   });
 
   it.each([
+    ['<p>Q&', '<p>Q&</p>'],
+    ['<p>&noti', '<p>¬i</p>'],
+    ['<p>&#x41', '<p>A</p>'],
     ['<p>Q&fo', '<p>Q&fo</p>'],
     ['<p>A &amp', '<p>A &</p>'],
     ['<p>A &#65\n\nB', '<p>A A\n</p><p>B</p>'],
   ])('resolves a reference at the end of a fragment: %j', (content, expected) => {
     expect(render(content)).toBe(expected);
+  });
+
+  it.each(['<span title="AT&T', '<span title=AT&T', '<!-- AT&T', '<script>AT&T'])('keeps %s out of visible text', (tail) => {
+    expect(readerHeadings(`<h2>Before ${tail}`)[0]?.text).toBe('Before');
   });
 
   it('keeps the following callout at its original offset', () => {
