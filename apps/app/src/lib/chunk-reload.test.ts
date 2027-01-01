@@ -1,3 +1,4 @@
+import { isModuleNotFoundError } from '@tanstack/router-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reloadOnceOnChunkLoadFailure } from './chunk-reload';
 import { runOptionalLoad, runSpeculative, setNavigationPending } from './document-recovery';
@@ -10,7 +11,7 @@ function fakeWindow(storage: () => Storage) {
   const reload = vi.fn();
   const addEventListener = vi.spyOn(target, 'addEventListener');
   Object.defineProperty(target, 'sessionStorage', { get: storage });
-  Object.defineProperty(target, 'location', { value: { pathname: '/app/projects/p1', reload } });
+  Object.defineProperty(target, 'location', { value: { pathname: '/sites/p1', reload } });
   return { target, reload, addEventListener };
 }
 
@@ -64,6 +65,17 @@ describe('reload once after a chunk fails to load', () => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+  });
+
+  it.each(['/app', '/app/projects/p1/editor'])('leaves reload to the person on %s, including in the router', (pathname) => {
+    const page = openDocument(memoryStorage());
+    window.location.pathname = pathname;
+    const error = chunkError();
+    expect(() => failChunkLoad(error)).toThrow(error);
+    vi.runOnlyPendingTimers();
+    expect(page.reload).not.toHaveBeenCalled();
+    // TanStack's lazyRouteComponent reloads independently when this predicate matches.
+    expect(isModuleNotFoundError(error)).toBe(false);
   });
 
   it('registers one listener and reloads the page the first time a chunk fails', () => {
