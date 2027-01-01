@@ -26,11 +26,13 @@ overrides:
   shell-quote: 1.9.0
   undici: 7.30.1
   '@ai-sdk/provider-utils@>=4.0.0 <4.0.33': 4.0.33
-  '@tanstack/ai': 1.0.0
-  '@tanstack/ai-client': 1.0.0
-  '@tanstack/ai-event-client': 1.0.0
-  '@tanstack/ai-utils': 1.0.0
-  '@tanstack/openai-base': 1.0.0
+  # Update the AI family together, with a two-week minimum release age (#279).
+  '@tanstack/ai': 1.15.0
+  '@tanstack/ai-client': 1.6.0
+  '@tanstack/ai-event-client': 1.2.0
+  '@tanstack/ai-utils': 1.2.0
+  '@tanstack/ai-react>@tanstack/markdown': 1.2.3
+  '@tanstack/openai-base': 1.4.0
   '@tiptap/extension-bubble-menu': 3.30.4
   '@tiptap/extension-floating-menu': 3.30.4
   '@tiptap/y-tiptap': 3.0.7
