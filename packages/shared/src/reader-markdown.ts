@@ -6,9 +6,9 @@
  */
 import { type DocumentationComponentContract, documentationComponentContractEntries } from './documentation-component-contract';
 import { scanDocusaurus } from './docusaurus';
-import { fencedMarkdownLines, type MarkdownLineKind, markdownFenceLines } from './markdown-code';
+import { fencedMarkdownLines, type MarkdownLineKind, markdownFenceLines, markdownLineKinds } from './markdown-code';
 import { inlineCodeSpans, matchOneLineElement, removeMdxCommentsOutsideCode, replaceSelfClosingTags } from './markup-scan';
-import { rewriteReaderEmbeds } from './reader-embeds';
+import { rewriteReaderEmbeds, scanAuthoredEmbeds } from './reader-embeds';
 
 const CONTRACT = documentationComponentContractEntries();
 /** Block-level component tags whose inner content should be parsed as Markdown. */
@@ -214,13 +214,200 @@ export const readerLineView = (authoredSource: readonly string[]): ReaderLineVie
   };
 };
 
+// Both tag passes must agree on fenced and inline code. A tag can span lines.
+function mapProse(lines: string[], fenced: boolean[], rewrite: (text: string) => string, code: (text: string) => string = (text) => text): string {
+  const prose = (text: string) => {
+    let output = '';
+    let cursor = 0;
+    for (const [start, end] of inlineCodeSpans(text)) {
+      output += rewrite(text.slice(cursor, start)) + code(text.slice(start, end));
+      cursor = end;
+    }
+    return output + rewrite(text.slice(cursor));
+  };
+  const segments: string[] = [];
+  let start = 0;
+  for (let index = 1; index <= lines.length; index += 1) {
+    if (index === lines.length || fenced[index] !== fenced[start]) {
+      const text = lines.slice(start, index).join('\n');
+      segments.push(fenced[start] ? code(text) : prose(text));
+      start = index;
+    }
+  }
+  return segments.join('\n');
+}
+
+// Keep the scan aligned with the source. A complete iframe consumes its body
+// within a Markdown block. An iframe with no closer leaves the rest as text.
+function maskComponentLiterals(source: string): string {
+  let text = source;
+  if (/<iframe\b/i.test(text)) {
+    let cursor = 0;
+    let masked = '';
+    for (const embed of scanAuthoredEmbeds(source)) {
+      if (embed.kind !== 'iframe') continue;
+      const end = embed.closed ? embed.end : source.length;
+      masked += source.slice(cursor, embed.start) + ' '.repeat(end - embed.start);
+      cursor = end;
+      if (!embed.closed) break;
+    }
+    text = masked + source.slice(cursor);
+  }
+  // A simple destination ends at ')'. For a title, definition or incomplete
+  // link, also protect a possible title on the following line.
+  return text
+    .replace(/\]\([^()'"\\\n]*\)|\][(:][ \t]*(?:\r?\n)?[^\n]*(?:\n[ \t]*["'(][^\n]*)?/g, (link) => link.replaceAll('<', ' '))
+    .replace(/(?<![\\$])(?:\$\$(?!\$)(?:[^$]|\$(?!\$))*\$\$|\$(?!\$)(?:[^$\\\n]|\\.)*\$)/g, (math) => math.replaceAll('<', ' '));
+}
+
+// Only an opener that we can distinguish from a literal example is eligible.
+// Mask code and MDX comments without changing any source offsets.
+function maskComponentExamples(lines: string[]): string {
+  // A fence within a raw HTML block is ambiguous. Leave the remainder of
+  // that block alone, as well as potentially indented code in containers.
+  let example = false;
+  let altDepth = 0;
+  // Ignore CR for fence recognition while keeping offsets in the authored text.
+  const kinds = markdownLineKinds(lines.map((line) => line.replace(/\r$/, '')));
+  let mathFence = 0;
+  const protectedLines = kinds.map((kind, index) => {
+    const line = lines[index] ?? '';
+    example = kind === 'html' && (example || /~~~|```/.test(line));
+    if (kind === 'code' || example || /^(?: {0,3}>)*(?: {4}| *\t| {0,3}(?:[-+*]|\d{1,9}[.)])(?: {5}| *\t))/.test(line)) return true;
+    const dollars = /^ {0,3}(\${2,})/.exec(line)?.[1]?.length;
+    if (mathFence) {
+      if (dollars && dollars >= mathFence && line.trim().length === dollars) mathFence = 0;
+      return true;
+    }
+    if (dollars) {
+      mathFence = dollars;
+      return true;
+    }
+    // Image descriptions can contain nested brackets and span lines.
+    if (!line.trim()) altDepth = 0;
+    const inAlt = altDepth > 0 || line.includes('![');
+    if (inAlt) {
+      for (const match of line.matchAll(/\\.|\[|\]/g)) {
+        if (match[0] === '[' && (altDepth || line[match.index - 1] === '!')) altDepth++;
+        if (match[0] === ']' && altDepth) altDepth--;
+      }
+    }
+    return inAlt || line.includes(':::');
+  });
+  const prose = maskComponentLiterals(
+    mapProse(
+      lines,
+      protectedLines,
+      (part) => part,
+      (code) => code.replace(/[^\n]/g, ' '),
+    ),
+  );
+  const comments: Array<[number, number]> = [];
+  if (prose.includes('/*')) removeMdxCommentsOutsideCode(prose, comments);
+  let text = '';
+  let cursor = 0;
+  for (const [start, end] of comments) {
+    text += prose.slice(cursor, start) + ' '.repeat(end - start);
+    cursor = end;
+  }
+  return text + prose.slice(cursor);
+}
+
+// CommonMark open tag attributes. Validate the original bytes, since masking
+// can make a literal example look like a valid tag.
+const FILE_OPENER = /^<file(?:[ \t\r\n]+[A-Za-z_:][\w.:-]*(?:[ \t\r\n]*=[ \t\r\n]*(?:[^"'=<>`\s]+|'[^']*'|"[^"]*"))?)*[ \t\r\n]*>$/i;
+
+const FILE_START = /<file(?=[\s/>]|$)/i;
+
+// A File renders a list item. Closing it in prose can put that item in a
+// paragraph or join two lines into a math expression. Keep mixed pages intact.
+function hasUnsafeFile(lines: string[], lastClose: number): boolean {
+  const fileLine = (line: string) =>
+    /^ {0,3}<file(?=[ \t/>])/i.test(line) && FILE_OPENER.test(line.trimStart().replace(/(?:\/>|><\/file>|>)\r?$/i, '>'));
+  const boundary = (line: string, wrapper: RegExp) => !line.trim() || fileLine(line) || wrapper.test(line);
+  let offset = 0;
+  for (const [index, line] of lines.entries()) {
+    const tail = line.slice(Math.max(0, lastClose - offset));
+    offset += line.length + 1;
+    if (!FILE_START.test(tail)) continue;
+    if (tail.includes('/>') && !FILE_START.test(replaceSelfClosingTags(tail, ['file'], () => ' '))) continue;
+    if (
+      !fileLine(line) ||
+      !boundary(lines[index - 1] ?? '', /^ {0,3}<filetree(?:[ \t][^<>]*)?>\r?$/i) ||
+      !boundary(lines[index + 1] ?? '', /^ {0,3}<\/filetree>\r?$/i)
+    )
+      return true;
+  }
+  return false;
+}
+
+function closeStandaloneFiles(source: string): string {
+  if (!FILE_START.test(source)) return source;
+  // A closer of either name can end an enclosing block. Even a literal
+  // closer rules out earlier rows. An unmatched Icon can hide the rows.
+  let lastClose = -1;
+  let lastIconClose = -1;
+  for (const match of source.matchAll(/<\/(icon|file)(?=[\s/>]|$)/gi)) {
+    lastClose = match.index;
+    if (match[1]?.toLowerCase() === 'icon') lastIconClose = match.index;
+  }
+  const icon = /<icon(?=[\s/>]|$)/i;
+  const tail = source.slice(lastIconClose + 1);
+  if (icon.test(tail) && icon.test(replaceSelfClosingTags(tail, ['icon'], () => ' '))) return source;
+
+  let output = '';
+  let cursor = 0;
+  const lines = source.split('\n');
+  if (hasUnsafeFile(lines, lastClose)) return source;
+  const text = maskComponentExamples(lines);
+  const tags = /<!--|<\?|<!\[CDATA\[|<(\/?)([a-z][\w:.-]*)(?=[\s/>])/gi;
+  while (true) {
+    const match = tags.exec(text);
+    if (!match) break;
+    let start = match.index;
+    while (text[start - 1] === '\\') start--;
+    if ((match.index - start) % 2) continue;
+    if (!match[2]) {
+      const end = match[0] === '<!--' ? /--!?>/g : match[0] === '<?' ? /\?>/g : /\]\]>/g;
+      end.lastIndex = tags.lastIndex;
+      if (!end.test(text)) break;
+      tags.lastIndex = end.lastIndex;
+      continue;
+    }
+    // Skip a whole tag, including any tag-like text in quoted attributes.
+    let at = tags.lastIndex;
+    while (at < text.length && text[at] !== '<' && text[at] !== '>') {
+      const char = text[at++];
+      if (char === '"' || char === "'") {
+        const end = text.indexOf(char, at);
+        at = end < 0 ? text.length : end + 1;
+      }
+    }
+    tags.lastIndex = at;
+    if (text[at] !== '>') continue;
+    const name = match[2].toLowerCase();
+    if (!match[1] && /^(?:script|style|textarea|title|xmp|noembed|noframes|plaintext)$/.test(name)) {
+      const close = new RegExp(`</${name}(?=[\\s/>])`, 'gi');
+      close.lastIndex = at + 1;
+      if (!close.test(text)) break;
+      tags.lastIndex = close.lastIndex;
+      continue;
+    }
+    if (match[1] || name !== 'file' || match.index <= lastClose || text[at - 1] === '/') continue;
+    if (!FILE_OPENER.test(source.slice(match.index, at + 1))) continue;
+    output += `${source.slice(cursor, at)} /`;
+    cursor = at;
+  }
+  return output + source.slice(cursor);
+}
+
 /** Ensure block component tags are separated from their inner content by a blank
  *  line, so CommonMark parses the children as Markdown. Without this, content
  *  directly after `<Note>` is captured as a raw HTML block and inline Markdown
  *  (**bold**, [links]) renders literally. Idempotent. */
 export function normalizeMdxBlocks(src: string): string {
   // Code samples are never rewritten: every step below skips fenced lines.
-  const authoredSource = scanDocusaurus(src).markdown.split('\n');
+  const authoredSource = scanDocusaurus(closeStandaloneFiles(src)).markdown.split('\n');
   const source = stripMdxComments(authoredSource, fencedMarkdownLines(authoredSource));
   const { lines: authored, fenced: authoredFences } = joinMultilineOpeners(source, fencedMarkdownLines(source));
   const lines = authored.flatMap((line, index) => (authoredFences[index] ? [line] : expandOneLineBlock(line)));
@@ -259,25 +446,5 @@ export function normalizeMdxBlocks(src: string): string {
   // Expand self-closing tags and rename HTML-colliding ones (see readerTagRewriter),
   // then turn iframes into the reader's embed element (see ./reader-embeds).
   const rename = (text: string) => rewriteReaderEmbeds(rewriteReaderTags(text));
-  // Rename outside inline code spans only, so component reference pages keep their examples.
-  const prose = (text: string) => {
-    let output = '';
-    let cursor = 0;
-    for (const [start, end] of inlineCodeSpans(text)) {
-      output += rename(text.slice(cursor, start)) + text.slice(start, end);
-      cursor = end;
-    }
-    return output + rename(text.slice(cursor));
-  };
-  // Renames apply to runs of prose only (a tag may span lines), never inside code.
-  const segments: string[] = [];
-  let start = 0;
-  for (let index = 1; index <= out.length; index += 1) {
-    if (index === out.length || outFenced[index] !== outFenced[start]) {
-      const text = out.slice(start, index).join('\n');
-      segments.push(outFenced[start] ? text : prose(text));
-      start = index;
-    }
-  }
-  return segments.join('\n');
+  return mapProse(out, outFenced, rename);
 }

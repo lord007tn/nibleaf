@@ -11,7 +11,7 @@ import { markdownParseBudget } from './page-limits';
 import { type ReaderHastNode, readerHastText, readerHeadingRank, rehypeReaderHeadingIds } from './reader-heading-ids';
 import { normalizeMdxBlocks } from './reader-markdown';
 import { readerRenderMode } from './reader-render-mode';
-import { readerSanitizeSchema } from './reader-sanitize';
+import { readerSanitizeSchema, rehypeReaderVoidElements } from './reader-sanitize';
 
 /*
  * A page's headings exactly as the reader renders them: the one heading parser
@@ -51,6 +51,7 @@ const rich = unified()
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
   .use(rehypeSanitize, readerSanitizeSchema)
+  .use(rehypeReaderVoidElements)
   .use(rehypeKatex, { trust: false })
   .use(rehypeReaderHeadingIds)
   .freeze();

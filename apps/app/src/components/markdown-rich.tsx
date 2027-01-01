@@ -1,3 +1,4 @@
+import { rehypeReaderVoidElements } from '@nibleaf/shared/reader-sanitize';
 import { useMemo } from 'react';
 import type { Components } from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
@@ -35,7 +36,7 @@ export default function RichMarkdown({ math, ...props }: MarkdownProps & { math?
       mdxComponents={mdxComponents}
       extraRemarkPlugins={math?.remark ?? []}
       extraRehypePlugins={[rehypeRaw]}
-      afterSanitizePlugins={math?.afterSanitize ?? []}
+      afterSanitizePlugins={[rehypeReaderVoidElements, ...(math?.afterSanitize ?? [])]}
     />
   );
 }
