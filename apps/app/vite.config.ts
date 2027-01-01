@@ -169,7 +169,6 @@ export default defineConfig(({ mode }) => {
     },
     resolve: { tsconfigPaths: true },
     define: {
-      __NIBLEAF_REVISION__: JSON.stringify(process.env.NIBLEAF_REVISION ?? ''),
       __MARKETING_BUILD__: JSON.stringify({
         year: new Date().getUTCFullYear(),
         stars: z.coerce.number().int().nonnegative().default(0).parse(process.env.MARKETING_GITHUB_STARS),

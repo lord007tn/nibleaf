@@ -91,15 +91,18 @@ function AppGuard() {
         {/* One switcher and one palette for every signed-in screen (org pages, site pages, editor). */}
         <SwitcherProvider>
           <CommandPaletteProvider>
-            <DashboardUpdate>
+            <DashboardUpdate
+              support={
+                impersonatedBy && supportSession.user?.id ? (
+                  <SupportAccessBanner customerId={supportSession.user.id} customerName={supportSession.user.name || supportSession.user.email} />
+                ) : null
+              }
+            >
               <Outlet />
             </DashboardUpdate>
           </CommandPaletteProvider>
         </SwitcherProvider>
       </ProjectProvider>
-      {impersonatedBy && supportSession.user?.id ? (
-        <SupportAccessBanner customerId={supportSession.user.id} customerName={supportSession.user.name || supportSession.user.email} />
-      ) : null}
     </div>
   );
 }

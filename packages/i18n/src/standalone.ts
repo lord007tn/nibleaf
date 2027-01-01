@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import type { Locale } from './locales';
 import { common_loading } from './paraglide/messages/common_loading.js';
+import { dashboard_reload } from './paraglide/messages/dashboard_reload.js';
 import { error_backhome } from './paraglide/messages/error_backhome.js';
 import { error_badge } from './paraglide/messages/error_badge.js';
 import { error_title } from './paraglide/messages/error_title.js';
@@ -14,6 +15,7 @@ import { getLocale, type MessageFn, renderedLocale, subscribeLanguage, synchroni
 
 const standaloneMessages = {
   'common.loading': common_loading,
+  'dashboard.reload': dashboard_reload,
   'error.badge': error_badge,
   'error.title': error_title,
   'error.unexpected': error_unexpected,

@@ -2,7 +2,7 @@ import { lazyRouteComponent } from '@tanstack/react-router';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reloadOnceOnChunkLoadFailure } from './chunk-reload';
+import { protectDashboardDrafts, reloadOnceOnChunkLoadFailure } from './chunk-reload';
 import { runOptionalLoad, runSpeculative, setNavigationPending } from './document-recovery';
 
 const chunkError = (file = 'editor-OLD.js') => new TypeError(`Failed to fetch dynamically imported module: https://app.nibleaf.test/assets/${file}`);
@@ -73,12 +73,14 @@ describe('reload once after a chunk fails to load', () => {
     const page = openDocument(memoryStorage());
     vi.stubGlobal('sessionStorage', window.sessionStorage);
     window.location.pathname = pathname;
+    const unmount = protectDashboardDrafts();
     const error = chunkError();
     const Route = lazyRouteComponent(async () => {
       failChunkLoad(error);
       return { default: () => null };
     });
     await Route.preload?.();
+    unmount();
     expect(() => renderToStaticMarkup(createElement(Route))).toThrow(error);
     vi.runOnlyPendingTimers();
     expect(page.reload).not.toHaveBeenCalled();

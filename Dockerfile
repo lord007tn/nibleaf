@@ -44,9 +44,6 @@ ENV VITE_PRIVACY_URL=nibleaf-runtime-privacy.invalid
 # bundles are optimized together. Keep this aligned with the 5-6 GiB build
 # requirement documented in docker-compose.yml.
 ENV NODE_OPTIONS=--max-old-space-size=6144
-# Stamp the dashboard with the same revision the API reports at runtime.
-ARG REVISION=development
-ENV NIBLEAF_REVISION=$REVISION
 # Build only container services and their workspace dependencies. The separately
 # deployed Cloudflare edge uses workerd, whose Linux binary is not Alpine-native.
 RUN pnpm exec turbo run build --concurrency=1 \

@@ -8,7 +8,6 @@
  * automatically. Dashboard tabs may have unsaved work.
  */
 
-import { hydratedCustomDomainProjectId } from '@/lib/custom-domain-rewrite';
 import {
   assetInMessage,
   claimDocumentRecovery,
@@ -20,6 +19,15 @@ import {
 
 export const DASHBOARD_CHUNK = 'Dashboard chunk: ';
 
+// The URL can already be /app while a sign-in tab is fetching the shell itself.
+let dashboardMounted = false;
+export function protectDashboardDrafts() {
+  dashboardMounted = true;
+  return () => {
+    dashboardMounted = false;
+  };
+}
+
 /** The chunk or stylesheet that failed, from the preload error's message, or the page as a fallback. */
 function failedAsset(event: Event): string {
   const payload = (event as Event & { payload?: unknown }).payload;
@@ -29,7 +37,7 @@ function failedAsset(event: Event): string {
 
 function reloadOnChunkLoadFailure(event: Event): void {
   const payload = (event as Event & { payload?: unknown }).payload;
-  if (/^\/app(?:\/|$)/i.test(window.location.pathname) && !hydratedCustomDomainProjectId()) {
+  if (dashboardMounted) {
     // Vite rethrows this same object. Keep the asset URL and stack, but avoid
     // lazyRouteComponent's independent reload on a browser import-error prefix.
     if (payload instanceof Error && !payload.message.startsWith(DASHBOARD_CHUNK)) payload.message = DASHBOARD_CHUNK + payload.message;

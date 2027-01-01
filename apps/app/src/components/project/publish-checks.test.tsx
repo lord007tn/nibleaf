@@ -73,7 +73,7 @@ describe('the rows', () => {
     await render([unknown, check({ code: 'empty-page' })]);
     expect(rows()).toEqual([['empty-page', 'false']]);
     await render([unknown]);
-    expect(container.textContent).toContain('Publish validation is unavailable');
+    expect(container.textContent).toContain('Reload to use the updated version of Nibleaf.');
   });
 
   const images = (count: number) => Array.from({ length: count }, (_, index) => check({ code: 'missing-alt', detail: `/${index}.png` }));

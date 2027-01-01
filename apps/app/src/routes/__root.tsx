@@ -57,9 +57,13 @@ function RootDocument({ children }: { children: ReactNode }) {
   // until the visitor picks another language (@nibleaf/i18n runtime). Marketing
   // and reader renders have none, so their HTML carries no attribute.
   const [serverLocale] = useState(documentInterfaceLocale);
+  // Keep the document's original revision through sign-in and other client navigations.
+  const [revision] = useState(() =>
+    siteProjectId ? undefined : import.meta.env.SSR ? process.env.NIBLEAF_REVISION : document.documentElement.dataset.revision,
+  );
   useRememberMarketingLanguage(pathname);
   return (
-    <html lang={lang} dir={dir} data-locale={serverLocale} suppressHydrationWarning>
+    <html lang={lang} dir={dir} data-locale={serverLocale} data-revision={revision} suppressHydrationWarning>
       <head>
         {nonce ? <meta property="csp-nonce" content={nonce} /> : null}
         {siteProjectId ? <meta name="nibleaf-site-project" content={siteProjectId} /> : null}
