@@ -340,11 +340,7 @@ const WIDENED_PAGES = 2;
 const WIDEN_FROM_TOP = 8;
 /** The sections an answer reads (`selectAnswerChunks`' default). */
 const ANSWER_SECTIONS = 12;
-/** The best main results keep their places in the answer, and each widened page
- * has at most its share of the others, so a weaker thin page with many sections
- * cannot crowd out a stronger one or the results the question matched. */
-const KEPT_RESULTS = 6;
-const WIDENED_SECTIONS = (ANSWER_SECTIONS - KEPT_RESULTS) / WIDENED_PAGES;
+const PAGE_SECTIONS = 6;
 /** Thin pages among the best-ranked results, the best-scored first: the answer
  * also reads their other sections. Each is a page the reader may read, since it
  * came from their own results; `best` is its best main-search score. */
@@ -364,17 +360,24 @@ export const pagesToWiden = (hits: HybridChunkHit[]): { id: string; title: strin
     .map(([id, page]) => ({ id, title: page.title, best: page.best }));
 };
 
-/** The sections an answer reads when pages were widened, in ranking order: the
- * best main results, then each widened page's best sections up to its share,
- * then the rest by score. */
-const widenedAnswerSections = (hits: HybridChunkHit[], main: HybridChunkHit[], pages: string[]): HybridChunkHit[] => {
-  const chosen = new Set(main.slice(0, KEPT_RESULTS).map((hit) => hit.chunk.id));
+/** Reserve the requested article first. Split the remaining places between
+ * direct matches and extra sections, filling unused places by score. */
+const widenedAnswerSections = (hits: HybridChunkHit[], main: HybridChunkHit[], pages: string[], asked: HybridChunkHit[]): HybridChunkHit[] => {
+  const chosen = new Set(asked.map((hit) => hit.chunk.id));
+  const extra = Math.floor((ANSWER_SECTIONS - chosen.size) / 2);
+  const perPage = Math.floor(extra / WIDENED_PAGES);
+  for (const hit of main) if (chosen.size < ANSWER_SECTIONS - extra) chosen.add(hit.chunk.id);
   for (const pageId of pages) {
-    const share = hits.filter((hit) => hit.chunk.pageId === pageId && !chosen.has(hit.chunk.id)).slice(0, WIDENED_SECTIONS);
+    const share = hits.filter((hit) => hit.chunk.pageId === pageId && !chosen.has(hit.chunk.id)).slice(0, perPage);
     for (const hit of share) chosen.add(hit.chunk.id);
   }
   for (const hit of hits) if (chosen.size < ANSWER_SECTIONS) chosen.add(hit.chunk.id);
-  return hits.filter((hit) => chosen.has(hit.chunk.id));
+  const selected = hits.filter((hit) => chosen.has(hit.chunk.id));
+  if (!asked.length || !pages.length) return selected;
+  // Context fitting reads a prefix. Preserve the ranking of direct matches
+  // and article sections before spending tokens on supplementary passages.
+  const direct = new Set([...main, ...asked].map((hit) => hit.chunk.id));
+  return selected.sort((a, b) => Number(direct.has(b.chunk.id)) - Number(direct.has(a.chunk.id)));
 };
 
 type HybridSearch = (
@@ -463,18 +466,11 @@ export const retrieveChatLanguages = async (
     const readable = context.pages.filter(
       (page) => page.kind === 'PAGE' && !page.hidden && (scope.allowedPageIds === null || scope.allowedPageIds.has(page.id)),
     );
-    const currentPage = readable.find((page) => page.id === options.page?.id);
-    const translatedPage = currentPage && readable.find((page) => page.languageCode === primaryLanguage && isPageTranslation(currentPage, page));
-    const primary = await retrieveChatContext(
-      primaryScope,
-      query,
-      runtime,
-      {
-        signal,
-        page: translatedPage ? { id: translatedPage.id, title: translatedPage.title } : undefined,
-      },
-      boundedSearch,
-    );
+    const currentPage = readable.find((page) => page.id === options.page?.id && context.languages.includes(page.languageCode));
+    // When the article has no translation, the reader is still looking at the original.
+    const article =
+      currentPage && (readable.find((page) => page.languageCode === primaryLanguage && isPageTranslation(currentPage, page)) ?? currentPage);
+    const primary = await retrieveChatContext(primaryScope, query, runtime, { signal, page: article }, boundedSearch);
     if (primary.chunks.length && (primary.searchConfidence ?? primary.confidence) >= env.SEARCH_ANSWER_MIN_CONFIDENCE) return primary;
 
     const counts = new Map<string, number>();
@@ -520,24 +516,30 @@ export const retrieveChatLanguages = async (
 
 /** Retrieval for one chat turn. The optional page lane narrows the same
  * server-derived scope to a single page — it can never widen the reader's
- * grants: a page outside `allowedPageIds` is simply not searched. Without page
- * context, thin pages among the best results are read the same way, ranked no
+ * grants: a page outside `allowedPageIds` is simply not searched. Other
+ * thin pages among the best results are read the same way, ranked no
  * higher than their own best result: they add context, never reorder it. */
 export const retrieveChatContext = async (
   scope: SearchScope,
   query: string,
   runtime: WorkspaceAiRuntime,
-  options: { page?: { id: string; title: string }; signal?: AbortSignal; widen?: boolean } = {},
+  options: { page?: { id: string; title: string; languageCode?: string }; signal?: AbortSignal; widen?: boolean } = {},
   search: HybridSearch = retrieveHybrid,
 ): Promise<ChatRetrieval> => {
   const page = options.page && (scope.allowedPageIds === null || scope.allowedPageIds.has(options.page.id)) ? options.page : undefined;
-  const pageSearch = (target: { id: string; title: string }) =>
-    search({ ...scope, allowedPageIds: new Set([target.id]) }, `${target.title} ${query}`, 6, options.signal, runtime);
-  const [main, asked] = await Promise.all([search(scope, query, 12, options.signal, runtime), page ? pageSearch(page) : Promise.resolve(null)]);
-  // A turn the main search is not confident about is refused: it reads nothing more.
-  const widen = options.widen === false || page || main.confidence < env.SEARCH_ANSWER_MIN_CONFIDENCE ? [] : pagesToWiden(main.chunks);
+  const pageSearch = (target: { id: string; title: string }, language = scope.language) =>
+    search({ ...scope, language, allowedPageIds: new Set([target.id]) }, `${target.title} ${query}`, PAGE_SECTIONS, options.signal, runtime);
+  const [main, asked] = await Promise.all([
+    search(scope, query, ANSWER_SECTIONS, options.signal, runtime),
+    page ? pageSearch(page, page.languageCode) : null,
+  ]);
+  const widen =
+    options.widen === false || main.confidence < env.SEARCH_ANSWER_MIN_CONFIDENCE
+      ? []
+      : pagesToWiden(main.chunks).filter((target) => target.id !== page?.id);
   const widened = await Promise.all(widen.map(async (target) => ({ target, lane: await pageSearch(target) })));
-  if (!asked?.chunks.length && !widened.some(({ lane }) => lane.chunks.length)) {
+  const extraPages = widened.filter(({ lane }) => lane.chunks.length).map(({ target }) => target.id);
+  if (!asked?.chunks.length && !extraPages.length) {
     return {
       chunks: selectAnswerChunks(main.chunks),
       hits: main.chunks,
@@ -560,19 +562,13 @@ export const retrieveChatContext = async (
   for (const { target, lane } of widened)
     for (const [index, hit] of lane.chunks.entries()) add({ ...hit, score: Math.min(hit.score, target.best) - (index + 1) * 1e-6 });
   const hits = [...merged.values()].sort((left, right) => right.score - left.score || left.chunk.id.localeCompare(right.chunk.id));
-  const read = widen.length
-    ? widenedAnswerSections(
-        hits,
-        main.chunks,
-        widen.map((target) => target.id),
-      )
-    : hits;
+  const read = widenedAnswerSections(hits, main.chunks, extraPages, asked?.chunks ?? []);
   return {
     chunks: selectAnswerChunks(read, ANSWER_SECTIONS),
     hits,
     // Asked from the page, its passages are relevant by the reader's choice; a
     // widened page keeps the confidence of the search that found it.
-    confidence: page ? Math.max(retrievalConfidence(hits), PAGE_CONTEXT_MIN_CONFIDENCE) : main.confidence,
+    confidence: asked?.chunks.length ? Math.max(main.confidence, retrievalConfidence(hits), PAGE_CONTEXT_MIN_CONFIDENCE) : main.confidence,
     searchConfidence: main.confidence,
     cacheHit: main.cacheHit,
   };

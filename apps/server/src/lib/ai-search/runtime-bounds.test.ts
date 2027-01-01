@@ -95,6 +95,102 @@ describe('bounded retrieval at the real Qdrant boundary', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it.each(['How do I self-host Nibleaf?', 'How do I get started?', 'Summarize this page', 'What are the main steps on this page?'])(
+    'reads the requested page when the site search has no hits for "%s"',
+    async (question) => {
+      const intro = { ...page('en', 1), title: 'Introduction' };
+      const content = 'To get started with self-hosting Nibleaf, run the installer and open the setup wizard.';
+      mocks.query.mockImplementation(async (input) =>
+        pagesOf(input).length === 1 ? [point('en', intro.id, 0.5, { title: intro.title, content })] : [],
+      );
+      const result = await retrieveChatLanguages(
+        { ...scope, language: 'en' },
+        question,
+        {} as never,
+        { languages: ['en'], pages: [intro] },
+        { language: 'en', page: intro },
+      );
+      expect(result.confidence).toBeGreaterThanOrEqual(0.2);
+      expect(result.chunks[0]).toMatchObject({ pageId: intro.id, content });
+    },
+  );
+
+  it('still uses a confident other-language hit when the main search is empty', async () => {
+    const intro = page('en', 1);
+    mocks.query.mockImplementation(async (input) => {
+      if (languageOf(input) === 'ar') return [point('ar', 'ar-2', 0.5)];
+      return pagesOf(input).length === 1 ? [point('en', intro.id, 0.5)] : [];
+    });
+    const result = await retrieveChatLanguages(
+      { ...scope, language: 'en' },
+      'How do I get started?',
+      {} as never,
+      { languages: ['en', 'ar'], pages: [intro, page('ar', 2)] },
+      { language: 'en', page: intro },
+    );
+    expect(result.chunks.map((chunk) => chunk.pageId)).toEqual(['ar-2']);
+  });
+
+  it('never searches the requested page in an unpublished language, even with a page grant', async () => {
+    const disabled = page('en', 1);
+    mocks.query.mockResolvedValue([]);
+    const result = await retrieveChatLanguages(
+      scope,
+      'Summarize this page',
+      {} as never,
+      { languages: ['ar'], pages: [disabled] },
+      { language: 'ar', page: disabled },
+    );
+    expect(mocks.query.mock.calls.map(([input]) => input.filter)).toEqual([filter('ar', [...(scope.allowedPageIds ?? [])])]);
+    expect(result.chunks).toEqual([]);
+  });
+
+  it('reads the article on screen when it has no translation in the question language', async () => {
+    const intro = page('en', 1);
+    mocks.query.mockImplementation(async (input) => (pagesOf(input).length === 1 ? [point('en', intro.id, 0.5)] : []));
+    const result = await retrieveChatLanguages(
+      scope,
+      'لخّص هذه الصفحة',
+      {} as never,
+      { languages: ['ar', 'en'], pages: [intro] },
+      { language: 'ar', page: intro },
+    );
+    expect(result.chunks[0]).toMatchObject({ pageId: intro.id, language: 'en' });
+    expect(mocks.query.mock.calls[0]?.[0].filter).toEqual(filter('ar', [...(scope.allowedPageIds ?? [])]));
+    expect(mocks.query.mock.calls[1]?.[0].filter).toEqual(filter('en', [intro.id]));
+  });
+
+  it('reads the answering section on another allowed page without widening reader access', async () => {
+    const intro = page('en', 1);
+    const guide = page('en', 2);
+    const content = 'To self-host Nibleaf, run the installer.';
+    const allowedPageIds = new Set([intro.id, guide.id]);
+    mocks.query.mockImplementation(async (input) => {
+      const ids = pagesOf(input);
+      const hits =
+        ids.length > 1
+          ? [point('en', guide.id, 0.5)]
+          : ids[0] === guide.id
+            ? [{ ...point('en', guide.id, 0.4, { content, ordinal: 1 }), id: 'install' }]
+            : [];
+      return [...hits, point('en', 'forbidden', 1), point('en', guide.id, 1, { visible: false, content: 'Hidden instructions' })];
+    });
+    const result = await retrieveChatLanguages(
+      { ...scope, language: 'en', allowedPageIds },
+      'How do I self-host Nibleaf?',
+      {} as never,
+      { languages: ['en'], pages: [intro, guide] },
+      { language: 'en', page: intro },
+    );
+    expect(result.chunks.map((chunk) => chunk.content)).toEqual(['Instructions', content]);
+    expect(result.hits.every(({ chunk }) => chunk.pageId === guide.id)).toBe(true);
+    expect(mocks.query.mock.calls.map(([input]) => input.filter)).toEqual([
+      filter('en', [...allowedPageIds]),
+      filter('en', [intro.id]),
+      filter('en', [guide.id]),
+    ]);
+  });
+
   it.each([
     [2, 4],
     [30, 5],
