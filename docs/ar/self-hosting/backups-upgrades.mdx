@@ -4,7 +4,7 @@ description: 'اجمع بيانات Postgres وتخزين الكائنات في 
 audience: 'مشغّلو Nibleaf المستضاف ذاتيًا'
 content_type: 'how-to'
 last_reviewed: '2027-01-01'
-verified_against: 'scripts/backup.sh, docker-compose.prod.yml, scripts/self-host-release.mjs, and packages/database/prisma/migrations'
+verified_against: 'scripts/backup.sh, docker-compose.prod.yml, docker-compose.coolify.yml, scripts/self-host-release.mjs, and packages/database/prisma/migrations'
 lang: 'ar'
 dir: 'rtl'
 translation_key: 'self-hosting/backups-upgrades'
@@ -24,36 +24,72 @@ translation_key: 'self-hosting/backups-upgrades'
 ## إنشاء نسخة احتياطية
 
 خصّص نافذة صيانة: توقف الأوامر كتّاب التطبيق وmaxio حتى اكتمال النسختين. أوقف
-أي كاتب خارجي أيضاً واستخدم `.env` واسم مشروع Compose الحاليين. يخرج الغلاف عند
-أول فشل وتبقى الخدمات متوقفة للتحقيق. لا تنفّذ الإجراء مع عمليات رفع أو نشر أخرى.
+أي كاتب خارجي أيضاً. لا تنفّذ الإجراء مع عمليات رفع أو نشر أخرى.
 
-أنشئ تفريغًا لـPostgres بالتنسيق المخصّص، ثم أرشف وحدة تخزين maxio المضمّنة:
+قبل تنفيذ الكتلة، أجرِ فحصين في النافذة الطرفية نفسها:
+
+1. يجب أن يعرض `docker compose --profile admin config --services` الخدمة `admin`. إذا لم
+   تظهر، فإن Compose يقرأ ملف البناء من المصدر، ولا تعمل هذه الكتلة مع ذلك الملف.
+2. يجب أن يعرض `docker compose ps --all` حاويات التثبيت الذي تريد نسخه احتياطيًا. إذا كان
+   `COMPOSE_PROJECT_NAME` أو `COMPOSE_FILE` مضبوطًا في هذه النافذة، فستستخدمه الكتلة، وقد
+   توقف تثبيتًا آخر وتنسخه.
+
+إذا لم ينجح أحد الفحصين، فافتح نافذة طرفية جديدة وارجع إلى مجلد عملية النشر. في نسخة محلية
+من المستودع، نفّذ `export COMPOSE_FILE=docker-compose.prod.yml` مرة أخرى. ثم أعد الفحصين.
+
+تنشئ هذه الكتلة تفريغًا لـPostgres بالتنسيق المخصّص، ثم تؤرشف وحدة تخزين maxio المضمّنة:
 
 ```bash
-set -eu
-mkdir -m 700 -p backups
-STAMP=$(date +%Y%m%d-%H%M%S)
-docker compose --profile admin stop app admin server worker
-docker compose stop maxio
-docker compose exec -T postgres pg_dump -U nibleaf -d nibleaf --format=custom > "backups/nibleaf-db-$STAMP.dump"
-MAXIO_VOLUME=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$(docker compose ps --all -q maxio)")
-test -n "$MAXIO_VOLUME"
-docker volume inspect "$MAXIO_VOLUME" >/dev/null
-docker run --rm -v "$MAXIO_VOLUME":/data:ro -v "$PWD/backups":/backup alpine:3.22 tar czf "/backup/nibleaf-storage-$STAMP.tar.gz" -C /data .
-cp -p .env "backups/env-$STAMP"
-cp -p "${COMPOSE_FILE:-docker-compose.yml}" "backups/compose-$STAMP.yml"
-ls -lh "backups/nibleaf-db-$STAMP.dump" "backups/nibleaf-storage-$STAMP.tar.gz"
-docker compose up -d
+(
+  set -eu
+  mkdir -m 700 -p backups
+  STAMP=$(date +%Y%m%d-%H%M%S)
+  docker compose --profile admin stop app admin server worker
+  docker compose stop maxio
+  docker compose exec -T postgres pg_dump -U nibleaf -d nibleaf --format=custom > "backups/nibleaf-db-$STAMP.dump"
+  MAXIO_VOLUME=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$(docker compose ps --all -q maxio)")
+  test -n "$MAXIO_VOLUME"
+  docker volume inspect "$MAXIO_VOLUME" >/dev/null
+  docker run --rm -v "$MAXIO_VOLUME":/data:ro -v "$PWD/backups":/backup alpine:3.22 tar czf "/backup/nibleaf-storage-$STAMP.tar.gz" -C /data .
+  cp -p .env "backups/env-$STAMP"
+  cp -p "${COMPOSE_FILE:-docker-compose.yml}" "backups/compose-$STAMP.yml"
+  ls -lh "backups/nibleaf-db-$STAMP.dump" "backups/nibleaf-storage-$STAMP.tar.gz"
+  docker compose up -d
+  echo "Backup complete. STAMP=$STAMP"
+)
 ```
 
 تحدد هذه الأوامر وحدة التخزين المثبتة عند `/data` في حاوية maxio القائمة، لذا تعمل مع
-أي اسم لمشروع Compose وتتوقف إذا تعذّر تحديدها. لا توجد حاويات R2 أو S3
-الخارجية في هذه الوحدة، لذا تخطَّ هذه الأسطر واستخدم إمكانات المزوّد لإدارة
-الإصدارات أو النسخ المتماثل، أو أنشئ نسخة احتياطية مستقلة للحاوية.
+أي اسم لمشروع Compose وتتوقف إذا تعذّر تحديدها.
+
+لا تكتمل النسخة الاحتياطية إلا إذا كان السطر الأخير `Backup complete. STAMP=…`. احتفظ
+بقيمة `STAMP`، فاختبار الاستعادة يطلبها.
+
+إذا لم يظهر هذا السطر، فقد توقفت الكتلة عند أول خطأ. تبقى نافذتك الطرفية مفتوحة، وقد تبقى
+الخدمات متوقفة. اقرأ الخطأ وأصلح المشكلة. احذف ملفات المحاولة الفاشلة، لأنها قد تبدو نسخة
+سليمة. تجدها في `backups`، وتحوي أسماؤها وقت بدء المحاولة: `nibleaf-db-<time>.dump`
+و`nibleaf-storage-<time>.tar.gz` و`env-<time>` و`compose-<time>.yml`. ثم نفّذ الكتلة مرة
+أخرى.
+
+لإعادة تشغيل الموقع أولًا، أعد الفحصين أعلاه. لا تنفّذ `docker compose up -d` إلا إذا أظهر
+كلاهما التثبيت الصحيح.
+
+إذا كنت تشغّل لوحة الإدارة، فاستخدم `docker compose --profile admin up -d` بدلًا منه، هنا
+وفي سطر `up` داخل الكتلة. من دون ملف التعريف هذا تبقى اللوحة متوقفة. ومعه يشغّل Compose
+اللوحة حتى إن لم تستخدمها من قبل.
+
+لا تشمل وحدة تخزين maxio حاويات التخزين (buckets) الخارجية في R2 أو S3. قبل تنفيذ الكتلة،
+احذف الأسطر الأربعة من `MAXIO_VOLUME=` إلى `docker run`، واحذف اسم ملف التخزين من سطر
+`ls`. إذا لم يتضمن ملف Compose لديك خدمة `maxio`، فاحذف أيضًا السطر
+`docker compose stop maxio`. انسخ حاوية التخزين (bucket) بإمكانات المزوّد لإدارة الإصدارات
+أو النسخ المتماثل، أو بنسخة احتياطية مستقلة.
+
+على Coolify، لا تستخدم هذه الكتلة. فهي تستخدم مستخدم قاعدة البيانات `nibleaf`، بينما يولّد
+Coolify مستخدمًا آخر. اتبع [النسخ الاحتياطي على Coolify](#النسخ-الاحتياطي-على-coolify).
 
 في مستودع المصدر، يكتشف `bash scripts/backup.sh` خادم مشروع Compose المحدّد
 ووحدة maxio، بما في ذلك الحاويات المتوقفة، ويرفض غياب التخزين المضمّن ويكتب بيانًا للاستعادة. اضبط
-`BACKUP_STORAGE=external` صراحةً لنسخ قاعدة البيانات وحدها وانسخ الحاوية الخارجية
+`BACKUP_STORAGE=external` صراحةً لنسخ قاعدة البيانات وحدها وانسخ حاوية التخزين (bucket) الخارجية
 بشكل منفصل. يمثّل `STORAGE_VOLUME` تأكيدًا اختياريًا للمسار المكتشف ولا يحدّد اسمًا
 افتراضيًا للوحدة. لا يوقف السكربت الكتّاب ولا ينسخ `.env`؛ نفّذ ذلك بشكل منفصل.
 افتراضي `COMPOSE_FILE` هو `docker-compose.prod.yml` و`BACKUP_DIR` هو `./backups`
@@ -68,6 +104,22 @@ docker compose up -d
 انقل الملفين إلى خارج المضيف باستخدام بيانات اعتماد منفصلة، وسجّل المعرّفات
 والأحجام والطوابع الزمنية وسياسة الاحتفاظ وإصدار التطبيق.
 
+### النسخ الاحتياطي على Coolify
+
+هذه الخطوات مستخلصة من قراءة السكربت، وهي
+[غير مختبرة على خادم Coolify](https://github.com/lord007tn/nibleaf/issues/1305).
+
+1. انسخ [`scripts/backup.sh`](https://github.com/lord007tn/nibleaf/blob/v0.3.0/scripts/backup.sh)
+   إلى المضيف. تجده أيضًا في نسخة محلية من المستودع عند الوسم `v0.3.0`.
+2. أوقف حاويات `app` و`admin` و`server` و`worker` و`maxio` فقط باستخدام `docker stop`. لا
+   تحذفها. لا توقف المورد كله في Coolify، لأن السكربت يحتاج إلى أن يكون Postgres قيد التشغيل.
+3. شغّل السكربت بالمجلد والقيم التي تذكرها التعليقات في أعلاه لـCoolify. لا تكتمل النسخة
+   الاحتياطية إلا إذا احتوى السطر الأخير على `backup complete:`. وإلا فاحذف ملفات تلك
+   المحاولة.
+4. شغّل الحاويات نفسها من جديد باستخدام `docker start`، حتى إذا فشل السكربت.
+5. احتفظ بنسخة محمية من قيم البيئة الخاصة بالمورد في Coolify. فهي تحوي الأسرار التي يحويها
+   `.env` في التثبيتات الأخرى، ولا يحفظها السكربت.
+
 ## اختبار الاستعادة
 
 يشغّل هذا الاختبار نسخة ثانية من Nibleaf من نسخة احتياطية، في مجلد جديد وباسم مشروع
@@ -77,7 +129,7 @@ Compose جديد. تحتاج إلى `python3` على المضيف.
 البيانات في وحدات تخزين مسماة. يستخدم هذا الملف الاسم `nibleaf` لمستخدم قاعدة البيانات
 ولقاعدة البيانات، وتحدد الملفات المحفوظة الصورة الصحيحة له. لا يغطي الاختبار:
 
-- تثبيتات Coolify. راجع [المشكلة #1094](https://github.com/lord007tn/nibleaf/issues/1094).
+- تثبيتات Coolify. استخدم [فحص نسخة احتياطية من Coolify](#فحص-نسخة-احتياطية-من-coolify).
 - التثبيتات التي تحفظ البيانات في مجلدات على المضيف (bind mounts). ترفضها كتلة الاستعادة.
 
 **إذا كانت ملفاتك في R2 أو S3،** فإن الأوامر تستعيد قاعدة البيانات فقط، لأن النسخة
@@ -96,7 +148,7 @@ Compose جديد. تحتاج إلى `python3` على المضيف.
 
 اضبط القيم الخمس الأولى:
 
-- `STAMP`: اللاحقة المشتركة بين ملفات نسختك الاحتياطية.
+- `STAMP`: القيمة الواردة في أسماء ملفات النسخة الاحتياطية، بين `nibleaf-db-` و`.dump`.
 - `COMPOSE_PROJECT_NAME`: اسم لا يستخدمه أي تثبيت على هذا المضيف. يحمل ملفّا Compose
   المنشوران الاسم `nibleaf`، وهو الموقع الحي.
 - `BACKUPS`: المجلد الذي يحوي ملفات النسخة الاحتياطية.
@@ -333,6 +385,69 @@ if live & buckets:
 
 سجّل الزمن المنقضي وكل خطوة يدوية. لا يُعد رمز خروج ناجح لمهمة النسخ الاحتياطي
 دليلًا على قابلية الاستعادة من دون نجاح استعادة معزولة.
+
+## فحص نسخة احتياطية من Coolify
+
+لا تستخدم اختبار الاستعادة أعلاه مع ملف Compose الذي يولّده Coolify. يحدد ذلك الملف أسماء
+ثابتة للحاويات ويتصل بشبكة الموقع الحي.
+
+يستعيد هذا الفحص قاعدة البيانات في حاوية Postgres مؤقتة من دون شبكة، ويقرأ أرشيف التخزين
+حتى نهايته. لا تحتاج إلى مستخدم قاعدة البيانات الذي ولّده Coolify. لا يشغّل الفحص Nibleaf،
+لذا لا يثبت أن التطبيق المستعاد يعمل. ولا يشمل الفحص أيضًا قيم البيئة من Coolify. فمن دون
+مفاتيح التشفير التي فيها، لا يمكن فك تشفير بيانات اعتماد Git والتكاملات المخزنة. احتفظ بنسخة
+محمية منها.
+[لا توجد بعد خطوات مختبرة لاستعادة كاملة على Coolify](https://github.com/lord007tn/nibleaf/issues/1305).
+
+يمكنك تنفيذه على أي مضيف فيه Docker ونسخة من ملفات النسخة الاحتياطية. اضبط القيم الثلاث
+الأولى:
+
+- `STAMP`: القيمة التي طبعها `scripts/backup.sh` بين `backup complete:` و`(project`. وهي
+  التاريخ والوقت ورقم العملية، مثل `20270101-120000-12345`.
+- `BACKUPS`: المجلد الذي يحوي ملفات النسخة الاحتياطية.
+- `BACKUP_STORAGE`: القيمة `bundled` لتخزين maxio المضمّن، و`external` لـR2 أو S3. مع
+  `external` يغطي الفحص قاعدة البيانات فقط.
+
+```bash
+(
+  set -eu
+  STAMP=YYYYMMDD-HHMMSS-NNNNN
+  BACKUPS=/path/to/backups
+  BACKUP_STORAGE=bundled
+  ls -lh "$BACKUPS/nibleaf-db-$STAMP.dump"
+  case $BACKUP_STORAGE in
+    bundled) tar tzf "$BACKUPS/nibleaf-storage-$STAMP.tar.gz" >/dev/null ;;
+    external) ;;
+    *)
+      echo 'Set BACKUP_STORAGE to bundled or external' >&2
+      exit 1
+      ;;
+  esac
+  docker run -d --name nibleaf-restore-check --network none -e POSTGRES_USER=nibleaf -e POSTGRES_DB=nibleaf -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+  TRIES=0
+  until docker exec nibleaf-restore-check pg_isready -h 127.0.0.1 -U nibleaf -d nibleaf; do
+    TRIES=$((TRIES + 1))
+    if [ "$TRIES" -ge 60 ]; then
+      echo 'Postgres did not accept connections in time. Read its log: docker logs nibleaf-restore-check' >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  docker exec -i nibleaf-restore-check pg_restore -U nibleaf -d nibleaf --no-owner --no-privileges --exit-on-error < "$BACKUPS/nibleaf-db-$STAMP.dump"
+  docker exec nibleaf-restore-check psql -U nibleaf -d nibleaf -c 'SELECT count(*) AS projects FROM project'
+  echo 'Check finished. The database was restored.'
+)
+```
+
+لا تنجح الملفات في هذا الفحص إلا إذا كان السطر الأخير
+`Check finished. The database was restored.` قارن عدد المشاريع الظاهر فوقه بعدد مشاريع
+موقعك وقت إنشاء النسخة الاحتياطية.
+
+تحوي الحاوية نسخة من بياناتك، حتى إذا فشل الفحص. احذفها دائمًا عند الانتهاء، وقبل تنفيذ الفحص
+مرة أخرى:
+
+```bash
+docker rm -fv nibleaf-restore-check
+```
 
 ## ترقية إصدار مثبّت
 

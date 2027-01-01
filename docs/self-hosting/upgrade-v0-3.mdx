@@ -67,8 +67,8 @@ save site connections again and verify the rebuilt index before switching.
 
 Pause traffic and external writers. Wait for imports, Git sync, uploads,
 exports and publishes to finish. Take a **final** backup as in step 1.
-Skip the final `docker compose up -d` in the backup instructions. Keep the old
-services stopped. Confirm that no old worker is running.
+Before you run the backup block, delete only its `docker compose up -d` line. Keep the
+two lines after it, including the closing bracket. Keep the old services stopped. Confirm that no old worker is running.
 
 ```bash
 docker compose --profile admin stop app admin server worker

@@ -24,6 +24,8 @@ for downloadable self-host assets.
 - The Markdown copy of a page (`/guide.md`, or the page requested as Markdown) now names the page as its canonical address in the `Link` header, so search engines file the copy under the page instead of treating it as a second page.
 - **Self-hosting:** links and redirects take only `http` or `https` from the proxy's `X-Forwarded-Proto` header, and use the first entry when a chain of proxies sends a list such as `https, http`.
 - Messages about redirect problems, and the redirects guide, now name the page where it is: **Settings → Redirects**, in every dashboard language. The Mintlify import warning about skipped logos and favicons now names **Settings → Appearance → Branding**.
+- **Self-hosting:** the backup commands in the guide no longer leave your terminal set to close on the next error. They end with `Backup complete. STAMP=…`, and the backup is complete only when this line appears (#1093). The guide also says how to start the admin panel again after a backup (#1306).
+- **Self-hosting:** the backup guide now has a check for Coolify backups. It restores the database into a temporary container, but does not start the application (#1094).
 
 ## v0.3.0
 
