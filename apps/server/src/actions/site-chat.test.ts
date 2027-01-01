@@ -1080,6 +1080,16 @@ describe('reader AI chat stream', () => {
     expect(mocks.served).not.toHaveBeenCalled();
   });
 
+  it('recognizes the published default-language article shown under a localized URL', async () => {
+    const published = context();
+    published.scope.language = 'ar';
+    published.snapshot.project.languages.push({ code: 'ar', isDefault: false, enabled: true });
+    mocks.context.mockResolvedValue(published);
+    mocks.retrieve.mockResolvedValue({ chunks: [], hits: [], confidence: 0, cacheHit: false });
+    await readEvents(await chatSite('project-1', body({ lang: 'ar', pagePath: 'guides/install' })));
+    expect(mocks.retrieve.mock.calls[0]?.[4]).toMatchObject({ page: { id: 'page-1', path: 'guides/install' } });
+  });
+
   it('ignores a page context the reader cannot see', async () => {
     mocks.stream.mockReturnValue({
       deltas: (async function* () {

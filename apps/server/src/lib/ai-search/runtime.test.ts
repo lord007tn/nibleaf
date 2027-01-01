@@ -254,11 +254,24 @@ describe('reading the rest of pages that appear only thinly', () => {
     expect(calls.map((call) => call.pages)).toEqual([null]);
   });
 
-  it('reads the page the reader asked from instead, and only it', async () => {
-    const { search, calls } = stub([hit('s-conflict', 'sync')], { export: [hit('e-steps', 'export')] });
+  it('reads the requested page once and also widens other thin matches', async () => {
+    const { search, calls } = stub([hit('s-conflict', 'sync'), hit('e1', 'export')], {
+      export: [hit('e-steps', 'export')],
+      sync: [hit('s-steps', 'sync')],
+    });
     const result = await retrieveChatContext(searchScope, 'how?', runtime, { page: { id: 'export', title: 'Export' } }, search);
-    expect(calls.map((call) => call.pages)).toEqual([null, ['export']]);
+    expect(calls.map((call) => call.pages)).toEqual([null, ['export'], ['sync']]);
+    expect(result.chunks.map((chunk) => chunk.id)).toEqual(expect.arrayContaining(['e-steps', 's-steps']));
     expect(result.confidence).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it('keeps the requested article and both thin matches inside the section limit', async () => {
+    const sections = (id: string) => Array.from({ length: 6 }, (_, index) => hit(`${id}-${index}`, id, 0.8));
+    const main = [hit('install', 'install'), hit('sync', 'sync'), ...sections('other')];
+    const { search } = stub(main, { export: sections('export'), install: sections('install'), sync: sections('sync') });
+    const result = await retrieveChatContext(searchScope, 'how?', runtime, { page: { id: 'export', title: 'Export' } }, search);
+    expect(result.chunks).toHaveLength(12);
+    expect(result.chunks.map((chunk) => chunk.id)).toEqual(expect.arrayContaining(['export-0', 'install-0', 'sync-0', 'other-3']));
   });
 
   it('never reads a page outside the reader’s grants', async () => {

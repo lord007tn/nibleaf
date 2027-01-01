@@ -150,6 +150,12 @@ describe('chat panel', () => {
       expect(mocks.chat.sendMessage).toHaveBeenCalledWith('Summarize this page', {
         body: expect.objectContaining({ lang: 'en', version: 'v2', pagePath: 'getting-started/introduction' }),
       });
+      await act(async () => button('Remove page context')[0]?.click());
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      await askStarter();
+      expect(mocks.chat.sendMessage).toHaveBeenLastCalledWith('How do I get started?', {
+        body: expect.objectContaining({ pagePath: undefined }),
+      });
     } finally {
       vi.useRealTimers();
     }

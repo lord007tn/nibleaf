@@ -116,6 +116,21 @@ describe('bounded retrieval at the real Qdrant boundary', () => {
     },
   );
 
+  it('reads the article on screen when it has no translation in the question language', async () => {
+    const intro = page('en', 1);
+    mocks.query.mockImplementation(async (input) => (pagesOf(input).length === 1 ? [point('en', intro.id, 0.5)] : []));
+    const result = await retrieveChatLanguages(
+      scope,
+      'لخّص هذه الصفحة',
+      {} as never,
+      { languages: ['ar', 'en'], pages: [intro] },
+      { language: 'ar', page: intro },
+    );
+    expect(result.chunks[0]).toMatchObject({ pageId: intro.id, language: 'en' });
+    expect(mocks.query.mock.calls[0]?.[0].filter).toEqual(filter('ar', [...(scope.allowedPageIds ?? [])]));
+    expect(mocks.query.mock.calls[1]?.[0].filter).toEqual(filter('en', [intro.id]));
+  });
+
   it('reads the answering section on another allowed page without widening reader access', async () => {
     const intro = page('en', 1);
     const guide = page('en', 2);
@@ -129,7 +144,7 @@ describe('bounded retrieval at the real Qdrant boundary', () => {
           : ids[0] === guide.id
             ? [{ ...point('en', guide.id, 0.4, { content, ordinal: 1 }), id: 'install' }]
             : [];
-      return [...hits, point('en', 'forbidden', 1), point('en', guide.id, 1, { visible: false })];
+      return [...hits, point('en', 'forbidden', 1), point('en', guide.id, 1, { visible: false, content: 'Hidden instructions' })];
     });
     const result = await retrieveChatLanguages(
       { ...scope, language: 'en', allowedPageIds },
@@ -138,7 +153,7 @@ describe('bounded retrieval at the real Qdrant boundary', () => {
       { languages: ['en'], pages: [intro, guide] },
       { language: 'en', page: intro },
     );
-    expect(result.chunks.map((chunk) => chunk.content)).toContain(content);
+    expect(result.chunks.map((chunk) => chunk.content)).toEqual(['Instructions', content]);
     expect(result.hits.every(({ chunk }) => chunk.pageId === guide.id)).toBe(true);
     expect(mocks.query.mock.calls.map(([input]) => input.filter)).toEqual([
       filter('en', [...allowedPageIds]),

@@ -82,14 +82,15 @@ const ANALYTICS_NO_ANSWER_REASON: Record<AiChatNoAnswerReason, 'low_confidence' 
 
 type PublishedAnswerContext = Awaited<ReturnType<typeof resolvePublishedAnswerContext>>;
 
-/** The article the reader asked from, if it is a page they may read in the
- * active language/version. Anything else is ignored rather than rejected. */
+/** Match the reader's default-language fallback within the same readable version. */
 const resolvePageContext = (context: PublishedAnswerContext, pagePath?: string) => {
   const path = pagePath?.trim().replace(/^\/+|\/+$/g, '');
   if (!path) return;
-  const page = context.versionPages.find(
-    (candidate) => candidate.kind === 'PAGE' && !candidate.hidden && candidate.languageCode === context.scope.language && candidate.path === path,
-  );
+  const find = (language: string) =>
+    context.versionPages.find(
+      (candidate) => candidate.kind === 'PAGE' && !candidate.hidden && candidate.languageCode === language && candidate.path === path,
+    );
+  const page = find(context.scope.language) ?? find(defaultLanguage(context.snapshot.project).code);
   return page ? { id: page.id, title: page.title, path: page.path } : undefined;
 };
 

@@ -27,7 +27,7 @@ import { createChatEventQueue } from './events';
 import { buildHistory, deriveConsent, errorKey, questionRetention } from './helpers';
 import { ChatMessage, type TurnScope } from './message';
 import { fetchChatPolicy } from './policy';
-import type { ChatOpenRequest, ChatOptions, PageContext } from './provider';
+import type { ChatOpenRequest, ChatOptions } from './provider';
 import { readerSession } from './session';
 import { useChatViewport } from './use-chat-viewport';
 import { useDockedChat } from './use-docked';
@@ -74,7 +74,9 @@ export default function Panel(
   const [phase, setPhase] = useState<'searching' | 'writing' | 'checking'>('searching');
   const [code, setCode] = useState<AiChatErrorCode | 'offline'>();
   const [announcement, setAnnouncement] = useState('');
-  const [page, setPage] = useState<PageContext>();
+  // The starters and the first send must use the new request before the deferred hand-off runs.
+  const [removedPageFor, setRemovedPageFor] = useState<number>();
+  const page = options.request?.id === removedPageFor ? undefined : options.request?.page;
   const [lastQuestion, setLastQuestion] = useState('');
   // Questions the reader stopped before a checked answer arrived (user message ids).
   const [stopped, setStopped] = useState<string[]>([]);
@@ -201,7 +203,7 @@ export default function Panel(
   };
   /** Sends a question; resolves false when it was not sent (offline, or the
    * terms on screen were out of date), so the composer keeps the reader's text. */
-  const send = async (question: string, context: PageContext | null = page ?? null): Promise<boolean> => {
+  const send = async (question: string): Promise<boolean> => {
     if (answering || preparing.current) return false;
     pinned.current = true;
     setLastQuestion(question);
@@ -232,7 +234,7 @@ export default function Panel(
         history: buildHistory(Object.values(finals).map((final) => ({ question: questions.current[final.turnId] ?? '', final }))),
         lang: options.lang,
         version: options.version,
-        pagePath: context?.path,
+        pagePath: page?.path,
         consent: consentState,
         sessionId,
         // The terms this reader was shown; the server refuses the turn if they changed.
@@ -255,13 +257,12 @@ export default function Panel(
     const timer = window.setTimeout(() => {
       lastRequest.current = request.id;
       trackOpen(request.source);
-      setPage(request.page);
       if (!request.question) return;
       // A shared `?ask=` link only fills the field: the reader reads the
       // question and sends it themselves, so a crafted link (or a crawler)
       // can neither speak for them nor spend the site's AI budget.
       if (request.source === 'deep_link') prefillRequest(request.question);
-      else void sendRequest(request.question, request.page ?? null);
+      else void sendRequest(request.question);
     }, 0);
     return () => window.clearTimeout(timer);
   }, [options.request, answering]);
@@ -398,7 +399,7 @@ export default function Panel(
             <span className="min-w-0 flex-1 truncate">
               {t('aiAbout')} <bdi>{page.title}</bdi>
             </span>
-            <Button size="sm" variant="ghost" onClick={() => setPage(undefined)}>
+            <Button size="sm" variant="ghost" onClick={() => setRemovedPageFor(options.request?.id)}>
               {t('aiRemove')}
             </Button>
           </div>
