@@ -2,7 +2,7 @@ import { type MdxNode, parseMdxWithRanges } from '@nibleaf/shared/mdx-tokens';
 import { authoredBlocks, readerBlocks } from '@nibleaf/shared/reader-blocks';
 import { MDX_BLOCK_TAGS } from '@nibleaf/shared/reader-markdown';
 import { Fragment, type Node as PMNode, Slice } from '@tiptap/pm/model';
-import { type LineEnding, readLineEndings, restoreLineEndings } from './line-endings';
+import { type LineEnding, matchLines, normalizeLineEndings, readLineEndings, restoreLineEndings } from './line-endings';
 import type { LoadedPage } from './source-splice';
 
 const components = new Set(MDX_BLOCK_TAGS.map((name) => name.toLowerCase()));
@@ -129,6 +129,16 @@ function editedChildren(
       const match = matches[0];
       if (!match || matches.length !== 1) return;
       const body = source.slice(match.start, match.end);
+      // The snippet writer omits empty paragraphs. It cannot add the blank
+      // line needed by Enter at the start, but can keep one already there.
+      if (
+        first === 0 &&
+        next.childCount > old.childCount &&
+        next.firstChild?.type.name === 'paragraph' &&
+        next.firstChild.content.size === 0 &&
+        /^[ \t]*\r?\n[ \t]*\S/.test(body)
+      )
+        return;
       const blocks = authoredBlocks(body);
       if (blocks.length !== before.childCount) return;
       const from = blocks[first]?.position?.start.offset;
@@ -166,7 +176,8 @@ function editedChildren(
       const write = (fragment: Fragment) => fragment.content.map(serialize).filter(Boolean).join('\n\n');
       const written = write(next);
       if (!written) return;
-      const endings = readLineEndings(original, pageEnding ?? readLineEndings(source)?.dominant);
+      const usual = pageEnding ?? readLineEndings(source)?.dominant ?? '\n';
+      const endings = readLineEndings(original, usual);
       const reindent = (text: string) => restoreLineEndings(endings, text.replace(/\n(?=[^\n])/g, `\n${indent}`));
       let replacement = reindent(written);
       const actual = readerBlocks(indent + replacement);
@@ -199,7 +210,21 @@ function editedChildren(
           }
         }
       }
-      return source.slice(0, match.start + from) + replacement + source.slice(match.start + to);
+      // Usually the ending after the block stays at the boundary. If Enter
+      // moved the last source line above a new one, include that ending in
+      // the line match so it follows its owner, even with repeated text.
+      let end = match.start + to;
+      const tail = /^(?:\r\n?|\n)/.exec(source.slice(end, end + 2))?.[0];
+      if (tail && tail !== usual) {
+        const lines = endings?.lines ?? original.split('\n');
+        const saved = normalizeLineEndings(replacement);
+        const matches = matchLines(lines, saved.split('\n'));
+        if (matches.subarray(0, -1).includes(lines.length - 1)) {
+          replacement = restoreLineEndings(readLineEndings(original + tail, usual), `${saved}\n`);
+          end += tail.length;
+        }
+      }
+      return source.slice(0, match.start + from) + replacement + source.slice(end);
     }
     if (left !== first + 1 || right !== first + 1) return;
     before = before.child(first);

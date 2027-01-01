@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readerBlocks } from '@nibleaf/shared/testing/reader-tree';
+import { readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { Editor } from '@tiptap/core';
 import { afterAll, expect, it } from 'vitest';
 import { emitPreservingSource } from './source-splice';
@@ -23,29 +23,41 @@ function position(text: string) {
   return at;
 }
 
+function samples(source: string) {
+  return readerTree(source)
+    .children.filter((node) => node.type === 'code')
+    .map((node) => node.value);
+}
+
 type Action = (pos: number) => void;
-function check(body: string, action: Action) {
-  // Use the regular writer for the edited content. The sample in the
-  // other tab would be split by that writer, so keep its original tree.
-  const standalone = load(body);
-  action(position('Text'));
-  const expected = emitPreservingSource(editor, standalone).markdown;
+function check(body: string, expected: string, action: Action) {
   const loaded = load(page(body));
   action(position('Text'));
   const written = getMarkdown(editor);
   const saved = emitPreservingSource(editor, loaded).markdown;
-  expect(saved).toContain(sibling);
-  expect(readerBlocks(saved)).toEqual(readerBlocks(page(expected)));
+  expect(saved).toBe(page(expected));
+  expect(samples(saved)).toEqual(samples(loaded.source));
   const reopened = load(saved).serialized;
-  expect(reopened).toBe(load(page(load(expected).serialized)).serialized);
   // Markdown consumes the space after Enter, just as it does outside a tab.
   expect(reopened).toBe(written.replace('\n\n next\n', '\n\nnext\n').replace('\n\n-  next\n', '\n\n- next\n'));
 }
 
+// Source and the Markdown spelling of the edited paragraph.
+const paragraphs = [
+  ['**Text**', '**Text**'],
+  ['_Text_', '*Text*'],
+  ['`Text`', '``Text``'],
+  ['[Text](/guide)', '[Text](/guide)'],
+  ['Text  \nnext', 'Text\\\nnext'],
+  ['Text\nnext', 'Text next'],
+  ['Text &amp; more', 'Text & more'],
+  ['Text \\*literal\\*', 'Text \\*literal\\*'],
+] as const;
+
 it('keeps the other tab intact when typing in or deleting from formatted text', () => {
-  for (const body of ['**Text**', '_Text_', '`Text`', '[Text](/guide)', 'Text  \nnext', 'Text\nnext', 'Text &amp; more', 'Text \\*literal\\*']) {
-    check(body, (pos) => editor.view.dispatch(editor.state.tr.insertText('New ', pos + 1)));
-    check(body, (pos) => editor.view.dispatch(editor.state.tr.delete(pos + 1, pos + 2)));
+  for (const [body, expected] of paragraphs) {
+    check(body, expected.replace('Text', 'TNew ext'), (pos) => editor.view.dispatch(editor.state.tr.insertText('New ', pos + 1)));
+    check(body, expected.replace('Text', 'Txt'), (pos) => editor.view.dispatch(editor.state.tr.delete(pos + 1, pos + 2)));
   }
 });
 
@@ -57,7 +69,7 @@ it('keeps the original sample when adding or removing a mark', () => {
     ['link', '[Text](/guide)'],
   ] as const) {
     for (const source of ['Text', body]) {
-      check(source, (pos) => {
+      check(source, source === 'Text' ? body : 'Text', (pos) => {
         editor.commands.setTextSelection({ from: pos, to: pos + 4 });
         editor.commands.toggleMark(mark, mark === 'link' ? { href: '/guide' } : {});
       });
@@ -107,23 +119,25 @@ for (const [name, dominant, local] of [
 it('keeps a sibling sample through paragraph and list splits and joins', () => {
   for (const list of [false, true]) {
     for (const value of ['Textnext', 'Text next'])
-      check(list ? `- ${value}` : value, (pos) => {
+      check(list ? `- ${value}` : value, list ? '- Text\n- next' : 'Text\n\nnext', (pos) => {
         editor.commands.setTextSelection(pos + 4);
         if (list) expect(editor.commands.splitListItem('listItem')).toBe(true);
         else expect(editor.commands.splitBlock()).toBe(true);
       });
-    check(list ? '- First\n- Text' : 'First\n\nText', (pos) => {
+    check(list ? '- First\n- Text' : 'First\n\nText', list ? '- First\n\n  Text' : 'FirstText', (pos) => {
       editor.commands.setTextSelection(pos);
       expect(editor.commands.joinBackward()).toBe(true);
     });
   }
 });
 
-it('compares inline edits with the same standalone edit and a reopened tab', () => {
-  for (const body of ['**Text**', '_Text_', '[Text](/guide)', '`Text`', 'Text  \nnext', 'Text\nnext', 'Text &amp; more', 'Text \\*literal\\*']) {
+it('saves inline edits as Markdown and reopens the edited tab', () => {
+  for (const [body, expected] of paragraphs) {
     for (const offset of [0, 2, 4]) {
       for (const inserted of ['x', '&', '*', '\u0639']) {
-        check(body, (pos) => editor.view.dispatch(editor.state.tr.insertText(inserted, pos + offset)));
+        const literal = inserted === '*' && body !== '`Text`' ? '\\*' : inserted;
+        const text = 'Text'.slice(0, offset) + literal + 'Text'.slice(offset);
+        check(body, expected.replace('Text', text), (pos) => editor.view.dispatch(editor.state.tr.insertText(inserted, pos + offset)));
       }
     }
   }
@@ -175,6 +189,14 @@ it('keeps one blank line after Enter at the start of a tip', () => {
   const loaded = load(source);
   enterBefore('Alpha');
   expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('Alpha', '\nAlpha'));
+});
+
+it('keeps existing blank lines when pressing Enter before a later paragraph', () => {
+  const source = '<Note>\r\nFirst\r\n\n\r\nAlpha beta gamma\r\n</Note>';
+  const loaded = load(source);
+  editor.commands.setTextSelection(position('Alpha'));
+  expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source);
 });
 
 it('does not indent the blank line between split paragraphs', () => {
