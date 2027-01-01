@@ -149,6 +149,21 @@ describe('planGitBookNavigation', () => {
     expect(warnings).toHaveLength(1);
   });
 
+  it('names the group when a page has the same slug', () => {
+    const { warnings } = planGitBookNavigation(
+      [
+        {
+          nodes: [
+            { kind: 'group', title: 'FAQ: billing', children: [] },
+            { kind: 'page', path: 'faq-billing.md', title: 'FAQ', children: [] },
+          ],
+        },
+      ],
+      'README.md',
+    );
+    expect(warnings[0]).toContain('"FAQ: billing" and "faq-billing.md"');
+  });
+
   it('prepends a README missing from SUMMARY.md', () => {
     const sections = ensureGitBookReadme([{ nodes: [{ kind: 'page', path: 'a.md', title: 'A', children: [] }] }], 'README.md', true);
     expect(sections[0]?.nodes[0]).toMatchObject({ path: 'README.md' });
@@ -190,6 +205,7 @@ describe('planGitBookRedirects', () => {
       false,
     );
     expect(twice.apply).toBeUndefined();
+    expect(twice.warnings.join()).toContain('/old-0');
     expect(twice.rules.map(({ status }) => status)).toEqual(['invalid', 'invalid']);
   });
 });

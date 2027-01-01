@@ -266,10 +266,11 @@ it('keeps the address of an include out of the answer, and names the file that h
 });
 
 it.each([
+  ['a nested include', 'README.md', '../docs/my%20file.md', { path: '../docs/my%20file.md', sourceFile: 'README.md' }],
   ['a file name that holds a token', 'private?token=SECRET.md', 'missing.md', { path: 'missing.md' }],
   ['a file name and a reference that both do', 'private?token=SECRET.md', 'https://host/a.md?token=SECRET', {}],
   ['a credential longer than what is shown', 'README.md', `SECRET${'a'.repeat(194)}@host/a.md`, { path: 'README.md' }],
-])('keeps %s out of the answer about a missing include', async (_case, file, reference, details) => {
+])('checks the missing include details for %s', async (_case, file, reference, details) => {
   mem.repoFiles.set(file, `# Page\n\n{% include "${reference}" %}`);
   const error = await runImport().catch((caught: unknown) => caught);
   expect(error).toMatchObject({ code: 'import:incomplete' });
@@ -334,4 +335,13 @@ it.each([
     code: 'import:failed',
     details: { mayHaveChanged: true },
   });
+});
+
+it('keeps link locations without credentials, queries or fragments in GitBook warnings and fidelity issues', async () => {
+  mem.repoFiles.set('SUMMARY.md', '* [Home](README.md)\n* [Other](https://example.invalid/nav.json?token=fixture#private)');
+  mem.repoFiles.set('README.md', '# Home\n\n[Lost](missing.md?token=fixture#private) [Also lost](missing.md?token=fixture2#private)');
+  const result = await runImport();
+  expect(result.warnings.join(' ')).toContain('https://example.invalid/nav.json');
+  expect(result.fidelityIssues).toEqual(new Array(2).fill({ kind: 'link', page: 'README.md', reference: 'missing.md' }));
+  expect(JSON.stringify(result)).not.toMatch(/fixture|private|\?/);
 });

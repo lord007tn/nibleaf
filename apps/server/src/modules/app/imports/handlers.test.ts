@@ -31,6 +31,7 @@ vi.mock('@/middlewares/guard', async (original) => ({
   },
 }));
 
+import { importFailure } from '@/actions/importers/import-failure';
 import { AppError, conflict } from '@/errors';
 import handlers from './handlers';
 
@@ -337,6 +338,16 @@ it.each([
     { limit: 2 },
   ],
   [
+    'an include in a sibling folder',
+    new AppError({ code: 'import:incomplete', details: { path: '../other/my%20file.md', sourceFile: 'guide/start.md' } }),
+    { path: '../other/my%20file.md', sourceFile: 'guide/start.md' },
+  ],
+  [
+    'an encoded query in an include',
+    new AppError({ code: 'import:incomplete', details: { path: '../other/file.md%3Ftoken=SECRET', sourceFile: 'guide/start.md' } }),
+    { sourceFile: 'guide/start.md' },
+  ],
+  [
     'a Ghost tag that is not a language',
     new AppError({ code: 'http:bad_request', message: 'Add these.', details: { reason: 'languages_missing', tags: ['ar', 'pt-br', 'SECRET'] } }),
     { reason: 'languages_missing', tags: ['ar', 'pt-br'] },
@@ -359,4 +370,15 @@ it('does not repeat the values of a request that is not valid', async () => {
   const response = await post('gitbook', { repo: 'https://user:SECRET@host/x?token=SECRET', branch: 5, sourceUrl: 'SECRET' });
   expect(response.status).toBe(422);
   expect(await response.text()).not.toContain('SECRET');
+});
+
+it('does not pass a raw cause to the global 5xx logger after describing the import failure', () => {
+  const error = importFailure(new Error('https://example.invalid/nav.json?token=fixture#private'), {
+    projectId: 'p1',
+    importer: 'gitbook',
+    progress: { stage: 'source', mayHaveChanged: false },
+  });
+  expect(error.code).toBe('import:failed');
+  expect(error.cause).toBeUndefined();
+  expect(JSON.stringify(mocks.log.mock.calls)).not.toContain('fixture');
 });

@@ -531,6 +531,18 @@ describe('importFromGitProvider page size cap', () => {
     expect(String(raw.$queryRaw.mock.calls.at(-1)?.[0].join('?'))).toContain('FOR NO KEY UPDATE');
   });
 
+  it('keeps unsafe file names out of both lists without changing the stored source', async () => {
+    const path = 'docs/guide?token=fixture.md';
+    mocks.files.set(path, 'Small');
+    await runImport();
+    mocks.files.set(path, `---\nhidden: true\n---\n${'x'.repeat(cap + 1)}`);
+    const result = await runImport();
+    expect(result.tooLarge).toHaveLength(1);
+    expect(result.hidden).toHaveLength(1);
+    expect(JSON.stringify(result)).not.toContain('fixture');
+    expect(pageOf(path)).toMatchObject({ content: 'Small', hidden: true });
+  });
+
   it('applies restrictions even when the new body is too large', async () => {
     const path = 'docs/guide.md';
     mocks.files.set(path, 'Small');

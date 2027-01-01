@@ -55,8 +55,8 @@ import { cleanUpImport } from './import-failure';
 import { databaseImportStore, type ImportStore } from './import-store';
 import { rewriteMintlifyInternalLinks } from './mintlify-links';
 import { defaultImportTarget, type ImportTarget } from './persistence';
-import { repositoryFileDetails, repositoryFileName } from './repository-file';
-import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
+import { importLocation, importName, repositoryFileDetails, repositoryFileName } from './repository-file';
+import { emptySummary, type ImporterSource, type ImportSummary, importResult, startImportProgress } from './types';
 
 /**
  * GitBook importer: pull a public GitBook Git Sync repository from GitHub.
@@ -133,7 +133,7 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
       if (input.replaceExisting) {
         summary.warnings.push('Replaced the existing draft navigation only after the complete GitBook import succeeded.');
       }
-      return summary;
+      return importResult(summary);
     } catch (error) {
       await cleanUpImport({ projectId, importer: 'gitbook', progress }, 1, () => discardImportStaging(projectId, replacementBranch.id));
       throw error;
@@ -279,7 +279,7 @@ export const loadGitBookSpace = async (
     sections = parsed.sections.map((section) => ({ ...section, nodes: checkMissing(section.nodes, rootRelative, onMissing) }));
   } else {
     sections = inferGitBookNavigation(paths, config.root, config.readme, config.summary);
-    if (sections.length > 0) summary.warnings.push(`No ${config.summary} found — navigation was inferred from folders and file names.`);
+    if (sections.length > 0) summary.warnings.push(`No ${importName(config.summary)} found — navigation was inferred from folders and file names.`);
   }
   sections = ensureGitBookReadme(sections, config.readme, rootRelative.has(config.readme));
   if (sections.length === 0) {
@@ -622,7 +622,7 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
     }
     if (conditions) note('condition', conditions);
     if (titleVariable && !converted.changes.some((change) => change.kind === 'variables')) note('variables');
-    summary.warnings.push(...converted.warnings.map((warning) => `${path}: ${warning}`));
+    summary.warnings.push(...converted.warnings.map((warning) => `${importName(path)}: ${warning}`));
     for (const change of converted.changes) {
       if (change.kind === 'images' || change.kind === 'variables') note(change.kind);
       else built.blocks.push({ ...change, page: filePath });
@@ -684,14 +684,14 @@ const importNodes = async (nodes: readonly LoadedGitBookNode[], parentId: string
       const spaceLinks = findGitBookSpaceLinks(linked);
       if (spaceLinks.length > 0) {
         summary.warnings.push(
-          `Page "${path}" links to another GitBook space (${spaceLinks.length} link${spaceLinks.length === 1 ? '' : 's'}) — kept as-is, point ${spaceLinks.length === 1 ? 'it' : 'them'} at the published page: ${spaceLinks.slice(0, 3).join(', ')}.`,
+          `Page "${importName(path)}" links to another GitBook space (${spaceLinks.length} link${spaceLinks.length === 1 ? '' : 's'}) — kept as-is, point ${spaceLinks.length === 1 ? 'it' : 'them'} at the published page: ${spaceLinks.slice(0, 3).map(importLocation).join(', ')}.`,
         );
       }
       const images = rewriteGitBookImages(linked, filePath, blobs, root, space.rawUrl);
       built.missingImages.push(...images.missing.map((reference) => ({ page: filePath, reference })));
       if (images.missing.length > 0) {
         summary.warnings.push(
-          `Page "${path}" references ${images.missing.length} image${images.missing.length === 1 ? '' : 's'} not found in the repository: ${images.missing.slice(0, 3).join(', ')}.`,
+          `Page "${importName(path)}" references ${images.missing.length} image${images.missing.length === 1 ? '' : 's'} not found in the repository: ${images.missing.slice(0, 3).map(importLocation).join(', ')}.`,
         );
       }
       await store.write(id, await context.assets.rewrite(images.content));

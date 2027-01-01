@@ -6,6 +6,7 @@ import type { HonoEnv } from '@/lib/hono/context';
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(),
+  importGit: vi.fn(),
   organization: vi.fn(),
   secretFind: vi.fn(),
   secretUpsert: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock('@nibleaf/database', () => {
 });
 vi.mock('@/actions/projects', () => ({ assertProjectAccess: mocks.access }));
 vi.mock('@/actions/analytics', () => ({ getWorkspaceAnalytics: vi.fn() }));
-vi.mock('@/actions/git-import', () => ({ importFromGitProvider: vi.fn() }));
+vi.mock('@/actions/git-import', () => ({ importFromGitProvider: mocks.importGit }));
 vi.mock('@/actions/notifications', () => ({ createNotificationsForOrgMembers: vi.fn() }));
 vi.mock('@/actions/search', () => ({
   createProjectSearchReindex: vi.fn(),
@@ -78,6 +79,31 @@ describe('website settings partition', () => {
     mocks.legacy.mockResolvedValue({ metadata: { integrations: {}, internalMetadata: 'private' } });
     mocks.secretFind.mockResolvedValue({ secret: 'stored-secret' });
   });
+  it('keeps a signed source URL out of one-way Git failures and previously stored webhook errors', async () => {
+    mocks.access.mockResolvedValue({ organizationId: 'site-org', role: 'admin' });
+    const urlInSource = 'https://example.invalid/guide.md?token=fixture#private';
+    mocks.git.mockResolvedValue({ settings: { lastSyncStatus: 'failed', lastSyncError: urlInSource } });
+    mocks.importGit.mockRejectedValue(new AppError({ code: 'page:too_large', message: urlInSource, details: { path: urlInSource } }));
+    const response = await app.request(`${url}/git/import`, { method: 'POST' });
+    const body = await response.json();
+    expect(body).toMatchObject({ error: { code: 'page:too_large' } });
+    expect(JSON.stringify(body)).not.toMatch(/example\.invalid|fixture|private/);
+    const stored = await (await app.request(url)).json();
+    expect(stored).toMatchObject({ data: { git: { lastSyncStatus: 'failed' } } });
+    expect(JSON.stringify(stored)).not.toMatch(/example\.invalid|fixture|private/);
+  });
+  it('returns a known sync reason and does not promise rollback on a one-way Git conflict', async () => {
+    mocks.access.mockResolvedValue({ organizationId: 'site-org', role: 'admin' });
+    mocks.git.mockResolvedValue({ settings: { lastSyncStatus: 'failed', lastSyncError: 'no_pages' } });
+    expect(await (await app.request(url)).json()).toMatchObject({ data: { git: { lastSyncError: 'no_pages' } } });
+    mocks.importGit.mockRejectedValue({ code: 'P2034' });
+    const response = await app.request(`${url}/git/import`, { method: 'POST' });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'database:conflict', message: expect.not.stringContaining('preserved'), details: { mayHaveChanged: true } },
+    });
+  });
+
   it('requires fresh access to the identified website', async () => {
     mocks.access.mockRejectedValue(new AppError({ code: 'database:not_found' }));
     expect((await app.request(url)).status).toBe(404);

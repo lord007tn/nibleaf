@@ -44,7 +44,7 @@ it('names affected titles once, counts skipped statuses and keeps card text out 
     },
   });
   expect(result.skipped).toBe(3);
-  expect(result.warnings).toContain('Left out member-only text from 2 posts: One, Two.');
+  expect(result.warnings).toContain('Left out member-only text from 2 posts: One (/one), Two (/two).');
   expect(JSON.stringify([result, vi.mocked(upsertLeafPage).mock.calls])).not.toMatch(/private|kg-gated-block/);
 });
 
@@ -55,7 +55,7 @@ it('counts every affected post but only names the first 20 with bounded titles',
   }));
   const result = await ghostImporter.run({ organizationId: 'org', projectId: 'project', input: { posts } });
   const warning = result.warnings.find((text) => text.includes('23 posts'));
-  expect(warning).toContain('Post 20 and 3 more.');
+  expect(warning).toContain('Post 20 (/post-20) and 3 more.');
   expect(warning).not.toContain('Post 21');
   expect(warning).not.toContain('A'.repeat(101));
 });
@@ -67,7 +67,7 @@ it('uses the interface language for a single affected post', async () => {
     locale: 'ar',
     input: { posts: [{ title: 'One', html: '<!--kg-gated-block:begin nonMember:true -->private' }] },
   });
-  expect(result.warnings).toContain('استُبعد النص المخصّص للأعضاء فقط من منشور واحد: One.');
+  expect(result.warnings).toContain('استُبعد النص المخصّص للأعضاء فقط من منشور واحد: One (/one).');
 });
 
 it('imports a public Ghost post through conversion, image reuse, and persistence', async () => {
@@ -166,4 +166,11 @@ it.each([
     code: 'import:failed',
     details: { mayHaveChanged: true },
   });
+});
+
+it('keeps the omitted post count without quoting a signed URL from a Ghost title', async () => {
+  const posts = [{ title: 'https://example.invalid/post?token=fixture#private', html: '<!--kg-gated-block:begin nonMember:true -->private' }];
+  const result = await ghostImporter.run({ organizationId: 'org', projectId: 'project', input: { posts } });
+  expect(result.warnings.join(' ')).toContain('1 post');
+  expect(JSON.stringify(result)).not.toMatch(/fixture|private|\?/);
 });

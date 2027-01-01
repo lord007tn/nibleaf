@@ -5,9 +5,11 @@ import { prisma } from '@nibleaf/database';
 import { logger } from '@nibleaf/logger';
 import type { GitConfigStored } from '@nibleaf/validators';
 import { z } from 'zod';
-import { badRequest } from '@/errors';
+import { AppError, badRequest } from '@/errors';
 import { nextDeploymentVersion, withPublishLock } from './deployments';
 import { importFromGitProvider } from './git-import';
+import { isWebhookFailure } from './git-webhook-error';
+import { describeError } from './importers/describe-error';
 import { logPlatformEvent } from './platform-events';
 import { readProjectGitSettings, writeProjectSettings } from './project-settings-storage';
 
@@ -67,8 +69,6 @@ export const getStoredGitConfig = async (projectId: string): Promise<GitConfigSt
 const patchStoredGitConfig = async (projectId: string, patch: Partial<GitConfigStored>): Promise<void> => {
   await writeProjectSettings(projectId, ({ git, legacy }) => ({ git: { ...git, ...patch }, legacy }));
 };
-
-const MAX_SYNC_ERROR_LENGTH = 300;
 
 /**
  * Enqueue a publish after a successful webhook import, mirroring the dashboard
@@ -135,15 +135,16 @@ export const runGitWebhookSync = async (organizationId: string, projectId: strin
       lastSyncStatus: 'ok',
       lastSyncError: undefined,
     });
-    logger.info({ projectId, branch, ...summary }, 'git webhook sync imported');
+    const { imported, updated, skipped, files } = summary;
+    logger.info({ projectId, imported, updated, skipped, files }, 'git webhook sync imported');
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Import failed.';
+    const reason = error instanceof AppError ? error.details?.reason : undefined;
     await patchStoredGitConfig(projectId, {
       lastSyncAt: new Date().toISOString(),
       lastSyncStatus: 'failed',
-      lastSyncError: message.slice(0, MAX_SYNC_ERROR_LENGTH),
+      lastSyncError: isWebhookFailure(reason) ? reason : 'import:failed',
     }).catch(() => undefined);
-    logger.warn({ error, projectId, branch }, 'git webhook sync failed');
+    logger.warn({ cause: describeError(error), projectId }, 'git webhook sync failed');
     return;
   }
 
@@ -154,7 +155,7 @@ export const runGitWebhookSync = async (organizationId: string, projectId: strin
     } catch (error) {
       // Content synced fine — a publish enqueue failure (redis down, takedown)
       // must not flip the sync status; the user can still publish manually.
-      logger.warn({ error, projectId }, 'git webhook auto-publish failed; content was imported');
+      logger.warn({ cause: describeError(error), projectId }, 'git webhook auto-publish failed; content was imported');
     }
   }
 };

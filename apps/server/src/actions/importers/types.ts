@@ -1,5 +1,6 @@
 import type { Locale } from '@nibleaf/i18n/locales';
 import type { ImportFidelityIssue } from './import-fidelity';
+import { importLocation, importName } from './repository-file';
 /**
  * Content-importer framework: one-way imports from other documentation
  * systems into a project's pages. Each source implements `ImporterSource`
@@ -57,3 +58,15 @@ export interface ImporterSource<TInput = unknown> {
 }
 
 export const emptySummary = (): ImportSummary => ({ imported: 0, updated: 0, skipped: 0, warnings: [] });
+
+/** Keep each occurrence, even when two destinations differ only in their query. */
+export const importResult = (summary: ImportSummary): ImportSummary => {
+  if (summary.fidelityIssues) {
+    summary.fidelityIssues = summary.fidelityIssues.map(({ kind, page, reference }) => ({
+      kind,
+      page: importName(page),
+      reference: importLocation(reference),
+    }));
+  }
+  return summary;
+};

@@ -951,7 +951,7 @@ describe('mintlify importNodes slug collisions', () => {
     mem.repoFiles.set('custom/hidden.mdx', '---\nlang: ar\n---\nArabic hidden content.');
     const summary = await runImport({ sourceUrl: 'https://help.test' });
     expect(mem.rows.some((row) => row.languageId === 'lang-en' && row.content === 'Arabic hidden content.')).toBe(false);
-    expect(summary.fidelityIssues).toContainEqual({ kind: 'link', page: 'intro', reference: foreign });
+    expect(summary.fidelityIssues).toContainEqual({ kind: 'link', page: 'intro', reference: foreign.split('?')[0] });
   });
   it.each(['?lang=ar', ''])('never imports foreign hidden content into English without frontmatter (%s)', async (suffix) => {
     setNavigation({
@@ -968,7 +968,7 @@ describe('mintlify importNodes slug collisions', () => {
     const summary = await runImport({ sourceUrl: 'https://help.test' });
     expect(mem.rows.filter((row) => row.languageId === 'lang-en').some((row) => row.content === 'Arabic hidden content.')).toBe(false);
     expect(mem.rows.some((row) => row.languageId === 'lang-en' && row.content === 'English hidden content.')).toBe(true);
-    expect(summary.fidelityIssues).toContainEqual({ kind: 'link', page: 'intro', reference: foreign });
+    expect(summary.fidelityIssues).toContainEqual({ kind: 'link', page: 'intro', reference: foreign.split('?')[0] });
   });
   it('configured APP_URL discovers and rewrites a hidden page in the full import', async () => {
     vi.stubEnv('APP_URL', 'https://app.example.test');
@@ -1355,4 +1355,12 @@ it('keeps the name of a page that cannot be downloaded out of the answer', async
   vi.restoreAllMocks();
   expect(error).toMatchObject({ code: 'import:incomplete' });
   expect(JSON.stringify((error as AppError).toJSON())).not.toContain('SECRET');
+});
+
+it('keeps an external navigation location without its query or fragment in Mintlify warnings', async () => {
+  setNavigation({ pages: ['intro', 'https://example.invalid/nav.json?token=fixture#private'] });
+  mem.repoFiles.set('intro.mdx', '# Intro\n\n[Missing](gone.mdx?token=fixture#private)');
+  const result = await runImport();
+  expect(result.warnings.join(' ')).toContain('https://example.invalid/nav.json');
+  expect(JSON.stringify(result)).not.toMatch(/fixture|private|\?/);
 });

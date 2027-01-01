@@ -539,7 +539,7 @@ describe('a GitBook space', () => {
     });
     const report = await preview({ path: 'docs' });
     expect(report.links).toEqual([
-      { page: 'docs/README.md', reference: 'beta.md#start?token=abc', hidden: 'docs/beta.md' },
+      { page: 'docs/README.md', reference: 'beta.md', hidden: 'docs/beta.md' },
       { page: 'docs/README.md', reference: 'beta.md', hidden: 'docs/beta.md' },
     ]);
     expect(report.redirects).toEqual([
@@ -584,7 +584,7 @@ describe('a GitBook space', () => {
     const report = await preview();
     expect(report.importable).toBe(true);
     expect(report.skipped).toEqual([
-      { path: 'reference/errors.md#id-429', reason: 'section_link' },
+      { path: 'reference/errors.md', reason: 'section_link' },
       { path: 'https://status.example.com', reason: 'external' },
       { path: 'reference/unlisted.md', reason: 'not_in_summary' },
     ]);
@@ -670,7 +670,7 @@ describe('a ReadMe export through the GitBook import', () => {
       // Defect #1145: update the guide when this is fixed.
       expect(brokenLinks(result)).toEqual([]);
       expect((await preview({ path: 'docs' })).links.map(({ reference }) => reference)).toEqual([
-        '/webhooks/retries#back-off',
+        '/webhooks/retries',
         '/limits',
         '/webhooks/retries',
       ]);

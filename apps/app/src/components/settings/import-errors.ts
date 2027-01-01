@@ -26,6 +26,9 @@ const REASONS = {
   unsupported_reference: 'settings.import.reason.unsupportedReference',
 } as const satisfies Record<string, MessageKey>;
 
+export const importReasonKey = (reason: string): MessageKey | undefined =>
+  Object.hasOwn(REASONS, reason) ? REASONS[reason as keyof typeof REASONS] : undefined;
+
 /** Any two-letter Ghost tag reads as a language, so an export can have many. */
 const MAX_TAGS_SHOWN = 10;
 
@@ -39,7 +42,8 @@ export const importReasonMessage = (t: ReturnType<typeof useT>, error: unknown):
   if (!(error instanceof ApiResponseError)) return undefined;
   const { reason, details } = error;
   if (reason === undefined) return undefined;
-  if (Object.hasOwn(REASONS, reason)) return t(REASONS[reason as keyof typeof REASONS]);
+  const key = importReasonKey(reason);
+  if (key) return t(key);
   if (reason === 'github_rate_limited' && typeof details?.retryMinutes === 'number') {
     return t('settings.import.reason.rateLimited', { wait: formatWait(details.retryMinutes * 60, getLocale()) });
   }

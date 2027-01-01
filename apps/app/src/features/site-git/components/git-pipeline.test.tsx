@@ -162,10 +162,12 @@ describe('GitPipeline over the deployments queries', () => {
     expect(detail(0)).toBe(t('settings.git.pipeline.lastSync', { when: when(EARLY) }));
   });
 
-  it('shows a failed sync with its error as plain text, then the later success', async () => {
+  it('translates a known sync reason and hides old error text, then the later success', async () => {
     const error = '<img src=x onerror=alert(1)> fatal: not found';
     await render({ git: { lastImportedAt: EARLY, lastSyncAt: LATE, lastSyncStatus: 'failed', lastSyncError: error } });
-    expect(detail(0)).toBe(`${t('settings.git.pipeline.syncFailed', { when: when(LATE) })} — ${error}`);
+    expect(detail(0)).toBe(t('settings.git.pipeline.syncFailed', { when: when(LATE) }));
+    await render({ git: { lastSyncAt: LATE, lastSyncStatus: 'failed', lastSyncError: 'no_pages' } });
+    expect(detail(0)).toBe(`${t('settings.git.pipeline.syncFailed', { when: when(LATE) })} — ${t('settings.import.reason.noPages')}`);
     expect(host.querySelector('img')).toBeNull();
 
     const later = '2026-11-15T11:45:00.000Z';

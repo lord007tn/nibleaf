@@ -23,7 +23,14 @@ import { decodeImportEntities } from './import-fidelity';
 import { protectImportCode } from './import-markdown-code';
 import { htmlImageReferences, markdownLinkDefinitions, markdownReferences, replaceImportReferences } from './import-references';
 import { createRehearsalStore, type RehearsalRow } from './import-store';
+import { importLocation, importName, importRelativePath, importTitle } from './repository-file';
 import { emptySummary } from './types';
+
+const blockName = (kind: ImportRehearsalBlock['kind'], name: string) => {
+  if (kind === 'embed') return importLocation(name);
+  if (kind === 'openapi' || kind === 'unsupported') return importTitle(name);
+  return namedFile(name);
+};
 
 const PRIORITY_BLOCKS: ReadonlyArray<ImportRehearsalBlock['kind']> = [
   'page_condition',
@@ -109,7 +116,13 @@ const brokenAnchors = async (pages: ReadonlyArray<{ source: string; row: Rehears
         ids = headingIds(target.content);
         headings.set(target.id, ids);
       }
-      if (ids && !ids.has(fragment)) broken.push({ page: source, target: target.path, fragment });
+      if (ids && !ids.has(fragment)) {
+        broken.push({
+          page: importName(source),
+          target: importName(target.path),
+          fragment: /^[\p{L}\p{Nd}_-]{1,80}$/u.test(fragment) ? fragment : '…',
+        });
+      }
     }
   }
   return broken;
@@ -210,10 +223,10 @@ export const rehearseGitBookImport = async ({
     const changes = stored ? changesBetween(stored, row) : [];
     const editedAt = stored && changes.some((change) => change !== 'order') ? site.editedAt(stored.id) : undefined;
     return {
-      source,
-      title: row.title,
-      plannedPath,
-      path: `/${row.path}`,
+      source: importName(source),
+      title: importTitle(row.title),
+      plannedPath: importLocation(plannedPath),
+      path: importLocation(`/${row.path}`),
       status: !stored ? 'new' : changes.length > 0 ? 'changed' : 'identical',
       ...(changes.length > 0 ? { changes } : {}),
       ...(editedAt ? { editedAt } : {}),
@@ -247,10 +260,7 @@ export const rehearseGitBookImport = async ({
   };
   // Keep visibility decisions and grouped omission counts even when individual changes are capped.
   const rank = (kind: ImportRehearsalBlock['kind']) => PRIORITY_BLOCKS.indexOf(kind);
-  const priority = built.blocks
-    .filter(({ kind }) => rank(kind) >= 0)
-    .sort((a, b) => rank(a.kind) - rank(b.kind))
-    .map((block) => ({ ...block, page: namedFile(block.page), ...(block.name === undefined ? {} : { name: namedFile(block.name) }) }));
+  const priority = built.blocks.filter(({ kind }) => rank(kind) >= 0).sort((a, b) => rank(a.kind) - rank(b.kind));
   const ordinary = built.blocks.filter(({ kind }) => rank(kind) < 0);
   const blocks = [...priority, ...ordinary.slice(0, Math.max(0, IMPORT_REHEARSAL_LIST_LIMIT - priority.length))];
   if (blocks.length < built.blocks.length) truncated.blocks = built.blocks.length;
@@ -260,15 +270,20 @@ export const rehearseGitBookImport = async ({
     createdAt: new Date().toISOString(),
     source: {
       repo: input.repo,
-      ref: space.repo.ref,
+      ref: importTitle(space.repo.ref),
       revision: space.repo.revision,
-      ...(space.config.root ? { folder: space.config.root } : {}),
-      ...(input.sourceUrl ? { siteUrl: input.sourceUrl } : {}),
+      ...(space.config.root ? { folder: importName(space.config.root) } : {}),
+      ...(input.sourceUrl ? { siteUrl: importLocation(input.sourceUrl) } : {}),
     },
     target: { language: base.languageCode, replaceExisting },
     guard: { revision: space.repo.revision, draft: base.draft, language: base.target.languageId, options: importOptions(input) },
     importable: blockers.size === 0,
-    blockers: capped('blockers', [...blockers.values()]),
+    // Check only the final report: deduplication and page matching need the complete original paths.
+    blockers: capped('blockers', [...blockers.values()]).map(({ kind, path, from }) => ({
+      kind,
+      path: kind === 'include' ? (importRelativePath(path) ?? '{% include %}') : importName(path),
+      ...(from === undefined ? {} : { from: importName(from) }),
+    })),
     pages,
     removed: capped(
       'removed',
@@ -277,7 +292,7 @@ export const rehearseGitBookImport = async ({
         const language = 'languageId' in page && page.languageId !== base.target.languageId ? languageCode.get(page.languageId) : undefined;
         return {
           title: page.title,
-          path: `/${page.path}`,
+          path: importLocation(`/${page.path}`),
           ...(language ? { language } : {}),
           comments: attached.get(page.id)?.comments ?? 0,
           audienceGrants: attached.get(page.id)?.audienceGrants ?? 0,
@@ -285,7 +300,9 @@ export const rehearseGitBookImport = async ({
         };
       }),
     ),
-    redirects: capped('redirects', planGitBookRedirects(space.config.redirects, built.routes, hasRedirects(base.config), built.hidden).rules),
+    redirects: capped('redirects', planGitBookRedirects(space.config.redirects, built.routes, hasRedirects(base.config), built.hidden).rules).map(
+      ({ from, to, ...rule }) => ({ ...rule, from: importLocation(from), to: importLocation(to) }),
+    ),
     images: capped('images', [
       ...built.missingImages.map((image) => ({ ...image, status: 'missing' as const })),
       ...readable.flatMap(({ source, row }) =>
@@ -293,19 +310,29 @@ export const rehearseGitBookImport = async ({
           .filter((reference) => assets.uncopied.has(reference) && !reference.startsWith(repositoryFiles))
           .map((reference) => ({ page: source, reference, status: 'external' as const })),
       ),
-    ]),
-    links: capped(
-      'links',
-      built.links.map((link) => (link.hidden === undefined ? link : { ...link, hidden: namedFile(link.hidden) })),
-    ),
+    ]).map(({ page, reference, status }) => ({ page: importName(page), reference: importLocation(reference), status })),
+    links: capped('links', built.links).map(({ page, reference, hidden }) => ({
+      page: importName(page),
+      reference: importLocation(reference),
+      ...(hidden === undefined ? {} : { hidden: namedFile(hidden) }),
+    })),
     anchors: capped('anchors', await brokenAnchors(readable, budget)),
-    blocks,
-    skipped: capped('skipped', [...space.skipped, ...unlistedFiles(space).map((path) => ({ path, reason: 'not_in_summary' as const }))]),
+    blocks: blocks.map(({ page, name, ...block }) => ({
+      ...block,
+      page: namedFile(page),
+      ...(name === undefined ? {} : { name: blockName(block.kind, name) }),
+    })),
+    skipped: capped('skipped', [...space.skipped, ...unlistedFiles(space).map((path) => ({ path, reason: 'not_in_summary' as const }))]).map(
+      ({ path, reason }) => ({
+        path: reason === 'external' || reason === 'section_link' || reason === 'not_markdown' ? importLocation(path) : importName(path),
+        reason,
+      }),
+    ),
     untranslated: capped(
       'untranslated',
       imported.flatMap(({ row }) => {
         const languages = translations.filter(({ pages: candidates }) => !candidates.some((page) => isPageTranslation(row, page)));
-        return languages.length > 0 ? [{ path: `/${row.path}`, languages: languages.map(({ code }) => code) }] : [];
+        return languages.length > 0 ? [{ path: importLocation(`/${row.path}`), languages: languages.map(({ code }) => code) }] : [];
       }),
     ),
   };

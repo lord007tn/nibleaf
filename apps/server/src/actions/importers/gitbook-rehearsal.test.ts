@@ -3,6 +3,8 @@ import { IMPORT_REHEARSAL_LIST_LIMIT, type ImportRehearsal } from '@nibleaf/shar
 import type { GitbookImportBody } from '@nibleaf/validators';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { rehearsalMarkdown, rehearsalSections } from '../../../../app/src/features/site-import/model/rehearsal-report';
+
 /**
  * A GitBook preview against the import itself: both run on the same in-memory
  * site, through the real conversion, page creation and overwrite rules. Only
@@ -611,4 +613,48 @@ describe('an import from a preview', () => {
     await runImport({ path: '/guides/', branch: ' main ', replaceExisting: false, expected: guard });
     expect(mem.rows.map(({ title }) => title)).toEqual(['Guides']);
   });
+});
+
+it('keeps source queries, fragments and include arguments out of the preview, its rows and its download', async () => {
+  const url = 'https://example.invalid/nav.json?token=fixture';
+  commit({
+    'SUMMARY.md': `* [Home](README.md)\n* [Other](${url})`,
+    'README.md': [
+      '# Home',
+      JSON.stringify({ $ref: url }),
+      `{% include "${url}" %}`,
+      `{% include "${'a'.repeat(210)}?token=fixture" %}`,
+      `![Image](${url}#private)`,
+      '[Lost](missing.md?token=fixture#private)',
+      '[Heading](#private=value)',
+    ].join('\n\n'),
+    'extra#private.md': '# Extra',
+    [`${'b'.repeat(240)}.md`]: '# Long',
+  });
+  const report = await preview();
+  expect(report.importable).toBe(false);
+  expect(report.blockers).toHaveLength(2);
+  expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['…']);
+  expect(report.skipped).toContainEqual({ path: 'b'.repeat(200), reason: 'not_in_summary' });
+  for (const block of report.blockers) expect(block).toMatchObject({ kind: 'include', path: '{% include %}', from: 'README.md' });
+  const wording = { t: (key: string) => key, number: String, dateTime: String, language: String };
+  for (const text of [JSON.stringify(report), JSON.stringify(rehearsalSections(report, wording)), rehearsalMarkdown(report, wording)]) {
+    expect(text).toContain('README.md');
+    expect(text).not.toMatch(/fixture|private|\?|a{200}|b{201}/);
+  }
+});
+
+it('names missing files relative to the page in a nested folder', async () => {
+  commit({
+    'SUMMARY.md': '* [FAQ](guides/start.md)',
+    'guides/start.md':
+      '# FAQ: billing\n\n{% include "../intro%20one.md" %}\n\n[More](../more.md)\n\n![Lost](../art.png)\n\n[Top](#عنوان-2)\n\n{% swagger path="/items/{id}:cancel" method="post" %}{% endswagger %}',
+  });
+  const report = await preview();
+  expect(report.pages[0]?.title).toBe('FAQ: billing');
+  expect(report.blockers).toContainEqual({ kind: 'include', path: '../intro%20one.md', from: 'guides/start.md' });
+  expect(report.images).toContainEqual({ page: 'guides/start.md', reference: '../art.png', status: 'missing' });
+  expect(report.links).toContainEqual({ page: 'guides/start.md', reference: '../more.md' });
+  expect(report.anchors.map(({ fragment }) => fragment)).toEqual(['عنوان-2']);
+  expect(report.blocks).toContainEqual({ kind: 'openapi', page: 'guides/start.md', name: 'POST /items/{id}:cancel' });
 });

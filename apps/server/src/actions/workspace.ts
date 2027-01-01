@@ -5,6 +5,7 @@ import type { PublicGitSettings, UpdateWorkspaceSettingsBody } from '@nibleaf/va
 import { z } from 'zod';
 import { forbidden, notFound } from '@/errors';
 import { resolveOrgAccess } from '@/lib/access';
+import { isWebhookFailure } from './git-webhook-error';
 import { getGitWebhookSecret } from './git-webhook-secret';
 import { readProjectGitSettings, withOnlySiteSettings, writeProjectSettings } from './project-settings-storage';
 
@@ -75,6 +76,8 @@ export const getScopedWorkspaceSettings = async (organizationId: string, role: s
     webhookConfigured: Boolean(await getGitWebhookSecret(id)),
   };
   delete git.webhookSecret;
+  // Older webhook runs stored the provider's message. Leave it in storage only.
+  if (!isWebhookFailure(git.lastSyncError)) delete git.lastSyncError;
   if (!roleAtLeast(role, MemberRole.ADMIN)) {
     for (const field of ['cloneUrl', 'instanceUrl'] as const) {
       if (!(field in git)) continue;

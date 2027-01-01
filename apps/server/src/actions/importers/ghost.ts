@@ -25,7 +25,8 @@ import {
 } from './ghost-mapping';
 import { cleanUpImport } from './import-failure';
 import { ensureGroupPage, type ImportTarget, removeImportPlaceholders, upsertLeafPage } from './persistence';
-import { emptySummary, type ImporterSource, type ImportSummary, startImportProgress } from './types';
+import { importName, importTitle } from './repository-file';
+import { emptySummary, type ImporterSource, type ImportSummary, importResult, startImportProgress } from './types';
 
 const MAX_NAMED_POSTS = 20;
 const MAX_TITLE_LENGTH = 100;
@@ -115,9 +116,7 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
       await importByLanguage(importedContent.pages, 'Pages', targets, configuredCodes, defaultLanguage.code, ghostSourceUrl, assets, summary, state);
       if (state.omitted.length) {
         const count = state.omitted.length;
-        const named = state.omitted
-          .slice(0, MAX_NAMED_POSTS)
-          .map((title) => (title.length > MAX_TITLE_LENGTH ? `${title.slice(0, MAX_TITLE_LENGTH).replace(/[\uD800-\uDBFF]$/, '')}…` : title));
+        const named = state.omitted.slice(0, MAX_NAMED_POSTS);
         const list = named.join(locale === 'ar' ? '، ' : ', ');
         const titles = count > named.length ? settings_import_ghostmore({ titles: list, count: count - named.length }, { locale }) : list;
         summary.warnings.push(
@@ -144,7 +143,7 @@ export const ghostImporter: ImporterSource<GhostImportBody> = {
       const history = createImportHistory(userId);
       await promoteImportReplacementBranch(projectId, replacement.id, undefined, draft, true, undefined, history);
       summary.warnings.push(...importHistoryWarnings(history));
-      return summary;
+      return importResult(summary);
     } catch (error) {
       await cleanUpImport({ projectId, importer: 'ghost', progress }, 1, () => discardImportStaging(projectId, replacement.id));
       throw error;
@@ -209,16 +208,24 @@ const importCollection = async (
 
     const { slug, usedHashFallback } = ghostItemSlug(item, position);
     if (usedHashFallback) {
-      summary.warnings.push(`"${item.title || item.slug}" has no Latin characters to build a slug from — imported as "${slug}".`);
+      summary.warnings.push(
+        `"${importTitle(item.title || item.slug)}" has no Latin characters to build a slug from — imported as "${importName(slug)}".`,
+      );
     }
     const conversion = await ghostItemToMarkdown(item, ghostSourceUrl);
-    if (conversion.omitted) state.omitted.push(item.title);
+    const title = importTitle(item.title);
+    // A generated slug can repeat the words of a withheld title.
+    const address = importTitle(item.slug || item.title) === '…' ? '' : ` (/${importName(slug)})`;
+    if (conversion.omitted) {
+      const short = title.length > MAX_TITLE_LENGTH ? `${title.slice(0, MAX_TITLE_LENGTH).replace(/[\uD800-\uDBFF]$/, '')}…` : title;
+      state.omitted.push(`${short}${address}`);
+    }
     if (conversion.issues?.length) {
       summary.fidelityIssues ??= [];
       summary.fidelityIssues.push(...conversion.issues.map((issue) => ({ ...issue, page: item.slug })));
     }
     if (conversion.usedFallback) {
-      summary.warnings.push(`"${item.title}" could not be fully converted from HTML — imported as plain text.`);
+      summary.warnings.push(`"${title}"${address} could not be fully converted from HTML — imported as plain text.`);
     }
     if (conversion.hadGhostUrls && !ghostSourceUrl && !state.ghostUrlWarned) {
       summary.warnings.push(
