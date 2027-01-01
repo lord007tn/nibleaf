@@ -82,6 +82,7 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
   const userIds: string[] = [];
   const site = {} as {
     projectId: string;
+    memberId: string;
     otherProjectId: string;
     assetKey: string;
     previewToken: string;
@@ -224,6 +225,7 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
     const subjectCookie = cookieName(subject.project.id);
     Object.assign(site, {
       projectId: subject.project.id,
+      memberId: subject.memberId,
       otherProjectId: other.project.id,
       assetKey: subject.assetKey,
       previewToken,
@@ -327,6 +329,47 @@ describe.skipIf(process.env.PRIVATE_SITE_INTEGRATION !== '1')('published site ac
 
   const request = (path: string, viewer: Viewer, init: RequestInit = {}) =>
     app.request(path, { ...init, headers: { 'user-agent': 'Mozilla/5.0 (matrix)', ...site.headers[viewer], ...(init.headers ?? {}) } });
+
+  describe.each(['WORKSPACE', 'READERS'] as const)('another server changes a public site to %s', (mode) => {
+    it.each([
+      'site shell',
+      'page',
+      'search',
+      'changelog',
+      'changelog feed',
+      'sitemap',
+      'robots',
+      'Markdown',
+      'llms.txt',
+      'llms-full.txt',
+      'asset',
+      'Ask AI',
+    ])('checks the saved mode before serving %s again', async (name) => {
+      await setMode('PUBLIC');
+      const ask = {
+        path: `/api/public/sites/${site.projectId}/answer`,
+        init: { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q: 'What is onboarding?' }) },
+      };
+      const surface = name === 'Ask AI' ? ask : surfaces().find((item) => item.name === name);
+      if (!surface) throw new Error(name);
+      // Warm this replica without making an AI call. The writer only flushes its own process.
+      const before = await request(name === 'Ask AI' ? `/api/public/sites/${site.projectId}` : surface.path, 'anonymous');
+      expect(before.status).toBe(200);
+      if (name === 'page' || name === 'Markdown') {
+        expect(before.headers.get('cache-control')).toBe('public, s-maxage=60, stale-while-revalidate=300');
+        expect(await before.text()).toContain(SECRET_TITLES[0]);
+      }
+      if (name === 'asset') {
+        expect(before.headers.get('cache-control')).toBe('public, max-age=86400');
+        expect(await before.text()).toBe('image-bytes');
+      }
+
+      await readerAccess.setProjectAccessMode(site.projectId, site.memberId, { mode });
+      const after = await request(surface.path, 'anonymous', surface.init);
+      expect(after.status).toBe(404);
+      expect(after.headers.get('cache-control')).toBe('private, no-store');
+    });
+  });
 
   describe.each(modes)('%s site', (mode) => {
     beforeAll(() => setMode(mode));
