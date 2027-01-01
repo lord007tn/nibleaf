@@ -68,6 +68,14 @@ const button = (text: string) => [...container.querySelectorAll('button')].find(
 const fixes = () => [...container.querySelectorAll('a[href*="editor"]')];
 
 describe('the rows', () => {
+  it('keeps known rows and never reports all clear for a check from a newer server', async () => {
+    const unknown = check({ code: 'future-check' as PublishCheck['code'], severity: 'error' });
+    await render([unknown, check({ code: 'empty-page' })]);
+    expect(rows()).toEqual([['empty-page', 'false']]);
+    await render([unknown]);
+    expect(container.textContent).toContain('Reload to use the updated version of Nibleaf.');
+  });
+
   const images = (count: number) => Array.from({ length: count }, (_, index) => check({ code: 'missing-alt', detail: `/${index}.png` }));
 
   it('start closed when nothing blocks, each with its name and result, and open one at a time', async () => {

@@ -1,4 +1,6 @@
 {
+  "dashboard_update": "Laden Sie die Seite neu, um die neue Version von Nibleaf zu nutzen.",
+  "dashboard_reload": "Neu laden",
   "settings_import_sourceurl": "URL der Quellwebsite (optional)",
   "settings_import_ghostomitted": "Mitgliedern vorbehaltene Texte wurden aus {count} Beiträgen entfernt: {titles}.",
   "settings_import_ghostmore": "{titles} und {count} weitere",

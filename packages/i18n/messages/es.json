@@ -1,4 +1,6 @@
 {
+  "dashboard_update": "Vuelve a cargar la página para usar la nueva versión de Nibleaf.",
+  "dashboard_reload": "Volver a cargar",
   "settings_import_sourceurl": "URL del sitio de origen (opcional)",
   "settings_import_ghostomitted": "Se omitió el texto exclusivo para miembros de {count} publicaciones: {titles}.",
   "settings_import_ghostmore": "{titles} y {count} más",

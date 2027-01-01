@@ -6,6 +6,7 @@ for downloadable self-host assets.
 ## Unreleased
 
 - The button to hide suggestions on Overview and Start here now uses clearer wording in Bengali, French, German, Russian and Urdu. Editor hints now match the translated menu labels for Appearance and Search.
+- When Nibleaf updates, open dashboard tabs now offer to reload so you can save your work first.
 - Ask AI no longer refuses longer answers just because of their size. If an answer gets cut off, you can still read the complete parts that pass the source checks.
 - Ask AI now uses the current article as soon as the dialog opens, including when a translation is missing. When search finds only one or two sections of another page, Ask AI can read more of that page for context.
 - Compare five Wiki.js alternatives in English and Arabic and learn how to move Markdown pages to Nibleaf.

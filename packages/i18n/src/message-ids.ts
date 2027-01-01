@@ -662,6 +662,8 @@ export const MESSAGE_IDS = {
   'common.back': 'common_back',
   'common.retry': 'common_retry',
   'common.refresh': 'common_refresh',
+  'dashboard.update': 'dashboard_update',
+  'dashboard.reload': 'dashboard_reload',
   'validation.required': 'validation_required',
   'validation.emailRequired': 'validation_emailrequired',
   'validation.emailInvalid': 'validation_emailinvalid',

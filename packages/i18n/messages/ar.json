@@ -1,4 +1,6 @@
 {
+  "dashboard_update": "أعد تحميل الصفحة لاستخدام الإصدار الجديد من Nibleaf.",
+  "dashboard_reload": "إعادة التحميل",
   "settings_import_sourceurl": "رابط الموقع المصدر (اختياري)",
   "settings_import_ghostomitted": "استُبعد النص المخصّص للأعضاء فقط من المنشورات التالية ({count}): {titles}.",
   "settings_import_ghostmore": "{titles} (عدد المنشورات الأخرى: {count})",

@@ -4,12 +4,8 @@
  * dynamic `import()` in the client build: TanStack Router's split route
  * components and loaders, and the reader's lazy renderers. When the import, or
  * a CSS file it preloads, fails, the helper dispatches `vite:preloadError` on
- * `window`, then rethrows unless the event was cancelled. Reloading once
- * picks up the new build.
- *
- * The listener never cancels the event, so the error still reaches the
- * route's error component. That is what the person sees when the reload is
- * skipped.
+ * `window`, then rethrows unless the event was cancelled. Readers recover
+ * automatically. Dashboard tabs may have unsaved work.
  */
 
 import {
@@ -21,6 +17,17 @@ import {
   reloadDocument,
 } from '@/lib/document-recovery';
 
+export const DASHBOARD_CHUNK = 'Dashboard chunk: ';
+
+// The URL can already be /app while a sign-in tab is fetching the shell itself.
+let dashboardMounted = false;
+export function protectDashboardDrafts() {
+  dashboardMounted = true;
+  return () => {
+    dashboardMounted = false;
+  };
+}
+
 /** The chunk or stylesheet that failed, from the preload error's message, or the page as a fallback. */
 function failedAsset(event: Event): string {
   const payload = (event as Event & { payload?: unknown }).payload;
@@ -29,6 +36,13 @@ function failedAsset(event: Event): string {
 }
 
 function reloadOnChunkLoadFailure(event: Event): void {
+  const payload = (event as Event & { payload?: unknown }).payload;
+  if (dashboardMounted) {
+    // Vite rethrows this same object. Keep the asset URL and stack, but avoid
+    // lazyRouteComponent's independent reload on a browser import-error prefix.
+    if (payload instanceof Error && !payload.message.startsWith(DASHBOARD_CHUNK)) payload.message = DASHBOARD_CHUNK + payload.message;
+    return;
+  }
   // A prefetch (a page the reader hasn't asked for) failed to load a chunk:
   // nothing on screen depends on it, so the page being read is never reloaded.
   // Cancelling keeps Vite from rethrowing into a prefetch nobody awaits; the
@@ -42,7 +56,6 @@ function reloadOnChunkLoadFailure(event: Event): void {
   // without (runOptionalLoad) claims its own failure and falls back, so the
   // page isn't reloaded over it. Each event consumes at most one claim, so a
   // required importer sharing the same error still gets normal recovery.
-  const payload = (event as Event & { payload?: unknown }).payload;
   const asset = failedAsset(event);
   registerPendingPreloadDecision(payload);
   setTimeout(() => {

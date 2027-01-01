@@ -1,4 +1,6 @@
 {
+  "dashboard_update": "Rechargez la page pour utiliser la nouvelle version de Nibleaf.",
+  "dashboard_reload": "Recharger",
   "settings_import_sourceurl": "URL du site source (facultatif)",
   "settings_import_ghostomitted": "Le texte réservé aux membres a été omis dans {count} publications : {titles}.",
   "settings_import_ghostmore": "{titles} et {count} autres",

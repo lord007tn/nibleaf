@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DashboardUpdate } from '@/components/app/dashboard-update';
 import { ConfigDirtyProvider } from '@/components/project-settings/shared';
 import type { ProjectAddon } from '@/hooks/api/types';
 import { AddonsSettings } from './addons-settings';
@@ -141,6 +142,8 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  delete document.documentElement.dataset.revision;
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -244,7 +247,18 @@ describe('AddonsSettings', () => {
 
   it('leaves out an add-on a newer server sends to a tab opened before a deploy', async () => {
     const newer = { ...addonById('feedback'), id: 'from-a-newer-server' as ProjectAddon['id'], config: { anything: ['x'] } };
-    await serverSends([newer, ...addons]);
+    document.documentElement.dataset.revision = 'old';
+    const health = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { headers: { 'x-nibleaf-revision': 'old' } }))
+      .mockResolvedValueOnce(new Response(null, { headers: { 'x-nibleaf-revision': 'new' } }));
+    vi.stubGlobal('fetch', health);
+    await act(async () => root.render(<DashboardUpdate>{page()}</DashboardUpdate>));
+    expect(health).toHaveBeenCalledOnce();
+    mocks.addons = [newer, ...addons];
+    await act(async () => root.render(<DashboardUpdate>{page()}</DashboardUpdate>));
+    expect(health).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain('dashboard.update');
     expect(container.querySelectorAll('[role="switch"]')).toHaveLength(addons.length);
     expect(switchFor('settings.addons.feedback.title').getAttribute('aria-checked')).toBe('true');
     expect(container.textContent).not.toContain('from-a-newer-server');

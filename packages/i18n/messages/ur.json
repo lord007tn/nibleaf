@@ -1,4 +1,6 @@
 {
+  "dashboard_update": "Nibleaf کا نیا ورژن استعمال کرنے کے لیے صفحہ دوبارہ لوڈ کریں۔",
+  "dashboard_reload": "دوبارہ لوڈ کریں",
   "settings_import_sourceurl": "ماخذ سائٹ کا URL (اختیاری)",
   "settings_import_ghostomitted": "ان {count} پوسٹس سے صرف اراکین کے لیے مخصوص متن نکال دیا گیا ہے: {titles}۔",
   "settings_import_ghostmore": "{titles} اور مزید {count}",

@@ -1,4 +1,6 @@
 {
+  "dashboard_update": "Nibleaf-এর নতুন সংস্করণ ব্যবহার করতে পৃষ্ঠাটি আবার লোড করুন।",
+  "dashboard_reload": "আবার লোড করুন",
   "settings_import_sourceurl": "উৎস সাইটের URL (ঐচ্ছিক)",
   "settings_import_ghostomitted": "এই {count}টি পোস্ট থেকে শুধু সদস্যদের জন্য লেখা অংশ বাদ দেওয়া হয়েছে: {titles}।",
   "settings_import_ghostmore": "{titles} এবং আরও {count}টি",

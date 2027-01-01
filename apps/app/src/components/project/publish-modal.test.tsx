@@ -259,6 +259,16 @@ describe('publish draft barrier', () => {
     expect(isUnavailable(publishButton())).toBe(false);
   });
 
+  it.each(['warning', 'error'] as const)('offers a reload for an unknown %s and respects its severity', async (severity) => {
+    preflight.checks = [check({ code: 'future-check' as PublishCheck['code'], severity })];
+    await act(async () => root.render(<PublishModal onOpenChange={vi.fn()} onPublished={vi.fn()} open project={project} />));
+    const checks = document.querySelector('[data-testid="publish-checks"]');
+    expect(checks?.textContent).toContain('dashboard.update');
+    expect(checks?.querySelector('button')?.textContent).toBe('dashboard.reload');
+    expect(checks?.textContent).not.toContain('publish.preflightFailed');
+    expect(isUnavailable(publishButton())).toBe(severity === 'error');
+  });
+
   it('passes cached branch names to checks from different versions', async () => {
     preflight.checks = [
       check({ code: 'broken-internal-link', severity: 'error', versionId: 'v1', pageId: 'page-1', detail: '/gone' }),

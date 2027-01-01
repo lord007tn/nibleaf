@@ -5,8 +5,10 @@ import { SettingsSection } from '@nibleaf/design-system/components/ui/settings-s
 import { StatusBadge } from '@nibleaf/design-system/components/ui/status-badge';
 import { Switch } from '@nibleaf/design-system/components/ui/switch';
 import { useT } from '@nibleaf/i18n/react';
+import { isAddonId } from '@nibleaf/shared/addons';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { useUnknownEntry } from '@/components/app/dashboard-update';
 import { SettingsFormSkeleton } from '@/components/project-settings/shared';
 import { QueryErrorState } from '@/components/query-error-state';
 import type { ProjectAddon } from '@/hooks/api';
@@ -29,6 +31,7 @@ export function AddonsSettings({ projectId }: { projectId: string }) {
   const t = useT();
   const addons = useAddons(projectId);
   const access = useProjectAdminStatus(projectId);
+  useUnknownEntry(addons.data?.some((addon) => !isAddonId(addon.id)) ?? false);
   if (addons.isPending) return <SettingsFormSkeleton />;
   const note = readOnlyNote(access.status, access.edit);
   return (
