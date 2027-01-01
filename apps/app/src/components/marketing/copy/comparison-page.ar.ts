@@ -9,7 +9,6 @@ const { selfHostedRelease: release } = PRICING_FACTS;
 export const comparisonPageAr: ComparisonPageCopy = {
   hero: {
     compareEyebrow: 'مقارنة',
-    alternativesEyebrow: 'البدائل',
     disclosure: (asOf) =>
       `الإفصاح: نحن نبني Nibleaf، لذلك لنا مصلحة تجارية واضحة. راجعنا كل سعر على صفحة الأسعار الرسمية في ${asOf}، ووضعنا رابطًا إلى مصدره. ونذكر بوضوح ما لا يقدّمه Nibleaf بعد.`,
     availability: [
@@ -61,7 +60,20 @@ export const comparisonPageAr: ComparisonPageCopy = {
       ' (بالإنجليزية).',
     ],
   },
-  alternatives: { title: 'البدائل بوضوح', ourProduct: 'منتجنا', bestFor: 'يناسب:' },
+  alternatives: {
+    title: (name) => `مقارنة خمسة بدائل لـ ${name}`,
+    link: (name) => `بدائل ${name}`,
+    bestFor: 'يناسب:',
+    unverified: 'لم نتحقق منه',
+    fields: {
+      editor: 'المحرّر',
+      git: 'سير عمل Git',
+      hosting: 'الاستضافة',
+      license: 'الترخيص أو إتاحة المصدر',
+      domains: 'النطاقات المخصّصة',
+      price: 'أقل سعر',
+    },
+  },
   pricing: {
     eyebrow: 'الأسعار',
     compareTitle: (competitor) => `أسعار ${competitor} مقابل Nibleaf`,
@@ -95,6 +107,7 @@ export const comparisonPageAr: ComparisonPageCopy = {
       multiRepo: 'المستودعات المتعددة في Enterprise',
       selfHosting: 'الاستضافة الذاتية في Enterprise (صفحة الأسعار)',
       plans: 'الخطط والإمكانات',
+      rtl: 'النص من اليمين إلى اليسار في GitBook (تحقّقنا منه في 1 يناير 2027)',
       renderer: 'عارض المواقع المنشورة',
       documentation: 'التوثيق',
       internationalization: 'التدويل',

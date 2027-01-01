@@ -6,7 +6,6 @@ const { selfHostedRelease: release } = PRICING_FACTS;
 export const comparisonPageEn: ComparisonPageCopy = {
   hero: {
     compareEyebrow: 'Comparison',
-    alternativesEyebrow: 'Alternatives',
     disclosure: (asOf) =>
       `We build Nibleaf, so read this page as an informed but interested party: every price was checked against the vendor’s official pricing page as of ${asOf} and links to its source, and everything Nibleaf doesn’t do yet is disclosed plainly.`,
     availability: [
@@ -57,7 +56,20 @@ export const comparisonPageEn: ComparisonPageCopy = {
       '.',
     ],
   },
-  alternatives: { title: 'The alternatives, honestly', ourProduct: 'Our product', bestFor: 'Best for:' },
+  alternatives: {
+    title: (name) => `Five ${name} alternatives compared`,
+    link: (name) => `${name} alternatives`,
+    bestFor: 'Best for:',
+    unverified: 'Not verified',
+    fields: {
+      editor: 'Editor',
+      git: 'Git workflow',
+      hosting: 'Hosting',
+      license: 'License or source',
+      domains: 'Custom domains',
+      price: 'Starting price',
+    },
+  },
   pricing: {
     eyebrow: 'Pricing',
     compareTitle: (competitor) => `${competitor} pricing vs Nibleaf`,
@@ -91,6 +103,7 @@ export const comparisonPageEn: ComparisonPageCopy = {
       multiRepo: 'Multi-repo on Enterprise',
       selfHosting: 'Self-hosting on Enterprise (pricing)',
       plans: 'Plans and capabilities',
+      rtl: 'GitBook right-to-left text (checked January 1, 2027)',
       renderer: 'Published-site renderer',
       documentation: 'Documentation',
       internationalization: 'Internationalization',

@@ -183,8 +183,7 @@ repository-backed OpenAPI workflows.
 Mintlify imports require a public GitHub repository. Split sources larger than 500 pages and groups across all versions and languages before importing.
 
 Only the GitBook importer can preview an import before it changes the draft.
-Mintlify, Ghost, and public Git imports write to the draft directly. The preview
-does not open images hosted on other sites.
+The preview does not open images hosted on other sites. Mintlify saves pages, languages and versions together. If the import fails, your draft stays as it was. Ghost and public Git imports write to the draft directly.
 
 Before using a Git-centered workflow, test pull, push, conflict reconciliation,
 branch protection, and preview behavior with the same provider and repository

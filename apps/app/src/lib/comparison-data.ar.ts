@@ -56,15 +56,11 @@ const arabicComparison = (english: Comparison): Comparison => {
   };
 };
 
-const arabicMigration = (english: Migration | undefined, text: MigrationText | undefined): Migration | undefined => {
-  if (!english) return undefined;
-  if (!text) throw new Error('An import has no Arabic wording in copy/comparisons.ar.ts');
-  return {
-    source: text.source,
-    rows: english.rows.map((row) => ({ ...row, text: wording(text.rows, row.item) })),
-    ...(english.redirect ? { redirect: { ...english.redirect, text: wording({ redirect: text.redirect ?? '' }, 'redirect') } } : {}),
-  };
-};
+const arabicMigration = (english: Migration, text: MigrationText): Migration => ({
+  source: text.source,
+  rows: english.rows.map((row) => ({ ...row, text: wording(text.rows, row.item) })),
+  ...(english.redirect ? { redirect: { ...english.redirect, text: wording({ redirect: text.redirect ?? '' }, 'redirect') } } : {}),
+});
 
 const arabicRoundup = (english: AlternativesRoundup): AlternativesRoundup => {
   const text = wording(ROUNDUPS_AR, english.slug);

@@ -106,7 +106,11 @@ export interface Comparison {
   faqs: FaqEntry[];
 }
 
+export type AlternativeField = 'editor' | 'git' | 'hosting' | 'license' | 'domains' | 'price';
+export type AlternativeFacts = Record<AlternativeField, string | null>;
+
 interface AlternativeEntry {
+  facts: AlternativeFacts;
   name: string;
   url: string;
   description: string;
@@ -117,7 +121,7 @@ interface AlternativeEntry {
 export interface AlternativesRoundup {
   slug: string;
   image: ComparisonImage;
-  migration?: Migration;
+  migration: Migration;
   path: string;
   competitorName: string;
   competitorUrl: string;
@@ -125,7 +129,7 @@ export interface AlternativesRoundup {
   metaDescription: string;
   heading: string;
   breadcrumbName: string;
-  directAnswer: string[];
+  directAnswer: [string];
   competitorPricing: PricingTable;
   alternatives: AlternativeEntry[];
   faqs: FaqEntry[];
@@ -393,7 +397,7 @@ export const nibleafVsMintlify: Comparison = {
     },
     {
       q: 'Can I migrate docs from Mintlify to Nibleaf?',
-      a: 'Yes. Nibleaf imports public GitHub repositories that contain docs.json or mint.json and maps navigation, pages, and site branding. The 500-node limit counts both groups and pages. A larger import stops, and your draft stays as it was. Unsupported components stay in the imported MDX for manual review because Nibleaf cannot guarantee that Mintlify-specific rendering will carry over.',
+      a: 'Yes. Nibleaf imports public GitHub repositories that contain docs.json or mint.json and maps navigation, pages, and site branding. The 500-node limit counts both groups and pages. A larger import stops. If any Mintlify import fails, your draft stays as it was. Unsupported components stay in the imported MDX for manual review because Nibleaf cannot guarantee that Mintlify-specific rendering will carry over.',
     },
     {
       q: 'What does Nibleaf not have yet compared to Mintlify?',
@@ -444,10 +448,9 @@ export const nibleafVsGitbook: Comparison = {
     {
       feature: 'Arabic & RTL with per-language page trees',
       nibleaf: yes('Built in from day one'),
-      competitor: {
-        value: 'unknown',
-        note: 'Verify the Arabic editing blocks and reader layout you need in a trial; a current RTL support guarantee was not verified.',
-      },
+      competitor: partial(
+        'GitBook does not support right-to-left contributions. Paragraphs and headings adapt automatically, but lists and other blocks may be misaligned.',
+      ),
     },
     {
       feature: 'Built-in analytics',
@@ -523,7 +526,7 @@ export const nibleafVsGitbook: Comparison = {
     },
     {
       q: 'Which is better for Arabic or RTL documentation?',
-      a: 'Nibleaf provides per-language page trees, RTL-aware editor and reader UI, and bilingual search. A current GitBook RTL editing guarantee was not verified. Trial the same Arabic paragraphs, lists, tables, mixed-language text, and reader layout in each product before choosing.',
+      a: 'Nibleaf provides per-language page trees, RTL-aware editor and reader UI, and bilingual search. GitBook detects right-to-left text in paragraphs and headings. It does not support right-to-left contributions, and lists and other blocks may be misaligned.',
     },
   ],
 };
@@ -650,54 +653,84 @@ const nibleafVsDocusaurus: Comparison = {
 };
 
 /** One-line, fair descriptions reused across the /alternatives roundups. */
-const nibleafAlternativeEntry = (_vs: string): AlternativeEntry => ({
+const nibleafAlternativeEntry: AlternativeEntry = {
   name: 'Nibleaf',
+  facts: {
+    editor: 'Visual Markdown',
+    git: 'Two-way GitHub',
+    hosting: 'Hosted or self-hosted',
+    license: NIBLEAF_FACTS.license,
+    domains: 'Included',
+    price: 'Free while in beta',
+  },
   url: '/',
   isNibleaf: true,
-  description: `${ENTITY_SENTENCE} Full disclosure: Nibleaf is our product. The product includes two-way GitHub authoring, pull-request previews, private reader access, and Scalar-powered OpenAPI references. ${ASK_AI} The support MCP can draft, edit, move, translate, set visibility, and publish only after a confirmed preview. It offers Read only / Support writer / Full admin presets, OAuth sign-in or expiring personal keys, and is off by default for self-hosters. It still lacks SAML/SCIM and adaptive content.`,
-  bestFor: 'Teams that want a managed browser editor, Markdown export, and first-class Arabic/RTL during the free cloud beta.',
-});
+  description:
+    'Nibleaf supports Arabic editing and search, Markdown export, pull request previews and private reader access. It lacks SAML, SCIM and adaptive content.',
+  bestFor: 'Teams that write in both Arabic and English and want to choose where their docs run.',
+};
 
 const docusaurusEntry: AlternativeEntry = {
   name: 'Docusaurus',
+  facts: {
+    editor: 'Code editor for MDX',
+    git: 'Git repository and pull requests',
+    hosting: 'Self-hosted',
+    license: 'MIT',
+    domains: 'Through your host',
+    price: 'Free',
+  },
   url: 'https://docusaurus.io',
-  description:
-    'Free, MIT-licensed static site generator from Meta. Write MDX in your repo, embed React components, and get versioning and i18n (including RTL locales) out of the box; you build and host the output yourself.',
+  description: 'You can embed React components in MDX. Docusaurus includes versioning and internationalization with right-to-left locales.',
   bestFor: 'Developer teams that want docs-as-code with full control of a React codebase.',
 };
 
 const starlightEntry: AlternativeEntry = {
   name: 'Starlight',
+  facts: { editor: null, git: null, hosting: 'Self-hosted', license: 'Open source', domains: 'Through your host', price: 'Free' },
   url: 'https://starlight.astro.build',
-  description:
-    'Free, open-source documentation theme built on Astro. Markdown, Markdoc, or MDX in; a fast static site with search, i18n, and dark mode out.',
+  description: 'This Astro theme builds a static site from Markdown, Markdoc or MDX with search, internationalization and dark mode.',
   bestFor: 'Fast static docs sites with minimal setup, especially if you already like Astro.',
 };
 
 const scalarEntry: AlternativeEntry = {
   name: 'Scalar',
+  facts: { editor: null, git: 'Two-way Git sync', hosting: null, license: 'MIT for the API client', domains: null, price: null },
   url: 'https://scalar.com/pricing',
   description:
-    'API-first documentation: interactive references generated from OpenAPI/AsyncAPI documents, Markdown/MDX guides, and two-way git sync. Its API client is open source (MIT), and its plans are Free, Pro, Business and Enterprise. Publishing a docs site requires a paid plan after the seven-day trial.',
+    'Scalar generates interactive references from OpenAPI or AsyncAPI and supports Markdown and MDX guides. Publishing a docs site requires a paid plan after the seven-day trial.',
   bestFor: 'Teams whose documentation is primarily an API reference.',
 };
 
 const gitbookEntry: AlternativeEntry = {
   name: 'GitBook',
+  facts: {
+    editor: 'Block editor',
+    git: 'GitHub and GitLab sync',
+    hosting: 'Hosted workspace',
+    license: 'GPLv3 for the reader',
+    domains: 'Included on Free',
+    price: 'Free',
+  },
   url: 'https://www.gitbook.com',
-  description: `GitBook Free includes ${gitbookFreeUsers}, a custom domain, a block editor and GitHub and GitLab sync. Premium adds AI search and Ultimate adds authenticated access.`,
+  description: `GitBook Free includes ${gitbookFreeUsers}. Premium adds AI search and Ultimate adds authenticated access.`,
   bestFor: 'Teams that want a managed, all-in-one docs tool and are happy with SaaS pricing.',
 };
 
 const mintlifyEntry: AlternativeEntry = {
   name: 'Mintlify',
+  facts: {
+    editor: 'Web editor for MDX',
+    git: 'GitHub and GitLab',
+    hosting: 'Hosted, with self-hosting on Enterprise',
+    license: 'Closed platform',
+    domains: 'Included on Free',
+    price: 'Free',
+  },
   url: 'https://www.mintlify.com',
-  description:
-    'Mintlify Free includes a custom domain, web editor and API playground. Starter adds a writing agent and previews, Pro adds Assistant and Enterprise offers SSO and self-hosting. Mintlify also supports headless frontends and static export by request on Enterprise.',
+  description: 'Mintlify Free includes an API playground. Starter adds a writing agent and previews, and Pro adds Assistant.',
   bestFor: 'API-heavy startup docs where AI tooling and an API playground matter most.',
 };
-
-const OPEN_SOURCE = `Nibleaf is open source under ${NIBLEAF_FACTS.license}. You can run the whole product on your own server with Docker Compose.`;
 
 const mintlifyMigration: Migration = {
   source: `Nibleaf reads \`docs.json\` or \`mint.json\` from a public GitHub repository, up to ${NIBLEAF_FACTS.importNodeLimit} groups and pages in an import. It stops if the navigation lists a page that has no file in the repository. Nibleaf skips files excluded by \`.mintignore\` beside the configuration file. If navigation lists an excluded page, the import stops. Nibleaf saves languages, versions and pages together. A source version named \`main\` goes to the matching version only when the import succeeds. There is no preview, so import into a new site first.`,
@@ -714,7 +747,11 @@ const mintlifyMigration: Migration = {
       outcome: 'lost',
       text: 'Restrictions set only in Mintlify’s dashboard. Check who can read those pages before you publish',
     },
-    { item: 'redirects', outcome: 'lost', text: 'Redirects are left out. The import result lists how many' },
+    {
+      item: 'redirects',
+      outcome: 'lost',
+      text: 'The import result lists how many redirects were left out. After importing, add each redirect under Settings → Appearance → Redirects, for example `/old-guide` to `/guides/setup`.',
+    },
     {
       item: 'api',
       outcome: 'lost',
@@ -770,16 +807,15 @@ const mintlifyAlternatives: AlternativesRoundup = {
   competitorName: 'Mintlify',
   competitorUrl: 'https://www.mintlify.com',
   metaTitle: 'Mintlify alternatives: 5 hosted and open-source tools (2026)',
-  metaDescription: 'Compare five Mintlify alternatives by editor, API workflow, hosting, Arabic/RTL, pricing, and verified public availability.',
+  metaDescription:
+    'Compare five Mintlify alternatives by editor, Git workflow, hosting, license, custom domains and starting price. See how to move your docs to Nibleaf.',
   heading: 'Mintlify alternatives',
   breadcrumbName: 'Mintlify alternatives',
   directAnswer: [
-    OPEN_SOURCE,
-    'The best Mintlify alternative depends on the workflow. Nibleaf offers a WYSIWYG Markdown editor, Arabic/RTL support, a free cloud beta, and a public self-hosted release. Docusaurus and Starlight are static generators, Scalar is API-first, and GitBook is another hosted editor.',
-    ENTITY_SENTENCE,
+    `The five Mintlify alternatives are Nibleaf (open source under ${NIBLEAF_FACTS.license}), Docusaurus, Starlight, Scalar, and GitBook. You can self-host Nibleaf with Docker Compose.`,
   ],
   competitorPricing: mintlifyPricing,
-  alternatives: [nibleafAlternativeEntry('Mintlify'), docusaurusEntry, starlightEntry, scalarEntry, gitbookEntry],
+  alternatives: [nibleafAlternativeEntry, docusaurusEntry, starlightEntry, scalarEntry, gitbookEntry],
   faqs: [
     {
       q: 'What is the best open-source alternative to Mintlify?',
@@ -808,16 +844,15 @@ const gitbookAlternatives: AlternativesRoundup = {
   competitorName: 'GitBook',
   competitorUrl: 'https://www.gitbook.com',
   metaTitle: 'GitBook alternatives: 5 open-source and hosted tools (2026)',
-  metaDescription: 'Compare five GitBook alternatives by editor, Git workflow, hosting, custom domains, pricing, and verified public availability.',
+  metaDescription:
+    'Compare five GitBook alternatives by editor, Git workflow, hosting, license, custom domains and starting price. See how to move your docs to Nibleaf.',
   heading: 'GitBook alternatives',
   breadcrumbName: 'GitBook alternatives',
   directAnswer: [
-    OPEN_SOURCE,
-    'If you like GitBook’s block editor but want a different ownership or pricing model, compare the authoring workflow first. Nibleaf provides a browser editor and Markdown export, Docusaurus and Starlight are static docs-as-code options, Scalar is API-first, and Mintlify is the closest hosted developer-docs platform. GitBook itself also offers a self-hostable GPLv3 reader renderer, though not its full workspace.',
-    ENTITY_SENTENCE,
+    `The five GitBook alternatives are Nibleaf (open source under ${NIBLEAF_FACTS.license}), Docusaurus, Starlight, Scalar, and Mintlify. You can self-host Nibleaf with Docker Compose.`,
   ],
   competitorPricing: gitbookPricing,
-  alternatives: [nibleafAlternativeEntry('GitBook'), docusaurusEntry, starlightEntry, scalarEntry, mintlifyEntry],
+  alternatives: [nibleafAlternativeEntry, docusaurusEntry, starlightEntry, scalarEntry, mintlifyEntry],
   faqs: [
     {
       q: 'What is the best open-source alternative to GitBook?',
@@ -841,19 +876,28 @@ const gitbookAlternatives: AlternativesRoundup = {
 const readmeAlternatives: AlternativesRoundup = {
   slug: 'readme',
   image: 'reader',
+  migration: {
+    source:
+      'Nibleaf has no ReadMe importer. Export your guides as Markdown, prepare the files by hand and use the GitBook importer. It needs a public GitHub repository. Remove private content before you push any files.',
+    rows: [
+      { item: 'pages', outcome: 'moves', text: 'Pages, subpages and their order if you list them in `SUMMARY.md`' },
+      { item: 'categories', outcome: 'changes', text: 'Category headings in `SUMMARY.md` become sidebar headings' },
+      { item: 'api', outcome: 'lost', text: 'Rebuild the API reference from your OpenAPI file and recreate versions and translations by hand' },
+    ],
+  },
   path: '/alternatives/readme',
   competitorName: 'ReadMe',
   competitorUrl: 'https://readme.com',
   metaTitle: 'ReadMe alternatives: 5 API and product-docs options (2026)',
-  metaDescription: 'Compare five ReadMe alternatives by API tooling, editor, product guides, hosting, pricing, and verified public availability.',
+  metaDescription:
+    'Compare five ReadMe alternatives by editor, Git workflow, hosting, license, custom domains and starting price. See how to move your docs to Nibleaf.',
   heading: 'ReadMe alternatives',
   breadcrumbName: 'ReadMe alternatives',
   directAnswer: [
-    'ReadMe is strongest as a hosted API-reference hub. Nibleaf combines guides, product docs, browser editing, Arabic/RTL, and Scalar-powered OpenAPI references across Cloud and self-hosted deployment.',
-    ENTITY_SENTENCE,
+    `The five ReadMe alternatives are Nibleaf (open source under ${NIBLEAF_FACTS.license}), Scalar, Mintlify, Docusaurus, and Starlight. You can self-host Nibleaf with Docker Compose.`,
   ],
   competitorPricing: readmePricing,
-  alternatives: [nibleafAlternativeEntry('ReadMe'), scalarEntry, mintlifyEntry, docusaurusEntry, starlightEntry],
+  alternatives: [nibleafAlternativeEntry, scalarEntry, mintlifyEntry, docusaurusEntry, starlightEntry],
   faqs: [
     {
       q: 'What is the best open-source alternative to ReadMe?',

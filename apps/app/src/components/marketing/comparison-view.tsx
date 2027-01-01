@@ -34,6 +34,7 @@ const featureSources: Record<string, { key: ComparisonSourceKey; href: string }[
   ],
   GitBook: [
     { key: 'plans', href: 'https://www.gitbook.com/pricing' },
+    { key: 'rtl', href: 'https://gitbook.com/docs/create-content/formatting#right-to-left-text' },
     { key: 'renderer', href: 'https://github.com/GitbookIO/gitbook' },
   ],
   Docusaurus: [
@@ -100,63 +101,110 @@ export function ComparisonView({ data, nibleafPricing, copy, lang }: ComparisonV
   );
 }
 
+const fields = ['editor', 'git', 'hosting', 'license', 'domains', 'price'] as const;
+
+function AlternativesTable({ data, copy, lang }: Omit<AlternativesViewProps, 'nibleafPricing'>) {
+  const labels = copy.alternatives;
+  const title = labels.title(data.competitorName);
+  return (
+    <section
+      className="mt-8 overflow-x-auto focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+      aria-label={title}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll the table on narrow screens.
+      tabIndex={0}
+    >
+      <table className="w-full min-w-[58rem] table-fixed text-start text-sm leading-relaxed">
+        <caption className="sr-only">{title}</caption>
+        <thead>
+          <tr className="border-border border-b">
+            <th scope="col" className="sticky start-0 w-28 bg-background py-3 pe-3 text-start font-medium text-muted-foreground">
+              {copy.features.column}
+            </th>
+            {data.alternatives.map((alt) => (
+              <th key={alt.name} scope="col" className="px-3 py-3 text-start font-semibold">
+                <span className="flex items-center gap-2">
+                  {alt.isNibleaf ? <NibleafMark className="size-4" /> : null}
+                  <bdi>{alt.name}</bdi>
+                </span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {fields.map((field) => (
+            <tr key={field} className="border-border border-b align-top">
+              <th className="sticky start-0 bg-background py-3 pe-3 text-start font-medium" scope="row">
+                {isolateLatin(labels.fields[field], lang)}
+              </th>
+              {data.alternatives.map((alt) => (
+                <td key={alt.name} className="px-3 py-3 text-muted-foreground">
+                  {isolateLatin(alt.facts[field] ?? labels.unverified, lang)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 export function AlternativesView({ data, nibleafPricing, copy, lang }: AlternativesViewProps) {
   return (
     <>
-      <PageHero
-        copy={copy}
-        lang={lang}
-        eyebrow={copy.hero.alternativesEyebrow}
-        heading={data.heading}
-        paragraphs={data.directAnswer}
-        competitor={data.competitorName}
-        asOf={data.competitorPricing.asOf}
-        guide={!data.migration}
-      />
-      <ProductCapture copy={copy} lang={lang} image={data.image} />
-      {data.migration ? <MigrationSection copy={copy} lang={lang} competitor={data.competitorName} migration={data.migration} /> : null}
-      {data.slug === 'gitbook' || data.slug === 'mintlify' ? <GitbookMintlifyGuideLink copy={copy} lang={lang} /> : null}
-      <section className="mx-auto max-w-4xl px-6 py-20">
-        <h2 className={`font-semibold text-3xl tracking-tight ${arabicHeading}`}>{copy.alternatives.title}</h2>
-        <ol className="mt-10 space-y-6">
-          {data.alternatives.map((alt, i) => (
-            <li
-              key={alt.name}
-              className={`rounded-xl border bg-card p-7 ${alt.isNibleaf ? 'border-primary/30 ring-1 ring-primary/20' : 'border-border'}`}
-            >
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="font-mono font-semibold text-2xl text-muted-foreground/40 leading-none">{`0${i + 1}`}</span>
-                <h3 className="flex items-center gap-2 font-semibold text-lg tracking-tight">
-                  {alt.isNibleaf ? <NibleafMark className="size-5" /> : null}
-                  {alt.name}
-                </h3>
+      <section id="alternatives" className="mx-auto max-w-6xl px-6 pt-10 sm:pt-14">
+        <h1 className={`text-balance font-semibold text-4xl tracking-tight sm:text-5xl ${arabicHeading}`}>{isolateLatin(data.heading, lang)}</h1>
+        <p className="mt-4 text-lg text-muted-foreground leading-relaxed">{isolateLatin(data.directAnswer[0], lang)}</p>
+        <AlternativesTable data={data} copy={copy} lang={lang} />
+        <h2 className={`mt-12 font-semibold text-3xl tracking-tight ${arabicHeading}`}>
+          {isolateLatin(copy.alternatives.title(data.competitorName), lang)}
+        </h2>
+        <ol className="mt-6 divide-y divide-border">
+          {data.alternatives.map((alt) => (
+            <li key={alt.name} className="grid gap-3 py-6 sm:grid-cols-[11rem_1fr] sm:gap-8">
+              <h3 className="font-semibold text-lg">
                 {alt.isNibleaf ? (
-                  <span className="rounded-full bg-primary px-2.5 py-0.5 font-medium text-primary-foreground text-xs">
-                    {copy.alternatives.ourProduct}
-                  </span>
+                  alt.name
                 ) : (
-                  <a
-                    className="inline-flex items-center gap-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
-                    href={alt.url}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    <bdi>{alt.url.replace(/^https?:\/\//, '')}</bdi> <ExternalLink className="size-3" />
+                  <a className="inline-flex items-center gap-2 underline underline-offset-4" href={alt.url} rel="noopener noreferrer" target="_blank">
+                    <bdi>{alt.name}</bdi>
+                    <ExternalLink className="size-4" aria-hidden="true" />
                   </a>
                 )}
+              </h3>
+              <div className="space-y-2 leading-relaxed">
+                <p>
+                  <span className="font-medium">{copy.alternatives.bestFor}</span> {isolateLatin(alt.bestFor, lang)}
+                </p>
+                <p className="text-muted-foreground">
+                  {isolateLatin(alt.description, lang)}
+                  {alt.name === 'Docusaurus' ? <DocusaurusGuide lang={lang} /> : null}
+                </p>
               </div>
-              <p className="mt-3 text-muted-foreground text-sm leading-relaxed">
-                {isolateLatin(alt.description, lang)}
-                {alt.name === 'Docusaurus' ? <DocusaurusGuide lang={lang} /> : null}
-              </p>
-              <p className="mt-3 text-sm">
-                <span className="font-medium">{copy.alternatives.bestFor}</span>{' '}
-                <span className="text-muted-foreground">{isolateLatin(alt.bestFor, lang)}</span>
-              </p>
             </li>
           ))}
         </ol>
+        <p className="mt-4 text-muted-foreground text-sm leading-relaxed">{isolateLatin(copy.hero.disclosure(data.competitorPricing.asOf), lang)}</p>
+        <p className="mt-3 text-muted-foreground text-sm leading-relaxed">
+          <Rich text={copy.hero.availability} lang={lang} linkClassName="underline underline-offset-2" />
+        </p>
+        <nav className="mt-6 flex flex-wrap gap-x-6 gap-y-3 text-sm" aria-label={copy.guide.label}>
+          {['GitBook', 'Mintlify', 'ReadMe']
+            .filter((name) => name !== data.competitorName)
+            .map((name) => (
+              <a
+                key={name}
+                className="font-medium underline underline-offset-4"
+                href={`${lang === 'ar' ? '/ar' : ''}/alternatives/${name.toLowerCase()}`}
+              >
+                {isolateLatin(copy.alternatives.link(name), lang)}
+              </a>
+            ))}
+        </nav>
       </section>
+      <MigrationSection copy={copy} lang={lang} competitor={data.competitorName} migration={data.migration} />
+      <ProductCapture copy={copy} lang={lang} image={data.image} />
+      {data.slug === 'gitbook' || data.slug === 'mintlify' ? <GitbookMintlifyGuideLink copy={copy} lang={lang} /> : null}
       <MixedDirectionExample lang={lang} />
       <PricingSection
         copy={copy}
@@ -196,7 +244,7 @@ const OUTCOMES = ['moves', 'changes', 'lost'] as const;
 
 /** What an import keeps, changes and loses, and the guide that explains it. */
 function MigrationSection({ copy, lang, competitor, migration }: PageLanguage & { competitor: string; migration: Migration }) {
-  const guide = (competitor === 'GitBook' ? gitbookGuide : mintlifyGuide)[lang];
+  const guide = (competitor === 'ReadMe' ? readmeGuide : competitor === 'GitBook' ? gitbookGuide : mintlifyGuide)[lang];
   return (
     <section className="mx-auto max-w-4xl px-6 pt-20 pb-8" id="migration">
       <h2 className={`font-semibold text-3xl tracking-tight ${arabicHeading}`}>{isolateLatin(copy.migration.title(competitor), lang)}</h2>
@@ -269,15 +317,12 @@ function PageHero({
   paragraphs,
   competitor,
   asOf,
-  guide = true,
 }: PageLanguage & {
   eyebrow: string;
   heading: string;
   paragraphs: string[];
   competitor: string;
   asOf: string;
-  /** Link the migration guide here; off where the page has a migration section. */
-  guide?: boolean;
 }) {
   return (
     <section className="border-border border-b">
@@ -302,13 +347,9 @@ function PageHero({
         <p className="mx-auto mt-4 max-w-2xl text-muted-foreground text-sm leading-relaxed">
           <Rich text={copy.hero.availability} lang={lang} linkClassName="underline underline-offset-2" />
           {competitor === 'Docusaurus' ? <DocusaurusGuide lang={lang} /> : null}
-          {guide && (competitor === 'GitBook' || competitor === 'ReadMe') ? (
+          {competitor === 'GitBook' ? (
             <Rich
-              text={[
-                lang === 'ar' ? ' لخطوات نقل الوثائق، راجع ' : ' For migration steps, see ',
-                (competitor === 'GitBook' ? gitbookGuide : readmeGuide)[lang],
-                '.',
-              ]}
+              text={[lang === 'ar' ? ' لخطوات نقل الوثائق، راجع ' : ' For migration steps, see ', gitbookGuide[lang], '.']}
               lang={lang}
               linkClassName="underline underline-offset-2"
             />

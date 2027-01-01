@@ -75,10 +75,26 @@ describe('competitor facts', () => {
     }
   });
 
-  it('says that a Mintlify import over the limit stops', () => {
+  it.each([
+    { lang: 'en', pages: roundups },
+    { lang: 'ar', pages: roundupsAr },
+  ])('keeps missing facts and manual migration steps explicit in $lang', ({ pages, lang }) => {
+    const alternatives = pages.flatMap((page) => page.alternatives);
+    expect(alternatives.find(({ name }) => name === 'Scalar')?.facts).toMatchObject({ editor: null, hosting: null, domains: null, price: null });
+    expect(alternatives.find(({ name }) => name === 'Starlight')?.facts).toMatchObject({ editor: null, git: null });
+    const readme = pages.find(({ slug }) => slug === 'readme')?.migration.source;
+    expect(readme).toContain(lang === 'en' ? 'no ReadMe importer' : 'لا يوجد في Nibleaf مستورد خاص بـ ReadMe');
+    expect(readme).toMatch(/Markdown.*GitBook.*GitHub/);
+    const redirects = pages.find(({ slug }) => slug === 'mintlify')?.migration.rows.find(({ item }) => item === 'redirects');
+    expect(redirects?.outcome).toBe('lost');
+    expect(redirects?.text).toContain(lang === 'en' ? 'Settings → Appearance → Redirects' : 'الإعدادات ← المظهر ← إعادة التوجيه');
+    expect(redirects?.text).toMatch(/old-guide.*guides\/setup/);
+  });
+
+  it('says any failed Mintlify import preserves the draft', () => {
     const answer = (pages: typeof comparisons) => pages.find(({ slug }) => slug === 'nibleaf-vs-mintlify')?.faqs[3]?.a;
-    expect(answer(comparisons)).toContain('A larger import stops, and your draft stays as it was.');
-    expect(answer(comparisonsAr)).toContain('ويتوقف الاستيراد الأكبر من ذلك، وتبقى مسودتك كما كانت.');
+    expect(answer(comparisons)).toContain('A larger import stops. If any Mintlify import fails, your draft stays as it was.');
+    expect(answer(comparisonsAr)).toContain('يتوقف الاستيراد إذا تجاوز هذا الحدّ. وإذا فشل الاستيراد من Mintlify لأي سبب، تبقى مسودتك كما كانت.');
     expect(answer(comparisons)).not.toContain('skipped');
     expect(answer(comparisonsAr)).not.toContain('يُتجاوز');
   });
