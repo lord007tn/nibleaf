@@ -700,7 +700,7 @@ const mintlifyEntry: AlternativeEntry = {
 const OPEN_SOURCE = `Nibleaf is open source under ${NIBLEAF_FACTS.license}. You can run the whole product on your own server with Docker Compose.`;
 
 const mintlifyMigration: Migration = {
-  source: `Nibleaf reads \`docs.json\` or \`mint.json\` from a public GitHub repository, up to ${NIBLEAF_FACTS.importNodeLimit} groups and pages in an import. It stops if the navigation lists a page that has no file in the repository. There is no preview, so import into a new site first.`,
+  source: `Nibleaf reads \`docs.json\` or \`mint.json\` from a public GitHub repository, up to ${NIBLEAF_FACTS.importNodeLimit} groups and pages in an import. It stops if the navigation lists a page that has no file in the repository. Nibleaf skips files excluded by \`.mintignore\` beside the configuration file. If navigation lists an excluded page, the import stops. Nibleaf saves languages, versions and pages together. A source version named \`main\` goes to the matching version only when the import succeeds. There is no preview, so import into a new site first.`,
   rows: [
     { item: 'pages', outcome: 'moves', text: 'Pages and navigation groups' },
     { item: 'languages', outcome: 'moves', text: 'Languages and versions' },

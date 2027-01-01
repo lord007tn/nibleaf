@@ -127,6 +127,12 @@ function VerifyEmailPage() {
       else setFocusRequest((count) => count + 1);
       return;
     }
+    // A fresh code for an already verified address confirms it without creating a session.
+    if (!result.data.token) {
+      toast.success(t('auth.verify.verifiedToast'), { description: t('auth.signIn.subtitle') });
+      await navigate({ to: '/sign-in', replace: true, search: { email, invite: search.invite, next: search.next } });
+      return;
+    }
     setVerified(true);
     toast.success(t('auth.verify.verifiedToast'));
     continueAfterVerification();

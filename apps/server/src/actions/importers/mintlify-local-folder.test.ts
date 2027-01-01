@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import type { MintlifyImportBody } from '@nibleaf/validators';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { loadDocsFolder } from '../../../../../packages/cli/src/docs-folder';
+import type { ImportChanges } from '../branches';
 
 // `nibleaf test` promises to search the pages an import would create. This runs
 // one repository through the whole Mintlify importer, with only GitHub and the
@@ -28,19 +29,29 @@ const mem = vi.hoisted(() => ({
 
 vi.mock('@nibleaf/database', () => ({
   prisma: {
-    page: { findMany: async () => [{ id: 'group', path: 'group', kind: 'GROUP' }, ...mem.pages.map(({ id }) => ({ id, path: id, kind: 'PAGE' }))] },
+    page: {
+      updateMany: async ({ where, data }: { where: { branchId: string }; data: { languageId: string; branchId: string } }) => {
+        for (const page of mem.pages) if (page.branchId === where.branchId) Object.assign(page, data);
+      },
+      findMany: async () => [{ id: 'group', path: 'group', kind: 'GROUP' }, ...mem.pages.map(({ id }) => ({ id, path: id, kind: 'PAGE' }))],
+    },
     branch: {
+      delete: vi.fn(),
       deleteMany: async () => ({ count: 1 }),
       findFirst: async ({ where }: { where: { name: string } }) => mem.branches.find(({ name }) => name === where.name),
     },
-    language: { findUniqueOrThrow: async () => ({ code: 'en' }), findFirst: async () => null },
+    language: { findUniqueOrThrow: async () => ({ code: 'en' }), findMany: async () => [] },
   },
 }));
 vi.mock('../branches', () => ({
+  getDefaultBranch: async () => ({ name: 'main' }),
   captureImportDraft: async () => 'draft',
   createImportReplacementBranch: async () => ({ id: 'default-version', name: 'import-mintlify-a' }),
   createImportVersionBranch: async () => ({ id: `version-${++mem.versions}` }),
-  promoteImportReplacementBranch: async () => ({}),
+  promoteImportReplacementBranch: vi.fn(async (...args: unknown[]) => {
+    const changes = args[8] as ImportChanges;
+    await changes.apply(prisma);
+  }),
 }));
 vi.mock('../languages', () => ({
   createLanguage: async (_projectId: string, body: { code: string; isDefault: boolean; enabled: boolean }) => {
@@ -48,7 +59,10 @@ vi.mock('../languages', () => ({
     mem.languages.push(language);
     return language;
   },
-  updateLanguage: async () => ({}),
+  updateLanguage: async (_projectId: string, id: string, body: { isDefault?: boolean; enabled: boolean }) => {
+    const language = mem.languages.find((row) => row.id === id);
+    if (language) Object.assign(language, body);
+  },
 }));
 vi.mock('../projects', () => ({ assertProjectInOrg: async () => ({ id: 'project', config: null }) }));
 vi.mock('../assets', () => ({ findImportedAsset: vi.fn(), storeAsset: vi.fn() }));
@@ -72,6 +86,7 @@ vi.mock('./persistence', () => ({
   },
 }));
 
+import { prisma } from '@nibleaf/database';
 import { mintlifyImporter } from './mintlify';
 
 let folder: string;

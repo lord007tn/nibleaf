@@ -225,6 +225,29 @@ describe.skipIf(process.env.AUTH_INTEGRATION !== '1')('Better Auth on PostgreSQL
     await prisma.$disconnect();
   });
 
+  it('signs in on first email verification but grants no new session for a subsequent code', async () => {
+    const email = addressFor('verify-twice');
+    const user = await prisma.user.create({ data: { email, emailVerified: false, name: 'Writer' } });
+    const verify = async () => {
+      mocks.codes.delete(email);
+      expect((await send('/email-otp/send-verification-otp', { body: { email, type: 'email-verification' } })).status).toBe(200);
+      const response = await send('/email-otp/verify-email', { body: { email, otp: mocks.codes.get(email) } });
+      expect(response.status).toBe(200);
+      return response;
+    };
+
+    const first = await verify();
+    expect(await first.json()).toMatchObject({ status: true, token: expect.any(String), user: { emailVerified: true } });
+    const cookie = sessionCookie(first);
+    expect((await readSession(cookie))?.user.id).toBe(user.id);
+
+    const repeat = await verify();
+    expect(await repeat.json()).toMatchObject({ status: true, token: null });
+    expect(setCookiePairs(repeat).some((pair) => pair?.startsWith(`${SESSION_COOKIE}=`))).toBe(false);
+    expect(await prisma.session.count({ where: { userId: user.id } })).toBe(1);
+    expect((await readSession(cookie))?.user.id).toBe(user.id);
+  });
+
   it('requires explicit acceptance only after a valid OTP, without creating a user', async () => {
     const email = addressFor('terms-missing');
     await send('/email-otp/send-verification-otp', { body: { email, type: 'sign-in' } });
