@@ -20,13 +20,23 @@ Before upgrading from v0.3.0, put code samples inside tabs, steps and other comp
 - If you indent `Send this:` by two or three spaces, leave a blank line and indent `GET /v1/users` by four spaces, the request now appears as text. Indented code needs four **more** spaces than the shared indentation.
 - Lists and quotes that contain components can change shape. Check which items contain the text and examples.
 
-In your existing Compose directory, replace `NEW_TAG` with the new image tag and run its counter against the current database without restarting any service.
+If a quoted Card is indented inside a Tab, the visual editor can show the `>` markers as text. Use **Edit as Markdown (advanced)** for that layout and for components the editor keeps as source.
+
+In your Compose directory, replace `NEW_TAG` with the new image tag and run the command for your file to check the current database without restarting any service.
+
+Guided install (`docker-compose.yml`)
+
+```sh
+NIBLEAF_VERSION=NEW_TAG docker compose -f docker-compose.yml run --rm --no-deps --pull=always server node --import tsx apps/server/src/scripts/component-exposure.ts
+```
+
+Install with `docker-compose.prod.yml`
 
 ```sh
 NIBLEAF_VERSION=NEW_TAG docker compose -f docker-compose.prod.yml run --rm --no-deps --pull=always server node --import tsx apps/server/src/scripts/component-exposure.ts
 ```
 
-The single JSON line counts published pages and sites, those to check (`affected`) and matches by pattern, which can overlap.
+The JSON line counts published pages and sites, those whose Markdown changes before rendering (`affected`) and matches by pattern, which can overlap.
 
 In v0.3.0, the editor keeps the rest of the page intact when you type or delete text in a component’s one-line plain paragraph or indented code line. A single formatting change, paragraph split or join, or edit to a repeated line can still make the editor save the whole page the old way and change text you never touched. Pages with footnotes or over 64 KiB also use the old save. For those pages or edits, choose **Edit as Markdown (advanced)** before making any changes and check the preview before publishing. [#1245](https://github.com/lord007tn/nibleaf/issues/1245)
 

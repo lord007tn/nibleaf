@@ -24,6 +24,18 @@ it('counts pages and sites once per pattern, excluding groups and code examples'
   });
 });
 
+it('counts one-line components whose list prefix changes only during reader normalization', async () => {
+  async function* pages() {
+    yield [
+      { kind: 'PAGE' as const, content: '1. alpha\n\n   <Note>tango</Note>\n\n2. bravo' },
+      { kind: 'PAGE' as const, content: '<Note>tango</Note>' },
+    ];
+  }
+  const counts = await exposure(pages());
+  expect(counts.affected).toEqual({ pages: 1, sites: 1 });
+  expect(counts.list).toEqual(counts.affected);
+});
+
 it('stops before connecting when the database address is missing', () => {
   const result = spawnSync(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./component-exposure.ts', import.meta.url))], {
     env: { ...process.env, POSTGRES_URL: '', NODE_NO_WARNINGS: '1' },

@@ -317,7 +317,7 @@ export function componentMarkdown(source: string, visit?: (line: number, indent:
         if (index && body.name === 'frame' && !startsFence(row) && (lines[row - 1] ?? '').slice(quote.length).trim()) return false;
         const line = lines[row] ?? '';
         if (markdownIndent(line.slice(quote.length)) < 4) return false;
-        return startsFence(row) || !!quote || !continuation(row) || OPEN_TAG.test(line);
+        return startsFence(row) || !!quote || !continuation(row) || OPEN_TAG.test(line) || Boolean(oneLineBlock(line));
       });
     if (
       (!(inherited && (container || marker !== quote)) && (margin <= width || !deepBlock)) ||
@@ -622,11 +622,38 @@ function closeStandaloneFiles(source: string): string {
  *  directly after `<Note>` is captured as a raw HTML block and inline Markdown
  *  (**bold**, [links]) renders literally. Idempotent. */
 export function normalizeMdxBlocks(src: string): string {
-  // Code samples are never rewritten: every step below skips fenced lines.
-  const authoredSource = componentMarkdown(scanDocusaurus(closeStandaloneFiles(src)).markdown).split('\n');
+  return normalizeBlocks(src, false);
+}
+
+// The upgrade counter compares the complete Markdown passed to CommonMark,
+// including list and quote prefixes added after component layout is removed.
+export function componentChanges(src: string): Set<ComponentPattern> {
+  const found = new Set<ComponentPattern>();
+  const current = normalizeBlocks(src, false, (_line, _indent, pattern) => found.add(pattern));
+  if (current === normalizeBlocks(src, true)) found.clear();
+  return found;
+}
+
+function normalizeBlocks(src: string, legacy: boolean, visit?: Parameters<typeof componentMarkdown>[1]): string {
+  const page = scanDocusaurus(closeStandaloneFiles(src)).markdown;
+  const authoredSource = (legacy ? page : componentMarkdown(page, visit)).split('\n');
   const source = stripMdxComments(authoredSource, fencedMarkdownLines(authoredSource));
   const { lines: authored, fenced: authoredFences } = joinMultilineOpeners(source, fencedMarkdownLines(source));
-  const lines = authored.flatMap((line, index) => (authoredFences[index] ? [line] : expandOneLineBlock(line)));
+  let items: ReturnType<typeof markdownBudgetLines> | undefined;
+  const lines = authored.flatMap((line, index) => {
+    if (authoredFences[index]) return [line];
+    const expanded = expandOneLineBlock(line);
+    // A one-line component expands into a block. Its new lines still
+    // belong to the list item containing the original tag.
+    if (!legacy && expanded.length > 1 && /^[ \t]/.test(line)) {
+      items ??= markdownBudgetLines(authored);
+      const prefix = line.slice(0, items.facts[index]?.content ?? 0);
+      if (prefix) {
+        for (let i = 1; i < expanded.length - 1; i++) if (expanded[i]) expanded[i] = prefix + expanded[i];
+      }
+    }
+    return expanded;
+  });
   const fenced = fencedMarkdownLines(lines);
   const out: string[] = [];
   const prefixes: { prefix: string; hasList: boolean }[] = [];
@@ -644,16 +671,17 @@ export function normalizeMdxBlocks(src: string): string {
     }
     // Indentation is visual authoring syntax, not a request to turn component
     // tags into CommonMark code blocks.
-    const quote = quotePrefix.exec(authoredLine)?.[0] ?? '';
+    const quote = legacy ? '' : (quotePrefix.exec(authoredLine)?.[0] ?? '');
     const rest = authoredLine.slice(quote.length);
     const parent = prefixes.at(-1);
-    if (listMarker.test(rest)) {
+    if (!legacy && listMarker.test(rest)) {
       containers ??= markdownBudgetLines(lines);
       if (parent) parent.hasList = true;
     }
     const item =
       (!parent || parent.hasList) && /^[ \t]+</.test(rest) && !CLOSE_TAG.test(rest) ? authoredLine.slice(0, containers?.facts[i]?.content ?? 0) : '';
     const prefix = item || parent?.prefix || quote;
+    if (prefix && COMPONENT_LINE.test(rest)) visit?.(i, '', quote ? 'quote' : 'list');
     const line = COMPONENT_LINE.test(rest) ? prefix + rest.trim() : authoredLine;
     if (OPEN_TAG.test(rest)) {
       prefixes.push({ prefix, hasList: false });

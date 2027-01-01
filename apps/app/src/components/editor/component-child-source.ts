@@ -1,3 +1,4 @@
+import { matchOneLineElement } from '@nibleaf/shared/markup-scan';
 import { type MdxNode, parseMdxWithRanges } from '@nibleaf/shared/mdx-tokens';
 import { authoredBlocks, readerBlocks } from '@nibleaf/shared/reader-blocks';
 import { MDX_BLOCK_TAGS } from '@nibleaf/shared/reader-markdown';
@@ -379,20 +380,22 @@ export function editedComponentSource(
       // For a plain edit at the start of a list item, the marker belongs to
       // the containing list. The caller still reparses the complete candidate.
       // A reference definition elsewhere may supply the link in this item.
-      const item =
-        inComponent &&
-        !code &&
-        !loaded.source.includes(']:') &&
-        /^(?:[-*+]|\d{1,9}[.)])[ \t]+$/.test(margin) &&
-        /^[\p{L}\p{N} ]+$/u.test(replacement);
-      const actual = readerBlocks((item ? '' : margin) + replacement + (leading ? '' : suffix));
+      const plain = !code && /^[\p{L}\p{N} ]+$/u.test(replacement);
+      const item = inComponent && plain && !loaded.source.includes(']:') && /^(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?$/.test(margin);
+      // A one-line component owns both tags. Only its body is a paragraph.
+      const inline =
+        inComponent && plain && margin.startsWith('<') && matchOneLineElement(margin + literal + suffix, MDX_BLOCK_TAGS)?.body === literal;
+      const actual = readerBlocks(inline ? replacement : (item ? '' : margin) + replacement + (leading ? '' : suffix));
       const expected = readerBlocks(code ? `~~~\n${replacement}\n~~~` : replacement);
       if (actual.length !== expected.length || actual.some((block, i) => block !== expected[i])) return false;
       edits.push({ start: line.start, end: line.end, value: replacement });
       return true;
     }
-    for (let i = 0; i < before.childCount; i++)
-      if (!visit(before.child(i), after.child(i), after, inComponent || Boolean(before.attrs.sourceOpen))) return false;
+    // A list can itself contain the component. Editing a sibling item
+    // should not expand the one-line component to a multi-line block.
+    const ownsComponent = before.type.name.endsWith('List') && before.children.some((item) => item.children.some((node) => node.attrs.sourceOpen));
+    const within = inComponent || Boolean(before.attrs.sourceOpen) || ownsComponent;
+    for (let i = 0; i < before.childCount; i++) if (!visit(before.child(i), after.child(i), after, within)) return false;
     return true;
   };
   if (!visit(loaded.doc, doc) || !edits.length) {

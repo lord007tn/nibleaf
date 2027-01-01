@@ -1,7 +1,7 @@
 // From the server container's /app directory with POSTGRES_URL set:
 // node --import tsx apps/server/src/scripts/component-exposure.ts
 import { pathToFileURL } from 'node:url';
-import { type ComponentPattern, componentMarkdown } from '@nibleaf/shared/reader-markdown';
+import { componentChanges } from '@nibleaf/shared/reader-markdown';
 import type { SnapshotPage } from '@nibleaf/shared/site';
 
 type Page = Pick<SnapshotPage, 'kind' | 'content'>;
@@ -22,8 +22,7 @@ export async function exposure(sites: AsyncIterable<Page[]>) {
     const site = new Set<keyof typeof result>();
     for (const page of pages) {
       if (page.kind !== 'PAGE') continue;
-      const found = new Set<ComponentPattern>();
-      componentMarkdown(page.content, (_line, _indent, pattern) => found.add(pattern));
+      const found = componentChanges(page.content);
       site.add('published');
       result.published.pages++;
       if (!found.size) continue;

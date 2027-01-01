@@ -266,6 +266,7 @@ it.each(listPages)('keeps the component and its text in the first item of %s', (
       }
     }
     if (page.includes('[ ]')) expect(load(source).doc.toString()).toContain('mdxOpaqueBlock');
+    else expect(load(source).doc.textContent).toBe('alphatangobravo');
     checkListEdits(source);
   }
 });
@@ -291,9 +292,13 @@ function checkListEdits(source: string) {
   }
 }
 
-it.each(['    alpha\n    bravo', '    alpha\n\n    * tango\n    * bravo', '    * alpha\n    * tango\n\n    bravo', '    - alpha\n\n    - [ ] bravo'])(
-  'keeps paragraph breaks and list markers when editing %s',
-  (body) => {
-    for (const [open, close] of wrappers) checkListEdits([open, body, close].join('\n'));
-  },
-);
+it.each([
+  ' - [ ] alpha\n\n   ~~~js\n     value\n   ~~~\n\n   tango\n\n - [ ] bravo',
+  '    alpha\n    bravo',
+  '    **alpha**\n    bravo',
+  '    alpha\n\n    * tango\n    * bravo',
+  '    * alpha\n    * tango\n\n    bravo',
+  '    - alpha\n\n    - [ ] bravo',
+])('keeps paragraph breaks and list markers when editing %s', (body) => {
+  for (const [open, close] of wrappers) checkListEdits([open, body, close].join('\n'));
+});

@@ -1761,6 +1761,45 @@ function linePrefixedRanges(
   return ranges;
 }
 
+// A task item can discard its first paragraph when it contains a component,
+// or invent an empty task before ordinary bullets. Keep those components as
+// source. Also protect soft wraps and tight star lists newly exposed as prose.
+function unsafeComponentBodies(
+  source: string,
+  layout: MarkdownLayout,
+  containers: Container[],
+  margins: ReadonlyMap<number, string>,
+  mask: Uint8Array,
+) {
+  if (!containers.length || (!margins.size && !/\[[ xX]\]/.test(source))) return [];
+  const tasks = new Set<Container>();
+  const bullets = new Set<Container>();
+  const unsafe = new Set<Container>();
+  const nested = new Set(containers.filter((c) => !c.html).map((c) => c.parent));
+  const rows = layout.lineStarts.map((start, i) => ({ start, end: layout.lineStarts[i + 1] ?? source.length }));
+  const owners = innermostContainers(containers, rows);
+  const prose = /^(?:[\p{L}\p{N}]|[*_~`[]\S)/u;
+  let previous = '';
+  for (const [i, row] of rows.entries()) {
+    const owner = owners[i] ?? -1;
+    const component = containers[owner];
+    const prior = previous;
+    previous = '';
+    if (!component || component.html || mask[row.start]) continue;
+    const text = source.slice(row.start, row.end).trim();
+    if (!text || text.startsWith('<') || text.endsWith('*/}')) continue;
+    const task = /^[-+*][ \t]+\[[ xX]\](?:[ \t]|$)/.test(text);
+    if (task) tasks.add(component);
+    else if (/^[-+*][ \t]/.test(text)) bullets.add(component);
+    if (tasks.has(component) && (nested.has(owner) || bullets.has(component))) unsafe.add(component);
+    if ((margins.get(lineOf(layout.lineStarts, component.start))?.length ?? 0) < 4) continue;
+    previous = text;
+    if (!prior || owners[i - 1] !== owner) continue;
+    if ((/^\*\s/.test(prior) && /^\*\s/.test(text)) || (prose.test(prior) && prose.test(text))) unsafe.add(component);
+  }
+  return [...unsafe].map((range) => sourceRange(source, layout, range, range.name));
+}
+
 /** Add raw HTML (comments, and HTML read as indented code inside a component) to
  *  the opaque ranges, widening any raw HTML range to what keeps it byte for byte
  *  (see rawHtmlRange). Ranges inside a wider one are dropped. */
@@ -1772,6 +1811,7 @@ function keepRawHtml(
   authored: SourceRange[],
   extra: Array<Span & { inCode: boolean; name: string }>,
   margins: ReadonlyMap<number, string>,
+  mask: Uint8Array,
 ): SourceRange[] {
   const list: Array<Omit<Container, 'parent'>> = [];
   // For linePrefixedRanges: the containers the editor structures (a broken opener is
@@ -1800,7 +1840,7 @@ function keepRawHtml(
   ].sort((a, b) => a.start - b.start);
   const innermost = innermostContainers(containers, candidates);
   const widening = wideningTargets(layout, containers, margins);
-  const kept = [...opaque];
+  const kept = [...opaque, ...unsafeComponentBodies(source, layout, containers, margins, mask)];
   // Many candidates can widen to the same container: it is kept once.
   const keptContainers = new Set<Span>();
   for (const [index, candidate] of candidates.entries()) {
@@ -2169,6 +2209,7 @@ function prepareMdxForEditor(authored: string, blockTokens?: MarkdownBlockTokens
         .map((token) => ({ start: token.start, end: token.end, inCode: true, name: token.name })),
     ],
     margins,
+    mask,
   );
   const protectedBlocks = outermostRanges(scanDocusaurus(source).blocks.filter(({ start }) => !mask[start]));
   if (protectedBlocks.length) {
