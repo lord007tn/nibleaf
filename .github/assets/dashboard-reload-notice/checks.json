@@ -1,0 +1,365 @@
+{
+  "attempted": [],
+  "evidence": [
+    {
+      "name": "editor-en-390-light",
+      "control": {
+        "x": 356,
+        "y": 17,
+        "width": 14,
+        "height": 14
+      },
+      "after": {
+        "x": 356,
+        "y": 17,
+        "width": 14,
+        "height": 14
+      },
+      "notice": {
+        "x": 8,
+        "y": 774,
+        "width": 374,
+        "height": 62
+      }
+    },
+    {
+      "name": "editor-en-390-dark",
+      "control": {
+        "x": 356,
+        "y": 17,
+        "width": 14,
+        "height": 14
+      },
+      "after": {
+        "x": 356,
+        "y": 17,
+        "width": 14,
+        "height": 14
+      },
+      "notice": {
+        "x": 8,
+        "y": 774,
+        "width": 374,
+        "height": 62
+      },
+      "sheet": "one inline notice above footer, close clicked, fixed notice returned"
+    },
+    {
+      "name": "editor-en-1440-light",
+      "control": {
+        "x": 1178.71875,
+        "y": 16,
+        "width": 83.296875,
+        "height": 16
+      },
+      "after": {
+        "x": 1178.71875,
+        "y": 16,
+        "width": 83.296875,
+        "height": 16
+      },
+      "notice": {
+        "x": 505.859375,
+        "y": 942,
+        "width": 428.265625,
+        "height": 50
+      }
+    },
+    {
+      "name": "editor-en-1440-dark",
+      "control": {
+        "x": 1178.71875,
+        "y": 16,
+        "width": 83.296875,
+        "height": 16
+      },
+      "after": {
+        "x": 1178.71875,
+        "y": 16,
+        "width": 83.296875,
+        "height": 16
+      },
+      "notice": {
+        "x": 505.859375,
+        "y": 942,
+        "width": 428.265625,
+        "height": 50
+      }
+    },
+    {
+      "name": "editor-ar-390-light",
+      "control": {
+        "x": 20,
+        "y": 17,
+        "width": 14,
+        "height": 14
+      },
+      "after": {
+        "x": 20,
+        "y": 17,
+        "width": 14,
+        "height": 14
+      },
+      "notice": {
+        "x": 8,
+        "y": 774,
+        "width": 374,
+        "height": 62
+      },
+      "sheet": "one inline notice above footer, close clicked, fixed notice returned"
+    },
+    {
+      "name": "editor-ar-390-dark",
+      "control": {
+        "x": 20,
+        "y": 17,
+        "width": 14,
+        "height": 14
+      },
+      "after": {
+        "x": 20,
+        "y": 17,
+        "width": 14,
+        "height": 14
+      },
+      "notice": {
+        "x": 8,
+        "y": 774,
+        "width": 374,
+        "height": 62
+      },
+      "sheet": "one inline notice above footer, close clicked, fixed notice returned"
+    },
+    {
+      "name": "editor-ar-1440-light",
+      "control": {
+        "x": 154.59375,
+        "y": 16,
+        "width": 98.921875,
+        "height": 16
+      },
+      "after": {
+        "x": 154.59375,
+        "y": 16,
+        "width": 98.921875,
+        "height": 16
+      },
+      "notice": {
+        "x": 474.9375,
+        "y": 942,
+        "width": 490.125,
+        "height": 50
+      }
+    },
+    {
+      "name": "editor-ar-1440-dark",
+      "control": {
+        "x": 154.59375,
+        "y": 16,
+        "width": 98.921875,
+        "height": 16
+      },
+      "after": {
+        "x": 154.59375,
+        "y": 16,
+        "width": 98.921875,
+        "height": 16
+      },
+      "notice": {
+        "x": 474.9375,
+        "y": 942,
+        "width": 490.125,
+        "height": 50
+      }
+    },
+    {
+      "name": "dashboard-en-390-light",
+      "control": {
+        "x": 40,
+        "y": 1348,
+        "width": 310,
+        "height": 240
+      },
+      "after": {
+        "x": 40,
+        "y": 1348,
+        "width": 310,
+        "height": 240
+      },
+      "notice": {
+        "x": 8,
+        "y": 774,
+        "width": 374,
+        "height": 62
+      }
+    },
+    {
+      "name": "dashboard-en-390-dark",
+      "control": {
+        "x": 40,
+        "y": 1348,
+        "width": 310,
+        "height": 240
+      },
+      "after": {
+        "x": 40,
+        "y": 1348,
+        "width": 310,
+        "height": 240
+      },
+      "notice": {
+        "x": 8,
+        "y": 774,
+        "width": 374,
+        "height": 62
+      }
+    },
+    {
+      "name": "dashboard-en-1440-light",
+      "control": {
+        "x": 321,
+        "y": 801,
+        "width": 1046,
+        "height": 240
+      },
+      "after": {
+        "x": 321,
+        "y": 801,
+        "width": 1046,
+        "height": 240
+      },
+      "notice": {
+        "x": 505.859375,
+        "y": 942,
+        "width": 428.265625,
+        "height": 50
+      }
+    },
+    {
+      "name": "dashboard-en-1440-dark",
+      "control": {
+        "x": 321,
+        "y": 801,
+        "width": 1046,
+        "height": 240
+      },
+      "after": {
+        "x": 321,
+        "y": 801,
+        "width": 1046,
+        "height": 240
+      },
+      "notice": {
+        "x": 505.859375,
+        "y": 942,
+        "width": 428.265625,
+        "height": 50
+      }
+    },
+    {
+      "name": "dashboard-ar-390-light",
+      "control": {
+        "x": 40,
+        "y": 1261.5,
+        "width": 310,
+        "height": 240
+      },
+      "after": {
+        "x": 40,
+        "y": 1261.5,
+        "width": 310,
+        "height": 240
+      },
+      "notice": {
+        "x": 8,
+        "y": 774,
+        "width": 374,
+        "height": 62
+      }
+    },
+    {
+      "name": "dashboard-ar-390-dark",
+      "control": {
+        "x": 40,
+        "y": 1261.5,
+        "width": 310,
+        "height": 240
+      },
+      "after": {
+        "x": 40,
+        "y": 1261.5,
+        "width": 310,
+        "height": 240
+      },
+      "notice": {
+        "x": 8,
+        "y": 774,
+        "width": 374,
+        "height": 62
+      }
+    },
+    {
+      "name": "dashboard-ar-1440-light",
+      "control": {
+        "x": 73,
+        "y": 801,
+        "width": 1046,
+        "height": 240
+      },
+      "after": {
+        "x": 73,
+        "y": 801,
+        "width": 1046,
+        "height": 240
+      },
+      "notice": {
+        "x": 474.9375,
+        "y": 942,
+        "width": 490.125,
+        "height": 50
+      }
+    },
+    {
+      "name": "dashboard-ar-1440-dark",
+      "control": {
+        "x": 73,
+        "y": 801,
+        "width": 1046,
+        "height": 240
+      },
+      "after": {
+        "x": 73,
+        "y": 801,
+        "width": 1046,
+        "height": 240
+      },
+      "notice": {
+        "x": 474.9375,
+        "y": 942,
+        "width": 490.125,
+        "height": 50
+      }
+    },
+    {
+      "name": "support-ar-390-light",
+      "control": {
+        "x": 40,
+        "y": 1261.5,
+        "width": 310,
+        "height": 240
+      },
+      "after": {
+        "x": 40,
+        "y": 1261.5,
+        "width": 310,
+        "height": 240
+      },
+      "notice": {
+        "x": 8,
+        "y": 669,
+        "width": 374,
+        "height": 62
+      }
+    }
+  ]
+}
