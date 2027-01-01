@@ -52,6 +52,7 @@ describe('AI archive', () => {
           answer: 'Use settings [S1]',
           rewritten_query: '',
           status: 'answered',
+          truncated: 1,
           no_answer_reason: '',
           citations: JSON.stringify([{ id: 'S1', pageId: 'setup', title: 'Setup', path: 'setup', heading: 'Users', anchor: 'users' }]),
           suggestions: '[]',
@@ -66,7 +67,7 @@ describe('AI archive', () => {
     );
     mocks.query.mockResolvedValueOnce(reply([]));
     expect(await queryAiConversation(scope, 'conversation')).toMatchObject({
-      turns: [{ version: 'v2', citations: [{ id: 'S1', heading: 'Users', anchor: 'users' }] }],
+      turns: [{ version: 'v2', truncated: true, citations: [{ id: 'S1', heading: 'Users', anchor: 'users' }] }],
     });
   });
   it.each([

@@ -4,6 +4,14 @@ import { answerText, buildHistory, citationParts, deriveConsent, errorKey, error
 
 const final = { answer: 'Verified [S1]' } as AiChatFinalEvent;
 describe('reader chat boundaries', () => {
+  it.each(['ع', 'ह'])('keeps the opening block and its question when clipping %s text', (letter) => {
+    const opening = letter.repeat(1000);
+    const answer = `${opening}\n\n${letter.repeat(3500)}`;
+    expect(buildHistory([{ question: 'Where?', final: { ...final, answer } }])).toEqual([
+      { role: 'user', content: 'Where?' },
+      { role: 'assistant', content: opening },
+    ]);
+  });
   it('synthesizes ordered AG-UI error events', () => {
     const events = errorSse('conversation', 'run', 'rate_limited')
       .trim()

@@ -3,6 +3,7 @@ import { fakeText } from '@tanstack/ai/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  info: vi.fn(),
   context: vi.fn(),
   runtime: vi.fn(),
   retrieve: vi.fn(),
@@ -38,6 +39,7 @@ const mocks = vi.hoisted(() => ({
   request: { current: new Request('http://localhost/api/public/sites/p/chat', { method: 'POST' }) },
 }));
 
+vi.mock('@nibleaf/logger', () => ({ createLogger: () => ({ info: mocks.info, warn: vi.fn() }) }));
 vi.mock('@/env', () => ({ env: { SEARCH_ANSWER_MIN_CONFIDENCE: 0.2, BETTER_AUTH_SECRET: 'test-secret-test-secret-test-secret-00' } }));
 vi.mock('@/lib/env-extras', () => ({ envExtras: mocks.extras }));
 vi.mock('hono/context-storage', () => ({ getContext: () => ({ req: { raw: mocks.request.current } }) }));
@@ -754,9 +756,10 @@ describe('reader AI chat stream', () => {
     mocks.stream.mockImplementationOnce((options) => actual.streamGroundedChat({ ...options, adapter }));
     const shape = chatTurnShape(body(), 'en');
     const events = await readEvents(await chatSite('project-1', body()));
-    expect(events.find((event) => event.name === AI_CHAT_EVENT.final)?.value).toMatchObject({
+    expect(aiChatFinalEventSchema.parse(events.find((event) => event.name === AI_CHAT_EVENT.final)?.value)).toMatchObject({
       status: 'answered',
       answer: 'Run the installer. [S1]',
+      truncated: true,
     });
     const input = chatCallInputBounds(shape);
     expect(mocks.reserve.mock.calls[0]?.[2]).toBe(
@@ -766,6 +769,29 @@ describe('reader AI chat stream', () => {
     await vi.waitFor(() => expect(mocks.settle).toHaveBeenCalled());
     // Suggestions reported 40 tokens. The aborted generation reported nothing.
     expect(mocks.settle.mock.calls[0]?.[3]).toBe(chatCallInputBounds(shape, read).generation + 9600 + 40);
+    await vi.waitFor(() =>
+      expect(mocks.recordTurn).toHaveBeenCalledWith(expect.objectContaining({ truncated: true, usageEstimated: true, outputTokens: 3210 })),
+    );
+    expect(mocks.info.mock.calls).toEqual([
+      [{ truncated: true, chunkCount: 1, retrievalConfidence: 0.8, pageContext: false }, 'AI chat returned an answer'],
+    ]);
+  });
+
+  it('marks a cut refusal in the final event, content-free log and archive', async () => {
+    const actual = await vi.importActual<typeof import('@nibleaf/search')>('@nibleaf/search');
+    const adapter = fakeText();
+    adapter.setResponses([{ text: 'Run the comm', finishReason: 'length' }]);
+    mocks.stream.mockImplementationOnce((options) => actual.streamGroundedChat({ ...options, adapter }));
+    const events = await readEvents(await chatSite('project-1', body()));
+    expect(aiChatFinalEventSchema.parse(events.find((event) => event.name === AI_CHAT_EVENT.final)?.value)).toMatchObject({
+      status: 'no_answer',
+      noAnswerReason: 'unverified',
+      truncated: true,
+    });
+    await vi.waitFor(() => expect(mocks.recordTurn).toHaveBeenCalledWith(expect.objectContaining({ truncated: true })));
+    expect(mocks.info.mock.calls).toEqual([
+      [{ reason: 'unverified', truncated: true, chunkCount: 1, retrievalConfidence: 0.8, pageContext: false }, 'AI chat returned no answer'],
+    ]);
   });
 
   it('answers and suggests from the sources that fit the context budget, and estimates them as sent', async () => {
