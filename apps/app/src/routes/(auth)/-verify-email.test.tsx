@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   checkLink: vi.fn(),
   send: vi.fn(),
   verify: vi.fn(),
+  success: vi.fn(),
   navigate: vi.fn(),
   push: vi.fn(),
   search: {} as Record<string, string | undefined>,
@@ -59,7 +60,7 @@ vi.mock('@/services/auth-client', () => ({
   authClient: { verifyEmail: mocks.checkLink, emailOtp: { sendVerificationOtp: mocks.send, verifyEmail: mocks.verify } },
   useSession: () => ({ data: null }),
 }));
-vi.mock('sonner', () => ({ toast: { success: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { success: mocks.success } }));
 
 import { Route } from './verify-email';
 
@@ -78,7 +79,7 @@ describe('verify email recovery', () => {
     mocks.search = {};
     mocks.checkLink.mockResolvedValue({ error: { code: 'INVALID_TOKEN' } });
     mocks.send.mockResolvedValue({ error: null });
-    mocks.verify.mockResolvedValue({ error: null });
+    mocks.verify.mockResolvedValue({ data: { status: true, token: 'first-session' }, error: null });
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -138,6 +139,17 @@ describe('verify email recovery', () => {
     expect(mocks.verify).toHaveBeenCalledWith({ email: 'writer@example.test', otp: '123456' });
     // The invitation survives the recovery.
     expect(mocks.push).toHaveBeenCalledWith('/accept-invite/inv-1');
+  });
+
+  it('sends a verified visitor without a new session to log in with the original destination', async () => {
+    mocks.search = { email: 'writer@example.test', invite: 'inv-1', next: '/app/projects/p1' };
+    mocks.verify.mockResolvedValue({ data: { status: true, token: null }, error: null });
+    await render();
+    await enter('[data-input-otp]', '123456');
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/sign-in', replace: true, search: mocks.search });
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.success).toHaveBeenCalledWith('Email verified', { description: 'Log in to your account' });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('asks for the address when neither the link nor a session has one, then takes the code', async () => {

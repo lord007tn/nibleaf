@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import type { MintlifyImportBody } from '@nibleaf/validators';
 import { unzipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ImportChanges } from '../branches';
 import { MAX_IMPORT_FILES, parseFrontmatter } from './content';
 import { type ImportSummary, startImportProgress } from './types';
 
@@ -18,6 +19,7 @@ import { type ImportSummary, startImportProgress } from './types';
 const mem = vi.hoisted(() => ({
   rows: [] as Array<{
     id: string;
+    branchId: string;
     kind: 'GROUP' | 'PAGE';
     languageId: string;
     parentId: string | null;
@@ -57,6 +59,10 @@ vi.mock('@nibleaf/logger', async (original) => ({
 vi.mock('@nibleaf/database', () => ({
   prisma: {
     page: {
+      updateMany: async ({ where, data }: { where: { branchId: string }; data: { languageId: string; branchId: string } }) => {
+        for (const page of mem.rows) if (page.branchId === where.branchId) Object.assign(page, data);
+      },
+
       findMany: async ({ where }: { where: { id?: { in: string[] } } }) => {
         const path = (id: string): string => {
           const row = mem.rows.find((page) => page.id === id);
@@ -66,22 +72,30 @@ vi.mock('@nibleaf/database', () => ({
         return mem.rows.filter((row) => !where.id || where.id.in.includes(row.id)).map((row) => ({ id: row.id, path: path(row.id), kind: row.kind }));
       },
     },
-    branch: { findFirst: vi.fn(async () => null), deleteMany: vi.fn(async () => ({ count: 1 })) },
+    branch: { delete: vi.fn(), findFirst: vi.fn(async () => null), deleteMany: vi.fn(async () => ({ count: 1 })) },
     project: { update: vi.fn(async () => ({})) },
     language: {
       findUniqueOrThrow: vi.fn(async () => ({ code: 'en' })),
-      findFirst: vi.fn(async ({ where }: { where: { code: { equals: string } } }) =>
-        [...mem.languages.values()].find((language) => language.code.toLowerCase() === where.code.equals.toLowerCase()),
-      ),
+      findMany: async () =>
+        [...mem.languages.values()].map((language) => ({
+          ...language,
+          isDefault: language.code === 'en',
+          updatedAt: new Date(0),
+          projectTranslations: [],
+        })),
     },
   },
 }));
 vi.mock('../branches', () => ({
+  mergeBranch: vi.fn(),
   captureImportDraft: vi.fn(async () => 'draft-before-source-read'),
-  createImportVersionBranch: vi.fn(async () => ({ id: 'other-version', name: 'import-mintlify-0b1c2d3e' })),
+  createImportVersionBranch: vi.fn(async () => ({ id: `other-version-${mem.nextId++}`, name: 'import-mintlify-0b1c2d3e' })),
   createImportReplacementBranch: vi.fn(async () => ({ id: 'import-branch', name: 'import-mintlify-9f8e7d6c' })),
   getDefaultBranch: vi.fn(async () => ({ id: 'main-version', name: 'main' })),
-  promoteImportReplacementBranch: vi.fn(async () => ({})),
+  promoteImportReplacementBranch: vi.fn(async (...args: unknown[]) => {
+    const changes = args[8] as ImportChanges;
+    await changes.apply(prisma);
+  }),
 }));
 vi.mock('../languages', () => ({
   createLanguage: vi.fn(async (_projectId: string, body: { code: string }) => {
@@ -117,15 +131,25 @@ vi.mock('./persistence', () => ({
   defaultImportTarget: async (projectId: string) => ({ projectId, branchId: 'branch', languageId: 'lang-en' }),
   removeImportPlaceholders: async () => 0,
   ensureGroupPage: async (
-    target: { languageId: string },
+    target: { languageId: string; branchId: string },
     group: { parentId: string | null; title: string; slug: string; icon?: string; position?: number },
   ) => {
     const found =
       mem.rows.find(
-        (row) => row.languageId === target.languageId && row.kind === 'GROUP' && row.parentId === group.parentId && row.slug === group.slug,
+        (row) =>
+          row.branchId === target.branchId &&
+          row.languageId === target.languageId &&
+          row.kind === 'GROUP' &&
+          row.parentId === group.parentId &&
+          row.slug === group.slug,
       ) ??
       mem.rows.find(
-        (row) => row.languageId === target.languageId && row.kind === 'GROUP' && row.parentId === group.parentId && row.title === group.title,
+        (row) =>
+          row.branchId === target.branchId &&
+          row.languageId === target.languageId &&
+          row.kind === 'GROUP' &&
+          row.parentId === group.parentId &&
+          row.title === group.title,
       );
     if (found) {
       found.position = group.position;
@@ -134,6 +158,7 @@ vi.mock('./persistence', () => ({
     const row = {
       id: `row-${mem.nextId++}`,
       kind: 'GROUP' as const,
+      branchId: target.branchId,
       languageId: target.languageId,
       parentId: group.parentId,
       slug: group.slug,
@@ -145,7 +170,7 @@ vi.mock('./persistence', () => ({
     return row.id;
   },
   reserveImportPage: async (
-    target: { languageId: string },
+    target: { languageId: string; branchId: string },
     page: {
       parentId: string | null;
       slug: string;
@@ -161,7 +186,12 @@ vi.mock('./persistence', () => ({
     },
   ) => {
     const found = mem.rows.find(
-      (row) => row.languageId === target.languageId && row.kind === 'PAGE' && row.parentId === page.parentId && row.slug === page.slug,
+      (row) =>
+        row.branchId === target.branchId &&
+        row.languageId === target.languageId &&
+        row.kind === 'PAGE' &&
+        row.parentId === page.parentId &&
+        row.slug === page.slug,
     );
     if (found) {
       if (page.hidden !== undefined) found.hidden = page.hidden;
@@ -179,6 +209,7 @@ vi.mock('./persistence', () => ({
     mem.rows.push({
       id,
       kind: 'PAGE' as const,
+      branchId: target.branchId,
       languageId: target.languageId,
       parentId: page.parentId,
       slug: page.slug,
@@ -228,6 +259,92 @@ beforeEach(() => {
 });
 
 describe('unlisted Mintlify files', () => {
+  it.each([false, true])('applies .mintignore beside docs.json before reading any page (replace=%s)', async (replaceExisting) => {
+    mem.repoFiles.set('docs/docs.json', JSON.stringify({ navigation: { pages: ['intro'] } }));
+    mem.repoFiles.set('docs/.mintignore', '# Drafts\r\nprivate/\r\n*.mdx\r\n!intro.mdx\r\n!allowed.mdx');
+    mem.repoFiles.set('docs/intro.mdx', '[One](/private/one) [Two](/two) [Allowed](/allowed)');
+    mem.repoFiles.set('docs/private/one.md', 'Private');
+    mem.repoFiles.set('docs/two.mdx', '---\npublic: false\n---\nHidden');
+    mem.repoFiles.set('docs/allowed.mdx', '[Two](/two)');
+    const reads = vi.spyOn(mem.repoFiles, 'get');
+    try {
+      await runImport({ replaceExisting });
+      expect(reads).not.toHaveBeenCalledWith('docs/private/one.md');
+      expect(reads).not.toHaveBeenCalledWith('docs/two.mdx');
+      expect(mem.rows.filter((row) => row.kind === 'PAGE').map((row) => row.slug)).toEqual(replaceExisting ? ['intro'] : ['intro', 'allowed']);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it('matches paths case-sensitively, including a directory of three dots', async () => {
+    setNavigation({ pages: ['api'] });
+    mem.repoFiles.set('.mintignore', 'API.mdx\n.../');
+    mem.repoFiles.set('.../private.mdx', 'Excluded');
+    mem.repoFiles.set('api.mdx', 'Public');
+    expect((await runImport()).imported).toBe(1);
+  });
+
+  it('does not copy excluded absolute GitHub images from this ref or its pinned commit', async () => {
+    setNavigation({ pages: ['intro'] });
+    vi.mocked(findImportedAsset).mockResolvedValue({ url: '/stored.png' } as never);
+    mem.repoFiles.set('.mintignore', 'private/');
+    mem.repoFiles.set('private/a b.png', 'Excluded');
+    mem.repoFiles.set(
+      'intro.mdx',
+      [
+        '![A](https://raw.githubusercontent.com/Acme/docs/main/private/a%20b.png?raw=true)',
+        '<img src="https://github.com/acme/docs/raw/pinned-sha/private/a%20b.png" />',
+        '![B](https://github.com/acme/docs/blob/main/private/a%20b.png?raw=true)',
+        '![C](https://raw.githubusercontent.com/acme/docs/refs/heads/main/private/a%20b.png)',
+        '![D](https://api.github.com/repos/acme/docs/contents/private/a%20b.png?ref=main)',
+        '![Other](https://raw.githubusercontent.com/acme/docs/next/private/a%20b.png)',
+        '![Elsewhere](https://raw.githubusercontent.com/other/docs/main/private/a%20b.png)',
+      ].join('\n'),
+    );
+    await runImport();
+    expect(findImportedAsset).toHaveBeenCalledTimes(2);
+    expect(mem.rows[0]?.content).toContain('![Other](/stored.png)');
+    expect(mem.rows[0]?.content).toContain('![Elsewhere](/stored.png)');
+  });
+
+  it.each(['#'.repeat(65_537), 'x\n'.repeat(1025), '*a'.repeat(9)])('refuses an oversized or complex .mintignore before staging', async (pattern) => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('.mintignore', pattern);
+    mem.repoFiles.set('intro.mdx', 'Intro');
+    await expect(runImport()).rejects.toMatchObject({ code: 'import:limit', details: { reason: 'mintignore_limit' } });
+    expect(mem.rows).toEqual([]);
+  });
+
+  it('bounds wildcard matching across the tree without blocking the event loop', async () => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('.mintignore', `${'*a'.repeat(8)}b`);
+    mem.repoFiles.set(`${'a'.repeat(190)}.mdx`, 'Unlisted');
+    mem.repoFiles.set('intro.mdx', 'Intro');
+    const tick = vi.fn();
+    const timer = setTimeout(tick, 25);
+    try {
+      await expect(runImport()).rejects.toMatchObject({ code: 'import:limit', details: { reason: 'mintignore_limit' } });
+      expect(tick).toHaveBeenCalledOnce();
+      expect(mem.rows).toEqual([]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }, 4000);
+
+  it('stops if a listed .mintignore file cannot be read', async () => {
+    setNavigation({ pages: ['intro'] });
+    mem.repoFiles.set('.mintignore', 'internal.mdx');
+    mem.repoFiles.set('intro.mdx', 'Intro');
+    const read = vi.spyOn(mem.repoFiles, 'get').mockReturnValueOnce(undefined);
+    try {
+      await expect(runImport()).rejects.toMatchObject({ code: 'import:incomplete', details: { path: '.mintignore' } });
+      expect(mem.rows).toEqual([]);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   const scan = (count: number, read: (file: string) => Promise<string | null>) => {
     const access = new MintlifyAccess(read, false);
     const files = new Set([
@@ -672,6 +789,7 @@ describe('Mintlify replacement safety', () => {
       undefined,
       expect.anything(),
       new Map(),
+      expect.objectContaining({ temporaryIds: [] }),
     );
   });
 
@@ -717,8 +835,8 @@ describe('Mintlify replacement safety', () => {
 
   it.each([
     ['one set of pages', [{ group: 'Docs', pages: ['intro'] }], false],
-    ['languages', { languages: [{ language: 'en', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, true],
-    ['versions', { versions: [{ version: 'v2', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, true],
+    ['languages', { languages: [{ language: 'en', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, false],
+    ['versions', { versions: [{ version: 'v2', groups: [{ group: 'Docs', pages: ['intro'] }] }] }, false],
   ])('knows whether the site may have changed when a source with %s fails', async (_case, navigation, mayHaveChanged) => {
     setNavigation(navigation);
     mem.repoFiles.set('intro.mdx', '# Intro');
@@ -747,7 +865,7 @@ const preservingDocsTree = async () => {
     return row ? `${route(row.parentId)}/${row.slug}` : '';
   };
   const tree = () =>
-    mem.rows.map(({ id: _id, parentId, content, ...row }) => ({
+    mem.rows.map(({ id: _id, branchId: _branchId, parentId, content, ...row }) => ({
       ...row,
       parent: mem.rows.find((candidate) => candidate.id === parentId)?.slug ?? null,
       path: `${route(parentId)}/${row.slug}`,
@@ -892,10 +1010,7 @@ describe('mintlify importNodes slug collisions', () => {
       const pages = mem.rows.filter((row) => row.kind === 'PAGE');
       expect(pages).toHaveLength(1);
       expect(pages[0]?.content).toBe(`# Intro\n\n${literal}\n\n![Real](${hosted})`);
-      expect(summary.warnings).toEqual([
-        expect.stringMatching(/Mintlify dashboard/),
-        'Replaced the existing draft navigation only after the complete Mintlify import succeeded.',
-      ]);
+      expect(summary.warnings).toEqual([expect.stringMatching(/Mintlify dashboard/)]);
     }
     expect(findImportedAsset).toHaveBeenCalledTimes(2);
     expect(storeAsset).not.toHaveBeenCalled();
@@ -1103,6 +1218,20 @@ describe('a source version the site already has', () => {
       expect(JSON.stringify(summary)).not.toContain('import-mintlify-');
     },
   );
+
+  it('reports version collisions and replacement in the selected interface language', async () => {
+    siteHas('v2');
+    setNavigation({ versions: [...versions, { version: 'main', pages: ['welcome'] }] });
+    mem.repoFiles.set('welcome.mdx', '# Welcome');
+    const report = await mintlifyImporter.run({
+      organizationId: 'org',
+      projectId: 'project',
+      locale: 'ar',
+      input: { repo: 'acme/docs', replaceExisting: true },
+    });
+    expect(report.warnings).toContain('استُوردت صفحات «v2» إلى الإصدار الذي يحمل الاسم نفسه. ويبقى «main» الإصدار الافتراضي.');
+    expect(report.warnings).toContain('استُبدلت قائمة التنقّل في المسودة بقائمة المستودع.');
+  });
 
   it('names a default version that was renamed by its current name', async () => {
     siteHas('v2');

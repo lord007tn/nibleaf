@@ -226,6 +226,7 @@ export function ImportTab({ projectId }: { projectId?: string }) {
       return `${t('settings.import.incomplete')}${error.path ? ` (${error.sourceFile ? `${error.sourceFile}: ` : ''}${error.path})` : ''}`;
     }
     if (error.code === 'import:limit') {
+      if (error.reason === 'mintignore_limit') return t('settings.import.mintlify.ignoreLimit');
       return error.limit === undefined ? t('settings.import.limit') : t('settings.import.nodeLimit', { limit: error.limit });
     }
     return importReasonMessage(t, error);

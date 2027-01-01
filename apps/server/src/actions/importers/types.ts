@@ -47,6 +47,7 @@ interface ImporterContext<TInput = unknown> {
   input: TInput;
   /** Kept up to date while it runs. */
   progress?: ImportProgress;
+  signal?: AbortSignal;
 }
 
 /** A single import source (Mintlify, Ghost, …). */
