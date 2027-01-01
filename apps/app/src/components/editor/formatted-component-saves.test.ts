@@ -197,3 +197,12 @@ it('keeps the ending after the final changed line of a block', () => {
   boldBeta();
   expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('beta', '**beta**'));
 });
+
+it.each(['Tip', 'Note'])('retries the literal save when Enter at the start of a %s fails to reopen', (tag) => {
+  const source = `<${tag}>\n  Alpha beta gamma\n</${tag}>\n\n<Note>\n    Deep\n\n        code\n</Note>`;
+  const loaded = load(source);
+  if (tag === 'Note') editor.view.dispatch(editor.state.tr.insertText('New ', position('Deep')));
+  enterBefore('Alpha');
+  const expected = source.replace('  Alpha', '\nAlpha');
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(tag === 'Note' ? expected.replace('Deep', 'New Deep') : expected);
+});
