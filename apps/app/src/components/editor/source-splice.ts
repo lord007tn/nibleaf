@@ -1824,6 +1824,7 @@ function independentEdits(
   storage: MarkdownStorage,
   parse: (source: string) => PMNode,
   serialize: (block: PMNode) => string,
+  literalOnly: boolean,
 ): string | undefined {
   const { source } = loaded;
   if (!source.includes('<') || source.includes('[^') || loaded.doc.childCount !== doc.childCount || !containsComponent(loaded.doc)) return;
@@ -1861,6 +1862,7 @@ function independentEdits(
       wrap(after.node),
       serialize,
       parse,
+      { pageEnding: endings?.dominant ?? '\n', literalOnly },
     );
     if (candidate !== undefined) {
       kept = true;
@@ -1879,7 +1881,9 @@ function independentEdits(
     }
     parts.fill('', from + 1, to);
   }
-  if (!kept || !rewritten) return;
+  // A local paragraph rewrite can preserve the source of every block.
+  // Only the older literal-only pass needs a whole-block rewrite.
+  if (!kept || (literalOnly && !rewritten)) return;
   const page = parts.join('');
   // Reject a replacement that changes the way the reader groups a neighbor
   // (for example a list continuation or a fence extending into the next block).
@@ -1901,27 +1905,37 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
   if (!loaded || written === '' || markdown === loaded.source) return asWritten;
   const { source } = loaded;
   if (source.slice(0, source.length - finalLineEnding(source).length) === loaded.serialized) return asWritten;
-  try {
+  if (!exceedsUtf8Bytes(source, SPLICE_MAX_BYTES)) {
     const { doc, schema } = editor.state;
     const parse = (text: string) => createDocument(storage.parser.parse(normalizeLineEndings(text)), schema);
     const serialize = (block: PMNode) => storage.serializeBlocks(schema.topNodeType.create(null, block)).markdown;
-    const candidate = exceedsUtf8Bytes(source, SPLICE_MAX_BYTES)
-      ? undefined
-      : (editedComponentSource(loaded, doc, serialize, parse) ?? independentEdits(loaded, doc, storage, parse, serialize));
-    if (candidate !== undefined && !exceedsUtf8Bytes(candidate, SPLICE_MAX_BYTES)) {
-      const parsed = parse(candidate);
-      const comparable = (node: PMNode) =>
-        storage
-          .serializeBlocks(node)
-          .markdown.split('\n')
-          .map((line) => line.trimEnd())
-          .join('\n');
-      if (comparable(parsed) === comparable(doc)) {
-        return { markdown: candidate, rewritten: NOTHING_REWRITTEN };
+    const comparable = (node: PMNode) =>
+      storage
+        .serializeBlocks(node)
+        .markdown.split('\n')
+        .map((line) => line.trimEnd())
+        .join('\n');
+    // A child rewrite can fail on reload even when the previous literal
+    // splice would work. Check each candidate against its own expected edit.
+    for (const mode of ['page', 'blocks', 'literal'] as const) {
+      try {
+        let expected = doc;
+        const candidate =
+          mode === 'page'
+            ? editedComponentSource(loaded, doc, serialize, parse, {
+                onSplit(normalized) {
+                  expected = normalized;
+                },
+              })
+            : independentEdits(loaded, doc, storage, parse, serialize, mode === 'literal');
+        if (candidate === undefined || exceedsUtf8Bytes(candidate, SPLICE_MAX_BYTES)) continue;
+        if (comparable(parse(candidate)) === comparable(expected)) {
+          return { markdown: candidate, rewritten: NOTHING_REWRITTEN };
+        }
+      } catch {
+        // Try the next candidate before falling back to the page writer.
       }
     }
-  } catch {
-    // A failed candidate must still get the usual top-level source splice.
   }
   try {
     const { doc, schema } = editor.state;

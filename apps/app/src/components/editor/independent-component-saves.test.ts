@@ -114,11 +114,8 @@ it('keeps the following paragraph inside a note when an indented example contain
   const loaded = load('<Note>\n\n    <Tip>\n    Example\n    </Tip>\n\nStill inside\n\n</Note>');
   expect(loaded.doc.firstChild?.lastChild?.textContent).toBe('Still inside');
 });
-// Enter and mark changes still use the page writer. These bytes were
-// captured with the editor on main at 1e7fa7bbf, including its literal
-// wrapper in the code sample. The final paragraph must remain inside.
-const tipWrapper =
-  '<div data-callout="" data-variant="tip" data-mdx-source-open="%3CTip%3E%0A" data-mdx-source-close="%0A%3C%2FTip%3E" data-mdx-source-original="%7B%7D">';
+// The last paragraph stays inside the component. Rewriting it must not
+// replace the indented Tip in the preceding example with an editor wrapper.
 it.each([
   ['<Note>', '</Note>'],
   ['<Tabs>\n  <Tab>', '  </Tab>\n</Tabs>'],
@@ -135,22 +132,7 @@ it.each([
       expect(editor.commands.toggleBold()).toBe(true);
     }
     const last = split ? 'Last \n\none' : '**Last** one';
-    const expected = [
-      open.replace('\n  ', '\n'),
-      '```',
-      'Intro **b**',
-      tipWrapper,
-      '',
-      'Inner',
-      '</div>',
-      '```',
-      '',
-      last,
-      close.trimStart(),
-      '',
-      'After **bold**',
-    ].join('\n');
-    expect.soft(emitPreservingSource(editor, loaded).markdown).toBe(expected);
+    expect.soft(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('Last one', last));
   }
   const indented = source.replace('Last', '    Last');
   const loaded = load(indented);

@@ -53,9 +53,9 @@ export interface SourceLineEndings {
 /** `source` with LF endings: what the editor reads. */
 export const normalizeLineEndings = (source: string): string => (source.includes('\r') ? source.replace(CARRIAGE_RETURN, '\n') : source);
 
-/** The line endings of `source`, or null when it has only LF (nothing to restore). */
-export function readLineEndings(source: string): SourceLineEndings | null {
-  if (!source.includes('\r')) return null;
+/** Return null when only LF is needed. For a block, supply the page's ending for new lines. */
+export function readLineEndings(source: string, pageEnding?: LineEnding): SourceLineEndings | null {
+  if (!source.includes('\r') && (!pageEnding || pageEnding === '\n')) return null;
   const lines: string[] = [];
   const endings: LineEnding[] = [];
   const counts = { '\r\n': 0, '\n': 0, '\r': 0 };
@@ -70,7 +70,7 @@ export function readLineEndings(source: string): SourceLineEndings | null {
   lines.push(source.slice(start));
   // Ties go to CRLF, then LF: a page with any CR was written with CR in mind.
   const dominant: LineEnding = counts['\r\n'] >= counts['\n'] && counts['\r\n'] >= counts['\r'] ? '\r\n' : counts['\n'] >= counts['\r'] ? '\n' : '\r';
-  return { source, normalized: lines.join('\n'), lines, endings, dominant };
+  return { source, normalized: lines.join('\n'), lines, endings, dominant: pageEnding ?? dominant };
 }
 
 /** The ending `source` ends with, or '' (a page's last line break, which the serializer leaves out). */
