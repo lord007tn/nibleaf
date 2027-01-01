@@ -191,7 +191,7 @@ it.each([
   ['changed mark', paragraph, 'mark'],
   ['multiple edits', note('Target\n\nOther'), 'multiple'],
   ['syntax in the edit', paragraph, 'syntax'],
-] as const)('uses the regular save without parsing or building a replacement for %s', (_reason, component, action) => {
+] as const)('uses the regular save without parsing or building a replacement for %s', (_reason, component, action?: string) => {
   const loaded = load(`${component}\n\n__untouched__\n\n${largePadding}`);
   let start = -1;
   loaded.doc.descendants((node, pos) => {
