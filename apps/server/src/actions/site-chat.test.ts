@@ -1,4 +1,5 @@
 import { AI_CHAT_EVENT, aiChatFinalEventSchema, aiChatFollowUpsEventSchema, type SiteChatBody } from '@nibleaf/validators';
+import { fakeText } from '@tanstack/ai/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -742,6 +743,27 @@ describe('reader AI chat stream', () => {
     });
     await readEvents(await chatSite('project-1', body()));
     expect(mocks.suggest.mock.calls[0]?.[0].chunks.map((item: SearchChunk) => item.pageId)).toEqual(['sync', 'install']);
+  });
+
+  it('reserves and settles the full answer backstop when the provider ignores the limit without reporting usage', async () => {
+    const actual = await vi.importActual<typeof import('@nibleaf/search')>('@nibleaf/search');
+    const adapter = fakeText();
+    adapter.setResponses([{ text: `Run the installer. [S1]\n\n${'more '.repeat(4000)}` }]);
+    mocks.stream.mockImplementationOnce((options) => actual.streamGroundedChat({ ...options, adapter }));
+    const shape = chatTurnShape(body(), 'en');
+    const hold = chatTurnReservation(shape);
+    mocks.reserve.mockResolvedValueOnce({ ...reservation, reservedTokens: hold });
+    const events = await readEvents(await chatSite('project-1', body()));
+    expect(events.find((event) => event.name === AI_CHAT_EVENT.final)?.value).toMatchObject({
+      status: 'answered',
+      answer: 'Run the installer. [S1]',
+    });
+    const input = chatCallInputBounds(shape);
+    expect(hold).toBe(input.generation + input.followUps + CHAT_MIN_SOURCES_TOKENS + 9600 + CHAT_OUTPUT_TOKEN_LIMITS.followUps);
+    const read = mocks.stream.mock.calls[0]?.[0].chunks;
+    await vi.waitFor(() => expect(mocks.settle).toHaveBeenCalled());
+    // Suggestions reported 40 tokens. The aborted generation reported nothing.
+    expect(mocks.settle.mock.calls[0]?.[3]).toBe(chatCallInputBounds(shape, read).generation + 9600 + 40);
   });
 
   it('answers and suggests from the sources that fit the context budget, and estimates them as sent', async () => {

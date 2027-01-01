@@ -86,11 +86,24 @@ describe('chat citation policy', () => {
     expect(result).toMatchObject({ status: 'no_answer', citations: [] });
     expect(result.answer).toContain(expected);
   });
-  it.each(['a', 'ع'])('cuts off a provider ignoring output caps, including %s text without usage', async (letter) => {
-    const generation = run(`${letter.repeat(1500)} [S1]`);
+  it.each(['a', 'ع'])('stops a provider ignoring the answer limit and keeps only complete cited blocks (%s)', async (letter) => {
+    const adapter = fakeText();
+    let signal: AbortSignal | undefined;
+    const first = 'Run the installer. [S1]';
+    adapter.setResponses([
+      ({ request }) => {
+        signal = request.request?.signal ?? request.abortController?.signal;
+        return { text: `${first}\n\n${letter.repeat(20_000)} [S2]` };
+      },
+    ]);
+    const generation = streamGroundedChat({ adapter, model: 'fake', question: 'How?', history: [], chunks, language: 'en' });
     const output = (await collect(generation.deltas)).join('');
-    expect(new TextEncoder().encode(output).length).toBeLessThanOrEqual(CHAT_OUTPUT_TOKEN_LIMITS.answer);
-    expect(await generation.result).toMatchObject({ status: 'no_answer', noAnswerReason: 'unverified', truncated: true });
+    const result = await generation.result;
+    expect(signal?.aborted).toBe(true);
+    expect(tokenBound(output)).toBeLessThanOrEqual(9600);
+    expect(tokenBound(output)).toBeGreaterThan(9500);
+    expect(result).toMatchObject({ status: 'answered', answer: first, citations: [{ id: 'S1' }], truncated: true });
+    expect(result.usage).toBeUndefined();
   });
   it.each(['[S1, S2]', '[S1,S2]', '[S1; S2]', '[S1، S2]', '[S1،S2]', '[S1؛ S2]'])('normalizes %s and preserves first appearance', (marker) => {
     expect(validate(`Use s3 ${marker}`)).toMatchObject({ status: 'answered', answer: 'Use s3 [S1][S2]', citations: [{ id: 'S1' }, { id: 'S2' }] });
@@ -191,11 +204,33 @@ describe('streaming grounded chat with real TanStack fake adapter', () => {
     expect(await result).toMatchObject({ noAnswerReason: 'unverified', validationFailure: 'unknown_citation' });
   });
   it('settles without a delta consumer', async () => expect(await run('Yes [S1]').result).toMatchObject({ status: 'answered' }));
-  it('never accepts an answer cut off at the output cap, however well it cites', async () => {
+  it('rejects a single incomplete paragraph even with a citation before the cut', async () => {
     const adapter = fakeText();
     adapter.setResponses([{ text: 'Use s3 for storage [S1]. Then set the bucket', finishReason: 'length' }]);
     const result = await streamGroundedChat({ adapter, model: 'fake', question: 'How?', history: [], chunks, language: 'en' }).result;
     expect(result).toMatchObject({ status: 'no_answer', noAnswerReason: 'unverified', truncated: true, citations: [] });
+  });
+  it.each([
+    ['1. Open settings. [S1]\n2. Choose storage. [S2]', '\n3. Enter your bucket na'],
+    ['Set up storage. [S1]', '\n\nRun this:\n\n```sh\ninstall --bucket\n\n--region [S2]'],
+    ['Set up storage. [S1]', '\n~~~sh\ninstall --bucket'],
+    ['Set up storage. [S1]', '\n\nA second claim [S2] that ends mid'],
+    ['Set up storage. [S1]', ''],
+  ])('validates only the complete blocks at the provider limit: %s %s', async (complete, tail) => {
+    const adapter = fakeText();
+    adapter.setResponses([{ text: complete + tail, finishReason: 'length' }]);
+    const result = await streamGroundedChat({ adapter, model: 'fake', question: 'How?', history: [], chunks, language: 'en' }).result;
+    expect(result).toMatchObject({ status: 'answered', answer: complete, truncated: true });
+    expect(result.citations.map(({ id }) => id)).toEqual(complete.includes('[S2]') ? ['S1', 'S2'] : ['S1']);
+  });
+  it('still rejects an unknown citation in a complete block before a cut', async () => {
+    const adapter = fakeText();
+    adapter.setResponses([{ text: 'Use storage. [S99]\n\nThen choo', finishReason: 'length' }]);
+    const result = await streamGroundedChat({ adapter, model: 'fake', question: 'How?', history: [], chunks, language: 'en' }).result;
+    expect(result).toMatchObject({ status: 'no_answer', noAnswerReason: 'unverified', validationFailure: 'unknown_citation', truncated: true });
+  });
+  it('keeps the empty-answer reason for a blank completion', async () => {
+    expect(await run('  ').result).toMatchObject({ status: 'no_answer', noAnswerReason: 'empty' });
   });
   it('sanitizes provider errors and ends deltas', async () => {
     const adapter = fakeText();
@@ -282,6 +317,20 @@ describe('a bounded context and strict reservations', () => {
   // Real tokenizers, to check the bound against rather than the estimate.
   const encoders = [new Tiktoken(o200k_base), new Tiktoken(cl100k_base)];
   const realTokens = (text: string) => Math.max(...encoders.map((encoder) => encoder.encode(text).length));
+
+  it.each([
+    ['en', 'Open the storage settings and select the bucket for your documentation. [S1]', 33],
+    ['ar', 'افتح إعدادات التخزين واختر المجلد الذي تريد استخدامه لحفظ ملفات موقع التوثيق. [S1]', 11],
+  ])('returns the entire long cited %s answer within the provider token cap', async (language, paragraph, count) => {
+    const text = Array.from({ length: count }, () => paragraph).join('\n\n');
+    expect(tokenBound(text)).toBeGreaterThan(1200);
+    expect(realTokens(text)).toBeLessThan(CHAT_OUTPUT_TOKEN_LIMITS.answer);
+    const generation = run(text, language);
+    expect((await collect(generation.deltas)).join('')).toBe(text);
+    const result = await generation.result;
+    expect(result).toMatchObject({ status: 'answered', answer: text, citations: [{ id: 'S1' }] });
+    expect(result.truncated).toBeUndefined();
+  });
 
   it('bounds any text at one token per byte, digits and rare characters included', () => {
     // Long texts break into short pieces; unbroken runs stay short, since the
