@@ -386,3 +386,18 @@ export function editedComponentSource(
   }
   return output + loaded.source.slice(cursor);
 }
+
+// Check the one bounded replacement against the transaction, including
+// opaque children and marks. Never retry a failed check on a large page.
+export function checkedComponentSource(
+  source: string,
+  at: number,
+  length: number,
+  value: string,
+  expected: PMNode,
+  parse: (source: string) => PMNode,
+) {
+  const candidate = source.slice(0, at) + value + source.slice(at + length);
+  const reopened = parse(candidate);
+  if (reopened.childCount === 1 && reopened.firstChild?.eq(expected)) return candidate;
+}

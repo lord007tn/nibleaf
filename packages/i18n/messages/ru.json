@@ -3273,6 +3273,7 @@
   "settings_integrations_verifiedtoast": "Проверка интеграции",
   "settings_integrations_deletedtoast": "Интеграция удалена",
   "settings_integrations_testmessage": "Интеграция Nibleaf прошла успешно.",
+  "marketing.alternatives.other": "Другие альтернативы",
   "marketing.release.searchPublishing": "Встроенный полнотекстовый и нечёткий поиск при каждой публикации",
   "marketing.release.searchCapability": "Встроенный полнотекстовый и нечёткий поиск",
   "marketing.release.stack": "PostgreSQL, Hono, TanStack Start, BullMQ, встроенный поиск, S3-совместимое хранилище и дополнительные сервисы Qdrant и ClickHouse образуют архитектуру развёртывания. Пошаговый установщик Docker Compose устанавливает v0.2.1 из закреплённого публичного контейнера, который публикуется только для linux/amd64.",

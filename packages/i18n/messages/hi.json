@@ -3166,6 +3166,7 @@
   "settings_integrations_verifiedtoast": "एकीकरण सत्यापित",
   "settings_integrations_deletedtoast": "एकीकरण नष्ट कर दिया",
   "settings_integrations_testmessage": "Nibleaf एकीकरण सत्यापन सफल रहा।",
+  "marketing.alternatives.other": "अन्य विकल्प",
   "marketing.release.searchPublishing": "हर प्रकाशन पर अंतर्निहित पूर्ण-पाठ और अनुमानित खोज",
   "marketing.release.searchCapability": "अंतर्निहित पूर्ण-पाठ और अनुमानित खोज",
   "marketing.release.stack": "PostgreSQL, Hono, TanStack Start, BullMQ, अंतर्निहित खोज, S3-compatible storage और वैकल्पिक Qdrant व ClickHouse सेवाएँ deployment architecture बनाती हैं। Guided Docker Compose installer pinned public container से v0.2.1 इंस्टॉल करता है; यह container केवल linux/amd64 के लिए प्रकाशित है।",

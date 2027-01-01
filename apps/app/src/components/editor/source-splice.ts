@@ -2,7 +2,7 @@ import { exceedsUtf8Bytes } from '@nibleaf/shared/page-limits';
 import { readerBlocks } from '@nibleaf/shared/reader-blocks';
 import { createDocument, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { editedComponentSource } from './component-child-source';
+import { checkedComponentSource, editedComponentSource } from './component-child-source';
 import { type LoadedMarkdown, markdownToEmit } from './editor-change-origin';
 import { type FootnoteLabels, footnoteLabels, LABELS_AS_WRITTEN } from './footnote-labels';
 import { FOOTNOTE_LINE, labelKey } from './footnote-source';
@@ -110,8 +110,11 @@ interface MarkdownStorage {
 }
 
 /** Past this, reading the page back takes too long while someone writes (about 55 ms at
- *  this size in Chrome, on a laptop), so it is saved as the serializer writes it. */
+ *  this size in Chrome, on a laptop). Only check a standalone component above it. */
 export const SPLICE_MAX_BYTES = 64 * 1024;
+// Reopening a table with many short rows can be particularly
+// expensive while typing. Keep this smaller than the whole-page limit.
+const COMPONENT_MAX_BYTES = 1024;
 
 const NOTHING_REWRITTEN: readonly RewrittenPart[] = [];
 const NO_USES: LabelUses = { named: new Set(), used: new Set() };
@@ -1815,6 +1818,97 @@ function containsComponent(block: PMNode): boolean {
   return found;
 }
 
+// Find a single path through the transaction. In particular, a changed
+// list or table must still have exactly the same structure and marks.
+function changedChild(before: PMNode, after: PMNode) {
+  if (!before.sameMarkup(after) || before.childCount !== after.childCount) return;
+  let changed = -1;
+  for (let i = 0; i < before.childCount; i++) {
+    if (before.child(i) === after.child(i)) continue;
+    if (changed !== -1) return;
+    changed = i;
+  }
+  if (changed !== -1) return { before: before.child(changed), after: after.child(changed) };
+}
+
+// Spaces that Markdown would collapse or trim cannot survive a reload.
+function plainWords(text: string) {
+  return /^[\p{L}\p{M}\p{N} ]+$/u.test(text) && !/^ | {2}| $/.test(text);
+}
+
+function largeComponentEdit(loaded: LoadedPage, doc: PMNode, serialize: (block: PMNode) => string, parse: (source: string) => PMNode) {
+  const { source } = loaded;
+  // The reader strips MDX comments, including ones between a label and its colon.
+  if (!source.includes('<') || source.includes('[^') || source.includes(']:') || source.includes(']{/*')) return;
+  const change = changedChild(loaded.doc, doc);
+  if (!change) return;
+  const { before, after } = change;
+  const open = String(before.attrs.sourceOpen ?? '').trim();
+  const close = String(before.attrs.sourceClose ?? '').trim();
+  if (!open || !close || !before.sameMarkup(after)) return;
+  const start = source.indexOf(open);
+  const last = source.indexOf(close);
+  if (start < 0 || last <= start || start !== source.lastIndexOf(open) || last !== source.lastIndexOf(close)) return;
+  const end = last + close.length;
+  if (start && !/\r?\n\r?\n$/.test(source.slice(Math.max(0, start - 4), start))) return;
+  if (end !== source.length && !/^\r?\n(?:\r?\n|$)/.test(source.slice(end))) return;
+  const original = source.slice(start, end);
+  if (exceedsUtf8Bytes(original, COMPONENT_MAX_BYTES)) return;
+
+  function apply(at: number, removed: string, value: string) {
+    if (exceedsUtf8Bytes(serialize(after), COMPONENT_MAX_BYTES)) return;
+    const encoder = new TextEncoder();
+    if (encoder.encode(original).length - encoder.encode(removed).length + encoder.encode(value).length > COMPONENT_MAX_BYTES) return;
+    const candidate = checkedComponentSource(original, at, removed.length, value, after, parse);
+    if (candidate !== undefined) return source.slice(0, start) + candidate + source.slice(end);
+  }
+
+  // A new paragraph after the sole paragraph can use the page's line
+  // ending without reflowing anything or joining a neighboring block.
+  if (before.childCount === 1 && after.childCount === 2 && before.child(0).eq(after.child(0))) {
+    const first = before.child(0);
+    const second = after.child(1);
+    if (first.type.name !== 'paragraph' || !first.sameMarkup(second) || !plainWords(second.textContent) || serialize(second) !== second.textContent)
+      return;
+    const line = serialize(first);
+    const indent = /^\n( {0,3})/.exec(original.slice(open.length))?.[1];
+    if (!line || indent === undefined || original !== `${open}\n${indent}${line}\n${close}`) return;
+    const ending = readLineEndings(source)?.dominant ?? '\n';
+    const insert = ending + indent + second.textContent + ending;
+    return apply(original.length - close.length, '', insert);
+  }
+
+  // Locate the whole changed block, not just a word that could also be
+  // in an attribute or opaque child. A compact table, lazy quote, etc.
+  // cannot be matched by its serialization and needs the regular writer.
+  let block = changedChild(before, after);
+  while (block?.before.attrs.sourceOpen) block = changedChild(block.before, block.after);
+  if (!block) return;
+  let leaf = block;
+  while (!leaf.before.isText) {
+    // The transaction retains the original fence lines, so a reopened edit cannot match it.
+    if (leaf.before.attrs.sourceFenceLines) return;
+    if (leaf.after.isTextblock && /^[ \t]|[ \t]{2}|[ \t]$/.test(leaf.after.textContent)) return;
+    const child = changedChild(leaf.before, leaf.after);
+    if (!child) return;
+    leaf = child;
+  }
+  const old = leaf.before.text;
+  const next = leaf.after.text;
+  if (!old || !next || !leaf.before.sameMarkup(leaf.after) || !plainWords(old.trim()) || !plainWords(next.trim())) return;
+  if (old.startsWith(' ') !== next.startsWith(' ') || old.endsWith(' ') !== next.endsWith(' ')) return;
+  // Four-space indentation in a tab can load as code. Match the literal
+  // line in that case, without introducing the writer's synthetic fence.
+  const indented = block.before.type.name === 'codeBlock' && !block.before.attrs.sourceFenceOpen;
+  const written = indented ? old : serialize(block.before).replace(/\n$/, '');
+  const at = original.indexOf(written);
+  const offset = written.indexOf(old);
+  if (at < open.length || at !== original.lastIndexOf(written) || offset < 0 || offset !== written.lastIndexOf(old)) return;
+  const prefix = original.slice(original.lastIndexOf('\n', at - 1) + 1, at);
+  if (!/^ *$/.test(prefix) || !/^\r?\n/.test(original.slice(at + written.length))) return;
+  return apply(at + offset, old, next);
+}
+
 /** One formatted paragraph can need the whole-block writer while a separate
  * component needs its original children. Restrict this pass to stable block
  * boundaries. Definitions, moves and ambiguous groups need the page splice. */
@@ -1905,10 +1999,19 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
   if (!loaded || written === '' || markdown === loaded.source) return asWritten;
   const { source } = loaded;
   if (source.slice(0, source.length - finalLineEnding(source).length) === loaded.serialized) return asWritten;
-  if (!exceedsUtf8Bytes(source, SPLICE_MAX_BYTES)) {
-    const { doc, schema } = editor.state;
-    const parse = (text: string) => createDocument(storage.parser.parse(normalizeLineEndings(text)), schema);
-    const serialize = (block: PMNode) => storage.serializeBlocks(schema.topNodeType.create(null, block)).markdown;
+  const { doc, schema } = editor.state;
+  const parse = (text: string) => createDocument(storage.parser.parse(normalizeLineEndings(text)), schema);
+  const serialize = (block: PMNode) => storage.serializeBlocks(schema.topNodeType.create(null, block)).markdown;
+  const large = exceedsUtf8Bytes(source, SPLICE_MAX_BYTES);
+  if (large || exceedsUtf8Bytes(written, SPLICE_MAX_BYTES)) {
+    try {
+      const page = largeComponentEdit(loaded, doc, serialize, parse);
+      if (page !== undefined) return { markdown: page, rewritten: NOTHING_REWRITTEN };
+    } catch {
+      // A component that cannot be checked in isolation needs the regular save.
+    }
+  }
+  if (!large) {
     const comparable = (node: PMNode) =>
       storage
         .serializeBlocks(node)
@@ -1938,7 +2041,6 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
     }
   }
   try {
-    const { doc, schema } = editor.state;
     const saved = storage.serializeBlocks(doc);
     const group = (labels: FootnoteLabels) =>
       groupSource(labels.hide(lines), writtenBlocks(loaded.doc, storage.serializeBlocks(loaded.doc), labels), labels);
@@ -1958,7 +2060,7 @@ export function emitPreservingSource(editor: Editor, loaded: LoadedPage | null):
     const runs = editedRuns(groups, comparison, current);
     const endings = readLineEndings(source);
     const oneEnding = !endings || endings.endings.every((ending) => ending === endings.dominant);
-    const mayKeep = oneEnding && !exceedsUtf8Bytes(source, SPLICE_MAX_BYTES) && !exceedsUtf8Bytes(saved.markdown, SPLICE_MAX_BYTES);
+    const mayKeep = oneEnding && !large && !exceedsUtf8Bytes(saved.markdown, SPLICE_MAX_BYTES);
     const reread = (text: string) => {
       const again = createDocument(storage.parser.parse(text), schema);
       return writtenBlocks(again, storage.serializeBlocks(again), labels);

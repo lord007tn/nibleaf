@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readerBlocks, readerNodes, readerTree } from '@nibleaf/shared/testing/reader-tree';
 import { Editor } from '@tiptap/core';
+import { EditorState } from '@tiptap/pm/state';
 import { afterAll, expect, it, vi } from 'vitest';
 import * as componentSource from './component-child-source';
 import { emitPreservingSource, SPLICE_MAX_BYTES } from './source-splice';
@@ -47,16 +48,213 @@ it('keeps a list note intact when an earlier paragraph changes on a page with mi
   edit('Lead\n\n- item\r\n\n  <Note>\n    Text\n  </Note>', 'Lead');
 });
 
-it('keeps neighboring tabs up to the byte limit and uses the regular save above it', () => {
+it('limits the check to a standalone component when the page crosses 64 KiB', () => {
   const start = `${tabs}\n\nعربي `;
   const page = start + 'x'.repeat(SPLICE_MAX_BYTES - new TextEncoder().encode(start).length);
-  edit(page.slice(0, -5));
-  for (const source of [page, `${page}x`]) {
+  for (const source of [page.slice(0, -5), page, `${page}x`, `Lead\n\n${page}x`, `Long ${'x'.repeat(SPLICE_MAX_BYTES)}\n\n${tabs}`]) edit(source);
+}, 30_000);
+
+it('uses the regular save for ambiguous or oversized component slices', () => {
+  const padding = 'word '.repeat(13_108);
+  for (const [source, inserted] of [
+    [`${tabs}\n${padding}`, 'New '],
+    [`${tabs}\n\n${tabs}\n\n${padding}`, 'New '],
+    [`${tabs}\n\n${padding}`, padding],
+  ] as const) {
     const loaded = load(source);
+    let start = -1;
     loaded.doc.descendants((node, pos) => {
-      if (node.text === 'Text') editor.view.dispatch(editor.state.tr.insertText('New ', pos));
+      if (node.text === 'Text') start = pos;
     });
-    expect(emitPreservingSource(editor, loaded)).toEqual(baseline(loaded));
+    expect(start).toBeGreaterThan(0);
+    // Use the real transaction document without dispatching a 64 KiB paste in jsdom.
+    const doc = editor.state.tr.insertText(inserted, start).doc;
+    const state = vi.spyOn(editor, 'state', 'get').mockReturnValue(EditorState.create({ doc }));
+    try {
+      const result = emitPreservingSource(editor, loaded);
+      expect(result.markdown).toContain(`${inserted}Text`);
+      expect(result).toEqual(baseline(loaded));
+    } finally {
+      state.mockRestore();
+    }
+  }
+}, 30_000);
+
+it.each([
+  ['empty item in a quote', '<Tip>\n\ttab\n\n> - beta\n\n</Tip>', 'empty'],
+  ['heading against the next block', '<Tip>\n## beta\n\ttab\n</Tip>', 'split'],
+  ['marker below a heading', '<Tip>\n## beta\n</Tip>', 'marker'],
+  ['last row with mixed endings', '<Tip>\n| h |\n| --- |\n| one |\n| beta |\r\n</Tip>', 'row'],
+  ['quote inside a list', '- item\n\n  <Note>\n  > - beta\n  </Note>', 'empty'],
+] as const)('skips the standalone check on a large page for %s', (_name, component, action) => {
+  const loaded = load(`${'x'.repeat(SPLICE_MAX_BYTES)}\n\n${component}`);
+  let pos = -1;
+  loaded.doc.descendants((node, at) => {
+    if (node.text === 'beta') pos = at;
+  });
+  expect(pos).toBeGreaterThan(0);
+  editor.commands.setTextSelection(pos + (action === 'split' ? 2 : 4));
+  if (action === 'empty') editor.view.dispatch(editor.state.tr.delete(pos, pos + 4));
+  else if (action === 'row') expect(editor.commands.deleteRow()).toBe(true);
+  else {
+    expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+    if (action === 'marker') editor.view.dispatch(editor.state.tr.insertText('~~~'));
+  }
+  const { markdown } = editor.storage as unknown as { markdown: { parser: { parse(text: string): string } } };
+  const parse = vi.spyOn(markdown.parser, 'parse');
+  try {
+    const result = emitPreservingSource(editor, loaded);
+    expect(parse.mock.calls.some(([text]) => text.includes('</'))).toBe(false);
+    expect(result).toEqual(baseline(loaded));
+  } finally {
+    parse.mockRestore();
+  }
+});
+
+const largePadding = 'x'.repeat(SPLICE_MAX_BYTES);
+const expanding = '[y] zz '.repeat(8800);
+const prose = `${'A line of **prose** with some words.\n\n'.repeat(1900)}done`;
+const definition = '<Note>\n- Text here\n\n  [foo]: /x\n</Note>';
+const edited = '<Note>\n- New Text here\n</Note>';
+
+it.each([
+  ['shortcut', `See [foo].\n\n${definition}`, `See [foo](/x).\n\n${edited}`, largePadding],
+  ['image', `![a][foo]\n\n${definition}`, `![a](/x)\n\n${edited}`, largePadding],
+  ['shadowed target', `See [foo].\n\n${definition.replace('/x', '/right')}\n\n[foo]: /wrong`, `See [foo](/right).\n\n${edited}`, prose],
+  ['expanded page', `${expanding} see [foo]\n\n${definition}`, `${'\\[y\\] zz '.repeat(8800)}see [foo](/x)\n\n${edited}`, 'last'],
+  [
+    'numbered step',
+    'See [foo].\n\n<Steps>\n<Step title="A">\n1. Text here\n\n   [foo]: /x\n</Step>\n</Steps>',
+    'See [foo](/x).\n\n<Steps>\n<Step title="A">\n1. New Text here\n</Step>\n</Steps>',
+    largePadding,
+  ],
+  [
+    'tab',
+    'See [foo].\n\n<Tabs>\n<Tab title="A">\n- Text here\n\n  [foo]: /x\n</Tab>\n</Tabs>',
+    'See [foo](/x).\n\n<Tabs>\n<Tab title="A">\n- New Text here\n</Tab>\n</Tabs>',
+    largePadding,
+  ],
+])('keeps the resolved link when editing a list containing its definition (%s)', (_name, source, expected, tail) => {
+  const loaded = load(`${source}\n\n${tail}`);
+  loaded.doc.descendants((node, pos) => {
+    if (node.text === 'Text here') editor.view.dispatch(editor.state.tr.insertText('New ', pos));
+  });
+  const saved = emitPreservingSource(editor, loaded).markdown;
+  expect(saved.endsWith(`\n\n${tail}`)).toBe(true);
+  expect(saved.slice(0, -tail.length - 2)).toBe(expected);
+});
+
+it('uses the page ending for new lines in a large page with an LF component', () => {
+  const source = `<Note>\n  Text here\n</Note>\r\n\r\n${largePadding}\r\n\r\nother\r\n`;
+  const loaded = load(source);
+  loaded.doc.descendants((node, pos) => {
+    if (node.text === 'Text here') editor.commands.setTextSelection(pos + node.text.length);
+  });
+  expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+  editor.view.dispatch(editor.state.tr.insertText('typed'));
+  expect(emitPreservingSource(editor, loaded).markdown).toBe(source.replace('Text here\n', 'Text here\n\r\n  typed\r\n'));
+});
+
+const commented = 'See [foo].\n\n<Note>\n- Target\n\n  [foo]{/* c */}: /right\n</Note>\n\n[foo]{/* c */}: /wrong';
+const sentence = 'Target text here with **bold** words.';
+const note = (body: string) => `<Note>\n${body}\n</Note>`;
+const paragraph = note(sentence);
+const limit = note(`  Target\n\n${'x'.repeat(1024 - note('  Target\n\n').length)}`);
+
+it.each([
+  ['reference inside a quote', `${note('Target [foo]')}\n\n> [foo]: /x`],
+  ['comment inside a definition', commented],
+  ['footnote', note('Target [^foot]')],
+  ['duplicate opening tag', `${paragraph}\n\n<Note>`],
+  ['duplicate closing tag', `${paragraph}\n\n</Note>`],
+  ['no blank line before', `Intro\n${paragraph}`],
+  ['no blank line after', `${paragraph}\nMore`],
+  ['oversized source', limit.replace('xxx', 'xxxx')],
+  ['oversized output', limit],
+  ['replacement alone over the cap', limit.replace('xxx', 'x')],
+  ['oversized UTF-8 source', limit.replace('x', 'س')],
+  ['repeated words in a list', note('- Target\n- Target')],
+  ['unmatched block prefix', note('<Tip>Target</Tip>')],
+  ['empty new paragraph', note('Target'), 'split'],
+  ['changed block type', paragraph, 'heading'],
+  ['leading space', paragraph, 'leading'],
+  ['trailing space', paragraph, 'trailing'],
+  ['double space', paragraph, 'space'],
+  ['new word and a space', paragraph, 'word'],
+  ['space after Enter', paragraph, 'split'],
+  ['space before Enter', paragraph, 'after'],
+  ['different emphasis in a quote', note('> Target text here __b__\n>\n> More')],
+  ['different marker in a quoted list', note('> * Target text here\n> * More')],
+  ['lazy continuation', note('> Target text here\nmore')],
+  ['compact table', note('|Name|Flag|Notes|\n|---|---|---|\n|Target text here|x|y|')],
+  ['fenced code', note('\nIntro\n```js\nbeta\n```\n'), 'fence'],
+  ['ambiguous paragraph', note('Target\n\nTarget')],
+  ['changed mark', paragraph, 'mark'],
+  ['multiple edits', note('Target\n\nOther'), 'multiple'],
+  ['syntax in the edit', paragraph, 'syntax'],
+] as const)('uses the regular save without parsing or building a replacement for %s', (_reason, component, action?: string) => {
+  const fenced = action === 'fence';
+  const target = fenced ? 'beta' : 'Target';
+  const tail = fenced ? largePadding : `__untouched__\n\n${largePadding}`;
+  const loaded = load(`${component}\n\n${tail}`);
+  let start = -1;
+  loaded.doc.descendants((node, pos) => {
+    if (node.text?.startsWith(target)) start = pos;
+  });
+  expect(start).toBeGreaterThan(0);
+  editor.commands.setTextSelection(start);
+  const middle = start + target.length;
+  if (fenced) editor.view.dispatch(editor.state.tr.insertText('X', start + 2));
+  else if (action === 'heading') expect(editor.commands.setHeading({ level: 2 })).toBe(true);
+  else if (action === 'mark') {
+    editor.commands.setTextSelection({ from: start, to: middle });
+    editor.commands.toggleBold();
+  } else if (action === 'multiple') editor.view.dispatch(editor.state.tr.insertText('X', middle + 2).insertText('X', start));
+  else if (action === 'trailing') editor.view.dispatch(editor.state.tr.insertText(' ', start + sentence.replaceAll('**', '').length));
+  else if (action === 'leading') editor.view.dispatch(editor.state.tr.insertText(' ', start));
+  else if (action === 'space' || action === 'word') editor.view.dispatch(editor.state.tr.insertText(action === 'space' ? ' ' : ' new ', middle));
+  else if (action === 'split' || action === 'after') {
+    editor.commands.setTextSelection(middle + Number(action === 'after'));
+    expect(editor.commands.keyboardShortcut('Enter')).toBe(true);
+  } else editor.view.dispatch(editor.state.tr.insertText(action === 'syntax' ? '# ' : 'New ', start));
+  expect(editor.state.doc.eq(loaded.doc)).toBe(false);
+  expect(loaded.serialized).not.toBe(loaded.source);
+  const { markdown } = editor.storage as unknown as { markdown: { parser: { parse(text: string): string } } };
+  const parse = vi.spyOn(markdown.parser, 'parse');
+  const candidate = vi.spyOn(componentSource, 'checkedComponentSource');
+  try {
+    const result = emitPreservingSource(editor, loaded);
+    expect(candidate).not.toHaveBeenCalled();
+    expect(parse).not.toHaveBeenCalled();
+    expect(result).toEqual(baseline(loaded));
+  } finally {
+    candidate.mockRestore();
+    parse.mockRestore();
+  }
+});
+
+it.each([
+  ['prose', sentence],
+  ['list', '- Target text here\n- other'],
+  ['quote', '> Target text here'],
+  ['table', '| Name | Flag |\n| --- | --- |\n| Target text here | x |'],
+])('checks just the replacement once for a large page with %s', (_kind, body) => {
+  const component = note(body);
+  const loaded = load(`${component}\n\n__untouched__\n\n${largePadding}`);
+  loaded.doc.descendants((node, pos) => {
+    if (node.text?.startsWith('Target')) editor.view.dispatch(editor.state.tr.insertText('New ', pos));
+  });
+  const { markdown } = editor.storage as unknown as { markdown: { parser: { parse(text: string): string } } };
+  const parse = vi.spyOn(markdown.parser, 'parse');
+  const candidate = vi.spyOn(componentSource, 'checkedComponentSource');
+  try {
+    const result = emitPreservingSource(editor, loaded);
+    expect(candidate).toHaveBeenCalledTimes(1);
+    expect(parse.mock.calls.map(([source]) => source)).toEqual([component.replace('Target', 'New Target')]);
+    expect(result.markdown).toBe(loaded.source.replace('Target', 'New Target'));
+  } finally {
+    candidate.mockRestore();
+    parse.mockRestore();
   }
 });
 
@@ -116,10 +314,12 @@ it('skips a repeated label in an opening tag when editing the matching paragraph
 
 function baseline(loaded: ReturnType<typeof load>) {
   const disabled = vi.spyOn(componentSource, 'editedComponentSource').mockReturnValue(undefined);
+  const bounded = vi.spyOn(componentSource, 'checkedComponentSource').mockReturnValue(undefined);
   try {
     return emitPreservingSource(editor, loaded);
   } finally {
     disabled.mockRestore();
+    bounded.mockRestore();
   }
 }
 
