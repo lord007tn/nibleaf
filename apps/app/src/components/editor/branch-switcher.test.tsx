@@ -266,6 +266,16 @@ describe('BranchSwitcher promote review', () => {
 });
 
 describe('BranchSwitcher promote refusals', () => {
+  it.each(['en', 'ar'] as const)('%s: names the section that cannot fit in Trash', async (locale) => {
+    mocks.locale = locale;
+    mocks.merge.mockImplementation((_input: unknown, options: { onError: (error: unknown) => void }) =>
+      options.onError(new ApiResponseError('Too large', 413, 'page:trash_too_large', undefined, 'guide/billing')),
+    );
+    const onSwitch = await promote(preview([]));
+    expect(toast.error).toHaveBeenCalledWith(`${translate('editor.trash.tooLarge')} (/guide/billing)`);
+    expect(onSwitch).not.toHaveBeenCalled();
+  });
+
   it.each(['en', 'ar'] as const)('%s: a version with no fork baseline explains why, with one "Switch to main" action', async (locale) => {
     mocks.locale = locale;
     const onSwitch = await promote(preview([], false));
