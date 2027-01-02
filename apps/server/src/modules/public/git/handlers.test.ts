@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@nibleaf/database', () => {
   const prisma = {
+    deployment: { aggregate: vi.fn(async () => ({ _max: { version: null } })) },
     gitConnection: { findUnique: vi.fn(async () => null) },
     project: { findUnique: vi.fn(async () => ({ organizationId: 'destination-org' })) },
     projectGitSettings: { findUnique: vi.fn(async () => ({ settings: { repo: 'acme/docs' } })) },
