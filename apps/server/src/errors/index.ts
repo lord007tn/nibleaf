@@ -56,6 +56,7 @@ export type ErrorCode =
   | 'branch:main_changed'
   | 'branch:baseline_missing'
   | 'branch:promote_blocked'
+  | 'branch:promote_timed_out'
   | 'branch:importing'
   | 'storage:error'
   | 'asset:in_use'
@@ -168,6 +169,7 @@ const ERROR_STATUS = {
   'branch:main_changed': 409,
   'branch:baseline_missing': 409,
   'branch:promote_blocked': 409,
+  'branch:promote_timed_out': 503,
   'branch:importing': 409,
   'storage:error': 502,
   'asset:in_use': 409,

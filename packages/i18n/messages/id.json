@@ -2159,6 +2159,7 @@
   "error_branchbaselinemissing": "Nibleaf tidak dapat mengetahui apa yang berubah di main sejak versi ini dibuat: versi ini dibuat sebelum pembaruan ini, diimpor, disalin dari versi seperti itu, atau halaman main telah diganti sejak itu. Beralihlah ke main, buat versi baru di sana, dan pindahkan perubahan Anda ke dalamnya.",
   "error_branchimporting": "Versi ini milik impor yang masih berjalan. Setelah impor selesai, muat ulang halaman lalu coba lagi.",
   "error_promoteraced": "Seseorang menyimpan perubahan selama penggabungan. Tidak ada yang berubah; coba lagi.",
+  "error_promotetimedout": "Waktu penggabungan habis. Tidak ada yang berubah. Coba lagi.",
   "error_promoteblocked": "Penggabungan akan menempatkan halaman di dalam satu sama lain, jadi tidak ada yang berubah. Di versi tersebut, keluarkan salah satu halaman dari yang lain, lalu gabungkan lagi.",
   "error_toolarge": "Ukurannya terlalu besar. Coba file yang lebih kecil.",
   "error_ratelimited": "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.",

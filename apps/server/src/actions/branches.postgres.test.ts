@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PAGE_REVISION_MAX_BYTES } from '@nibleaf/shared/page-history';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /** Importing the server actions (Prisma client, i18n catalogs) can take well
  *  over vitest's 10 s hook default on a cold machine. */
@@ -277,6 +278,48 @@ describe.skipIf(process.env.BRANCH_PROMOTE_INTEGRATION !== '1')('promoting a ver
       { pageId: billing.id, userId: user.id, content: 'Last edit on main' },
     ]);
     expect((await db.prisma.page.findUniqueOrThrow({ where: { id: billing.id } })).content).toBe('Version edit');
+  });
+
+  it('rolls back History, main and the version when promotion times out after writing revisions', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
+    const { projectId, main, version, billing } = await fixture();
+    const copy = await copyIn(version.id, billing.path);
+    await db.prisma.page.update({ where: { id: copy.id }, data: { content: 'Revised in v2' } });
+    const before = await pagesOn(projectId, main.id);
+    const draft = await pagesOn(projectId, version.id);
+    const transaction = db.prisma.$transaction.bind(db.prisma);
+    const timeout = vi.spyOn(db.prisma, '$transaction').mockImplementationOnce((write, options) =>
+      transaction(async (tx) => {
+        await write(tx);
+        expect(await tx.pageRevision.count({ where: { projectId } })).toBe(1);
+        expect(await tx.branch.findUnique({ where: { id: version.id } })).toBeNull();
+        await tx.$executeRaw`SET LOCAL statement_timeout = '25ms'`;
+        await tx.$executeRaw`SELECT pg_sleep(1)`;
+      }, options),
+    );
+    try {
+      await expect(branches.mergeBranch(projectId, version.id)).rejects.toMatchObject({ status: 503, code: 'branch:promote_timed_out' });
+    } finally {
+      timeout.mockRestore();
+    }
+    expect(await db.prisma.pageRevision.count({ where: { projectId } })).toBe(0);
+    expect(await pagesOn(projectId, main.id)).toEqual(before);
+    expect(await pagesOn(projectId, version.id)).toEqual(draft);
+  });
+
+  it('reports renamed oversized pages at their promoted address, distinguishing languages', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
+    const { projectId, base, legacy } = await fixture();
+    const ar = await db.prisma.language.create({ data: { projectId, code: 'ar', label: 'Arabic' } });
+    const content = 'x'.repeat(PAGE_REVISION_MAX_BYTES);
+    await db.prisma.page.update({ where: { id: legacy.id }, data: { content } });
+    await db.prisma.page.create({ data: { ...base, languageId: ar.id, title: 'Legacy', slug: 'legacy', path: 'legacy', content } });
+    const version = await branches.createBranch(projectId, { name: 'renamed' });
+    await db.prisma.page.updateMany({
+      where: { branchId: version.id, path: 'legacy' },
+      data: { slug: 'archive', path: 'archive', content: 'New text' },
+    });
+    const result = await branches.mergeBranch(projectId, version.id);
+    expect(result).toMatchObject({ withoutHistory: expect.arrayContaining(['/archive (en)', '/archive (ar)']) });
+    expect(await db.prisma.page.count({ where: { projectId, branchId: base.branchId, path: 'archive', content: 'New text' } })).toBe(2);
   });
 
   it('promotes a project with more than 1,000 nested pages', { timeout: 180_000 }, async () => {
