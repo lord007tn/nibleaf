@@ -124,7 +124,7 @@ Someone who opened a pull request preview can still load its files for up to 15 
 
 If you restore a version while a Git push is importing, Nibleaf skips automatic publishing for that push. The imported changes stay in drafts. The next push publishes automatically, so pause pushes to keep the restored version live. Check **Settings → Git** and review the drafts before publishing manually. [#1088](https://github.com/lord007tn/nibleaf/issues/1088)
 
-The older one-way Git import can overwrite pages without saving the previous text in History. **Promote into main** saves the previous text unless the revision exceeds 512 KB. Pages removed from main during promotion bypass Trash. Before either operation, choose **Settings → Exports → One-time export → Download the original Markdown ZIP** to save drafts. [Portable exports](#operations-and-recovery) omit them. [#1083](https://github.com/lord007tn/nibleaf/issues/1083)
+The older one-way Git import can overwrite pages without saving the previous text in History. **Promote into main** saves the previous text unless the revision exceeds 512 KB. Pages removed from main during promotion go to Trash, where you can restore them for 30 days. Before either operation, choose **Settings → Exports → One-time export → Download the original Markdown ZIP** to save drafts. [Portable exports](#operations-and-recovery) omit them. [#1083](https://github.com/lord007tn/nibleaf/issues/1083)
 
 Changing a source page’s address can silently stop translation reviews for pages paired by address. Give both pages the same translation key before moving either and check coverage afterward. [#1055](https://github.com/lord007tn/nibleaf/issues/1055)
 

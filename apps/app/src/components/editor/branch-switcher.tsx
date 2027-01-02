@@ -110,6 +110,10 @@ export function BranchSwitcher({
       onError: (e) => {
         const message = friendlyErrorMessage(t, e, 'editor.branch.mergeError');
         if (e instanceof ApiResponseError) {
+          if (e.code === 'page:trash_too_large' && e.path) {
+            toast.error(`${message} (/${e.path})`);
+            return;
+          }
           // Main changed again, or the moves clash: review the fresh list.
           const fresh = e.code === 'branch:main_changed' || e.code === 'branch:promote_blocked' ? asPromotePreview(e.details) : null;
           if (fresh) {
