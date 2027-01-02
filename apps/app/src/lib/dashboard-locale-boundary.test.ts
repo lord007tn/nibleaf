@@ -156,6 +156,7 @@ describe('dashboard catalog boundary', () => {
       'settings.apiKeys.',
       'settings.footer.',
       'settings.import.',
+      'settings.import.rehearsal.', // Type-only template in the report shared with server tests.
       'settings.navbar.',
       'settings.openapi.source.',
       'settings.theme.color.',

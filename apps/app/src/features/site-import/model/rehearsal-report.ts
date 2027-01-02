@@ -3,13 +3,16 @@
  * Markdown file holds come from the same list. Pure; tested in
  * `rehearsal-report.test.ts`.
  */
-import type { MessageKey } from '@nibleaf/i18n';
+import type { MessageKey } from '@nibleaf/i18n/message-ids';
 import type { ImportRehearsal, ImportRehearsalBlock, ImportRehearsalList, ImportRehearsalSkipped } from '@nibleaf/shared/import-rehearsal';
 import { MAX_REDIRECT_RULES } from '@nibleaf/shared/redirects';
 
+// Server importer tests also use this report. Keep it independent of the browser runtime.
+type RehearsalKey = Extract<MessageKey, `settings.import.rehearsal.${string}`>;
+
 /** The page's own wording and formats. */
 export type RehearsalWording = {
-  t: (key: MessageKey, variables?: Record<string, string | number>) => string;
+  t: (key: RehearsalKey, variables?: Record<string, string | number>) => string;
   number: (value: number) => string;
   dateTime: (value: string) => string;
   language: (code: string) => string;
@@ -41,7 +44,7 @@ const REDIRECT_NOTES = {
   kept_existing: 'settings.import.rehearsal.keptExisting',
   over_limit: 'settings.import.rehearsal.overLimit',
   invalid: 'settings.import.rehearsal.invalid',
-} as const satisfies Record<Exclude<ImportRehearsal['redirects'][number]['status'], 'applied'>, MessageKey>;
+} as const satisfies Record<Exclude<ImportRehearsal['redirects'][number]['status'], 'applied'>, RehearsalKey>;
 const BLOCK_NOTES = {
   openapi: 'settings.import.rehearsal.openapi',
   condition: 'settings.import.rehearsal.condition',
@@ -59,7 +62,7 @@ const BLOCK_NOTES = {
   parent_condition: 'settings.import.rehearsal.parentCondition',
   limited_include: 'settings.import.rehearsal.limitedInclude',
   no_index: 'settings.import.rehearsal.noIndex',
-} as const satisfies Record<ImportRehearsalBlock['kind'], MessageKey>;
+} as const satisfies Record<ImportRehearsalBlock['kind'], RehearsalKey>;
 const SKIPPED_NOTES = {
   external: 'settings.import.rehearsal.skippedExternal',
   not_markdown: 'settings.import.rehearsal.notMarkdown',
@@ -67,7 +70,7 @@ const SKIPPED_NOTES = {
   duplicate: 'settings.import.rehearsal.duplicate',
   not_in_summary: 'settings.import.rehearsal.notListed',
   invalid_settings: 'settings.import.rehearsal.invalidSettings',
-} as const satisfies Record<ImportRehearsalSkipped['reason'], MessageKey>;
+} as const satisfies Record<ImportRehearsalSkipped['reason'], RehearsalKey>;
 
 export const rehearsalCounts = (report: ImportRehearsal, { t, number, language }: RehearsalWording): string => {
   const count = (status: ImportRehearsal['pages'][number]['status']) => number(report.pages.filter((page) => page.status === status).length);
