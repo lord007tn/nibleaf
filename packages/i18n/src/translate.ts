@@ -1,6 +1,6 @@
-import { dashboardMessage } from '@nibleaf/i18n/dashboard-catalog';
+import { dashboardMessage, type MessageKey } from '@nibleaf/i18n/dashboard-catalog';
 import type { Locale } from './locales';
-import { MESSAGE_IDS, type MessageKey } from './message-ids';
+import { MESSAGE_IDS } from './message-ids';
 import type { MessageVariables } from './message-types';
 import { getLocale } from './runtime';
 

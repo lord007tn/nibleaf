@@ -2,8 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const downloads = vi.hoisted(() => ({ arabic: vi.fn(), german: vi.fn() }));
-vi.mock('./generated/dashboard/messages/ar.js', () => downloads.arabic());
-vi.mock('./generated/dashboard/messages/de.js', () => downloads.german());
+vi.mock('./generated/dashboard/browser/ar', () => downloads.arabic());
+vi.mock('./generated/dashboard/browser/de', () => downloads.german());
 
 beforeEach(() => {
   vi.resetModules();
