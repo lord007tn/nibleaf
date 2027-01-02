@@ -14,6 +14,8 @@ for downloadable self-host assets.
 - Git sync now saves page settings in History when a page becomes a folder and lists deletions received during a push.
 - To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. Choose a language to highlight a longer block.
 - When you promote a version, its Trash entries keep their original expiry dates on main. The newest revisions that fit move into each main page’s History. The promotion result tells you how many pages had revisions left behind.
+- To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. For longer blocks, choose the language yourself.
+- The editor pauses syntax highlighting in C, C++, C# and Arduino blocks longer than about 4,000 characters to keep typing responsive. Colors return when you shorten the block.
 - Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save. Pages removed from main during promotion go to Trash, where you can restore them for 30 days.
 - The banner settings now explain that a closed banner stays hidden in the reader’s browser until its message changes.
 - You can now open a new Git pull request on a branch you used before. Pull requests from forks and other base branches keep their own preview links.

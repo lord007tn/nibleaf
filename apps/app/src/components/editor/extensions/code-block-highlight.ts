@@ -19,6 +19,10 @@ import highlight from 'highlight.js/lib/core';
 // Detection tries every grammar synchronously on each edit. A text-only
 // code block's content size is its length in UTF-16 code units.
 const MAX_AUTO_DETECT_LENGTH = 1024;
+// These four grammars (including their aliases) take roughly four times
+// as long when a run of repeated words doubles in length (#1331).
+const MAX_SLOW_GRAMMAR_LENGTH = 4096;
+const SLOW_GRAMMARS = new Set(['c', 'h', 'cpp', 'cc', 'c++', 'h++', 'hpp', 'hh', 'hxx', 'cxx', 'arduino', 'ino', 'csharp', 'cs', 'c#']);
 
 /** The parts of lowlight this plugin calls (lowlight's own types are not exported here). */
 interface LowlightTree {
@@ -51,6 +55,7 @@ const highlightNodes = (result: LowlightTree): LowlightNode[] => result.value ||
 /** The highlight decorations of one code block at `pos`. */
 function codeBlockDecorations(block: PMNode, pos: number, lowlight: LowlightLike, defaultLanguage: string | null | undefined): Decoration[] {
   const language = block.attrs.language || defaultLanguage;
+  if (block.content.size > MAX_SLOW_GRAMMAR_LENGTH && typeof language === 'string' && SLOW_GRAMMARS.has(language.toLowerCase())) return [];
   const languages = lowlight.listLanguages();
   const known = language && (languages.includes(language) || Boolean(highlight.getLanguage(language)) || lowlight.registered?.(language));
   if (!known && block.content.size > MAX_AUTO_DETECT_LENGTH) return [];
