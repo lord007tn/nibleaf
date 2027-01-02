@@ -206,7 +206,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       contentPath: '',
       branch: { id: branch.id, name: branch.name },
       language: { id: language.id, code: language.code },
-      snapshot: { project: { versions: [], languages: [] }, pages: [], generatedAt: '' } as never,
+      snapshot: { project: { versions: [branch], languages: [language] }, pages: [], generatedAt: '' } as never,
       observed: new Map(rows.map((row) => [row.id, row])),
     };
   };
@@ -1702,6 +1702,254 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         await importDocs(setup);
         return { setup, parent, child };
       };
+
+      it('moves the generated file even when its old Markdown file still links to the same page', async () => {
+        const source = 'docs/guide.md';
+        const generated = 'docs/guide.mdx';
+        const setup = await connected({ [source]: INTRO.replace('"Intro"', 'Intro') });
+        await importDocs(setup);
+        const { id: pageId, projectId } = await pageAt(setup, 'guide');
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        const content = filesOn('nibleaf/docs').get(generated);
+        if (!content) throw new Error('Missing generated MDX');
+        commitTo('main', { [generated]: content });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        const links = await db.prisma.gitFileState.findMany({ where: { pageId } });
+        expect(links.map((row) => row.path).sort()).toEqual([source, generated]);
+        const user = await db.prisma.user.create({ data: { name: 'Writer', email: `${randomUUID()}@example.com` } });
+        userIds.push(user.id);
+        const comment = await db.prisma.comment.create({ data: { projectId, pageId, userId: user.id, body: 'Keep' } });
+        const revision = await db.prisma.pageRevision.create({
+          data: { projectId, pageId, title: 'Old', content: 'Old', contentBytes: 6, reason: 'autosave' },
+        });
+        const audience = await db.prisma.audience.create({ data: { projectId, name: 'Readers' } });
+        const grant = await db.prisma.audienceGrant.create({ data: { projectId, pageId, scopeKey: `PAGE:${pageId}`, audienceId: audience.id } });
+        commitTo('main', { [generated]: null, 'docs/start.mdx': content });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'start')).id).toBe(pageId);
+        expect(await trash.listPageTrash(projectId)).toEqual([]);
+        expect(await db.prisma.comment.findUnique({ where: { id: comment.id } })).toMatchObject({ pageId });
+        expect(await db.prisma.pageRevision.findUnique({ where: { id: revision.id } })).toMatchObject({ pageId });
+        expect(await db.prisma.audienceGrant.findUnique({ where: { id: grant.id } })).toMatchObject({ pageId, audienceId: audience.id });
+      });
+
+      it.each([
+        ['notes', 'notes-2026', 'Notes 2026'],
+        ['release', 'release-2', 'Release 2'],
+        ['api', 'api-2', 'API 2'],
+      ])('leaves a page in a writer-chosen numbered folder under %s', async (original, chosen, title) => {
+        const file = `docs/${original}/january.mdx`;
+        const setup = await connected({ [file]: INTRO });
+        await importDocs(setup);
+        const { id, projectId, branchId, languageId } = await pageAt(setup, `${original}/january`);
+        const folder = await db.prisma.page.create({
+          data: { projectId, branchId, languageId, kind: 'GROUP', title, slug: chosen, path: chosen, content: '' },
+        });
+        const local = `${chosen}/january`;
+        await db.prisma.page.update({ where: { id }, data: { parentId: folder.id, path: local } });
+        commitTo('main', { [file]: null, [`docs/${original}/february.mdx`]: INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await db.prisma.page.findUnique({ where: { id } })).toMatchObject({ path: local, parentId: folder.id });
+        expect((await pageAt(setup, `${original}/february`)).id).not.toBe(id);
+      });
+
+      it.each(['create', 'move'])('preserves the hidden placeholder when a child arrives by %s', async (kind) => {
+        const { setup, parent, child } = await tree();
+        const settings = { hidden: true, config: { sidebarTitle: 'Private' }, position: 7 };
+        await db.prisma.page.update({ where: { id: parent.id }, data: settings });
+        if (kind === 'move') {
+          commitTo('main', { 'docs/other.mdx': INTRO });
+          await importDocs(setup);
+        }
+        commitTo('main', {
+          'docs/guide.mdx': null,
+          'docs/overview.mdx': mdx('Guide', 'Guide'),
+          'docs/guide/setup.mdx': null,
+          ...(kind === 'move' && { 'docs/other.mdx': null }),
+          'docs/guide/new.mdx': INTRO,
+        });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        const group = await pageAt(setup, 'guide');
+        expect(group).toMatchObject({ kind: 'GROUP', ...settings });
+        expect((await pageAt(setup, 'guide/new')).parentId).toBe(group.id);
+        expect((await pageAt(setup, 'overview')).id).toBe(parent.id);
+        expect(await trash.listPageTrash(setup.project.id)).toMatchObject([{ rootPageId: child.id }]);
+      });
+
+      it('releases nested placeholders before reusing the top address', async () => {
+        const { setup, parent, child } = await tree();
+        const last = await setup.createPage({ title: 'Last', slug: 'last', parentId: child.id, path: 'guide/setup/last' });
+        await runApply(await observe(setup), [
+          { type: 'move', from: 'guide.mdx', path: 'overview.mdx', title: 'Guide', pageId: parent.id },
+          { type: 'move', from: 'guide/setup.mdx', path: 'start.mdx', title: 'Setup', pageId: child.id },
+          { type: 'delete', path: 'guide/setup/last.mdx', pageId: last.id },
+          { type: 'write', path: 'guide.md', content: INTRO, pageId: null },
+        ]);
+        expect(await pagesOf(setup)).toEqual(['guide', 'overview', 'start']);
+        expect(await db.prisma.page.count({ where: { projectId: setup.project.id, kind: 'GROUP' } })).toBe(0);
+        expect(await trash.listPageTrash(setup.project.id)).toMatchObject([{ rootPageId: last.id }]);
+      });
+
+      it('rolls back a placeholder release if a later write conflicts', async () => {
+        const { setup, parent, child } = await tree();
+        const late = await setup.createPage({ title: 'Late', slug: 'late' });
+        const context = await observe(setup);
+        await db.prisma.page.update({ where: { id: late.id }, data: { content: 'Concurrent edit' } });
+        const saved = () => db.prisma.page.findMany({ where: { projectId: setup.project.id }, orderBy: { id: 'asc' } });
+        const before = await saved();
+        const result = await runApply(context, [
+          { type: 'move', from: 'guide.mdx', path: 'overview.mdx', title: 'Guide', pageId: parent.id },
+          { type: 'delete', path: 'guide/setup.mdx', pageId: child.id },
+          { type: 'write', path: 'guide.md', content: INTRO, pageId: null },
+          { type: 'write', path: 'late.mdx', pageId: late.id, content: INTRO },
+        ]).catch(conflictPaths);
+        expect(result).toEqual(['late.mdx']);
+        expect(await saved()).toEqual(before);
+        expect(await trash.listPageTrash(setup.project.id)).toEqual([]);
+      });
+
+      it('recognizes a child moved out of a section imported with its own page', async () => {
+        const setup = await connected({ 'docs/guide.mdx': mdx('Guide', 'Guide'), 'docs/guide/setup.mdx': INTRO });
+        await importDocs(setup);
+        const page = await pageAt(setup, 'guide-2/setup');
+        commitTo('main', { 'docs/guide/setup.mdx': null, 'docs/guide/start.mdx': INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'guide-2/start')).id).toBe(page.id);
+        expect(await trash.listPageTrash(setup.project.id)).toEqual([]);
+      });
+
+      it.each(['guide.md', 'guide/index.mdx'])('frees the old address before adding %s', async (file) => {
+        const { setup, parent, child } = await tree();
+        commitTo('main', {
+          'docs/guide.mdx': null,
+          'docs/guide/setup.mdx': null,
+          'docs/overview.mdx': mdx('Guide', 'Guide'),
+          [`docs/${file}`]: INTRO,
+        });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'overview')).id).toBe(parent.id);
+        expect(await pagesOf(setup)).toEqual(['guide', 'overview']);
+        expect((await pageAt(setup, 'guide')).id).not.toBe(parent.id);
+        expect(await trash.listPageTrash(setup.project.id)).toMatchObject([{ rootPageId: child.id }]);
+      });
+
+      it('links new files with matching text to distinct pages', async () => {
+        const original = 'docs/Getting Started.md';
+        const setup = await connected({ [original]: INTRO });
+        await importDocs(setup);
+        const page = await pageAt(setup, 'getting-started');
+        commitTo('main', { [original]: null, 'docs/start.mdx': INTRO, 'docs/getting-started.md': INTRO.replace('"Intro"', 'Intro') });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        const links = await db.prisma.gitFileState.findMany({
+          where: { connection: { projectId: setup.project.id }, path: { in: ['docs/start.mdx', 'docs/getting-started.md'] } },
+          select: { pageId: true, path: true },
+        });
+        const start = await pageAt(setup, 'start');
+        expect(start.id).not.toBe(page.id);
+        expect((await pageAt(setup, 'getting-started')).id).toBe(page.id);
+        expect(links).toEqual(
+          expect.arrayContaining([
+            { path: 'docs/start.mdx', pageId: start.id },
+            { path: 'docs/getting-started.md', pageId: page.id },
+          ]),
+        );
+        expect(await pagesOf(setup)).toEqual(['getting-started', 'start']);
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      });
+
+      it('keeps a Markdown page on an upstream rename with a generated file in the open PR', async () => {
+        const original = 'docs/guide.md';
+        const setup = await connected({ [original]: INTRO });
+        await importDocs(setup);
+        const page = await pageAt(setup, 'guide');
+        await commit(setup);
+        expect(filesOn('nibleaf/docs').has('docs/guide.mdx')).toBe(true);
+        commitTo('main', { [original]: null, 'docs/start.md': INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'start')).id).toBe(page.id);
+        expect(await pagesOf(setup)).toEqual(['start']);
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'start')).id).toBe(page.id);
+        expect(filesOn('nibleaf/docs').has('docs/guide.mdx')).toBe(false);
+      });
+
+      it('keeps one Markdown page on changing only the base branch', async () => {
+        const setup = await connected({ 'docs/guide.md': INTRO });
+        await importDocs(setup);
+        const page = await pageAt(setup, 'guide');
+        await commit(setup);
+        remote.repository?.heads.set('release', 'main-0');
+        await workflow.connectGitHub(setup.project.id, 'synthetic', {
+          repository: 'acme/docs',
+          baseBranch: 'release',
+          headBranch: 'nibleaf/docs',
+          contentPath: 'docs',
+          token: 'token',
+        });
+        expect((await run(setup, { sourceRef: 'release' })).status).toBe('SUCCEEDED');
+        expect(await pagesOf(setup)).toEqual(['guide']);
+        expect((await pageAt(setup, 'guide')).id).toBe(page.id);
+      });
+
+      it('keeps page visibility settings on a move', async () => {
+        const setup = await connected({ [path]: INTRO });
+        await importDocs(setup);
+        const { id } = await pageAt(setup, 'intro');
+        await restrict(setup);
+        commitTo('main', { [path]: null, 'docs/start.mdx': INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await pageAt(setup, 'start')).toMatchObject({ id, ...protectedPage });
+      });
+
+      it('leaves a sub-page in place when its parent moves and its grandparent is deleted', async () => {
+        const { setup, child } = await tree();
+        const advanced = await setup.createPage({ title: 'Advanced', slug: 'advanced', path: 'guide/setup/advanced', parentId: child.id });
+        commitTo('main', { 'docs/guide/setup/advanced.mdx': mdx('Advanced', 'Advanced') });
+        await importDocs(setup);
+        commitTo('main', { 'docs/guide.mdx': null, 'docs/guide/setup.mdx': null, 'docs/manual.mdx': mdx('Setup', 'Setup') });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'manual')).id).toBe(child.id);
+        expect((await pageAt(setup, 'guide')).kind).toBe('GROUP');
+        expect(await pageAt(setup, 'guide/setup/advanced')).toMatchObject({ id: advanced.id, parentId: (await pageAt(setup, 'guide/setup')).id });
+      });
+
+      it.each(['edit', 'attachments'])('keeps a concurrent change when applying a move (%s)', async (kind) => {
+        const audienceId = randomUUID();
+        const setup = await connected({ [path]: INTRO });
+        await importDocs(setup);
+        const { id: pageId, projectId } = await pageAt(setup, 'intro');
+        commitTo('main', { [path]: null, 'docs/start.mdx': INTRO });
+        const applyChanges = apply.applyGitContentChanges;
+        const spy = vi.spyOn(apply, 'applyGitContentChanges').mockImplementationOnce(async (tx, context, changes) => {
+          expect(changes).toContainEqual(expect.objectContaining({ type: 'move', pageId }));
+          if (kind === 'edit') {
+            await db.prisma.page.update({ where: { id: pageId }, data: { content: 'Saved while syncing' } });
+          } else {
+            const user = await db.prisma.user.create({ data: { name: 'Writer', email: `${randomUUID()}@example.com` } });
+            userIds.push(user.id);
+            await db.prisma.comment.create({ data: { projectId, pageId, userId: user.id, body: 'During sync' } });
+            await db.prisma.audience.create({
+              data: { id: audienceId, projectId, name: 'Readers', grants: { create: [{ projectId, pageId, scopeKey: `PAGE:${pageId}` }] } },
+            });
+          }
+          return applyChanges(tx, context, changes);
+        });
+        try {
+          const result = await importDocs(setup);
+          expect(spy).toHaveBeenCalledOnce();
+          if (kind === 'edit') {
+            expect(result.status).toBe('CONFLICT');
+            expect(await pageAt(setup, 'intro')).toMatchObject({ id: pageId, content: 'Saved while syncing' });
+          } else {
+            expect(result.status).toBe('SUCCEEDED');
+            expect((await pageAt(setup, 'start')).id).toBe(pageId);
+            expect(await db.prisma.comment.count({ where: { pageId } })).toBe(1);
+            expect(await db.prisma.audienceGrant.findMany({ where: { pageId } })).toMatchObject([{ audienceId, scopeKey: `PAGE:${pageId}` }]);
+          }
+        } finally {
+          spy.mockRestore();
+        }
+      });
 
       it('matches a Markdown file again after reconnecting with an open pull request', async () => {
         const setup = await connected({ 'docs/guide.md': INTRO });
