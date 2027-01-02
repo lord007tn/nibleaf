@@ -103,13 +103,17 @@ export const importAddress = (relative: string): string => {
 };
 
 /** Whether `path` is `address` with the number a taken address gets, in any of its parts. */
-export const isNumberedAddress = (path: string, address: string): boolean => {
+export const isNumberedAddress = (path: string, address: string, occupied?: ReadonlySet<string>): boolean => {
   const [parts, wanted] = [path.split('/'), address.split('/')];
   return (
     parts.length === wanted.length &&
-    parts.every(
-      (part, index) => part === wanted[index] || (part.startsWith(`${wanted[index]}-`) && /^\d+$/.test(part.slice(`${wanted[index]}-`.length))),
-    )
+    parts.every((part, index) => {
+      if (part === wanted[index]) return true;
+      const prefix = `${wanted[index]}-`;
+      if (!part.startsWith(prefix) || !/^\d+$/.test(part.slice(prefix.length))) return false;
+      // A numbered folder only needs a sibling at the original folder address.
+      return !occupied || occupied.has([...parts.slice(0, index), wanted[index]].join('/'));
+    })
   );
 };
 
@@ -330,6 +334,17 @@ class PageCreator {
     }
   }
 
+  async releaseEmptyFolders() {
+    // Detach created these deepest first, so an emptied parent can go next.
+    for (const id of this.placeholders) {
+      const folder = this.groups.find((group) => group.id === id);
+      if (!folder) continue;
+      const removed = await this.tx.page.deleteMany({ where: { ...this.scope, id, kind: 'GROUP', children: { none: {} } } });
+      if (removed.count) this.forget([folder]);
+    }
+    this.placeholders.clear();
+  }
+
   async move(page: ObservedPage, change: Extract<GitContentChange, { type: 'move' }>, history: ImportHistory) {
     const { path, title, flags } = change;
     const { parent, slug } = await this.destination(path, true);
@@ -457,6 +472,7 @@ export const applyGitContentChanges = async (
   // tree as it will be (a converted page is their folder, a deleted slug is free).
   const ordered = [...changes.filter((change) => change.type === 'delete'), ...changes.filter((change) => change.type !== 'delete')];
   for (const change of ordered) {
+    if (change.type !== 'delete' && deletions.length && creator.placeholders.size) await creator.releaseEmptyFolders();
     const before = change.pageId ? observed.get(change.pageId) : undefined;
     const now = change.pageId ? current.get(change.pageId) : undefined;
     if (change.type === 'move') {
@@ -553,11 +569,5 @@ export const applyGitContentChanges = async (
   }
   if (conflicts.length > 0) throw new GitApplyConflictError(conflicts);
   if (tooLarge.some((file) => !file.isNew)) throw new GitContentTooLargeError(tooLarge.map((file) => file.path));
-  // Placeholders were created deepest first. Only discard those this apply left empty.
-  if (deletions.length) {
-    for (const id of creator.placeholders) {
-      await tx.page.deleteMany({ where: { id, projectId, kind: 'GROUP', children: { none: {} } } });
-    }
-  }
   return pageIds;
 };

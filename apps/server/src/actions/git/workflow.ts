@@ -913,6 +913,7 @@ const upstreamMoves = (
   const byPath = new Map(entries.map((entry) => [entry.path, entry]));
   const files = pageFiles(local);
   const occupied = new Set(Array.from(local.observed.values(), (page) => page.path));
+  const linked = new Set(entries.flatMap((entry) => (entry.pageId && entry.theirs !== null ? [entry.pageId] : [])));
   for (const [sha, from] of before) {
     const path = after.get(sha);
     if (!from || !path || remote.has(from) || lastRead.versions.has(path)) continue;
@@ -921,6 +922,7 @@ const upstreamMoves = (
     const source = byPath.get(from);
     const destination = byPath.get(path);
     if (!source?.pageId || source.base === null || source.theirs !== null || source.untouched || states.get(from)?.pageId !== source.pageId) continue;
+    if (linked.has(source.pageId)) continue;
     if (!destination || destination.pageId || destination.base !== null || destination.theirs !== source.base || destination.ours !== null) continue;
     const page = local.observed.get(source.pageId);
     const location = local.locate(from);
@@ -931,7 +933,7 @@ const upstreamMoves = (
     if (!generated || (generated !== source && (generated.base !== null || generated.theirs !== null))) continue;
     if (generated !== source) {
       const address = importAddress(location.relative);
-      if (page.path !== address && !(occupied.has(address) && isNumberedAddress(page.path, address))) continue;
+      if (!isNumberedAddress(page.path, address, occupied)) continue;
       generated.ours = null;
       generated.pageId = null;
     }
