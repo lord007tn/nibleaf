@@ -180,7 +180,7 @@ describe('export renderers', () => {
     const html = text(required(files['main/ar/intro/index.html']));
     expect(html).toContain('href="../../en/setup/index.html?from=guide&amp;lang=en#install"');
     expect(html).toContain('href="../setup/index.html"');
-    expect(html).toContain('href="/setup?lang=fr"');
+    expect(html).toContain('href="../setup/index.html?lang=fr"');
     expect(renderPdfHtml(bilingual, [])).toContain('href="#page-setup-en"');
   });
 
@@ -525,7 +525,65 @@ Before expression {globalThis.stolen({ nested: true })} after expression.
     expect(text(required(files['theme/theme.js']))).not.toContain('Embargoed roadmap details');
   });
 
-  it('rewrites links to exported pages only, and leaves the others as written', () => {
+  it('follows folder landing files, document names, redirects and existing archive paths', () => {
+    const landing = {
+      ...required(snapshot.pages[0]),
+      path: 'reference',
+      folderLinks: true,
+      content: '[child](./errors.md?view=full&mode=one#retry) [copy](/reference/errors.md) [old](/old#other) [archive](/reference/errors/index.html)',
+    };
+    const child = {
+      ...required(snapshot.pages[1]),
+      path: 'reference/errors',
+      parentId: landing.id,
+      content: '[back](./index.mdx) [sibling](./errors.mdx) [html](./errors.html#retry) [legacy](./errors.htm)',
+    };
+    const data = {
+      ...snapshot,
+      project: { ...snapshot.project, config: { redirects: [{ from: '/old', to: '/reference/errors#retry' }] } },
+      pages: [landing, child],
+    };
+    const files = unzipSync(renderStaticHtml(data, []).bytes);
+    const html = text(required(files['main/ar/reference/index.html']));
+    expect(html).toContain('href="errors/index.html?view=full&amp;mode=one#retry">child</a>');
+    expect(html).toContain('href="errors/index.html#retry">old</a>');
+    for (const label of ['copy', 'archive']) expect(html).toContain(`href="errors/index.html">${label}</a>`);
+    const nested = text(required(files['main/ar/reference/errors/index.html']));
+    expect(nested).toContain('href="../index.html">back</a>');
+    expect(nested).toContain('href="index.html#retry">html</a>');
+    const pdf = renderPdfHtml(data, []);
+    expect(pdf).toContain('href="#page-intro">back</a>');
+    expect(pdf.match(/href="#page-setup"/g)).toHaveLength(7);
+  });
+
+  it('uses the served site for online destinations only when a public origin is available', () => {
+    const page = { ...required(snapshot.pages[0]), content: '[**API**](./guides/../api?q=a&v=1#limits) [next](/setup) [missing](/unavailable)' };
+    const origin = 'https://docs.example.test';
+    const data = {
+      ...snapshot,
+      project: { ...snapshot.project, config: { visibility: 'public' } },
+      openapi: { title: 'API', path: 'api', document: {}, contentHash: 'api', updatedAt: snapshot.generatedAt },
+      pages: [page, required(snapshot.pages[1])],
+    };
+    const render = (site: SiteSnapshot, appUrl?: string) => [
+      text(required(unzipSync(renderStaticHtml(site, [], appUrl).bytes)['main/ar/intro/index.html'])),
+      renderPdfHtml(site, [], { appUrl }),
+    ];
+    for (const html of render(data, origin)) {
+      expect(html).toContain('href="https://docs.example.test/sites/project_public/api?q=a&amp;v=1#limits"><strong>API</strong></a>');
+      expect(html).toContain('>next</a> missing');
+    }
+    for (const html of [
+      ...render(data),
+      ...render(data, 'file:///tmp'),
+      ...render({ ...data, project: { ...data.project, config: { visibility: 'private' } } }, origin),
+    ]) {
+      expect(html).toContain('<p><strong>API</strong> <a href="');
+      expect(html).toContain('>next</a> missing');
+    }
+  });
+
+  it('renders unavailable destinations identically and keeps links to included pages', () => {
     const base = required(snapshot.pages[0]);
     const languages = [
       ...snapshot.project.languages,
@@ -542,10 +600,15 @@ Before expression {globalThis.stolen({ nested: true })} after expression.
       ],
     };
     const links = (html: string) => [...html.matchAll(/<a href="([^"]*)">[a-e]<\/a>/g)].map((match) => match[1]);
-    const asWritten = ['/secret?x=1&amp;y=2#top', './secret', '/setup?lang=fr', '/nowhere'];
-    const files = unzipSync(renderStaticHtml(linked, []).bytes);
-    expect(links(text(required(files['main/ar/intro/index.html'])))).toEqual(['../setup/index.html#top', ...asWritten]);
-    expect(links(renderPdfHtml(linked, []))).toEqual(['#page-setup', ...asWritten]);
+    const site = { ...linked, project: { ...linked.project, config: { visibility: 'public' } } };
+    const reduced = { ...site, pages: site.pages.slice(0, 2) };
+    const appUrl = 'https://docs.example.test';
+    const files = unzipSync(renderStaticHtml(site, [], appUrl).bytes);
+    const pdf = renderPdfHtml(site, [], { appUrl });
+    expect(links(text(required(files['main/ar/intro/index.html'])))).toEqual(['../setup/index.html#top', '../setup/index.html?lang=fr']);
+    expect(links(pdf)).toEqual(['#page-setup', '#page-setup']);
+    expect(files).toEqual(unzipSync(renderStaticHtml(reduced, [], appUrl).bytes));
+    expect(pdf).toEqual(renderPdfHtml(reduced, [], { appUrl }));
   });
 
   it('produces PDF source with RTL, tables, code, page breaks, links, and metadata', () => {
