@@ -205,7 +205,7 @@ describe('import preview as Markdown', () => {
 
       New: 2. Changed: 2. Unchanged: 1. Language: EN.
 
-      Pages with matching addresses will lose their comments, previous history and access settings.
+      Pages with matching addresses will lose their comments, translation reviews, earlier history and access settings.
 
       ## Fix these in the repository first (2)
 

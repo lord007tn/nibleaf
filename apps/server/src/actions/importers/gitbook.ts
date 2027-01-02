@@ -129,7 +129,7 @@ export const gitbookImporter: ImporterSource<GitbookImportBody> = {
         pages.map(({ id }) => id),
         history,
       );
-      if (history.trashed) summary.trashed = history.trashed;
+      if (history.trashed !== undefined) summary.trashed = history.trashed;
       summary.warnings.push(...importHistoryWarnings(history));
       if (input.replaceExisting) {
         summary.warnings.push('Replaced the existing draft navigation only after the complete GitBook import succeeded.');

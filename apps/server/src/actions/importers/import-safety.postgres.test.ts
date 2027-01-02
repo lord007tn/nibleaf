@@ -375,8 +375,10 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
         ...scope,
         input: { repo: 'synthetic/docs', replaceExisting: target.replaceExisting, expected: guard },
       });
-    const seed = (slug: string, fields: { title: string; kind?: 'PAGE' | 'GROUP'; content?: string; parentId?: string; path?: string }) =>
-      db.prisma.page.create({ data: { projectId: project.id, branchId: main.id, languageId: language.id, slug, path: slug, ...fields } });
+    const seed = (
+      slug: string,
+      fields: { title: string; kind?: 'PAGE' | 'GROUP'; content?: string; parentId?: string; path?: string; hidden?: boolean },
+    ) => db.prisma.page.create({ data: { projectId: project.id, branchId: main.id, languageId: language.id, slug, path: slug, ...fields } });
     /** Saves a page the way the dashboard does, as a new writer. */
     const editAs = async (writer: string, path: string, content: string, branchId = main.id) => {
       const page = await db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, branchId, path } });
@@ -620,7 +622,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     const items = () => db.prisma.pageTrash.findMany({ where: { projectId: project.id }, select: { id: true, rootPageId: true, pageCount: true } });
     const removed = await items();
     expect(removed).toMatchObject([{ rootPageId: group.id, pageCount: 2 }]);
-    expect(first).toMatchObject({ trashed: 2 });
+    expect(first).toMatchObject({ trashed: 1 });
     await importInto(importer, scope, true);
     expect(await items()).toEqual(removed);
     await trash.restorePageTrashItem(project.id, removed[0]?.id ?? '');
@@ -633,6 +635,80 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
       path: page.path,
     });
     expect(await revisionsOf(page.id)).toMatchObject([{ content: 'Earlier text' }]);
+  });
+
+  it.each([
+    ['page', 1],
+    ['group with children', 2],
+    ['hidden page', 1],
+    ['empty group', 0],
+  ] as const)('counts the same removed pages in preview and result for a %s', async (kind, count) => {
+    const { seed, preview, run } = await previewable();
+    if (kind === 'page' || kind === 'hidden page') await seed('old', { title: 'Old', hidden: kind === 'hidden page' });
+    else {
+      const group = await seed('old', { kind: 'GROUP', title: 'Old' });
+      for (const slug of ['one', 'two'].slice(0, count)) await seed(slug, { title: slug, parentId: group.id, path: `old/${slug}` });
+    }
+    const report = await preview(true);
+    expect(report.removed).toHaveLength(count);
+    expect((await run(report)).trashed).toBe(report.removed.length);
+  });
+
+  it.each([true, false])('restores guides/old after replacement (parent address kept=%s)', async (keepParent) => {
+    const { project, main, seed, preview, run } = await previewable();
+    const group = await seed('guides', { title: 'Guides', kind: 'GROUP' });
+    await seed('a', { title: 'A', parentId: group.id, path: 'guides/a' });
+    const old = await seed('old', { title: 'Old', parentId: group.id, path: 'guides/old' });
+    source.files = new Map([['guides/a.md', '# A']]);
+    await run(await preview(true));
+    const parent = await db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, branchId: main.id, path: 'guides' } });
+    expect(parent.id).not.toBe(group.id);
+    if (!keepParent) await trash.deletePage(project.id, parent.id);
+    const item = await db.prisma.pageTrash.findFirstOrThrow({ where: { projectId: project.id, rootPageId: old.id } });
+    expect(await trash.restorePageTrashItem(project.id, item.id)).toMatchObject({
+      movedToTopLevel: !keepParent,
+      page: { id: old.id, parentId: keepParent ? parent.id : null, path: keepParent ? 'guides/old' : 'old' },
+    });
+  });
+
+  it('splits a Trash write on payload bytes before the 20-page limit', { timeout: 30_000 }, async () => {
+    const { project, main, language } = await fixture();
+    const draft = { projectId: project.id, branchId: main.id, languageId: language.id };
+    await db.prisma.page.createMany({
+      data: Array.from({ length: 14 }, (_, i) => ({ ...draft, title: 'Chapter', path: `p${i}`, slug: `p${i}` })),
+    });
+    await db.prisma.$executeRaw`UPDATE "page" SET content = repeat('x', 1900000) WHERE "projectId" = ${project.id}`;
+    await db.prisma.$transaction(
+      async (tx) => {
+        const rows = await tx.page.findMany({ where: draft, select: { id: true, parentId: true } });
+        const writes = vi.spyOn(tx.pageTrash, 'createMany');
+        await trash.trashRemovedPages(tx, project.id, rows);
+        expect(writes).toHaveBeenCalledTimes(2);
+        expect(await tx.pageTrash.count({ where: draft })).toBe(14);
+      },
+      { timeout: 30_000 },
+    );
+  });
+
+  it('discards staging and rolls back Trash when a statement times out during promotion', async () => {
+    const { project, seed, preview, run } = await previewable();
+    const original = await seed('old', { title: 'Old' });
+    const report = await preview(true);
+    const save = trash.trashRemovedPages;
+    const timeout = vi.spyOn(trash, 'trashRemovedPages').mockImplementationOnce(async (tx, ...args) => {
+      await save(tx, ...args);
+      expect(await tx.pageTrash.count({ where: { projectId: project.id } })).toBe(1);
+      await tx.$executeRaw`SET LOCAL statement_timeout = '10ms'`;
+      await tx.$queryRaw`SELECT 1 FROM pg_sleep(1)`;
+    });
+    try {
+      await expect(run(report)).rejects.toMatchObject({ code: 'import:timed_out' });
+      expect(await pageExists(original.id)).toBe(true);
+      expect(await db.prisma.pageTrash.count({ where: { projectId: project.id } })).toBe(0);
+      expect(await db.prisma.branch.count({ where: { projectId: project.id } })).toBe(1);
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   it('keeps the old language and lets Trash suffix a restored address the next import took', async () => {

@@ -289,7 +289,7 @@ export const mintlifyImporter: ImporterSource<MintlifyImportBody> = {
           },
         },
       );
-      if (history.trashed) summary.trashed = history.trashed;
+      if (history.trashed !== undefined) summary.trashed = history.trashed;
       summary.warnings.push(...importHistoryWarnings(history));
       if (input.replaceExisting && state.writesMain) summary.warnings.push(replacedMessage({}, { locale }));
 

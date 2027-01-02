@@ -19,11 +19,11 @@ export interface ImportHistory {
   written: Map<string, Date>;
   /** Addresses of the pages whose earlier text is over the page history's size limit. */
   tooLarge: string[];
-  /** Pages and groups moved to Trash by a draft replacement. */
-  trashed: number;
+  /** Page count when Trash changed. Zero means only empty groups moved. */
+  trashed?: number;
 }
 
-export const createImportHistory = (userId?: string): ImportHistory => ({ userId, settled: new Set(), written: new Map(), tooLarge: [], trashed: 0 });
+export const createImportHistory = (userId?: string): ImportHistory => ({ userId, settled: new Set(), written: new Map(), tooLarge: [] });
 
 type ImportedState = Partial<Pick<Page, 'title' | 'content' | 'description' | 'icon' | 'hidden'>> & { config?: unknown };
 
@@ -94,7 +94,7 @@ export const carryOverToReplacement = async (
   const nextAt = new Map(incoming.map((page) => [address(page), page]));
   const removed = stored.filter((page) => nextAt.get(address(page))?.kind !== page.kind);
   await trashRemovedPages(tx, projectId, removed, history.userId);
-  history.trashed = removed.length;
+  if (removed.length) history.trashed = removed.filter((page) => page.kind === 'PAGE').length;
   const replaced = stored.flatMap((page) => {
     const next = page.kind === 'PAGE' ? nextAt.get(address(page)) : undefined;
     return next?.kind === 'PAGE' ? [{ from: page.id, to: next.id }] : [];

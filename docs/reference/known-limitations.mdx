@@ -66,7 +66,7 @@ On a phone there is no insert button. Type `/` on a new line to choose a block. 
 
 A later edit on the base branch can overwrite a change waiting in a pull request without a conflict. Merge the request before changing the same file on the base branch, or recover the replaced text from History. [#1122](https://github.com/lord007tn/nibleaf/issues/1122)
 
-In GitBook and Mintlify, **Replace the current draft with this repository** deletes every page in the main version and creates pages anew. Missing pages are lost without going to Trash. Even matching pages lose comments, reader permissions, translation reviews and earlier history. Leave this option off and remove unwanted pages individually. [#1082](https://github.com/lord007tn/nibleaf/issues/1082)
+In GitBook and Mintlify imports, **Replace the current draft with this repository** recreates pages at matching addresses. These pages lose their comments, translation reviews, earlier history and access settings.
 
 An unfinished `import-…` version left **before upgrading** can still go live. Ask the operator to remove it before publishing. New temporary import versions stay out of publishes. [#1020](https://github.com/lord007tn/nibleaf/issues/1020)
 

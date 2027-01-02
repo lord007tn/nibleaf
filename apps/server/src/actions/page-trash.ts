@@ -398,19 +398,22 @@ const trashRows = async (tx: Tx, projectId: string, trees: string[][], deletedBy
     if (bytes > limit) throw trashTooLarge(root, bytes, limit);
     const deletedAt = new Date();
     return {
-      projectId,
-      branchId: root.branchId,
-      languageId: root.languageId,
-      rootPageId: root.id,
-      parentId: root.parentId,
-      position: root.position,
-      title: root.title,
-      kind: root.kind,
-      pageCount: pages.length,
-      deletedById: deletedById ?? null,
-      deletedAt,
-      expiresAt: new Date(deletedAt.getTime() + RETENTION_MS),
-      payload: payload as unknown as Prisma.InputJsonObject,
+      bytes,
+      data: {
+        projectId,
+        branchId: root.branchId,
+        languageId: root.languageId,
+        rootPageId: root.id,
+        parentId: root.parentId,
+        position: root.position,
+        title: root.title,
+        kind: root.kind,
+        pageCount: pages.length,
+        deletedById: deletedById ?? null,
+        deletedAt,
+        expiresAt: new Date(deletedAt.getTime() + RETENTION_MS),
+        payload: payload as unknown as Prisma.InputJsonObject,
+      },
     };
   });
 };
@@ -427,19 +430,35 @@ export const trashRemovedPages = async (tx: Tx, projectId: string, removed: Tree
     roots.map((row) => row.id),
   );
   if (trees.reduce((sum, tree) => sum + tree.length, 0) !== removed.length) throw conflict('The draft is not a tree.');
+  // Many small pages can each have a large history. Bound the serialized payloads
+  // in each write independently of the number of pages in the read.
+  const write = async (batch: string[][]) => {
+    let data: Prisma.PageTrashCreateManyInput[] = [];
+    let bytes = 0;
+    for (const row of await trashRows(tx, projectId, batch, deletedById)) {
+      if (bytes + row.bytes > PAGE_TRASH_MAX_PAYLOAD_BYTES) {
+        await tx.pageTrash.createMany({ data });
+        data = [];
+        bytes = 0;
+      }
+      data.push(row.data);
+      bytes += row.bytes;
+    }
+    await tx.pageTrash.createMany({ data });
+  };
   // Keep an entire subtree together, even if it needs a batch of its own.
   let batch: string[][] = [];
   let size = 0;
   for (const tree of trees) {
     if (size && size + tree.length > TRASH_BATCH_PAGES) {
-      await tx.pageTrash.createMany({ data: await trashRows(tx, projectId, batch, deletedById) });
+      await write(batch);
       batch = [];
       size = 0;
     }
     batch.push(tree);
     size += tree.length;
   }
-  await tx.pageTrash.createMany({ data: await trashRows(tx, projectId, batch, deletedById) });
+  await write(batch);
 };
 
 export const deletePage = async (projectId: string, id: string, deletedById?: string | null, options: DeletePageOptions = {}) =>
@@ -452,10 +471,10 @@ export const deletePage = async (projectId: string, id: string, deletedById?: st
       if (!root) throw notFound('page', { id });
       if (root.branch?.importStagingAt) throw versionImporting();
       const tree = await tx.page.findMany({ where: { projectId, branchId: root.branchId }, select: { id: true, parentId: true } });
-      const [data] = await trashRows(tx, projectId, subtrees(tree, [id]), deletedById, options);
-      if (!data) throw notFound('page', { id });
+      const [row] = await trashRows(tx, projectId, subtrees(tree, [id]), deletedById, options);
+      if (!row) throw notFound('page', { id });
       const trash = await tx.pageTrash.create({
-        data,
+        data: row.data,
         select: { id: true, expiresAt: true, pageCount: true },
       });
       // The FK cascade removes the descendants, comments, grants, sources and
@@ -511,8 +530,8 @@ export const purgePageTrashItem = async (projectId: string, trashId: string) =>
 
 /**
  * Put a trashed subtree back with its original ids, under its original parent
- * when that still exists in the same branch and language, else at the top
- * level. A root address another page took meanwhile gets a suffix (`intro` →
+ * or its replacement at the same address in the same branch and language,
+ * else at the top level. An occupied address gets a suffix (`intro` →
  * `intro-2`) and the subtree's paths are recomputed.
  */
 interface RestorePageTrashOptions {
@@ -535,7 +554,7 @@ export const restorePageTrashItem = async (
       const payload = parsePageTrashPayload(item.id, item.rootPageId, item.payload);
       const rows = await tx.page.findMany({
         where: { projectId },
-        select: { id: true, parentId: true, branchId: true, languageId: true, position: true, slug: true, translationKey: true },
+        select: { id: true, parentId: true, branchId: true, languageId: true, position: true, slug: true, path: true, translationKey: true },
       });
       const branchRows = rows.filter((row) => row.branchId === item.branchId);
       if (body.expectedStructureRevision && body.expectedStructureRevision !== pageStructureRevision(branchRows)) {
@@ -546,13 +565,18 @@ export const restorePageTrashItem = async (
         throw conflict('These pages are already back in the tree.', { reason: 'trash_already_restored' });
       }
       const root = payload.pages.find((page) => page.id === item.rootPageId) as PageTrashPayload['pages'][number];
-      const parent = item.parentId ? branchRows.find((row) => row.id === item.parentId && row.languageId === item.languageId) : undefined;
+      const languageRows = branchRows.filter((row) => row.languageId === item.languageId);
+      // Replacing a draft gives even a matching parent a new id. Prefer the old
+      // id if it survived a move, then try the address saved with the child.
+      const separator = root.path.lastIndexOf('/');
+      const parentPath = separator > 0 ? root.path.slice(0, separator) : undefined;
+      const parent = item.parentId
+        ? (languageRows.find((row) => row.id === item.parentId) ?? languageRows.find((row) => row.path === parentPath))
+        : undefined;
       const parentId = parent?.id ?? null;
 
       // The root's address among its new siblings.
-      const siblings = branchRows
-        .filter((row) => row.parentId === parentId && row.languageId === item.languageId)
-        .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+      const siblings = languageRows.filter((row) => row.parentId === parentId).sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
       const slug = siblings.some((row) => row.slug === root.slug)
         ? await uniqueSiblingSlug(tx, projectId, item.languageId, item.branchId, parentId, root.slug)
         : root.slug;
@@ -572,7 +596,7 @@ export const restorePageTrashItem = async (
       }
 
       // A translation link another page of this language took meanwhile stays with it.
-      const takenKeys = new Set(branchRows.flatMap((row) => (row.languageId === item.languageId && row.translationKey ? [row.translationKey] : [])));
+      const takenKeys = new Set(languageRows.flatMap((row) => (row.translationKey ? [row.translationKey] : [])));
       const now = new Date();
       // History that did not fit the payload is gone; the History panel says so.
       const trimmed = (pageId: string) => {

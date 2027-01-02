@@ -40,7 +40,7 @@ export function useRepositoryImport(projectId: string) {
     mutationKey: REPOSITORY_IMPORT_KEY,
     mutationFn: sendRepositoryImport,
     onSuccess: (summary, { projectId }) => {
-      if (summary.trashed) queryClient.invalidateQueries({ queryKey: queryKeys.pageTrash.all(projectId) });
+      if (summary.trashed !== undefined) queryClient.invalidateQueries({ queryKey: queryKeys.pageTrash.all(projectId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.pages.allForProject(projectId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.detail(projectId) });
       // Global on purpose, as before: the list of every site shows this one too.

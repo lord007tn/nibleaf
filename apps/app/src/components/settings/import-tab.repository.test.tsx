@@ -210,13 +210,14 @@ afterEach(async () => {
 });
 
 describe('Mintlify and GitBook imports own their request', () => {
-  it('shows the Trash count and refreshes the editor Trash after replacement', async () => {
-    mocks.mintlify.mockImplementation(async () => json(200, { data: { ...SUMMARY, trashed: 2 } }));
+  it.each([0, 2])('refreshes Trash and only shows a positive page count after replacement (%i pages)', async (trashed) => {
+    mocks.mintlify.mockImplementation(async () => json(200, { data: { ...SUMMARY, trashed } }));
     await tab('site-a');
     await ready(MINTLIFY());
     await press(replaceSwitch());
     await press(importButton());
-    expect(container.textContent).toContain('Moved 2 to Trash.');
+    if (trashed) expect(container.textContent).toContain('Pages moved to Trash: 2');
+    else expect(container.textContent).not.toContain('Pages moved to Trash');
     expect(refreshed()).toContainEqual(queryKeys.pageTrash.all('site-a'));
   });
 
