@@ -351,6 +351,17 @@ export const applyGitContentChanges = async (
     return (now.kind === 'PAGE' && !deleting.has(id)) || !(before && sameRevision(before, now));
   };
 
+  // A new comment or grant takes KEY SHARE on its page. Block that before Trash reads attachments.
+  const victims = new Set<string>();
+  for (const [id, subtree] of subtrees) {
+    if (!observed.has(id) || subtree.some(mustStay)) continue;
+    victims.add(id);
+    for (const child of subtree) victims.add(child);
+  }
+  if (victims.size) {
+    await tx.$queryRaw`SELECT id FROM "page" WHERE "projectId" = ${projectId} AND id IN (${Prisma.join([...victims].sort())}) ORDER BY id FOR UPDATE`;
+  }
+
   // Deletions and folder conversions first, so files created below see the
   // tree as it will be (a converted page is their folder, a deleted slug is free).
   const ordered = [...changes.filter((change) => change.type === 'delete'), ...changes.filter((change) => change.type === 'write')];
@@ -378,10 +389,11 @@ export const applyGitContentChanges = async (
         // sub-pages' visibility does not change.
         const sidebarTitle = configSidebarTitle(current.get(change.pageId)?.config);
         const cleared = await tx.page.findFirst({ where: { id: change.pageId, projectId } });
-        if (cleared) await saveOverwrittenPage(tx, history, cleared, { content: '', description: null, icon: null });
+        const config = sidebarTitle ? { sidebarTitle } : null;
+        if (cleared) await saveOverwrittenPage(tx, history, cleared, { content: '', description: null, icon: null, config });
         const kept = await tx.page.updateMany({
           where,
-          data: { kind: 'GROUP', content: '', description: null, icon: null, config: sidebarTitle ? { sidebarTitle } : Prisma.DbNull },
+          data: { kind: 'GROUP', content: '', description: null, icon: null, config: config ?? Prisma.DbNull },
         });
         if (kept.count === 0) {
           conflicts.push(change.path);

@@ -1503,6 +1503,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     };
     const visibility = (path: string) => notices.get(path) ?? (pagePaths.has(path) ? gitVisibility(target.get(path) ?? '') : {});
     const pulled = new Set(contentChanges.map(({ path }) => path));
+    const deletions = new Set(contentChanges.flatMap((change) => (change.type === 'delete' && !listed.has(change.path) ? [change.path] : [])));
     for (const [path, flags] of notices) if (flags.restrictionRemoved) pulled.add(path);
     const changedFiles = [
       ...changes
@@ -1521,6 +1522,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       // A commit lists what it sends; these pages it brought in.
       ...[...pulled].flatMap((path) => {
         if (listed.has(path) || skipped.has(path)) return [];
+        if (deletions.has(path)) return [{ path, status: 'deleted', page: true, ...notes.get(path) }];
         const flags = visibility(path);
         const fields = warningFields(path);
         return notes.has(path) || flags.hidden || flags.noindex || fields.warnings
@@ -1576,7 +1578,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     ]);
     await audit(connection, operation.requestedById, `operation.${operation.kind.toLowerCase()}.succeeded`, {
       operationId,
-      changedFiles: changes.length,
+      changedFiles: changes.length + deletions.size,
       ...(skipped.size > 0 ? { skippedFiles: skipped.size } : {}),
       ...(withoutHistory.length > 0 ? { pagesOverHistoryLimit: withoutHistory.slice(0, 20) } : {}),
       ...(readsBaseBranch ? { baseBranch: operation.baseBranch, baseBranchSha: remoteSha } : {}),

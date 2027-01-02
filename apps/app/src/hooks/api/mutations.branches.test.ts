@@ -56,12 +56,15 @@ describe('promoting a version', () => {
     expect(mocks.merge).toHaveBeenLastCalledWith({ param: { projectId: 'project-a', id: 'v2' }, json: {} });
 
     const history = pageHistoryQueryOptions('project-a', 'billing', 'revision').queryKey;
+    const trash = queryKeys.pageTrash.count('project-a', 'main');
+    queryClient.setQueryData(trash, 0);
     queryClient.setQueryData(history, { pages: [], pageParams: [] });
     mocks.merge.mockResolvedValueOnce(json({ data: { id: 'main', withoutHistory: ['/guide'] } }));
     await act(async () => {
       await expect(merge?.mutateAsync({ id: 'v2', confirmPreview: 'c'.repeat(64) })).resolves.toMatchObject({ withoutHistory: ['/guide'] });
     });
     expect(queryClient.getQueryState(history)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(trash)?.isInvalidated).toBe(true);
     expect(mocks.merge).toHaveBeenLastCalledWith({ param: { projectId: 'project-a', id: 'v2' }, json: { confirmPreview: 'c'.repeat(64) } });
     act(() => root.unmount());
   });
