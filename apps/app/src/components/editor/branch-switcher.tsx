@@ -90,14 +90,16 @@ export function BranchSwitcher({
 
   const promote = (version: Branch, confirmPreview?: string) => {
     merge.mutate(confirmPreview ? { id: version.id, confirmPreview } : version.id, {
-      onSuccess: ({ withoutHistory }) => {
+      onSuccess: ({ withoutHistory, trimmedHistoryPages }) => {
         setReview(null);
         const message = t('editor.branch.merged', { name: version.name });
-        if (withoutHistory?.length) {
-          const pages = withoutHistory.map(isolate).join(', ');
+        const notices: string[] = [];
+        if (withoutHistory?.length) notices.push(t('settings.git.workflow.result.noHistory', { pages: withoutHistory.map(isolate).join(', ') }));
+        if (trimmedHistoryPages) notices.push(t('editor.branch.trimmedHistory', { count: trimmedHistoryPages }));
+        if (notices.length) {
           toast.success(message, {
-            description: t('settings.git.workflow.result.noHistory', { pages }),
-            classNames: { description: 'max-h-[40vh] overflow-y-auto [overflow-wrap:anywhere]' },
+            description: notices.join('\n'),
+            classNames: { description: 'max-h-[40vh] overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]' },
             duration: 20_000,
           });
         } else {

@@ -853,7 +853,7 @@ export const useMergeBranch = (projectId: string) => {
   return useMutation({
     mutationFn: async (input: string | { id: string; confirmPreview?: string }) => {
       const { id, confirmPreview } = typeof input === 'string' ? { id: input, confirmPreview: undefined } : input;
-      return mutateData<Branch & { withoutHistory?: string[] }>(
+      return mutateData<Branch & { withoutHistory?: string[]; trimmedHistoryPages?: number }>(
         await api.app.projects[':projectId'].branches[':id'].merge.$post({
           param: { projectId, id },
           json: confirmPreview ? { confirmPreview } : {},

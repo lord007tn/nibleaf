@@ -163,7 +163,10 @@ from the page’s **History**. If the earlier revision exceeds 512 KB, it
 won’t fit in History. The promotion result lists affected pages whose text changed.
 
 Pages removed from main during promotion go to Trash, where you can restore them for 30 days.
-The version’s own History for pages merged into main and its Trash also disappear.
+Pages already in the version’s Trash move to main’s Trash with their original expiry dates.
+When a page merges into main, its newest revisions move into the space left in the main page’s History.
+If some revisions don’t fit, the promotion result tells you how many pages were affected.
+If the page is gone from main and the version’s copy is unchanged but has earlier revisions, look for that copy in Trash.
 To keep a copy of your draft text, download it before promoting. Open
 **Settings → Exports → One-time export** and select
 **Download the original Markdown ZIP**. A regular export contains only your

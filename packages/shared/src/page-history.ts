@@ -4,6 +4,7 @@ import { exceedsUtf8Bytes } from './page-limits';
 export const PAGE_DIFF_MAX_BYTES = 128 * 1024;
 export const PAGE_DIFF_MAX_LINES = 2000;
 export const PAGE_REVISION_MAX_BYTES = 512 * 1024;
+export const PAGE_HISTORY_MAX_ENTRIES = 200;
 export const PAGE_HISTORY_MAX_BYTES = 10 * 1024 * 1024;
 export const PAGE_HISTORY_IDLE_MS = 10 * 60 * 1000;
 export const PAGE_HISTORY_INTERVAL_MS = 30 * 60 * 1000;

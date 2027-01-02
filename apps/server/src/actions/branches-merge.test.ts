@@ -35,6 +35,7 @@ const db = vi.hoisted(() => ({
   comment: { groupBy: vi.fn(), updateMany: vi.fn() },
   audienceGrant: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
   pageRevisionState: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
+  pageTrash: { updateMany: vi.fn() },
   pageRevision: { findFirst: vi.fn(), create: vi.fn() },
   pageGitImportSource: { findMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn() },
   language: { findMany: vi.fn() },
@@ -106,6 +107,7 @@ beforeEach(() => {
   db.branch.findFirst.mockImplementation(async ({ where }) => state.branches[where.id] ?? null);
   db.branch.create.mockImplementation(async ({ data }) => ({ id: 'v2', ...data }));
   db.page.findMany.mockImplementation(async ({ where }) => {
+    if (where.revisions) return [];
     if (where.parentId) return state.rows.filter((r) => where.parentId.in.includes(r.parentId));
     if (where.id) return state.rows.filter((r) => where.id.in.includes(r.id));
     return state.rows.filter((r) => r.branchId === where.branchId);
@@ -176,7 +178,12 @@ describe('mergeBranch', () => {
   it('locks project, version, both branches’ pages, then the rows it deletes, in that order', async () => {
     await forkMain();
     await mergeBranch('project', 'v2');
-    expect(state.sql.map((s) => s.match(/FROM "(\w+)"/)?.[1])).toEqual(['project', 'branch', 'page', 'page']);
+    expect(state.sql.filter((s) => /FOR (NO KEY )?UPDATE/.test(s)).map((s) => s.match(/FROM "(\w+)"/)?.[1])).toEqual([
+      'project',
+      'branch',
+      'page',
+      'page',
+    ]);
     expect(state.sql[0]).toMatch(/FOR NO KEY UPDATE$/);
     expect(state.sql[1]).toMatch(/FROM "branch".*FOR UPDATE$/);
     expect(state.sql[2]).toMatch(/"branchId" IN \(\?, \?\)\s+ORDER BY "id" ASC FOR NO KEY UPDATE$/);

@@ -244,6 +244,7 @@
   "editor_branch_merge": "Promover para a principal",
   "editor_branch_mergeconfirm": "Promover “{name}” para a principal? A principal recebe as alterações desta versão e a versão é removida. Antes, são verificadas as páginas que mudaram na principal desde que a versão foi criada.",
   "editor_branch_merged": "“{name}” foi promovida para a principal",
+  "editor_branch_trimmedhistory": "Páginas sem espaço para todas as revisões anteriores no histórico: {count}",
   "editor_branch_mergeerror": "Não foi possível promover a versão",
   "editor_branch_trigger": "Versão: {name}",
   "editor_branch_switchtomain": "Mudar para a principal",
