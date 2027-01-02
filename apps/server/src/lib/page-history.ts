@@ -13,7 +13,6 @@ type PageState = { title: string; content: string; description?: string | null; 
 /** The history entry that keeps `page` as it is before `next` replaces it;
  *  null when nothing changes. An entry over the size limit can't be stored. */
 export const revisionBefore = (page: Page, next: PageState) => {
-  if (page.kind !== 'PAGE') return null;
   const settings = { description: page.description, icon: page.icon, hidden: page.hidden, config: page.config };
   const nextSettings = {
     description: next.description === undefined ? page.description : next.description,
