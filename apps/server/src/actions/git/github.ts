@@ -252,16 +252,20 @@ export class GitHubProvider implements GitProviderClient {
     return response.data.sha;
   }
 
+  canWritePath(repository: string, ref: string, path: string) {
+    const modes = this.trees.get(`${repository}@${ref}`);
+    if (!modes) return false;
+    if (modes.has(path) && modes.get(path) !== '100644' && modes.get(path) !== '100755') return false;
+    for (let slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
+      const parent = path.slice(0, slash);
+      if (modes.has(parent) && modes.get(parent) !== '040000') return false;
+    }
+    return true;
+  }
+
   async createCommit(input: GitCommitInput) {
     const modes = this.trees.get(`${input.repository}@${input.baseSha}`);
-    if (!modes) throw new GitSyncError('git:retry');
-    for (const { path } of input.files) {
-      if (modes.has(path) && modes.get(path) !== '100644') throw new GitSyncError('git:retry');
-      for (let slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
-        const parent = path.slice(0, slash);
-        if (modes.has(parent) && modes.get(parent) !== '040000') throw new GitSyncError('git:retry');
-      }
-    }
+    if (!modes || input.files.some(({ path }) => !this.canWritePath(input.repository, input.baseSha, path))) throw new GitSyncError('git:retry');
     const [owner, repo] = repoParts(input.repository);
     const base = await this.request(
       () => this.client.rest.git.getCommit({ owner, repo, commit_sha: input.baseSha }),
@@ -270,7 +274,7 @@ export class GitHubProvider implements GitProviderClient {
     // The first commit after an import can hold hundreds of files.
     const entries = await mapWithConcurrency(input.files, BLOB_FETCH_CONCURRENCY, async (file) => ({
       path: file.path,
-      mode: '100644' as const,
+      mode: modes.get(file.movedFrom ?? file.path) === '100755' ? ('100755' as const) : ('100644' as const),
       type: 'blob' as const,
       sha: file.content === null ? null : await this.createBlob(input.repository, file.content),
     }));

@@ -183,18 +183,17 @@ const authoringContext = async (
 
 const fileKey = (path: string) => path.normalize('NFC').toLowerCase();
 
-const requireContentPath = (path: string, root: string) => {
-  if (
+const validContentPath = (path: string, root: string) =>
+  !(
     (root && !path.startsWith(`${root}/`)) ||
     /^(?:[a-z]:)|[\\\p{Cc}]/iu.test(path) ||
     path.split('/').some((part) => !part || part === '.' || part === '..') ||
     themeRepositoryOwnershipForPath(path, root) !== 'SHARED'
-  )
-    throw new GitSyncError('git:retry');
-};
+  );
 
-const boundPath = (state: GitFileState, address: string, generated: string) => {
+const boundPath = (state: GitFileState, address: string, generated: string, former?: GitFileState) => {
   if (!state.pagePathAtAgreement || state.pagePathAtAgreement === address) return state.path;
+  if (former?.pagePathAtAgreement === address) return former.path;
   const suffix = /(?:\/index)?\.mdx?$/i.exec(state.path)?.[0];
   return generated.slice(0, -4) + (suffix ?? '.mdx');
 };
@@ -212,7 +211,7 @@ const linkedContent = (page: AuthoringPage, raw: string, relative: string) => {
   ) {
     if (base.content === page.content) return raw;
     if (raw === serializeGitPage(base)) return serializeGitPage(page);
-    if (raw.endsWith(base.content) && raw.length > base.content.length && !gitVisibility(raw).unreadable) {
+    if (raw.endsWith(base.content) && !gitVisibility(raw).unreadable) {
       const edited = raw.slice(0, raw.length - base.content.length) + page.content;
       const next = newPage(edited, relative, page.icon);
       if (next.title === page.title && next.content === page.content) return edited;
@@ -225,10 +224,22 @@ type LocalRepositoryFile = { page: AuthoringPage | null; content: string; owners
 
 const localFiles = async (
   connection: { projectId: string; contentPath: string; importBranchId: string | null; importLanguageId: string | null },
-  db: Prisma.TransactionClient = prisma,
-  stored: GitFileState[] = [],
-  retired: ReadonlySet<string> = new Set(),
-  reconnect?: Record<string, string>,
+  db: Prisma.TransactionClient,
+  {
+    stored = [],
+    retired = new Set(),
+    reconnect,
+    remote = [],
+    writable = () => true,
+    preferred,
+  }: {
+    stored?: GitFileState[];
+    retired?: ReadonlySet<string>;
+    reconnect?: Record<string, string>;
+    remote?: RemoteFile[];
+    writable?: (path: string) => boolean;
+    preferred?: ReadonlyMap<string, string>;
+  },
 ) => {
   const { branch, language } = await authoringContext(connection, db);
   // Every page of the authoring scope, groups included: apply checks a
@@ -258,46 +269,104 @@ const localFiles = async (
     const location = themeContentLocation(path, snapshot, connection.contentPath);
     return location?.versionId === branch.id && location.languageCode === language.code ? location : null;
   };
-  for (const state of stored) if (state.ownership === 'SHARED') requireContentPath(state.path, connection.contentPath);
+  const skipped = new Set<string>();
   const untrusted = await untrustedAgreements(connection.projectId, stored, pageById, locate);
   const states = stored.filter((state) => !untrusted.has(state.path));
   const bindings = new Map<string, GitFileState>();
-  for (const state of states) {
-    if (state.ownership !== 'SHARED' || !state.baseExists || !state.pageId || !locate(state.path)) continue;
-    const prior = bindings.get(state.pageId);
-    // Older pushes could leave both the previous base file and its replacement
-    // linked until merge. Only a recorded deletion distinguishes them.
-    if (prior) {
-      if (retired.has(prior.path) === retired.has(state.path)) throw new GitSyncError('git:retry');
-      if (retired.has(state.path)) continue;
+  const contentMap = themeContentMap(snapshot, connection.contentPath, 'defer');
+  const present = new Set(remote.map((file) => file.path));
+  // Older pushes could leave two live names after the PR's deletion record
+  // disappeared. Prefer the pinned authoring tree, then the generated name.
+  const rank = (state: GitFileState) =>
+    (retired.has(state.path) ? 0 : 4) + ((preferred ?? present).has(state.path) ? 2 : 0) + Number(contentMap[state.pageId ?? ''] === state.path);
+  const spellings = new Map<string, string>();
+  const check = (path: string) => {
+    if (!validContentPath(path, connection.contentPath) || !writable(path)) skipped.add(path);
+    const key = fileKey(path);
+    const other = spellings.get(key);
+    if (other && other !== path) {
+      skipped.add(other);
+      skipped.add(path);
     }
-    bindings.set(state.pageId, state);
+    spellings.set(key, path);
+  };
+  for (const file of remote) if (themeRepositoryOwnershipForPath(file.path, connection.contentPath) === 'SHARED') check(file.path);
+  for (const state of states) {
+    if (state.ownership !== 'SHARED') continue;
+    check(state.path);
+    if (!state.baseExists || !state.pageId || !locate(state.path)) continue;
+    const prior = bindings.get(state.pageId);
+    if (!prior || rank(state) > rank(prior) || (rank(state) === rank(prior) && state.path < prior.path)) bindings.set(state.pageId, state);
   }
 
-  const contentMap = themeContentMap(snapshot, connection.contentPath);
+  const former = new Map(
+    states.flatMap((row) =>
+      row.ownership === 'SHARED' && !row.baseExists && row.pageId && row.pagePathAtAgreement && row.baseContent !== null
+        ? [[row.pageId, row] as const]
+        : [],
+    ),
+  );
   const pageIdByPath = new Map<string, string>();
   const files = new Map<string, LocalRepositoryFile>();
-  const used = new Set<string>();
   for (const [pageId, generated] of Object.entries(contentMap)) {
     const page = pageById.get(pageId);
     const state = bindings.get(pageId);
-    const path = state && page ? boundPath(state, page.path, generated) : (reconnect?.[pageId] ?? generated);
-    requireContentPath(path, connection.contentPath);
-    const key = fileKey(path);
-    if (used.has(key)) throw new GitSyncError('git:retry');
-    used.add(key);
+    const old = former.get(pageId);
+    const path = state && page ? boundPath(state, page.path, generated, old) : (reconnect?.[pageId] ?? generated);
+    check(path);
+    if (pageIdByPath.has(path)) skipped.add(path);
     pageIdByPath.set(path, pageId);
     contentMap[pageId] = path;
     if (page?.kind === 'PAGE') {
       const relative = locate(path)?.relative;
-      const content = relative && state?.baseContent != null ? linkedContent(page, state.baseContent, relative) : serializeGitPage(page);
+      const raw =
+        old?.baseContent != null && relative && readsAsText(old.baseContent, relative, page) && !readsAsText(state?.baseContent ?? '', relative, page)
+          ? old.baseContent
+          : state?.baseContent;
+      const content = relative && raw != null ? linkedContent(page, raw, relative) : serializeGitPage(page);
       files.set(path, { page, content, ownership: 'SHARED' });
     }
+  }
+  // A move is indivisible. Exclude both names and keep the old navigation
+  // for a bound page. Never advertise a new page that could not be written.
+  for (const state of states) {
+    const path = state.pageId && contentMap[state.pageId];
+    if (!path || state.ownership !== 'SHARED') continue;
+    const other = pageIdByPath.get(state.path);
+    if ((state.baseExists && other && other !== state.pageId) || skipped.has(state.path) || skipped.has(path)) {
+      skipped.add(state.path);
+      skipped.add(path);
+    }
+  }
+  const skippedAddresses = new Set(states.flatMap((state) => (state.pageId && skipped.has(state.path) ? [pageById.get(state.pageId)?.path] : [])));
+  if (skippedAddresses.size)
+    for (const file of remote) {
+      const location = locate(file.path);
+      if (location && skippedAddresses.has(importAddress(location.relative))) skipped.add(file.path);
+    }
+  for (const [id, path] of Object.entries(contentMap)) {
+    if (!skipped.has(path)) continue;
+    const original = bindings.get(id)?.path;
+    if (original && validContentPath(original, connection.contentPath)) contentMap[id] = original;
+    else delete contentMap[id];
+    files.delete(path);
+    pageIdByPath.delete(path);
   }
   for (const file of buildThemeRepository(snapshot, { contentPath: connection.contentPath, files: contentMap })) {
     files.set(file.path, { page: null, content: file.content, ownership: file.ownership });
   }
-  return { files, states, bindings, untrusted, snapshot, pageIdByPath, locate, observed: pageById as ReadonlyMap<string, AuthoringPage> };
+  return {
+    files,
+    contentMap,
+    states,
+    bindings,
+    skipped,
+    untrusted,
+    snapshot,
+    pageIdByPath,
+    locate,
+    observed: pageById as ReadonlyMap<string, AuthoringPage>,
+  };
 };
 
 /**
@@ -317,7 +386,7 @@ const initializeFileStates = async (
   db: Prisma.TransactionClient,
   reconnect: Record<string, string>,
 ): Promise<void> => {
-  const { files: ours, locate } = await localFiles(connection, db, [], new Set(), reconnect);
+  const { files: ours, locate } = await localFiles(connection, db, { reconnect, remote: files });
   const { branch, language } = await authoringContext(connection, db);
   for (const file of files) {
     if (file.tooLarge) continue;
@@ -347,7 +416,7 @@ const initializeFileStates = async (
 // With no ledger after disconnect, only match a file that agrees with the
 // page at its own address. Never take a binding from the remote manifest.
 const reconnectPaths = (snapshot: SiteSnapshot, files: RemoteFile[], root: string) => {
-  const paths = themeContentMap(snapshot, root);
+  const paths = themeContentMap(snapshot, root, 'defer');
   const present = new Set(files.map((file) => file.path));
   const pages = new Map(
     snapshot.pages
@@ -361,7 +430,7 @@ const reconnectPaths = (snapshot: SiteSnapshot, files: RemoteFile[], root: strin
     const key = JSON.stringify([location.versionId, location.languageCode, importAddress(location.relative)]);
     const page = pages.get(key);
     if (!page || !readsAsText(file.content, location.relative, page)) continue;
-    requireContentPath(file.path, root);
+    if (!validContentPath(file.path, root)) continue;
     paths[page.id] = file.path;
     pages.delete(key);
   }
@@ -471,6 +540,20 @@ export const connectGitHub = async (projectId: string, actorUserId: string, inpu
     : await provider.listMarkdownFiles(repository, baselineRef, contentPath);
   const snapshot = await getCurrentSnapshot(projectId);
   const reconnect = reconnectPaths(snapshot, files, contentPath);
+  if (
+    existing &&
+    existing.repository === repository &&
+    existing.contentPath === contentPath &&
+    existing.importBranchId === (input.importBranchId || null) &&
+    existing.importLanguageId === (input.importLanguageId || null)
+  ) {
+    const stored = await prisma.gitFileState.findMany({ where: { connectionId: existing.id, ownership: 'SHARED', baseExists: true } });
+    const present = new Set(files.map((file) => file.path));
+    for (const state of stored) {
+      if (state.pageId && Object.hasOwn(reconnect, state.pageId) && present.has(state.path) && validContentPath(state.path, contentPath))
+        reconnect[state.pageId] = state.path;
+    }
+  }
   const repositoryIssues = remoteThemeRepositoryIssues(files, snapshot, contentPath, reconnect);
   if (repositoryIssues.length > 0) {
     throw badRequest(`Theme repository validation failed: ${repositoryIssues.map((issue) => issue.message).join(' ')}`);
@@ -696,7 +779,8 @@ const mergeEntries = (
     const localContent = ours.get(path)?.content ?? null;
     return {
       path,
-      base: state?.baseExists ? state.baseContent : null,
+      // An inactive former name still carries the last bytes agreed on main.
+      base: state?.baseContent ?? null,
       // Once customer code has a ledger row, Nibleaf's newer scaffold is not
       // an authoring input. Preserve the recorded Git base, including a
       // tombstoned deletion, so a later push cannot resurrect the file.
@@ -761,12 +845,22 @@ const lastReadVersions = async (
     orderBy: { createdAt: 'desc' },
     select: { metadata: true },
   });
-  const note = z.record(z.string(), z.unknown()).safeParse(noted?.metadata).data?.[`${key}Sha`];
+  const metadata = z.record(z.string(), z.unknown()).safeParse(noted?.metadata).data;
+  const note = metadata?.[`${key}Sha`];
   const sha = typeof note === 'string' ? note : await lastReadBefore(connection, sourceBranch, isHead);
   // An empty marker explicitly records a branch never read. Missing history
   // on an older connection cannot establish that the branch was untouched.
   if (!sha) return { kind: 'unread', missingHistory: note !== '' };
-  return readVersions(provider, connection.repository, sourceBranch, sha);
+  const read = await readVersions(provider, connection.repository, sourceBranch, sha);
+  if (read.kind !== 'read' || !metadata?.skippedVersions) return read;
+  // A successful sync advances the branch, but skipped files still compare
+  // against their last accepted versions when they become readable again.
+  const versions = new Map(read.versions);
+  for (const [path, blob] of z.array(z.tuple([z.string(), z.string().nullable()])).safeParse(metadata.skippedVersions).data ?? []) {
+    if (blob === null) versions.delete(path);
+    else versions.set(path, blob);
+  }
+  return { ...read, versions };
 };
 
 const readVersions = async (provider: GitProviderClient, repository: string, branch: string, sha: string): Promise<LastRead> => {
@@ -1126,6 +1220,8 @@ const askAboutUnwrittenReplacements = (
   const asked = entries.map((entry): MergeEntry => {
     const replacement = replacementOf(entry, files);
     if (!replacement || !(hasConflict(entry) || chosenContent(entry) === null)) return entry;
+    const binding = entry.pageId ? local.bindings.get(entry.pageId) : undefined;
+    if (binding?.path === entry.path && entry.theirs !== binding.baseContent) blocked.set(entry.path, ['linked', entry.path, replacement]);
     const destination = written.get(replacement);
     if (destination) {
       if (destination.theirs !== null) blocked.set(replacement, ['occupied', entry.path, replacement]);
@@ -1614,7 +1710,15 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       }),
     ]);
     const retired = new Set(agreements.filter((row) => row.branch === operation.headBranch && row.deleted).map((row) => row.path));
-    const readLocal = () => localFiles(connection, prisma, storedStates, retired);
+    const ids = storedStates.flatMap((row) => (row.ownership === 'SHARED' && row.baseExists && row.pageId ? [row.pageId] : []));
+    const authoringSha =
+      new Set(ids).size < ids.length && readBranch !== operation.headBranch
+        ? await provider.getBranchSha(connection.repository, operation.headBranch)
+        : null;
+    const preferred = authoringSha && authoringSha !== remoteSha ? await provider.listFileVersions?.(connection.repository, authoringSha) : undefined;
+    const writable = (path: string) => provider.canWritePath?.(connection.repository, remoteSha, path) ?? true;
+    const readLocal = () =>
+      localFiles(connection, prisma, { stored: storedStates, retired, remote: listedFiles, writable, preferred: preferred ?? undefined });
     const local = await readLocal();
     const { states, untrusted } = local;
     const stateByPath = new Map(states.map((state) => [state.path, state]));
@@ -1623,14 +1727,17 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     if (grown) throw new GitSyncError('git:large', [grown]);
     const remoteFiles = listedFiles.filter((file) => !file.tooLarge);
     const ours = local.files;
-    if (operation.kind === 'PUSH') {
-      const destinations = new Set([...ours].flatMap(([path, file]) => (file.page ? [fileKey(path)] : [])));
-      for (const file of listedFiles) {
-        if (!ours.has(file.path) && destinations.has(fileKey(file.path))) throw new GitSyncError('git:retry');
+    const theirs = new Map(remoteFiles.map((file) => [file.path, file]));
+    const duplicates: string[] = [];
+    for (const state of states) {
+      if (!state.pageId || state.ownership !== 'SHARED') continue;
+      const live = local.bindings.get(state.pageId);
+      if (live && live.path !== state.path && theirs.has(live.path) && theirs.has(state.path)) {
+        local.skipped.add(state.path);
+        if (state.baseExists) duplicates.push(state.path);
       }
     }
-    const theirs = new Map(remoteFiles.map((file) => [file.path, file]));
-    const repositoryIssues = remoteThemeRepositoryIssues(remoteFiles, local.snapshot, connection.contentPath);
+    const repositoryIssues = remoteThemeRepositoryIssues(remoteFiles, local.snapshot, connection.contentPath, local.contentMap);
     const fatalRepositoryIssues = repositoryIssues.filter((issue) => issue.code !== 'PLATFORM_FILE_MODIFIED');
     if (fatalRepositoryIssues.length > 0) {
       throw themeFailure(fatalRepositoryIssues);
@@ -1646,6 +1753,14 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     for (const path of untrusted) trackedPaths.delete(path);
     const prior =
       lastRead.kind === 'read' ? await previousContents(provider, connection, lastRead, stateByPath, previous, trackedPaths, theirs) : null;
+    // Reading main while the authoring branch has already renamed this file
+    // does not represent a deletion of the page at its new name.
+    if (preferred && prior)
+      for (const state of states) {
+        const live = state.pageId && local.bindings.get(state.pageId);
+        if (live && live.path !== state.path && theirs.has(state.path) && !theirs.has(live.path) && preferred.has(live.path))
+          prior.verified.set(live.path, null);
+      }
     // When the PR branch existed at connect, the shared text came from it.
     // A first read of the base can't distinguish an upstream edit from older text awaiting the PR.
     const firstBaseRead = readBranch === operation.baseBranch && lastRead.kind === 'unread' && !lastRead.missingHistory && !otherPull;
@@ -1667,7 +1782,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       operation.kind,
       prior?.verified ?? new Map(),
       firstBaseRead,
-    ).filter((entry) => !unreadable.has(entry.path));
+    ).filter((entry) => !unreadable.has(entry.path) && !local.skipped.has(entry.path));
     const existingConflicts = new Map(operation.conflicts.map((conflict) => [conflict.path, conflict]));
     const unmatched =
       firstBaseRead && operation.kind === 'PULL'
@@ -1802,7 +1917,30 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       compared.map((entry) => [entry.path, resolved.has(entry.path) ? (resolved.get(entry.path) ?? null) : chosenContent(entry)]),
     );
     const resolutions = new Map(conflicts.flatMap(({ path, status, resolution }) => (status === 'RESOLVED' ? [[path, resolution] as const] : [])));
-    const entries = keepUnreplacedFiles(compared, target, resolutions, local);
+    // Accepting an upstream edit to a move's source keeps the move pending.
+    // Applying its pending addition as well would publish the pre-answer text.
+    const deferred = new Set<string>();
+    if (operation.kind === 'PUSH') {
+      const paths = pageFiles(local);
+      for (const [id, state] of local.bindings) {
+        const destination = paths.get(id);
+        if (destination && destination !== state.path && resolutions.get(state.path) === 'THEIRS' && target.get(state.path) != null) {
+          deferred.add(destination);
+          local.contentMap[id] = state.path;
+        }
+      }
+      if (deferred.size) {
+        for (const file of buildThemeRepository(local.snapshot, { contentPath: connection.contentPath, files: local.contentMap })) {
+          if (file.ownership === 'PLATFORM' && !resolved.has(file.path)) target.set(file.path, file.content);
+        }
+      }
+    }
+    const entries = keepUnreplacedFiles(
+      compared.filter((entry) => !deferred.has(entry.path)),
+      target,
+      resolutions,
+      local,
+    );
     applyVisibility(entries, target, local, operation.kind);
     const changes = changedFileSummary(entries, target, operation.kind === 'PUSH' ? 'theirs' : 'ours');
     let finalSha = remoteSha;
@@ -1810,18 +1948,6 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     if (operation.kind === 'PUSH' && changes.length > 0) {
       if (sourceBranch !== operation.headBranch)
         throw new GitSyncError('git:failed', undefined, 'Push operations cannot target a webhook source branch.');
-      // Only remove a moved page's old file together with a new, free destination.
-      const destinations = pageFiles(local);
-      for (const [id, state] of local.bindings) {
-        const path = destinations.get(id);
-        if (!path || path === state.path || !state.pagePathAtAgreement || target.get(state.path) !== null || !theirs.has(state.path)) continue;
-        if (theirs.has(path) || theirs.get(state.path)?.content !== state.baseContent || target.get(path) == null)
-          throw new GitSyncError('git:retry');
-      }
-      for (const change of changes) {
-        if (themeRepositoryOwnershipForPath(change.path, connection.contentPath) === 'SHARED')
-          requireContentPath(change.path, connection.contentPath);
-      }
       await requirePushSettings(connection);
       const commitSha =
         operation.remoteSha ??
@@ -1831,7 +1957,12 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           branch: operation.headBranch,
           message: operation.commitMessage as string,
           author: { name: operation.authorName as string, email: operation.authorEmail as string },
-          files: changes.map((change) => ({ path: change.path, content: target.get(change.path) ?? null })),
+          files: changes.map(({ path }) => {
+            const id = local.pageIdByPath.get(path);
+            const source = id && local.bindings.get(id)?.path;
+            const movedFrom = source && source !== path && target.get(source) === null && theirs.has(source) ? source : undefined;
+            return { path, content: target.get(path) ?? null, ...(movedFrom && { movedFrom }) };
+          }),
         }));
       if (!operation.remoteSha) await prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { remoteSha: commitSha } });
       await requirePushSettings(connection);
@@ -1902,11 +2033,12 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       // written, so a large, mostly unchanged repository keeps the transaction
       // (and the project lock it may hold) short.
       // A row from before #1105 that this sync settles is replaced, never updated.
-      const removed: string[] = [...untrusted];
+      const removed: string[] = [...untrusted].filter((path) => !local.skipped.has(path));
       const skipped = new Set(contentChanges.flatMap((change) => (change.type === 'write' && !applied.has(change.path) ? [change.path] : [])));
       const created: Prisma.GitFileStateCreateManyInput[] = [];
       const updates: FileStateUpdate[] = [];
       const entriesByPath = new Map(entries.map((entry) => [entry.path, entry]));
+      const destinations = pageFiles(local);
       const readFiles = new Map<string, string | null>();
       const writtenFiles = new Map<string, string | null>();
       // A ledger row never keeps a link to a page that no longer exists
@@ -1930,11 +2062,11 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         const state = stateByPath.get(entry.path);
         const gone = entry.ownership === 'SHARED' && (target.get(entry.path) ?? null) === null;
         let content = baseline.get(entry.path) ?? null;
-        if (operation.kind === 'PULL' && entry.untouched && state) content = state.baseExists ? state.baseContent : null;
+        if (operation.kind === 'PULL' && entry.untouched && state) content = state.baseContent;
         // Even a first conflict can be resolved by deleting the file. Keep that
         // decision until main confirms the deletion, without reviving a moved link.
         else if (gone && content === null && !(readsBaseBranch && entry.theirs === null) && (state || !deletedOnBase.has(entry.path))) {
-          content = entry.theirs ?? (state?.baseExists ? state.baseContent : null);
+          content = entry.theirs ?? state?.baseContent ?? null;
         }
         if (operation.kind === 'PULL' && entry.ownership === 'CUSTOMER' && !state && entry.theirs === null) {
           // A pull before the initial scaffold push must not turn a missing
@@ -1942,6 +2074,19 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           // lets the next push seed the generated starter exactly once.
           continue;
         }
+        const destination = pageId ? destinations.get(pageId) : undefined;
+        const bound = pageId ? local.bindings.get(pageId) : undefined;
+        if (
+          operation.kind === 'PULL' &&
+          gone &&
+          content === null &&
+          state?.baseExists &&
+          bound?.path === entry.path &&
+          destination &&
+          destination !== entry.path &&
+          !moves.has(destination)
+        )
+          continue;
         if (gone && content === null) {
           if (state) removed.push(entry.path);
           continue;
@@ -1950,27 +2095,33 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         const retained = operation.kind === 'PULL' && entry.untouched && content !== entry.theirs ? state : undefined;
         // A local move is only agreed when its destination exists in Git.
         if (operation.kind === 'PULL' && !state && content === null && pageId && local.bindings.has(pageId)) continue;
-        const bound = pageId && local.bindings.get(pageId);
-        const formerName =
-          firstBaseRead &&
-          bound &&
-          bound.path !== entry.path &&
-          local.pageIdByPath.get(bound.path) === pageId &&
-          entriesByPath.get(bound.path)?.theirs === null;
-        const binding = formerName || (gone && operation.kind === 'PUSH') ? null : pageId;
+        const replaced = bound && bound.path !== entry.path && destination === bound.path;
+        const formerName = firstBaseRead && replaced && entriesByPath.get(bound.path)?.theirs === null;
+        // Keep an inactive link while main still has the original file. A
+        // later edit there belongs to this same page, never a second page.
+        const moved =
+          operation.kind === 'PUSH' &&
+          gone &&
+          bound?.path === entry.path &&
+          destination &&
+          destination !== entry.path &&
+          target.get(destination) != null;
+        const inactive = Boolean(replaced || moved || (state && !state.baseExists && gone && state.pageId && pageId === state.pageId));
+        const binding = formerName || (!inactive && gone && operation.kind === 'PUSH') ? null : pageId;
         // A pull can accept new text while a local move is still waiting to be pushed.
         const pagePathAtAgreement =
           binding && entry.ownership === 'SHARED'
             ? applied.has(entry.path) && state?.pageId !== binding
               ? existing.get(binding)
-              : ((state?.baseExists && state.pageId === binding ? state.pagePathAtAgreement : null) ?? local.observed.get(binding)?.path)
+              : ((state?.pageId === binding && (state.baseExists || inactive) ? state.pagePathAtAgreement : null) ??
+                local.observed.get(binding)?.path)
             : null;
         const next = {
           ownership: entry.ownership,
           pageId: binding,
           pagePathAtAgreement: pagePathAtAgreement ?? null,
           baseContent: content,
-          baseExists: content !== null,
+          baseExists: content !== null && !inactive,
           baseBlobSha: retained?.baseBlobSha ?? null,
           remoteBlobSha: retained
             ? retained.remoteBlobSha
@@ -1994,9 +2145,11 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           (state.pagePathAtAgreement ?? null) === next.pagePathAtAgreement &&
           (!next.remoteBlobSha || (state.remoteBlobSha === next.remoteBlobSha && !state.baseBlobSha)) &&
           state.baseExists === next.baseExists &&
-          (state.baseExists ? state.baseContent : null) === next.baseContent;
+          state.baseContent === next.baseContent;
         if (!unchanged) updates.push({ path: entry.path, ...next });
       }
+      if (duplicates.length)
+        await tx.gitFileState.updateMany({ where: { connectionId: connection.id, path: { in: duplicates } }, data: { baseExists: false } });
       await updateFileStates(tx, connection.id, updates);
       if (removed.length > 0) await tx.gitFileState.deleteMany({ where: { connectionId: connection.id, path: { in: removed } } });
       if (created.length > 0) await tx.gitFileState.createMany({ data: created });
@@ -2050,7 +2203,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       }),
     );
     const listed = new Set(changes.map((change) => change.path));
-    const skipped = new Set([...outcome.skipped, ...unreadable]);
+    const skipped = new Set([...outcome.skipped, ...unreadable, ...local.skipped]);
     const pagePaths = new Set(entries.flatMap((entry) => (entry.ownership === 'SHARED' ? [entry.path] : [])));
     const pushed = operation.kind === 'PUSH' && headBranchSha ? await upsertPullRequest(operation, connection, provider, finalSha, changes) : null;
     const notices = new Map(entries.flatMap((entry) => (entry.flags && target.get(entry.path) != null ? [[entry.path, entry.flags] as const] : [])));
@@ -2090,7 +2243,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           ? [{ path, status: 'pulled', page: true, ...notes.get(path), ...fields, ...flags }]
           : [];
       }),
-      ...[...skipped].map((path) => ({ path, status: 'skipped', reason: 'too-large', page: true })),
+      ...[...skipped].map((path) => ({ path, status: 'skipped', reason: local.skipped.has(path) ? 'path' : 'too-large', page: true })),
     ];
 
     let pull = pushed?.pull ?? null;
@@ -2171,6 +2324,9 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           operationId,
           changedFiles: changes.length + deletions.size,
           ...(skipped.size > 0 ? { skippedFiles: skipped.size } : {}),
+          ...(local.skipped.size && lastRead.kind === 'read'
+            ? { skippedVersions: [...local.skipped].map((path) => [path, lastRead.versions.get(path) ?? null]) }
+            : {}),
           ...(withoutHistory.length > 0 ? { pagesOverHistoryLimit: withoutHistory.slice(0, 20) } : {}),
           ...(current && readsBaseBranch ? { baseBranch: operation.baseBranch, baseBranchSha: remoteSha } : {}),
           ...(current && headBranchSha ? { headBranch: operation.headBranch, headBranchSha } : {}),

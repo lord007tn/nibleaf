@@ -46,6 +46,13 @@ it('says how many pages were imported, and how many files were skipped and why',
   expect((await show(files)).lines()).toEqual(['استُوردت صفحتان', 'تم تخطي ملف واحد: أكبر من الحد المسموح للصفحة (2 م.ب.)']);
 });
 
+it('lists a skipped filename without calling it oversized', async () => {
+  const files = [{ path: 'docs/Guide.md', status: 'skipped', page: true, reason: 'path' }];
+  const { host, lines } = await show(files);
+  expect(lines()).toEqual([]);
+  expect(host.querySelector('li')?.textContent).toBe('skipped: docs/Guide.md');
+});
+
 it('says when no page changed, and nothing for a commit, an unfinished sync or an older server', async () => {
   expect((await show([])).lines()).toEqual(['No page changes']);
   expect((await show([{ path: 'docs/a.md', status: 'modified', page: true }])).lines()).toEqual([]);

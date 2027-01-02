@@ -5,7 +5,7 @@ import { GitHubProvider } from './github';
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 
 describe('GitHub provider adapter', () => {
-  it.each(['100755', '120000', '160000'])('preserves tree entry mode %s on a content update', async (mode) => {
+  it.each(['120000', '160000'])('preserves tree entry mode %s on a content update', async (mode) => {
     const request = vi.fn(async () =>
       json({ truncated: false, tree: [{ type: mode === '160000' ? 'commit' : 'blob', path: 'docs/page.md', mode, size: 3, sha: 'abc' }] }),
     );

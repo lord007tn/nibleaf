@@ -58,7 +58,14 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 
-const normalizedContentPath = (value = 'content'): string => value.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+const normalizedContentPath = (value = 'content'): string => {
+  const path = value.replace(/\\/g, '/');
+  let start = 0;
+  let end = path.length;
+  while (start < end && path[start] === '/') start++;
+  while (end > start && path[end - 1] === '/') end--;
+  return path.slice(start, end);
+};
 
 /** Keeps Unicode letters and digits (Arabic slugs stay readable) and encodes
  * everything else so a page path can never escape or alias another file. */
@@ -200,14 +207,19 @@ export const themeContentLocation = (path: string, snapshot: SiteSnapshot, conte
   return { versionId, languageCode, relative: segments.join('/') };
 };
 
-export const themeContentMap = (snapshot: SiteSnapshot, contentPath = 'content'): Record<string, string> => {
+// Sync checks collisions after it substitutes the filenames already agreed with Git.
+export const themeContentMap = (
+  snapshot: SiteSnapshot,
+  contentPath = 'content',
+  collisions: 'reject' | 'defer' = 'reject',
+): Record<string, string> => {
   const byPath = new Map<string, { id: string; path: string }>();
   const entries = snapshot.pages.flatMap((page) => {
     if (page.kind !== 'PAGE') return [];
     const path = themeContentPath(page, snapshot, contentPath);
     const collisionKey = path.toLocaleLowerCase('en-US');
     const existing = byPath.get(collisionKey);
-    if (existing) {
+    if (existing && collisions === 'reject') {
       throw new Error(`Pages ${existing.id} and ${page.id} map to the same theme repository path: ${path}.`);
     }
     const location = themeContentLocation(path, snapshot, contentPath);
