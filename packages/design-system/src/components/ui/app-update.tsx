@@ -1,19 +1,15 @@
 import { X } from 'lucide-react';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { beginRevisionCheck, revision, subscribeToRevision } from '../../lib/app-revision';
 import { RouteErrorTarget } from '../../lib/chunk-reload';
 import { findMainContent } from '../../lib/main-content';
 import { Alert } from './alert';
 import { Button } from './button';
 
-const CHECK_INTERVAL = 5 * 60_000;
+const FALLBACK_COOLDOWN = 5 * 60_000;
 // This document can leave and re-enter the dashboard without reloading.
 const dismissed = new Set<string>();
-
-function revision(value: string | null | undefined) {
-  const id = value?.trim();
-  return id && !/^(?:dev|development|unknown|undefined|null|local|latest|0+)$/i.test(id) ? id : null;
-}
 
 export function availableUpdate(build: string | undefined, server: string | null, ignored: ReadonlySet<string>) {
   const current = revision(build);
@@ -63,47 +59,40 @@ export function ReloadNotice({ t, onReload, onDismiss }: ReloadProps & { onDismi
   );
 }
 
-export function AppUpdate({ children, support, t, onReload }: ReloadProps & { children: ReactNode; support?: ReactNode }) {
+export function AppUpdate({ children, support, t, onReload, checkOnReturn }: ReloadProps & { children: ReactNode; support?: ReactNode; checkOnReturn?: boolean }) {
   const [update, setUpdate] = useState<string | null>(null);
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
-  const lastCheck = useRef(0);
-  const lastFailureCheck = useRef(0);
-  const retryAfter = useRef(0);
+  const nextReturnCheck = useRef(0);
+  const nextFailureCheck = useRef(0);
   const pending = useRef(false);
 
   const check = useCallback(async (urgent = true) => {
-    const build = revision(document.documentElement.dataset.revision);
-    if (!build || pending.current || document.hidden) return;
-    const now = Date.now();
-    // Allow a slightly early interval tick. A failed import can also prompt
-    // one fresh check immediately after a successful routine check.
-    if (now < retryAfter.current || now - (urgent ? lastFailureCheck.current : lastCheck.current) < CHECK_INTERVAL - 1000) return;
+    if (!revision(document.documentElement.dataset.revision) || pending.current || document.hidden) return;
+    if (Date.now() < (urgent ? nextFailureCheck.current : nextReturnCheck.current)) return;
     pending.current = true;
+    const report = beginRevisionCheck();
     const server = await appRevision();
     pending.current = false;
-    if (!server) {
-      retryAfter.current = Date.now() + 5000;
-      return;
-    }
-    lastCheck.current = now;
-    if (urgent) lastFailureCheck.current = now;
-    setUpdate(availableUpdate(build, server, dismissed));
+    // A script can fail immediately after a successful tab-return check.
+    nextReturnCheck.current = Date.now() + (server ? FALLBACK_COOLDOWN : 5000);
+    if (urgent || !server) nextFailureCheck.current = nextReturnCheck.current;
+    report(server);
   }, []);
 
   useEffect(() => {
-    if (!revision(document.documentElement.dataset.revision)) return;
-    const whenVisible = () => void check(false);
+    const build = revision(document.documentElement.dataset.revision);
+    if (!build) return;
+    const unsubscribe = subscribeToRevision((id) => setUpdate(availableUpdate(build, id, dismissed)));
+    const onReturn = () => void check(false);
     const onFailure = () => void check();
-    whenVisible();
-    const timer = window.setInterval(whenVisible, CHECK_INTERVAL);
-    document.addEventListener('visibilitychange', whenVisible);
+    if (checkOnReturn) document.addEventListener('visibilitychange', onReturn);
     window.addEventListener('vite:preloadError', onFailure);
     return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', whenVisible);
+      unsubscribe();
+      if (checkOnReturn) document.removeEventListener('visibilitychange', onReturn);
       window.removeEventListener('vite:preloadError', onFailure);
     };
-  }, [check]);
+  }, [check, checkOnReturn]);
 
   const notice = update && (
     <ReloadNotice

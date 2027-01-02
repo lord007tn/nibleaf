@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { beginRevisionCheck } from '@nibleaf/design-system/lib/app-revision';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, RouterProvider } from '@tanstack/react-router';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -6,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorPage } from '@/components/error-page';
 import { reloadOnceOnChunkLoadFailure } from '@/lib/chunk-reload';
 import { reloadDocument } from '@/lib/document-recovery';
+import { api } from '@/services/api';
 import { availableUpdate, DashboardUpdate } from './dashboard-update';
+
+vi.mock('@/services/api-origin', () => ({ apiOrigin: () => 'https://app.example' }));
 
 vi.mock('@/lib/document-recovery', async (original) => ({
   ...(await original<typeof import('@/lib/document-recovery')>()),
@@ -35,7 +39,13 @@ describe('a confirmed dashboard update', () => {
 describe('dashboard reload notice', () => {
   let root: ReturnType<typeof createRoot>;
   let revision: string;
-  const health = vi.fn(async () => new Response(null, { headers: { 'x-nibleaf-revision': revision } }));
+  const transport = vi.fn(async () => new Response(null, { headers: { 'x-nibleaf-revision': revision } }));
+  const projects = (id: string) => new Response('[]', { headers: { 'x-nibleaf-app-revision': id } });
+  const receive = (response: Response) =>
+    act(async () => {
+      transport.mockResolvedValueOnce(response);
+      await api.app.projects.$get();
+    });
   const mount = () =>
     act(async () =>
       root.render(
@@ -55,13 +65,14 @@ describe('dashboard reload notice', () => {
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     document.documentElement.dataset.revision = 'first';
-    vi.stubGlobal('fetch', health);
+    vi.stubGlobal('fetch', transport);
     vi.stubGlobal('scrollTo', vi.fn());
     revision = 'first';
     root = createRoot(document.body.appendChild(document.createElement('div')));
   });
   afterEach(async () => {
     await act(async () => root.unmount());
+    beginRevisionCheck()('first');
     document.body.replaceChildren();
     window.history.replaceState(null, '', '/');
     delete document.documentElement.dataset.revision;
@@ -75,15 +86,18 @@ describe('dashboard reload notice', () => {
     await mount();
     const live = notice();
     expect(live?.textContent).toBe('');
-    expect(health).toHaveBeenCalledWith('/health', expect.objectContaining({ cache: 'no-store', credentials: 'omit' }));
+    expect(transport).not.toHaveBeenCalled();
     const input = document.querySelector('input');
     if (!input) throw new Error('Missing draft input');
     input.value = 'draft';
     input.focus();
     document.dispatchEvent(new Event('visibilitychange'));
-    expect(health).toHaveBeenCalledTimes(1);
+    expect(transport).not.toHaveBeenCalled();
     revision = 'deploy';
     await failure();
+    await failure();
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport).toHaveBeenCalledWith('/health', expect.objectContaining({ cache: 'no-store', credentials: 'omit' }));
     expect(notice()?.textContent).toContain('Reload to use the updated version of Nibleaf.');
     expect(notice()).toBe(live);
     expect(document.activeElement).toBe(input);
@@ -98,55 +112,78 @@ describe('dashboard reload notice', () => {
   it('retries a failed lookup after a short gap, even within five minutes', async () => {
     const now = vi.spyOn(Date, 'now');
     await mount();
-    health.mockRejectedValueOnce(new TypeError('offline'));
+    transport.mockRejectedValueOnce(new TypeError('offline'));
     await failure();
     await failure();
-    expect(health).toHaveBeenCalledTimes(2);
+    expect(transport).toHaveBeenCalledTimes(1);
     expect(notice()?.textContent).toBe('');
     now.mockReturnValue(Date.now() + 10_000);
     revision = 'recovered';
     await failure();
-    expect(health).toHaveBeenCalledTimes(3);
+    expect(transport).toHaveBeenCalledTimes(2);
     expect(notice()?.textContent).toContain('Reload');
   });
 
-  it.each([502, 503])('ignores a %i revision and retries on visibility', async (status) => {
+  it.each([502, 503])('ignores a %i revision and retries on another failure', async (status) => {
     const now = vi.spyOn(Date, 'now');
-    health.mockResolvedValueOnce(new Response(null, { status, headers: { 'x-nibleaf-revision': 'unready' } }));
+    transport.mockResolvedValueOnce(new Response(null, { status, headers: { 'x-nibleaf-revision': 'unready' } }));
     await mount();
+    await failure();
     expect(notice()?.textContent).toBe('');
     now.mockReturnValue(Date.now() + 10_000);
     revision = 'ready';
+    await failure();
+    expect(notice()?.textContent).toContain('Reload');
+  });
+
+  it('never polls on mount, screen return or idle time, and uses only a successful frontend header', async () => {
+    vi.useFakeTimers();
+    await mount();
+    await act(async () => vi.advanceTimersByTimeAsync(3_600_000));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(transport).not.toHaveBeenCalled();
+    await receive(new Response(null, { headers: { 'x-nibleaf-revision': 'backend' } }));
+    await receive(new Response(null, { status: 503, headers: { 'x-nibleaf-app-revision': 'unready' } }));
+    await receive(projects('development'));
+    expect(notice()?.textContent).toBe('');
+    await receive(projects('new'));
+    expect(notice()?.textContent).toContain('Reload');
+    await receive(new Response(null));
+    expect(notice()?.textContent).toContain('Reload');
+    await receive(projects('first'));
+    expect(notice()?.textContent).toBe('');
+    expect(transport).toHaveBeenCalledTimes(6);
+    expect(transport).toHaveBeenCalledWith('https://app.example/api/app/projects', expect.anything());
+  });
+
+  it('keeps a pre-mount update when an older request finishes late', async () => {
+    let finish!: (value: Response) => void;
+    transport.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const old = api.app.projects.$get();
+    await receive(projects('new'));
+    await mount();
+    expect(notice()?.textContent).toContain('Reload');
     await act(async () => {
-      document.dispatchEvent(new Event('visibilitychange'));
+      finish(projects('first'));
+      await old;
     });
     expect(notice()?.textContent).toContain('Reload');
   });
 
-  it('clears on rollback even when the next timer tick arrives slightly early', async () => {
-    vi.useFakeTimers();
-    revision = 'rolled-back';
-    await mount();
-    expect(notice()?.textContent).toContain('Reload');
-    revision = 'first';
-    vi.setSystemTime(Date.now() - 50);
-    await act(async () => vi.advanceTimersByTimeAsync(300_000));
-    expect(notice()?.textContent).toBe('');
-  });
-
   it('honors dismissal until a different revision and restores keyboard focus', async () => {
-    const now = vi.spyOn(Date, 'now');
-    revision = 'second';
     await mount();
+    await receive(projects('second'));
     const close = notice()?.querySelector<HTMLButtonElement>('[aria-label="Close"]');
     close?.focus();
     await act(async () => close?.click());
     expect(document.activeElement).toBe(document.querySelector('main'));
-    await failure();
+    await receive(projects('second'));
     expect(notice()?.textContent).toBe('');
-    revision = 'third';
-    now.mockReturnValue(Date.now() + 300_000);
-    await failure();
+    await receive(projects('third'));
     expect(notice()?.textContent).toContain('Reload');
     expect(reloadDocument).not.toHaveBeenCalled();
   });
@@ -194,14 +231,14 @@ describe('dashboard reload notice', () => {
 
   it('recovers automatically when the dashboard script fails on entry from sign-in', async () => {
     await navigateToBrokenRoute(true);
-    expect(health).not.toHaveBeenCalled();
+    expect(transport).not.toHaveBeenCalled();
     expect(reloadDocument).toHaveBeenCalledOnce();
   });
 
   it('lets a person reload a failed screen even without a revision', async () => {
     delete document.documentElement.dataset.revision;
     await navigateToBrokenRoute();
-    expect(health).not.toHaveBeenCalled();
+    expect(transport).not.toHaveBeenCalled();
     expect(reloadDocument).not.toHaveBeenCalled();
     const button = document.querySelector('button');
     expect(button?.textContent).toBe('Reload');

@@ -64,18 +64,17 @@ async function open(path: string) {
 }
 
 it('checks the admin origin without credentials and preserves operator input through a deploy', async () => {
-  const now = vi.spyOn(Date, 'now');
   await open('/');
-  expect(health).toHaveBeenCalledWith('/health', expect.objectContaining({ credentials: 'omit', cache: 'no-store' }));
+  expect(health).not.toHaveBeenCalled();
   const input = document.querySelector('input');
   if (!input) throw new Error('Missing form');
   input.value = 'draft';
   input.focus();
   revision = 'deployed';
-  now.mockReturnValue(Date.now() + 300_000);
   await act(async () => {
     document.dispatchEvent(new Event('visibilitychange'));
   });
+  expect(health).toHaveBeenCalledWith('/health', expect.objectContaining({ credentials: 'omit', cache: 'no-store' }));
   expect(document.querySelector('[data-reload-notice]')?.textContent).toContain('dashboard.update');
   expect(document.activeElement).toBe(input);
   expect(input.value).toBe('draft');
@@ -92,6 +91,10 @@ it.each(['entry', 'navigation'])('offers one manual reload for a missing route o
     await open('/sites');
   } else {
     const router = await open('/');
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(health).toHaveBeenCalledTimes(1);
     revision = 'new-build';
     await act(async () => {
       await router.navigate({ href: '/sites' });

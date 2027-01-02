@@ -25,3 +25,21 @@ it('registers the Nitro request hook before the API proxy', () => {
   prepare({ req: { headers } });
   expect(headers.get('x-forwarded-for')).toBe('192.0.2.1');
 });
+
+it('stamps the frontend revision on proxied API responses, overriding the upstream value', () => {
+  const hook = vi.fn();
+  plugin({ hooks: { hook } } as unknown as Parameters<typeof plugin>[0]);
+  const stamp = hook.mock.calls.find(([name]) => name === 'response')?.[1];
+  vi.stubEnv('NIBLEAF_REVISION', 'frontend');
+  try {
+    const response = new Response('ok', { headers: { 'x-nibleaf-app-revision': 'upstream', 'x-nibleaf-revision': 'api' } });
+    stamp(response, { req: new Request('https://app.example/api/app/projects') });
+    expect(response.headers.get('x-nibleaf-app-revision')).toBe('frontend');
+    expect(response.headers.get('x-nibleaf-revision')).toBe('api');
+    const page = new Response('html');
+    stamp(page, { req: new Request('https://app.example/app') });
+    expect(page.headers.has('x-nibleaf-app-revision')).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

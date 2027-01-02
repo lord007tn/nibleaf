@@ -1,3 +1,4 @@
+import { beginRevisionCheck } from '@nibleaf/design-system/lib/app-revision';
 import { REQUEST_LOCALE_HEADER } from '@nibleaf/i18n/locales';
 import { getLocale } from '@nibleaf/i18n/runtime';
 import { hcWithType } from '@nibleaf/server/rpc';
@@ -12,10 +13,13 @@ const API_URL = apiOrigin();
 // `api.public.sites` (one `api`) instead of the doubled form.
 const client = hcWithType(API_URL, {
   init: { credentials: 'include' },
-  fetch: (input: RequestInfo | URL, init?: RequestInit) => {
+  fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     headers.set(REQUEST_LOCALE_HEADER, getLocale());
-    return fetch(input, { ...init, headers });
+    const report = typeof document !== 'undefined' && document.documentElement.dataset.revision ? beginRevisionCheck() : null;
+    const response = await fetch(input, { ...init, headers });
+    if (report && response.ok && !response.redirected) report(response.headers.get('x-nibleaf-app-revision'));
+    return response;
   },
 });
 
