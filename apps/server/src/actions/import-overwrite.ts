@@ -72,7 +72,7 @@ const REPLACED_CHUNK = 20;
 /**
  * Before a replacing import deletes the draft:
  *  - what takes an address hidden in the draft is hidden too, so replacing never shows a page;
- *  - a page that takes a page's address starts its history with the text that page had;
+ *  - a page or group that replaces one of the same kind keeps its previous state in History;
  *  - a row without a match of the same kind in its language goes to Trash.
  */
 export const carryOverToReplacement = async (
@@ -97,8 +97,8 @@ export const carryOverToReplacement = async (
   await trashRemovedPages(tx, projectId, removed, history.userId);
   if (removed.length) history.trashed = removed.filter((page) => page.kind === 'PAGE').length;
   const replaced = stored.flatMap((page) => {
-    const next = page.kind === 'PAGE' ? nextAt.get(address(page)) : undefined;
-    return next?.kind === 'PAGE' ? [{ from: page.id, to: next.id }] : [];
+    const next = nextAt.get(address(page));
+    return next?.kind === page.kind ? [{ from: page.id, to: next.id }] : [];
   });
   const now = new Date();
   for (let start = 0; start < replaced.length; start += REPLACED_CHUNK) {

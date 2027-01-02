@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { onlineManager, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
+import { InfiniteQueryObserver, onlineManager, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createQueryClient } from '@/integrations/tanstack-query/query-client';
 import { useCreatePage, useUpdatePage } from './mutations';
+import { pageHistoryComparisonQueryOptions, pageHistoryQueryOptions } from './page-history';
 import { queryKeys } from './query-keys';
 import { pageQueryOptions, pagesQueryOptions } from './query-options';
 import type { Page, PageNode } from './types';
@@ -100,6 +101,8 @@ it('AUTH-07: failed creation reports a localized error without phantom rows or p
 
 it('AUTH-16: offline autosaves reject instead of remaining paused and pending', async () => {
   const probe = await mount();
+  const revisions = pageHistoryQueryOptions('p', 'a', 'revision').queryKey;
+  probe.client.setQueryData(revisions, { pages: [], pageParams: [] });
   onlineManager.setOnline(false);
   mocks.patch.mockRejectedValue(new TypeError('Failed to fetch'));
   try {
@@ -108,6 +111,7 @@ it('AUTH-16: offline autosaves reject instead of remaining paused and pending', 
     });
     await vi.waitFor(() => expect(probe.hooks().update.isPending).toBe(false));
     expect(probe.hooks().update.isPaused).toBe(false);
+    expect(probe.client.getQueryState(revisions)?.isInvalidated).toBe(false);
   } finally {
     onlineManager.setOnline(true);
     probe.close();
@@ -123,6 +127,53 @@ const deferred = <T,>() => {
   return { promise, resolve };
 };
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 11, 12, minute)).toISOString();
+
+it('invalidates only the saved page’s revisions when a rename stores a snapshot', async () => {
+  const probe = await mount();
+  const revisions = pageHistoryQueryOptions('p', 'a', 'revision').queryKey;
+  const others = [
+    pageHistoryQueryOptions('p', 'a', 'published').queryKey,
+    pageHistoryQueryOptions('p', 'b', 'revision').queryKey,
+    pageHistoryQueryOptions('other', 'a', 'revision').queryKey,
+    pageHistoryComparisonQueryOptions('p', 'a', { source: 'revision', entryId: 'old' }, page.updatedAt).queryKey,
+  ];
+  for (const key of [revisions, ...others]) probe.client.setQueryData(key, { pages: [], pageParams: [] });
+  try {
+    for (const historySnapshot of ['unchanged', 'throttled', 'too-large', 'stored']) {
+      mocks.patch.mockResolvedValueOnce(json({ ...page, historySnapshot }));
+      await act(async () => {
+        await probe.hooks().update.mutateAsync({ pageId: 'a', body: { title: 'New' } });
+      });
+      expect(probe.client.getQueryState(revisions)?.isInvalidated).toBe(historySnapshot === 'stored');
+      for (const key of others) expect(probe.client.getQueryState(key)?.isInvalidated).toBe(false);
+    }
+  } finally {
+    probe.close();
+  }
+});
+
+it('refreshes active revisions after a stored save even if the first read finishes late', async () => {
+  const probe = await mount();
+  const first = deferred<{ entries: []; next: null }>();
+  const latest = { entries: [{ id: 'new' }], next: null };
+  const read = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(latest);
+  const options = pageHistoryQueryOptions('p', 'a', 'revision');
+  const stop = new InfiniteQueryObserver(probe.client, { ...options, queryFn: read }).subscribe(() => undefined);
+  try {
+    expect(read).toHaveBeenCalledTimes(1);
+    mocks.patch.mockResolvedValueOnce(json({ ...page, historySnapshot: 'stored' }));
+    await act(async () => {
+      await probe.hooks().update.mutateAsync({ pageId: 'a', body: { config: { sidebarTitle: 'New' } } });
+    });
+    first.resolve({ entries: [], next: null });
+    await first.promise;
+    await vi.waitFor(() => expect(probe.client.getQueryData(options.queryKey)?.pages).toEqual([latest]));
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+    probe.close();
+  }
+});
 
 it('a save response that arrives after a newer one never puts back older page data', async () => {
   const probe = await mount();

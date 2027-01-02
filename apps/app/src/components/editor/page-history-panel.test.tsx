@@ -5,17 +5,18 @@ import { act, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
+import { pageHistoryKey } from '@/hooks/api/page-cache';
 import type { Page } from '@/hooks/api/types';
 import PageHistoryPanel from './page-history-panel';
 
-const mocks = vi.hoisted(() => ({ restore: vi.fn(), compare: vi.fn(), history: vi.fn(), toast: vi.fn() }));
-vi.mock('@nibleaf/i18n/react', () => ({ useLocale: () => ({ locale: 'en', t: (key: string) => key }) }));
+const mocks = vi.hoisted(() => ({ restore: vi.fn(), compare: vi.fn(), history: vi.fn(), toast: vi.fn(), locale: 'en' }));
+vi.mock('@nibleaf/i18n/react', () => ({ useLocale: () => ({ locale: mocks.locale, t: (key: string) => key }) }));
 vi.mock('sonner', () => ({ toast: { success: mocks.toast } }));
 // Primitive interaction contracts have their own tests; these tests exercise
 // the panel's data, selection, precondition and restore/editor handoff.
 vi.mock('@nibleaf/design-system/components/ui/sheet', () => ({
   Sheet: ({ children }: { children: ReactNode }) => children,
-  SheetContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  SheetContent: ({ children, dir }: { children: ReactNode; dir: string }) => <div dir={dir}>{children}</div>,
   SheetHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   SheetTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
   SheetDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,
@@ -42,8 +43,8 @@ vi.mock('@nibleaf/design-system/components/ui/action-dialog', () => ({
   },
 }));
 vi.mock('@/hooks/api/page-history', () => ({
-  pageHistoryQueryOptions: (_project: string, _page: string, source: string) => ({
-    queryKey: ['history', source],
+  pageHistoryQueryOptions: (...args: Parameters<typeof pageHistoryKey>) => ({
+    queryKey: pageHistoryKey(...args),
     initialPageParam: undefined,
     queryFn: mocks.history,
     getNextPageParam: () => undefined,
@@ -64,10 +65,11 @@ describe('page history panel', () => {
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     vi.resetAllMocks();
+    mocks.locale = 'en';
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
     mocks.history.mockResolvedValue({
       entries: [
         {
@@ -157,6 +159,60 @@ describe('page history panel', () => {
     expect(mocks.restore).toHaveBeenCalledExactlyOnceWith('project', 'page', { source: 'revision', entryId: 'revision' }, '2026-11-11T09:00:00.000Z');
     expect(onRestored).toHaveBeenCalledWith(expect.objectContaining({ content: 'Old body', title: 'Saved' }));
   });
+  it.each([
+    ['ar', 'rtl', 'Guide', 'الدليل'],
+    ['ur', 'rtl', 'رہنما', 'Guide'],
+    ['en', 'ltr', 'الدليل', 'Guide'],
+  ])('keeps markers in the interface direction and isolates mixed text in %s', async (locale, dir, before, after) => {
+    mocks.locale = locale;
+    mocks.compare.mockResolvedValueOnce({
+      expectedUpdatedAt: page.updatedAt,
+      title: { before, after },
+      diff: {
+        status: 'changed',
+        lines: [
+          { kind: 'same', text: '  same' },
+          { kind: 'removed', text: before },
+          { kind: 'added', text: after },
+        ],
+      },
+    });
+    await render();
+    await click('editor.history.compare');
+    const texts = [...host.querySelectorAll('section bdi')];
+    expect(texts.map((node) => node.textContent)).toEqual([before, after, '  same', before, after]);
+    expect(texts.map((node) => node.previousElementSibling?.textContent?.trim())).toEqual(['−', '+', '', '−', '+']);
+    for (const node of texts) {
+      expect(node.getAttribute('dir')).toBe('auto');
+      expect(node.previousElementSibling?.closest('[dir]')?.getAttribute('dir')).toBe(dir);
+    }
+  });
+
+  it.each(['revision', 'published'] as const)('shows the undo entry on immediate reopen after restoring a %s', async (source) => {
+    mocks.restore.mockResolvedValueOnce(page);
+    await render();
+    if (source === 'published') {
+      mocks.history.mockResolvedValueOnce({
+        entries: [{ id: 'live', source, title: 'Published', createdAt: page.updatedAt, version: 1 }],
+        next: null,
+      });
+      await click('editor.history.published');
+    }
+    await click('editor.history.compare');
+    await click('editor.history.restore');
+    await click('confirm');
+    await act(async () => root.render(null));
+    expect(mocks.restore).toHaveBeenCalledWith('project', page.id, expect.objectContaining({ source }), expect.any(String));
+    expect(qc.getQueryState(pageHistoryKey('project', page.id, 'revision'))?.isInvalidated).toBe(true);
+    if (source === 'published') expect(qc.getQueryState(pageHistoryKey('project', page.id, source))?.isInvalidated).toBe(false);
+    mocks.history.mockResolvedValueOnce({
+      entries: [{ id: 'undo', source: 'revision', title: 'Before restore', createdAt: page.updatedAt, reason: 'before-restore' }],
+      next: null,
+    });
+    await render();
+    expect(host.textContent).toContain('Before restore');
+  });
+
   const conflict = async () => {
     mocks.restore.mockRejectedValueOnce(new ApiResponseError('Changed', 409, 'page:revision_conflict'));
     await click('editor.history.restore');
@@ -188,6 +244,7 @@ describe('page history panel', () => {
     expect(restoreDisabled()).toBe(true);
     expect(mocks.compare).toHaveBeenCalledTimes(2);
     expect(mocks.history).toHaveBeenCalledTimes(1);
+    expect(qc.getQueryState(pageHistoryKey('project', page.id, 'revision'))?.isInvalidated).toBe(false);
     finishRefresh(newer);
     await wait();
     expect(host.textContent).toContain('Renamed');

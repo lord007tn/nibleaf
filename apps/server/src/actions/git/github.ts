@@ -17,7 +17,7 @@ interface GitHubPull {
   state: string;
   draft?: boolean | null;
   base: { ref: string; repo?: { private: boolean } };
-  head: { ref: string; sha: string };
+  head: { ref: string; sha: string; repo?: { full_name: string } | null };
 }
 
 interface GitHubTreeFile {
@@ -72,6 +72,8 @@ const asPullRequest = (value: GitHubPull): RemotePullRequest => ({
   draft: value.draft === true,
   baseBranch: value.base.ref,
   headBranch: value.head.ref,
+  // A deleted fork can have no repo. Null in storage is reserved for pre-migration rows.
+  headRepository: value.head.repo?.full_name ?? '',
   headSha: value.head.sha,
 });
 

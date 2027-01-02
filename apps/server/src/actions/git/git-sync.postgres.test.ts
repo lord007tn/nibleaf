@@ -14,6 +14,10 @@ const remote = vi.hoisted(() => ({
   compare: vi.fn(async (_url: string) => Response.json({ files: [] })),
   /** Pull request 1: its state on GitHub and the description Nibleaf last wrote. Number 2 is open, from `feature`. */
   pullState: 'open',
+  pullNumber: 1,
+  pulls: new Map<number, { headRepository?: string; baseBranch?: string; state: string }>(),
+  reads: [] as number[],
+  failRead: 0,
   pullBody: '',
   /** Runs while a preview is built; what it throws fails the build. */
   whilePreviewBuilds: null as (() => void) | null,
@@ -27,8 +31,9 @@ const answered = async <T>(answer: T): Promise<T> => {
   return answer;
 };
 /** A repository with real branches and commits, for the tests that follow a whole connection. */
+const blobBytes = (content: string) => (remote.rawFile?.toString('utf8') === content ? remote.rawFile : Buffer.from(content));
 const blobSha = (content: string) => {
-  const bytes = remote.rawFile?.toString('utf8') === content ? remote.rawFile : Buffer.from(content);
+  const bytes = blobBytes(content);
   return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 };
 type Repository = { commits: Map<string, Map<string, string>>; heads: Map<string, string> };
@@ -56,7 +61,7 @@ vi.mock('./github', () => ({
         ? [...(remote.repository.commits.get(ref) ?? [])]
             .filter(([path]) => themeRepositoryOwnershipForPath(path, contentPath) !== null)
             .map(([path, content]) =>
-              Buffer.byteLength(content) > 2_000_000
+              blobBytes(content).length > 2_000_000
                 ? { path, sha: blobSha(content), content: '', tooLarge: true as const }
                 : { path, sha: blobSha(content), content },
             )
@@ -88,15 +93,20 @@ vi.mock('./github', () => ({
     createBranch = async (_repository: string, branch: string, sha: string) => remote.repository?.heads.set(branch, sha);
     updateBranch = async (_repository: string, branch: string, sha: string) => remote.repository?.heads.set(branch, sha);
     getPullRequest = async (_repository: string, number: number) => {
-      const headBranch = number === 1 ? 'nibleaf/docs' : 'feature';
+      remote.reads.push(number);
+      if (number === remote.failRead) throw new Error('GitHub is unavailable');
+      const headBranch = number === 2 ? 'feature' : 'nibleaf/docs';
       return answered({
         number,
         url: `https://github.com/acme/docs/pull/${number}`,
         title: 'Update docs',
-        state: number === 1 ? remote.pullState : 'open',
+        state: number === 2 ? 'open' : number === remote.pullNumber ? remote.pullState : 'closed',
         draft: true,
         baseBranch: 'main',
         headBranch,
+        headRepository: 'acme/docs',
+        publicRepository: true,
+        ...remote.pulls.get(number),
         headSha: remote.repository?.heads.get(headBranch) ?? '',
       });
     };
@@ -105,8 +115,9 @@ vi.mock('./github', () => ({
       return answered({
         ...input,
         publicRepository: true,
-        number: 1,
-        url: 'https://github.com/acme/docs/pull/1',
+        headRepository: 'acme/docs',
+        number: remote.pullNumber,
+        url: `https://github.com/acme/docs/pull/${remote.pullNumber}`,
         state: 'open',
         draft: true,
         headSha: remote.repository?.heads.get(input.headBranch) ?? '',
@@ -1035,6 +1046,10 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       const DAY = 24 * 60 * 60 * 1000;
       afterEach(() => {
         remote.pullState = 'open';
+        remote.pullNumber = 1;
+        remote.pulls.clear();
+        remote.reads = [];
+        remote.failRead = 0;
         remote.whilePreviewBuilds = null;
         remote.onceAnswered = null;
       });
@@ -1068,17 +1083,20 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
           ?.previews[0]?.url?.split('/')
           .pop() ?? '';
       /** GitHub reports a change of the pull request; a sync it queues is run. */
-      const github = async (setup: Fixture, action: 'closed' | 'reopened', deliveryId: string = randomUUID()) => {
-        remote.pullState = action === 'closed' ? 'closed' : 'open';
+      const github = async (setup: Fixture, action: 'closed' | 'reopened', deliveryId: string = randomUUID(), number = 1) => {
+        const state = action === 'closed' ? 'closed' : 'open';
+        if (number === remote.pullNumber) remote.pullState = state;
+        const prior = remote.pulls.get(number);
+        if (prior) prior.state = state;
         const { default: app } = await import('@/modules/public/git/handlers');
         const body = JSON.stringify({
           action,
-          number: 1,
+          number,
           repository: { full_name: 'acme/docs' },
           pull_request: {
-            number: 1,
-            state: remote.pullState,
-            head: { ref: 'nibleaf/docs', repo: { full_name: 'acme/docs' } },
+            number,
+            state,
+            head: { ref: 'nibleaf/docs', repo: { full_name: prior?.headRepository ?? 'acme/docs' } },
             base: { ref: 'main' },
           },
         });
@@ -1097,6 +1115,39 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         const { data } = (await response.json()) as { data: { operationId?: string } };
         if (data.operationId) await workflow.processGitOperation(data.operationId);
       };
+
+      it.each([false, true])('keeps the commit read by a pull when the PR advances during sync (commit supplied: %s)', async (pinned) => {
+        const setup = await connected({ [path]: INTRO });
+        await importDocs(setup);
+        remote.repository?.heads.set('feature', 'main-0');
+        remote.onceAnswered = async () => {
+          commitTo('feature', { [path]: INTRO.replace('Hello', 'Later edit') });
+        };
+        const first = await run(setup, {
+          sourceRef: 'feature',
+          pullRequestNumber: 2,
+          ...(pinned && { sourceSha: 'main-0', sourceRepository: 'acme/docs' }),
+        });
+        const latest = remote.repository?.heads.get('feature');
+        expect(latest).not.toBe('main-0');
+        expect(first.status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'intro')).content).toBe('\nHello');
+        const token = await tokenOf(setup, 2);
+        expect(await opens(token)).toBe(true);
+        expect(await db.prisma.gitPullRequest.findFirstOrThrow({ where: { connectionId: first.connectionId, number: 2 } })).toMatchObject({
+          headSha: latest,
+        });
+        const event = await db.prisma.gitAuditEvent.findFirstOrThrow({
+          where: { projectId: setup.project.id, action: 'operation.pull.succeeded', metadata: { path: ['operationId'], equals: first.id } },
+        });
+        expect(event.metadata).toMatchObject({ commitSha: latest });
+        expect(first.remoteSha).toBe('main-0');
+        expect(await sync(setup, 2)).toMatchObject({ status: 'SUCCEEDED', remoteSha: latest });
+        expect((await pageAt(setup, 'intro')).content).toBe('\nLater edit');
+        const current = await tokenOf(setup, 2);
+        expect(await opens(token)).toBe(false);
+        expect(JSON.stringify((await workflow.getReadyGitPreview(current, new Headers())).snapshot)).toContain('Later edit');
+      });
 
       it('ends 30 days after the preview was made, and the next sync makes a new link', async () => {
         const { setup, token } = await withPreview();
@@ -1272,6 +1323,201 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect(await stored(token)).toContain('Use it.');
         expect(await served(token)).not.toMatch(/Use it|Hello/);
       }, 60_000);
+
+      it.each([true, false])('saves a new PR on a reused branch (first close delivered: %s)', async (delivered) => {
+        const { setup, token } = await withPreview();
+        const projectId = setup.project.id;
+        const branch = 'nibleaf/docs';
+        if (delivered) await github(setup, 'closed');
+        remote.pullNumber = 3;
+        remote.pullState = 'open';
+        await edit(setup, 'Second pull request');
+        const pushed = await commit(setup);
+        expect(pushed).toMatchObject({ status: 'SUCCEEDED', pullRequestNo: 3 });
+        const current = postedToken();
+        expect(await opens(token)).toBe(false);
+        expect(await opens(current)).toBe(true);
+        const where = { connectionId: pushed.connectionId, branch };
+        const agreements = () => db.prisma.gitBranchAgreement.findMany({ where, orderBy: { path: 'asc' } });
+        const saved = await agreements();
+        expect(saved).toContainEqual(expect.objectContaining({ path, content: expect.stringContaining('Second pull request') }));
+        await github(setup, 'closed');
+        expect(await agreements()).toEqual(saved);
+        expect(await opens(current)).toBe(true);
+        const rows = await db.prisma.gitPullRequest.findMany({
+          where: { connectionId: pushed.connectionId, headBranch: branch },
+          orderBy: { number: 'asc' },
+          include: { previews: true },
+        });
+        expect(rows).toMatchObject([
+          { number: 1, state: 'closed', previews: [{ token, status: 'SUPERSEDED' }] },
+          { number: 3, state: 'open', previews: [{ token: current, status: 'READY' }] },
+        ]);
+        expect((await workflow.getGitWorkspaceStatus(projectId))?.pullRequests.map((pull) => pull.number)).toEqual([3]);
+        await github(setup, 'closed', randomUUID(), 3);
+        expect(await agreements()).toEqual([]);
+        expect(await opens(current)).toBe(false);
+        await github(setup, 'closed');
+        expect((await workflow.getGitWorkspaceStatus(projectId))?.pullRequests).toMatchObject([{ number: 3, state: 'closed' }]);
+        remote.pullNumber = 1;
+        await github(setup, 'reopened');
+        expect(await opens(await tokenOf(setup, 1))).toBe(true);
+        expect(await opens(token)).toBe(false);
+        expect(await opens(current)).toBe(false);
+      });
+
+      const sameBranch = (setup: Fixture, number: number, repository = 'acme/docs') =>
+        run(setup, {
+          sourceRef: 'nibleaf/docs',
+          sourceSha: remote.repository?.heads.get('nibleaf/docs'),
+          sourceRepository: repository,
+          pullRequestNumber: number,
+        });
+      const states = (setup: Fixture) =>
+        db.prisma.gitPullRequest.findMany({
+          where: { connection: { projectId: setup.project.id } },
+          orderBy: { number: 'asc' },
+          select: { number: true, state: true, headRepository: true },
+        });
+      const agreementsOnHead = (setup: Fixture) =>
+        db.prisma.gitBranchAgreement.findMany({
+          where: { connection: { projectId: setup.project.id }, branch: 'nibleaf/docs' },
+          orderBy: { path: 'asc' },
+        });
+
+      it('keeps our link and branch agreements through two forks using the same branch name', async () => {
+        const { setup, token } = await withPreview();
+        const original = await agreementsOnHead(setup);
+        expect(original.length).toBeGreaterThan(0);
+        for (const [number, repository] of [
+          [7, 'fork/docs'],
+          [8, 'other/docs'],
+        ] as const) {
+          remote.pulls.set(number, { headRepository: repository, state: 'open' });
+          expect(await sameBranch(setup, number, repository)).toMatchObject({ status: 'SUCCEEDED' });
+        }
+        expect(await states(setup)).toEqual([
+          { number: 1, state: 'open', headRepository: 'acme/docs' },
+          { number: 7, state: 'open', headRepository: 'fork/docs' },
+          { number: 8, state: 'open', headRepository: 'other/docs' },
+        ]);
+        expect(await tokenOf(setup, 1)).toBe(token);
+        expect(await opens(token)).toBe(true);
+        expect(await opens(await tokenOf(setup, 7))).toBe(true);
+        expect(await opens(await tokenOf(setup, 8))).toBe(true);
+        await github(setup, 'closed', randomUUID(), 7);
+        expect(await agreementsOnHead(setup)).toEqual(original);
+        await github(setup, 'closed');
+        expect(await agreementsOnHead(setup)).toEqual([]);
+        expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests).toMatchObject([
+          { number: 8, state: 'open' },
+          { number: 7, state: 'closed' },
+          { number: 1, state: 'closed' },
+        ]);
+        await run(setup, { sourceRef: 'nibleaf/docs' });
+        expect(await agreementsOnHead(setup)).toEqual([]);
+        expect((await states(setup))[2]?.state).toBe('open');
+      });
+
+      it('prefers the current base across two open PRs, then keeps the other base until its own close', async () => {
+        const { setup, token } = await withPreview();
+        remote.pulls.set(3, { state: 'open', baseBranch: 'release', headRepository: 'Acme/Docs' });
+        await sameBranch(setup, 3);
+        expect((await states(setup)).map((row) => row.state)).toEqual(['open', 'open']);
+        expect(await tokenOf(setup, 1)).toBe(token);
+        expect(await opens(token)).toBe(true);
+        await github(setup, 'closed');
+        expect(await agreementsOnHead(setup)).not.toEqual([]);
+        expect(await opens(await tokenOf(setup, 3))).toBe(true);
+        await github(setup, 'closed', randomUUID(), 3);
+        expect(await agreementsOnHead(setup)).toEqual([]);
+      });
+
+      it('keeps a legacy open row if a refresh fails, then retries without extra reads on ordinary pushes', async () => {
+        const { setup, token } = await withPreview();
+        remote.reads = [];
+        await edit(setup, 'Already open');
+        expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED' });
+        expect(remote.reads).toEqual([]);
+        await db.prisma.gitPullRequest.updateMany({ where: { connection: { projectId: setup.project.id } }, data: { headRepository: null } });
+        const last = await tokenOf(setup, 1);
+        expect(last).not.toBe(token);
+        remote.pullNumber = 3;
+        remote.failRead = 1;
+        await edit(setup, 'New pull request');
+        expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED', pullRequestNo: 3 });
+        expect(await opens(last)).toBe(true);
+        expect((await states(setup)).map((row) => row.state)).toEqual(['open', 'open']);
+        expect(await tokenOf(setup, 3)).toBe(postedToken());
+        remote.failRead = 0;
+        await sameBranch(setup, 3);
+        expect(await opens(last)).toBe(false);
+        expect((await states(setup))[0]).toMatchObject({ state: 'closed', headRepository: 'acme/docs' });
+      });
+
+      it('does not retire an older preview on an unconfirmed new number and honors a close during confirmation', async () => {
+        const { setup, token } = await withPreview();
+        remote.pullNumber = 3;
+        remote.pulls.set(1, { state: 'open' });
+        remote.onceAnswered = async () => {
+          remote.onceAnswered = async () => {
+            expect(await opens(token)).toBe(true);
+            expect(await tokenOf(setup, 1)).toBe(token);
+            expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests.map((pull) => pull.number)).toEqual([1]);
+            await github(setup, 'closed', randomUUID(), 3);
+          };
+        };
+        await edit(setup, 'New branch text');
+        await commit(setup);
+        expect((await states(setup)).map((row) => row.state)).toEqual(['open', 'closed']);
+        expect(await opens(token)).toBe(true);
+        expect(await agreementsOnHead(setup)).not.toEqual([]);
+      });
+
+      it('groups a legacy open branch with ours before limiting and ordering the ten newest groups', async () => {
+        const { setup, token } = await withPreview();
+        const { connectionId } = await db.prisma.gitPullRequest.findFirstOrThrow({ where: { connection: { projectId: setup.project.id } } });
+        await db.prisma.gitPullRequest.updateMany({ where: { connectionId }, data: { headRepository: null } });
+        await db.prisma.gitPullRequest.createMany({
+          data: Array.from({ length: 25 }, (_, i) => ({
+            connectionId,
+            number: 2 + i,
+            headBranch: i === 0 ? 'nibleaf/docs' : `fork-${Math.min(i, 11)}`,
+            headRepository: i === 0 ? 'ACME/docs' : 'fork/docs',
+            state: i === 24 ? 'pending' : 'closed',
+            createdAt: new Date(1),
+            baseBranch: 'main',
+            title: 'Fork',
+            url: 'https://github.com/acme/docs',
+          })),
+        });
+        expect(await tokenOf(setup, 1)).toBe(token);
+        const status = await workflow.getGitWorkspaceStatus(setup.project.id);
+        expect(status?.pullRequests.map((pull) => pull.number)).toEqual([1, 25, 12, 11, 10, 9, 8, 7, 6, 5]);
+      });
+
+      it('keeps the last close when a record and a close race', async () => {
+        const { setup, token } = await withPreview();
+        await db.prisma.gitBranchAgreement.deleteMany({ where: { connection: { projectId: setup.project.id }, branch: 'nibleaf/docs' } });
+        const [recorded] = await Promise.all([run(setup, { sourceRef: 'nibleaf/docs' }), github(setup, 'closed')]);
+        expect(recorded.status).toBe('SUCCEEDED');
+        expect(await agreementsOnHead(setup)).toEqual([]);
+        expect(await opens(token)).toBe(false);
+      });
+
+      it('asks when a reused branch was recreated from base while a newer draft exists', async () => {
+        const { setup } = await withPreview();
+        commitTo('main', Object.fromEntries(filesOn('nibleaf/docs')));
+        await edit(setup, 'First proposal');
+        await commit(setup);
+        remote.repository?.heads.set('nibleaf/docs', remote.repository.heads.get('main') ?? '');
+        remote.pullNumber = 3;
+        await edit(setup, 'New draft');
+        const asked = await commit(setup);
+        expect(asked.status).toBe('CONFLICT');
+        expect(asked.conflicts).toContainEqual(expect.objectContaining({ path, theirsContent: INTRO }));
+        expect((await pageAt(setup, 'intro')).content).toBe('New draft');
+      });
 
       it('keeps the link of a preview stored under its bare commit', async () => {
         const { setup, token } = await withPreview();
@@ -1805,6 +2051,34 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect((await pageAt(setup, 'guide/new')).parentId).toBe(group.id);
         expect((await pageAt(setup, 'overview')).id).toBe(parent.id);
         expect(await trash.listPageTrash(setup.project.id)).toMatchObject([{ rootPageId: child.id }]);
+      });
+
+      it.each([false, true])('cleans up after skipping a new child (another child arrives: %s)', async (anotherChild) => {
+        const { setup, parent, child } = await tree();
+        const settings = { hidden: true, config: { sidebarTitle: 'Private' }, position: 7 };
+        await db.prisma.page.update({ where: { id: parent.id }, data: settings });
+        // The blob fits the source limit, but each invalid byte decodes to a three-byte replacement character.
+        remote.rawFile = Buffer.alloc(700_000, 0xff);
+        const large = 'docs/guide/large.mdx';
+        commitTo('main', {
+          'docs/guide.mdx': null,
+          'docs/overview.mdx': mdx('Guide', 'Guide'),
+          'docs/guide/setup.mdx': null,
+          [large]: remote.rawFile.toString('utf8'),
+          ...(anotherChild && { 'docs/guide/new.mdx': INTRO }),
+        });
+        const result = await importDocs(setup);
+        expect(result.status).toBe('SUCCEEDED');
+        expect(result.changedFiles).toContainEqual(expect.objectContaining({ path: large, status: 'skipped', reason: 'too-large' }));
+        expect((await pageAt(setup, 'overview')).id).toBe(parent.id);
+        expect(await trash.listPageTrash(setup.project.id)).toMatchObject([{ rootPageId: child.id }]);
+        if (anotherChild) {
+          const folder = await pageAt(setup, 'guide');
+          expect(folder).toMatchObject({ kind: 'GROUP', ...settings });
+          expect((await pageAt(setup, 'guide/new')).parentId).toBe(folder.id);
+        } else {
+          expect(await db.prisma.page.findMany({ where: { projectId: setup.project.id }, select: { path: true } })).toEqual([{ path: 'overview' }]);
+        }
       });
 
       it('releases nested placeholders before reusing the top address', async () => {
@@ -2411,6 +2685,47 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
           expect((await commit(setup)).status).toBe('SUCCEEDED');
           expect(filesOn(head).get(`docs/${slug}.mdx`)).toContain(pending);
           expect(filesOn(head).get(`docs/${other}.mdx`)).toContain('Hello');
+        });
+
+        it('leaves a linked draft at the old address alone when Markdown moved elsewhere', async () => {
+          const file = 'docs/guide.md';
+          const setup = await connected({ [file]: INTRO });
+          await importDocs(setup);
+          const { id, projectId } = await pageAt(setup, 'guide');
+          await db.prisma.page.update({ where: { id }, data: { slug: 'start', path: 'start' } });
+          const other = await setup.createPage({ title: 'Guide', slug: 'guide', content: pending });
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          await workflow.disconnectGitHub(projectId, 'synthetic');
+          await connect(setup);
+          compared([{ ...rename, previous_filename: file }]);
+          expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect(await pageAt(setup, 'guide')).toMatchObject({ id: other.id, content: pending });
+          expect((await pageAt(setup, 'start')).id).toBe(id);
+          expect(await pagesOf(setup)).toEqual(['guide', 'start']);
+        });
+
+        it.each([false, true])('rechecks the linked draft choice when comparison recovers (edited: %s)', async (edited) => {
+          const file = 'docs/guide.md';
+          const setup = await connected({});
+          const page = await setup.createPage({ title: 'Guide', slug: 'guide', content: pending });
+          await commit(setup);
+          await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+          await connect(setup);
+          commitTo('main', { [file]: INTRO });
+          remote.compare.mockResolvedValueOnce(Response.json({}, { status: 404 }));
+          const asked = await importDocs(setup);
+          expect(asked.conflicts).toMatchObject([{ path: file, oursContent: mdx('Guide', pending), theirsContent: INTRO }]);
+          compared([]);
+          if (edited) {
+            await pages.updatePage(setup.project.id, page.id, { content: 'Revised' });
+            await workflow.resolveGitConflict(setup.project.id, asked.conflicts[0]?.id ?? '', 'synthetic', 'OURS');
+            await workflow.processGitOperation(asked.id);
+            expect(await db.prisma.gitConflict.findMany({ where: { operationId: asked.id } })).toMatchObject([
+              { status: 'OPEN', oursContent: mdx('Guide', 'Revised'), theirsContent: INTRO },
+            ]);
+          } else await answer(setup, asked, 'OURS');
+          expect(await pagesOf(setup)).toEqual(['guide']);
+          expect(await pageAt(setup, 'guide')).toMatchObject({ id: page.id, content: edited ? 'Revised' : pending });
         });
 
         it('does not guess that an unoccupied address caused a numbered page when comparison fails', async () => {
