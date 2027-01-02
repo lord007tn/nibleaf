@@ -749,6 +749,11 @@ export const mergeBranch = async (
           for (const chunk of chunks(written)) await tx.pageRevisionState.deleteMany({ where: { projectId, pageId: { in: chunk } } });
         } else {
           await carrySaveDates(tx, projectId, new Map(plan.consumed.filter((c) => updated.has(c.mainId)).map((c) => [c.copyId, c.mainId])));
+          // A recent writer on main may never have saved the version. Their
+          // first edit must preserve the promoted state too.
+          for (const chunk of chunks([...history.settled])) {
+            await tx.pageRevisionState.updateMany({ where: { projectId, pageId: { in: chunk } }, data: { lastSnapshotAt: null } });
+          }
         }
         // Translation reviews made in the version follow its pages too.
         await foldTranslationReviews(
