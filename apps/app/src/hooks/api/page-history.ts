@@ -3,10 +3,11 @@ import type { PageHistorySelection } from '@nibleaf/validators';
 import { infiniteQueryOptions, queryOptions, skipToken } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { getData, mutateData } from './client-helpers';
+import { queryKeys } from './query-keys';
 import type { Page } from './types';
 
 const pageHistoryKeys = {
-  history: (projectId: string, pageId: string, source: string) => ['page-history', projectId, pageId, source] as const,
+  history: (projectId: string, pageId: string, source: string) => [...queryKeys.pages.historyForProject(projectId), pageId, source] as const,
   historyComparison: (projectId: string, pageId: string, source: string | undefined, entryId: string | undefined, updatedAt: string) =>
     ['page-history-comparison', projectId, pageId, source, entryId, updatedAt] as const,
 };

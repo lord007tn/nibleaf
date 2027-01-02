@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { createBranch, deleteBranch, getMergePreview, listBranches, mergeBranch } from '@/actions/branches';
 import { assertProjectInOrg } from '@/actions/projects';
-import { getContextOrganizationIdOrThrow, type HonoEnv } from '@/lib/hono/context';
+import { getContextOrganizationIdOrThrow, getContextUserOrThrow, type HonoEnv } from '@/lib/hono/context';
 import { validator } from '@/lib/hono/validate';
 import branchesRoutes from './routes';
 
@@ -40,7 +40,8 @@ const app = new Hono<HonoEnv>()
   })
   .post('/:id/merge', ...branchesRoutes.merge, optionalJsonBody, validator('json', mergeBranchBody), async (ctx) => {
     const projectId = await projectScope(ctx);
-    return ctx.json({ data: await mergeBranch(projectId, ctx.req.param('id'), ctx.req.valid('json')) }, 200);
+    const data = await mergeBranch(projectId, ctx.req.param('id'), ctx.req.valid('json'), { userId: getContextUserOrThrow().id });
+    return ctx.json({ data }, 200);
   })
   .delete('/:id', ...branchesRoutes.remove, async (ctx) => {
     const projectId = await projectScope(ctx);

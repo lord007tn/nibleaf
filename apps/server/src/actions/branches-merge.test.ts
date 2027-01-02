@@ -339,12 +339,36 @@ describe('mergeBranch', () => {
     expect(db.pageRevisionState.upsert).not.toHaveBeenCalled();
   });
 
-  it('puts a page in its history before an import overwrites it, and not when a version is promoted', async () => {
+  it('puts the main page in its history before promoting a version', async () => {
+    const copyOf = await forkMain();
+    edit(copyOf('billing'), { content: 'Version edit', contentHash: 'edited', updatedAt: AFTER });
+    await mergeBranch('project', 'v2');
+    expect(db.pageRevision.create).toHaveBeenCalledExactlyOnceWith({
+      data: expect.objectContaining({ pageId: 'billing', content: 'Text of billing', reason: 'autosave' }),
+    });
+    expect(db.pageRevision.create).toHaveBeenCalledBefore(db.page.updateMany);
+  });
+
+  it('does not add a revision when the version changes visibility alone', async () => {
+    const copyOf = await forkMain();
+    edit(copyOf('billing'), { hidden: true, updatedAt: AFTER });
+    await mergeBranch('project', 'v2');
+    expect(db.page.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { hidden: true } }));
+    expect(db.pageRevision.create).not.toHaveBeenCalled();
+  });
+
+  it('promotes even if the earlier text is too large for History and returns the affected address', async () => {
+    const copyOf = await forkMain();
+    edit('billing', { content: 'x'.repeat(PAGE_REVISION_MAX_BYTES) });
+    edit(copyOf('billing'), { content: 'Version edit', contentHash: 'edited', updatedAt: AFTER });
+    await expect(mergeBranch('project', 'v2')).resolves.toMatchObject({ id: 'main', withoutHistory: ['/billing'] });
+    expect(db.pageRevision.create).not.toHaveBeenCalled();
+    expect(db.page.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { content: 'Version edit' } }));
+  });
+
+  it('puts a page in its history before an import overwrites it', async () => {
     const copyOf = await forkMain();
     edit(copyOf('billing'), { content: 'Imported.', contentHash: 'imported', updatedAt: AFTER });
-    await mergeBranch('project', 'v2');
-    expect(db.pageRevision.create).not.toHaveBeenCalled();
-    db.page.updateMany.mockClear();
     const history = createImportHistory('importer');
     await promoteImportReplacementBranch('project', 'v2', undefined, undefined, true, [], history);
     expect(db.pageRevision.create).toHaveBeenCalledExactlyOnceWith({

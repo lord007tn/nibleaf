@@ -5,6 +5,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMergeBranch } from './mutations';
+import { pageHistoryQueryOptions } from './page-history';
 import { queryKeys } from './query-keys';
 import { branchMergePreviewQueryOptions } from './query-options';
 
@@ -54,10 +55,13 @@ describe('promoting a version', () => {
     });
     expect(mocks.merge).toHaveBeenLastCalledWith({ param: { projectId: 'project-a', id: 'v2' }, json: {} });
 
-    mocks.merge.mockResolvedValueOnce(json({ data: { id: 'main' } }));
+    const history = pageHistoryQueryOptions('project-a', 'billing', 'revision').queryKey;
+    queryClient.setQueryData(history, { pages: [], pageParams: [] });
+    mocks.merge.mockResolvedValueOnce(json({ data: { id: 'main', withoutHistory: ['/guide'] } }));
     await act(async () => {
-      await merge?.mutateAsync({ id: 'v2', confirmPreview: 'c'.repeat(64) });
+      await expect(merge?.mutateAsync({ id: 'v2', confirmPreview: 'c'.repeat(64) })).resolves.toMatchObject({ withoutHistory: ['/guide'] });
     });
+    expect(queryClient.getQueryState(history)?.isInvalidated).toBe(true);
     expect(mocks.merge).toHaveBeenLastCalledWith({ param: { projectId: 'project-a', id: 'v2' }, json: { confirmPreview: 'c'.repeat(64) } });
     act(() => root.unmount());
   });

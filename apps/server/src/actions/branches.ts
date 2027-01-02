@@ -572,16 +572,20 @@ export const mergeBranch = async (
   projectId: string,
   id: string,
   body: MergeBranchBody = {},
-  importGuard?: {
-    expectedDraft?: string;
-    projectConfig?: Prisma.InputJsonValue;
-    importedIds?: readonly string[];
-    history: ImportHistory;
-    versions?: ReadonlyMap<string, string>;
-    changes?: ImportChanges;
-    into?: { tx: Prisma.TransactionClient; id: string; name: string };
-  },
+  context:
+    | { userId?: string }
+    | {
+        expectedDraft?: string;
+        projectConfig?: Prisma.InputJsonValue;
+        importedIds?: readonly string[];
+        history: ImportHistory;
+        versions?: ReadonlyMap<string, string>;
+        changes?: ImportChanges;
+        into?: { tx: Prisma.TransactionClient; id: string; name: string };
+      } = {},
 ) => {
+  const importGuard = 'history' in context ? context : undefined;
+  const history = 'history' in context ? context.history : createImportHistory(context.userId);
   const into = importGuard?.into;
   const { branch, main } = into
     ? {
@@ -683,10 +687,10 @@ export const mergeBranch = async (
             ...(content ? { content: content.content } : {}),
             ...(config ? { config: config.config ?? Prisma.DbNull } : {}),
           };
-          if (importGuard) {
+          if (importGuard || content || update.data.title !== undefined || update.data.description !== undefined) {
             const page = await tx.page.findFirst({ where: { ...row(update.id), projectId, branchId: main.id } });
             if (!page) throw promoteRaced();
-            await saveOverwrittenPage(tx, importGuard.history, page, { ...update.data, content: content?.content, config: config?.config });
+            await saveOverwrittenPage(tx, history, page, { ...update.data, content: content?.content, config: config?.config });
           }
           one((await tx.page.updateMany({ where: { ...row(update.id), projectId, branchId: main.id }, data })).count);
         }
@@ -780,6 +784,7 @@ export const mergeBranch = async (
     if (isWriteConflict(error)) throw promoteRaced();
     throw error;
   }
+  if (!importGuard && history.tooLarge.length > 0) return { ...main, withoutHistory: history.tooLarge };
   return main;
 };
 

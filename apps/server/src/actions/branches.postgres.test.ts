@@ -266,6 +266,19 @@ describe.skipIf(process.env.BRANCH_PROMOTE_INTEGRATION !== '1')('promoting a ver
     expect(preview.changedOnMainSinceFork.filter((c) => c.change !== 'modified')).toEqual([]);
   });
 
+  it('records the text replaced on main and the writer who promoted it, only for edited pages', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
+    const { projectId, version, billing } = await fixture();
+    const user = await writer();
+    const copy = await copyIn(version.id, billing.path);
+    await db.prisma.page.update({ where: { id: copy.id }, data: { content: 'Version edit' } });
+    await db.prisma.page.update({ where: { id: billing.id }, data: { content: 'Last edit on main' } });
+    await branches.mergeBranch(projectId, version.id, await confirmed(projectId, version.id), { userId: user.id });
+    expect(await db.prisma.pageRevision.findMany({ where: { projectId } })).toMatchObject([
+      { pageId: billing.id, userId: user.id, content: 'Last edit on main' },
+    ]);
+    expect((await db.prisma.page.findUniqueOrThrow({ where: { id: billing.id } })).content).toBe('Version edit');
+  });
+
   it('promotes a project with more than 1,000 nested pages', { timeout: 180_000 }, async () => {
     const { projectId, main, base } = await fixture();
     // 55 folders x 19 pages = 1,100 more pages, nested, on main.
