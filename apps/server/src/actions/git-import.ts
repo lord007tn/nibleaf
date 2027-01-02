@@ -4,7 +4,7 @@ import { mkdtemp, readdir, readFile, realpath, rm, stat } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { type Prisma, prisma } from '@nibleaf/database';
+import { type Page, prisma } from '@nibleaf/database';
 import { isSupportedPageIcon } from '@nibleaf/shared/page-icons';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '@nibleaf/shared/page-limits';
 import { slugify, slugifyUnicode } from '@nibleaf/shared/utils';
@@ -16,6 +16,7 @@ import { isPrivateIp } from '@/lib/client-ip';
 import { assertBranchInProject, getDefaultBranch } from './branches';
 import { readGitFile, visibilityFields } from './git/visibility';
 import { sameGitImportSource } from './git-import-source';
+import { createImportHistory, saveOverwrittenPage } from './import-overwrite';
 import { CLEANUP_TRANSACTION, isCleanupLockTimeout, limitCleanupLockWait } from './importers/cleanup-locks';
 import { deriveTitle, humanize, MAX_IMPORT_FILES } from './importers/content';
 import { getGitHubTextFile, listGitHubFiles } from './importers/github';
@@ -387,7 +388,7 @@ const isUniqueViolation = (error: unknown) => hasPrismaCode(error, 'P2002');
  * GitLab, and generic http(s) Git repositories are supported; private/OAuth/webhook/
  * two-way sync is intentionally outside this import path.
  */
-export const importFromGitProvider = async (organizationId: string, projectId: string): Promise<GitImportSummary> => {
+export const importFromGitProvider = async (organizationId: string, projectId: string, userId?: string): Promise<GitImportSummary> => {
   await assertProjectInOrg(organizationId, projectId);
 
   const git = (await readProjectGitSettings(projectId)) as GitConfig;
@@ -639,6 +640,7 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     }
   }
 
+  const history = createImportHistory(userId);
   const recordImport = (plan: Plan, result: 'updated' | 'imported' | 'skipped') => {
     summary[result]++;
     if (plan.fields.hidden) {
@@ -665,40 +667,32 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
         }
       }
       const pageId = plan.pageId;
-      if (plan.noindex || exceedsUtf8Bytes(plan.fields.content, MAX_PAGE_CONTENT_BYTES)) {
-        // Lock both the stored body and SEO settings. A rejected body can still restrict the page.
+      try {
         const outcome = await prisma.$transaction(async (tx) => {
-          const [stored] = await tx.$queryRaw<
-            Array<{ content: string; config: Prisma.JsonValue }>
-          >`SELECT content, config FROM "page" WHERE id = ${pageId} FOR NO KEY UPDATE`;
+          // Snapshot the draft we actually replace, including edits made during the download.
+          const [stored] = await tx.$queryRaw<Page[]>`
+            SELECT * FROM "page" WHERE id = ${pageId} AND "projectId" = ${projectId}
+              AND "branchId" = ${target.branchId} AND "languageId" = ${target.languageId} FOR NO KEY UPDATE`;
           if (!stored) return 'missing' as const;
           const { config } = visibilityFields({ noindex: plan.noindex }, stored.config);
-          if (oversizedPageContent(plan.fields.content, stored.content) !== null) {
-            if (plan.fields.hidden || config) await tx.page.update({ where: { id: pageId }, data: { hidden: plan.fields.hidden, config } });
-            return 'too-large' as const;
-          }
-          await tx.page.update({ where: { id: pageId }, data: { ...plan.fields, ...(config && { config }) } });
-          return 'updated' as const;
+          // A rejected body can still restrict the page. Only snapshot what changes.
+          const tooLarge = oversizedPageContent(plan.fields.content, stored.content) !== null;
+          if (tooLarge && !plan.fields.hidden && !config) return 'too-large' as const;
+          const data = { ...(tooLarge ? { hidden: plan.fields.hidden } : plan.fields), ...(config && { config }) };
+          await saveOverwrittenPage(tx, history, stored, data);
+          await tx.page.update({ where: { id: pageId }, data });
+          return tooLarge ? ('too-large' as const) : ('updated' as const);
         });
-        if (outcome !== 'updated') {
-          if (outcome === 'too-large') {
-            summary.tooLarge.push(importName(plan.file.source));
-            recordImport(plan, 'skipped');
-          } else summary.skipped++;
-          continue;
-        }
-        recordImport(plan, 'updated');
-        continue;
-      }
-      try {
-        await prisma.page.update({ where: { id: pageId }, data: plan.fields });
+        if (outcome === 'missing') summary.skipped++;
+        else if (outcome === 'too-large') {
+          summary.tooLarge.push(importName(plan.file.source));
+          recordImport(plan, 'skipped');
+        } else recordImport(plan, 'updated');
       } catch (error) {
         // The page was deleted after it was read: nothing left to update.
         if (!hasPrismaCode(error, 'P2025')) throw error;
         summary.skipped++;
-        continue;
       }
-      recordImport(plan, 'updated');
       continue;
     }
     // A new page has no stored body: over the cap it is skipped and reported.

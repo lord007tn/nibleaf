@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@nibleaf/database', () => ({ prisma: mocks.prisma }));
+// The PostgreSQL suite exercises real snapshots and rollback under the page lock.
+vi.mock('./import-overwrite', () => ({ createImportHistory: vi.fn(), saveOverwrittenPage: vi.fn() }));
 vi.mock('node:child_process', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:child_process')>();
   const { writeFile } = await import('node:fs/promises');
@@ -172,7 +174,7 @@ beforeEach(() => {
     }),
   });
   Object.assign(mocks.prisma, {
-    $queryRaw: vi.fn(async () => []),
+    $queryRaw: vi.fn(async (_sql: TemplateStringsArray, id: string) => mocks.rows.filter((row) => row.id === id)),
     $executeRaw: vi.fn(async () => 0),
     $transaction: vi.fn(async (run: (tx: typeof mocks.prisma) => Promise<unknown>) => run(mocks.prisma)),
   });
@@ -716,15 +718,6 @@ describe('one-way Git file limit', () => {
 describe('importFromGitProvider page size cap', () => {
   const MiB = 1024 * 1024;
   const cap = 2 * MiB;
-  beforeEach(() => {
-    // The locked read returns the stored body of the fake row.
-    Object.assign(mocks.prisma, {
-      $queryRaw: vi.fn(async (_sql: TemplateStringsArray, id: string) => {
-        const row = mocks.rows.find((candidate) => candidate.id === id);
-        return row ? [{ content: row.content, config: row.config }] : [];
-      }),
-    });
-  });
 
   it('skips and reports a re-import that would grow a page past the cap, and leaves the page as it was', async () => {
     mocks.files.set('docs/guide.md', 'Small');

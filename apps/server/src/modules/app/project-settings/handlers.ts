@@ -51,7 +51,7 @@ const app = new Hono<HonoEnv>()
     const user = getContextUserOrThrow();
     // Always present — the module is mounted under /projects/:projectId/settings.
     const projectId = ctx.req.param('projectId') ?? '';
-    const summary = await importFromGitProvider(organizationId, projectId).catch((error: unknown) => {
+    const summary = await importFromGitProvider(organizationId, projectId, user.id).catch((error: unknown) => {
       // One-way Git writes each page directly, so a later failure can leave earlier writes in place.
       throw importFailure(error, { projectId, importer: 'git', progress: { stage: 'pages', mayHaveChanged: true } });
     });
