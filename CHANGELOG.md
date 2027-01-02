@@ -5,6 +5,9 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- After you reconnect a repository with an open pull request, Git sync asks which version to keep when your draft and the base branch differ.
+- When Git sync skips an oversized file after a page rename, it now removes the temporary folder if it has no children left.
+- When a pull request changes during a Git sync, the next sync now picks up the later edit and refreshes the preview.
 - When a GitBook or Mintlify import replaces your draft, you can now restore a group's previous title and settings from History if the new group has the same address and language.
 - Git sync now saves page settings in History when a page becomes a folder and lists deletions received during a push.
 - To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. Choose a language to highlight a longer block.
@@ -19,6 +22,8 @@ for downloadable self-host assets.
 - The admin panel now offers Reload after an update or a failed page load, so an open form stays in place until you choose to reload.
 - You can now compare and restore group titles, descriptions and settings in History without moving the pages inside the group.
 - If a draft changes while you restore a page or group, History now tells you nothing was restored and shows the latest changes for review.
+- History now lines up the − and + signs on the right in Arabic and Urdu and on the left in English, even when the text uses another language.
+- Reopening History right after a save or restore now shows the latest saved revision.
 - Replacing a draft from GitBook or Mintlify now moves removed pages and groups to Trash, where you can restore them for 30 days.
 - Making a site private now requires sign-in immediately on every Nibleaf server. The confirmation explains how long browsers and CDNs may still show previously cached pages and files.
 - The site banner settings now use the word for closing in Bengali, Chinese, French, German, Hindi, Portuguese, Russian, Spanish and Urdu. So does the banner's close button in French, Hindi, Portuguese, Spanish and Urdu.
