@@ -1776,6 +1776,115 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(await pagesOf(setup)).toEqual(['intro', 'usage']);
     }, 60_000);
 
+    it('blocks a concurrent comment on a deleted descendant before reading attachments', async () => {
+      const setup = await fixture();
+      const parent = await setup.createPage({ title: 'Guide', slug: 'guide' });
+      const child = await setup.createPage({ title: 'Child', slug: 'child', parentId: parent.id, path: 'guide/child' });
+      const user = await db.prisma.user.create({ data: { name: 'Writer', email: `${randomUUID()}@example.com` } });
+      userIds.push(user.id);
+      const remove = trash.deletePage;
+      const spy = vi.spyOn(trash, 'deletePage').mockImplementationOnce((projectId, id, actor, options) =>
+        remove(projectId, id, actor, {
+          ...options,
+          afterCommentsRead: async () => {
+            await expect(
+              db.prisma.$transaction(async (tx) => {
+                await tx.$executeRaw`SET LOCAL lock_timeout = '300ms'`;
+                await tx.comment.create({ data: { projectId, pageId: child.id, userId: user.id, body: 'During sync' } });
+              }),
+            ).rejects.toThrow(/lock timeout|timed out/i);
+          },
+        }),
+      );
+      try {
+        await runApply(await observe(setup), [
+          { type: 'delete', path: 'guide.mdx', pageId: parent.id },
+          { type: 'delete', path: 'guide/child.mdx', pageId: child.id },
+        ]);
+        expect(spy).toHaveBeenCalledOnce();
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('saves settings when converting a blank page into a folder', async () => {
+      const setup = await fixture();
+      const parent = await setup.createPage({ title: 'Guide', slug: 'guide', content: '' });
+      const config = { sidebarTitle: 'Read', seo: { metaTitle: 'Start here' } };
+      await db.prisma.page.update({ where: { id: parent.id }, data: { config } });
+      await setup.createPage({ title: 'Child', slug: 'child', parentId: parent.id, path: 'guide/child' });
+      await runApply(await observe(setup), [{ type: 'delete', path: 'guide.mdx', pageId: parent.id }]);
+      expect((await pageAt(setup, 'guide')).config).toEqual({ sidebarTitle: 'Read' });
+      expect(await db.prisma.pageRevision.findMany({ where: { pageId: parent.id } })).toMatchObject([{ config }]);
+    });
+
+    it('keeps comments, grants and the file link on a byte-identical one-to-one rename', async () => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      const { id: pageId, projectId } = await pageAt(setup, 'intro');
+      await db.prisma.page.update({ where: { id: pageId }, data: { config: { sidebarTitle: 'Read first' } } });
+      const user = await db.prisma.user.create({ data: { name: 'Writer', email: `${randomUUID()}@example.com` } });
+      userIds.push(user.id);
+      const comment = await db.prisma.comment.create({ data: { projectId, pageId, userId: user.id, body: 'Keep' } });
+      const audience = await db.prisma.audience.create({ data: { projectId, name: 'Partners' } });
+      const grant = await db.prisma.audienceGrant.create({ data: { projectId, pageId, scopeKey: `PAGE:${pageId}`, audienceId: audience.id } });
+      const moved = 'docs/guide/welcome.mdx';
+      commitTo('main', { [path]: null, [moved]: INTRO });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pageAt(setup, 'guide/welcome')).toMatchObject({ id: pageId, config: { sidebarTitle: 'Read first' } });
+      expect(await db.prisma.comment.findUnique({ where: { id: comment.id } })).toMatchObject({ pageId });
+      expect(await db.prisma.audienceGrant.findUnique({ where: { id: grant.id } })).toMatchObject({ pageId });
+      expect(await db.prisma.gitFileState.findMany({ where: { pageId } })).toMatchObject([{ path: moved }]);
+      expect(await trash.listPageTrash(projectId)).toEqual([]);
+      await importDocs(setup);
+      await commit(setup);
+      expect(pullRequest()).toEqual({ added: [], deleted: [], changed: [] });
+    });
+
+    it.each(['different bytes', 'two additions', 'two deletions'])('leaves the old identity in Trash for %s', async (kind) => {
+      const setup = await connected({ [path]: INTRO, ...(kind === 'two deletions' && { 'docs/second.mdx': INTRO }) });
+      await importDocs(setup);
+      const { id, projectId } = await pageAt(setup, 'intro');
+      commitTo('main', {
+        [path]: null,
+        'docs/new.mdx': kind === 'different bytes' ? INTRO.replace('"Intro"', 'Intro') : INTRO,
+        ...(kind === 'two additions' && { 'docs/second.mdx': INTRO }),
+        ...(kind === 'two deletions' && { 'docs/second.mdx': null }),
+      });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, 'new')).id).not.toBe(id);
+      expect(await trash.listPageTrash(projectId)).toContainEqual(expect.objectContaining({ rootPageId: id }));
+    });
+
+    it.each(['md', 'mdx'])('moves a noncanonical .%s file without duplicating the page or its children', async (extension) => {
+      const original = `docs/intro.${extension}`;
+      const setup = await connected({ [original]: '# Intro' });
+      await importDocs(setup);
+      const page = await pageAt(setup, 'intro');
+      const child = await setup.createPage({ title: 'Child', slug: 'child', parentId: page.id, path: 'intro/child' });
+      commitTo('main', { [original]: null, 'docs/start.mdx': '# Intro' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, 'start')).id).toBe(page.id);
+      const folder = await pageAt(setup, 'intro');
+      expect(folder.kind).toBe('GROUP');
+      expect(await pageAt(setup, 'intro/child')).toMatchObject({ id: child.id, parentId: folder.id });
+      expect(await pagesOf(setup)).toEqual(['intro/child', 'start']);
+    });
+
+    it('counts an upstream deletion absorbed during a push', async () => {
+      const setup = await connected({ [path]: INTRO, 'docs/other.mdx': mdx('Other', 'Keep') });
+      await importDocs(setup);
+      await commit(setup);
+      commitTo('nibleaf/docs', { [path]: null });
+      const result = await commit(setup);
+      expect(await pagesOf(setup)).toEqual(['other']);
+      expect(result.changedFiles).toContainEqual({ path, status: 'deleted', page: true });
+      const audit = await db.prisma.gitAuditEvent.findFirstOrThrow({
+        where: { projectId: setup.project.id, action: 'operation.push.succeeded', metadata: { path: ['operationId'], equals: result.id } },
+      });
+      expect(audit.metadata).toMatchObject({ changedFiles: 1 });
+    });
+
     it('keeps the text of a page that becomes a folder in its history', async () => {
       const setup = await fixture();
       const parent = await setup.createPage({ title: 'Guide', slug: 'guide', content: 'How to start' });

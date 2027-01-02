@@ -51,6 +51,7 @@ export type ObservedPage = {
 /** One page change computed by reconciliation. */
 export type GitContentChange =
   | { type: 'delete'; path: string; pageId: string }
+  | { type: 'move'; path: string; from: string; pageId: string; flags?: Visibility }
   | { type: 'write'; path: string; pageId: string | null; content: string; flags?: Visibility; settingsOnly?: boolean };
 
 export interface GitApplyContext {
@@ -265,7 +266,7 @@ class PageCreator {
     return created;
   }
 
-  async create(path: string, raw: string, flags?: Visibility): Promise<string> {
+  private async destination(path: string) {
     const { branch, language } = this.context;
     // Repository layout v2: the default language/version lives at the content
     // root, other languages under `<lang>/`, other versions under `versions/<slug>/`.
@@ -276,9 +277,49 @@ class PageCreator {
     const { folders, name } = fileAddress(location.relative);
     let parent: { id: string | null; path: string | null } = { id: null, path: null };
     for (const segment of folders) parent = await this.group(parent, segment);
+    return { parent, slug: this.uniqueSlug(parent.id, name, UNNAMED.page), location };
+  }
+
+  async create(path: string, raw: string, flags?: Visibility): Promise<string> {
+    const { parent, slug, location } = await this.destination(path);
     const { title, ...fields } = newPage(raw, location.relative, undefined, flags);
-    const created = await this.insert(parent, 'PAGE', title, this.uniqueSlug(parent.id, name, UNNAMED.page), fields);
+    const created = await this.insert(parent, 'PAGE', title, slug, fields);
     return created.id;
+  }
+
+  async move(row: TreeRow, path: string, page: ObservedPage, flags?: Visibility) {
+    // A file move does not move the files below it. Leave their folder at the old address.
+    this.forget([row]);
+    const child = await this.tx.page.findFirst({ where: { ...this.scope, parentId: row.id }, select: { id: true } });
+    if (child) {
+      const sidebarTitle = configSidebarTitle(page.config);
+      const group = await this.insert(
+        { id: row.parentId, path: row.parentId ? row.path.slice(0, -row.slug.length - 1) : null },
+        'GROUP',
+        row.title,
+        row.slug,
+        {
+          hidden: page.hidden,
+          position: row.position,
+          ...(sidebarTitle && { config: { sidebarTitle } }),
+        },
+      );
+      this.adoptGroup(group);
+      await this.tx.page.updateMany({ where: { ...this.scope, parentId: row.id }, data: { parentId: group.id } });
+    }
+    const { parent, slug } = await this.destination(path);
+    const position = (this.maxPosition.get(this.key(parent.id)) ?? -1) + 1;
+    await this.tx.page.update({
+      where: { ...this.scope, id: row.id },
+      data: {
+        parentId: parent.id,
+        slug,
+        path: joinPath(parent.path, slug),
+        position,
+        ...visibilityFields({ ...flags, hidden: page.hidden || flags?.hidden }, page.config),
+      },
+    });
+    this.remember(parent.id, slug, position);
   }
 }
 
@@ -326,7 +367,7 @@ export const applyGitContentChanges = async (
   // Rule 3: page rows after the project row, in id order. Once held, a write
   // that started earlier has committed and the reads below see it.
   // Moving a page to Trash locks the project's whole tree, so that comes first.
-  if (deletions.length > 0) await lockProjectTree(tx, projectId);
+  if (deletions.length > 0 || changes.some((change) => change.type === 'move')) await lockProjectTree(tx, projectId);
   await lockPages(tx, touched);
   const current = new Map(
     (
@@ -351,12 +392,38 @@ export const applyGitContentChanges = async (
     return (now.kind === 'PAGE' && !deleting.has(id)) || !(before && sameRevision(before, now));
   };
 
+  // A new comment or grant takes KEY SHARE on its page. Block that before Trash reads attachments.
+  const victims = new Set<string>();
+  for (const [id, subtree] of subtrees) {
+    if (!observed.has(id) || subtree.some(mustStay)) continue;
+    victims.add(id);
+    for (const child of subtree) victims.add(child);
+  }
+  if (victims.size) {
+    await tx.$queryRaw`SELECT id FROM "page" WHERE "projectId" = ${projectId} AND id IN (${Prisma.join([...victims].sort())}) ORDER BY id FOR UPDATE`;
+  }
+
   // Deletions and folder conversions first, so files created below see the
   // tree as it will be (a converted page is their folder, a deleted slug is free).
-  const ordered = [...changes.filter((change) => change.type === 'delete'), ...changes.filter((change) => change.type === 'write')];
+  // Move children before their parents so a folder is left only where files remain.
+  const moves = changes.filter((change) => change.type === 'move');
+  const pathLength = (id: string) => treeById.get(id)?.path.length ?? 0;
+  moves.sort((a, b) => pathLength(b.pageId) - pathLength(a.pageId));
+  const ordered = [...changes.filter((change) => change.type === 'delete'), ...moves, ...changes.filter((change) => change.type === 'write')];
   for (const change of ordered) {
     const before = change.pageId ? observed.get(change.pageId) : undefined;
     const now = change.pageId ? current.get(change.pageId) : undefined;
+    if (change.type === 'move') {
+      const row = treeById.get(change.pageId);
+      if (!before || !now || row?.kind !== 'PAGE' || !sameRevision(before, now)) {
+        conflicts.push(change.from);
+        continue;
+      }
+      await creator.move(row, change.path, before, change.flags);
+      pageIds.set(change.from, null);
+      pageIds.set(change.path, change.pageId);
+      continue;
+    }
     if (before && now && !sameRevision(before, now)) {
       conflicts.push(change.path);
       continue;
@@ -378,10 +445,11 @@ export const applyGitContentChanges = async (
         // sub-pages' visibility does not change.
         const sidebarTitle = configSidebarTitle(current.get(change.pageId)?.config);
         const cleared = await tx.page.findFirst({ where: { id: change.pageId, projectId } });
-        if (cleared) await saveOverwrittenPage(tx, history, cleared, { content: '', description: null, icon: null });
+        const config = sidebarTitle ? { sidebarTitle } : null;
+        if (cleared) await saveOverwrittenPage(tx, history, cleared, { content: '', description: null, icon: null, config });
         const kept = await tx.page.updateMany({
           where,
-          data: { kind: 'GROUP', content: '', description: null, icon: null, config: sidebarTitle ? { sidebarTitle } : Prisma.DbNull },
+          data: { kind: 'GROUP', content: '', description: null, icon: null, config: config ?? Prisma.DbNull },
         });
         if (kept.count === 0) {
           conflicts.push(change.path);
