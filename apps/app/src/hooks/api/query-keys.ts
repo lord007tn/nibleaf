@@ -17,6 +17,7 @@ export const queryKeys = {
     all: (projectId: string, languageId?: string, branchId?: string) => ['pages', projectId, languageId ?? null, branchId ?? null] as const,
     /** Broad prefix matching every language/branch scope — use for invalidation. */
     allForProject: (projectId: string) => ['pages', projectId] as const,
+    historyForProject: (projectId: string) => ['page-history', projectId] as const,
     detail: (projectId: string, pageId: string) => ['pages', projectId, pageId] as const,
   },
   pageTrash: {

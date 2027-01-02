@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -9,12 +9,13 @@ import { isSupportedPageIcon } from '@nibleaf/shared/page-icons';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '@nibleaf/shared/page-limits';
 import { slugify, slugifyUnicode } from '@nibleaf/shared/utils';
 import type { GitConfig } from '@nibleaf/validators';
-import got from 'got';
+import got, { type Response } from 'got';
 import { z } from 'zod';
 import { AppError, badRequest } from '@/errors';
 import { isPrivateIp } from '@/lib/client-ip';
 import { assertBranchInProject, getDefaultBranch } from './branches';
 import { readGitFile, visibilityFields } from './git/visibility';
+import { sameGitImportSource } from './git-import-source';
 import { CLEANUP_TRANSACTION, isCleanupLockTimeout, limitCleanupLockWait } from './importers/cleanup-locks';
 import { deriveTitle, humanize, MAX_IMPORT_FILES } from './importers/content';
 import { getGitHubTextFile, listGitHubFiles } from './importers/github';
@@ -32,8 +33,26 @@ interface MarkdownFile {
   read: () => Promise<string | null>;
 }
 
+// Listing needs a separate budget from downloading bodies. An unread path
+// can still be the rightful owner of an existing page.
+const MAX_MARKDOWN_PATHS = 10_000;
+const MAX_VISITED_ENTRIES = 200_000;
+const GITLAB_PAGE_SIZE = 100;
+const MAX_GITLAB_PAGES = 100;
+const isMarkdown = (name: string) => name.endsWith('.md') || name.endsWith('.mdx');
+
+interface MarkdownListing {
+  paths: string[];
+  files: MarkdownFile[];
+  incomplete: boolean;
+  unreadable?: number;
+}
+
 export interface GitImportSummary {
   files: number;
+  /** Files beyond the read limit, included in skipped. */
+  overLimit: number;
+  listingIncomplete: boolean;
   imported: number;
   updated: number;
   skipped: number;
@@ -83,17 +102,25 @@ const assertPublicRemoteUrl = async (value: string, label: string): Promise<URL>
   return url;
 };
 
-const fetchGitLab = async (url: URL | string) => {
+const fetchGitLab = async (url: URL, retry = true): Promise<Response<string>> => {
   try {
     const response = await got(url, {
       headers: { 'User-Agent': 'nibleaf' },
       followRedirect: false,
       retry: { limit: 0 },
+      timeout: { request: 30_000 },
       throwHttpErrors: false,
     });
+    if (retry && (response.statusCode === 429 || (response.statusCode >= 500 && response.statusCode < 600))) {
+      const after = response.headers?.['retry-after'];
+      const wait = after && !Number.isFinite(Number(after)) ? Date.parse(after) - Date.now() : Number(after) * 1000;
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(wait, 5000)));
+      return fetchGitLab(url, false);
+    }
     if (response.statusCode >= 300 && response.statusCode < 400) throw new Error('redirect rejected');
     return response;
-  } catch {
+  } catch (error) {
+    if (retry && (error as NodeJS.ErrnoException).code === 'ETIMEDOUT') return fetchGitLab(url, false);
     throw badRequest('Could not reach the public GitLab instance without following a redirect. Check its URL and availability.');
   }
 };
@@ -157,22 +184,16 @@ export const normalizeGitContentPath = (value?: string): string => {
   return parts.join('/');
 };
 
-const listGitLabFiles = async (
-  projectPath: string,
-  branch: string,
-  basePath: string,
-  instanceUrl?: string,
-): Promise<Array<{ path: string; type: 'blob' | 'tree' }>> => {
+const listGitLabFiles = async (projectPath: string, branch: string, basePath: string, instanceUrl?: string) => {
   const base = normalizeInstanceUrl(instanceUrl);
   const project = encodeURIComponent(projectPath);
-  const files: Array<{ path: string; type: 'blob' | 'tree' }> = [];
-  let page = 1;
+  const files: Array<{ path: string; type: string }> = [];
 
-  while (files.length < MAX_IMPORT_FILES) {
+  for (let page = 1; page <= MAX_GITLAB_PAGES; page++) {
     const url = new URL(`${base}/api/v4/projects/${project}/repository/tree`);
     url.searchParams.set('ref', branch);
     url.searchParams.set('recursive', 'true');
-    url.searchParams.set('per_page', '100');
+    url.searchParams.set('per_page', String(GITLAB_PAGE_SIZE));
     url.searchParams.set('page', String(page));
     if (basePath) {
       url.searchParams.set('path', basePath);
@@ -187,16 +208,13 @@ const listGitLabFiles = async (
         res.statusCode === 404 ? { reason: 'repository_or_folder_not_found' } : undefined,
       );
     }
-    const chunk = z.array(z.object({ path: z.string(), type: z.enum(['blob', 'tree']) })).parse(JSON.parse(res.body));
-    files.push(...chunk.map((item) => ({ path: item.path, type: item.type })));
-
-    if (chunk.length < 100) {
-      break;
-    }
-    page++;
+    const chunk = z.array(z.object({ path: z.string(), type: z.string() })).parse(JSON.parse(res.body));
+    files.push(...chunk.slice(0, GITLAB_PAGE_SIZE));
+    if (chunk.length > GITLAB_PAGE_SIZE) return { files, incomplete: true };
+    const next = res.headers?.['x-next-page'];
+    if (next === '' || (next === undefined && chunk.length < GITLAB_PAGE_SIZE)) return { files, incomplete: false };
   }
-
-  return files;
+  return { files, incomplete: true };
 };
 
 const gitLabRawFileUrl = (repo: string, branch: string, filePath: string, instanceUrl?: string) => {
@@ -212,26 +230,54 @@ const assertSafeCloneUrl = async (value: string): Promise<string> => {
   return url.toString();
 };
 
-const walkMarkdownFiles = async (root: string, rel = '', found: string[] = []): Promise<string[]> => {
-  const entries = await readdir(path.join(root, rel), { withFileTypes: true });
-  for (const entry of entries) {
-    if (found.length >= MAX_IMPORT_FILES) {
-      return found;
-    }
-    if (entry.name === '.git') {
-      continue;
-    }
-    const child = rel ? `${rel}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      await walkMarkdownFiles(root, child, found);
-    } else if (entry.isFile() && (entry.name.endsWith('.md') || entry.name.endsWith('.mdx'))) {
-      found.push(child);
-    }
-  }
-  return found;
+const insideClone = async (root: string, candidate: string) => {
+  const resolved = await realpath(candidate);
+  const relative = path.relative(root, resolved);
+  return relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative) ? null : resolved;
 };
 
-const listGenericGitFiles = async (cloneUrl: string, branch: string, basePath: string): Promise<MarkdownFile[]> => {
+const walkMarkdownFiles = async (root: string, basePath: string) => {
+  const paths: string[] = [];
+  let visited = 0;
+  let unreadable = 0;
+  const walk = async (rel: string): Promise<boolean> => {
+    const directory = await insideClone(root, path.join(root, rel));
+    if (!directory) {
+      unreadable++;
+      return true;
+    }
+    const entries = await readdir(directory, { withFileTypes: true });
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const entry of entries) {
+      if (entry.name === '.git') continue;
+      if (++visited > MAX_VISITED_ENTRIES) return false;
+      const child = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        if (!(await walk(child))) return false;
+      } else if (entry.isSymbolicLink()) {
+        unreadable++;
+      } else if (entry.isFile() && isMarkdown(entry.name)) {
+        if (!(await insideClone(root, path.join(root, child)))) {
+          unreadable++;
+          continue;
+        }
+        if (paths.length === MAX_MARKDOWN_PATHS) return false;
+        paths.push(child);
+      }
+    }
+    return true;
+  };
+  const complete = await walk(basePath);
+  return { paths: paths.sort(), incomplete: !complete, unreadable };
+};
+
+/** Prefer existing sources, keeping path order within both sets. */
+const prioritizeSources = (paths: string[], linked: Set<string>) => {
+  if (paths.length <= MAX_IMPORT_FILES) return paths;
+  return [...paths.filter((file) => linked.has(file)), ...paths.filter((file) => !linked.has(file))];
+};
+
+const listGenericGitFiles = async (cloneUrl: string, branch: string, basePath: string, linked: Set<string>): Promise<MarkdownListing> => {
   const safeUrl = await assertSafeCloneUrl(cloneUrl);
   const dir = await mkdtemp(path.join(tmpdir(), 'nibleaf-git-'));
   try {
@@ -249,26 +295,25 @@ const listGenericGitFiles = async (cloneUrl: string, branch: string, basePath: s
         GIT_CONFIG_VALUE_2: 'false',
       },
     });
-    const contentRoot = basePath ? path.resolve(dir, basePath) : dir;
-    const cloneRoot = path.resolve(dir);
-    if (contentRoot !== cloneRoot && !contentRoot.startsWith(`${cloneRoot}${path.sep}`)) {
-      throw badRequest('Git content path must stay inside the repository.');
-    }
-    const files = await walkMarkdownFiles(contentRoot);
+    const cloneRoot = await realpath(dir);
+    const listing = await walkMarkdownFiles(cloneRoot, basePath);
+    const selected = prioritizeSources(listing.paths, linked).slice(0, MAX_IMPORT_FILES);
     const loaded = await Promise.all(
-      files.map(async (file) => {
-        const filePath = path.join(contentRoot, file);
+      selected.map(async (file) => {
+        const filePath = await insideClone(cloneRoot, path.join(cloneRoot, file));
+        if (!filePath) return { path: file, tooLarge: false, content: null };
         const tooLarge = (await stat(filePath)).size > MAX_GIT_SOURCE_READ_BYTES;
-        return { path: basePath ? `${basePath}/${file}` : file, tooLarge, content: tooLarge ? '' : await readFile(filePath, 'utf8') };
+        return { path: file, tooLarge, content: tooLarge ? '' : await readFile(filePath, 'utf8') };
       }),
     );
-    return loaded.map((file) => ({
+    const files = loaded.map((file) => ({
       path: file.path,
       read: async () => {
         if (file.tooLarge) throw new GitSourceTooLarge();
         return file.content;
       },
     }));
+    return { ...listing, files };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       throw badRequest('Git is not installed in this Nibleaf runtime.');
@@ -299,7 +344,7 @@ const importFileLocation = (relativePath: string): { dir: string; name: string }
  * is server-only: page settings, tree edits and published snapshots never see
  * it, and it is deleted with its page.
  */
-type ScopePage = { id: string; parentId: string | null; kind: 'PAGE' | 'GROUP'; slug: string };
+type ScopePage = { id: string; parentId: string | null; kind: 'PAGE' | 'GROUP'; slug: string; title: string };
 
 /**
  * Pages imported before identities existed have no source row. Adopt such a
@@ -358,12 +403,19 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
       ? normalizeInstanceUrl((await assertPublicRemoteUrl(git.instanceUrl?.trim() || 'https://gitlab.com', 'GitLab instance URL')).toString())
       : undefined;
 
-  let mdFiles: MarkdownFile[];
+  const branchRow = git.importBranchId ? await assertBranchInProject(projectId, git.importBranchId) : await getDefaultBranch(projectId);
+  const language = git.importLanguageId ? await assertLanguageInProject(projectId, git.importLanguageId) : await getDefaultLanguage(projectId);
+  const target: ImportTarget = { projectId, branchId: branchRow.id, languageId: language.id };
+  const sourceScope = { projectId, page: { branchId: target.branchId, languageId: target.languageId } };
+  // Refresh the identities after the downloads before planning writes.
+  const known = await prisma.pageGitImportSource.findMany({ where: sourceScope, select: { path: true } });
+  const knownPaths = new Set(known.map((source) => source.path));
+  let listing: MarkdownListing;
   if (provider === 'git') {
     if (!git.cloneUrl) {
       throw badRequest('Connect a public Git clone URL first.');
     }
-    mdFiles = await listGenericGitFiles(git.cloneUrl, branch, basePath);
+    listing = await listGenericGitFiles(git.cloneUrl, branch, basePath, knownPaths);
   } else {
     const repo = git.repo;
     if (!repo?.includes('/')) {
@@ -372,36 +424,41 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     if (provider === 'github' && repo.split('/').length !== 2) {
       throw badRequest('GitHub repositories must use owner/repo.');
     }
-    const tree =
-      provider === 'github'
-        ? await listGitHubFiles(repo.split('/')[0] as string, repo.split('/')[1] as string, branch)
-        : await listGitLabFiles(repo, branch, basePath, safeGitLabInstance);
-    mdFiles = tree
-      .filter((i) => i.type === 'blob' && (i.path.endsWith('.md') || i.path.endsWith('.mdx')) && i.path.startsWith(prefix))
-      .slice(0, MAX_IMPORT_FILES)
-      .map((file) => ({
-        path: file.path,
-        read: async () => {
-          if (provider === 'github') {
-            const [owner, name] = repo.split('/');
-            try {
-              return await getGitHubTextFile(owner as string, name as string, branch, file.path, MAX_GIT_SOURCE_READ_BYTES);
-            } catch (error) {
-              if (error instanceof AppError && error.code === 'import:limit') throw new GitSourceTooLarge();
-              throw error;
-            }
+    let incomplete = false;
+    let tree: Array<{ path: string; type: string }>;
+    if (provider === 'github') {
+      tree = await listGitHubFiles(repo.split('/')[0] as string, repo.split('/')[1] as string, branch, () => {
+        incomplete = true;
+      });
+    } else {
+      ({ files: tree, incomplete } = await listGitLabFiles(repo, branch, basePath, safeGitLabInstance));
+    }
+    const markdown = new Set<string>();
+    for (const entry of tree) {
+      if (entry.type === 'blob' && entry.path.startsWith(prefix) && isMarkdown(entry.path)) markdown.add(entry.path);
+    }
+    const paths = prioritizeSources([...markdown].sort(), knownPaths).slice(0, MAX_MARKDOWN_PATHS);
+    const files = paths.slice(0, MAX_IMPORT_FILES).map((file) => ({
+      path: file,
+      read: async () => {
+        if (provider === 'github') {
+          const [owner, name] = repo.split('/');
+          try {
+            return await getGitHubTextFile(owner as string, name as string, branch, file, MAX_GIT_SOURCE_READ_BYTES);
+          } catch (error) {
+            if (error instanceof AppError && error.code === 'import:limit') throw new GitSourceTooLarge();
+            throw error;
           }
-          return readGitLabFile(gitLabRawFileUrl(repo, branch, file.path, safeGitLabInstance));
-        },
-      }));
+        }
+        return readGitLabFile(gitLabRawFileUrl(repo, branch, file, safeGitLabInstance));
+      },
+    }));
+    listing = { paths, files, incomplete: incomplete || markdown.size > MAX_MARKDOWN_PATHS };
   }
-  if (mdFiles.length === 0) {
+  const { files: mdFiles, paths, incomplete, unreadable = 0 } = listing;
+  if (mdFiles.length === 0 && !incomplete && !unreadable) {
     throw badRequest('No Markdown (.md/.mdx) files found at that repo path.', { reason: 'no_pages' });
   }
-
-  const branchRow = git.importBranchId ? await assertBranchInProject(projectId, git.importBranchId) : await getDefaultBranch(projectId);
-  const language = git.importLanguageId ? await assertLanguageInProject(projectId, git.importLanguageId) : await getDefaultLanguage(projectId);
-  const target: ImportTarget = { projectId, branchId: branchRow.id, languageId: language.id };
 
   // Cache the GROUP page id per directory so each folder is created once.
   const groupCache = new Map<string, string | null>();
@@ -426,12 +483,21 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     return parentId;
   };
 
-  const summary: GitImportSummary = { files: mdFiles.length, imported: 0, updated: 0, skipped: 0, tooLarge: [] };
+  const overLimit = paths.length - mdFiles.length;
+  const summary: GitImportSummary = {
+    files: paths.length + unreadable,
+    overLimit,
+    listingIncomplete: incomplete,
+    imported: 0,
+    updated: 0,
+    skipped: overLimit + unreadable,
+    tooLarge: [],
+  };
 
   // Download every file before writing anything, so a fetch failure part-way
   // through cannot leave a half-imported draft behind.
   const loaded: Array<{ source: string; rel: string; text: string }> = [];
-  for (const file of [...mdFiles].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
+  for (const file of mdFiles) {
     let text: string | null;
     try {
       text = await file.read();
@@ -455,9 +521,13 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
   // onto the page's scope before anything is written, which keeps the unique
   // (branch, language, path) key true to where the page lives.
   const [scopePages, linked] = await Promise.all([
-    prisma.page.findMany({ where: scope, select: { id: true, parentId: true, kind: true, slug: true } }) as Promise<ScopePage[]>,
+    prisma.page.findMany({
+      where: scope,
+      select: { id: true, parentId: true, kind: true, slug: true, title: true },
+      orderBy: [{ createdAt: 'asc' }, { position: 'asc' }, { slug: 'asc' }],
+    }) as Promise<ScopePage[]>,
     prisma.pageGitImportSource.findMany({
-      where: { projectId, page: { branchId: target.branchId, languageId: target.languageId } },
+      where: sourceScope,
       orderBy: { createdAt: 'asc' },
       select: { pageId: true, path: true, branchId: true, languageId: true },
     }),
@@ -516,25 +586,55 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     };
   });
 
-  // Files without a source row: place them and look for the page an older
-  // import left for them.
-  const contenders = new Map<string, Array<{ plan: Plan; exactOnly: boolean }>>();
-  for (const plan of plans) {
-    if (plan.pageId) continue;
-    plan.parentId = await ensureGroups(importFileLocation(plan.file.rel).dir);
-    const siblings = scopePages.filter((page) => page.parentId === plan.parentId);
-    const legacy = legacyImportedPage(siblings, plan.name, (page) => !owned.has(page.id));
-    if (legacy) contenders.set(legacy.page.id, [...(contenders.get(legacy.page.id) ?? []), { plan, exactOnly: legacy.exactOnly }]);
+  // An unread file can compete for the same legacy page (including README
+  // and index aliases). Resolve its folder like ensureGroupPage, without
+  // creating any folders for omitted files.
+  const siblings = new Map<string | null, ScopePage[]>();
+  for (const page of scopePages) {
+    const children = siblings.get(page.parentId) ?? [];
+    children.push(page);
+    siblings.set(page.parentId, children);
   }
+  const existingParent = (dir: string): string | null | undefined => {
+    if (!dir) return null;
+    let parent: string | null = null;
+    for (const part of dir.split('/')) {
+      const children: ScopePage[] = siblings.get(parent) ?? [];
+      const slug = slugifyUnicode(part) || 'group';
+      const title = humanize(part);
+      const group =
+        children.find((row) => row.kind === 'GROUP' && row.slug === slug) ?? children.find((row) => row.kind === 'GROUP' && row.title === title);
+      if (!group) return undefined;
+      parent = group.id;
+    }
+    return parent;
+  };
+  const planByPath = new Map(plans.map((plan) => [plan.file.source, plan]));
+  const contenders = new Map<string, Array<{ plan: Plan; exactOnly: boolean }>>();
+  const unreadContenders = new Set<string>();
+  for (const source of paths) {
+    if (pageIdBySource.has(source)) continue;
+    const plan = planByPath.get(source);
+    const { dir, name } = importFileLocation(source.slice(prefix.length));
+    const parent = plan ? await ensureGroups(dir) : existingParent(dir);
+    if (parent === undefined) continue;
+    if (plan) plan.parentId = parent;
+    const legacy = legacyImportedPage(siblings.get(parent) ?? [], name, (page) => !owned.has(page.id));
+    if (!legacy) continue;
+    if (!plan) unreadContenders.add(legacy.page.id);
+    else contenders.set(legacy.page.id, [...(contenders.get(legacy.page.id) ?? []), { plan, exactOnly: legacy.exactOnly }]);
+  }
+  const claimOnly = new Set<Plan>();
   if (contenders.size > 0) {
     const stored = await prisma.page.findMany({ where: { id: { in: [...contenders.keys()] } }, select: { id: true, content: true } });
     for (const page of stored) {
       const rivals = contenders.get(page.id) ?? [];
-      // Look-alike files (`Intro.md`, `intro.md`) once overwrote one shared
-      // page. Keep it with the file whose text it holds, else with the last
-      // file in path order — the older importer's last writer — so the text at
-      // that URL does not switch files. A `page` fallback needs the exact text.
-      const keeper = rivals.find(({ plan }) => plan.body === page.content) ?? rivals.filter(({ exactOnly }) => !exactOnly).at(-1);
+      // The old last-writer fallback is safe only when every contender
+      // was read. Otherwise claim an exact match without rewriting the page.
+      const protectedPage = incomplete || unreadContenders.has(page.id);
+      const keeper =
+        rivals.find(({ plan }) => plan.body === page.content) ?? (protectedPage ? undefined : rivals.filter(({ exactOnly }) => !exactOnly).at(-1));
+      if (keeper && protectedPage) claimOnly.add(keeper.plan);
       if (keeper) Object.assign(keeper.plan, { pageId: page.id, adopted: true });
     }
   }
@@ -554,6 +654,10 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
         // duplicate (P2003, the page is gone), leave the file to that import.
         try {
           await prisma.pageGitImportSource.create({ data: { ...scope, pageId: plan.pageId, path: plan.file.source } });
+          if (claimOnly.has(plan)) {
+            summary.updated++;
+            continue;
+          }
         } catch (error) {
           if (!(isUniqueViolation(error) || hasPrismaCode(error, 'P2003'))) throw error;
           summary.skipped++;
@@ -665,11 +769,20 @@ export const importFromGitProvider = async (organizationId: string, projectId: s
     recordImport(plan, 'imported');
   }
 
-  // Record that this repo is connected + when it last imported.
-  await writeProjectSettings(projectId, ({ git: current, legacy }) => ({
-    git: { ...current, connected: true, lastImportedAt: new Date().toISOString() },
-    legacy,
-  }));
+  // Manual and webhook imports both write this result. A repository change
+  // during the download must not restore the old source's warning.
+  await writeProjectSettings(projectId, ({ git: current, legacy }) => {
+    if (!sameGitImportSource(current, git)) return { git: current, legacy };
+    return {
+      git: {
+        ...current,
+        connected: true,
+        lastImportedAt: new Date().toISOString(),
+        lastImportWarning: overLimit || incomplete ? { overLimit, listingIncomplete: incomplete } : undefined,
+      },
+      legacy,
+    };
+  });
 
   return summary;
 };

@@ -37,6 +37,7 @@ import type {
   ApiKeyList,
   ApiKeySecret,
   Asset,
+  Branch,
   Comment,
   Deployment,
   Language,
@@ -852,7 +853,7 @@ export const useMergeBranch = (projectId: string) => {
   return useMutation({
     mutationFn: async (input: string | { id: string; confirmPreview?: string }) => {
       const { id, confirmPreview } = typeof input === 'string' ? { id: input, confirmPreview: undefined } : input;
-      return mutateData(
+      return mutateData<Branch & { withoutHistory?: string[] }>(
         await api.app.projects[':projectId'].branches[':id'].merge.$post({
           param: { projectId, id },
           json: confirmPreview ? { confirmPreview } : {},
@@ -863,6 +864,7 @@ export const useMergeBranch = (projectId: string) => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.branches.all(projectId) });
       qc.invalidateQueries({ queryKey: queryKeys.pages.allForProject(projectId) });
+      qc.invalidateQueries({ queryKey: queryKeys.pages.historyForProject(projectId) });
     },
   });
 };

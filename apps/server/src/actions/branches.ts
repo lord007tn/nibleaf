@@ -5,7 +5,7 @@ import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '
 import { joinPath } from '@nibleaf/shared/utils';
 import type { CreateBranchBody, MergeBranchBody } from '@nibleaf/validators';
 import { AppError, conflict, notFound } from '@/errors';
-import { isWriteConflict } from '@/lib/sql-state';
+import { isDatabaseTimeout, isWriteConflict } from '@/lib/sql-state';
 import {
   addForkCounterparts,
   analyzePromote,
@@ -402,8 +402,9 @@ const readPromoteState = async (db: Prisma.TransactionClient, projectId: string,
   const languages = await db.language.findMany({ where: { projectId }, select: { id: true, code: true } });
   const mainPages = rows.filter((r) => r.branchId === mainId);
   const versionPages = rows.filter((r) => r.branchId === branchId);
-  const result = analyzePromote(mainPages, versionPages, baseline, new Map(languages.map((l) => [l.id, l.code])));
-  return { branch, analysis: result ? { rows, ...result } : null };
+  const languageCodes = new Map(languages.map((l) => [l.id, l.code]));
+  const result = analyzePromote(mainPages, versionPages, baseline, languageCodes);
+  return { branch, analysis: result ? { rows, languageCodes, ...result } : null };
 };
 
 const assertPromotable = async (projectId: string, id: string, options?: { importing: boolean }) => {
@@ -572,16 +573,21 @@ export const mergeBranch = async (
   projectId: string,
   id: string,
   body: MergeBranchBody = {},
-  importGuard?: {
-    expectedDraft?: string;
-    projectConfig?: Prisma.InputJsonValue;
-    importedIds?: readonly string[];
-    history: ImportHistory;
-    versions?: ReadonlyMap<string, string>;
-    changes?: ImportChanges;
-    into?: { tx: Prisma.TransactionClient; id: string; name: string };
-  },
+  context:
+    | { userId?: string }
+    | {
+        expectedDraft?: string;
+        projectConfig?: Prisma.InputJsonValue;
+        importedIds?: readonly string[];
+        history: ImportHistory;
+        versions?: ReadonlyMap<string, string>;
+        changes?: ImportChanges;
+        into?: { tx: Prisma.TransactionClient; id: string; name: string };
+      } = {},
 ) => {
+  const importGuard = 'history' in context ? context : undefined;
+  const history = 'history' in context ? context.history : createImportHistory(context.userId);
+  const missedText = new Map<string, string[]>();
   const into = importGuard?.into;
   const { branch, main } = into
     ? {
@@ -607,7 +613,7 @@ export const mergeBranch = async (
         const expectedDraft = importGuard?.expectedDraft;
         if (expectedDraft !== undefined && !isSameDraft(expectedDraft, await draftFingerprint(tx, projectId, main.id), false)) throw draftChanged();
         if (!state.analysis) throw await baselineMissing(tx, projectId, main.id, state.branch.forkedAt ?? state.branch.createdAt);
-        const { rows, preview, plan } = state.analysis;
+        const { rows, preview, plan, languageCodes } = state.analysis;
         if (plan.blocked) {
           throw new AppError({
             code: 'branch:promote_blocked',
@@ -683,10 +689,18 @@ export const mergeBranch = async (
             ...(content ? { content: content.content } : {}),
             ...(config ? { config: config.config ?? Prisma.DbNull } : {}),
           };
-          if (importGuard) {
+          const changesHistory = content || config || 'title' in data || 'description' in data || 'icon' in data || 'hidden' in data;
+          if (importGuard || changesHistory) {
             const page = await tx.page.findFirst({ where: { ...row(update.id), projectId, branchId: main.id } });
             if (!page) throw promoteRaced();
-            await saveOverwrittenPage(tx, importGuard.history, page, { ...update.data, content: content?.content, config: config?.config });
+            const saved = await saveOverwrittenPage(tx, history, page, { ...update.data, content: content?.content, config: config?.config });
+            // The warning names replaced bodies at the addresses writers can open after promotion.
+            if (!importGuard && saved === 'too-large' && content && content.content !== page.content) {
+              const path = `/${plan.finalPaths.get(page.id) ?? page.path}`;
+              const codes = missedText.get(path) ?? [];
+              codes.push(languageCodes.get(page.languageId) ?? page.languageId);
+              missedText.set(path, codes);
+            }
           }
           one((await tx.page.updateMany({ where: { ...row(update.id), projectId, branchId: main.id }, data })).count);
         }
@@ -778,7 +792,18 @@ export const mergeBranch = async (
   } catch (error) {
     if (importGuard) return importTransactionFailure(error);
     if (isWriteConflict(error)) throw promoteRaced();
+    if (isDatabaseTimeout(error)) {
+      throw new AppError({ code: 'branch:promote_timed_out', message: 'Promotion timed out. Nothing changed. Try again.', cause: error });
+    }
     throw error;
+  }
+  if (missedText.size > 0) {
+    const withoutHistory = [...missedText].flatMap(([path, codes]) => (codes.length === 1 ? [path] : codes.map((code) => `${path} (${code})`)));
+    log.warn(
+      { projectId, branchId: id, pagesOverHistoryLimit: withoutHistory.slice(0, 20) },
+      'Previous text exceeded the History limit during promotion',
+    );
+    return { ...main, withoutHistory };
   }
   return main;
 };

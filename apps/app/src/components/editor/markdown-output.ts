@@ -308,7 +308,7 @@ function bulletOutsideRule(line: string, bullet: string, avoid: string | undefin
 }
 
 type NodeWriters = Record<string, (state: MarkdownSerializerState, node: PMNode, parent: PMNode, index: number) => void>;
-type MarkWriters = Record<string, { open: unknown; close: unknown; expelEnclosingWhitespace?: boolean; mixable?: boolean }>;
+type MarkWriters = Record<string, { open: unknown; close: unknown; escape?: boolean; expelEnclosingWhitespace?: boolean; mixable?: boolean }>;
 type SerializerOptions = { tightLists?: boolean; hardBreakNodeName?: string; strict?: boolean };
 
 /** Closing strike after this space leaves a delimiter inside the next mark. */
@@ -343,12 +343,30 @@ function canMixStrikeAcrossMarkBoundary(parent: PMNode, scanDelims: ScanDelims):
   return false;
 }
 
+/** Continue mixable marks in their current order across a change of style. */
+function orderMixableMarks(wanted: Mark[], active: readonly Mark[], mixable: (mark: Mark) => boolean): void {
+  for (const [at, mark] of wanted.entries()) {
+    if (!mixable(mark)) break;
+    for (const [previous, open] of active.entries()) {
+      if (!mixable(open)) break;
+      if (!mark.eq(open)) continue;
+      // Insert before the mark at the old position. Removing an earlier
+      // entry shifts that position one place to the left.
+      const target = previous > at ? previous - 1 : previous;
+      if (at !== target) {
+        wanted.splice(at, 1);
+        wanted.splice(target, 0, mark);
+      }
+      break;
+    }
+  }
+}
+
 /** prosemirror-markdown's state with the members its typings mark internal. */
 interface StateInternals {
   readonly marks: MarkWriters;
   delim: string;
   closed: PMNode | null;
-  atBlockStart: boolean;
   inTightList: boolean;
   readonly options: SerializerOptions;
   flushClose(size?: number): void;
@@ -387,6 +405,7 @@ class LinearMarkdownSerializerState extends SerializerState {
   /** The marker each list was written with: its bullet, or its ordered delimiter (`renderList`). */
   private readonly listMarkers = new WeakMap<PMNode, string>();
   private readonly inlines: InlineState[] = [];
+  private atInlineStart = false;
   private structuredLinkBody: { from: number; start: number } | undefined;
   private readonly scanDelims: ScanDelims;
 
@@ -526,8 +545,8 @@ class LinearMarkdownSerializerState extends SerializerState {
           this.output.append('\\!');
         }
       }
-      const escaped = shouldEscape ? this.esc(line, this.atBlockStart) : line;
-      this.output.append(shouldEscape && this.atBlockStart && i === 0 ? this.escapeListMarker(escaped, lines.length === 1) : escaped);
+      const escaped = shouldEscape ? this.esc(line, this.atInlineStart) : line;
+      this.output.append(shouldEscape && this.atInlineStart && i === 0 ? this.escapeListMarker(escaped, lines.length === 1) : escaped);
       if (i !== lines.length - 1) this.output.append('\n');
     }
   }
@@ -551,23 +570,84 @@ class LinearMarkdownSerializerState extends SerializerState {
     return `${text.slice(0, at)}\\${text.slice(at)}`;
   }
 
-  // tiptap-markdown's MarkdownSerializerState (src/serialize/state.js) from here on.
-  override renderInline(parent: PMNode, fromBlockStart?: boolean): void {
-    const strike = this.marks.strike;
-    if (!strike || !canMixStrikeAcrossMarkBoundary(parent, this.scanDelims)) {
-      super.renderInline(parent, fromBlockStart);
-      return;
+  /**
+   * Keep the streaming order of prosemirror-markdown 1.13.5. Since 1.14.1
+   * renderInline buffers delimiters separately, while our node writers and
+   * markString need them in the output as they go. Only the first unmarked
+   * text can open a list, even inside a quote or after a list prefix.
+   */
+  override renderInline(parent: PMNode, fromBlockStart = true): void {
+    const mixStrike = this.marks.strike !== undefined && canMixStrikeAcrossMarkBoundary(parent, this.scanDelims);
+    const mixable = (mark: Mark) => this.marks[mark.type.name]?.mixable || (mixStrike && mark.type.name === 'strike');
+    const active: Mark[] = [];
+    let trailing = '';
+    this.atInlineStart = fromBlockStart;
+    for (let index = 0; index <= parent.childCount; index++) {
+      let node = parent.maybeChild(index);
+      let marks = node?.marks ?? [];
+      if (node?.type.name === this.options.hardBreakNodeName) {
+        const next = parent.maybeChild(index + 1);
+        marks = next && (!next.isText || /\S/.test(next.text ?? '')) ? marks.filter((mark) => mark.isInSet(next.marks)) : [];
+      }
+
+      // Move whitespace outside emphasis only at the edges of the run.
+      let leading = trailing;
+      trailing = '';
+      if (node?.isText && marks.length) {
+        const emphasis = marks.filter((mark) => this.marks[mark.type.name]?.expelEnclosingWhitespace);
+        let text = node.text ?? '';
+        if (emphasis.some((mark) => !mark.isInSet(active))) {
+          const trimmed = text.trimStart();
+          leading += text.slice(0, text.length - trimmed.length);
+          text = trimmed;
+        }
+        if (text && emphasis.some((mark) => !this.continuesMark(parent, index, mark))) {
+          const trimmed = text.trimEnd();
+          trailing = text.slice(trimmed.length);
+          text = trimmed;
+        }
+        if (text !== node.text) {
+          node = text ? parent.type.schema.text(text, marks) : null;
+          if (!node) marks = active;
+        }
+      }
+
+      const inner = marks.at(-1);
+      const literal = inner && this.marks[inner.type.name]?.escape === false ? inner : null;
+      const wanted = literal ? marks.slice(0, -1) : [...marks];
+      orderMixableMarks(wanted, active, mixable);
+      let keep = 0;
+      while (active[keep] && wanted[keep]?.eq(active[keep] as Mark)) keep++;
+      while (active.length > keep) this.text(this.markString(active.pop() as Mark, false, parent, index), false);
+      if (leading) this.text(leading);
+      if (!node) continue;
+      for (let i = keep; i < wanted.length; i++) {
+        const mark = wanted[i] as Mark;
+        active.push(mark);
+        this.text(this.markString(mark, true, parent, index), false);
+        this.atInlineStart = false;
+      }
+      if (literal && node.isText) {
+        this.text(this.markString(literal, true, parent, index) + node.text + this.markString(literal, false, parent, index + 1), false);
+      } else {
+        this.render(node, parent, index);
+      }
+      this.atInlineStart = false;
     }
-    // Continue the strike outside the new bold mark. Otherwise a
-    // closing delimiter adjacent to whitespace can produce literal stars.
-    this.marks.strike = { ...strike, mixable: true };
-    try {
-      super.renderInline(parent, fromBlockStart);
-    } finally {
-      this.marks.strike = strike;
-    }
+    this.atInlineStart = false;
   }
 
+  private continuesMark(parent: PMNode, index: number, mark: Mark): boolean {
+    // Keep 1.13.5's isMarkAhead lookahead. At a hard break it advanced
+    // twice, which affects which side of a closing mark gets a space.
+    for (let i = index + 1; i < parent.childCount; i += 2) {
+      const next = parent.child(i);
+      if (next.type.name !== this.options.hardBreakNodeName) return !!mark.isInSet(next.marks);
+    }
+    return false;
+  }
+
+  // tiptap-markdown's MarkdownSerializerState (src/serialize/state.js) from here on.
   override render(node: PMNode, parent: PMNode, index: number): void {
     const container = this.path.at(-1);
     if (index === 0 && container?.node === parent && (node.type.name === 'listItem' || node.type.name === 'taskItem')) {
