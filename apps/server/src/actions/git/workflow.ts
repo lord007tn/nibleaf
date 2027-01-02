@@ -196,6 +196,7 @@ const localFiles = async (
     select: {
       id: true,
       parentId: true,
+      translationKey: true,
       kind: true,
       title: true,
       path: true,
@@ -1707,6 +1708,18 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     const readsBaseBranch = !foreign && (readBranch === operation.baseBranch || remoteSha === baseSha);
     // The Nibleaf branch as this sync leaves it, when it read it or wrote to it.
     const headBranchSha = !foreign && sourceBranch === operation.headBranch && (headSha || finalSha !== remoteSha) ? finalSha : null;
+    // The merge target can omit an unchanged Markdown index because a push
+    // would write its page as <folder>.mdx. Its recorded parent still applies.
+    const detached = new Set(contentChanges.flatMap((change) => (change.type === 'write' ? [] : [change.pageId])));
+    const indexPages = new Map<string, string>();
+    for (const state of states) {
+      if (!state.pageId || !state.baseExists || !/\/index\.mdx?$/i.test(state.path) || detached.has(state.pageId)) continue;
+      const relative = local.locate(state.path)?.relative;
+      const page = local.observed.get(state.pageId);
+      if (relative?.includes('/') && page && isNumberedAddress(page.path, importAddress(relative))) {
+        indexPages.set(relative.slice(0, -'/index'.length), page.id);
+      }
+    }
     const applyAndRecordBaseline = async (tx: Prisma.TransactionClient) => {
       const history = createImportHistory(author?.id);
       const applied =
@@ -1720,6 +1733,8 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
                 language: authoringLanguage,
                 snapshot: local.snapshot,
                 observed: local.observed,
+                indexPages,
+                pullConnectionId: operation.kind === 'PULL' && !foreign && readBranch === operation.baseBranch ? connection.id : undefined,
                 history,
               },
               contentChanges,

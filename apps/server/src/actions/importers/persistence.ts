@@ -1,7 +1,4 @@
-import { STARTER_GETTING_STARTED_CONTENT, STARTER_GETTING_STARTED_ICON, STARTER_GETTING_STARTED_TITLE } from '@nibleaf/auth/starter-content';
-import { starterWelcome } from '@nibleaf/auth/starter-site';
 import { Prisma, prisma } from '@nibleaf/database';
-import { INTERFACE_LOCALES } from '@nibleaf/i18n/locales';
 import { importedPageIcon } from '@nibleaf/shared/page-icons';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
 import { baselineOf } from '../branch-fork';
@@ -12,6 +9,9 @@ import { getDefaultLanguage } from '../languages';
 import { assertPageContentFits, createPage } from '../pages';
 import { CLEANUP_TRANSACTION, isCleanupLockTimeout, limitCleanupLockWait } from './cleanup-locks';
 import { createdPageFields, type ImportedPage, overwrittenPageFields } from './page-fields';
+import { introductionSlugs, isPristineStarterPage } from './starter-page';
+
+export { isPristineStarterPage };
 
 /**
  * Idempotent page-upsert machinery shared by every importer (Git, Mintlify,
@@ -34,14 +34,6 @@ export const defaultImportTarget = async (projectId: string): Promise<ImportTarg
   return { projectId, branchId: branch.id, languageId: language.id };
 };
 
-const normalizeWhitespace = (value: string) => value.replace(/\s+/g, ' ').trim();
-// Only the first page of each signup template. Other samples stay in the draft.
-const introductions = [
-  { slug: 'getting-started', title: STARTER_GETTING_STARTED_TITLE, icon: STARTER_GETTING_STARTED_ICON, content: STARTER_GETTING_STARTED_CONTENT },
-  ...INTERFACE_LOCALES.filter(({ code }) => code !== 'en').map(({ code }) => ({ ...starterWelcome(code), icon: null })),
-].map((page) => ({ ...page, content: normalizeWhitespace(page.content) }));
-const introductionSlugs = [...new Set(introductions.map((page) => page.slug))];
-
 const starterFields = {
   id: true,
   slug: true,
@@ -53,30 +45,6 @@ const starterFields = {
   translationKey: true,
   content: true,
 } as const;
-
-type StarterCandidate = {
-  slug: string;
-  title: string;
-  icon: string | null;
-  description: string | null;
-  hidden: boolean;
-  config: unknown;
-  translationKey: string | null;
-  content: string;
-};
-
-/** Whether a root starter page is exactly as Nibleaf created it: every field
- * sign-up sets (title, icon, text) still matches, and every field it leaves
- * empty (description, settings, translation key, hidden) still is.
- * Ignore whitespace changes and keep every other edit, including renames. */
-export const isPristineStarterPage = (page: StarterCandidate): boolean => {
-  const untouchedSettings = page.description === null && !page.hidden && page.config === null && page.translationKey === null;
-  if (!untouchedSettings) return false;
-  const content = normalizeWhitespace(page.content);
-  return introductions.some(
-    (initial) => page.slug === initial.slug && page.title === initial.title && page.icon === initial.icon && content === initial.content,
-  );
-};
 
 /** The main pages these pages were copied from, by copy id. The import branch is
  * a copy of the draft, and removing a copy removes its original at the merge. */
