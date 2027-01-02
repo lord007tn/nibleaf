@@ -1,6 +1,6 @@
 import { cn } from '@nibleaf/design-system/lib/utils';
 import { PUBLIC_FILES } from '@nibleaf/shared/asset-path';
-import { type FolderLinkScope, folderDocumentLink } from '@nibleaf/shared/folder-links';
+import { documentLink, type FolderLinkScope } from '@nibleaf/shared/folder-links';
 import { MARKDOWN_PLAIN_LANGUAGE, markdownParseBudget } from '@nibleaf/shared/page-limits';
 import { rehypeReaderHeadingIds } from '@nibleaf/shared/reader-heading-ids';
 import { readerRenderMode } from '@nibleaf/shared/reader-render-mode';
@@ -106,7 +106,7 @@ export function resolveDocHref(href: string | undefined, site: SiteLinkContext |
     }
   }
   const basePath = site.path ?? '';
-  if (!authored) internal = folderDocumentLink(internal, basePath, site.folderLinks, site.folderScope ?? site)?.href ?? internal;
+  if (!authored) internal = documentLink(internal, basePath, site.folderLinks, site.folderScope ?? site)?.href ?? internal;
   const url = new URL(internal, `https://site.invalid/${basePath}`);
   return (authored ? authoredSiteHref : siteHref)(site.projectId, `${url.pathname}${url.search}${url.hash}`, {
     lang: siteLanguageParam(site.lang, site.defaultLanguage),
