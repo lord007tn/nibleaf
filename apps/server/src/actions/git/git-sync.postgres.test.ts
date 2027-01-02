@@ -10,6 +10,7 @@ const remote = vi.hoisted(() => ({
   versionsUnavailable: false,
   rawFile: null as Buffer | null,
   timeoutRef: '',
+  compare: vi.fn(async (_url: string) => Response.json({ files: [] })),
   /** Pull request 1: its state on GitHub and the description Nibleaf last wrote. Number 2 is open, from `feature`. */
   pullState: 'open',
   pullBody: '',
@@ -66,6 +67,10 @@ vi.mock('./github', () => ({
       return new Map([...(commit ?? [])].map(([path, content]) => [path, blobSha(content)]));
     };
     listMarkdownFiles = async () => [];
+    listRemovedFiles = async (repository: string, base: string, head: string) => {
+      const { GitHubProvider } = await vi.importActual<typeof import('./github')>('./github');
+      return new GitHubProvider('token', (url) => remote.compare(String(url))).listRemovedFiles(repository, base, head);
+    };
     createCommit = async (input: { baseSha: string; files: Array<{ path: string; content: string | null }> }) => {
       const files = new Map(remote.repository?.commits.get(input.baseSha));
       for (const { path, content } of input.files) {
@@ -675,6 +680,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     afterEach(() => {
       remote.repository = null;
       remote.timeoutRef = '';
+      remote.compare.mockReset();
       remote.versionsUnavailable = false;
       remote.rawFile = null;
     });
@@ -2266,6 +2272,135 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       const pending = 'Waiting for review';
 
       const head = 'nibleaf/docs';
+      describe('base-only files after reconnect', () => {
+        const renamed = 'docs/start.mdx';
+        const removed = { status: 'removed', filename: path, sha: blobSha(INTRO) };
+        const rename = { status: 'renamed', filename: renamed, previous_filename: path, sha: blobSha(INTRO), deletions: 0, additions: 0, changes: 0 };
+        const compared = (files: unknown[]) => remote.compare.mockImplementation(async () => Response.json({ files }));
+        const reconnect = async (move = false) => {
+          const setup = await connected({ [path]: INTRO });
+          await importDocs(setup);
+          const { id, projectId } = await pageAt(setup, 'intro');
+          if (move) await db.prisma.page.update({ where: { id }, data: { slug: 'start', path: 'start' } });
+          else await trash.deletePage(projectId, id);
+          expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED' });
+          expect(filesOn(head).has(path)).toBe(false);
+          await workflow.disconnectGitHub(projectId, 'synthetic');
+          await connect(setup);
+          return { setup, id, sha: remote.repository?.heads.get(head) };
+        };
+
+        it.each([false, true])('keeps a clean removal across another sync and push (rename: %s)', async (move) => {
+          const { setup, id, sha } = await reconnect(move);
+          compared([move ? rename : removed]);
+          for (let i = 0; i < 2; i++) expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect(await pagesOf(setup)).toEqual(move ? ['start'] : []);
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn(head).has(path)).toBe(false);
+          if (move) {
+            expect((await pageAt(setup, 'start')).id).toBe(id);
+            expect(filesOn(head).get(renamed)).toBe(INTRO);
+          }
+          expect(remote.compare).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`/compare/main-0...${sha}?`));
+        });
+
+        it('imports an upstream addition alongside a clean removal in one comparison', async () => {
+          const { setup } = await reconnect();
+          commitTo('main', { 'docs/new.mdx': mdx('New', 'Upstream') });
+          compared([removed]);
+          expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect(await pagesOf(setup)).toEqual(['new']);
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn(head).has(path)).toBe(false);
+          expect(filesOn(head).get('docs/new.mdx')).toBe(mdx('New', 'Upstream'));
+          expect(remote.compare).toHaveBeenCalledTimes(1);
+        });
+
+        it.each(['changed base', 'edited rename', 'missing sha', 'limit', 'malformed', 'failure', 'no head', 'same head'])(
+          'asks before restoring an uncertain removal (%s)',
+          async (kind) => {
+            const { setup } = await reconnect(kind === 'edited rename');
+            if (kind === 'changed base') commitTo('main', { [path]: changed });
+            const skip = kind === 'no head' || kind === 'same head';
+            if (skip)
+              await db.prisma.gitConnection.update({
+                where: { projectId: setup.project.id },
+                data: { remoteHeadSha: kind === 'no head' ? null : 'main-0' },
+              });
+            if (kind === 'failure') remote.compare.mockImplementation(async () => Response.json({}, { status: 404 }));
+            else if (kind === 'limit') compared(Array.from({ length: 300 }, (_, index) => ({ status: 'added', filename: String(index) })));
+            else if (kind === 'malformed') compared([{}]);
+            else if (kind === 'missing sha') compared([{ ...removed, sha: undefined }]);
+            else if (kind === 'edited rename') compared([{ ...rename, changes: 1 }]);
+            else compared([removed]);
+            const asked = await importDocs(setup);
+            expect(asked).toMatchObject({
+              status: 'CONFLICT',
+              conflicts: [{ path, oursContent: null, theirsContent: kind === 'changed base' ? changed : INTRO }],
+            });
+            expect(remote.compare).toHaveBeenCalledTimes(skip ? 0 : 1);
+            await answer(setup, asked, 'OURS');
+            expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+            expect((await commit(setup)).status).toBe('SUCCEEDED');
+            expect(filesOn(head).has(path)).toBe(false);
+            expect(await pagesOf(setup)).not.toContain('intro');
+          },
+        );
+
+        it('keeps an explicit restoration when a failed comparison recovers before the answer', async () => {
+          const { setup } = await reconnect();
+          remote.compare.mockResolvedValueOnce(Response.json({}, { status: 404 }));
+          const asked = await importDocs(setup);
+          expect(asked.status).toBe('CONFLICT');
+          compared([removed]);
+          await answer(setup, asked, 'THEIRS');
+          expect(await pagesOf(setup)).toEqual(['intro']);
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn(head).get(path)).toBe(INTRO);
+        });
+
+        it('uses the pinned branch before a later head sync restores the page', async () => {
+          const { setup, sha } = await reconnect();
+          commitTo(head, { [path]: changed });
+          compared([removed]);
+          expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect(remote.compare).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`/compare/main-0...${sha}?`));
+          expect(await pagesOf(setup)).toEqual([]);
+          expect(filesOn(head).get(path)).toBe(changed);
+          expect((await run(setup, { sourceRef: head })).status).toBe('SUCCEEDED');
+          expect(content.serializeGitPage(await pageAt(setup, 'intro'))).toBe(changed);
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn(head).get(path)).toBe(changed);
+        });
+
+        it('does not compare a fork pull against our head', async () => {
+          const { setup } = await reconnect();
+          await run(setup, { sourceRef: 'feature', pullRequestNumber: 2, sourceSha: 'main-0', sourceRepository: 'fork/docs' });
+          expect(remote.compare).not.toHaveBeenCalled();
+        });
+
+        it.each(['OURS', 'THEIRS'] as const)('shows the linked MDX draft and keeps one page after choosing %s', async (choice) => {
+          const file = 'docs/guide.md';
+          const setup = await connected({ [file]: INTRO });
+          await importDocs(setup);
+          const { id, projectId } = await pageAt(setup, 'guide');
+          await pages.updatePage(projectId, id, { content: pending });
+          await commit(setup);
+          await workflow.disconnectGitHub(projectId, 'synthetic');
+          await connect(setup);
+          compared([{ ...removed, filename: file }]);
+          const asked = await importDocs(setup);
+          expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path: file, oursContent: mdx('Intro', pending), theirsContent: INTRO }] });
+          await answer(setup, asked, choice);
+          expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(await pagesOf(setup)).toEqual(['guide']);
+          expect((await pageAt(setup, 'guide')).id).toBe(id);
+          expect(filesOn(head).has(file)).toBe(false);
+          expect(filesOn(head).get('docs/guide.mdx')).toBe(choice === 'OURS' ? mdx('Intro', pending) : INTRO);
+        });
+      });
+
       const reconnectPending = async () => {
         const { setup, projectId, id } = await start(pending);
         await workflow.disconnectGitHub(projectId, 'synthetic');

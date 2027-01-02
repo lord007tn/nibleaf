@@ -15,6 +15,49 @@ describe('GitHub provider adapter', () => {
     );
   });
 
+  it('compares two pinned commits once and only trusts removal or unchanged rename blobs', async () => {
+    const sha = 'a'.repeat(40);
+    const rename = { status: 'renamed', filename: 'after', previous_filename: 'before', changes: 0, additions: 0, deletions: 0, sha };
+    const request = vi.fn(async () =>
+      json({
+        files: [
+          { status: 'removed', filename: 'removed', sha },
+          { status: 'added', filename: 'added', sha },
+          rename,
+          { ...rename, filename: 'new', previous_filename: 'old', additions: 1 },
+          { ...rename, filename: 'newer', previous_filename: 'older', deletions: undefined },
+          { status: 'removed', filename: 'bad', sha: 'invalid' },
+        ],
+      }),
+    );
+    const provider = new GitHubProvider('token', request);
+    expect(await provider.listRemovedFiles('acme/docs', 'base', 'head')).toEqual(
+      new Map([
+        ['removed', sha],
+        ['before', sha],
+        ['old', null],
+        ['older', null],
+        ['bad', null],
+      ]),
+    );
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      'https://api.github.com/repos/acme/docs/compare/base...head?page=1&per_page=1',
+      expect.anything(),
+    );
+  });
+
+  it.each([
+    {},
+    { files: {} },
+    { files: [null] },
+    { files: [{ status: 'unknown', filename: 'x' }] },
+    { files: [{ status: 'renamed', filename: 'new' }] },
+    { files: Array.from({ length: 300 }, (_, i) => ({ status: 'added', filename: String(i) })) },
+  ])('rejects incomplete GitHub comparison lists (case %#)', async (body) => {
+    const provider = new GitHubProvider('token', async () => json(body));
+    expect(await provider.listRemovedFiles('acme/docs', 'base', 'head')).toBeNull();
+  });
+
   it('enforces repository write permission before connecting', async () => {
     const request = vi.fn(async () => json({ permissions: { push: false } }));
     const provider = new GitHubProvider('never-log-this-token', request);

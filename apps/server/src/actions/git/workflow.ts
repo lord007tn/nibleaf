@@ -713,6 +713,31 @@ const settleEntries = (
       if (match) matched.set(path, match);
     }
   }
+  // The PR can hold an edited generated .mdx while the base still has
+  // the original .md. Only a unique, linked page can supply the draft.
+  if (firstBaseRead && kind === 'PULL') {
+    const byPage = new Map<AuthoringPage, MergeEntry | null>();
+    for (const entry of entries) {
+      const { path, ownership, base, theirs: content } = entry;
+      if (ownership !== 'SHARED' || base !== null || content === null || matched.has(path) || !/\.md$/i.test(path)) continue;
+      const location = local.locate(path);
+      if (!location) continue;
+      const address = importAddress(location.relative);
+      const candidates = (unlinked.get(addressKey(address)) ?? []).filter((page) => {
+        const file = generated.get(page.id);
+        if (!file || !/\.mdx$/i.test(file)) return false;
+        const state = states.get(file);
+        return state?.baseExists && state.pageId === page.id && isNumberedAddress(page.path, address);
+      });
+      const page = candidates.length === 1 ? candidates[0] : undefined;
+      if (page) byPage.set(page, byPage.has(page) ? null : entry);
+    }
+    for (const [page, entry] of byPage) {
+      if (!entry) continue;
+      entry.pageId = page.id;
+      entry.ours = serializeGitPage(page);
+    }
+  }
   return entries.flatMap((entry): MergeEntry[] => {
     const known = states.has(entry.path);
     const before = lastRead.kind === 'read' ? lastRead.versions.get(entry.path) : undefined;
@@ -759,6 +784,28 @@ const settleEntries = (
     }
     return [entry];
   });
+};
+
+/** A first read of main has no ledger for files absent from the PR at connect.
+ * Only compare paths already read from main, never follow a provider path. */
+const settleBaseOnlyFiles = async (
+  provider: GitProviderClient,
+  connection: GitConnection,
+  baseSha: string,
+  unmatched: MergeEntry[],
+  theirs: ReadonlyMap<string, RemoteFile>,
+) => {
+  const uncertain = new Set<string>();
+  if (!unmatched.length) return uncertain;
+  const head = connection.remoteHeadSha;
+  const removed = head && head !== baseSha ? await provider.listRemovedFiles?.(connection.repository, baseSha, head).catch(() => null) : null;
+  for (const entry of unmatched) {
+    if (removed && !removed.has(entry.path)) continue;
+    const sha = removed?.get(entry.path);
+    if (sha && sha === theirs.get(entry.path)?.sha) entry.base = entry.theirs;
+    else uncertain.add(entry.path);
+  }
+  return uncertain;
 };
 
 /** A rename has two entries for one page. Carry restrictions from its old file to the replacement. */
@@ -1383,6 +1430,27 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       prior?.verified ?? new Map(),
       firstBaseRead,
     ).filter((entry) => !unreadable.has(entry.path));
+    const existingConflicts = new Map(operation.conflicts.map((conflict) => [conflict.path, conflict]));
+    const unmatched =
+      firstBaseRead && operation.kind === 'PULL'
+        ? settled.filter((entry) => {
+            if (
+              entry.ownership !== 'SHARED' ||
+              entry.theirs === null ||
+              entry.base !== null ||
+              entry.ours !== null ||
+              entry.pageId ||
+              trackedPaths.has(entry.path) ||
+              !local.locate(entry.path)
+            )
+              return false;
+            // If GitHub recovered since asking, still honor the writer's explicit
+            // choice for identical contents rather than inventing a new baseline.
+            const conflict = existingConflicts.get(entry.path);
+            return conflict?.status !== 'RESOLVED' || !conflictSnapshotMatches(conflict, entry);
+          })
+        : [];
+    const uncertain = await settleBaseOnlyFiles(provider, connection, remoteSha, unmatched, theirs);
     const moves = upstreamMoves(settled, stateByPath, lastRead, theirs, local, connection.contentPath);
     prepareVisibility(settled, stateByPath, local, operation.kind, lastRead);
     const { entries: compared, blocked } =
@@ -1390,6 +1458,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         ? askAboutUnwrittenReplacements(settled, local, unreadable)
         : { entries: settled, blocked: new Map<string, Rename>() };
     const unverifiable = (entry: MergeEntry) => {
+      if (uncertain.has(entry.path)) return true;
       if (!trackedPaths.has(entry.path) || entry.theirs === entry.ours) return false;
       if (!stateByPath.has(entry.path)) {
         if (entry.theirs === null) return false;
@@ -1404,7 +1473,6 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       return firstBaseRead && entry.base !== null && entry.ours !== null && entry.theirs !== null && entry.pageId !== null;
     };
     const conflicting = (entry: MergeEntry) => (unverifiable(entry) ? entry.ownership === 'SHARED' : blocked.has(entry.path) || hasConflict(entry));
-    const existingConflicts = new Map(operation.conflicts.map((conflict) => [conflict.path, conflict]));
     const staleResolutions = compared.flatMap((entry) => {
       const conflict = existingConflicts.get(entry.path);
       return conflict?.status === 'RESOLVED' && !conflictSnapshotMatches(conflict, entry) ? [{ entry, conflict }] : [];

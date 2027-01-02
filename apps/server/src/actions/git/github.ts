@@ -136,6 +136,31 @@ export class GitHubProvider implements GitProviderClient {
     return Buffer.from(response.data.content.replace(/\s/g, ''), 'base64').toString('utf8');
   }
 
+  async listRemovedFiles(repository: string, baseSha: string, headSha: string) {
+    const [owner, repo] = repoParts(repository);
+    // Pagination is for commits. Only page one has files, capped at 300.
+    const { data } = await this.request(
+      () => this.client.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `${baseSha}...${headSha}`, page: 1, per_page: 1 }),
+      'Could not compare the GitHub branches.',
+    );
+    if (!Array.isArray(data?.files) || data.files.length >= 300) return null;
+    const removed = new Map<string, string | null>();
+    for (const file of data.files) {
+      if (typeof file?.filename !== 'string' || !file.filename) return null;
+      if (file.status !== 'removed' && file.status !== 'renamed') {
+        if (!['added', 'modified', 'changed', 'copied', 'unchanged'].includes(file.status)) return null;
+        continue;
+      }
+      const path = file.status === 'removed' ? file.filename : file.previous_filename;
+      if (typeof path !== 'string' || !path || removed.has(path)) return null;
+      // A rename carries the destination blob. It only identifies the old
+      // contents when the file was moved without edits.
+      const unchanged = file.status === 'removed' || (file.changes === 0 && file.additions === 0 && file.deletions === 0);
+      removed.set(path, unchanged && typeof file.sha === 'string' && /^[0-9a-f]{40}$/.test(file.sha) ? file.sha : null);
+    }
+    return removed;
+  }
+
   async listMarkdownFiles(repository: string, ref: string, contentPath: string) {
     const prefix = contentPath ? `${contentPath.replace(/^\/+|\/+$/g, '')}/` : '';
     return this.listFiles(repository, ref, (entry) => entry.path.startsWith(prefix) && /\.mdx?$/i.test(entry.path), 'git:markdown');
