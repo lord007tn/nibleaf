@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { contextStorage } from 'hono/context-storage';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,12 +16,14 @@ const mocks = vi.hoisted(() => {
     verifyWriteAccess: vi.fn(),
   };
   return {
+    role: 'admin',
     getCurrentSnapshot: vi.fn(),
     getDefaultBranch: vi.fn(),
     getDefaultLanguage: vi.fn(),
     prisma: {
       $transaction: vi.fn(),
       $queryRaw: vi.fn(),
+      gitSyncOperation: { findUnique: vi.fn(), update: vi.fn() },
       gitConflict: { findFirst: vi.fn(), update: vi.fn(), count: vi.fn() },
       user: { findUnique: vi.fn(async () => ({ suspendedAt: null })) },
       branch: { findFirst: vi.fn() },
@@ -40,8 +43,8 @@ vi.mock('@nibleaf/bullmq', () => ({
   QueueNames: { GIT: 'git' },
   QUEUE_CONFIGS: { git: { operationClaimTimeout: 12 * 60 * 1000 } },
 }));
-vi.mock('@/actions/projects', () => ({ assertProjectAccess: async () => ({ organizationId: 'org-1', role: 'admin' }) }));
-vi.mock('@nibleaf/database', () => ({ prisma: mocks.prisma }));
+vi.mock('@/actions/projects', () => ({ assertProjectAccess: async () => ({ organizationId: 'org-1', role: mocks.role }) }));
+vi.mock('@nibleaf/database', () => ({ prisma: mocks.prisma, Prisma: { join: (values: string[]) => values } }));
 vi.mock('../branches', () => ({ getDefaultBranch: mocks.getDefaultBranch }));
 vi.mock('../deployments', () => ({ getCurrentSnapshot: mocks.getCurrentSnapshot }));
 vi.mock('../languages', () => ({ getDefaultLanguage: mocks.getDefaultLanguage }));
@@ -135,6 +138,7 @@ const fileStateWrites = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.role = 'admin';
   mocks.providerTokens.length = 0;
   mocks.prisma.$transaction.mockImplementation(async (work: unknown) =>
     typeof work === 'function' ? work(mocks.prisma) : Promise.all(work as Promise<unknown>[]),
@@ -169,7 +173,7 @@ describe('Git route responses', () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(path === '/operations' ? 202 : 200);
     const text = await response.text();
     expect(text).not.toContain('credentialEncrypted');
     expect(text).not.toContain('webhookSecretEncrypted');
@@ -177,14 +181,57 @@ describe('Git route responses', () => {
   };
 
   it('returns configuration flags on status', async () => {
-    mocks.prisma.gitConnection.findUnique.mockResolvedValue({ ...storedConnection(), pullRequests: [] });
+    mocks.prisma.gitConnection.findUnique.mockResolvedValue({ ...storedConnection(), operations: [], pullRequests: [] });
     expect(await request('')).toMatchObject({ credentialConfigured: true, webhookConfigured: true });
   });
 
-  it('returns configuration flags on save', async () => {
+  it.each(['viewer', 'member', 'admin', 'owner'])('returns known failure codes on %s status', async (role) => {
+    mocks.role = role;
+    mocks.prisma.$queryRaw.mockResolvedValueOnce([]);
+    mocks.prisma.gitConnection.findUnique.mockResolvedValue({
+      ...storedConnection(),
+      lastSyncError: 'old text',
+      operations: [
+        { error: 'git:access' },
+        { error: 'git:access extra' },
+        { status: 'CONFLICT', error: 'Git sync found a conflict. old text' },
+        { error: null },
+      ],
+      pullRequests: [{ id: 'pr', previews: [{ status: 'FAILED', error: 'old text' }] }],
+    });
+    expect(await request('')).toMatchObject({
+      lastSyncError: 'git:failed',
+      operations: [{ error: 'git:access' }, { error: 'git:failed' }, { error: 'git:conflict' }, { error: null }],
+      pullRequests: [{ previews: [{ error: 'git:failed' }] }],
+    });
+  });
+
+  it('uses the same failure codes on repeated requests', async () => {
     installConnection(storedConnection());
+    const body = { idempotencyKey: 'repeat-123', kind: 'PULL' };
+    mocks.prisma.gitSyncOperation.findUnique.mockResolvedValue({
+      id: 'operation',
+      status: 'FAILED',
+      requestHash: createHash('sha256').update(JSON.stringify(body)).digest('hex'),
+      error: 'old text',
+    });
+    expect(await request('/operations', 'POST', body)).toMatchObject({ error: 'git:failed' });
+  });
+
+  it('returns configuration flags on save', async () => {
+    const stored = { ...storedConnection(), lastSyncError: 'old text' };
+    installConnection(stored);
     const result = await request('/connection', 'PUT', { repository: 'acme/docs', baseBranch: 'main', headBranch: 'nibleaf/docs' });
-    expect(result.connection).toMatchObject({ credentialConfigured: true, webhookConfigured: true });
+    expect(result.connection).toMatchObject({ credentialConfigured: true, webhookConfigured: true, lastSyncError: 'git:failed' });
+  });
+
+  it('clears the operation error when the last answer queues a sync', async () => {
+    const conflict = { id: 'conflict', operationId: 'op', path: 'intro.md', status: 'OPEN' };
+    mocks.prisma.gitConflict.findFirst.mockResolvedValue({ ...conflict, operation: { connection: storedConnection() } });
+    mocks.prisma.gitConflict.update.mockResolvedValue({ ...conflict, status: 'RESOLVED' });
+    mocks.prisma.gitConflict.count.mockResolvedValue(0);
+    await request('/conflicts/conflict/resolve', 'POST', { resolution: 'OURS' });
+    expect(mocks.prisma.gitSyncOperation.update).toHaveBeenCalledWith({ where: { id: 'op' }, data: { status: 'QUEUED', error: null } });
   });
 
   it.each(['OPEN', 'RESOLVED'])('returns only the conflict when resolving a %s conflict', async (status) => {

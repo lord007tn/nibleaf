@@ -27,6 +27,7 @@
     "./ids": "./src/ids.ts",
     "./page-moves": "./src/page-moves.ts",
     "./page-content-facts": "./src/page-content-facts.ts",
+    "./git-failure": "./src/git-failure.ts",
     "./import-rehearsal": "./src/import-rehearsal.ts",
     "./integrations": "./src/integrations.ts",
     "./join-links": "./src/join-links.ts",

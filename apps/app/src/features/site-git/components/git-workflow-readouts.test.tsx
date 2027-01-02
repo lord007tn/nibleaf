@@ -334,6 +334,43 @@ describe('the connected readouts render exactly as main rendered them inline', (
     expect([...section.querySelectorAll('a')].map((link) => link.textContent)).not.toContain(t('settings.git.workflow.openPreview'));
   });
 
+  it.each(LOCALES)('translates a sync failure without showing the code (%s)', async (locale) => {
+    mocks.locale = locale;
+    const shown = await host({ ...FAILURE, lastSyncError: 'git:access' }, 'overview');
+    const header = headerOf(shown);
+    expect(header.textContent).toContain(t('failures.access'));
+    expect(header.textContent).not.toContain('git:access');
+    expect(header.querySelector('details')).toBeNull();
+  });
+
+  it.each([
+    ['git:failed', 'failures.git'],
+    ['git:interrupted', 'failures.git'],
+    ['git:conflict', 'failures.conflict'],
+    ['git:folder', 'failures.git'],
+    ['git:timeout', 'failures.connection'],
+  ] as const)('keeps %s out of Details', async (code, key) => {
+    const header = headerOf(await host({ ...FAILURE, lastSyncError: code }, 'overview'));
+    expect(header.textContent).toContain(t(key));
+    expect(header.querySelector('details')).toBeNull();
+    expect(header.textContent).not.toContain(code);
+  });
+
+  it.each([
+    [
+      "docs/conflict/C#.md is outside the main/en content folder this connection syncs. Move or remove the file, or change the connection's language and version.",
+      'failures.git',
+    ],
+    ['Git sync cannot read docs/@acme/network.md: files must be 2 MB or smaller. Split it into smaller files.', 'error.tooLarge'],
+    ['These files are larger than the 2 MiB page limit: docs/start.md. Split them into smaller pages. Nothing was applied.', 'error.tooLarge'],
+    ['Git sync is limited to 64 MiB of managed text per connection. Narrow the content path.', 'failures.git'],
+    ['Theme repository validation failed: The theme repository belongs to a different Nibleaf project.', 'failures.git'],
+  ] as const)('shows the file or repository guidance for %s', async (detail, key) => {
+    const header = headerOf(await host({ ...FAILURE, lastSyncError: detail }, 'overview'));
+    expect(header.textContent).toContain(t(key));
+    expect(header.querySelector('details pre')?.textContent).toBe(detail);
+  });
+
   it.each(LOCALES)('lists the operations in the order given, dated with the locale tag, with their files and failures (%s)', async (locale) => {
     mocks.locale = locale;
     const shown = await host(MIXED, 'sync');

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { gitFailure, publicGitFailure } from './failure';
 import { GitHubProvider } from './github';
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
@@ -132,6 +133,23 @@ describe('GitHub provider adapter', () => {
     expect(request).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    [true, 0, 'git:tree'],
+    [false, 2501, 'git:files'],
+    [false, 34, 'git:total'],
+  ] as const)('explains listing limit %s %i', async (truncated, count, code) => {
+    const tree = Array.from({ length: count }, (_, index) => ({
+      type: 'blob',
+      path: `docs/${index}.md`,
+      sha: 'fixture',
+      size: count === 34 ? 2_000_000 : 1,
+    }));
+    const provider = new GitHubProvider('token', async () => json({ truncated, tree }));
+    const result = await provider.listThemeRepositoryFiles('acme/docs', 'main', 'docs').catch(gitFailure);
+    expect(result).toMatchObject({ stored: code });
+    expect(publicGitFailure(code, 'FAILED')).toContain('Narrow the content path.');
+  });
+
   it('lists a Markdown file over the size limit as too large, and reads the others', async () => {
     const request = vi.fn(async (input: string | URL | Request) =>
       String(input).includes('/git/trees/')
@@ -202,6 +220,16 @@ describe('GitHub provider adapter', () => {
 
     await expect(provider.listThemeRepositoryFiles('acme/docs', 'head-sha', 'content')).rejects.toThrow(/cannot safely size/);
     expect(request).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the unknown-size guidance when a filename looks like a database error', async () => {
+    const tree = [{ path: 'docs/deadlock detected.md', type: 'blob', sha: 'unknown-size' }];
+    const provider = new GitHubProvider('token', async () => json({ truncated: false, tree }));
+    const result = await provider.listThemeRepositoryFiles('acme/docs', 'main', 'docs').catch(gitFailure);
+    expect(result).toMatchObject({
+      code: 'git:size-unknown',
+      message: 'Git sync cannot safely size docs/deadlock detected.md. Refresh the repository tree and try again.',
+    });
   });
 
   it('does not leak credentials through provider errors', async () => {

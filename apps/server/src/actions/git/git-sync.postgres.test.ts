@@ -1099,8 +1099,8 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
           whileBuilding = opens(token);
           throw new Error('Synthetic build failure');
         };
-        await expect(commit(setup)).rejects.toThrow('Synthetic build failure');
-        expect(await db.prisma.gitPreview.count({ where: { projectId: setup.project.id, status: 'FAILED' } })).toBe(1);
+        await expect(commit(setup)).rejects.toThrow('Git sync failed.');
+        expect(await db.prisma.gitPreview.count({ where: { projectId: setup.project.id, status: 'FAILED', error: 'git:failed' } })).toBe(1);
         expect(await whileBuilding).toBe(true);
         expect(await opens(token)).toBe(true);
       }, 60_000);
@@ -1201,7 +1201,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
           remote.whilePreviewBuilds = () => {
             throw new Error('Synthetic build failure');
           };
-          await expect(sync(setup, 2)).rejects.toThrow('Synthetic build failure');
+          await expect(sync(setup, 2)).rejects.toThrow('Git sync failed.');
           expect(await opens(token)).toBe(true);
 
           remote.whilePreviewBuilds = null;
@@ -1420,6 +1420,8 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       const resolve = async (setup: Fixture, operation: Awaited<ReturnType<typeof commit>>, path: string, choice: 'OURS' | 'THEIRS') => {
         const conflict = operation.conflicts.find((item) => item.path === path);
         await workflow.resolveGitConflict(setup.project.id, conflict?.id ?? '', 'synthetic', choice);
+        const queued = (await workflow.getGitWorkspaceStatus(setup.project.id))?.operations.find((item) => item.id === operation.id);
+        expect(queued).toMatchObject({ status: 'QUEUED', error: null });
         await workflow.processGitOperation(operation.id);
         return db.prisma.gitSyncOperation.findUniqueOrThrow({ where: { id: operation.id }, include: { conflicts: true } });
       };
@@ -1434,6 +1436,9 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
           const asked = await commit(setup);
           expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path: 'docs/guide.md', theirsContent: GUIDE }] });
           expect(asked.error).toMatch(/conflict.*docs\/guide\.md.*docs\/guide\.mdx/is);
+          const status = await workflow.getGitWorkspaceStatus(setup.project.id);
+          expect(status?.lastSyncError).toMatch(/docs\/guide\.md cannot be renamed to docs\/guide\.mdx.*over 2 MB/);
+          expect(status?.operations.find((op) => op.id === asked.id)?.error).toBe(status?.lastSyncError);
           expect(remote.repository?.heads.has('nibleaf/docs')).toBe(false);
 
           // Either answer keeps the file: "Use Nibleaf" writes the page's text into it.
@@ -1512,6 +1517,9 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       await connect(setup);
 
       await expect(importDocs(setup)).rejects.toThrow(/nothing was changed in Nibleaf.*docs\/fr\/intro\.mdx is outside the main\/en content folder/);
+      expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.lastSyncError).toMatch(
+        /docs\/fr\/intro\.mdx is outside the main\/en.*Move or remove/,
+      );
       expect(await pagesOf(setup)).toEqual([]);
       await commit(setup);
       expect(pullRequest()).toEqual({ added: [], changed: [], deleted: [] });
@@ -1681,6 +1689,9 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       // The Nibleaf branch never had new.mdx. Without the lookup, that reads as deleted there.
       remote.versionsUnavailable = true;
       await expect(commit(setup)).rejects.toThrow(/docs\/new\.mdx/);
+      expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.lastSyncError).toMatch(
+        /docs\/new\.mdx.*disconnect the repository and connect it again/,
+      );
       expect(await pagesOf(setup)).toEqual(['intro', 'new']);
       expect(remote.repository?.heads.get('nibleaf/docs')).toBe(before);
 
