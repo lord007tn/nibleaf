@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- To keep large pastes responsive, the editor skips automatic language detection in code blocks longer than 1,024 UTF-16 code units. Choose a language to highlight a longer block.
 - Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save.
 - The banner settings now explain that a closed banner stays hidden in the reader’s browser until its message changes.
 - Git sync now distinguishes GitHub rate limits from permission errors and gives steps for fixing file and repository problems.
