@@ -296,6 +296,30 @@ describe.skipIf(process.env.BRANCH_PROMOTE_INTEGRATION !== '1')('promoting a ver
     expect(await db.prisma.page.findUnique({ where: { id: child.id } })).toMatchObject({ parentId: null, path: survivor.path });
   });
 
+  it('keeps separate Trash entries and restores a removed child under its surviving parent', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
+    const { projectId, main, version, guide, billing, legacy } = await fixture();
+    await db.prisma.page.deleteMany({ where: { branchId: version.id, path: { in: [billing.path, legacy.path] } } });
+    await branches.mergeBranch(projectId, version.id);
+    const items = await db.prisma.pageTrash.findMany({ where: { projectId, branchId: main.id } });
+    expect(items.map((item) => item.rootPageId).sort()).toEqual([billing.id, legacy.id].sort());
+    for (const item of items) await trash.restorePageTrashItem(projectId, item.id);
+    expect(await copyIn(main.id, billing.path)).toMatchObject({ id: billing.id, parentId: guide.id });
+    expect((await copyIn(main.id, legacy.path)).id).toBe(legacy.id);
+  });
+
+  it('restores beside a promoted replacement without taking over its address', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
+    const { projectId, main, version, base, legacy } = await fixture();
+    await db.prisma.page.delete({ where: { id: (await copyIn(version.id, legacy.path)).id } });
+    const replacement = await db.prisma.page.create({
+      data: { ...base, branchId: version.id, title: 'Replacement', path: legacy.path, slug: legacy.slug },
+    });
+    await branches.mergeBranch(projectId, version.id);
+    const item = await db.prisma.pageTrash.findFirstOrThrow({ where: { projectId, rootPageId: legacy.id } });
+    await trash.restorePageTrashItem(projectId, item.id);
+    expect((await copyIn(main.id, legacy.path)).id).toBe(replacement.id);
+    expect((await copyIn(main.id, 'legacy-2')).id).toBe(legacy.id);
+  });
+
   it('records the text replaced on main and the writer who promoted it, only for edited pages', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
     const { projectId, version, billing } = await fixture();
     const user = await writer();
