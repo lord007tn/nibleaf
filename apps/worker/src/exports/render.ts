@@ -17,6 +17,7 @@ import {
   type SnapshotLanguage,
   type SnapshotPage,
 } from '@nibleaf/shared/site';
+import { createLinkTargetResolver } from '@nibleaf/shared/site-links';
 import {
   resolveTheme,
   safeThemeFontFamily,
@@ -164,58 +165,81 @@ const splitSuffix = (href: string): [string, string] => {
   return index < 0 ? [href, ''] : [href.slice(0, index), href.slice(index)];
 };
 
-const resolvePageTarget = (snapshot: SiteSnapshot, page: SnapshotPage, href: string): SnapshotPage | undefined => {
-  const [raw, suffix] = splitSuffix(href);
-  const languageCode = new URLSearchParams(suffix.split('#')[0]?.replaceAll('&amp;', '&')).get('lang') ?? page.languageCode;
-  const current = page.path.split('/').slice(0, -1);
-  const normalized = path.posix
-    .normalize(raw.startsWith('/') ? raw : [...current, raw].join('/'))
-    .replace(/^\/+/, '')
-    .replace(/\/(?:index\.html?)?$/i, '')
-    .replace(/\.(?:mdx?|html?)$/i, '');
-  return snapshot.pages.find(
-    (candidate) =>
-      candidate.kind === 'PAGE' &&
-      candidate.versionId === page.versionId &&
-      candidate.languageCode === languageCode &&
-      candidate.path.replace(/^\/+|\/+$/g, '') === normalized,
-  );
-};
-
 const assetName = (asset: Pick<ExportAsset, 'key'>): string => `assets/${safeSegment(asset.key.split('/').at(-1) ?? asset.key)}`;
 
-const rewriteUrl = (
-  snapshot: SiteSnapshot,
-  page: SnapshotPage,
-  currentOutput: string,
-  rawUrl: string,
-  assets: ExportAsset[],
-  kind: 'link' | 'image',
-): string => {
-  const url = rawUrl.trim().replaceAll('&amp;', '&');
-  if (!url || url.startsWith('#')) return url;
-  if (/^(?:javascript|data:text\/html|vbscript):/i.test(url) || (kind === 'link' && !isSafeLinkDestination(url))) return '#';
-  const asset = assets.find((candidate) => url === candidate.url || url === `/${candidate.key}` || url.includes(candidate.key));
-  if (asset) return path.posix.relative(path.posix.dirname(currentOutput), assetName(asset)) || './';
-  if (kind === 'image' || /^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('//')) return url;
-  const target = resolvePageTarget(snapshot, page, url);
-  if (!target) return url;
-  const [, suffix] = splitSuffix(url);
-  return `${path.posix.relative(path.posix.dirname(currentOutput), outputPath(snapshot, target)) || './'}${suffix}`;
+const publicSiteBase = (snapshot: SiteSnapshot, appUrl?: string) => {
+  if (snapshot.project.config?.visibility !== 'public' || !appUrl || !URL.canParse(appUrl)) return;
+  const url = new URL(appUrl);
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return;
+  return `${url.origin}/sites/${encodeURIComponent(snapshot.project.id)}`;
 };
 
-export const renderPageMarkdown = (snapshot: SiteSnapshot, page: SnapshotPage, assets: ExportAsset[]): string => {
-  const current = outputPath(snapshot, page);
-  const html = renderPortablePage(page);
-  return html
-    .replace(
-      /(<a\b[^>]*\bhref=")([^"]*)(")/gi,
-      (_all, before, url, after) => `${before}${escapeHtml(rewriteUrl(snapshot, page, current, url, assets, 'link'))}${after}`,
-    )
-    .replace(
-      /(<img\b[^>]*\bsrc=")([^"]*)(")/gi,
-      (_all, before, url, after) => `${before}${escapeHtml(rewriteUrl(snapshot, page, current, url, assets, 'image'))}${after}`,
-    );
+/** Share the reader's route cache across the entire archive, including PDF articles printed separately. */
+export const createExportLinks = (published: SiteSnapshot, appUrl?: string) => {
+  const served = publicSiteSnapshot(published);
+  const resolve = createLinkTargetResolver({ ...served, pages: served.pages.filter((page) => !page.hidden) });
+  const base = publicSiteBase(served, appUrl);
+  return (page: SnapshotPage, href: string, pdfPrefix?: string): string | null => {
+    if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(href)) return href;
+    const [raw, suffix] = splitSuffix(href);
+    // Older exports accepted /guide/index.html and .htm as aliases for /guide.
+    let reached = resolve(href, page);
+    if (!reached || reached.destination === false) {
+      const legacy = raw.replace(/\/index\.html?$/i, '/').replace(/\.htm$/i, '.html');
+      if (legacy !== raw) reached = resolve(legacy + suffix, page);
+    }
+    if (!reached) return href;
+    const { destination, fragment, publicPath } = reached;
+    if (destination === false) return null;
+    const query = suffix.split('#')[0] ?? '';
+    const hash = fragment ? `#${fragment}` : '';
+    if (destination === true) {
+      if (!base || !publicPath) return null;
+      const params = new URLSearchParams(query);
+      params.delete('lang');
+      return `${base}${publicPath}${params.size ? `?${params.toString()}` : ''}${hash}`;
+    }
+    if (pdfPrefix !== undefined) return pdfPrefix + encodeURIComponent(destination.id);
+    const directory = path.posix.dirname(outputPath(served, page));
+    return path.posix.relative(directory, outputPath(served, destination)) + query + hash;
+  };
+};
+
+type ExportLinks = ReturnType<typeof createExportLinks>;
+
+// Only Marked generates anchors. When no destination exists, omit both tags
+// but keep the label, including inline formatting and images.
+const rewriteLinks = (html: string, link: (url: string) => string | null): string => {
+  let omit = false;
+  return html.replace(/<a href="([^"]*)"([^>]*)>|<\/a>/g, (tag, raw: string | undefined, attrs: string) => {
+    if (raw === undefined) return omit ? '' : tag;
+    const url = raw.trim().replaceAll('&amp;', '&');
+    const target = isSafeLinkDestination(url) ? link(url) : '#';
+    omit = target === null;
+    return target === null ? '' : `<a href="${escapeHtml(target)}"${attrs}>`;
+  });
+};
+
+export const renderPageMarkdown = (
+  snapshot: SiteSnapshot,
+  page: SnapshotPage,
+  assets: ExportAsset[],
+  links = createExportLinks(snapshot),
+): string => {
+  const directory = path.posix.dirname(outputPath(snapshot, page));
+  const localAsset = (url: string) => {
+    if (!url || url.startsWith('#')) return;
+    const asset = assets.find((candidate) => url === candidate.url || url === `/${candidate.key}` || url.includes(candidate.key));
+    return asset ? path.posix.relative(directory, assetName(asset)) : undefined;
+  };
+  return rewriteLinks(renderPortablePage(page), (url) => localAsset(url) ?? links(page, url)).replace(
+    /(<img\b[^>]*\bsrc=")([^"]*)(")/gi,
+    (_all, before, raw, after) => {
+      const url = raw.trim().replaceAll('&amp;', '&');
+      const target = /^(?:javascript|data:text\/html|vbscript):/i.test(url) ? '#' : (localAsset(url) ?? url);
+      return before + escapeHtml(target) + after;
+    },
+  );
 };
 
 const LEGACY_LIGHT = {
@@ -371,10 +395,15 @@ const searchHtml = (snapshot: SiteSnapshot, page: SnapshotPage): string => {
   return `<div class="search-wrap"><input class="search" type="search" autocomplete="off" aria-label="${escapeHtml(accessibleName)}"${placeholder ? ` placeholder="${escapeHtml(placeholder)}"` : ''} data-static-search><output class="search-status" aria-live="polite" data-static-search-status></output></div>`;
 };
 
-const proseHtml = (snapshot: SiteSnapshot, page: SnapshotPage, assets: ExportAsset[]): string => {
+interface HtmlContext {
+  assets: ExportAsset[];
+  links: ExportLinks;
+}
+
+const proseHtml = (snapshot: SiteSnapshot, page: SnapshotPage, context: HtmlContext): string => {
   const headings = extractHeadings(page.content);
   let headingIndex = 0;
-  return renderPageMarkdown(snapshot, page, assets)
+  return renderPageMarkdown(snapshot, page, context.assets, context.links)
     .replace(/<h([1-4])>/g, (match) => {
       const heading = headings[headingIndex];
       headingIndex += 1;
@@ -507,19 +536,19 @@ const seoHead = (snapshot: SiteSnapshot, page: SnapshotPage): string => {
   return `<meta name="description" content="${escapeHtml(description)}"><meta name="robots" content="${robots}"><meta property="og:type" content="article"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}"><meta property="og:site_name" content="${escapeHtml(siteName)}"><meta property="og:url" content="${escapeHtml(canonical)}"><meta property="og:locale" content="${escapeHtml(page.languageCode.replace('-', '_'))}"><meta name="twitter:title" content="${escapeHtml(title)}"><meta name="twitter:description" content="${escapeHtml(description)}">${image ? `<meta property="og:image" content="${escapeHtml(image)}"><meta name="twitter:image" content="${escapeHtml(image)}">` : ''}<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}"><link rel="canonical" href="${escapeHtml(canonical)}"><link rel="sitemap" type="application/xml" href="/sitemap.xml"><link rel="alternate" type="text/plain" href="/${variantDirectory}/llms.txt" title="llms.txt"><link rel="alternate" type="text/plain" href="/${variantDirectory}/llms-full.txt" title="llms-full.txt">${markdownDiscovery}${alternateLinks}<script type="application/ld+json">${jsonLd}</script><title>${escapeHtml(title)}</title>`;
 };
 
-const articleHtml = (snapshot: SiteSnapshot, page: SnapshotPage, assets: ExportAsset[]): string =>
-  `<header class="article-header"><div class="meta"><time datetime="${escapeHtml(page.updatedAt)}">${escapeHtml(page.updatedAt.slice(0, 10))}</time></div><h1>${escapeHtml(displayTitle(page))}</h1>${page.description ? `<p class="article-description">${escapeHtml(page.description)}</p>` : ''}</header><div class="prose">${proseHtml(snapshot, page, assets)}</div>${pagerHtml(snapshot, page)}`;
+const articleHtml = (snapshot: SiteSnapshot, page: SnapshotPage, context: HtmlContext): string =>
+  `<header class="article-header"><div class="meta"><time datetime="${escapeHtml(page.updatedAt)}">${escapeHtml(page.updatedAt.slice(0, 10))}</time></div><h1>${escapeHtml(displayTitle(page))}</h1>${page.description ? `<p class="article-description">${escapeHtml(page.description)}</p>` : ''}</header><div class="prose">${proseHtml(snapshot, page, context)}</div>${pagerHtml(snapshot, page)}`;
 
-const harborDocumentBody = (snapshot: SiteSnapshot, page: SnapshotPage, assets: ExportAsset[]): string =>
-  `<header class="harbor-topbar"><a class="brand" href="${escapeHtml(variantHomeHref(snapshot, page))}">${escapeHtml(snapshot.project.name)}</a>${searchHtml(snapshot, page)}<span class="harbor-edition meta">${escapeHtml(versionFor(snapshot, page)?.name ?? '')} · ${escapeHtml(languageFor(snapshot, page).label)}</span></header><div class="harbor-shell"><aside class="harbor-library"><nav class="nav" aria-label="${escapeHtml(languageFor(snapshot, page).label)}" data-static-nav>${navHtml(snapshot, page)}</nav></aside><main class="article harbor-article" id="content"><article>${articleHtml(snapshot, page, assets)}</article></main><aside class="harbor-toc">${tocHtml(page)}</aside></div>`;
+const harborDocumentBody = (snapshot: SiteSnapshot, page: SnapshotPage, context: HtmlContext): string =>
+  `<header class="harbor-topbar"><a class="brand" href="${escapeHtml(variantHomeHref(snapshot, page))}">${escapeHtml(snapshot.project.name)}</a>${searchHtml(snapshot, page)}<span class="harbor-edition meta">${escapeHtml(versionFor(snapshot, page)?.name ?? '')} · ${escapeHtml(languageFor(snapshot, page).label)}</span></header><div class="harbor-shell"><aside class="harbor-library"><nav class="nav" aria-label="${escapeHtml(languageFor(snapshot, page).label)}" data-static-nav>${navHtml(snapshot, page)}</nav></aside><main class="article harbor-article" id="content"><article>${articleHtml(snapshot, page, context)}</article></main><aside class="harbor-toc">${tocHtml(page)}</aside></div>`;
 
-const manuscriptDocumentBody = (snapshot: SiteSnapshot, page: SnapshotPage, assets: ExportAsset[]): string =>
-  `<header class="manuscript-masthead"><div class="manuscript-masthead-row"><a class="brand manuscript-brand" href="${escapeHtml(variantHomeHref(snapshot, page))}">${escapeHtml(snapshot.project.name)}</a><div class="manuscript-search">${searchHtml(snapshot, page)}</div></div></header><nav class="nav manuscript-chapters" aria-label="${escapeHtml(languageFor(snapshot, page).label)}" data-static-nav>${navHtml(snapshot, page)}</nav><div class="manuscript-page"><aside class="manuscript-margin"><div class="meta">${escapeHtml(versionFor(snapshot, page)?.name ?? '')} · ${escapeHtml(languageFor(snapshot, page).label)}</div>${tocHtml(page)}</aside><main class="article manuscript-paper" id="content"><article>${articleHtml(snapshot, page, assets)}</article></main></div>`;
+const manuscriptDocumentBody = (snapshot: SiteSnapshot, page: SnapshotPage, context: HtmlContext): string =>
+  `<header class="manuscript-masthead"><div class="manuscript-masthead-row"><a class="brand manuscript-brand" href="${escapeHtml(variantHomeHref(snapshot, page))}">${escapeHtml(snapshot.project.name)}</a><div class="manuscript-search">${searchHtml(snapshot, page)}</div></div></header><nav class="nav manuscript-chapters" aria-label="${escapeHtml(languageFor(snapshot, page).label)}" data-static-nav>${navHtml(snapshot, page)}</nav><div class="manuscript-page"><aside class="manuscript-margin"><div class="meta">${escapeHtml(versionFor(snapshot, page)?.name ?? '')} · ${escapeHtml(languageFor(snapshot, page).label)}</div>${tocHtml(page)}</aside><main class="article manuscript-paper" id="content"><article>${articleHtml(snapshot, page, context)}</article></main></div>`;
 
-const signalDocumentBody = (snapshot: SiteSnapshot, page: SnapshotPage, assets: ExportAsset[]): string =>
-  `<header class="signal-commandbar"><a class="brand" href="${escapeHtml(variantHomeHref(snapshot, page))}">${escapeHtml(snapshot.project.name)}</a>${searchHtml(snapshot, page)}<span class="signal-state">${escapeHtml(versionFor(snapshot, page)?.slug ?? '')}/${escapeHtml(page.languageCode)}</span></header><div class="signal-workspace"><aside class="signal-rail"><nav class="nav" aria-label="${escapeHtml(languageFor(snapshot, page).label)}" data-static-nav>${navHtml(snapshot, page)}</nav></aside><main class="article signal-content" id="content"><article>${articleHtml(snapshot, page, assets)}</article></main><aside class="signal-index">${tocHtml(page)}</aside></div>`;
+const signalDocumentBody = (snapshot: SiteSnapshot, page: SnapshotPage, context: HtmlContext): string =>
+  `<header class="signal-commandbar"><a class="brand" href="${escapeHtml(variantHomeHref(snapshot, page))}">${escapeHtml(snapshot.project.name)}</a>${searchHtml(snapshot, page)}<span class="signal-state">${escapeHtml(versionFor(snapshot, page)?.slug ?? '')}/${escapeHtml(page.languageCode)}</span></header><div class="signal-workspace"><aside class="signal-rail"><nav class="nav" aria-label="${escapeHtml(languageFor(snapshot, page).label)}" data-static-nav>${navHtml(snapshot, page)}</nav></aside><main class="article signal-content" id="content"><article>${articleHtml(snapshot, page, context)}</article></main><aside class="signal-index">${tocHtml(page)}</aside></div>`;
 
-const pageDocument = (snapshot: SiteSnapshot, page: SnapshotPage, assets: ExportAsset[]): string => {
+const pageDocument = (snapshot: SiteSnapshot, page: SnapshotPage, context: HtmlContext): string => {
   const direction = languageFor(snapshot, page).direction;
   const current = outputPath(snapshot, page);
   const themeCss = path.posix.relative(path.posix.dirname(current), 'theme/theme.css');
@@ -527,10 +556,10 @@ const pageDocument = (snapshot: SiteSnapshot, page: SnapshotPage, assets: Export
   const theme = resolveTheme(themeConfigOf(snapshot));
   const body =
     theme.id === 'manuscript'
-      ? manuscriptDocumentBody(snapshot, page, assets)
+      ? manuscriptDocumentBody(snapshot, page, context)
       : theme.id === 'signal'
-        ? signalDocumentBody(snapshot, page, assets)
-        : harborDocumentBody(snapshot, page, assets);
+        ? signalDocumentBody(snapshot, page, context)
+        : harborDocumentBody(snapshot, page, context);
   return `<!doctype html><html lang="${escapeHtml(page.languageCode)}" dir="${direction.toLowerCase()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="generator" content="Nibleaf static export">${seoHead(snapshot, page)}<link rel="stylesheet" href="${escapeHtml(themeCss)}"></head><body data-theme-id="${escapeHtml(theme.id)}" data-theme-shell="${escapeHtml(theme.layout.shell)}" data-theme-sidebar="${escapeHtml(theme.layout.sidebar)}" data-theme-navigation="${escapeHtml(theme.layout.navigation)}" data-theme-code="${escapeHtml(theme.components.codeBlocks)}" data-theme-callouts="${escapeHtml(theme.components.callouts)}" data-version-id="${escapeHtml(page.versionId)}" data-language-code="${escapeHtml(page.languageCode)}">${body}<script src="${escapeHtml(themeJs)}"></script></body></html>`;
 };
 
@@ -632,7 +661,8 @@ const robotsTxt = (snapshot: SiteSnapshot): string => {
   return 'User-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: *\nAllow: /\nSitemap: /sitemap.xml\n';
 };
 
-export const renderStaticHtml = (published: SiteSnapshot, assets: ExportAsset[]): RenderedArtifact => {
+export const renderStaticHtml = (published: SiteSnapshot, assets: ExportAsset[], appUrl?: string): RenderedArtifact => {
+  const context = { assets, links: createExportLinks(published, appUrl) };
   const snapshot = readerSnapshot(published);
   const { pages } = snapshot;
   const files: Record<string, Uint8Array> = {
@@ -642,7 +672,7 @@ export const renderStaticHtml = (published: SiteSnapshot, assets: ExportAsset[])
   // the live reader and PDF export by omitting hidden pages entirely, including
   // from the bundled client-side search index. Markdown ZIP remains the format
   // that intentionally preserves hidden source with `hidden: true` frontmatter.
-  for (const page of pages) files[outputPath(snapshot, page)] = strToU8(pageDocument(snapshot, page, assets));
+  for (const page of pages) files[outputPath(snapshot, page)] = strToU8(pageDocument(snapshot, page, context));
   for (const asset of assets) files[assetName(asset)] = asset.bytes;
   const [first] = pages;
   files['index.html'] = strToU8(
@@ -719,18 +749,19 @@ export const renderMarkdownZip = (snapshot: SiteSnapshot, assets: ExportAsset[])
 export const renderPdfHtml = (
   published: SiteSnapshot,
   assets: ExportAsset[],
-  options: { pages?: SnapshotPage[]; includeCover?: boolean; internalLinkPrefix?: string } = {},
+  options: { pages?: SnapshotPage[]; includeCover?: boolean; internalLinkPrefix?: string; links?: ExportLinks; appUrl?: string } = {},
 ): string => {
   const snapshot = readerSnapshot(published);
+  const links = options.links ?? createExportLinks(published, options.appUrl);
   const assetsByUrl = new Map(assets.map((asset) => [asset.url, asset]));
   const assetData = new Map<string, string>();
   const pages = options.pages ?? snapshot.pages;
   const content = pages
     .map((page) => {
       const direction = snapshot.project.languages.find((language) => language.code === page.languageCode)?.direction ?? 'LTR';
-      let html = renderPortablePage(page);
-      html = html
-        .replace(/(<img\b[^>]*\bsrc=")([^"]*)(")/gi, (_all, before, url, after) => {
+      const html = rewriteLinks(renderPortablePage(page), (url) => links(page, url, options.internalLinkPrefix ?? '#page-')).replace(
+        /(<img\b[^>]*\bsrc=")([^"]*)(")/gi,
+        (_all, before, url, after) => {
           const asset = assetsByUrl.get(url);
           if (!asset) return `${before}#${after}`;
           let data = assetData.get(url);
@@ -739,15 +770,8 @@ export const renderPdfHtml = (
             assetData.set(url, data);
           }
           return `${before}${data}${after}`;
-        })
-        .replace(/(<a\b[^>]*\bhref=")([^"]*)(")/gi, (_all, before, href, after) => {
-          // Same rule as the HTML export: unsafe destinations become `#`. marked has
-          // already escaped the value, so `&amp;` is read as `&` for the check only.
-          if (!isSafeLinkDestination(href.replaceAll('&amp;', '&'))) return `${before}#${after}`;
-          const target = resolvePageTarget(snapshot, page, href);
-          // marked already escaped `&` in the destination: unescape once, so it is escaped once.
-          return `${before}${escapeHtml(target ? `${options.internalLinkPrefix ?? '#page-'}${encodeURIComponent(target.id)}` : href.replaceAll('&amp;', '&'))}${after}`;
-        });
+        },
+      );
       return `<article id="page-${escapeHtml(page.id)}" dir="${direction.toLowerCase()}"><h1>${escapeHtml(displayTitle(page))}</h1>${html}</article>`;
     })
     .join('');

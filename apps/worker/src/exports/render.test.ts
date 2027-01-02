@@ -535,6 +535,7 @@ Before expression {globalThis.stolen({ nested: true })} after expression.
     const child = {
       ...required(snapshot.pages[1]),
       path: 'reference/errors',
+      folderLinks: false,
       parentId: landing.id,
       content: '[back](./index.mdx) [sibling](./errors.mdx) [html](./errors.html#retry) [legacy](./errors.htm)',
     };

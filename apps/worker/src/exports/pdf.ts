@@ -1,7 +1,7 @@
 import type { SiteSnapshot } from '@nibleaf/shared/site';
 import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts } from 'pdf-lib';
 import { chromium } from 'playwright-core';
-import { type ExportAsset, type RenderedArtifact, readerSnapshot, renderPdfHtml } from './render';
+import { createExportLinks, type ExportAsset, type RenderedArtifact, readerSnapshot, renderPdfHtml } from './render';
 
 const INTERNAL_PAGE_URL = 'https://nibleaf.invalid/export/page/';
 
@@ -10,9 +10,10 @@ const INTERNAL_PAGE_URL = 'https://nibleaf.invalid/export/page/';
 export const renderPdf = async (
   published: SiteSnapshot,
   assets: ExportAsset[],
-  options: { executablePath: string; checkCancelled?: () => Promise<void> },
+  options: { executablePath: string; checkCancelled?: () => Promise<void>; appUrl?: string },
 ): Promise<RenderedArtifact> => {
   const snapshot = readerSnapshot(published);
+  const links = createExportLinks(published, options.appUrl);
   const browser = await chromium.launch({
     executablePath: options.executablePath,
     headless: true,
@@ -38,6 +39,7 @@ export const renderPdf = async (
         });
         await page.setContent(
           renderPdfHtml(snapshot, assets, {
+            links,
             pages: article ? [article] : [],
             includeCover: article === null,
             internalLinkPrefix: INTERNAL_PAGE_URL,
