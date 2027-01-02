@@ -74,6 +74,23 @@ it.each(['a b c d e', 'أ ب ت ث ج'])('preserves %s when italic starts an ove
   }
 });
 
+it('keeps text after a Unicode line separator when moving a leading space outside bold', () => {
+  const editor = open('x');
+  editor.view.dispatch(editor.state.tr.insert(2, editor.schema.text(' a\u2028b', [editor.schema.mark('bold')])));
+  const saved = getMarkdown(editor);
+  expect(saved).toBe('x **a\u2028b**');
+  expect(open(saved).state.doc.textContent).toBe('x a\u2028b');
+});
+
+it('keeps the paragraph’s strike and bold overlap separate from the Tooltip’s', () => {
+  const editor = open('~~a **b**~~ <Tooltip tip="Hint">~~x**y**~~</Tooltip>');
+  const saved = getMarkdown(editor);
+  expect(saved).toBe('~~a **b**~~ <Tooltip tip="Hint">~~x~~**~~y~~**</Tooltip>');
+  const reopened = open(saved);
+  expect(reopened.getJSON()).toEqual(editor.getJSON());
+  expect(getMarkdown(reopened)).toBe(saved);
+});
+
 it('round-trips generated overlapping strike, bold and italic ranges in English and Arabic', async () => {
   const ranges = Array.from({ length: 5 }, (_, start) =>
     Array.from({ length: 5 - start }, (_, offset) => ({ start, end: start + offset + 1 })),
