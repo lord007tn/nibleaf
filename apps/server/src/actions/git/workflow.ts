@@ -36,6 +36,7 @@ import {
   type ObservedPage,
   readsAsText,
 } from './apply';
+import { type FileStateUpdate, updateFileStates } from './apply-batches';
 import { type BranchSnapshot, previousContents, recordBranch } from './branch-agreements';
 import { conflictBatch } from './conflicts';
 import { decryptGitSecret, encryptGitSecret, gitCredentialFingerprint } from './crypto';
@@ -1734,6 +1735,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       const removed: string[] = [...untrusted];
       const skipped = new Set(contentChanges.flatMap((change) => (change.type === 'write' && !applied.has(change.path) ? [change.path] : [])));
       const created: Prisma.GitFileStateCreateManyInput[] = [];
+      const updates: FileStateUpdate[] = [];
       const readFiles = new Map<string, string | null>();
       const writtenFiles = new Map<string, string | null>();
       // A ledger row never keeps a link to a page that no longer exists
@@ -1799,10 +1801,9 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           (!next.remoteBlobSha || (state.remoteBlobSha === next.remoteBlobSha && !state.baseBlobSha)) &&
           state.baseExists === next.baseExists &&
           (state.baseExists ? state.baseContent : null) === next.baseContent;
-        if (!unchanged) {
-          await tx.gitFileState.update({ where: { connectionId_path: { connectionId: connection.id, path: entry.path } }, data: next });
-        }
+        if (!unchanged) updates.push({ path: entry.path, ...next });
       }
+      await updateFileStates(tx, connection.id, updates);
       if (removed.length > 0) await tx.gitFileState.deleteMany({ where: { connectionId: connection.id, path: { in: removed } } });
       if (created.length > 0) await tx.gitFileState.createMany({ data: created });
       if (!foreign && readBranch === operation.baseBranch && readFiles.size) await recordBranch(tx, connection.id, readBranch, previous, readFiles);

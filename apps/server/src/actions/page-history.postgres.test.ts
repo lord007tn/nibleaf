@@ -234,6 +234,38 @@ describe.skipIf(process.env.PAGE_HISTORY_INTEGRATION !== '1')('page history Post
     expect((await db.prisma.page.findUniqueOrThrow({ where: { id: f.page.id } })).content).toBe(result.content);
   });
 
+  it('prunes a repeated page once using its latest revision time in either order', async () => {
+    const { prunePageHistory } = await import('../lib/page-history');
+    const { page } = await fixture();
+    const latest = { pageId: page.id, createdAt: new Date('2026-05-01') };
+    const earlier = { pageId: page.id, createdAt: new Date('2026-04-20') };
+    // These tied revisions are older than 30 days only at the later cutoff.
+    await db.prisma.pageRevision.createMany({
+      data: Array.from({ length: 60 }, (_, i) => ({
+        projectId: page.projectId,
+        pageId: page.id,
+        title: 'Guide',
+        content: String(i),
+        contentBytes: 7,
+        reason: 'autosave',
+        createdAt: new Date('2026-03-30'),
+      })),
+    });
+    await db.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SAVEPOINT before_pruning`;
+      const retained = async (entries: (typeof latest)[]) => {
+        await tx.$executeRaw`ROLLBACK TO SAVEPOINT before_pruning`;
+        await prunePageHistory(tx, page.projectId, entries);
+        return tx.pageRevision.findMany({ where: { pageId: page.id }, select: { id: true }, orderBy: { id: 'asc' } });
+      };
+      const once = await retained([latest]);
+      expect(once).toHaveLength(50);
+      expect(await retained([latest, earlier])).toEqual(once);
+      expect(await retained([earlier, latest])).toEqual(once);
+      expect(await retained([])).toHaveLength(60);
+    });
+  });
+
   it('keeps newest 50 plus recent entries, then prunes oldest first when the hard byte budget overrides age', async () => {
     const f = await fixture();
     const base = { projectId: f.project.id, pageId: f.page.id, title: 'Guide', content: 'x', contentBytes: 6, reason: 'autosave' };

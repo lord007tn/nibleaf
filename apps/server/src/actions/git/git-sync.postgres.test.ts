@@ -1112,10 +1112,23 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     expect(await db.prisma.page.count({ where: { projectId: setup.project.id, kind: 'PAGE' } })).toBe(1000);
     expect(await db.prisma.gitFileState.count({ where: { connectionId: connection.id, pageId: { not: null } } })).toBe(1000);
 
-    commitTo('main', files('v2'));
+    const updated = files('v2');
+    commitTo('main', updated);
     const updateMs = await pull(`update-${randomUUID()}`);
     remote.repository = null;
     expect(await db.prisma.page.count({ where: { projectId: setup.project.id, content: { contains: 'v2 body of page-' } } })).toBe(1000);
+
+    // The last and first files around the 32-page History and 500-file ledger boundaries.
+    for (const slug of ['page-0031', 'page-0032', 'page-0499', 'page-0500']) {
+      const page = await db.prisma.page.findFirstOrThrow({
+        where: { projectId: setup.project.id, slug },
+        select: { id: true, revisions: { select: { content: true } } },
+      });
+      const path = `docs/${slug}.mdx`;
+      const file = await db.prisma.gitFileState.findUniqueOrThrow({ where: { connectionId_path: { connectionId: connection.id, path } } });
+      expect(page.revisions).toEqual([{ content: `\nv1 body of ${slug}` }]);
+      expect(file).toMatchObject({ pageId: page.id, baseContent: updated[path] });
+    }
 
     const sample = await db.prisma.page.findFirstOrThrow({ where: { projectId: setup.project.id, slug: 'page-0000' } });
     expect(content.serializeGitPage(sample)).toContain('v2 body of page-0000');
@@ -2676,6 +2689,164 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     }, 60_000);
 
     const mdx = (title: string, body: string) => `---\ntitle: "${title}"\n---\n\n${body}`;
+
+    it('keeps the same History and file records as individual writes after resolving a mixed pull', async () => {
+      const batches = await import('./apply-batches');
+      const { saveOverwrittenPage } = await import('../import-overwrite');
+      const setup = await connected({
+        [path]: INTRO,
+        'docs/count.mdx': mdx('Count', 'Before'),
+        'docs/bytes.mdx': mdx('Bytes', 'Before'),
+        'docs/same.mdx': mdx('Same', 'Saved'),
+        'docs/old.mdx': mdx('Old', 'Move me'),
+        'docs/remove.mdx': mdx('Remove', 'Delete me'),
+      });
+      const projectId = setup.project.id;
+      const { connectionId } = await importDocs(setup);
+      const { actor } = await writer(setup.project);
+      const intro = await pageAt(setup, 'intro');
+      const count = await pageAt(setup, 'count');
+      const bytes = await pageAt(setup, 'bytes');
+      const same = await pageAt(setup, 'same');
+      const old = await pageAt(setup, 'old');
+      const removed = await pageAt(setup, 'remove');
+      await db.prisma.page.update({ where: { id: intro.id }, data: { content: 'Local edit', config: { sidebarTitle: 'Start' } } });
+      const now = new Date();
+      // Ties straddle the 50 protected entries, the 200-row cap and the latest-snapshot comparison.
+      const seed = (pageId: string, length: number, days: number) =>
+        Array.from({ length }, (_, i) => ({
+          id: `${pageId}-${String(i).padStart(3, '0')}`,
+          projectId,
+          pageId,
+          createdAt: new Date(now.getTime() - days * 86_400_000),
+          title: 'Earlier',
+          content: String(i),
+          contentBytes: 80,
+          reason: 'autosave',
+        }));
+      const duplicate = seed(same.id, 2, 1);
+      await db.prisma.pageRevision.createMany({
+        data: [
+          ...seed(intro.id, 52, 40),
+          ...seed(count.id, 200, 1),
+          // The retention query uses recorded sizes. Fill the byte budget without allocating 10 MiB of test strings.
+          ...seed(bytes.id, 20, 1).map((row) => ({ ...row, contentBytes: 512 * 1024 })),
+          ...duplicate.map((row, i) => (i === 1 ? { ...row, title: same.title, content: same.content } : row)),
+        ],
+      });
+      commitTo('main', {
+        [path]: mdx('Intro', 'From Git'),
+        'docs/count.mdx': mdx('Count', 'After'),
+        'docs/bytes.mdx': mdx('Bytes', 'After'),
+        'docs/same.mdx': mdx('Same', 'Edited'),
+        'docs/old.mdx': null,
+        'docs/moved.mdx': mdx('Old', 'Move me'),
+        'docs/remove.mdx': null,
+        'docs/new.mdx': mdx('New', 'Created'),
+      });
+      const operation = await workflow.queueGitOperation(projectId, actor.id, { kind: 'PULL', sourceRef: 'main', idempotencyKey: randomUUID() });
+      await workflow.processGitOperation(operation.id);
+      const where = { operationId: operation.id };
+      const conflicts = await db.prisma.gitConflict.findMany({ where });
+      expect(conflicts).toMatchObject([{ path, status: 'OPEN' }]);
+      expect(await db.prisma.pageRevision.count({ where: { projectId } })).toBe(274);
+      await workflow.resolveGitConflict(projectId, conflicts[0]?.id ?? '', actor.id, 'THEIRS');
+
+      const read = async (tx: Prisma.TransactionClient) => {
+        const pages = await tx.page.findMany({ where: { projectId }, orderBy: { path: 'asc' } });
+        const created = pages.find((page) => page.path === 'new')?.id;
+        const files = await tx.gitFileState.findMany({ where: { connectionId }, orderBy: { path: 'asc' } });
+        const revisions = await tx.pageRevision.findMany({
+          where: { projectId },
+          orderBy: [{ pageId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        });
+        // The two runs allocate different IDs for new rows. Retain every seeded revision ID and the order per page.
+        return {
+          pages: pages.map(({ updatedAt, id, ...row }) => ({ ...row, id: id === created ? 'new' : id })),
+          files: files.map(({ id, updatedAt, pageId, ...row }) => ({ ...row, pageId: pageId === created ? 'new' : pageId })),
+          history: revisions.map(({ id, ...row }) => ({ ...row, id: id.startsWith(row.pageId) ? id : 'new' })),
+          trash: await tx.pageTrash.findMany({ where: { projectId }, select: { rootPageId: true, deletedById: true, payload: true } }),
+          conflicts: await tx.gitConflict.findMany({ where }),
+          agreements: await tx.gitBranchAgreement.findMany({ where: { connectionId }, orderBy: [{ branch: 'asc' }, { path: 'asc' }] }),
+        };
+      };
+      // Run the same apply twice from the same locked rows, first with the original per-page writes.
+      let previous: Awaited<ReturnType<typeof read>> | undefined;
+      const transaction = db.prisma.$transaction.bind(db.prisma);
+      const replay = vi
+        .spyOn(db.prisma, '$transaction')
+        .mockImplementationOnce(transaction)
+        .mockImplementationOnce(transaction)
+        .mockImplementationOnce((work, options) =>
+          transaction(async (tx) => {
+            if (typeof work !== 'function') throw new Error('Expected apply transaction');
+            await tx.$executeRaw`SAVEPOINT before_apply`;
+            const history = vi.spyOn(batches, 'saveGitHistory').mockImplementation(async (db, state, changes) => {
+              for (const { page, next } of changes) await saveOverwrittenPage(db, state, page, next);
+            });
+            const files = vi.spyOn(batches, 'updateFileStates').mockImplementation(async (db, connectionId, changes) => {
+              for (const { path, ...data } of changes) await db.gitFileState.update({ where: { connectionId_path: { connectionId, path } }, data });
+            });
+            try {
+              await work(tx);
+              previous = await read(tx);
+            } finally {
+              history.mockRestore();
+              files.mockRestore();
+            }
+            await tx.$executeRaw`ROLLBACK TO SAVEPOINT before_apply`;
+            return work(tx);
+          }, options),
+        );
+      vi.useFakeTimers({ toFake: ['Date'], now });
+      try {
+        await workflow.processGitOperation(operation.id);
+      } finally {
+        vi.useRealTimers();
+        replay.mockRestore();
+      }
+      const actual = await read(db.prisma);
+      expect(actual).toEqual(previous);
+      expect(actual.pages).toContainEqual(expect.objectContaining({ id: old.id, path: 'moved' }));
+      expect(actual.pages).toContainEqual(expect.objectContaining({ id: 'new', path: 'new' }));
+      expect(actual.trash).toMatchObject([{ rootPageId: removed.id }]);
+      expect(actual.conflicts).toMatchObject([{ status: 'RESOLVED' }]);
+      const retained = (id: string) => actual.history.filter((entry) => entry.pageId === id);
+      expect(retained(intro.id)).toHaveLength(50);
+      expect(retained(intro.id)[0]).toMatchObject({ userId: actor.id, createdAt: now, content: 'Local edit', config: { sidebarTitle: 'Start' } });
+      expect(retained(intro.id).at(-1)?.id).toBe(`${intro.id}-003`);
+      expect(retained(count.id)).toHaveLength(200);
+      expect(retained(count.id).at(-1)?.id).toBe(`${count.id}-001`);
+      expect(retained(bytes.id)).toHaveLength(20);
+      expect(retained(bytes.id).at(-1)?.id).toBe(`${bytes.id}-001`);
+      expect(retained(same.id)).toHaveLength(2);
+    }, 60_000);
+
+    it('rolls back the pages, History and every file update if a file record is missing', async () => {
+      const batches = await import('./apply-batches');
+      const setup = await connected({ [path]: INTRO, 'docs/other.mdx': mdx('Other', 'Before') });
+      const { connectionId } = await importDocs(setup);
+      const projectId = setup.project.id;
+      const read = async () => ({
+        pages: await db.prisma.page.findMany({ where: { projectId }, orderBy: { id: 'asc' } }),
+        history: await db.prisma.pageRevision.findMany({ where: { projectId } }),
+        files: await db.prisma.gitFileState.findMany({ where: { connectionId }, orderBy: { path: 'asc' } }),
+      });
+      const before = await read();
+      commitTo('main', { [path]: mdx('Intro', 'Revised'), 'docs/other.mdx': mdx('Other', 'After') });
+      const update = batches.updateFileStates;
+      const missing = vi.spyOn(batches, 'updateFileStates').mockImplementationOnce(async (tx, id, rows) => {
+        await tx.gitFileState.delete({ where: { connectionId_path: { connectionId, path } } });
+        await update(tx, id, rows);
+      });
+      try {
+        await expect(importDocs(setup)).rejects.toThrow('Git sync failed.');
+        expect(missing.mock.calls[0]?.[2]).toHaveLength(2);
+      } finally {
+        missing.mockRestore();
+      }
+      expect(await read()).toEqual(before);
+    });
 
     describe('upstream file moves', () => {
       const tree = async () => {

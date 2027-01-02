@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- Git sync saves History and file records in batches to reduce timeouts when many files change together.
 - When the search or embedding provider cannot be reached for a few minutes after you publish, indexing now keeps trying for about eight minutes, so search and Ask AI catch up without another publish.
 - When you change the repository, branches or content folder during a Git sync, the earlier sync can no longer overwrite the new connection's commits or status.
 - In Git settings, you can select up to 200 conflicting files in one sync, review each change, and keep the Git or Nibleaf version for all selected files. Review deletions and custom edits separately. If the sync fails to start after you save, choose Retry sync.

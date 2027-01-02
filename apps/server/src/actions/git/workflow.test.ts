@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => {
     gitPullRequest: { upsert: vi.fn() },
     gitSyncOperation: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     gitWebhookDelivery: { updateMany: vi.fn() },
-    pageRevision: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
+    pageRevision: { create: vi.fn(), createMany: vi.fn(), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
     pageGitImportSource: { deleteMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
     pageTrash: { create: vi.fn().mockResolvedValue({ id: 'trash-1' }), deleteMany: vi.fn() },
     comment: { findMany: vi.fn().mockResolvedValue([]) },
@@ -67,7 +67,10 @@ vi.mock('@nibleaf/bullmq', () => ({
   QueueNames: { GIT: 'git' },
   QUEUE_CONFIGS: { git: { operationClaimTimeout: 12 * 60 * 1000 } },
 }));
-vi.mock('@nibleaf/database', () => ({ prisma: mocks.prisma, Prisma: { join: (values: unknown[]) => values, DbNull: null } }));
+vi.mock('@nibleaf/database', () => ({
+  prisma: mocks.prisma,
+  Prisma: { sql: (_query: TemplateStringsArray, ...values: unknown[]) => values, join: (values: unknown[]) => values, DbNull: null },
+}));
 // The repository generator derives docs.json navigation with the real buildNavTree.
 vi.mock('@nibleaf/shared/site', async (importOriginal) => ({ ...(await importOriginal<object>()), buildSnapshot: vi.fn() }));
 vi.mock('../branches', () => ({ getDefaultBranch: mocks.getDefaultBranch }));
@@ -323,6 +326,16 @@ const ledgerWrites = () => [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.prisma.$executeRaw.mockImplementation(async (query: TemplateStringsArray, _at, rows: unknown[][], connectionId) => {
+    if (!query.join('').includes('UPDATE git_file_state')) return 0;
+    for (const [path, ownership, pageId, baseContent, baseExists, baseBlobSha, remoteBlobSha] of rows) {
+      await mocks.prisma.gitFileState.update({
+        where: { connectionId_path: { connectionId, path } },
+        data: { ownership, pageId, baseContent, baseExists, baseBlobSha, remoteBlobSha },
+      });
+    }
+    return rows.length;
+  });
   mocks.prisma.$queryRaw.mockImplementation(async (query: TemplateStringsArray) =>
     query.join('').includes('FROM git_connection') ? [connection] : [],
   );
