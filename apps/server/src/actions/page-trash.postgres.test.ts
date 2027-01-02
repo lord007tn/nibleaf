@@ -535,7 +535,9 @@ describe.skipIf(process.env.PAGE_TRASH_POSTGRES !== '1')('page Trash on PostgreS
       const authors = Array.from({ length: 65 }, () => f.author.id);
       await addRevisions(f, f.setup.id, authors, 8192);
       const latest = await addRevisions(f, f.deep.id, authors, 8192, 20);
+      const orderedIds = (await revisionsOf([f.setup.id, f.deep.id])).map(({ id }) => id);
       await db.prisma.$transaction(async (tx) => {
+        const queries = vi.spyOn(tx, '$queryRaw');
         const reads = vi.spyOn(tx.pageRevision, 'findMany');
         const { trashId } = await trash.deletePage(f.project.id, f.setup.id, f.author.id, { within: tx, maxPayloadBytes: 20_000 });
         const item = await tx.pageTrash.findUniqueOrThrow({ where: { id: trashId } });
@@ -545,6 +547,13 @@ describe.skipIf(process.env.PAGE_TRASH_POSTGRES !== '1')('page Trash on PostgreS
         expect(payload.revisionCounts).toEqual({ [f.setup.id]: { total: 65, kept: 0 }, [f.deep.id]: { total: 65, kept: 2 } });
         const bodies = (await Promise.all(reads.mock.results.map(({ value }) => value))).flat();
         expect(bodies.map(({ id }) => id).sort()).toEqual(expected.sort());
+        // Each measurement must be restricted to its own revision ids before PostgreSQL serializes content.
+        const batches = queries.mock.calls.flatMap(([sql, projectId, ids]) => {
+          if (!Array.isArray(sql) || !sql.join('?').includes('"bodyBytes"')) return [];
+          expect(projectId).toBe(f.project.id);
+          return [(ids as Prisma.Sql).values];
+        });
+        expect(batches).toEqual([orderedIds.slice(0, 128), orderedIds.slice(128)]);
       });
     });
 

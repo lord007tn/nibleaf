@@ -306,24 +306,26 @@ const trashedRevision = (row: Omit<PageRevision, 'projectId'>, userId: string | 
 const revisionMetadata = async (tx: Tx, projectId: string, ids: string[]) => {
   type Metadata = Omit<PageRevision, 'projectId' | 'content'> & { bodyBytes: number };
   const revisions: Array<{ id: string; pageId: string; userId: string | null; createdAt: string; bytes: number }> = [];
-  // Page settings can themselves be large. Measure them in batches and keep
-  // the original query order for the per-page counts.
-  let cursor = Prisma.empty;
-  while (true) {
+  // Sort the keys once. LIMIT after a sort can serialize every remaining body on each pass.
+  const keys = await tx.$queryRaw<Pick<PageRevision, 'id' | 'createdAt'>[]>`
+    SELECT id, "createdAt" FROM "page_revision"
+    WHERE "projectId" = ${projectId} AND "pageId" IN (${Prisma.join(ids)})
+    ORDER BY "createdAt", id`;
+  for (let start = 0; start < keys.length; start += REVISION_METADATA_BATCH) {
+    const batch = keys.slice(start, start + REVISION_METADATA_BATCH).map(({ id }) => id);
     const rows = await tx.$queryRaw<Metadata[]>`
       SELECT id, "pageId", "userId", "createdAt", title, description, icon, hidden, config, "contentBytes", reason,
              octet_length(to_json(content)::text) - 2 AS "bodyBytes"
-      FROM "page_revision" WHERE "projectId" = ${projectId} AND "pageId" IN (${Prisma.join(ids)}) ${cursor}
-      ORDER BY "createdAt", id LIMIT ${REVISION_METADATA_BATCH}`;
+      FROM "page_revision" WHERE "projectId" = ${projectId} AND id IN (${Prisma.join(batch)})
+      ORDER BY "createdAt", id`;
+    if (rows.length !== batch.length) throw conflict('Page history changed while moving pages to Trash.');
     for (const row of rows) {
       const empty = trashedRevision({ ...row, content: '' }, null);
       const bytes = Buffer.byteLength(JSON.stringify(empty)) + row.bodyBytes;
       revisions.push({ id: row.id, pageId: row.pageId, userId: row.userId, createdAt: empty.createdAt, bytes });
     }
-    const last = rows.at(-1);
-    if (!last || rows.length < REVISION_METADATA_BATCH) return revisions;
-    cursor = Prisma.sql`AND ("createdAt", id) > (${iso(last.createdAt)}::timestamp, ${last.id})`;
   }
+  return revisions;
 };
 
 /** One payload per removed subtree. Read attachments and fence their authors once per batch. */
