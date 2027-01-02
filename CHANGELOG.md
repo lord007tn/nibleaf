@@ -5,6 +5,8 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- Git sync now saves page settings in History when a page becomes a folder and lists deletions received during a push.
+- Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save.
 - Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save. Pages removed from main during promotion go to Trash, where you can restore them for 30 days.
 - The banner settings now explain that a closed banner stays hidden in the reader’s browser until its message changes.
 - Git sync now distinguishes GitHub rate limits from permission errors and gives steps for fixing file and repository problems.
