@@ -125,7 +125,7 @@ Read the preview from top to bottom:
 | --- | --- | --- |
 | **Fix these in the repository first** | A file is larger than 2 MiB, or `SUMMARY.md` lists a page that isn't there. You can't import until this list is gone. | Fix the file, or delete its line in `SUMMARY.md`. Push, and preview again. |
 | **Edits that will be replaced** | Someone changed these pages in Nibleaf, and the import writes over them. | Copy the edits you want to keep. |
-| **Pages that will be removed** | These pages are deleted from your draft. | Turn off **Replace the current draft with this repository** if you need them. |
+| **Pages moving to Trash** | These pages are missing from the repository. | Turn off **Replace the current draft with this repository** to keep them in the draft, or restore them from **Trash** within 30 days. |
 | **Addresses that change** | Another page already uses the address. The list leaves out addresses that change because of a page group. | Rename one of the files. |
 | **Redirects** | What happens to each redirect in `.gitbook.yaml`. | Fix the ones that aren't added, and the ones to a page imported as hidden. |
 | **Images to check** | The image is missing, or is on another site and wasn't checked. | Add missing images to the repository. |
@@ -170,11 +170,11 @@ If the import fails, your draft stays as it was. The message can be as short as
   repository are added. A page that already has the same address gets the title and
   text from the repository. Your other pages stay, except a first sample page that
   nobody has changed.
-- **With it on:** Nibleaf deletes every page of your site's default version, in every
-  language, and creates the pages of the repository. The comments, page history, and
-  page access of the deleted pages are deleted too. The pages don't go to Trash, so
-  you can't bring them back. Only a page whose address is in the repository keeps its
-  earlier text, up to 512 KiB, as the first entry in **History**.
+- **With it on:** Nibleaf replaces the draft of your site's default version in every
+  language. You can restore missing pages and groups from **Trash** for 30 days.
+  Pages at matching addresses lose comments, translation reviews, earlier history
+  and access settings. Their previous text, up to 512 KiB, becomes the first entry
+  in **History**.
 
 Leave it off on a new site. Before you turn it on, download your drafts as described
 in [Before you import again](/product/migration#before-you-import-again).

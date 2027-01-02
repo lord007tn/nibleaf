@@ -109,10 +109,10 @@ const assertAudiences = async (projectId: string, audienceIds: string[], reason?
   if (count !== unique.length) throw badRequest('One or more audiences do not belong to this site.', reason ? { reason } : undefined);
 };
 
-const pageGrants = async (projectId: string, pageIds: string[]) => {
+const pageGrants = async (projectId: string, pageIds: string[], db: Prisma.TransactionClient = prisma) => {
   const unique = [...new Set(pageIds)];
   if (unique.length === 0) return [{ projectId, pageId: null as string | null, scopeKey: 'SITE' }];
-  const pages = await prisma.page.findMany({
+  const pages = await db.page.findMany({
     where: { projectId, id: { in: unique } },
     select: { branch: { select: { importStagingAt: true } } },
   });
@@ -358,8 +358,9 @@ export const createAudience = async (projectId: string, actorUserId: string, bod
 export const updateAudience = async (projectId: string, audienceId: string, actorUserId: string, body: UpdateAudienceBody) => {
   const existing = await prisma.audience.findFirst({ where: { id: audienceId, projectId } });
   if (!existing) throw notFound('audience', { id: audienceId });
-  const grants = body.pageIds ? await pageGrants(projectId, body.pageIds) : null;
   const audience = await prisma.$transaction(async (tx) => {
+    await lockProject(tx, projectId);
+    const grants = body.pageIds ? await pageGrants(projectId, body.pageIds, tx) : null;
     if (grants) {
       await tx.audienceGrant.deleteMany({ where: { audienceId, projectId } });
     }

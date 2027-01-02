@@ -109,8 +109,8 @@ smaller parts.
 1. Enter the **Public GitHub repository** as `owner/repository`, and a
    **Branch (optional)**.
 2. Decide whether to turn on **Replace the current draft with this repository**.
-   See [Before you import again](#before-you-import-again): with it on, pages that
-   aren't in the repository are deleted from your draft.
+   With it on, pages missing from the repository move to **Trash**.
+   See [Before you import again](#before-you-import-again).
 3. Select **Import**.
 
 Private repositories can't be imported yet, and Nibleaf can't read docs that are only
@@ -137,9 +137,9 @@ For what is lost without a warning, and how to keep old links working, read
    If the repository holds several GitBook spaces, also enter the
    **Space folder (optional)**, for example `docs/guides`.
 2. Decide whether to turn on **Replace the current draft with this repository**.
-   With it on, Nibleaf creates every page again: comments, page history and page
-   access on your current pages are deleted. A new page at the same address as a
-   current page starts its history with the text that page had.
+   With it on, missing pages move to **Trash**. Pages at matching addresses lose
+   comments, translation reviews, earlier history and access settings. Their
+   previous text starts the new page history.
 3. Select **Preview import**. This reads the repository and changes nothing on
    your site.
 4. Read the preview. To keep a copy, select **Download** and choose Markdown or
@@ -155,7 +155,7 @@ The preview lists:
 - files that are missing or too large, which you must fix in the repository
   before you can import
 - pages edited in Nibleaf since the last import whose edits would be overwritten
-- pages that would be removed
+- pages moving to **Trash** if you replace the draft
 - new and changed pages, how many stay the same, and new pages that would get
   another address because theirs, or their parent's, is already in use
 - redirects, images that weren't found, broken links, and content that changes
@@ -219,8 +219,10 @@ An import can change or remove pages in your draft:
   in English or **مرحباً** in Arabic). The import keeps that page too if it has
   child pages, comments or saved history.
 - **An import with Replace the current draft with this repository turned on**
-  (Mintlify and GitBook) replaces your whole draft with the repository. Pages
-  that aren't in the repository are deleted, and their history with them.
+  (Mintlify and GitBook) replaces the draft in every language of the default version.
+  Restore missing pages and groups from **Trash** in the editor within 30 days.
+  Pages at matching addresses lose comments, translation reviews, earlier history
+  and access settings.
 
 A page or group you hid in Nibleaf stays hidden when the source still has it at the
 same address, with either kind of import. When an import replaces your draft, this is

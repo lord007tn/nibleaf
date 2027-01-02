@@ -1,4 +1,4 @@
-import { Prisma, prisma } from '@nibleaf/database';
+import { type Page, type PageRevision, Prisma, prisma } from '@nibleaf/database';
 import { resolvePageMove } from '@nibleaf/shared/page-moves';
 import type { RestorePageTrashBody } from '@nibleaf/validators';
 import { z } from 'zod';
@@ -41,11 +41,11 @@ export const PAGE_TRASH_SCHEMA_VERSION = 2;
  *  stay well inside what a transaction and a restore can carry. */
 export const PAGE_TRASH_MAX_PAYLOAD_BYTES = 25 * 1024 * 1024;
 
-const trashTooLarge = (id: string, bytes: number, limit: number) =>
+const trashTooLarge = ({ id, path }: { id: string; path: string }, bytes: number, limit: number) =>
   new AppError({
     code: 'page:trash_too_large',
     message: 'This section is too large to move to Trash. Delete smaller parts first, or contact support.',
-    details: { id, reason: 'page_trash_too_large', bytes, limit },
+    details: { id, path, reason: 'page_trash_too_large', bytes, limit },
   });
 
 const IN_CHUNK = 1000;
@@ -183,24 +183,29 @@ export const lockProjectTree = async (tx: Tx, projectId: string) => {
 export const purgeExpiredPageTrash = (db: Tx | typeof prisma, projectId: string, now = new Date()) =>
   db.pageTrash.deleteMany({ where: { projectId, expiresAt: { lte: now } } });
 
-/** The page and every page under it, root first, parents before children. */
-const subtreeIds = (rows: ReadonlyArray<{ id: string; parentId: string | null }>, rootId: string) => {
+type TreePage = { id: string; parentId: string | null };
+/** One list per root, parents before children, using only the supplied rows. */
+const subtrees = (rows: readonly TreePage[], roots: string[]) => {
   const children = new Map<string, string[]>();
   for (const row of rows) {
     if (!row.parentId) continue;
-    children.set(row.parentId, [...(children.get(row.parentId) ?? []), row.id]);
+    const siblings = children.get(row.parentId) ?? [];
+    siblings.push(row.id);
+    children.set(row.parentId, siblings);
   }
-  const order: string[] = [];
-  const seen = new Set<string>();
-  const queue = [rootId];
-  while (queue.length > 0) {
-    const id = queue.shift() as string;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    order.push(id);
-    queue.push(...(children.get(id) ?? []));
-  }
-  return order;
+  return roots.map((rootId) => {
+    const order: string[] = [];
+    const seen = new Set<string>();
+    const queue = [rootId];
+    while (queue.length > 0) {
+      const id = queue.shift() as string;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      order.push(id);
+      queue.push(...(children.get(id) ?? []));
+    }
+    return order;
+  });
 };
 
 /**
@@ -224,15 +229,15 @@ type RevisionCounts = Record<string, { total: number; kept: number }>;
 /**
  * Keep the newest revisions that fit: everything else in the payload is fixed,
  * so drop the oldest revisions (across the subtree, by createdAt then id) until
- * the total fits. Each revision is serialized once; the rest of the payload is
- * measured once, with every count at its upper bound. Returns null when the
- * payload does not fit even with no history.
+ * the total fits. The byte estimate includes each count at its upper bound.
+ * Returns null when the payload does not fit even with no history.
  */
-export const fitRevisions = (
+export const fitRevisions = <T extends Pick<TrashedRevision, 'id' | 'pageId' | 'createdAt'>>(
   basePayload: Record<string, unknown>,
-  revisions: readonly TrashedRevision[],
+  revisions: readonly T[],
   limit: number,
-): { revisions: TrashedRevision[]; counts: RevisionCounts } | null => {
+  measure: (revision: T) => number = (revision) => Buffer.byteLength(JSON.stringify(revision)),
+) => {
   const counts: RevisionCounts = {};
   for (const revision of revisions) {
     const count = counts[revision.pageId] ?? { total: 0, kept: 0 };
@@ -244,11 +249,11 @@ export const fitRevisions = (
   const baseBytes = Buffer.byteLength(JSON.stringify({ ...basePayload, revisions: [], revisionCounts: upperCounts }), 'utf8');
   if (baseBytes > limit) return null;
   const newestFirst = [...revisions].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
-  const kept: TrashedRevision[] = [];
+  const kept: T[] = [];
   let bytes = baseBytes;
   for (const revision of newestFirst) {
     // A comma separates every revision after the first.
-    const size = Buffer.byteLength(JSON.stringify(revision), 'utf8') + (kept.length > 0 ? 1 : 0);
+    const size = measure(revision) + (kept.length > 0 ? 1 : 0);
     if (bytes + size > limit) break;
     bytes += size;
     kept.push(revision);
@@ -256,7 +261,7 @@ export const fitRevisions = (
     if (count) count.kept += 1;
   }
   kept.reverse();
-  return { revisions: kept, counts };
+  return { revisions: kept, counts, bytes };
 };
 
 /** The comment and revision authors that still exist, locked FOR SHARE until the trash write
@@ -276,6 +281,245 @@ const lockLiveAuthors = async (tx: Tx, userIds: string[]): Promise<Set<string>> 
 const inTransaction = <T>(tx: Tx | undefined, run: (tx: Tx) => Promise<T>, options: { timeout: number }): Promise<T> =>
   tx ? run(tx) : prisma.$transaction(run, options);
 
+const TRASH_BATCH_PAGES = 20;
+const REVISION_METADATA_BATCH = 128;
+const REVISION_READ_BYTES = 4 * 1024 * 1024;
+
+const trashedRevision = (row: Omit<PageRevision, 'projectId'>, userId: string | null): TrashedRevision => ({
+  id: row.id,
+  pageId: row.pageId,
+  userId,
+  createdAt: iso(row.createdAt),
+  title: row.title,
+  content: row.content,
+  description: row.description,
+  icon: row.icon,
+  hidden: row.hidden,
+  config: row.config,
+  contentBytes: row.contentBytes,
+  reason: row.reason === 'before-restore' ? 'before-restore' : 'autosave',
+});
+
+// contentBytes measures the original text and settings, not JSON escapes. PostgreSQL
+// measures the quoted body, minus the two quotes already in the empty placeholder.
+// Only keep the size and identity once we have measured the other fields.
+const revisionMetadata = async (tx: Tx, projectId: string, ids: string[]) => {
+  type Metadata = Omit<PageRevision, 'projectId' | 'content'> & { bodyBytes: number };
+  const revisions: Array<{ id: string; pageId: string; userId: string | null; createdAt: string; bytes: number }> = [];
+  // Sort the keys once. LIMIT after a sort can serialize every remaining body on each pass.
+  const keys = await tx.$queryRaw<Pick<PageRevision, 'id' | 'createdAt'>[]>`
+    SELECT id, "createdAt" FROM "page_revision"
+    WHERE "projectId" = ${projectId} AND "pageId" IN (${Prisma.join(ids)})
+    ORDER BY "createdAt", id`;
+  for (let start = 0; start < keys.length; start += REVISION_METADATA_BATCH) {
+    const batch = keys.slice(start, start + REVISION_METADATA_BATCH).map(({ id }) => id);
+    const rows = await tx.$queryRaw<Metadata[]>`
+      SELECT id, "pageId", "userId", "createdAt", title, description, icon, hidden, config, "contentBytes", reason,
+             octet_length(to_json(content)::text) - 2 AS "bodyBytes"
+      FROM "page_revision" WHERE "projectId" = ${projectId} AND id IN (${Prisma.join(batch)})
+      ORDER BY "createdAt", id`;
+    if (rows.length !== batch.length) throw conflict('Page history changed while moving pages to Trash.');
+    for (const row of rows) {
+      const empty = trashedRevision({ ...row, content: '' }, null);
+      const bytes = Buffer.byteLength(JSON.stringify(empty)) + row.bodyBytes;
+      revisions.push({ id: row.id, pageId: row.pageId, userId: row.userId, createdAt: empty.createdAt, bytes });
+    }
+  }
+  return revisions;
+};
+
+/** One payload per removed subtree. Read attachments and fence their authors once per batch. */
+const trashRows = async (tx: Tx, projectId: string, trees: string[][], deletedById?: string | null, options: DeletePageOptions = {}) => {
+  const ids = trees.flat();
+  const limit = options.maxPayloadBytes ?? PAGE_TRASH_MAX_PAYLOAD_BYTES;
+  const byId = new Map<string, Page>();
+  // A single section may contain thousands of pages. Stop as soon as its text alone exceeds the limit.
+  let textBytes = 0;
+  for (let i = 0; i < ids.length; i += TRASH_BATCH_PAGES) {
+    const pages = await tx.page.findMany({ where: { projectId, id: { in: ids.slice(i, i + TRASH_BATCH_PAGES) } } });
+    for (const page of pages) {
+      byId.set(page.id, page);
+      textBytes += Buffer.byteLength(page.content);
+    }
+    const root = byId.get(ids[0] ?? '');
+    if (trees.length === 1 && root && textBytes > limit) throw trashTooLarge(root, textBytes, limit);
+  }
+  const [comments, audienceGrants, gitImportSources, revisions] = await Promise.all([
+    Promise.all(chunks(ids).map((chunk) => tx.comment.findMany({ where: { projectId, pageId: { in: chunk } } }))).then((rows) => rows.flat()),
+    Promise.all(chunks(ids).map((chunk) => tx.audienceGrant.findMany({ where: { projectId, pageId: { in: chunk } } }))).then((rows) => rows.flat()),
+    Promise.all(chunks(ids).map((chunk) => tx.pageGitImportSource.findMany({ where: { projectId, pageId: { in: chunk } } }))).then((rows) =>
+      rows.flat(),
+    ),
+    Promise.all(chunks(ids).map((chunk) => revisionMetadata(tx, projectId, chunk))).then((rows) => rows.flat()),
+  ]);
+  await options.afterCommentsRead?.();
+  const authors = new Set(comments.map((comment) => comment.userId));
+  for (const revision of revisions) if (revision.userId) authors.add(revision.userId);
+  const liveAuthors = await lockLiveAuthors(tx, [...authors]);
+  await options.afterAuthorsLocked?.();
+  for (const revision of revisions) {
+    if (!revision.userId || !liveAuthors.has(revision.userId)) revision.userId = null;
+    else revision.bytes += Buffer.byteLength(JSON.stringify(revision.userId)) - 4; // replace JSON null
+  }
+  return trees.map((tree) => {
+    const pages = tree.map((id) => {
+      const page = byId.get(id);
+      if (!page) throw notFound('page', { id });
+      return page;
+    });
+    const root = pages[0];
+    if (!root) throw new Error('Missing Trash root.');
+    const members = new Set(tree);
+    const belongs = (row: { pageId: string }) => members.has(row.pageId);
+    const basePayload = {
+      schemaVersion: PAGE_TRASH_SCHEMA_VERSION,
+      pages: pages.map((page) => ({
+        id: page.id,
+        parentId: page.parentId,
+        kind: page.kind,
+        title: page.title,
+        slug: page.slug,
+        path: page.path,
+        icon: page.icon,
+        description: page.description,
+        content: page.content,
+        config: page.config,
+        translationKey: page.translationKey,
+        position: page.position,
+        hidden: page.hidden,
+        createdAt: iso(page.createdAt),
+        updatedAt: iso(page.updatedAt),
+      })),
+      comments: comments.flatMap((comment) =>
+        comment.pageId && members.has(comment.pageId) && liveAuthors.has(comment.userId)
+          ? [
+              {
+                id: comment.id,
+                pageId: comment.pageId,
+                userId: comment.userId,
+                body: comment.body,
+                resolved: comment.resolved,
+                anchor: comment.anchor,
+                createdAt: iso(comment.createdAt),
+              },
+            ]
+          : [],
+      ),
+      audienceGrants: audienceGrants.flatMap((grant) =>
+        grant.pageId && members.has(grant.pageId)
+          ? [{ id: grant.id, audienceId: grant.audienceId, pageId: grant.pageId, scopeKey: grant.scopeKey, createdAt: iso(grant.createdAt) }]
+          : [],
+      ),
+      gitImportSources: gitImportSources.filter(belongs).map((source) => ({
+        pageId: source.pageId,
+        path: source.path,
+        createdAt: iso(source.createdAt),
+        updatedAt: iso(source.updatedAt),
+      })),
+    };
+    const history = fitRevisions(basePayload, revisions.filter(belongs), limit, (revision) => revision.bytes);
+    if (!history) throw trashTooLarge(root, Buffer.byteLength(JSON.stringify(basePayload), 'utf8'), limit);
+    const deletedAt = new Date();
+    return {
+      history,
+      basePayload,
+      limit,
+      data: {
+        projectId,
+        branchId: root.branchId,
+        languageId: root.languageId,
+        rootPageId: root.id,
+        parentId: root.parentId,
+        position: root.position,
+        title: root.title,
+        kind: root.kind,
+        pageCount: pages.length,
+        deletedById: deletedById ?? null,
+        deletedAt,
+        expiresAt: new Date(deletedAt.getTime() + RETENTION_MS),
+      },
+    };
+  });
+};
+
+type TrashRow = Awaited<ReturnType<typeof trashRows>>[number];
+
+// Materialize only the selected revisions of one write batch. Limit both
+// parameters and bytes per query, even when one subtree fills the whole batch.
+const loadTrashBatch = async (tx: Tx, projectId: string, rows: TrashRow[]) => {
+  const bodies = new Map<string, PageRevision>();
+  let ids: string[] = [];
+  let bytes = 0;
+  const read = async () => {
+    for (const row of await tx.pageRevision.findMany({ where: { projectId, id: { in: ids } } })) bodies.set(row.id, row);
+    ids = [];
+    bytes = 0;
+  };
+  for (const { history } of rows) {
+    for (const revision of history.revisions) {
+      if (ids.length && (ids.length === IN_CHUNK || bytes + revision.bytes > REVISION_READ_BYTES)) await read();
+      ids.push(revision.id);
+      bytes += revision.bytes;
+    }
+  }
+  if (ids.length) await read();
+  return rows.map(({ basePayload, history, data, limit }) => {
+    const revisions = history.revisions.map(({ id, pageId, userId }) => {
+      const row = bodies.get(id);
+      if (!row || row.pageId !== pageId) throw conflict('Page history changed while moving pages to Trash.');
+      return trashedRevision(row, userId);
+    });
+    const payload = { ...basePayload, revisions, revisionCounts: history.counts } satisfies z.input<typeof pageTrashPayloadSchema>;
+    const size = Buffer.byteLength(JSON.stringify(payload));
+    const root = basePayload.pages[0];
+    if (root && size > limit) throw trashTooLarge(root, size, limit);
+    return { ...data, payload: payload as unknown as Prisma.InputJsonObject };
+  });
+};
+
+/** The caller holds the project lock and replaces the draft in this transaction.
+ * Never include a child that itself has a replacement. */
+export const trashRemovedPages = async (tx: Tx, projectId: string, removed: TreePage[], deletedById?: string) => {
+  if (removed.length === 0) return;
+  await purgeExpiredPageTrash(tx, projectId);
+  const ids = new Set(removed.map((row) => row.id));
+  const roots = removed.filter((row) => !row.parentId || !ids.has(row.parentId));
+  const trees = subtrees(
+    removed,
+    roots.map((row) => row.id),
+  );
+  if (trees.reduce((sum, tree) => sum + tree.length, 0) !== removed.length) throw conflict('The draft is not a tree.');
+  // Many small pages can each have a large history. Bound the serialized payloads
+  // in each write independently of the number of pages in the read.
+  const write = async (batch: string[][]) => {
+    let pending: TrashRow[] = [];
+    let bytes = 0;
+    for (const row of await trashRows(tx, projectId, batch, deletedById)) {
+      if (bytes + row.history.bytes > PAGE_TRASH_MAX_PAYLOAD_BYTES) {
+        await tx.pageTrash.createMany({ data: await loadTrashBatch(tx, projectId, pending) });
+        pending = [];
+        bytes = 0;
+      }
+      pending.push(row);
+      bytes += row.history.bytes;
+    }
+    await tx.pageTrash.createMany({ data: await loadTrashBatch(tx, projectId, pending) });
+  };
+  // Keep an entire subtree together, even if it needs a batch of its own.
+  let batch: string[][] = [];
+  let size = 0;
+  for (const tree of trees) {
+    if (size && size + tree.length > TRASH_BATCH_PAGES) {
+      await write(batch);
+      batch = [];
+      size = 0;
+    }
+    batch.push(tree);
+    size += tree.length;
+  }
+  await write(batch);
+};
+
 export const deletePage = async (projectId: string, id: string, deletedById?: string | null, options: DeletePageOptions = {}) =>
   inTransaction(
     options.within,
@@ -286,119 +530,11 @@ export const deletePage = async (projectId: string, id: string, deletedById?: st
       if (!root) throw notFound('page', { id });
       if (root.branch?.importStagingAt) throw versionImporting();
       const tree = await tx.page.findMany({ where: { projectId, branchId: root.branchId }, select: { id: true, parentId: true } });
-      const ids = subtreeIds(tree, id);
-      const pages = (await Promise.all(chunks(ids).map((chunk) => tx.page.findMany({ where: { projectId, id: { in: chunk } } })))).flat();
-      const order = new Map(ids.map((pageId, index) => [pageId, index]));
-      pages.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-      const [comments, audienceGrants, gitImportSources, revisions] = await Promise.all([
-        Promise.all(chunks(ids).map((chunk) => tx.comment.findMany({ where: { projectId, pageId: { in: chunk } } }))).then((rows) => rows.flat()),
-        Promise.all(chunks(ids).map((chunk) => tx.audienceGrant.findMany({ where: { projectId, pageId: { in: chunk } } }))).then((rows) =>
-          rows.flat(),
-        ),
-        Promise.all(chunks(ids).map((chunk) => tx.pageGitImportSource.findMany({ where: { projectId, pageId: { in: chunk } } }))).then((rows) =>
-          rows.flat(),
-        ),
-        Promise.all(
-          chunks(ids).map((chunk) =>
-            tx.pageRevision.findMany({ where: { projectId, pageId: { in: chunk } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
-          ),
-        ).then((rows) => rows.flat()),
-      ]);
-      await options.afterCommentsRead?.();
-      const authors = new Set(comments.map((comment) => comment.userId));
-      for (const revision of revisions) if (revision.userId) authors.add(revision.userId);
-      const liveAuthors = await lockLiveAuthors(tx, [...authors]);
-      await options.afterAuthorsLocked?.();
-      const basePayload = {
-        schemaVersion: PAGE_TRASH_SCHEMA_VERSION,
-        pages: pages.map((page) => ({
-          id: page.id,
-          parentId: page.parentId,
-          kind: page.kind,
-          title: page.title,
-          slug: page.slug,
-          path: page.path,
-          icon: page.icon,
-          description: page.description,
-          content: page.content,
-          config: page.config,
-          translationKey: page.translationKey,
-          position: page.position,
-          hidden: page.hidden,
-          createdAt: iso(page.createdAt),
-          updatedAt: iso(page.updatedAt),
-        })),
-        comments: comments.flatMap((comment) =>
-          comment.pageId && liveAuthors.has(comment.userId)
-            ? [
-                {
-                  id: comment.id,
-                  pageId: comment.pageId,
-                  userId: comment.userId,
-                  body: comment.body,
-                  resolved: comment.resolved,
-                  anchor: comment.anchor,
-                  createdAt: iso(comment.createdAt),
-                },
-              ]
-            : [],
-        ),
-        audienceGrants: audienceGrants.flatMap((grant) =>
-          grant.pageId
-            ? [{ id: grant.id, audienceId: grant.audienceId, pageId: grant.pageId, scopeKey: grant.scopeKey, createdAt: iso(grant.createdAt) }]
-            : [],
-        ),
-        gitImportSources: gitImportSources.map((source) => ({
-          pageId: source.pageId,
-          path: source.path,
-          createdAt: iso(source.createdAt),
-          updatedAt: iso(source.updatedAt),
-        })),
-      };
-      const limit = options.maxPayloadBytes ?? PAGE_TRASH_MAX_PAYLOAD_BYTES;
-      const history = fitRevisions(
-        basePayload,
-        revisions.map((revision) => ({
-          id: revision.id,
-          pageId: revision.pageId,
-          // An author deleted before the fence is not carried.
-          userId: revision.userId && liveAuthors.has(revision.userId) ? revision.userId : null,
-          createdAt: iso(revision.createdAt),
-          title: revision.title,
-          content: revision.content,
-          description: revision.description,
-          icon: revision.icon,
-          hidden: revision.hidden,
-          config: revision.config,
-          contentBytes: revision.contentBytes,
-          // The database CHECK allows only these two values.
-          reason: revision.reason === 'before-restore' ? ('before-restore' as const) : ('autosave' as const),
-        })),
-        limit,
-      );
-      if (!history) throw trashTooLarge(id, Buffer.byteLength(JSON.stringify(basePayload), 'utf8'), limit);
-      const payload = { ...basePayload, revisions: history.revisions, revisionCounts: history.counts } satisfies z.input<
-        typeof pageTrashPayloadSchema
-      >;
-      const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
-      if (bytes > limit) throw trashTooLarge(id, bytes, limit);
-      const deletedAt = new Date();
+      const rows = await trashRows(tx, projectId, subtrees(tree, [id]), deletedById, options);
+      const [data] = await loadTrashBatch(tx, projectId, rows);
+      if (!data) throw notFound('page', { id });
       const trash = await tx.pageTrash.create({
-        data: {
-          projectId,
-          branchId: root.branchId,
-          languageId: root.languageId,
-          rootPageId: root.id,
-          parentId: root.parentId,
-          position: root.position,
-          title: root.title,
-          kind: root.kind,
-          pageCount: pages.length,
-          deletedById: deletedById ?? null,
-          deletedAt,
-          expiresAt: new Date(deletedAt.getTime() + RETENTION_MS),
-          payload: payload as unknown as Prisma.InputJsonObject,
-        },
+        data,
         select: { id: true, expiresAt: true, pageCount: true },
       });
       // The FK cascade removes the descendants, comments, grants, sources and
@@ -454,8 +590,8 @@ export const purgePageTrashItem = async (projectId: string, trashId: string) =>
 
 /**
  * Put a trashed subtree back with its original ids, under its original parent
- * when that still exists in the same branch and language, else at the top
- * level. A root address another page took meanwhile gets a suffix (`intro` →
+ * or its replacement at the same address in the same branch and language,
+ * else at the top level. An occupied address gets a suffix (`intro` →
  * `intro-2`) and the subtree's paths are recomputed.
  */
 interface RestorePageTrashOptions {
@@ -478,7 +614,7 @@ export const restorePageTrashItem = async (
       const payload = parsePageTrashPayload(item.id, item.rootPageId, item.payload);
       const rows = await tx.page.findMany({
         where: { projectId },
-        select: { id: true, parentId: true, branchId: true, languageId: true, position: true, slug: true, translationKey: true },
+        select: { id: true, parentId: true, branchId: true, languageId: true, position: true, slug: true, path: true, translationKey: true },
       });
       const branchRows = rows.filter((row) => row.branchId === item.branchId);
       if (body.expectedStructureRevision && body.expectedStructureRevision !== pageStructureRevision(branchRows)) {
@@ -489,13 +625,18 @@ export const restorePageTrashItem = async (
         throw conflict('These pages are already back in the tree.', { reason: 'trash_already_restored' });
       }
       const root = payload.pages.find((page) => page.id === item.rootPageId) as PageTrashPayload['pages'][number];
-      const parent = item.parentId ? branchRows.find((row) => row.id === item.parentId && row.languageId === item.languageId) : undefined;
+      const languageRows = branchRows.filter((row) => row.languageId === item.languageId);
+      // Replacing a draft gives even a matching parent a new id. Prefer the old
+      // id if it survived a move, then try the address saved with the child.
+      const separator = root.path.lastIndexOf('/');
+      const parentPath = separator > 0 ? root.path.slice(0, separator) : undefined;
+      const parent = item.parentId
+        ? (languageRows.find((row) => row.id === item.parentId) ?? languageRows.find((row) => row.path === parentPath))
+        : undefined;
       const parentId = parent?.id ?? null;
 
       // The root's address among its new siblings.
-      const siblings = branchRows
-        .filter((row) => row.parentId === parentId && row.languageId === item.languageId)
-        .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+      const siblings = languageRows.filter((row) => row.parentId === parentId).sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
       const slug = siblings.some((row) => row.slug === root.slug)
         ? await uniqueSiblingSlug(tx, projectId, item.languageId, item.branchId, parentId, root.slug)
         : root.slug;
@@ -515,7 +656,7 @@ export const restorePageTrashItem = async (
       }
 
       // A translation link another page of this language took meanwhile stays with it.
-      const takenKeys = new Set(branchRows.flatMap((row) => (row.languageId === item.languageId && row.translationKey ? [row.translationKey] : [])));
+      const takenKeys = new Set(languageRows.flatMap((row) => (row.translationKey ? [row.translationKey] : [])));
       const now = new Date();
       // History that did not fit the payload is gone; the History panel says so.
       const trimmed = (pageId: string) => {

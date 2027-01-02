@@ -865,6 +865,7 @@ export const useMergeBranch = (projectId: string) => {
       qc.invalidateQueries({ queryKey: queryKeys.branches.all(projectId) });
       qc.invalidateQueries({ queryKey: queryKeys.pages.allForProject(projectId) });
       qc.invalidateQueries({ queryKey: queryKeys.pages.historyForProject(projectId) });
+      qc.invalidateQueries({ queryKey: queryKeys.pageTrash.all(projectId) });
     },
   });
 };
@@ -932,6 +933,7 @@ export interface ContentImportSummary {
   updated: number;
   skipped: number;
   assetsImported?: number;
+  trashed?: number;
   assetsSkipped?: number;
   warnings: string[];
   fidelityIssues?: Array<{ kind: 'embed' | 'link'; page: string; reference: string }>;

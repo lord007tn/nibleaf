@@ -5,10 +5,15 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- Git sync now saves page settings in History when a page becomes a folder and lists deletions received during a push.
+- To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. Choose a language to highlight a longer block.
 - Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save.
+- Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save. Pages removed from main during promotion go to Trash, where you can restore them for 30 days.
 - The banner settings now explain that a closed banner stays hidden in the reader’s browser until its message changes.
 - Git sync now distinguishes GitHub rate limits from permission errors and gives steps for fixing file and repository problems.
+- Restoring a version during a Git push import now skips automatic publishing for that push. The imported changes stay in drafts.
 - The admin panel now offers Reload after an update or a failed page load, so an open form stays in place until you choose to reload.
+- Replacing a draft from GitBook or Mintlify now moves removed pages and groups to Trash, where you can restore them for 30 days.
 - Making a site private now requires sign-in immediately on every Nibleaf server. The confirmation explains how long browsers and CDNs may still show previously cached pages and files.
 - The site banner settings now use the word for closing in Bengali, Chinese, French, German, Hindi, Portuguese, Russian, Spanish and Urdu. So does the banner's close button in French, Hindi, Portuguese, Spanish and Urdu.
 - Import warnings, GitBook previews and one-way Git errors now hide credentials and query strings from source links.
@@ -19,6 +24,7 @@ for downloadable self-host assets.
 - Ask AI now uses the current article as soon as the dialog opens, including when a translation is missing. When search finds only one or two sections of another page, Ask AI can read more of that page for context.
 - Compare five Wiki.js alternatives in English and Arabic and learn how to move Markdown pages to Nibleaf.
 - Ghost imports now report cards hidden by unrecognized web audience settings and keep them out of plain-text fallback. In Lexical posts, bold formatting no longer spreads to the next italic word.
+- Typing in large code blocks with many highlighted words is faster. Syntax highlighting is unchanged.
 - Existing pages now show text indented inside tabs, cards and other Markdown components as text in the reader, editor and exports. To keep code as code after upgrading, put it in a fenced code block.
 - The GitBook, Mintlify and ReadMe alternatives pages now compare five tools side by side in English and Arabic. Each page explains how to move your documentation to Nibleaf.
 - On pages over 64 KiB without link definitions, editing words in one standalone component up to 1 KiB can now preserve the Markdown around it.

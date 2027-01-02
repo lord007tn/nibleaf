@@ -1,6 +1,7 @@
 import type { Page, Prisma } from '@nibleaf/database';
 import { PAGE_REVISION_MAX_BYTES } from '@nibleaf/shared/page-history';
 import { revisionBefore, revisionRow, snapshotPage } from '@/lib/page-history';
+import { trashRemovedPages } from './page-trash';
 
 /**
  * What an import owes the pages it writes over. An import that keeps the draft
@@ -18,6 +19,8 @@ export interface ImportHistory {
   written: Map<string, Date>;
   /** Addresses of the pages whose earlier text is over the page history's size limit. */
   tooLarge: string[];
+  /** Page count when Trash changed. Zero means only empty groups moved. */
+  trashed?: number;
 }
 
 export const createImportHistory = (userId?: string): ImportHistory => ({ userId, settled: new Set(), written: new Map(), tooLarge: [] });
@@ -69,7 +72,8 @@ const REPLACED_CHUNK = 20;
 /**
  * Before a replacing import deletes the draft:
  *  - what takes an address hidden in the draft is hidden too, so replacing never shows a page;
- *  - a page that takes a page's address starts its history with the text that page had.
+ *  - a page that takes a page's address starts its history with the text that page had;
+ *  - a row without a match of the same kind in its language goes to Trash.
  */
 export const carryOverToReplacement = async (
   tx: Prisma.TransactionClient,
@@ -82,16 +86,19 @@ export const carryOverToReplacement = async (
     tx.page.findMany({
       where: { projectId, branchId: id },
       orderBy: { id: 'asc' },
-      select: { id: true, languageId: true, kind: true, path: true, hidden: true },
+      select: { id: true, parentId: true, languageId: true, kind: true, path: true, hidden: true },
     });
   const [stored, incoming] = [await read(mainId), await read(branchId)];
   const hide = takesHiddenAddress(stored, incoming).map(({ id }) => id);
   if (hide.length > 0) await tx.page.updateMany({ where: { projectId, branchId, id: { in: hide } }, data: { hidden: true } });
 
-  const nextAt = new Map(incoming.filter(({ kind }) => kind === 'PAGE').map((page) => [address(page), page.id]));
+  const nextAt = new Map(incoming.map((page) => [address(page), page]));
+  const removed = stored.filter((page) => nextAt.get(address(page))?.kind !== page.kind);
+  await trashRemovedPages(tx, projectId, removed, history.userId);
+  if (removed.length) history.trashed = removed.filter((page) => page.kind === 'PAGE').length;
   const replaced = stored.flatMap((page) => {
     const next = page.kind === 'PAGE' ? nextAt.get(address(page)) : undefined;
-    return next ? [{ from: page.id, to: next }] : [];
+    return next?.kind === 'PAGE' ? [{ from: page.id, to: next.id }] : [];
   });
   const now = new Date();
   for (let start = 0; start < replaced.length; start += REPLACED_CHUNK) {

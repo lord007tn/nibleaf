@@ -1466,7 +1466,7 @@ export interface GitConfigStored extends GitConfig {
   lastSyncStatus?: GitSyncStatus;
   /** Latest one-way import, whether manual or from a push. Never includes repository paths. */
   lastImportWarning?: { overLimit: number; listingIncomplete: boolean };
-  /** Present only when the last push sync failed. */
+  /** Fixed reason for a failed push sync or an automatic publish skipped after a restore. */
   lastSyncError?: string;
 }
 

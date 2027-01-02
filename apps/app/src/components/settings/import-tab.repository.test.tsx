@@ -210,6 +210,17 @@ afterEach(async () => {
 });
 
 describe('Mintlify and GitBook imports own their request', () => {
+  it.each([0, 2])('refreshes Trash and only shows a positive page count after replacement (%i pages)', async (trashed) => {
+    mocks.mintlify.mockImplementation(async () => json(200, { data: { ...SUMMARY, trashed } }));
+    await tab('site-a');
+    await ready(MINTLIFY());
+    await press(replaceSwitch());
+    await press(importButton());
+    if (trashed) expect(container.textContent).toContain('Pages moved to Trash: 2');
+    else expect(container.textContent).not.toContain('Pages moved to Trash');
+    expect(refreshed()).toContainEqual(queryKeys.pageTrash.all('site-a'));
+  });
+
   it('sends the normalized Mintlify body for the site, omitting empty optional fields', async () => {
     await tab('site-a');
     await ready(MINTLIFY());
@@ -498,6 +509,11 @@ describe('Mintlify and GitBook imports own their request', () => {
       refusal(500, { code: 'import:failed', details: { mayHaveChanged: true } }),
       () =>
         'The import stopped because of a problem on the server. Some pages, languages or versions may have changed. Check them before you import again. If it keeps failing, contact Nibleaf support on Cloud or your server administrator if you self-host.',
+    ],
+    [
+      'a section that cannot fit in Trash',
+      refusal(413, { code: 'page:trash_too_large', details: { path: 'guides/manual' } }),
+      () => `${t('editor.trash.tooLarge')} (/guides/manual)`,
     ],
     [
       'import:incomplete with its file and path',
