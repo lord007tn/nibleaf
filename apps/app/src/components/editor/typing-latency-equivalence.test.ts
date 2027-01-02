@@ -364,8 +364,9 @@ describe('code highlighting equals CodeBlockLowlight’s', () => {
   it('updates a dense block without scanning decorations one by one (#1331)', () => {
     const editor = load('');
     const { schema } = editor;
-    const source = 'int square(int x) { return x * x; }\n'.repeat(1820);
-    const block = schema.node('codeBlock', { language: 'cpp' }, schema.text(source));
+    // Use a grammar that still paints the entire block above the slow-grammar limit.
+    const source = 'const x = [1, 2, 3, 4, 5, 6, 7, 8];\n'.repeat(1820);
+    const block = schema.node('codeBlock', { language: 'javascript' }, schema.text(source));
     const plugin = highlightPlugins(editor)[0] as Plugin<DecorationSet>;
     const state = EditorState.create({ doc: schema.node('doc', null, block), plugins: [plugin] });
     expect(plugin.getState(state)?.find().length).toBeGreaterThan(14_000);

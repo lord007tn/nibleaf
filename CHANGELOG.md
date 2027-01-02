@@ -10,7 +10,8 @@ for downloadable self-host assets.
 - When a pull request changes during a Git sync, the next sync now picks up the later edit and refreshes the preview.
 - When a GitBook or Mintlify import replaces your draft, you can now restore a group's previous title and settings from History if the new group has the same address and language.
 - Git sync now saves page settings in History when a page becomes a folder and lists deletions received during a push.
-- To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. Choose a language to highlight a longer block.
+- To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. For longer blocks, choose the language yourself.
+- The editor pauses syntax highlighting in C, C++, C# and Arduino blocks longer than about 4,096 characters to keep typing responsive. Colors return when you shorten the block.
 - Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save. Pages removed from main during promotion go to Trash, where you can restore them for 30 days.
 - The banner settings now explain that a closed banner stays hidden in the reader’s browser until its message changes.
 - Git sync now distinguishes GitHub rate limits from permission errors and gives steps for fixing file and repository problems.
