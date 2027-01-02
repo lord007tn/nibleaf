@@ -1,5 +1,6 @@
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
+import { Mapping, StepMap } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import highlight from 'highlight.js/lib/core';
 
@@ -116,13 +117,17 @@ function updateHighlights(previous: DecorationSet, tr: Transaction, options: Hig
   }
   const next = previous.map(tr.mapping, doc);
   if (touched.size === 0) return next;
-  const stale: Decoration[] = [];
+  // DecorationSet.remove scans the remaining spans for each one removed.
+  // Replace whole textblocks in the decoration map only. Inline spans lie
+  // strictly inside their block, so both endpoints map across each other
+  // and the span drops out. Equal sizes keep every other position intact.
+  const replacements: number[] = [];
   const fresh: Decoration[] = [];
-  for (const [pos, node] of touched) {
-    stale.push(...next.find(pos, pos + node.nodeSize));
+  for (const [pos, node] of [...touched].sort(([a], [b]) => a - b)) {
+    replacements.push(pos, node.nodeSize, node.nodeSize);
     if (node.type.name === options.name) fresh.push(...codeBlockDecorations(node, pos, options.lowlight, options.defaultLanguage));
   }
-  return next.remove(stale).add(doc, fresh);
+  return next.map(new Mapping([new StepMap(replacements)]), doc).add(doc, fresh);
 }
 
 /** The one highlighting plugin for code blocks named `name`. */
