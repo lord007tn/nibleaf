@@ -316,6 +316,13 @@ const sameSyncSettings = (current: SyncSettings | undefined, original: SyncSetti
   current.headBranch === original.headBranch &&
   current.contentPath === original.contentPath;
 
+const lockCurrentSettings = async (tx: Prisma.TransactionClient, connection: GitConnection) =>
+  sameSyncSettings(await lockGitConnection(tx, connection.id), connection);
+
+const requireCurrentSettings = async (tx: Prisma.TransactionClient, connection: GitConnection) => {
+  if (!(await lockCurrentSettings(tx, connection))) throw new GitSyncError('git:settings-changed');
+};
+
 export const connectGitHub = async (projectId: string, actorUserId: string, input: ConnectGitInput) => {
   const repository = normalizeRepository(input.repository);
   const baseBranch = normalizeGitBranch(input.baseBranch, 'Base branch');
@@ -490,6 +497,10 @@ export const rotateConnectionWebhookSecret = async (projectId: string, actorUser
 export const getConnectionWebhookSecret = (connection: { webhookSecretEncrypted: string | null }): string | null =>
   connection.webhookSecretEncrypted ? decryptGitSecret(connection.webhookSecretEncrypted) : null;
 
+// Replaying a job or its idempotency key must never run the old request against the new repository.
+const isFinished = (operation: { status: string; error: string | null }) =>
+  operation.status === 'SUCCEEDED' || (operation.status === 'FAILED' && operation.error === 'git:settings-changed');
+
 export const queueGitOperation = async (projectId: string, actorUserId: string | null, input: QueueGitInput) => {
   const connection = await prisma.gitConnection.findUnique({ where: { projectId } });
   if (!connection) throw notFound('git connection', { projectId });
@@ -505,7 +516,7 @@ export const queueGitOperation = async (projectId: string, actorUserId: string |
   });
   if (existing) {
     if (existing.requestHash !== hash) throw badRequest('This idempotency key was already used with a different request.');
-    if (!['SUCCEEDED', 'RUNNING'].includes(existing.status)) {
+    if (!isFinished(existing) && existing.status !== 'RUNNING') {
       await createJob(
         QueueNames.GIT,
         { name: 'process-git-operation', data: { operationId: existing.id } },
@@ -1281,7 +1292,7 @@ const EDIT_REQUEUE_BASE_DELAY_MS = 5000;
  */
 const surfaceConcurrentEdits = async (
   operation: { id: string; kind: string; requestedById: string | null },
-  connection: { id: string; projectId: string; contentPath: string; importBranchId: string | null; importLanguageId: string | null },
+  connection: GitConnection,
   entries: MergeEntry[],
   paths: string[],
   remoteBranchUpdated: boolean,
@@ -1300,13 +1311,12 @@ const surfaceConcurrentEdits = async (
     const requeues = await prisma.gitAuditEvent.count({
       where: { connectionId: connection.id, action: 'operation.requeued_after_edit', metadata: { path: ['operationId'], equals: operation.id } },
     });
-    if (requeues >= MAX_EDIT_REQUEUES) {
-      throw new GitSyncError('git:editing');
-    }
-    await prisma.$transaction([
-      prisma.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'QUEUED', lastSyncError: null } }),
-      prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'QUEUED', completedAt: null, ...forgetCommit } }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      await requireCurrentSettings(tx, connection);
+      if (requeues >= MAX_EDIT_REQUEUES) throw new GitSyncError('git:editing');
+      await tx.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'QUEUED', lastSyncError: null } });
+      await tx.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'QUEUED', completedAt: null, ...forgetCommit } });
+    }, GIT_APPLY_TRANSACTION);
     await createJob(
       QueueNames.GIT,
       { name: 'process-git-operation', data: { operationId: operation.id } },
@@ -1321,21 +1331,22 @@ const surfaceConcurrentEdits = async (
   }
   const snapshot = (entry: MergeEntry) => ({ baseContent: entry.base, oursContent: entry.ours, theirsContent: entry.theirs });
   const error = conflictError(new Set(conflicted.map((entry) => entry.path)), fresh);
-  await prisma.$transaction([
-    prisma.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'CONFLICT', lastSyncError: error } }),
+  await prisma.$transaction(async (tx) => {
+    await requireCurrentSettings(tx, connection);
+    await tx.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'CONFLICT', lastSyncError: error } });
     // Take the operation lock before changing any conflict snapshot.
-    prisma.gitSyncOperation.update({
+    await tx.gitSyncOperation.update({
       where: { id: operation.id, status: 'RUNNING' },
       data: { status: 'CONFLICT', error, completedAt: null, ...forgetCommit },
-    }),
-    ...conflicted.map((entry) =>
-      prisma.gitConflict.upsert({
+    });
+    for (const entry of conflicted) {
+      await tx.gitConflict.upsert({
         where: { operationId_path: { operationId: operation.id, path: entry.path } },
         create: { operationId: operation.id, path: entry.path, ...snapshot(entry) },
         update: { ...snapshot(entry), status: 'OPEN', resolution: null, resolvedContent: null, resolvedById: null, resolvedAt: null },
-      }),
-    ),
-  ]);
+      });
+    }
+  }, GIT_APPLY_TRANSACTION);
   await audit(connection, operation.requestedById, 'operation.conflict_detected', {
     operationId: operation.id,
     files: conflicted.length,
@@ -1365,7 +1376,7 @@ const claimGitOperation = async (operationId: string) => {
           include: { connection: true, conflicts: true },
         });
         if (!operation) throw notFound('git operation', { id: operationId });
-        if (operation.status === 'SUCCEEDED') return null;
+        if (isFinished(operation)) return null;
 
         const now = new Date();
         const staleBefore = new Date(now.getTime() - GIT_OPERATION_CLAIM_TIMEOUT);
@@ -1422,7 +1433,6 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
   const operation = await claimGitOperation(operationId);
   if (!operation) return;
   const connection = operation.connection;
-  const lockCurrentSettings = async (tx: Prisma.TransactionClient) => sameSyncSettings(await lockGitConnection(tx, connection.id), connection);
   try {
     const provider = providerFor(connection);
     const request = (operation.request ?? {}) as unknown as QueueGitInput;
@@ -1586,7 +1596,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     };
     const conflicts = await prisma.$transaction(async (tx) => {
       // Reopens and new rows become visible together with their operation state.
-      await lockGitConnection(tx, connection.id);
+      await requireCurrentSettings(tx, connection);
       await tx.$queryRaw`SELECT id FROM git_sync_operation WHERE id = ${operationId} FOR UPDATE`;
       for (const { entry, conflict } of staleResolutions) {
         await tx.gitConflict.update({
@@ -1715,8 +1725,8 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
             )
           : new Map<string, string | null>();
       // Content changes take the project lock first, as disconnect does.
-      // Reconnect holds the connection while it updates the same ledger rows.
-      await lockGitConnection(tx, connection.id);
+      // A reconnect here rolls back the pages and History along with the ledger.
+      await requireCurrentSettings(tx, connection);
       // Only ledger rows whose recorded base or page link actually changes are
       // written, so a large, mostly unchanged repository keeps the transaction
       // (and the project lock it may hold) short.
@@ -1817,6 +1827,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     try {
       outcome = await prisma.$transaction(applyAndRecordBaseline, GIT_APPLY_TRANSACTION);
     } catch (error) {
+      if (error instanceof GitSyncError && error.code === 'git:settings-changed') throw error;
       if (error instanceof GitApplyConflictError) {
         await surfaceConcurrentEdits(operation, connection, entries, error.paths, operation.kind === 'PUSH' && changes.length > 0, conflictError);
         return;
@@ -1897,7 +1908,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     ) {
       await prisma.$transaction(async (tx) => {
         // A reconnect may have cleared the agreements while the provider was answering.
-        if (!(await lockCurrentSettings(tx))) return;
+        if (!(await lockCurrentSettings(tx, connection))) return;
         const [open] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "git_pull_request"
           WHERE "connectionId"=${connection.id} AND "headBranch"=${sourceBranch} AND state='open'
           AND ("headRepository" IS NULL OR lower("headRepository") = lower(${connection.repository}))
@@ -1924,7 +1935,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       });
     }
     await prisma.$transaction(async (tx) => {
-      const current = await lockCurrentSettings(tx);
+      const current = await lockCurrentSettings(tx, connection);
       if (current) {
         await tx.gitConnection.update({
           where: { id: connection.id },
@@ -1985,7 +1996,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         });
       }
       await prisma.$transaction(async (tx) => {
-        if (await lockCurrentSettings(tx)) {
+        if (await lockCurrentSettings(tx, connection)) {
           await tx.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'FAILED', lastSyncError: failure.stored } });
         }
         await tx.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'FAILED', error: failure.stored, completedAt: new Date() } });
@@ -1993,6 +2004,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     } catch (writeError) {
       throw reportFailure(writeError, operation.id, connection.projectId);
     }
+    if (failure.code === 'git:settings-changed') return;
     if (error instanceof AppError) throw new AppError({ code: error.code, message: failure.message });
     throw failure;
   }

@@ -3233,6 +3233,79 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(await db.prisma.gitFileState.count({ where: { connectionId, path } })).toBe(0);
     });
 
+    it.each([
+      { kind: 'PULL', phase: 'conflicts' },
+      { kind: 'PULL', phase: 'apply' },
+      { kind: 'PULL', phase: 'concurrent edit' },
+      { kind: 'PULL', phase: 'matching edit' },
+      { kind: 'PUSH', phase: 'conflicts' },
+      { kind: 'PUSH', phase: 'apply' },
+    ] as const)('keeps the reconnected site intact when a $kind reaches $phase', async ({ kind, phase }) => {
+      const setup = await connected({ [path]: INTRO });
+      const projectId = setup.project.id;
+      const { connectionId } = await importDocs(setup);
+      const pageId = (await pageAt(setup, 'intro')).id;
+      if (kind === 'PUSH') await commit(setup);
+      const branch = kind === 'PUSH' ? 'nibleaf/docs' : 'main';
+      const unchanged = Object.fromEntries(filesOn(branch));
+      if (phase === 'conflicts') await pages.updatePage(projectId, pageId, { content: 'Local edit' });
+      commitTo(branch, { [path]: mdx('Intro', 'Old repository edit'), 'docs/extra.mdx': mdx('Extra', 'Old repository page') });
+      const input = {
+        kind,
+        idempotencyKey: randomUUID(),
+        ...(kind === 'PULL' ? { sourceRef: 'main' } : { commitMessage: 'Update docs', authorName: 'Author', authorEmail: 'author@example.com' }),
+      };
+      const operation = await workflow.queueGitOperation(projectId, 'synthetic', input);
+      const jobs = vi.mocked((await import('@nibleaf/bullmq')).createJob);
+      jobs.mockClear();
+      const snapshot = async () => ({
+        pages: await db.prisma.page.findMany({ where: { projectId }, orderBy: { id: 'asc' } }),
+        files: await db.prisma.gitFileState.findMany({ where: { connectionId }, orderBy: { path: 'asc' } }),
+        agreements: await db.prisma.gitBranchAgreement.findMany({ where: { connectionId }, orderBy: [{ branch: 'asc' }, { path: 'asc' }] }),
+        history: await db.prisma.pageRevision.findMany({ where: { projectId }, orderBy: { id: 'asc' } }),
+        conflicts: await db.prisma.gitConflict.findMany({ where: { operationId: operation.id }, orderBy: { id: 'asc' } }),
+        connection: await db.prisma.gitConnection.findUniqueOrThrow({
+          where: { projectId },
+          select: { repository: true, lastSyncStatus: true, updatedAt: true },
+        }),
+      });
+      let saved: Awaited<ReturnType<typeof snapshot>> | undefined;
+      const transaction = db.prisma.$transaction.bind(db.prisma);
+      const step = vi.spyOn(db.prisma, '$transaction').mockImplementationOnce(transaction); // Claim.
+      if (phase !== 'conflicts') step.mockImplementationOnce(transaction); // Conflict check.
+      step.mockImplementationOnce(async (work, options) => {
+        if (typeof work !== 'function') throw new Error('Expected interactive transaction');
+        if (phase === 'concurrent edit') await pages.updatePage(projectId, pageId, { content: 'Newer local edit' });
+        if (phase === 'matching edit') await pages.updatePage(projectId, pageId, { content: '\nOld repository edit' });
+        const original = remote.repository;
+        repository(unchanged);
+        await workflow.connectGitHub(projectId, 'synthetic', {
+          repository: 'other/docs',
+          baseBranch: 'main',
+          headBranch: 'nibleaf/docs',
+          contentPath: 'docs',
+          token: 'replacement',
+        });
+        remote.repository = original;
+        saved = await snapshot();
+        return transaction(work, options);
+      });
+      try {
+        await workflow.processGitOperation(operation.id);
+      } finally {
+        step.mockRestore();
+      }
+      expect(saved?.connection).toMatchObject({ repository: 'other/docs', lastSyncStatus: 'IDLE' });
+      expect(await snapshot()).toEqual(saved);
+      const finished = await db.prisma.gitSyncOperation.findUniqueOrThrow({ where: { id: operation.id } });
+      expect(finished).toMatchObject({ status: 'FAILED', error: 'git:settings-changed', completedAt: expect.any(Date) });
+      await workflow.queueGitOperation(projectId, 'synthetic', input);
+      await workflow.processGitOperation(operation.id);
+      expect(jobs).not.toHaveBeenCalled();
+      expect(await db.prisma.gitSyncOperation.findUniqueOrThrow({ where: { id: operation.id } })).toEqual(finished);
+      expect(await snapshot()).toEqual(saved);
+    });
+
     it.each(['claim', 'apply', 'completion'])('locks the connection before waiting on a child row during %s', async (phase) => {
       const setup = await connected({ [path]: INTRO });
       await importDocs(setup);
