@@ -1645,7 +1645,7 @@
   "settings_git_saveerror": "Git کی ترتیبات کو محفوظ نہیں کیا جا سکا",
   "settings_git_save": "محفوظ کریں",
   "settings_git_pipeline_lastsync": "آخری پش سنک {when}",
-  "settings_git_pipeline_restored": "درآمد کے دوران ایک ورژن بحال کیا گیا، اس لیے خودکار اشاعت نہیں ہوئی۔ شائع کرنے سے پہلے مسودوں کا جائزہ لیں۔",
+  "settings_git_pipeline_restored": "درآمد کے دوران ایک نسخہ بحال کیا گیا، اس لیے خودکار اشاعت نہیں ہوئی۔ شائع کرنے سے پہلے مسودوں کا جائزہ لیں۔",
   "settings_git_pipeline_syncfailed": "پش مطابقت پذیری ناکام ہوگئی {when}",
   "settings_git_webhook_title": "پش پر تعینات کریں",
   "settings_git_webhook_description": "ڈیپلائمنٹ برانچ پر ہر پش کے ساتھ اپنی دستاویزات خودکار طور پر اپ ڈیٹ کریں۔",

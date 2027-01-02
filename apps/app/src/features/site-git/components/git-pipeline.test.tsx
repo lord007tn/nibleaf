@@ -129,6 +129,20 @@ describe('GitPipeline over the deployments queries', () => {
     expect(host.textContent).not.toContain(warning);
   });
 
+  it.each([
+    { label: 'a later manual publish', completedAt: LATE, commitMessage: null, visible: false },
+    { label: 'a later restore', completedAt: LATE, commitMessage: 'Rollback to v1', visible: true },
+    { label: 'a publish at the sync time', completedAt: EARLY, commitMessage: null, visible: true },
+  ])('checks the skipped publish notice after $label', async ({ completedAt, commitMessage, visible }) => {
+    server.sites['site-1'] = {
+      attempts: [deployment(4, 'FAILED')],
+      live: [{ ...deployment(3, 'READY'), completedAt, commitMessage }],
+    };
+    await render({ git: { lastSyncAt: EARLY, lastSyncStatus: 'ok', lastSyncError: 'publish:restored' } });
+    expect(detail(2)).toBe(t('settings.git.pipeline.built', { version: 3, pages: 4 }));
+    expect(host.textContent?.includes(t('settings.git.pipeline.restored'))).toBe(visible);
+  });
+
   it('shows no attempts as no builds and not live', async () => {
     await render();
     expect(steps()).toEqual([

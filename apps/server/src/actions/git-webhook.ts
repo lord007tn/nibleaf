@@ -163,5 +163,5 @@ export const runGitWebhookSync = async (organizationId: string, projectId: strin
     lastSyncAt: new Date().toISOString(),
     lastSyncStatus: 'ok',
     lastSyncError: reason,
-  }).catch((error) => logger.warn({ cause: describeError(error), projectId }, 'git webhook sync result could not be saved'));
+  }).catch((error) => logger.warn({ cause: describeError(error), projectId, reason }, 'git webhook sync result could not be saved'));
 };

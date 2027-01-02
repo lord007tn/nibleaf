@@ -86,11 +86,18 @@ export function GitPipeline({
   const { data: liveDeployments } = useLiveDeployments(projectId);
   const sync = pipelineImport(git);
   const build = pipelineBuild(deployments?.[0]);
-  const live = pipelineLive(newestLiveDeployment(deployments, liveDeployments));
+  const latestLive = newestLiveDeployment(deployments, liveDeployments);
+  const live = pipelineLive(latestLive);
 
   const reason = sync.kind === 'syncFailed' && sync.error ? importReasonKey(sync.error) : undefined;
   const importWarning = sync.kind === 'synced' || sync.kind === 'imported' ? gitImportWarning(t, git.lastImportWarning) : undefined;
-  const publishWarning = sync.kind === 'synced' && git.lastSyncError === 'publish:restored' ? t('settings.git.pipeline.restored') : undefined;
+  const publishedSinceSync =
+    sync.kind === 'synced' &&
+    latestLive?.completedAt &&
+    latestLive.completedAt > sync.at &&
+    !/^Rollback to v\d+$/.test(latestLive.commitMessage ?? '');
+  const publishWarning =
+    sync.kind === 'synced' && git.lastSyncError === 'publish:restored' && !publishedSinceSync ? t('settings.git.pipeline.restored') : undefined;
   const importDetail =
     sync.kind === 'syncFailed'
       ? `${t('settings.git.pipeline.syncFailed', { when: dateTime(sync.at) })}${reason ? ` — ${t(reason)}` : ''}`
