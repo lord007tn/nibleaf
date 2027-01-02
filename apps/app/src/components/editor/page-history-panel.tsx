@@ -16,6 +16,7 @@ import { History } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
+import { invalidatePageRevisions } from '@/hooks/api/page-cache';
 import { pageHistoryComparisonQueryOptions, pageHistoryQueryOptions, restorePageHistory } from '@/hooks/api/page-history';
 import { queryKeys } from '@/hooks/api/query-keys';
 import type { Page, PageNode } from '@/hooks/api/types';
@@ -180,11 +181,13 @@ export default function PageHistoryPanel({
                   <>
                     {compared.title.before !== compared.title.after ? (
                       <div className="mt-3 rounded-lg border p-3 text-sm">
-                        <p className="break-words" dir="auto">
-                          − {compared.title.before}
+                        <p className="break-words">
+                          <span className="inline-block w-5">− </span>
+                          <bdi dir="auto">{compared.title.before}</bdi>
                         </p>
-                        <p className="break-words" dir="auto">
-                          + {compared.title.after}
+                        <p className="break-words">
+                          <span className="inline-block w-5">+ </span>
+                          <bdi dir="auto">{compared.title.after}</bdi>
                         </p>
                       </div>
                     ) : null}
@@ -195,7 +198,6 @@ export default function PageHistoryPanel({
                     ) : group && compared.diff.status === 'equal' ? null : (
                       <section
                         className="mt-3 max-h-[45vh] overflow-auto whitespace-pre rounded-lg border bg-muted/20 py-3 font-mono text-xs leading-6"
-                        dir="ltr"
                         aria-label={t('editor.history.diff')}
                       >
                         {compared.diff.lines.map((line, index) => (
@@ -215,8 +217,10 @@ export default function PageHistoryPanel({
                                   : 'px-3 text-muted-foreground'
                             }
                           >
-                            <span aria-hidden>{line.kind === 'added' ? '+ ' : line.kind === 'removed' ? '− ' : '  '}</span>
-                            <bdi>{line.text || ' '}</bdi>
+                            <span aria-hidden className="inline-block w-5">
+                              {line.kind === 'added' ? '+ ' : line.kind === 'removed' ? '− ' : '  '}
+                            </span>
+                            <bdi dir="auto">{line.text || ' '}</bdi>
                           </div>
                         ))}
                       </section>
@@ -254,6 +258,7 @@ export default function PageHistoryPanel({
           setRestoring(true);
           try {
             const saved = await restorePageHistory(projectId, page.id, { source: selected.source, entryId: selected.id }, compared.expectedUpdatedAt);
+            await invalidatePageRevisions(qc, projectId, page.id, 'none');
             await qc.cancelQueries({ queryKey: queryKeys.pages.detail(projectId, page.id), exact: true });
             qc.setQueryData(queryKeys.pages.detail(projectId, page.id), saved);
             onRestored(saved);

@@ -1,4 +1,17 @@
+import type { PageHistoryEntry } from '@nibleaf/shared/page-history';
+import type { QueryClient } from '@tanstack/react-query';
+import { queryKeys } from './query-keys';
 import type { PageNode } from './types';
+
+export const pageHistoryKey = (projectId: string, pageId: string, source: PageHistoryEntry['source']) =>
+  [...queryKeys.pages.historyForProject(projectId), pageId, source] as const;
+
+export async function invalidatePageRevisions(client: QueryClient, projectId: string, pageId: string, refetchType: 'active' | 'none') {
+  const list = { queryKey: pageHistoryKey(projectId, pageId, 'revision'), exact: true };
+  // An older first read could otherwise finish after the save and mark the stale list fresh.
+  await client.cancelQueries(list);
+  await client.invalidateQueries({ ...list, refetchType });
+}
 
 export interface PageMove {
   id: string;

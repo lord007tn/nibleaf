@@ -7,7 +7,7 @@ export const lockPullRequests = async (tx: Prisma.TransactionClient, connectionI
 };
 
 /** Null identifies a row saved before head repositories were recorded. */
-export const ownPull = (repository: string, headRepository: string | null) =>
+const ownPull = (repository: string, headRepository: string | null) =>
   headRepository === null || headRepository.toLowerCase() === repository.toLowerCase();
 
 export const clearClosedBranch = async (
