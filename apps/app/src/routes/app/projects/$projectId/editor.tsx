@@ -1420,6 +1420,7 @@ function EditorPage() {
   );
   const editorLinks = useMemo<EditorLinks>(
     () => ({
+      folderLinks: page?.folderLinks,
       resolve: editorLinkResolver(linkSite, page?.id, { allVersions: allVersionsLoaded }),
       open: (id, section) => void linkedPages.open(id, section),
       href: linkedPages.href,
@@ -1430,7 +1431,7 @@ function EditorPage() {
         return editorLinkResolver(allPages ? linkSiteFor([...allPages, ...lists.flat()]) : null, page?.id)(href);
       },
     }),
-    [linkSite, page?.id, allVersionsLoaded, linkedPages, projectId, otherBranchIds, queryClient, allPages, linkSiteFor],
+    [linkSite, page?.id, page?.folderLinks, allVersionsLoaded, linkedPages, projectId, otherBranchIds, queryClient, allPages, linkSiteFor],
   );
   useEffect(() => {
     const decision = deepLinkBranchDecision({ deepLinkedPageId: deepLinkedPageId.current, page, activeBranchId, branches });

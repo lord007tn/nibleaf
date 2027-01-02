@@ -162,6 +162,7 @@ describe('publish usage queue isolation', () => {
           icon: null,
           description: null,
           content: 'Old content',
+          folderLinks: true,
           config: null,
           translationKey: null,
           position: 0,
@@ -224,6 +225,7 @@ describe('publish usage queue isolation', () => {
           icon: null,
           description: null,
           content: 'Old content',
+          folderLinks: true,
           config: null,
           translationKey: null,
           position: 0,
@@ -272,7 +274,7 @@ describe('publish usage queue isolation', () => {
       { jobId: 'search-rollback-a' },
     );
     expect(mocks.pageFindMany).not.toHaveBeenCalled();
-    expect(mocks.deploymentUpdate.mock.calls[0]?.[0].data.snapshot.pages[0].content).toBe('Old content');
+    expect(mocks.deploymentUpdate.mock.calls[0]?.[0].data.snapshot.pages[0]).toMatchObject({ content: 'Old content', folderLinks: true });
     expect(mocks.deploymentUpdate.mock.calls[0]?.[0].data.approvedSnapshot).toBeNull();
     expect(mocks.recordPublishReady).toHaveBeenCalledWith(job.data, expect.objectContaining({ status: 'READY' }));
   });

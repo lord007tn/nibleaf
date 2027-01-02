@@ -263,6 +263,8 @@ name for `index.md`. This route differs from the GitBook import:
 - Leave `index.md` in its folder. Git sync keeps imported filenames and extensions
   and leaves unedited files unchanged. The index becomes the folder's landing page. For example,
   `/getting-started/webhooks/retries` stays under `/getting-started/webhooks`.
+  In `webhooks/index.md`, a relative link written with a file name such as `./retries.md` opens the retries page in the same folder. In `webhooks/retries.md`, `./index.md` opens the folder’s landing page.
+  Until [#1374](https://github.com/lord007tn/nibleaf/issues/1374) is fixed, pushing to Git moves the folder’s index file and the publish check reports links to and from it as broken.
 - Images stay on ReadMe's server, and you get no warning. Upload each one in the editor
   before you close your ReadMe project.
 - A video address on a line of its own stays a link.

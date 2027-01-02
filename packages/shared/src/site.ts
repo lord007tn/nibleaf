@@ -51,6 +51,8 @@ export interface SnapshotLanguageConfig {
 }
 
 export interface SnapshotPage {
+  /** True on Git folder indexes, false on their peers. Absent preserves legacy link resolution. */
+  folderLinks?: boolean;
   id: string;
   parentId: string | null;
   versionId: string;
@@ -714,6 +716,7 @@ export const buildSnapshot = (project: ProjectRow, pages: PageRow[], generatedAt
         id: page.id,
         parentId: page.parentId,
         versionId: version.id,
+        ...(page.folderLinks !== undefined && { folderLinks: page.folderLinks }),
         createdAt: page.createdAt,
         updatedAt: page.updatedAt,
         languageCode: page.languageCode,

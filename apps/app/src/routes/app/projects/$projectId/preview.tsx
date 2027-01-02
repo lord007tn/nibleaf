@@ -8,7 +8,7 @@ import { displayTitle } from '@nibleaf/shared/page-title';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { ArrowLeft, ChevronDown, Eye } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { publishedVersionSlugFor } from '@/components/editor/docs-version';
+import { publishedBranchSlugs, publishedVersionSlugFor } from '@/components/editor/docs-version';
 import { Markdown, useMathReady } from '@/components/markdown';
 import { QueryErrorState } from '@/components/query-error-state';
 import { DocumentationProjectPreviewLayout, DocumentationThemeProvider } from '@/components/site/documentation-theme-provider';
@@ -332,7 +332,21 @@ function ProjectPreview() {
                       </h1>
                       {page.description ? <p className="mt-2 text-muted-foreground">{page.description}</p> : null}
                     </div>
-                    <Markdown content={page.content} site={{ projectId, lang: activeLanguage?.code, version: activeBranchId }} />
+                    <Markdown
+                      content={page.content}
+                      site={{
+                        projectId,
+                        lang: activeLanguage?.code,
+                        defaultLanguage: languages?.find((item) => item.isDefault)?.code,
+                        version: publishedVersionSlugFor(branches, page.branchId ?? activeBranchId),
+                        path: page.path,
+                        folderLinks: page.folderLinks,
+                        folderScope:
+                          page.folderLinks === undefined
+                            ? undefined
+                            : { languages, versions: Array.from(publishedBranchSlugs(branches ?? []).values(), (slug) => ({ slug })) },
+                      }}
+                    />
                   </>
                 ) : failedQuery ? (
                   <QueryErrorState onRetry={() => void failedQuery.refetch()} retrying={failedQuery.isFetching} />

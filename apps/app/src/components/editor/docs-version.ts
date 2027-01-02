@@ -1,6 +1,11 @@
 import { publishedVersionSlugs } from '@nibleaf/shared/site';
 import type { Branch } from '@/hooks/api/types';
 
+export const publishedBranchSlugs = (branches: readonly Pick<Branch, 'id' | 'name' | 'isDefault' | 'createdAt'>[]) => {
+  const ordered = [...branches].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  return publishedVersionSlugs(ordered);
+};
+
 /**
  * The web-address prefix a branch gets on the published site, or `undefined` for
  * the default version (which lives at the site root). Uses the same slug rules as
@@ -13,8 +18,7 @@ export const publishedVersionSlugFor = (
   if (!branches || !branchId) return undefined;
   const branch = branches.find((item) => item.id === branchId);
   if (!branch || branch.isDefault) return undefined;
-  const ordered = [...branches].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  return publishedVersionSlugs(ordered).get(branchId);
+  return publishedBranchSlugs(branches).get(branchId);
 };
 
 export type DeepLinkBranchDecision = { kind: 'wait' } | { kind: 'done' } | { kind: 'switch'; branchId: string };

@@ -52,6 +52,8 @@
     "./site-language-policy": "./src/site-language-policy.ts",
     "./site-language-redirect": "./src/site-language-redirect.ts",
     "./site-route": "./src/site-route.ts",
+    "./folder-links": "./src/folder-links.ts",
+    "./git-folder-links": "./src/git-folder-links.ts",
     "./site-links": "./src/site-links.ts",
     "./site-nav": "./src/site-nav.ts",
     "./documentation-component-contract": "./src/documentation-component-contract.ts",

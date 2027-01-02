@@ -5,6 +5,7 @@ import { editor_duplicatetitle } from '@nibleaf/i18n/messages/editor_duplicateti
 import { editor_newgroup } from '@nibleaf/i18n/messages/editor_newgroup';
 import { editor_pagetoolarge } from '@nibleaf/i18n/messages/editor_pagetoolarge';
 import { editor_untitled } from '@nibleaf/i18n/messages/editor_untitled';
+import { folderLinkFlags, folderLinkSource, folderLinkSources } from '@nibleaf/shared/git-folder-links';
 import { pageDescriptionText } from '@nibleaf/shared/markdown-text';
 import { isSupportedPageIcon } from '@nibleaf/shared/page-icons';
 import { MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '@nibleaf/shared/page-limits';
@@ -26,6 +27,48 @@ import { assertBranchInProject, getDefaultBranch } from './branches';
 import { versionImporting } from './import-draft';
 import { assertLanguageInProject, getDefaultLanguage } from './languages';
 import { logFirstContentEdit } from './platform-events';
+
+/** Only editor responses need Git link context. A single-page read needs to
+ * know whether another page in the same version and language is an index. */
+export async function editorFolderLinks(projectId: string, branchId: string, languageId?: string): Promise<ReturnType<typeof folderLinkFlags>> {
+  const indexPaths = ['/index.md', '/index.mdx'].map((endsWith) => ({ path: { endsWith, mode: 'insensitive' as const } }));
+  const { files, ...connection } = folderLinkSources.gitConnection.select;
+  const project = await prisma.project.findUniqueOrThrow({
+    where: { id: projectId },
+    select: {
+      gitSettings: folderLinkSources.gitSettings,
+      gitConnection: { select: { ...connection, id: true, files: { ...files, where: { ...files.where, OR: indexPaths } } } },
+      languages: { select: { id: true, code: true, isDefault: true } },
+      branches: {
+        where: { importStagingAt: null },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+        select: { id: true, name: true, isDefault: true },
+      },
+    },
+  });
+  // Reading a single editor page must not load the entire page tree.
+  const sync = project.gitConnection;
+  const indexes = sync?.files.flatMap((file) => (file.pageId ? [file.pageId] : [])) ?? [];
+  const candidates = await prisma.page.findMany({
+    where: {
+      projectId,
+      branchId,
+      languageId,
+      kind: 'PAGE',
+      OR: [{ id: { in: indexes } }, { gitImportSource: { OR: indexPaths } }],
+    },
+    select: { id: true, branchId: true, languageId: true, kind: true, path: true, ...folderLinkSource },
+  });
+  // A flat file can supersede a one-way import or make an index binding ambiguous.
+  if (sync && candidates.length) {
+    const others = await prisma.gitFileState.findMany({
+      where: { ...files.where, connectionId: sync.id, pageId: { in: candidates.map((page) => page.id) }, NOT: { OR: indexPaths } },
+      select: files.select,
+    });
+    sync.files.push(...others);
+  }
+  return folderLinkFlags(project, candidates);
+}
 
 /** Flat list of a project's pages on one branch (the default branch when none is
  *  given), ordered for tree assembly on the client. Scoped to a single language

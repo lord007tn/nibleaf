@@ -310,6 +310,31 @@ it('rewrites an absolute project-home URL without reusing the current page path'
   ).toBe('/sites/p1/ar#install');
 });
 
+it('applies Git folder links inside language and version prefixes without changing other links', () => {
+  const site = { projectId: 'p1', path: 'api/reference', lang: 'ar', defaultLanguage: 'en', version: 'v2', folderLinks: true };
+  expect(resolveDocHref('./errors.md#retry', site)).toBe('/sites/p1/ar/v2/api/reference/errors#retry');
+  expect(resolveDocHref('../index.mdx?x=1#top', site)).toBe('/sites/p1/ar/v2/api?x=1#top');
+  expect(resolveDocHref('/index.md', site)).toBe('/sites/p1/ar/v2/index.md');
+  const peer = { ...site, path: 'api/reference/errors', folderLinks: false };
+  expect(resolveDocHref('./index.mdx', peer)).toBe('/sites/p1/ar/v2/api/reference');
+  expect(resolveDocHref('./other.md', peer)).toBe('/sites/p1/ar/v2/api/reference/other.md');
+  expect(resolveDocHref('./index.md', { ...peer, folderLinks: undefined })).toBe('/sites/p1/ar/v2/api/reference/index.md');
+  for (const href of [
+    './guide',
+    './reference/errors',
+    './image.png',
+    './release-1.10',
+    '#top',
+    '?query=1',
+    '/guide.md',
+    './manual.pdf',
+    'https://elsewhere.test/docs/index.md',
+    '/api/public/assets/p/index.md',
+  ]) {
+    expect(resolveDocHref(href, site)).toBe(resolveDocHref(href, { ...site, folderLinks: undefined }));
+  }
+});
+
 it('keeps uploaded files outside the page, version and language prefixes', () => {
   const file = '/api/public/assets/projects/p1/assets/manual.pdf?download=1#page=2';
   const site = { projectId: 'p1', lang: 'ar', defaultLanguage: 'en', version: 'v2' };

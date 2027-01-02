@@ -345,6 +345,16 @@ describe('getSitePage lede vs excerpt', () => {
     expect(result.page.excerpt.length).toBeLessThanOrEqual(160);
   });
 
+  it.each([true, false])('delivers the frozen folderLinks value (%s) without any source fields', async (folderLinks) => {
+    mocks.deploymentFindFirst.mockResolvedValueOnce({ id: `deployment-folder-${folderLinks}`, version: 1 });
+    mocks.deploymentFindUnique.mockResolvedValueOnce({
+      snapshot: { ...snapshot, pages: [{ ...snapshot.pages[0], folderLinks, gitImportSource: { path: 'private-root/index.md' } }] },
+    });
+    const result = await getSitePage('project-1', 'authentication');
+    expect(result.page.folderLinks).toBe(folderLinks);
+    expect(JSON.stringify(result)).not.toMatch(/private-root|gitImportSource/);
+  });
+
   it('serves a public page as title, summary, and authored Markdown', async () => {
     const result = await getSitePageMarkdown('project-1', 'authentication');
     expect(result).toEqual({

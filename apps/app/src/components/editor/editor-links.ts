@@ -28,6 +28,7 @@ export type EditorLinkTarget =
 
 /** What the page editor offers its links: resolution and opening a page. */
 export interface EditorLinks {
+  folderLinks?: boolean;
   /** Where `href`, written on the open page, leads. */
   resolve: (href: string) => EditorLinkTarget;
   /** Open a page of this site in the editor, in this tab, after the open page is saved, at
@@ -100,6 +101,7 @@ export function editorSiteSnapshot(input: EditorSiteInput): SiteSnapshot | null 
             title: page.title,
             slug: page.slug,
             path: page.path,
+            folderLinks: page.folderLinks,
             icon: page.icon,
             description: page.description,
             content: '',

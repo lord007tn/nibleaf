@@ -318,7 +318,17 @@ function GitPreviewPage({ snapshot, filesUrl }: { snapshot: SiteSnapshot; filesU
               </div>
               <Markdown
                 content={page.content}
-                site={{ projectId, lang: page.languageCode, defaultLanguage, version: versionSlug, languages, path: page.path, rehypePlugins }}
+                site={{
+                  projectId,
+                  lang: page.languageCode,
+                  defaultLanguage,
+                  version: versionSlug,
+                  languages,
+                  path: page.path,
+                  folderLinks: page.folderLinks,
+                  folderScope: { versions: scope.versions, languages },
+                  rehypePlugins,
+                }}
               />
             </>
           ) : (

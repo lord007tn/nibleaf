@@ -145,10 +145,15 @@ export const validateThemeRepositoryManifest = (
   return issues;
 };
 
-const defaultLanguageOf = (snapshot: SiteSnapshot): SnapshotLanguage | undefined =>
-  snapshot.project.languages.find((item) => item.isDefault) ?? snapshot.project.languages[0];
-const defaultVersionOf = (snapshot: SiteSnapshot): SnapshotVersion | undefined =>
-  snapshot.project.versions.find((item) => item.isDefault) ?? snapshot.project.versions[0];
+type ContentScope = {
+  project: {
+    languages: Pick<SnapshotLanguage, 'code' | 'isDefault'>[];
+    versions: Pick<SnapshotVersion, 'id' | 'isDefault' | 'slug'>[];
+  };
+};
+
+const defaultLanguageOf = (snapshot: ContentScope) => snapshot.project.languages.find((item) => item.isDefault) ?? snapshot.project.languages[0];
+const defaultVersionOf = (snapshot: ContentScope) => snapshot.project.versions.find((item) => item.isDefault) ?? snapshot.project.versions[0];
 
 const languageDirectory = (snapshot: SiteSnapshot, languageCode: string): string =>
   languageCode === defaultLanguageOf(snapshot)?.code ? '' : safeThemePathSegment(languageCode);
@@ -177,7 +182,7 @@ export const themeContentPath = (page: SnapshotPage, snapshot: SiteSnapshot, con
 /** Inverse of themeContentPath: which version/language a repository file
  * belongs to. Returns null for files outside the content root or paths that
  * cannot be attributed unambiguously. */
-export const themeContentLocation = (path: string, snapshot: SiteSnapshot, contentPath = 'content'): ThemeContentLocation | null => {
+export const themeContentLocation = (path: string, snapshot: ContentScope, contentPath = 'content'): ThemeContentLocation | null => {
   const normalized = path.replace(/\\/g, '/').replace(/^\/+/, '');
   const root = normalizedContentPath(contentPath);
   if (root && !normalized.startsWith(`${root}/`)) return null;

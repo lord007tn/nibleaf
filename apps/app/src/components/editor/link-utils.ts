@@ -20,7 +20,7 @@ const BARE_DOMAIN_RE = /^[\w-]+(\.[\w-]+)+(:\d+)?([/?#].*)?$/;
  * document-relative `./path`, `../path` and bare relative paths, and bare
  * domains (auto-prefixed with https://).
  */
-export function normalizeLinkUrl(raw: string): string | null {
+export function normalizeLinkUrl(raw: string, folderLinks?: boolean): string | null {
   const url = raw.trim();
   if (!url) {
     return null;
@@ -37,6 +37,9 @@ export function normalizeLinkUrl(raw: string): string | null {
   if (url.startsWith('./') || url.startsWith('../')) {
     return url;
   }
+  // A bare Markdown filename can also look like a domain. Preserve these
+  // file links where the published reader treats them as folder links.
+  if (folderLinks !== undefined && /^[\w-]+\.mdx?(?:[?#].*)?$/i.test(url) && (folderLinks || /^index\./i.test(url))) return url;
   // Bare domains next (checked before schemes: `docs.foo.io:8080/bar` would
   // otherwise read as a `docs.foo.io:` scheme). Upgraded to https.
   if (BARE_DOMAIN_RE.test(url)) {
