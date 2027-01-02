@@ -75,8 +75,17 @@ export const themeRepositoryTemplateId = (snapshot: SiteSnapshot, override?: The
   return typeof configured === 'string' && THEME_PRESET_IDS.includes(configured as ThemePresetId) ? (configured as ThemePresetId) : 'harbor';
 };
 
-const V1_MESSAGE =
-  'This repository uses Nibleaf repository schema v1 (nibleaf.theme.json + .nibleaf/snapshot.json), which is no longer supported. Remove those generated files and push again from Nibleaf to regenerate the docs.json layout (schema v2).';
+export const themeManifestMessages = {
+  legacy:
+    'This repository uses Nibleaf repository schema v1 (nibleaf.theme.json + .nibleaf/snapshot.json), which is no longer supported. Remove those generated files and push again from Nibleaf to regenerate the docs.json layout (schema v2).',
+  manifest: `Use an unchanged Nibleaf repository manifest v${THEME_REPOSITORY_SCHEMA_VERSION} (${THEME_REPOSITORY_MANIFEST_PATH}).`,
+  project: 'The theme repository belongs to a different Nibleaf project.',
+  contract: 'This Nibleaf runtime contract is not supported.',
+  template: 'This repository must use Harbor, Manuscript, or Signal template contract v2.',
+} as const;
+
+export const themeTemplateMismatch = (templateId: ThemePresetId, expectedTemplateId: ThemePresetId) =>
+  `This repository contains ${templateId}, but the Nibleaf project is configured for ${expectedTemplateId}.`;
 
 export const validateThemeRepositoryManifest = (
   manifestText: string | undefined,
@@ -91,14 +100,14 @@ export const validateThemeRepositoryManifest = (
     manifest = undefined;
   }
   if (manifest?.kind === THEME_REPOSITORY_KIND && (manifest.schemaVersion as number | undefined) === 1) {
-    return [{ path: THEME_REPOSITORY_LEGACY_MANIFEST_PATH, code: 'MANIFEST_INVALID', message: V1_MESSAGE }];
+    return [{ path: THEME_REPOSITORY_LEGACY_MANIFEST_PATH, code: 'MANIFEST_INVALID', message: themeManifestMessages.legacy }];
   }
   if (!manifest || manifest.kind !== THEME_REPOSITORY_KIND || manifest.schemaVersion !== THEME_REPOSITORY_SCHEMA_VERSION) {
     return [
       {
         path: THEME_REPOSITORY_MANIFEST_PATH,
         code: 'MANIFEST_INVALID',
-        message: `Use an unchanged Nibleaf repository manifest v${THEME_REPOSITORY_SCHEMA_VERSION} (${THEME_REPOSITORY_MANIFEST_PATH}).`,
+        message: themeManifestMessages.manifest,
       },
     ];
   }
@@ -106,24 +115,24 @@ export const validateThemeRepositoryManifest = (
     issues.push({
       path: THEME_REPOSITORY_MANIFEST_PATH,
       code: 'MANIFEST_INVALID',
-      message: 'The theme repository belongs to a different Nibleaf project.',
+      message: themeManifestMessages.project,
     });
   }
   if (manifest.runtime?.contractVersion !== THEME_RUNTIME_CONTRACT_VERSION) {
-    issues.push({ path: THEME_REPOSITORY_MANIFEST_PATH, code: 'UNSUPPORTED_CONTRACT', message: 'This Nibleaf runtime contract is not supported.' });
+    issues.push({ path: THEME_REPOSITORY_MANIFEST_PATH, code: 'UNSUPPORTED_CONTRACT', message: themeManifestMessages.contract });
   }
   const templateId = manifest.template?.id;
   if (!(typeof templateId === 'string' && THEME_PRESET_IDS.includes(templateId as ThemePresetId)) || manifest.template?.version !== 2) {
     issues.push({
       path: THEME_REPOSITORY_MANIFEST_PATH,
       code: 'UNSUPPORTED_TEMPLATE',
-      message: 'This repository must use Harbor, Manuscript, or Signal template contract v2.',
+      message: themeManifestMessages.template,
     });
   } else if (expectedTemplateId && templateId !== expectedTemplateId) {
     issues.push({
       path: THEME_REPOSITORY_MANIFEST_PATH,
       code: 'MANIFEST_INVALID',
-      message: `This repository contains ${templateId}, but the Nibleaf project is configured for ${expectedTemplateId}.`,
+      message: themeTemplateMismatch(templateId, expectedTemplateId),
     });
   }
   return issues;

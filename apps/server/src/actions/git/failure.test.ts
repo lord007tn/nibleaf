@@ -1,6 +1,7 @@
+import { validateThemeRepositoryManifest } from '@nibleaf/shared/theme-repository';
 import { describe, expect, it } from 'vitest';
 import { AppError } from '@/errors';
-import { gitFailure, publicGitFailure, renameConflict } from './failure';
+import { GitSyncError, gitFailure, publicGitFailure, renameConflict, themeFailure } from './failure';
 
 describe('Git failure codes', () => {
   it.each([
@@ -18,7 +19,8 @@ describe('Git failure codes', () => {
   });
 
   it.each([
-    ['non-fast-forward', 'git:conflict'],
+    ['non-fast-forward', 'git:retry'],
+    ['The remote branch changed during the push. Retry after reconciliation.', 'git:retry'],
     ['Bad credentials', 'git:access'],
     ['connect ECONNREFUSED', 'git:connection'],
     ['Service not configured', 'git:unavailable'],
@@ -28,20 +30,82 @@ describe('Git failure codes', () => {
     expect(gitFailure(new Error(message)).code).toBe(code);
   });
 
-  it('recognizes a provider size limit', () => {
-    const error = new AppError({ code: 'provider:unavailable', message: 'Git sync cannot read docs/start.md: files must be 2 MB or smaller.' });
-    expect(gitFailure(error).code).toBe('git:large');
+  it.each([
+    [403, 'API rate limit exceeded', 'git:rate-limited'],
+    [403, 'You have exceeded a secondary rate limit', 'git:rate-limited'],
+    [422, 'Protected branch update failed', 'git:access'],
+    [422, 'Repository rule violations found', 'git:access'],
+    [422, 'Update is not a fast forward', 'git:retry'],
+    [422, 'Draft pull requests are not supported in this repository', 'git:drafts'],
+    [409, 'Git Repository is empty', 'git:empty'],
+    [422, 'validation failed', 'git:failed'],
+  ] as const)('classifies GitHub %i %s', (status, message, code) => {
+    const failure = gitFailure(new AppError({ code: 'provider:unavailable', message, details: { provider: 'github', status } }));
+    expect(failure.code).toBe(code);
+    expect(failure.message).toBe(`GitHub ${status}.`);
+  });
+
+  it('recognizes a primary limit from the response headers', () => {
+    const cause = { response: { headers: { 'x-ratelimit-remaining': '0' } } };
+    expect(gitFailure(new AppError({ code: 'provider:unavailable', details: { status: 403 }, cause })).code).toBe('git:rate-limited');
   });
 
   it('keeps both names for a rename decision', () => {
     const value = renameConflict([
-      ['occupied', 'docs/start.md', 'docs/start.mdx'],
-      ['moved', 'docs/end.md', 'hidden?query'],
+      ['occupied', 'docs/C#.md', 'docs/C#.mdx'],
+      ['moved', 'docs/@acme/core.md', 'docs/100%/ج‌و‍د.mdx'],
     ]);
-    expect(value).not.toContain('query');
-    expect(publicGitFailure(value, 'CONFLICT')).toMatch(/docs\/start.md becomes docs\/start.mdx.*docs\/end.md belongs in the file/);
+    expect(publicGitFailure(value, 'CONFLICT')).toMatch(/docs\/C#.md becomes docs\/C#.mdx.*docs\/@acme\/core.md belongs in docs\/100%\/ج‌و‍د.mdx/);
     expect(publicGitFailure(value, 'FAILED')).toBe('git:failed');
-    expect(publicGitFailure('git:conflict:unfinished', 'CONFLICT')).toBe('git:conflict');
-    expect(publicGitFailure('git:conflict:[["large","first","second?query"]]', 'CONFLICT')).not.toContain('query');
+  });
+
+  it.each([
+    'docs/https://host/file',
+    '//host/file',
+    '/etc/file',
+    'user:pass@host/file',
+    'docs/../file',
+    'docs/\u202e.md',
+    'docs/\u0000file',
+    'x'.repeat(201),
+    'docs/file?token=fixture',
+  ])('falls back for %j', (name) => {
+    expect(renameConflict([['occupied', 'intro.md', name]])).toBe('git:conflict');
+    expect(new GitSyncError('git:folder', [name, 'main', 'en']).stored).toBe('git:folder');
+    expect(publicGitFailure(`git:conflict:${JSON.stringify([['occupied', name, 'intro.md']])}`, 'CONFLICT')).toBe('git:conflict');
+    expect(publicGitFailure(`git:folder:${JSON.stringify([name, 'main', 'en'])}`, 'FAILED')).toBe('git:folder');
+  });
+
+  it('rebuilds manifest messages for the configured template', () => {
+    const manifest = { kind: 'nibleaf-theme-repository', schemaVersion: 2, project: { id: 'other' }, template: { id: 'signal', version: 2 } };
+    const issues = validateThemeRepositoryManifest(JSON.stringify(manifest), 'project', 'harbor');
+    const error = themeFailure(issues);
+    expect(error.stored).toBe('git:theme:["project","contract","signal-harbor"]');
+    expect(publicGitFailure(error.stored, 'FAILED')).toBe(`Theme repository validation failed: ${issues.map((issue) => issue.message).join(' ')}`);
+  });
+
+  it('requires complete, bounded tuples', () => {
+    for (const text of ['unfinished', '[["large","a","b","c"]]', JSON.stringify(new Array(21).fill(['large', 'a', 'b']))]) {
+      expect(publicGitFailure(`git:conflict:${text}`, 'CONFLICT')).toBe('git:conflict');
+    }
+    expect(publicGitFailure('git:folder:["a","main","en","extra"]', 'FAILED')).toBe('git:folder');
+    expect(publicGitFailure(`git:page-limit:${JSON.stringify(new Array(21).fill('docs/a'))}`, 'FAILED')).toBe('git:page-limit');
+    expect(publicGitFailure('git:theme:["unknown"]', 'FAILED')).toBe('git:theme');
+  });
+
+  it.each([
+    ['git:folder:["docs/C#.md","main","en"]', /docs\/C#.md is outside the main\/en.*Move or remove/],
+    ['git:page-limit:["docs/@scope/page.md"]', /2 MiB page limit: docs\/@scope\/page.md.*Split/],
+    ['git:large:["docs/page.md"]', /docs\/page.md.*2 MB.*Split/],
+    ['git:tree', /tree.*Narrow the content path/],
+    ['git:total', /64 MiB.*Narrow the content path/],
+    ['git:files', /2,500.*Narrow the content path/],
+    ['git:theme:["project","contract"]', /different Nibleaf project.*runtime contract/],
+    ['git:retry', /run the sync again/i],
+    ['git:editing', /pages kept changing.*run the sync again/i],
+    ['git:empty', /repository is empty/i],
+    ['git:drafts', /Draft pull requests/],
+  ] as const)('shows the next step for %s', (value, detail) => {
+    expect(publicGitFailure(value, 'FAILED')).toMatch(detail);
   });
 });

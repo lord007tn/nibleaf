@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { gitFailure, publicGitFailure } from './failure';
 import { GitHubProvider } from './github';
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
@@ -130,6 +131,23 @@ describe('GitHub provider adapter', () => {
 
     await expect(provider.listThemeRepositoryFiles('acme/docs', 'head-sha', 'content')).rejects.toThrow(/\.nibleaf\/snapshot\.json.*2 MB or smaller/);
     expect(request).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [true, 0, 'git:tree'],
+    [false, 2501, 'git:files'],
+    [false, 34, 'git:total'],
+  ] as const)('explains listing limit %s %i', async (truncated, count, code) => {
+    const tree = Array.from({ length: count }, (_, index) => ({
+      type: 'blob',
+      path: `docs/${index}.md`,
+      sha: 'fixture',
+      size: count === 34 ? 2_000_000 : 1,
+    }));
+    const provider = new GitHubProvider('token', async () => json({ truncated, tree }));
+    const result = await provider.listThemeRepositoryFiles('acme/docs', 'main', 'docs').catch(gitFailure);
+    expect(result).toMatchObject({ stored: code });
+    expect(publicGitFailure(code, 'FAILED')).toContain('Narrow the content path.');
   });
 
   it('lists a Markdown file over the size limit as too large, and reads the others', async () => {

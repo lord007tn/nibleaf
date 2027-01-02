@@ -1,6 +1,7 @@
 import { themeRepositoryOwnershipForPath } from '@nibleaf/shared/theme-repository';
 import { Octokit, RequestError } from 'octokit';
 import { AppError } from '@/errors';
+import { GitSyncError, listingLimits } from './failure';
 import type { GitCommitInput, GitProviderClient, RemoteFile, RemotePullRequest } from './types';
 
 const BLOB_FETCH_CONCURRENCY = 8;
@@ -29,11 +30,11 @@ interface GitHubTreeFile {
 class GitHubProviderError extends AppError {
   readonly providerStatus?: number;
 
-  constructor(message: string, options?: { cause?: unknown; status?: number }) {
+  constructor(message: string | GitSyncError, options?: { cause?: unknown; status?: number }) {
     super({
       code: 'provider:unavailable',
-      message,
-      ...(options?.cause === undefined ? {} : { cause: options.cause }),
+      message: typeof message === 'string' ? message : message.message,
+      cause: typeof message === 'string' ? options?.cause : message,
       ...(options?.status === undefined ? {} : { details: { provider: 'github', status: options.status } }),
     });
     this.name = 'GitHubProviderError';
@@ -137,7 +138,7 @@ export class GitHubProvider implements GitProviderClient {
 
   async listMarkdownFiles(repository: string, ref: string, contentPath: string) {
     const prefix = contentPath ? `${contentPath.replace(/^\/+|\/+$/g, '')}/` : '';
-    return this.listFiles(repository, ref, (entry) => entry.path.startsWith(prefix) && /\.mdx?$/i.test(entry.path), 2000, 'Markdown');
+    return this.listFiles(repository, ref, (entry) => entry.path.startsWith(prefix) && /\.mdx?$/i.test(entry.path), 'git:markdown');
   }
 
   async listThemeRepositoryFiles(repository: string, ref: string, contentPath: string) {
@@ -145,8 +146,7 @@ export class GitHubProvider implements GitProviderClient {
       repository,
       ref,
       (entry) => themeRepositoryOwnershipForPath(entry.path, contentPath) !== null,
-      2500,
-      'theme repository',
+      'git:files',
       (path) => themeRepositoryOwnershipForPath(path, contentPath) === 'SHARED',
     );
   }
@@ -167,8 +167,7 @@ export class GitHubProvider implements GitProviderClient {
     repository: string,
     ref: string,
     include: (entry: GitHubTreeFile) => boolean,
-    limit: number,
-    label: string,
+    limitCode: keyof typeof listingLimits,
     skipTooLarge: (path: string) => boolean = () => true,
   ): Promise<RemoteFile[]> {
     const [owner, repo] = repoParts(repository);
@@ -177,7 +176,7 @@ export class GitHubProvider implements GitProviderClient {
       'Could not list the GitHub repository.',
     );
     if (response.data.truncated) {
-      throw new GitHubProviderError('The repository tree is too large for safe Git sync. Narrow the content path.');
+      throw new GitHubProviderError(new GitSyncError('git:tree'));
     }
     const listed = response.data.tree
       .flatMap((entry) =>
@@ -187,17 +186,17 @@ export class GitHubProvider implements GitProviderClient {
       )
       .filter(include);
     const unknownSize = listed.find((entry) => entry.size === undefined);
-    if (unknownSize) throw new GitHubProviderError(`Git sync cannot safely size ${unknownSize.path}. Refresh the repository tree and try again.`);
+    if (unknownSize) throw new GitHubProviderError(new GitSyncError('git:size-unknown', [unknownSize.path]));
     const isOversized = (entry: GitHubTreeFile) => (entry.size ?? 0) > MAX_BLOB_SIZE;
     const oversized = listed.find((entry) => isOversized(entry) && !skipTooLarge(entry.path));
     const entries = listed.filter((entry) => !isOversized(entry));
-    if (oversized) throw new GitHubProviderError(`Git sync cannot read ${oversized.path}: files must be 2 MB or smaller.`);
+    if (oversized) throw new GitHubProviderError(new GitSyncError('git:large', [oversized.path]));
     const totalSize = entries.reduce((total, entry) => total + (entry.size ?? 0), 0);
     if (totalSize > MAX_TOTAL_BLOB_SIZE) {
-      throw new GitHubProviderError('Git sync is limited to 64 MiB of managed text per connection. Narrow the content path.');
+      throw new GitHubProviderError(new GitSyncError('git:total'));
     }
-    if (entries.length > limit) {
-      throw new GitHubProviderError(`Git sync is limited to ${limit.toLocaleString('en-US')} ${label} files per connection.`);
+    if (entries.length > listingLimits[limitCode]) {
+      throw new GitHubProviderError(new GitSyncError(limitCode));
     }
     // Large documentation repositories can contain thousands of Markdown
     // blobs. Fetch a small parallel window instead of bursting all requests at

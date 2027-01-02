@@ -1420,6 +1420,8 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       const resolve = async (setup: Fixture, operation: Awaited<ReturnType<typeof commit>>, path: string, choice: 'OURS' | 'THEIRS') => {
         const conflict = operation.conflicts.find((item) => item.path === path);
         await workflow.resolveGitConflict(setup.project.id, conflict?.id ?? '', 'synthetic', choice);
+        const queued = (await workflow.getGitWorkspaceStatus(setup.project.id))?.operations.find((item) => item.id === operation.id);
+        expect(queued).toMatchObject({ status: 'QUEUED', error: null });
         await workflow.processGitOperation(operation.id);
         return db.prisma.gitSyncOperation.findUniqueOrThrow({ where: { id: operation.id }, include: { conflicts: true } });
       };
@@ -1515,6 +1517,9 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       await connect(setup);
 
       await expect(importDocs(setup)).rejects.toThrow(/nothing was changed in Nibleaf.*docs\/fr\/intro\.mdx is outside the main\/en content folder/);
+      expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.lastSyncError).toMatch(
+        /docs\/fr\/intro\.mdx is outside the main\/en.*Move or remove/,
+      );
       expect(await pagesOf(setup)).toEqual([]);
       await commit(setup);
       expect(pullRequest()).toEqual({ added: [], changed: [], deleted: [] });
@@ -1684,7 +1689,9 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       // The Nibleaf branch never had new.mdx. Without the lookup, that reads as deleted there.
       remote.versionsUnavailable = true;
       await expect(commit(setup)).rejects.toThrow(/docs\/new\.mdx/);
-      expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.lastSyncError).toBe('git:failed');
+      expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.lastSyncError).toMatch(
+        /docs\/new\.mdx.*disconnect the repository and connect it again/,
+      );
       expect(await pagesOf(setup)).toEqual(['intro', 'new']);
       expect(remote.repository?.heads.get('nibleaf/docs')).toBe(before);
 

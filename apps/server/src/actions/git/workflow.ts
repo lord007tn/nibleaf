@@ -22,7 +22,6 @@ import { getCurrentSnapshot } from '../deployments';
 import { createImportHistory } from '../import-overwrite';
 import { pageNoindex, serializeGitPage } from '../importers/content';
 import { describeError } from '../importers/describe-error';
-import { importName } from '../importers/repository-file';
 import { getDefaultLanguage } from '../languages';
 import { isSiteMemberRequest } from '../reader-access';
 import {
@@ -37,7 +36,7 @@ import {
   readsAsText,
 } from './apply';
 import { decryptGitSecret, encryptGitSecret, gitCredentialFingerprint } from './crypto';
-import { GitSyncError, gitFailure, publicGitFailure, type Rename, renameConflict } from './failure';
+import { GitSyncError, gitFailure, githubStatus, MAX_EDIT_REQUEUES, publicGitFailure, type Rename, renameConflict, themeFailure } from './failure';
 import { GitHubProvider } from './github';
 import { gitBlobSha, untrustedAgreements } from './older-agreements';
 import { isLivePreview, LISTED_PREVIEW, listedPreview, newestPreviews } from './preview-lifetime';
@@ -50,7 +49,7 @@ const log = createLogger({ module: 'git' });
 
 const reportFailure = (error: unknown, operationId: string, projectId?: string) => {
   const failure = gitFailure(error);
-  log.error({ projectId, operationId, code: failure.code, cause: describeError(error) }, 'Git sync failed');
+  log.error({ projectId, operationId, status: githubStatus(error), code: failure.code, cause: describeError(error) }, 'Git sync failed');
   return failure;
 };
 
@@ -571,7 +570,7 @@ type LastRead =
   | { kind: 'read'; versions: ReadonlyMap<string, string> }
   /** Never read, as far as anything says. */
   | { kind: 'unread' }
-  | { kind: 'failed'; branch: string; reason: GitSyncError }
+  | { kind: 'failed'; branch: string }
   /** The provider can't tell: the recorded agreement decides alone. */
   | { kind: 'unsupported' };
 
@@ -608,11 +607,13 @@ const lastReadVersions = async (
   if (!sha) return { kind: 'unread' };
   try {
     const versions = await provider.listFileVersions(connection.repository, sha);
-    return versions
-      ? { kind: 'read', versions }
-      : { kind: 'failed', branch: sourceBranch, reason: new GitSyncError('git:failed', 'GitHub could not list all of its files.') };
+    return versions ? { kind: 'read', versions } : { kind: 'failed', branch: sourceBranch };
   } catch (error) {
-    return { kind: 'failed', branch: sourceBranch, reason: reportFailure(error, operation.id, connection.projectId) };
+    log.warn(
+      { projectId: connection.projectId, operationId: operation.id, status: githubStatus(error), cause: describeError(error) },
+      'Could not list files from the previous Git sync',
+    );
+    return { kind: 'failed', branch: sourceBranch };
   }
 };
 
@@ -680,10 +681,7 @@ const settleEntries = (
     const known = states.has(entry.path);
     if (known && lastRead.kind === 'failed' && entry.theirs !== entry.base && entry.theirs !== entry.ours) {
       // Changed or deleted on this branch, or never there? A wrong guess deletes the page or writes over it.
-      throw new GitSyncError(
-        lastRead.reason.code,
-        `Git sync stopped before changing anything: it could not check what ${importName(lastRead.branch)} held at the last sync, so it can't tell whether ${importName(entry.path)} was changed there. Try again. If this keeps happening, disconnect the repository and connect it again. ${lastRead.reason.message}`,
-      );
+      throw new GitSyncError('git:last-read', [lastRead.branch, entry.path]);
     }
     const before = lastRead.kind === 'read' ? lastRead.versions.get(entry.path) : undefined;
     // On a branch that was never read, a file that is missing was not deleted as far as Nibleaf knows.
@@ -967,7 +965,7 @@ const upsertPreview = async (connection: { id: string; projectId: string }, sour
   } catch (error) {
     await prisma.gitPreview.update({
       where: { id: preview.id },
-      data: { status: 'FAILED', error: gitFailure(error).code, completedAt: new Date() },
+      data: { status: 'FAILED', error: gitFailure(error).stored, completedAt: new Date() },
     });
     throw error;
   }
@@ -1046,8 +1044,6 @@ const upsertPullRequest = async (
   return { pull, publicRepository: answer.publicRepository };
 };
 
-/** How many times one operation re-runs itself because pages changed under it. */
-const MAX_EDIT_REQUEUES = 3;
 const EDIT_REQUEUE_BASE_DELAY_MS = 5000;
 
 /**
@@ -1079,10 +1075,7 @@ const surfaceConcurrentEdits = async (
       where: { connectionId: connection.id, action: 'operation.requeued_after_edit', metadata: { path: ['operationId'], equals: operation.id } },
     });
     if (requeues >= MAX_EDIT_REQUEUES) {
-      throw new GitSyncError(
-        'git:busy',
-        `Git sync stopped after ${MAX_EDIT_REQUEUES} tries because pages kept changing while it ran. Nothing was changed in Nibleaf; run the sync again.`,
-      );
+      throw new GitSyncError('git:editing');
     }
     await prisma.$transaction([
       prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'QUEUED', completedAt: null, ...forgetCommit } }),
@@ -1208,7 +1201,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       operation.kind === 'PULL' && request.sourceRef ? normalizeGitBranch(request.sourceRef, 'Source branch') : operation.headBranch;
     const baseSha = await provider.getBranchSha(connection.repository, operation.baseBranch);
     const headSha = await provider.getBranchSha(connection.repository, sourceBranch);
-    if (!baseSha) throw new GitSyncError('git:branch', `Base branch ${importName(operation.baseBranch)} no longer exists.`);
+    if (!baseSha) throw new GitSyncError('git:branch', [operation.baseBranch]);
     const remoteSha = operation.kind === 'PULL' && request.sourceSha ? request.sourceSha : (headSha ?? baseSha);
     const [listedFiles, local, storedStates, lastRead] = await Promise.all([
       provider.listThemeRepositoryFiles
@@ -1224,15 +1217,14 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     const stateByPath = new Map(states.map((state) => [state.path, state]));
     const unreadable = new Set(listedFiles.filter((file) => file.tooLarge).map((file) => file.path));
     const grown = [...unreadable].find((path) => stateByPath.has(path));
-    if (grown)
-      throw new GitSyncError('git:large', `Git sync cannot read ${importName(grown)}: files must be 2 MB or smaller. Split it into smaller files.`);
+    if (grown) throw new GitSyncError('git:large', [grown]);
     const remoteFiles = listedFiles.filter((file) => !file.tooLarge);
     const ours = local.files;
     const theirs = new Map(remoteFiles.map((file) => [file.path, file]));
     const repositoryIssues = remoteThemeRepositoryIssues(remoteFiles, local.snapshot, connection.contentPath);
     const fatalRepositoryIssues = repositoryIssues.filter((issue) => issue.code !== 'PLATFORM_FILE_MODIFIED');
     if (fatalRepositoryIssues.length > 0) {
-      throw new GitSyncError('git:failed', `Theme repository validation failed: ${fatalRepositoryIssues.map((issue) => issue.message).join(' ')}`);
+      throw themeFailure(fatalRepositoryIssues);
     }
     const settled = settleEntries(
       mergeEntries(states, ours, theirs, connection.contentPath, local.pageIdByPath),
@@ -1317,7 +1309,8 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     let finalSha = remoteSha;
 
     if (operation.kind === 'PUSH' && changes.length > 0) {
-      if (sourceBranch !== operation.headBranch) throw new GitSyncError('git:failed', 'Push operations cannot target a webhook source branch.');
+      if (sourceBranch !== operation.headBranch)
+        throw new GitSyncError('git:failed', undefined, 'Push operations cannot target a webhook source branch.');
       const commitSha =
         operation.remoteSha ??
         (await provider.createCommit({
@@ -1480,7 +1473,8 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         return;
       }
       const failure = reportFailure(error, operation.id, connection.projectId);
-      throw new GitSyncError(failure.code, `Git sync failed and nothing was changed in Nibleaf. ${failure.message}`);
+      failure.message = `Git sync failed and nothing was changed in Nibleaf. ${failure.message}`;
+      throw failure;
     }
 
     // What the dashboard lists: which changes are pages, and the files that got none, with the reason.
@@ -1603,16 +1597,17 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       if (operation.idempotencyKey.startsWith('webhook-')) {
         await prisma.gitWebhookDelivery.updateMany({
           where: { connectionId: connection.id, providerDeliveryId: operation.idempotencyKey.slice('webhook-'.length) },
-          data: { status: 'FAILED', error: failure.code, processedAt: new Date() },
+          data: { status: 'FAILED', error: failure.stored, processedAt: new Date() },
         });
       }
       await prisma.$transaction([
-        prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'FAILED', error: failure.code, completedAt: new Date() } }),
-        prisma.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'FAILED', lastSyncError: failure.code } }),
+        prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'FAILED', error: failure.stored, completedAt: new Date() } }),
+        prisma.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'FAILED', lastSyncError: failure.stored } }),
       ]);
     } catch (writeError) {
       throw reportFailure(writeError, operation.id, connection.projectId);
     }
+    if (error instanceof AppError) throw new AppError({ code: error.code, message: failure.message });
     throw failure;
   }
 };
@@ -1646,7 +1641,7 @@ export const resolveGitConflict = async (
   });
   const remaining = await prisma.gitConflict.count({ where: { operationId: conflict.operationId, status: 'OPEN' } });
   if (remaining === 0) {
-    await prisma.gitSyncOperation.update({ where: { id: conflict.operationId }, data: { status: 'QUEUED' } });
+    await prisma.gitSyncOperation.update({ where: { id: conflict.operationId }, data: { status: 'QUEUED', error: null } });
     await createJob(
       QueueNames.GIT,
       { name: 'process-git-operation', data: { operationId: conflict.operationId } },
