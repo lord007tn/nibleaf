@@ -235,6 +235,7 @@
   "editor_branch_merge": "晋升为主",
   "editor_branch_mergeconfirm": "将“{name}”提升到主干？这会将主页面替换为该版本的页面并删除该版本。",
   "editor_branch_merged": "将“{name}”提升到主干",
+  "editor_branch_trimmedhistory": "历史记录空间不足，未能保留所有旧修订的页面数：{count}",
   "editor_branch_mergeerror": "无法升级版本",
   "editor_branch_trigger": "版本：{name}",
   "editor_branch_switchtomain": "切换到主线",

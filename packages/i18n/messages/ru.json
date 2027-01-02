@@ -246,6 +246,7 @@
   "editor_branch_merge": "Продвинуть в главную",
   "editor_branch_mergeconfirm": "Продвигать «{name}» в главную? Это заменяет главные страницы страницами этой версии и удаляет версию.",
   "editor_branch_merged": "«{name}» повышен до основного.",
+  "editor_branch_trimmedhistory": "Страницы, в истории которых не хватило места для всех старых редакций: {count}",
   "editor_branch_mergeerror": "Не удалось продвигать версию",
   "editor_branch_trigger": "Версия: {name}",
   "editor_branch_switchtomain": "Перейти на main",

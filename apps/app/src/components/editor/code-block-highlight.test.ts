@@ -3,12 +3,13 @@ import { Editor } from '@tiptap/core';
 import { common, createLowlight } from 'lowlight';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownRenderer } from '@/components/markdown';
 import { buildEditorExtensions, getMarkdown, seedMarkdown } from './tiptap-editor';
 
 const lowlight = createLowlight(common);
 const detect = vi.spyOn(lowlight, 'highlightAuto');
+const paint = vi.spyOn(lowlight, 'highlight');
 let editor: Editor;
 function open(text: string, language: string | null) {
   editor = new Editor({
@@ -20,6 +21,7 @@ function open(text: string, language: string | null) {
 afterEach(() => {
   editor.destroy();
   detect.mockReset();
+  paint.mockClear();
 });
 
 const colored = () => !!editor.view.dom.querySelector('pre code [class*="hljs-"]');
@@ -82,6 +84,54 @@ it.each([
   },
   20_000,
 );
+
+describe('selected grammars with slow repeated-word highlighting (#1331)', () => {
+  const limited = ['cpp', 'C++', 'cc', 'h++', 'hpp', 'hh', 'hxx', 'cxx', 'c', 'h', 'arduino', 'ino', 'csharp', 'cs', 'C#'];
+
+  it.each(limited)('skips highlighting on load and edits and keeps the %s fence', (language) => {
+    const words = 'word '.repeat(820);
+    open(`${words}sample`, language);
+    expect(paint).not.toHaveBeenCalled();
+    editor.view.dispatch(editor.state.tr.insertText('y', words.length + 1));
+    expect(paint).not.toHaveBeenCalled();
+    expect(detect).not.toHaveBeenCalled();
+    expect(editor.view.dom.querySelector('pre')?.dataset.language).toBe(language);
+    expect(getMarkdown(editor)).toBe([`\`\`\`${language}`, `${words}ysample`, '```'].join('\n'));
+  });
+
+  it.each(['objectivec', 'yaml', 'yml'])('still highlights large %s blocks', (language) => {
+    const text = 'title: example\n'.repeat(300);
+    open(text, language);
+    expect(paint).toHaveBeenCalledWith(language, text);
+    expect(detect).not.toHaveBeenCalled();
+  });
+
+  it('drops colors above 4096 UTF-16 units and restores them on deletion or a switch to a fast grammar', () => {
+    const text = 'int x = 42; // 🙂'.padEnd(4096, 'a');
+    open(text, 'cpp');
+    const pre = editor.view.dom.querySelector('pre');
+    expect(colored()).toBe(true);
+    editor.commands.setTextSelection(text.length + 1);
+    editor.view.dispatch(editor.state.tr.insertText('y'));
+    expect(colored()).toBe(false);
+    expect(editor.state.selection.from).toBe(4098);
+    expect(editor.state.selection.empty).toBe(true);
+    expect(editor.state.doc.firstChild?.textContent).toBe(`${text}y`);
+    expect(editor.view.dom.querySelector('pre')).toBe(pre);
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(0, 'language', 'objectivec'));
+    expect(colored()).toBe(true);
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(0, 'language', 'C++'));
+    expect(colored()).toBe(false);
+    const switched = editor.view.dom.querySelector('pre');
+    editor.view.dispatch(editor.state.tr.delete(4097, 4098));
+    expect(colored()).toBe(true);
+    expect(editor.state.selection.from).toBe(4097);
+    expect(editor.state.selection.empty).toBe(true);
+    expect(editor.view.dom.querySelector('pre')).toBe(switched);
+    expect(getMarkdown(editor)).toBe(['```C++', text, '```'].join('\n'));
+    expect(detect).not.toHaveBeenCalled();
+  });
+});
 
 it('preserves the Markdown and plain reader output of unlabeled blocks', () => {
   open('start', null);

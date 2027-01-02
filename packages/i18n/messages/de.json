@@ -244,6 +244,7 @@
   "editor_branch_merge": "In den Main hochstufen",
   "editor_branch_mergeconfirm": "„{name}“ in „main“ hochstufen? Dadurch werden die Hauptseiten durch die Seiten dieser Version ersetzt und die Version entfernt.",
   "editor_branch_merged": "„{name}“ in die Hauptdatei hochgestuft",
+  "editor_branch_trimmedhistory": "Seiten ohne Platz für alle älteren Stände im Verlauf: {count}",
   "editor_branch_mergeerror": "Die Version konnte nicht hochgestuft werden",
   "editor_branch_trigger": "Version: {name}",
   "editor_branch_switchtomain": "Zu Main wechseln",

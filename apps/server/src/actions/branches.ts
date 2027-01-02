@@ -1,6 +1,13 @@
 import { type Branch, Prisma, prisma, removeAbandonedImports } from '@nibleaf/database';
 import { createLogger } from '@nibleaf/logger';
 import { newId } from '@nibleaf/shared/ids';
+import {
+  PAGE_HISTORY_MAX_BYTES,
+  PAGE_HISTORY_MAX_ENTRIES,
+  PAGE_HISTORY_PROTECTED_ENTRIES,
+  PAGE_HISTORY_RETENTION_MS,
+  PAGE_REVISION_MAX_BYTES,
+} from '@nibleaf/shared/page-history';
 import { exceedsUtf8Bytes, MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '@nibleaf/shared/page-limits';
 import { joinPath } from '@nibleaf/shared/utils';
 import type { CreateBranchBody, MergeBranchBody } from '@nibleaf/validators';
@@ -16,6 +23,7 @@ import {
   type MergePreview,
   type PageFields,
   type PromotePageRow,
+  type PromotePlan,
   pageContentHash,
   previewFingerprint,
   recordLanded,
@@ -491,6 +499,68 @@ const rescopeImportIdentities = async (tx: Prisma.TransactionClient, projectId: 
   }
 };
 
+/** The main snapshot has already been written. Fill only the space left after
+ * main's own history, without loading bodies or pruning a main revision. */
+const carryRecovery = async (
+  tx: Prisma.TransactionClient,
+  projectId: string,
+  versionId: string,
+  mainId: string,
+  plan: PromotePlan,
+  priorHistory: ReadonlySet<string>,
+  userId?: string,
+) => {
+  // An unchanged copy whose main page was removed might still have earlier
+  // edits. Keep it recoverable without bringing the page back into the tree.
+  const orphaned: { id: string; parentId: string | null }[] = [];
+  for (const chunk of chunks(plan.dropVersionIds)) {
+    orphaned.push(
+      ...(await tx.page.findMany({
+        where: { projectId, branchId: versionId, id: { in: chunk }, revisions: { some: { projectId } } },
+        select: { id: true, parentId: true },
+      })),
+    );
+  }
+  await trashRemovedPages(tx, projectId, orphaned, userId, { splitOversized: true });
+
+  // A first save can immediately add a maximum-size snapshot. Keep that slot
+  // free in the protected window and byte budget wherever main had history.
+  const cutoff = new Date(Date.now() - PAGE_HISTORY_RETENTION_MS);
+  let trimmed = 0;
+  for (const chunk of chunks(plan.consumed)) {
+    const pairs = Prisma.join(chunk.map(({ copyId, mainId }) => Prisma.sql`(${copyId}, ${mainId}, ${priorHistory.has(mainId)}::boolean)`));
+    const [result] = await tx.$queryRaw<{ trimmed: number }[]>(Prisma.sql`
+      WITH pairs(copy, target, has_prior) AS (VALUES ${pairs}),
+      existing AS (
+        SELECT p.copy, p.target, p.has_prior, count(r.id) AS entries, coalesce(sum(r."contentBytes"), 0) AS bytes
+        FROM pairs p LEFT JOIN page_revision r ON r."pageId" = p.target AND r."projectId" = ${projectId}
+        GROUP BY p.copy, p.target, p.has_prior
+      ), ranked AS (
+        SELECT r.id, e.target,
+          e.entries + row_number() OVER newest <=
+            CASE WHEN e.has_prior THEN ${PAGE_HISTORY_PROTECTED_ENTRIES - 1}::int ELSE ${PAGE_HISTORY_MAX_ENTRIES} END AND
+          e.bytes + sum(r."contentBytes") OVER newest <=
+            CASE WHEN e.has_prior THEN ${PAGE_HISTORY_MAX_BYTES - PAGE_REVISION_MAX_BYTES}::int ELSE ${PAGE_HISTORY_MAX_BYTES} END AND
+          (e.entries + row_number() OVER newest <= ${PAGE_HISTORY_PROTECTED_ENTRIES} OR r."createdAt" >= ${cutoff}) AS fits
+        FROM existing e JOIN page_revision r ON r."pageId" = e.copy AND r."projectId" = ${projectId}
+        WINDOW newest AS (PARTITION BY e.copy ORDER BY r."createdAt" DESC, r.id DESC ROWS UNBOUNDED PRECEDING)
+      ), moved AS (
+        UPDATE page_revision r SET "pageId" = ranked.target FROM ranked WHERE r.id = ranked.id AND ranked.fits
+      )
+      SELECT count(DISTINCT target)::int AS trimmed FROM ranked WHERE NOT fits
+    `);
+    trimmed += result?.trimmed ?? 0;
+    // A copied parent might now have a different address. Prefer its stable
+    // main identity over the path fallback used by Trash restore.
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE page_trash t SET "parentId" = p.target FROM (VALUES ${pairs}) AS p(copy, target, has_prior)
+      WHERE t."projectId" = ${projectId} AND t."branchId" = ${versionId} AND t."parentId" = p.copy
+    `);
+  }
+  await tx.pageTrash.updateMany({ where: { projectId, branchId: versionId }, data: { branchId: mainId } });
+  return trimmed;
+};
+
 /** A page's save dates (`PageRevisionState`) say which of its edits the next
  *  import would overwrite, so an edit made in a version takes its date along to
  *  the main page. The cleared snapshot date makes the next save there store the
@@ -594,6 +664,7 @@ export const mergeBranch = async (
   const importGuard = 'history' in context ? context : undefined;
   const history = 'history' in context ? context.history : createImportHistory(context.userId);
   const missedText = new Map<string, string[]>();
+  let trimmedHistoryPages = 0;
   const into = importGuard?.into;
   const { branch, main } = into
     ? {
@@ -686,6 +757,14 @@ export const mergeBranch = async (
           for (const p of found) sources.set(p.id, p);
         }
         await assertPromotedContentFits(tx, projectId, main.id, plan.mainUpdates, sources, rows);
+        // Check before snapshotting: the promotion snapshot may be skipped or deduplicated.
+        const priorHistory = new Set<string>();
+        if (!importGuard) {
+          for (const chunk of chunks(plan.consumed.map(({ mainId }) => mainId))) {
+            const existing = await tx.pageRevision.groupBy({ by: ['pageId'], where: { projectId, pageId: { in: chunk } } });
+            for (const { pageId } of existing) priorHistory.add(pageId);
+          }
+        }
         for (const update of plan.mainUpdates) {
           const content = update.contentFrom ? sources.get(update.contentFrom) : undefined;
           const config = update.configFrom ? sources.get(update.configFrom) : undefined;
@@ -773,6 +852,7 @@ export const mergeBranch = async (
           if (pages.length !== removed.size) throw promoteRaced();
           await trashRemovedPages(tx, projectId, pages, history.userId);
         }
+        if (!importGuard) trimmedHistoryPages = await carryRecovery(tx, projectId, branch.id, main.id, plan, priorHistory, history.userId);
         await deleteLocked(tx, projectId, toDelete);
         await rescopeImportIdentities(
           tx,
@@ -815,15 +895,16 @@ export const mergeBranch = async (
     }
     throw error;
   }
+  const result = trimmedHistoryPages ? { ...main, trimmedHistoryPages } : main;
   if (missedText.size > 0) {
     const withoutHistory = [...missedText].flatMap(([path, codes]) => (codes.length === 1 ? [path] : codes.map((code) => `${path} (${code})`)));
     log.warn(
       { projectId, branchId: id, pagesOverHistoryLimit: withoutHistory.slice(0, 20) },
       'Previous text exceeded the History limit during promotion',
     );
-    return { ...main, withoutHistory };
+    return { ...result, withoutHistory };
   }
-  return main;
+  return result;
 };
 
 /** Delete a non-default branch (its pages cascade away). */

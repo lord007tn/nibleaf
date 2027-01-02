@@ -45,6 +45,7 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({}),
   useQueries: ({ combine }: { combine: (results: unknown[]) => unknown }) => combine([]),
 }));
+vi.mock('@/services/api-origin', () => ({ apiOrigin: () => window.location.origin }));
 vi.mock('@/components/editor/linked-page-history', () => ({ useLinkedPageHistory: () => vi.fn() }));
 vi.mock('@/hooks/api', () => ({
   useProject: () => ({ data: { id: 'project-1', name: 'Test site', config: {} } }),
