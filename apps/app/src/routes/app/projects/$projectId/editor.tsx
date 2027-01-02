@@ -96,6 +96,7 @@ import { LanguageSettingsDialog } from '@/components/editor/language-settings-di
 import { useLinkedPageHistory } from '@/components/editor/linked-page-history';
 import { MarkdownSourceEditor } from '@/components/editor/markdown-source-editor';
 import { MovePageDialog } from '@/components/editor/move-page-dialog';
+import PageHistoryPanel from '@/components/editor/page-history-panel';
 import { pagePublicLink } from '@/components/editor/page-public-link';
 import { PageSettingsDialog } from '@/components/editor/page-settings-dialog';
 import { focusBodyStart, moveTypedToBody, PageTitleField } from '@/components/editor/page-title-field';
@@ -163,7 +164,6 @@ import { boundedText, flag, oneOf, readSearch } from '@/lib/search-params';
 import { typographyVars } from '@/lib/typography';
 import { useSession } from '@/services/auth-client';
 
-const PageHistoryPanel = lazy(() => import('@/components/editor/page-history-panel'));
 const TranslationReviewPanel = lazy(() => import('@/components/editor/translation-review-panel'));
 
 export const Route = createFileRoute('/app/projects/$projectId/editor')({
@@ -2325,28 +2325,26 @@ function EditorPage() {
           )}
           <EditorShortcutsDialog onOpenChange={setShortcutsOpen} open={shortcutsOpen} />
           {historyForId && historyTarget?.id === historyForId ? (
-            <Suspense fallback={null}>
-              <PageHistoryPanel
-                key={historyForId}
-                projectId={projectId}
-                page={historyTarget}
-                canRestore={canEditContent}
-                onClose={() => setHistoryForId(null)}
-                onRestored={(saved) => {
-                  setHistoryForId(null);
-                  if (selectedGroup) return;
-                  saveDraft.cancel();
-                  saveQueue.resolveConflict(saved.id, saved.updatedAt);
-                  forgetRestored(saved.id);
-                  lastSavedRef.current = saved;
-                  setTitle(saved.title);
-                  setContent(saved.content);
-                  setSynced({ id: saved.id, title: saved.title, content: saved.content, updatedAt: saved.updatedAt });
-                  setConflictedPageId(null);
-                  setStatus('saved');
-                }}
-              />
-            </Suspense>
+            <PageHistoryPanel
+              key={historyForId}
+              projectId={projectId}
+              page={historyTarget}
+              canRestore={canEditContent}
+              onClose={() => setHistoryForId(null)}
+              onRestored={(saved) => {
+                setHistoryForId(null);
+                if (selectedGroup) return;
+                saveDraft.cancel();
+                saveQueue.resolveConflict(saved.id, saved.updatedAt);
+                forgetRestored(saved.id);
+                lastSavedRef.current = saved;
+                setTitle(saved.title);
+                setContent(saved.content);
+                setSynced({ id: saved.id, title: saved.title, content: saved.content, updatedAt: saved.updatedAt });
+                setConflictedPageId(null);
+                setStatus('saved');
+              }}
+            />
           ) : null}
           {translation?.source && page && translationReviewForId === page.id ? (
             <Suspense fallback={null}>

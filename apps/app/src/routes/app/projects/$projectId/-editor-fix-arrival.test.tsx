@@ -60,6 +60,7 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => mocks.queryClient,
   useQueries: () => mocks.noVersions,
 }));
+vi.mock('@/services/api-origin', () => ({ apiOrigin: () => window.location.origin }));
 vi.mock('@/components/editor/linked-page-history', () => ({ useLinkedPageHistory: () => mocks.linked }));
 const PROJECT = { id: 'project-1', name: 'Test site', slug: 'test-site', description: null, icon: null, config: {} };
 const BRANCHES = [{ id: 'main', name: 'main', isDefault: true, createdAt: '2026-01-01T00:00:00.000Z' }];

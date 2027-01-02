@@ -517,7 +517,7 @@
   "editor_trash_deleteforever": "Supprimer définitivement",
   "editor_trash_deleteforevertitle": "Supprimer définitivement « {title} » ?",
   "editor_trash_deleteforeverbody": "Cette action supprime définitivement {pages} et leurs commentaires. Elle est irréversible.",
-  "editor_trash_restored": "« {title} » restauré",
+  "editor_trash_restored": "Restauration de « {title} » terminée",
   "editor_trash_restoredat": "« {title} » restauré à l’adresse /{path}.",
   "editor_trash_restorefailed": "Impossible de restaurer la page. Réessayez.",
   "editor_trash_unrestorable": "Cette version de Nibleaf ne peut pas restaurer cet élément.",
