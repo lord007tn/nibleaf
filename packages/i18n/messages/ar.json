@@ -5215,6 +5215,7 @@
   "editor_history_confirm": "هل تريد استبدال المسودة بهذا المحتوى؟ سنحفظ نسخة من المسودة الحالية لتتمكن من التراجع عن الاستعادة.",
   "editor_history_snapshottoolarge": "المسودة الحالية أو المحتوى المختار أكبر من أن يُستعاد بأمان.",
   "editor_history_grouprestorecontent": "حُفظ هذا الإدخال عندما كانت هذه المجموعة صفحة. لا يمكن استعادة نصّه في مجموعة.",
+  "editor_history_restoreconflict": "تغيّرت المسودة. لم تتم استعادة أي شيء. راجع التغييرات قبل المحاولة مرة أخرى.",
   "editor_history_restored": "تمت استعادة الصفحة",
   "editor_history_added": "مضاف",
   "editor_history_removed": "محذوف",

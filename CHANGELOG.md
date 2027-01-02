@@ -18,6 +18,7 @@ for downloadable self-host assets.
 - Git sync now asks you to resolve a conflict when a page awaiting review in a pull request is changed or deleted on the base branch. A page deleted on the base branch stays in Trash when you push to a pull request branch that did not change it.
 - The admin panel now offers Reload after an update or a failed page load, so an open form stays in place until you choose to reload.
 - You can now compare and restore group titles, descriptions and settings in History without moving the pages inside the group.
+- If a draft changes while you restore a page or group, History now tells you nothing was restored and shows the latest changes for review.
 - Replacing a draft from GitBook or Mintlify now moves removed pages and groups to Trash, where you can restore them for 30 days.
 - Making a site private now requires sign-in immediately on every Nibleaf server. The confirmation explains how long browsers and CDNs may still show previously cached pages and files.
 - The site banner settings now use the word for closing in Bengali, Chinese, French, German, Hindi, Portuguese, Russian, Spanish and Urdu. So does the banner's close button in French, Hindi, Portuguese, Spanish and Urdu.
