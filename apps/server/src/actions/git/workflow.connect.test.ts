@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => {
       branch: { findFirst: vi.fn() },
       gitAuditEvent: { create: vi.fn() },
       gitConnection: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn(), upsert: vi.fn() },
+      gitBranchAgreement: { deleteMany: vi.fn() },
       gitFileState: { deleteMany: vi.fn(), findMany: vi.fn().mockResolvedValue([]), upsert: vi.fn() },
       language: { findFirst: vi.fn() },
       page: { findMany: vi.fn() },

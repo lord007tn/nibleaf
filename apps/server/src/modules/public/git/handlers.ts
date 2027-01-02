@@ -32,7 +32,7 @@ type GitHubWebhookPayload = {
   ref?: string;
   repository?: { full_name?: string };
   action?: string;
-  pull_request?: { number?: number; state?: string; head?: { ref?: string; sha?: string }; base?: { ref?: string } };
+  pull_request?: { number?: number; state?: string; head?: { ref?: string; sha?: string; repo?: { full_name?: string } }; base?: { ref?: string } };
   number?: number;
 };
 
@@ -81,6 +81,9 @@ const handleTwoWayGitHubWebhook = async (ctx: Context<HonoEnv>, connection: GitC
         });
         if (count === 0) return;
         await tx.gitPullRequest.updateMany({ where: pullRequest, data: { state: 'closed', draft: false, lastSyncedAt: new Date() } });
+        const closed = await tx.gitPullRequest.findUnique({ where: { connectionId_number: pullRequest }, select: { headBranch: true } });
+        if (closed && closed.headBranch !== connection.baseBranch)
+          await tx.gitBranchAgreement.deleteMany({ where: { connectionId: connection.id, branch: closed.headBranch } });
         await tx.gitPreview.updateMany({ where: { pullRequest, status: 'READY' }, data: { status: 'SUPERSEDED' } });
       });
       return ctx.json({ data: { ok: true, pullRequest: pullRequestNumber, state: 'closed' } }, 200);
@@ -106,6 +109,7 @@ const handleTwoWayGitHubWebhook = async (ctx: Context<HonoEnv>, connection: GitC
     kind: 'PULL',
     sourceRef,
     sourceSha,
+    ...(pullRequestNumber && { sourceRepository: payload.pull_request?.head?.repo?.full_name ?? '' }),
     pullRequestNumber,
   });
   await prisma.gitWebhookDelivery.update({ where: { id: delivery.id }, data: { status: 'QUEUED', attempts: { increment: 1 } } });

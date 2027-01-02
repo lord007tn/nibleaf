@@ -1001,6 +1001,7 @@ model GitConnection {
   updatedAt              DateTime  @updatedAt
 
   files             GitFileState[]
+  branchAgreements  GitBranchAgreement[]
   operations        GitSyncOperation[]
   pullRequests      GitPullRequest[]
   previews          GitPreview[]
@@ -1045,8 +1046,21 @@ model GitSyncOperation {
   @@map("git_sync_operation")
 }
 
-/// The last common base for one repository file. This is the third input to
-/// three-way reconciliation (base / Nibleaf / upstream Git).
+/// Last file accepted on a particular Git branch. A deletion is distinct
+/// from a path this connection has never read on that branch.
+model GitBranchAgreement {
+  connectionId String
+  connection   GitConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  branch       String
+  path         String
+  content      String?       @db.Text
+  deleted      Boolean
+
+  @@id([connectionId, branch, path])
+  @@map("git_branch_agreement")
+}
+
+/// The shared page link and most recent agreement across the connection.
 model GitFileState {
   id            String        @id @default(cuid())
   connectionId  String
