@@ -1,6 +1,7 @@
 import { type Fetcher, HTTPClient, OpenRouter } from '@openrouter/sdk';
 import OpenAI from 'openai';
 import { z } from 'zod';
+import { EmbeddingRequestError, requestFailure } from './request-failure';
 import { answerOutputSchema, embeddingResponseSchema, nonEmptyProviderTextSchema } from './validators/provider';
 
 export interface OpenRouterEmbeddingOptions {
@@ -12,6 +13,9 @@ export interface OpenRouterEmbeddingOptions {
   maxInputBytes?: number;
   maxBatchBytes?: number;
   model?: string;
+  /** False when the caller retries: the OpenRouter SDK otherwise repeats a failed
+   * request for up to an hour inside one call. */
+  sdkRetries?: boolean;
   siteUrl?: string;
   timeoutMs?: number;
   title?: string;
@@ -20,6 +24,7 @@ export interface OpenRouterEmbeddingOptions {
 abstract class BatchedEmbeddingProvider {
   readonly dimensions: number;
   readonly model: string;
+  protected abstract readonly host: string;
   private readonly maxBatchSize: number;
   private readonly maxInputBytes: number;
   private readonly maxBatchBytes: number;
@@ -59,9 +64,9 @@ abstract class BatchedEmbeddingProvider {
         end += 1;
       }
       const batch = inputs.slice(offset, end);
-      const result = await this.embedBatch(batch, signal).catch(() => {
+      const result = await this.embedBatch(batch, signal).catch((error: unknown) => {
         signal?.throwIfAborted();
-        throw new Error('Embedding provider returned an unexpected vector response or could not complete the request.');
+        throw new EmbeddingRequestError(requestFailure(error, this.host));
       });
       vectors.push(...result.vectors);
       model = result.model;
@@ -104,6 +109,7 @@ const validatedEmbeddings = (value: unknown, inputs: string[], dimensions: numbe
 
 /** Dense embeddings through OpenRouter's official TypeScript SDK. */
 export class OpenRouterEmbeddingProvider extends BatchedEmbeddingProvider {
+  protected readonly host = 'openrouter.ai';
   private readonly client: OpenRouter;
 
   constructor(options: OpenRouterEmbeddingOptions) {
@@ -113,6 +119,7 @@ export class OpenRouterEmbeddingProvider extends BatchedEmbeddingProvider {
       httpReferer: options.siteUrl,
       appTitle: options.title,
       timeoutMs: options.timeoutMs ?? 20_000,
+      ...(options.sdkRetries === false ? { retryConfig: { strategy: 'none' } } : {}),
       ...(options.fetch ? { httpClient: new HTTPClient({ fetcher: options.fetch }) } : {}),
     });
   }
@@ -137,6 +144,7 @@ export class OpenRouterEmbeddingProvider extends BatchedEmbeddingProvider {
 
 /** Direct OpenAI keys use OpenAI's SDK and endpoint, never the OpenRouter gateway. */
 export class OpenAIEmbeddingProvider extends BatchedEmbeddingProvider {
+  protected readonly host = 'api.openai.com';
   private readonly client: OpenAI;
 
   constructor(options: OpenRouterEmbeddingOptions) {
