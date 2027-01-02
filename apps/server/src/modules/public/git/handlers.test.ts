@@ -36,7 +36,7 @@ vi.mock('@/actions/git/workflow', () => ({
 vi.mock('@/actions/git-import', () => ({ importFromGitProvider: mocks.importGit }));
 vi.mock('@nibleaf/logger', async (original) => ({
   ...(await original<typeof import('@nibleaf/logger')>()),
-  logger: { warn: mocks.warn },
+  logger: { warn: mocks.warn, info: vi.fn() },
 }));
 vi.mock('@/actions/project-settings-storage', async (original) => ({
   ...(await original<typeof import('@/actions/project-settings-storage')>()),
@@ -71,6 +71,15 @@ describe('legacy one-way Git webhook', () => {
     mocks.secretUpsert.mockImplementation(async ({ create }: { create: { secret: string } }) => ({ secret: create.secret }));
     mocks.stripCopy.mockResolvedValue({ count: 1 });
     mocks.organization.mockResolvedValue({ metadata: JSON.stringify({ git: { repo: 'acme/docs', webhookSecret: 'metadata-secret' } }) });
+  });
+
+  it('preserves the import warning without replacing the limit count with all skipped files', async () => {
+    const lastImportWarning = { overLimit: 4, listingIncomplete: true };
+    mocks.importGit.mockResolvedValueOnce({ files: 504, imported: 499, updated: 0, skipped: 5, ...lastImportWarning, tooLarge: ['large.md'] });
+    await runGitWebhookSync('org', 'site', 'main');
+    const first = mocks.store.mock.calls[0]?.[1]({ git: { lastImportWarning }, legacy: {} }).git;
+    expect(first.lastSyncStatus).toBe('ok');
+    expect(first.lastImportWarning).toEqual(lastImportWarning);
   });
 
   it('keeps a known reason for a failed push sync', async () => {

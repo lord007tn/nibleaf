@@ -8,13 +8,21 @@ import { SettingsSection } from '@/components/settings/section';
 import { useDeployments, useLiveDeployments } from '@/hooks/api';
 import { newestLiveDeployment } from '@/hooks/api/deployment-cache';
 import { useFormatters } from '@/lib/format';
-import { type PipelineGitMetadata, type PipelineStepTone, pipelineBuild, pipelineImport, pipelineLive } from '../model/git-pipeline';
+import {
+  gitImportWarning,
+  type PipelineGitMetadata,
+  type PipelineStepTone,
+  pipelineBuild,
+  pipelineImport,
+  pipelineLive,
+} from '../model/git-pipeline';
 
 function PipelineStep({
   icon,
   tone,
   label,
   detail,
+  warning,
   action,
   last,
 }: {
@@ -22,6 +30,7 @@ function PipelineStep({
   tone: PipelineStepTone;
   label: string;
   detail: string;
+  warning?: string;
   action?: ReactNode;
   last?: boolean;
 }) {
@@ -45,6 +54,11 @@ function PipelineStep({
         <div className="min-w-0 leading-snug">
           <div className="font-medium text-sm">{label}</div>
           <div className="text-muted-foreground text-xs [overflow-wrap:anywhere] sm:truncate">{detail}</div>
+          {warning ? (
+            <p className="mt-1 text-sm [overflow-wrap:anywhere]" role="status">
+              {warning}
+            </p>
+          ) : null}
         </div>
         {action}
       </div>
@@ -100,6 +114,7 @@ export function GitPipeline({
           tone={sync.tone}
           label={t('settings.git.pipeline.import')}
           detail={importDetail}
+          warning={sync.kind === 'synced' || sync.kind === 'imported' ? gitImportWarning(t, git.lastImportWarning) : undefined}
           action={
             // Busy stays in the tab order (aria-disabled, not :disabled), so a press keeps keyboard focus.
             <Button

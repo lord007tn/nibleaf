@@ -96,6 +96,22 @@ async function saveConnection(values: GitConnectionValues) {
 describe('a repository save through the real validator and merge', () => {
   const draft = (overrides: Partial<GitConnectionValues>) => ({ ...gitConnectionValues(STORED), ...overrides });
 
+  it('preserves the last import warning across an unchanged repository settings save', async () => {
+    const lastImportWarning = { overLimit: 4, listingIncomplete: false };
+    db.git = { ...db.git, lastSyncStatus: 'ok', lastImportWarning };
+    const read = await saveConnection(draft({}));
+    expect(read.git.lastImportWarning).toEqual(lastImportWarning);
+  });
+
+  it.each([{ repo: 'other/docs' }, { branch: 'next' }, { path: 'guides' }, { instanceUrl: 'https://new.example.org' }])(
+    'clears a stored import warning when its source changes (%j)',
+    async (changes) => {
+      db.git = { ...db.git, lastImportWarning: { overLimit: 4, listingIncomplete: false } };
+      expect((await saveConnection(draft(changes))).git.lastImportWarning).toBeUndefined();
+      expect(db.git.lastImportWarning).toBeUndefined();
+    },
+  );
+
   it.each([
     [
       'github',

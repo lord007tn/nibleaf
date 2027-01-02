@@ -1574,6 +1574,8 @@
   "settings_git_import_lastimported": "Terakhir diimpor {when}",
   "settings_git_import_never": "Belum diimpor.",
   "settings_git_import_result": "Impor {imported} baru, diperbarui {updated}.",
+  "settings_git_import_leftout": "Nibleaf mengimpor hingga {limit} file Markdown. Jumlah file yang dilewati adalah {count}.",
+  "settings_git_import_incomplete": "Daftar file repositori tidak lengkap. Nibleaf melewati {count} file Markdown yang tercantum. Batas impor adalah {limit}.",
   "settings_git_import_error": "Tidak dapat mengimpor dari Git",
   "settings_git_twowaysync_title": "Sinkronisasi otomatis",
   "settings_git_disconnect": "Putuskan sambungan",
