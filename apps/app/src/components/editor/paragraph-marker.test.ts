@@ -147,6 +147,26 @@ describe('literal text after a hard break (#1327)', () => {
     expect(shown(markdown)).toEqual({ types: ['paragraph', 'link', type, 'text', 'text', type, 'break', 'text'], text: 'a b' });
   });
 
+  it.each([
+    ['bold', 'link', 'strong', 'link'],
+    ['italic', 'link', 'emphasis', 'link'],
+    ['italic', 'bold', 'emphasis', 'strong'],
+    ['strike', 'bold', 'delete', 'strong'],
+    ['strike', 'link', 'delete', 'link'],
+    ['strike', 'italic', 'delete', 'emphasis'],
+  ])('keeps %s when %s opens at a break after a space', (name, outer, type, wrapper) => {
+    const mark = schema.mark(name);
+    const both = [outer === 'link' ? link : schema.mark(outer), mark];
+    const tail = [hardBreak.mark(both), schema.text('b', both)];
+    const block = paragraph(schema.text('a ', [mark]), ...tail);
+    const reopens = name === 'strike' && outer !== 'bold';
+    const markdown = roundTrip(block, reopens ? paragraph(schema.text('a', [mark]), schema.text(' '), ...tail) : block);
+    expect(shown(markdown)).toEqual({
+      types: ['paragraph', type, 'text', ...(reopens ? ['text', wrapper, type] : [wrapper]), 'break', 'text'],
+      text: 'a b',
+    });
+  });
+
   it.each(['===', '---', '#', '| --- |'])('guards %j when a final break writes nothing', (text) => {
     const line = [schema.text('a'), hardBreak, schema.text(text)];
     const markdown = roundTrip(paragraph(...line, hardBreak), paragraph(...line));

@@ -663,16 +663,20 @@ class LinearMarkdownSerializerState extends SerializerState {
           leading += text.slice(0, text.length - trimmed.length);
           text = trimmed;
         }
-        const innerEmphasis = emphasis.at(-1);
-        if (innerEmphasis && /\s$/.test(text)) {
+        if (emphasis.length && /\s$/.test(text)) {
           const next = this.inlineMarks(parent, index + 1);
-          // Closing an outer mark (e.g. a link) at a break closes the
-          // emphasis inside it too, even when that emphasis reopens.
-          const checked =
-            parent.maybeChild(index + 1)?.type.name === this.options.hardBreakNodeName
-              ? marks.slice(0, marks.lastIndexOf(innerEmphasis) + 1)
-              : emphasis;
-          if (checked.some((mark) => !mark.isInSet(next))) {
+          let closes = emphasis.some((mark) => !mark.isInSet(next));
+          if (!closes && parent.maybeChild(index + 1)?.type.name === this.options.hardBreakNodeName) {
+            // An outer mark opening or closing at the break can force emphasis
+            // to reopen. Compare the same nesting order the writer will use.
+            const current = [...marks];
+            orderMixableMarks(current, active, mixable);
+            const following = [...next];
+            orderMixableMarks(following, current, mixable);
+            const last = current.findLastIndex((mark) => emphasis.includes(mark));
+            closes = current.some((mark, i) => i <= last && !following[i]?.eq(mark));
+          }
+          if (closes) {
             const trimmed = text.trimEnd();
             trailing = text.slice(trimmed.length);
             text = trimmed;
