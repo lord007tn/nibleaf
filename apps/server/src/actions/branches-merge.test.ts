@@ -36,7 +36,7 @@ const db = vi.hoisted(() => ({
   audienceGrant: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
   pageRevisionState: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
   pageTrash: { updateMany: vi.fn() },
-  pageRevision: { findFirst: vi.fn(), create: vi.fn() },
+  pageRevision: { groupBy: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
   pageGitImportSource: { findMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn() },
   language: { findMany: vi.fn() },
   $queryRaw: vi.fn(),
@@ -118,6 +118,7 @@ beforeEach(() => {
   db.page.count.mockResolvedValue(0);
   db.comment.groupBy.mockResolvedValue([]);
   db.audienceGrant.findMany.mockResolvedValue([]);
+  db.pageRevision.groupBy.mockResolvedValue([]);
   db.pageRevisionState.findMany.mockResolvedValue([]);
   db.pageGitImportSource.findMany.mockResolvedValue([]);
   db.language.findMany.mockResolvedValue([{ id: 'lang-en', code: 'en' }]);
