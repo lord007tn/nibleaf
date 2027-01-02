@@ -8,4 +8,5 @@ export * from './keyword';
 export { questionLanguage } from './language';
 export * from './providers';
 export * from './reader-relevance';
+export { requestFailure } from './request-failure';
 export { foldSearchText, oramaTokenizerConfig, type SearchTokenizerLanguage } from './tokenizer';

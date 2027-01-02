@@ -257,13 +257,14 @@ export const completeWorkspaceText = async (
   };
 };
 
-export const workspaceEmbeddingProvider = (runtime: WorkspaceAiRuntime) => {
+export const workspaceEmbeddingProvider = (runtime: WorkspaceAiRuntime, { sdkRetries }: { sdkRetries?: boolean } = {}) => {
   const env = keys();
   const options = {
     apiKey: runtime.apiKey,
     model: runtime.embeddingModel,
     dimensions: env.SEARCH_EMBEDDING_DIMENSIONS,
     timeoutMs: env.SEARCH_EMBEDDING_TIMEOUT_MS,
+    sdkRetries,
     fetch: keyHealthFetch(runtime),
   };
   return runtime.providerId === 'openai'
