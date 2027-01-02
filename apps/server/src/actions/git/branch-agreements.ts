@@ -16,7 +16,8 @@ export const previousContents = async (
   paths: ReadonlySet<string>,
   remote: ReadonlyMap<string, RemoteFile>,
 ) => {
-  const missing = new Map<string, string>();
+  const missing = new Set<string>();
+  const toFetch = new Map<string, string>();
   const verified = new Map<string, string | null>();
   for (const path of paths) {
     const state = shared.get(path);
@@ -26,22 +27,36 @@ export const previousContents = async (
       verified.set(path, null);
       continue;
     }
-    const candidates = [known.get(path), state?.baseContent, remote.get(path)?.content];
+    const current = remote.get(path);
+    // Git compares the original bytes. Decoding a non-UTF-8 file can lose them.
+    if (state && current?.sha === sha) {
+      verified.set(path, current.content);
+      continue;
+    }
+    const saved = known.get(path);
+    // A settings save may have recorded a commit without applying this file.
+    // Without a shared link, neither that commit nor a fresh download proves agreement.
+    if (!state && saved !== undefined && (saved === null || gitBlobSha(saved) !== sha)) {
+      missing.add(path);
+      continue;
+    }
+    const candidates = [saved, state?.baseContent, current?.content];
     const content = candidates.find((value) => value != null && gitBlobSha(value) === sha);
-    if (content == null) missing.set(path, sha);
+    if (content == null) toFetch.set(path, sha);
     else verified.set(path, content);
   }
-  if (missing.size) {
+  if (toFetch.size) {
     const list = provider.listThemeRepositoryFiles ?? provider.listMarkdownFiles;
     const files = await list.call(provider, connection.repository, previous.sha, connection.contentPath).catch((error) => {
       if (githubStatus(error) !== 404) throw error;
       return [];
     });
     for (const file of files) {
-      if (file.tooLarge || missing.get(file.path) !== file.sha || gitBlobSha(file.content) !== file.sha) continue;
+      if (file.tooLarge || toFetch.get(file.path) !== file.sha || gitBlobSha(file.content) !== file.sha) continue;
       verified.set(file.path, file.content);
-      missing.delete(file.path);
+      toFetch.delete(file.path);
     }
+    for (const path of toFetch.keys()) missing.add(path);
   }
   return { verified, missing };
 };
@@ -62,7 +77,7 @@ export const recordBranch = async (
     const key = { connectionId, branch, path };
     const data = { content, deleted: content === null };
     if (before === undefined) added.push({ ...key, ...data });
-    else await tx.gitBranchAgreement.update({ where: { connectionId_branch_path: key }, data });
+    else await tx.gitBranchAgreement.upsert({ where: { connectionId_branch_path: key }, create: { ...key, ...data }, update: data });
   }
   if (added.length) await tx.gitBranchAgreement.createMany({ data: added });
 };

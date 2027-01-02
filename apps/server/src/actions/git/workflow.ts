@@ -416,7 +416,6 @@ export const connectGitHub = async (projectId: string, actorUserId: string, inpu
       const sameBase = sameFiles && existing.baseBranch === saved.baseBranch;
       if (topologyChanged) {
         // Keep shared links when switching branches to the same files.
-        if (!sameBase) await tx.gitBranchAgreement.deleteMany({ where: { connectionId: saved.id } });
         const contents = new Map(files.map((file) => [file.path, file.content]));
         const kept = sameFiles
           ? (await tx.gitFileState.findMany({ where: { connectionId: saved.id, ownership: 'SHARED', baseExists: true } }))
@@ -426,6 +425,10 @@ export const connectGitHub = async (projectId: string, actorUserId: string, inpu
         await tx.gitFileState.deleteMany({ where: { connectionId: saved.id, ...(kept.length > 0 ? { path: { notIn: kept } } : {}) } });
       }
       await initializeFileStates(saved, files, tx);
+      if (topologyChanged) {
+        // Take the shared ledger locks before the branch locks, as in apply.
+        await tx.gitBranchAgreement.deleteMany({ where: { connectionId: saved.id, ...(sameBase && { branch: headBranch }) } });
+      }
       await audit(
         saved,
         actorUserId,
@@ -436,10 +439,8 @@ export const connectGitHub = async (projectId: string, actorUserId: string, inpu
           baseBranch,
           headBranch,
           credentialRotated: Boolean(input.token && existing),
-          // Changing only the PR branch must not reset the last read of main.
-          ...(existing && !topologyChanged
-            ? {}
-            : { headBranchSha: headSha ?? '', ...(sameBase && headSha ? {} : { baseBranchSha: headSha ? '' : baseSha }) }),
+          // Selecting a different PR branch does not apply edits on either branch.
+          ...(sameBase ? {} : { headBranchSha: headSha ?? '', baseBranchSha: headSha ? '' : baseSha }),
         },
         tx,
       );
@@ -1344,13 +1345,12 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     }
     const snapshot = (branch: string) => new Map(agreements.filter((row) => row.branch === branch).map((row) => [row.path, row.content]));
     const previous = foreign ? new Map<string, string | null>() : snapshot(readBranch);
+    const deletedOnBase = new Set(agreements.filter((row) => row.branch === operation.baseBranch && row.deleted).map((row) => row.path));
     const trackedPaths = new Set([...stateByPath.keys(), ...previous.keys()]);
     // A deletion on main also removed the shared row. An older connection
     // may have no PR cache yet, even if it already read the PR's file.
     if (readBranch !== operation.baseBranch || foreign) {
-      for (const row of agreements) {
-        if (row.branch === operation.baseBranch && row.deleted && theirs.has(row.path) && !ours.has(row.path)) trackedPaths.add(row.path);
-      }
+      for (const path of deletedOnBase) if (theirs.has(path) && !ours.has(path)) trackedPaths.add(path);
     }
     for (const path of untrusted) trackedPaths.delete(path);
     const prior =
@@ -1560,10 +1560,10 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         const gone = entry.ownership === 'SHARED' && (target.get(entry.path) ?? null) === null;
         let content = baseline.get(entry.path) ?? null;
         if (operation.kind === 'PULL' && entry.untouched && state) content = state.baseExists ? state.baseContent : null;
-        // Keep the link for a deletion waiting to merge. Do not recreate a link
-        // already removed on main from the old file still on the PR branch.
-        else if (state && gone && content === null && !(readsBaseBranch && entry.theirs === null)) {
-          content = entry.theirs ?? (state.baseExists ? state.baseContent : null);
+        // Even a first conflict can be resolved by deleting the file. Keep that
+        // decision until main confirms the deletion, without reviving a moved link.
+        else if (gone && content === null && !(readsBaseBranch && entry.theirs === null) && (state || !deletedOnBase.has(entry.path))) {
+          content = entry.theirs ?? (state?.baseExists ? state.baseContent : null);
         }
         if (operation.kind === 'PULL' && entry.ownership === 'CUSTOMER' && !state && entry.theirs === null) {
           // A pull before the initial scaffold push must not turn a missing
@@ -1609,9 +1609,9 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           await tx.gitFileState.update({ where: { connectionId_path: { connectionId: connection.id, path: entry.path } }, data: next });
         }
       }
-      if (!foreign && readBranch === operation.baseBranch && readFiles.size) await recordBranch(tx, connection.id, readBranch, previous, readFiles);
       if (removed.length > 0) await tx.gitFileState.deleteMany({ where: { connectionId: connection.id, path: { in: removed } } });
       if (created.length > 0) await tx.gitFileState.createMany({ data: created });
+      if (!foreign && readBranch === operation.baseBranch && readFiles.size) await recordBranch(tx, connection.id, readBranch, previous, readFiles);
       // A new or moved page can get a numbered address when the requested one is taken.
       const newPages = new Map(
         contentChanges.flatMap(({ path, pageId, type }) => {
