@@ -1677,6 +1677,102 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         return { setup, parent, child };
       };
 
+      it('matches a Markdown file again after reconnecting with an open pull request', async () => {
+        const setup = await connected({ 'docs/guide.md': INTRO });
+        await importDocs(setup);
+        const page = await pageAt(setup, 'guide');
+        await commit(setup);
+        expect(filesOn('nibleaf/docs').has('docs/guide.mdx')).toBe(true);
+        await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+        await connect(setup);
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await pagesOf(setup)).toEqual(['guide']);
+        expect((await pageAt(setup, 'guide')).id).toBe(page.id);
+      });
+
+      it('moves the middle of a section when the pages above and below it are removed', async () => {
+        const { setup, parent, child } = await tree();
+        const file = 'docs/guide/setup/advanced.mdx';
+        const advanced = await setup.createPage({ title: 'Advanced', slug: 'advanced', parentId: child.id, path: 'guide/setup/advanced' });
+        commitTo('main', { [file]: mdx('Advanced', 'Advanced') });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        commitTo('main', { 'docs/guide.mdx': null, 'docs/guide/setup.mdx': null, [file]: null, 'docs/manual.mdx': mdx('Setup', 'Setup') });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'manual')).id).toBe(child.id);
+        expect(await db.prisma.page.findUnique({ where: { id: advanced.id } })).toBeNull();
+        expect(await trash.listPageTrash(setup.project.id)).toContainEqual(expect.objectContaining({ rootPageId: parent.id }));
+        expect(await db.prisma.page.count({ where: { projectId: setup.project.id } })).toBe(1);
+      });
+
+      it('leaves no empty folder after moving a page and deleting its last child', async () => {
+        const { setup } = await tree();
+        commitTo('main', { 'docs/guide.mdx': null, 'docs/guide/setup.mdx': null, 'docs/overview.mdx': mdx('Guide', 'Guide') });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await db.prisma.page.count({ where: { projectId: setup.project.id, kind: 'GROUP' } })).toBe(0);
+      });
+
+      it('allocates a distinct address for another file in the original section', async () => {
+        const { setup, child } = await tree();
+        commitTo('main', { 'docs/guide.mdx': null, 'docs/overview.mdx': mdx('Guide', 'Guide'), 'docs/guide/setup.md': mdx('Another', 'New') });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await pagesOf(setup)).toEqual(['guide/setup', 'guide/setup-2', 'overview']);
+        expect((await pageAt(setup, 'guide/setup')).id).toBe(child.id);
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      });
+
+      it('reuses an existing subfolder at the original address', async () => {
+        const { setup, parent } = await tree();
+        const group = await setup.createPage({ title: 'Advanced', slug: 'advanced', parentId: parent.id, path: 'guide/advanced' });
+        await db.prisma.page.update({ where: { id: group.id }, data: { kind: 'GROUP', content: '', hidden: true } });
+        commitTo('main', { 'docs/guide.mdx': null, 'docs/overview.mdx': mdx('Guide', 'Guide'), 'docs/guide/advanced/y.mdx': mdx('Second', 'Y') });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'guide/advanced/y')).parentId).toBe(group.id);
+        expect(await db.prisma.page.count({ where: { projectId: setup.project.id, path: 'guide/advanced' } })).toBe(1);
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      });
+
+      it('keeps the main address when a section moves together', async () => {
+        const { setup, parent, child } = await tree();
+        commitTo('main', {
+          'docs/guide.mdx': null,
+          'docs/guide/setup.mdx': null,
+          'docs/manual.mdx': mdx('Guide', 'Guide'),
+          'docs/manual/setup.mdx': mdx('Setup', 'Setup'),
+        });
+        const result = await importDocs(setup);
+        expect(result.status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'manual')).id).toBe(parent.id);
+        expect((await pageAt(setup, 'manual/setup')).id).toBe(child.id);
+        expect(result.changedFiles).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ path: 'docs/guide.mdx', status: 'deleted' }),
+            expect.objectContaining({ path: 'docs/manual.mdx', status: 'added' }),
+          ]),
+        );
+        await commit(setup);
+        expect(pullRequest()).toEqual({ added: [], deleted: [], changed: [] });
+      });
+
+      it('leaves an unrelated import source unchanged', async () => {
+        const setup = await connected({ [path]: INTRO });
+        await importDocs(setup);
+        const { id: pageId, projectId, branchId, languageId } = await pageAt(setup, 'intro');
+        await db.prisma.pageGitImportSource.create({ data: { pageId, projectId, branchId, languageId, path: 'other/file.md' } });
+        commitTo('main', { [path]: null, 'docs/start.mdx': INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await db.prisma.pageGitImportSource.findUnique({ where: { pageId } })).toMatchObject({ path: 'other/file.md' });
+      });
+
+      it('keeps a numbered address chosen by the writer when the original is free', async () => {
+        const setup = await connected({ [path]: INTRO });
+        await importDocs(setup);
+        const { id } = await pageAt(setup, 'intro');
+        await db.prisma.page.update({ where: { id }, data: { slug: 'intro-2', path: 'intro-2' } });
+        commitTo('main', { [path]: null, 'docs/start.mdx': INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'intro-2')).id).toBe(id);
+      });
+
       it('accepts a child edit in the same pull as a parent move', async () => {
         const { setup, parent, child } = await tree();
         commitTo('main', { 'docs/guide.mdx': null, 'docs/overview.mdx': mdx('Guide', 'Guide'), 'docs/guide/setup.mdx': mdx('Setup', 'Updated') });
@@ -1695,6 +1791,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         });
         expect((await importDocs(setup)).status).toBe('SUCCEEDED');
         expect(await trash.listPageTrash(setup.project.id)).toMatchObject([{ rootPageId: parent.id, pageCount: 1 }]);
+        expect((await pageAt(setup, 'manual')).kind).toBe('PAGE');
         expect((await db.prisma.page.findUniqueOrThrow({ where: { id: child.id } })).path).toBe('manual/setup');
       });
 

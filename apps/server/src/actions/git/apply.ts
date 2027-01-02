@@ -192,9 +192,11 @@ type TreeRow = { id: string; parentId: string | null; kind: 'PAGE' | 'GROUP'; sl
  * by slug, so two files whose names normalize alike cannot overwrite each other.
  */
 class PageCreator {
+  readonly placeholders = new Set<string>();
   private readonly bySlug = new Map<string, Set<string>>();
   private readonly maxPosition = new Map<string, number>();
   private readonly groups: TreeRow[];
+  private readonly newPages = new Map<string, { id: string; path: string; moved: boolean }>();
   private readonly scope: { projectId: string; branchId: string; languageId: string };
 
   constructor(
@@ -266,7 +268,7 @@ class PageCreator {
     return created;
   }
 
-  private async destination(path: string) {
+  private async destination(path: string, moving = false) {
     const { branch, language } = this.context;
     // Repository layout v2: the default language/version lives at the content
     // root, other languages under `<lang>/`, other versions under `versions/<slug>/`.
@@ -276,7 +278,11 @@ class PageCreator {
     }
     const { folders, name } = fileAddress(location.relative);
     let parent: { id: string | null; path: string | null } = { id: null, path: null };
-    for (const segment of folders) parent = await this.group(parent, segment);
+    for (const segment of folders) {
+      // When a section moves together, the page just placed at its root is the parent.
+      const root = this.newPages.get(joinPath(parent.path, slugifyUnicode(segment) || UNNAMED.group));
+      parent = root && (moving || root.moved) ? root : await this.group(parent, segment);
+    }
     return { parent, slug: this.uniqueSlug(parent.id, name, UNNAMED.page), location };
   }
 
@@ -284,6 +290,7 @@ class PageCreator {
     const { parent, slug, location } = await this.destination(path);
     const { title, ...fields } = newPage(raw, location.relative, undefined, flags);
     const created = await this.insert(parent, 'PAGE', title, slug, fields);
+    this.newPages.set(created.path, { id: created.id, path: created.path, moved: false });
     return created.id;
   }
 
@@ -310,6 +317,13 @@ class PageCreator {
         },
       );
       this.adoptGroup(group);
+      this.placeholders.add(group.id);
+      // The children keep their slugs, positions and folders under the replacement parent.
+      this.bySlug.set(group.id, this.bySlug.get(row.id) ?? new Set());
+      this.bySlug.delete(row.id);
+      this.maxPosition.set(group.id, this.maxPosition.get(row.id) ?? -1);
+      this.maxPosition.delete(row.id);
+      for (const folder of this.groups) if (folder.parentId === row.id) folder.parentId = group.id;
       // These rows are locked. Keep their revisions intact for edits in this same apply.
       await this.tx
         .$executeRaw`UPDATE "page" SET "parentId" = ${group.id} WHERE "parentId" = ${row.id} AND "projectId" = ${projectId} AND "branchId" = ${branchId} AND "languageId" = ${languageId}`;
@@ -318,7 +332,7 @@ class PageCreator {
 
   async move(page: ObservedPage, change: Extract<GitContentChange, { type: 'move' }>, history: ImportHistory) {
     const { path, title, flags } = change;
-    const { parent, slug } = await this.destination(path);
+    const { parent, slug } = await this.destination(path, true);
     const position = (this.maxPosition.get(this.key(parent.id)) ?? -1) + 1;
     const where = { ...this.scope, id: page.id };
     if (title !== page.title) await saveOverwrittenPage(this.tx, history, await this.tx.page.findUniqueOrThrow({ where }), { title });
@@ -334,7 +348,9 @@ class PageCreator {
       },
     });
     this.remember(parent.id, slug, position);
-    const source = { ...this.scope, pageId: page.id };
+    const address = joinPath(parent.path, slug);
+    this.newPages.set(address, { id: page.id, path: address, moved: true });
+    const source = { ...this.scope, pageId: page.id, path: change.from };
     const occupied = await this.tx.pageGitImportSource.findFirst({ where: { ...this.scope, path }, select: { pageId: true } });
     if (occupied && occupied.pageId !== page.id) await this.tx.pageGitImportSource.deleteMany({ where: source });
     else await this.tx.pageGitImportSource.updateMany({ where: source, data: { path } });
@@ -419,7 +435,7 @@ export const applyGitContentChanges = async (
   /** A descendant that must outlive the deletion of `id`'s page. */
   const mustStay = (id: string) => {
     const now = current.get(id);
-    if (!now) return false;
+    if (!now || creator.placeholders.has(id)) return false;
     const before = observed.get(id);
     // Git still has this page's file, or someone changed it after the merge
     // read (its own revision-checked deletion, if any, then reports that).
@@ -439,7 +455,7 @@ export const applyGitContentChanges = async (
 
   // Deletions and folder conversions first, so files created below see the
   // tree as it will be (a converted page is their folder, a deleted slug is free).
-  const ordered = [...changes.filter((change) => change.type === 'delete'), ...moves, ...changes.filter((change) => change.type === 'write')];
+  const ordered = [...changes.filter((change) => change.type === 'delete'), ...changes.filter((change) => change.type !== 'delete')];
   for (const change of ordered) {
     const before = change.pageId ? observed.get(change.pageId) : undefined;
     const now = change.pageId ? current.get(change.pageId) : undefined;
@@ -537,5 +553,11 @@ export const applyGitContentChanges = async (
   }
   if (conflicts.length > 0) throw new GitApplyConflictError(conflicts);
   if (tooLarge.some((file) => !file.isNew)) throw new GitContentTooLargeError(tooLarge.map((file) => file.path));
+  // Placeholders were created deepest first. Only discard those this apply left empty.
+  if (deletions.length) {
+    for (const id of creator.placeholders) {
+      await tx.page.deleteMany({ where: { id, projectId, kind: 'GROUP', children: { none: {} } } });
+    }
+  }
   return pageIds;
 };
