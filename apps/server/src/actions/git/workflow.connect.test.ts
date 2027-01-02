@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => {
       $transaction: vi.fn(),
       $queryRaw: vi.fn(),
       gitSyncOperation: { findUnique: vi.fn(), update: vi.fn() },
-      gitConflict: { findFirst: vi.fn(), update: vi.fn(), count: vi.fn() },
+      gitConflict: { findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), count: vi.fn() },
       user: { findUnique: vi.fn(async () => ({ suspendedAt: null })) },
       branch: { findFirst: vi.fn() },
       gitAuditEvent: { create: vi.fn() },
@@ -195,7 +195,7 @@ describe('Git route responses', () => {
       operations: [
         { error: 'git:access' },
         { error: 'git:access extra' },
-        { status: 'CONFLICT', error: 'Git sync found a conflict. old text' },
+        { status: 'CONFLICT', error: 'Git sync found a conflict. old text', conflicts: [] },
         { error: null },
       ],
       pullRequests: [{ id: 'pr', previews: [{ status: 'FAILED', error: 'old text' }] }],
@@ -228,7 +228,12 @@ describe('Git route responses', () => {
 
   it('clears the operation error when the last answer queues a sync', async () => {
     const conflict = { id: 'conflict', operationId: 'op', path: 'intro.md', status: 'OPEN' };
-    mocks.prisma.gitConflict.findFirst.mockResolvedValue({ ...conflict, operation: { connection: storedConnection() } });
+    mocks.prisma.gitConflict.findFirst.mockResolvedValue({ operationId: 'op' });
+    mocks.prisma.$queryRaw.mockResolvedValueOnce([{ id: 'op' }]);
+    mocks.prisma.gitConflict.findUniqueOrThrow.mockResolvedValue({
+      ...conflict,
+      operation: { status: 'CONFLICT', connectionId: storedConnection().id },
+    });
     mocks.prisma.gitConflict.update.mockResolvedValue({ ...conflict, status: 'RESOLVED' });
     mocks.prisma.gitConflict.count.mockResolvedValue(0);
     await request('/conflicts/conflict/resolve', 'POST', { resolution: 'OURS' });
@@ -237,7 +242,13 @@ describe('Git route responses', () => {
 
   it.each(['OPEN', 'RESOLVED'])('returns only the conflict when resolving a %s conflict', async (status) => {
     const resolved = { id: 'conflict', operationId: 'op', path: 'intro.md', status: 'RESOLVED' };
-    mocks.prisma.gitConflict.findFirst.mockResolvedValue({ ...resolved, status, operation: { connection: storedConnection() } });
+    mocks.prisma.gitConflict.findFirst.mockResolvedValue({ operationId: 'op' });
+    mocks.prisma.$queryRaw.mockResolvedValueOnce([{ id: 'op' }]);
+    mocks.prisma.gitConflict.findUniqueOrThrow.mockResolvedValue({
+      ...resolved,
+      status,
+      operation: { status: 'CONFLICT', connectionId: storedConnection().id },
+    });
     mocks.prisma.gitConflict.update.mockResolvedValue(resolved);
     mocks.prisma.gitConflict.count.mockResolvedValue(1);
     expect(await request('/conflicts/conflict/resolve', 'POST', { resolution: 'OURS' })).toEqual(resolved);

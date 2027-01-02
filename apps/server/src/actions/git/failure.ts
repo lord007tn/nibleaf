@@ -64,6 +64,19 @@ export const renameConflict = (reasons: Rename[]): string | null => {
   return `git:conflict:${JSON.stringify(stored)}`;
 };
 
+/** Both ends can affect a deletion. If details were omitted or truncated,
+ * we cannot tell which paths are independent, so require individual review. */
+export const renamePaths = (error: string | null): Set<string> | null => {
+  if (!error) return new Set();
+  if (!error.startsWith('git:conflict:')) return null;
+  try {
+    const result = renames.safeParse(JSON.parse(error.slice('git:conflict:'.length)));
+    return result.success ? new Set(result.data.flatMap(([, from, to]) => [from, to])) : null;
+  } catch {
+    return null;
+  }
+};
+
 const guidance = ([kind, path, replacement]: Rename) => {
   if (kind === 'moved')
     return `The page of ${path} belongs in ${replacement} now, which this connection does not write. Use the Git version to keep ${path} as a page of its own, or the Nibleaf version to delete it.`;

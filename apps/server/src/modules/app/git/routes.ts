@@ -43,6 +43,12 @@ export default {
     description: 'Explicitly resolve one base/ours/theirs conflict and safely retry when all files are resolved.',
     responses: ok,
   }),
+  resolveBatch: createRouteConfig({
+    guard: [isAuthenticated, requireProjectRole(MemberRole.MEMBER)],
+    tags: ['git'],
+    description: 'Resolve selected text conflicts from one reviewed sync and retry after its last answer.',
+    responses: ok,
+  }),
   webhookSecret: createRouteConfig({
     guard: [isAuthenticated, requireProjectRole(MemberRole.ADMIN)],
     tags: ['git'],
