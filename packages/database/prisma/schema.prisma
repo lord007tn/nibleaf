@@ -1125,7 +1125,7 @@ model GitPullRequest {
   previews GitPreview[]
 
   @@unique([connectionId, number])
-  @@unique([connectionId, headBranch])
+  @@index([connectionId, headBranch])
   @@map("git_pull_request")
 }
 

@@ -42,6 +42,7 @@ import { GitHubProvider } from './github';
 import { gitBlobSha, untrustedAgreements } from './older-agreements';
 import { isLivePreview, LISTED_PREVIEW, listedPreview, newestPreviews } from './preview-lifetime';
 import { gitPreviewSnapshot } from './preview-snapshot';
+import { clearClosedBranch, lockPullRequests } from './pull-requests';
 import { conflictSnapshotMatches, neverImported, reconcileOwnedFile, repositoryOurs } from './reconcile';
 import type { GitProviderClient, RemoteFile, RemotePullRequest } from './types';
 import { gitVisibility, readGitFile, settleVisibility, type Visibility } from './visibility';
@@ -1093,6 +1094,8 @@ const savePullRequest = async (
   sha = '',
 ): Promise<GitPullRequest> => {
   const { number } = answer;
+  const connectionId = connection.id;
+  const where = { connectionId_number: { connectionId, number } };
   let seen = stored?.number === number ? stored : null;
   let remote = answer;
   for (let read = 1; ; read++) {
@@ -1105,23 +1108,40 @@ const savePullRequest = async (
       headBranch: remote.headBranch,
       headSha: remote.headSha || sha,
     };
-    if (seen) {
-      const { id, state, lastSyncedAt } = seen;
-      const saved = await prisma.$transaction(async (tx) => {
-        const { count } = await tx.gitPullRequest.updateMany({ where: { id, state, lastSyncedAt }, data: { ...data, lastSyncedAt: new Date() } });
-        if (count === 0) return null;
+    const saved = await prisma.$transaction(async (tx) => {
+      await lockPullRequests(tx, connectionId);
+      let pull: GitPullRequest;
+      if (seen) {
+        const { id, state, lastSyncedAt } = seen;
+        const [updated] = await tx.gitPullRequest.updateManyAndReturn({
+          where: { id, state, lastSyncedAt },
+          data: { ...data, lastSyncedAt: new Date() },
+        });
+        if (!updated) return null;
+        pull = updated;
         if (state === 'closed' || data.state === 'closed') await retirePreviews(tx, id);
-        if (data.state === 'closed' && data.headBranch !== data.baseBranch)
-          await tx.gitBranchAgreement.deleteMany({ where: { connectionId: connection.id, branch: data.headBranch } });
-        return tx.gitPullRequest.findUniqueOrThrow({ where: { id } });
-      });
-      if (saved) return saved;
-    }
+      } else {
+        const existing = await tx.gitPullRequest.findUnique({ where });
+        if (existing) return existing;
+        pull = await tx.gitPullRequest.create({ data: { ...data, connectionId, number } });
+      }
+      if (data.state === 'open') {
+        // A new number can arrive before the previous close webhook. Keep the
+        // branch's agreements and the old pull request's preview history.
+        const replaced = await tx.gitPullRequest.updateManyAndReturn({
+          where: { connectionId, headBranch: data.headBranch, state: 'open', number: { not: number } },
+          data: { state: 'closed', draft: false, lastSyncedAt: new Date() },
+          select: { id: true },
+        });
+        for (const prior of replaced) await retirePreviews(tx, prior.id);
+      } else if (data.state === 'closed' && data.headBranch !== data.baseBranch) {
+        await clearClosedBranch(tx, connectionId, data.headBranch);
+      }
+      return pull;
+    });
+    if (seen && saved) return saved;
     if (read === MAX_PULL_REQUEST_READS) throw conflict('The pull request kept changing on GitHub during the sync. Run the sync again.');
-    const where = { connectionId_number: { connectionId: connection.id, number } };
-    seen =
-      (await prisma.gitPullRequest.findUnique({ where })) ??
-      (await prisma.gitPullRequest.create({ data: { ...data, connectionId: connection.id, number } }));
+    seen = saved ?? (await prisma.gitPullRequest.findUnique({ where }));
     remote = await provider.getPullRequest(connection.repository, number);
   }
 };
@@ -1135,9 +1155,6 @@ const upsertPullRequest = async (
 ) => {
   const request = (operation.request ?? {}) as unknown as QueueGitInput;
   if (request.createPullRequest !== true) return null;
-  const stored = await prisma.gitPullRequest.findUnique({
-    where: { connectionId_headBranch: { connectionId: connection.id, headBranch: operation.headBranch } },
-  });
   const answer = await provider.upsertDraftPullRequest({
     repository: connection.repository,
     baseBranch: operation.baseBranch,
@@ -1145,7 +1162,7 @@ const upsertPullRequest = async (
     title: request.pullRequestTitle?.trim() || operation.commitMessage || 'Update documentation',
     body: pullRequestBody(operation, request, changes),
   });
-  const pull = await savePullRequest(connection, provider, stored, answer, sha);
+  const pull = await savePullRequest(connection, provider, null, answer, sha);
   return { pull, publicRepository: answer.publicRepository };
 };
 
@@ -1718,8 +1735,10 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     ) {
       await prisma.$transaction(async (tx) => {
         // Serialize with closure so a late sync cannot put a retired copy back.
+        await lockPullRequests(tx, connection.id);
         const [open] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "git_pull_request"
-          WHERE "connectionId"=${connection.id} AND "headBranch"=${sourceBranch} AND state='open' FOR UPDATE`;
+          WHERE "connectionId"=${connection.id} AND "headBranch"=${sourceBranch} AND state='open'
+          AND (${pull?.id ?? null}::text IS NULL OR id=${pull?.id ?? null}) FOR UPDATE`;
         if (open) await recordBranch(tx, connection.id, sourceBranch, snapshot(sourceBranch), outcome.branchFiles);
       }, GIT_APPLY_TRANSACTION);
     }
@@ -1843,7 +1862,8 @@ export const getGitWorkspaceStatus = async (projectId: string) => {
     include: {
       operations: { orderBy: { createdAt: 'desc' }, take: 20, include: { conflicts: { orderBy: { path: 'asc' } } } },
       pullRequests: {
-        orderBy: { updatedAt: 'desc' },
+        distinct: ['headBranch'],
+        orderBy: [{ state: 'desc' }, { createdAt: 'desc' }, { number: 'desc' }],
         take: 10,
         include: { previews: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: LISTED_PREVIEW } },
       },
