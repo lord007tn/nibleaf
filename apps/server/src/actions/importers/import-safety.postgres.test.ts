@@ -506,14 +506,24 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
       const setup = await db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, branchId: main.id, path: 'setup' } });
       const version = await branches.createBranch(project.id, { name: 'v2' });
       await editAs(writer, 'setup', 'Edited in the version.', version.id);
+      const copyRevision = await db.prisma.pageRevision.findFirstOrThrow({
+        where: { projectId: project.id, page: { branchId: version.id, path: 'setup' } },
+        select: { id: true, content: true },
+      });
       expect(await lost()).toEqual([]);
       await branches.mergeBranch(project.id, version.id);
       expect(await lost()).toEqual(['/setup']);
 
       await editAs(writer, 'setup', 'Edited on main.');
-      const history = await db.prisma.pageRevision.findMany({ where: { pageId: setup.id }, select: { content: true } });
-      expect(history).toHaveLength(2);
-      expect(history).toEqual(expect.arrayContaining([{ content: setup.content }, { content: 'Edited in the version.' }]));
+      const history = await db.prisma.pageRevision.findMany({ where: { pageId: setup.id }, select: { id: true, content: true } });
+      expect(history).toContainEqual(copyRevision);
+      // The pre-promotion snapshot and the next save on main are separate from the version's own revision.
+      expect(
+        history
+          .filter(({ id }) => id !== copyRevision.id)
+          .map(({ content }) => content)
+          .sort(),
+      ).toEqual([setup.content, 'Edited in the version.'].sort());
       await run(await preview());
       source.files.set('setup/README.md', '# Setup\n\nNewer text.');
       expect(await lost()).toEqual([]);

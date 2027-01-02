@@ -244,6 +244,7 @@
   "editor_branch_merge": "Promouvoir en principal",
   "editor_branch_mergeconfirm": "Promouvoir « {name} » dans le menu principal ? Cela remplace les pages principales par les pages de cette version et supprime la version.",
   "editor_branch_merged": "Promu « {name} » dans le menu principal",
+  "editor_branch_trimmedhistory": "Pages dont l’historique ne pouvait pas contenir toutes les anciennes révisions : {count}",
   "editor_branch_mergeerror": "Impossible de promouvoir la version",
   "editor_branch_trigger": "Version : {name}",
   "editor_branch_switchtomain": "Passer à main",
