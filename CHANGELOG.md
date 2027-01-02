@@ -9,7 +9,7 @@ for downloadable self-host assets.
 - To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. Choose a language to highlight a longer block.
 - Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save. Pages removed from main during promotion go to Trash, where you can restore them for 30 days.
 - The banner settings now explain that a closed banner stays hidden in the reader’s browser until its message changes.
-- You can now open a new Git pull request on a branch you used before. The previous pull request’s preview links expire when the new one opens.
+- You can now open a new Git pull request on a branch you used before. Pull requests from forks and other base branches keep their own preview links.
 - Git sync now distinguishes GitHub rate limits from permission errors and gives steps for fixing file and repository problems.
 - The first edit after you promote a version now saves the promoted text in History even if you edited the same page on main moments earlier.
 - Git sync now keeps a page's comments, History and reader access when you rename its file without changing its contents. The page's text and address must be unchanged in Nibleaf, and the file must be nonempty and unique in the repository's content folder.

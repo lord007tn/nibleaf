@@ -13,6 +13,9 @@ const remote = vi.hoisted(() => ({
   /** Pull request 1: its state on GitHub and the description Nibleaf last wrote. Number 2 is open, from `feature`. */
   pullState: 'open',
   pullNumber: 1,
+  pulls: new Map<number, { headRepository?: string; baseBranch?: string; state: string }>(),
+  reads: [] as number[],
+  failRead: 0,
   pullBody: '',
   /** Runs while a preview is built; what it throws fails the build. */
   whilePreviewBuilds: null as (() => void) | null,
@@ -81,6 +84,8 @@ vi.mock('./github', () => ({
     createBranch = async (_repository: string, branch: string, sha: string) => remote.repository?.heads.set(branch, sha);
     updateBranch = async (_repository: string, branch: string, sha: string) => remote.repository?.heads.set(branch, sha);
     getPullRequest = async (_repository: string, number: number) => {
+      remote.reads.push(number);
+      if (number === remote.failRead) throw new Error('GitHub is unavailable');
       const headBranch = number === 2 ? 'feature' : 'nibleaf/docs';
       return answered({
         number,
@@ -90,6 +95,9 @@ vi.mock('./github', () => ({
         draft: true,
         baseBranch: 'main',
         headBranch,
+        headRepository: 'acme/docs',
+        publicRepository: true,
+        ...remote.pulls.get(number),
         headSha: remote.repository?.heads.get(headBranch) ?? '',
       });
     };
@@ -98,6 +106,7 @@ vi.mock('./github', () => ({
       return answered({
         ...input,
         publicRepository: true,
+        headRepository: 'acme/docs',
         number: remote.pullNumber,
         url: `https://github.com/acme/docs/pull/${remote.pullNumber}`,
         state: 'open',
@@ -1027,6 +1036,9 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       afterEach(() => {
         remote.pullState = 'open';
         remote.pullNumber = 1;
+        remote.pulls.clear();
+        remote.reads = [];
+        remote.failRead = 0;
         remote.whilePreviewBuilds = null;
         remote.onceAnswered = null;
       });
@@ -1063,6 +1075,8 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       const github = async (setup: Fixture, action: 'closed' | 'reopened', deliveryId: string = randomUUID(), number = 1) => {
         const state = action === 'closed' ? 'closed' : 'open';
         if (number === remote.pullNumber) remote.pullState = state;
+        const prior = remote.pulls.get(number);
+        if (prior) prior.state = state;
         const { default: app } = await import('@/modules/public/git/handlers');
         const body = JSON.stringify({
           action,
@@ -1071,7 +1085,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
           pull_request: {
             number,
             state,
-            head: { ref: 'nibleaf/docs', repo: { full_name: 'acme/docs' } },
+            head: { ref: 'nibleaf/docs', repo: { full_name: prior?.headRepository ?? 'acme/docs' } },
             base: { ref: 'main' },
           },
         });
@@ -1137,7 +1151,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         await github(setup, 'closed');
         expect(await db.prisma.gitBranchAgreement.count({ where })).toBe(0);
         expect(await opens(token)).toBe(false);
-        expect(await listed(setup)).toMatchObject({ status: 'EXPIRED', url: null });
+        expect(await listed(setup)).toBeUndefined();
 
         await github(setup, 'reopened');
         expect(await db.prisma.gitBranchAgreement.count({ where })).toBeGreaterThan(0);
@@ -1300,64 +1314,140 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect(await agreements()).toEqual([]);
         expect(await opens(current)).toBe(false);
         await github(setup, 'closed');
-        expect((await workflow.getGitWorkspaceStatus(projectId))?.pullRequests.map((pull) => pull.number)).toEqual([3]);
+        expect((await workflow.getGitWorkspaceStatus(projectId))?.pullRequests).toEqual([]);
+        remote.pullNumber = 1;
+        await github(setup, 'reopened');
+        expect(await opens(await tokenOf(setup, 1))).toBe(true);
+        expect(await opens(token)).toBe(false);
+        expect(await opens(current)).toBe(false);
       });
 
-      it('chooses one PR per branch before limiting the list, with the number breaking creation ties', async () => {
-        const { setup } = await withPreview();
-        const { connectionId } = await db.prisma.gitPullRequest.findFirstOrThrow({ where: { connection: { projectId: setup.project.id } } });
-        const closed = { connectionId, state: 'closed', baseBranch: 'main', title: 'Earlier PR', url: 'https://github.com/acme/docs' };
-        await db.prisma.gitPullRequest.createMany({
-          data: [
-            { ...closed, number: 2, headBranch: 'older', createdAt: new Date(0) },
-            ...Array.from({ length: 12 }, (_, i) => ({ ...closed, number: 3 + i, headBranch: 'feature', createdAt: new Date(1) })),
-            { ...closed, number: 15, headBranch: 'nibleaf/docs', createdAt: new Date() },
-          ],
+      const sameBranch = (setup: Fixture, number: number, repository = 'acme/docs') =>
+        run(setup, {
+          sourceRef: 'nibleaf/docs',
+          sourceSha: remote.repository?.heads.get('nibleaf/docs'),
+          sourceRepository: repository,
+          pullRequestNumber: number,
         });
-        expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests.map((pull) => pull.number)).toEqual([1, 14, 2]);
+      const states = (setup: Fixture) =>
+        db.prisma.gitPullRequest.findMany({
+          where: { connection: { projectId: setup.project.id } },
+          orderBy: { number: 'asc' },
+          select: { number: true, state: true, headRepository: true },
+        });
+      const agreementsOnHead = (setup: Fixture) =>
+        db.prisma.gitBranchAgreement.findMany({
+          where: { connection: { projectId: setup.project.id }, branch: 'nibleaf/docs' },
+          orderBy: { path: 'asc' },
+        });
+
+      it('keeps our link and branch agreements through two forks using the same branch name', async () => {
+        const { setup, token } = await withPreview();
+        const original = await agreementsOnHead(setup);
+        expect(original.length).toBeGreaterThan(0);
+        for (const [number, repository] of [
+          [7, 'fork/docs'],
+          [8, 'other/docs'],
+        ] as const) {
+          remote.pulls.set(number, { headRepository: repository, state: 'open' });
+          expect(await sameBranch(setup, number, repository)).toMatchObject({ status: 'SUCCEEDED' });
+        }
+        expect(await states(setup)).toEqual([
+          { number: 1, state: 'open', headRepository: 'acme/docs' },
+          { number: 7, state: 'open', headRepository: 'fork/docs' },
+          { number: 8, state: 'open', headRepository: 'other/docs' },
+        ]);
+        expect(await tokenOf(setup, 1)).toBe(token);
+        expect(await opens(token)).toBe(true);
+        await github(setup, 'closed', randomUUID(), 7);
+        expect(await agreementsOnHead(setup)).toEqual(original);
+        await github(setup, 'closed');
+        expect(await agreementsOnHead(setup)).toEqual([]);
+        expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests).toEqual([]);
+        await run(setup, { sourceRef: 'nibleaf/docs' });
+        expect(await agreementsOnHead(setup)).toEqual([]);
+        expect((await states(setup))[2]?.state).toBe('open');
       });
 
-      it.each(['close', 'record'])('serializes a close with recording the branch (%s first)', async (first) => {
-        const { setup } = await withPreview();
-        const branch = 'nibleaf/docs';
-        const where = { connection: { projectId: setup.project.id }, branch };
-        // Force an insert that must check the connection foreign key.
-        await db.prisma.gitBranchAgreement.deleteMany({ where });
-        const locks = await import('./pull-requests');
-        const lock = locks.lockPullRequests;
-        const deferred = () => {
-          let resolve: () => void = () => undefined;
-          const promise = new Promise<void>((done) => {
-            resolve = done;
-          });
-          return { promise, resolve };
+      it('prefers the current base across two open PRs, then keeps the other base until its own close', async () => {
+        const { setup, token } = await withPreview();
+        remote.pulls.set(3, { state: 'open', baseBranch: 'release', headRepository: 'Acme/Docs' });
+        await sameBranch(setup, 3);
+        expect((await states(setup)).map((row) => row.state)).toEqual(['open', 'open']);
+        expect(await tokenOf(setup, 1)).toBe(token);
+        expect(await opens(token)).toBe(true);
+        await github(setup, 'closed');
+        expect(await agreementsOnHead(setup)).not.toEqual([]);
+        expect(await opens(await tokenOf(setup, 3))).toBe(true);
+        await github(setup, 'closed', randomUUID(), 3);
+        expect(await agreementsOnHead(setup)).toEqual([]);
+      });
+
+      it('keeps a legacy open row if a refresh fails, then retries without extra reads on ordinary pushes', async () => {
+        const { setup, token } = await withPreview();
+        remote.reads = [];
+        await edit(setup, 'Already open');
+        expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED' });
+        expect(remote.reads).toEqual([]);
+        await db.prisma.gitPullRequest.updateMany({ where: { connection: { projectId: setup.project.id } }, data: { headRepository: null } });
+        const last = await tokenOf(setup, 1);
+        expect(last).not.toBe(token);
+        remote.pullNumber = 3;
+        remote.failRead = 1;
+        await edit(setup, 'New pull request');
+        expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED', pullRequestNo: 3 });
+        expect(await opens(last)).toBe(true);
+        expect((await states(setup)).map((row) => row.state)).toEqual(['open', 'open']);
+        expect(await tokenOf(setup, 3)).toBe(postedToken());
+        remote.failRead = 0;
+        await sameBranch(setup, 3);
+        expect(await opens(last)).toBe(false);
+        expect((await states(setup))[0]).toMatchObject({ state: 'closed', headRepository: 'acme/docs' });
+      });
+
+      it('does not retire an older preview on an unconfirmed new number and honors a close during confirmation', async () => {
+        const { setup, token } = await withPreview();
+        remote.pullNumber = 3;
+        remote.pulls.set(1, { state: 'open' });
+        remote.onceAnswered = async () => {
+          remote.onceAnswered = async () => {
+            expect(await opens(token)).toBe(true);
+            expect(await tokenOf(setup, 1)).toBe(token);
+            await github(setup, 'closed', randomUUID(), 3);
+          };
         };
-        const arrived = deferred();
-        const both = deferred();
-        const held = deferred();
-        const hook = vi
-          .spyOn(locks, 'lockPullRequests')
-          .mockImplementationOnce(async (...args) => {
-            arrived.resolve();
-            await both.promise;
-            await lock(...args);
-            held.resolve();
-          })
-          .mockImplementationOnce(async (...args) => {
-            both.resolve();
-            await held.promise;
-            await lock(...args);
-          });
-        const close = () => github(setup, 'closed');
-        const record = async () => expect((await run(setup, { sourceRef: branch })).status).toBe('SUCCEEDED');
-        try {
-          const started = first === 'close' ? close() : record();
-          await arrived.promise;
-          await Promise.all([started, first === 'close' ? record() : close()]);
-          expect(await db.prisma.gitBranchAgreement.count({ where })).toBe(0);
-        } finally {
-          hook.mockRestore();
-        }
+        await edit(setup, 'New branch text');
+        await commit(setup);
+        expect((await states(setup)).map((row) => row.state)).toEqual(['open', 'closed']);
+        expect(await opens(token)).toBe(true);
+        expect(await agreementsOnHead(setup)).not.toEqual([]);
+      });
+
+      it('lists a legacy open branch even with more than ten newer fork branches', async () => {
+        const { setup, token } = await withPreview();
+        const { connectionId } = await db.prisma.gitPullRequest.findFirstOrThrow({ where: { connection: { projectId: setup.project.id } } });
+        await db.prisma.gitPullRequest.updateMany({ where: { connectionId }, data: { headRepository: null } });
+        await db.prisma.gitPullRequest.createMany({
+          data: Array.from({ length: 11 }, (_, i) => ({
+            connectionId,
+            number: 2 + i,
+            headBranch: `fork-${i}`,
+            headRepository: 'fork/docs',
+            baseBranch: 'main',
+            title: 'Fork',
+            url: 'https://github.com/acme/docs',
+          })),
+        });
+        expect(await tokenOf(setup, 1)).toBe(token);
+      });
+
+      it('keeps the last close when a record and a close race', async () => {
+        const { setup, token } = await withPreview();
+        await db.prisma.gitBranchAgreement.deleteMany({ where: { connection: { projectId: setup.project.id }, branch: 'nibleaf/docs' } });
+        const [recorded] = await Promise.all([run(setup, { sourceRef: 'nibleaf/docs' }), github(setup, 'closed')]);
+        expect(recorded.status).toBe('SUCCEEDED');
+        expect(await agreementsOnHead(setup)).toEqual([]);
+        expect(await opens(token)).toBe(false);
       });
 
       it('asks when a reused branch was recreated from base while a newer draft exists', async () => {
@@ -1451,7 +1541,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         // As an earlier version left it: closed, with the preview still marked ready.
         await db.prisma.gitPullRequest.updateMany({ where: { connection: { projectId: setup.project.id } }, data: { state: 'closed' } });
         expect(await opens(token)).toBe(false);
-        expect(await listed(setup)).toMatchObject({ status: 'EXPIRED', url: null });
+        expect(await listed(setup)).toBeUndefined();
         await github(setup, 'reopened');
         expect(await opens(token)).toBe(false);
         expect(await opens(await tokenOf(setup, 1))).toBe(true);

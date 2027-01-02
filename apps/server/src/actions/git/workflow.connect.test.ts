@@ -198,7 +198,7 @@ describe('Git route responses', () => {
         { status: 'CONFLICT', error: 'Git sync found a conflict. old text' },
         { error: null },
       ],
-      pullRequests: [{ id: 'pr', previews: [{ status: 'FAILED', error: 'old text' }] }],
+      pullRequests: [{ id: 'pr', headRepository: null, previews: [{ status: 'FAILED', error: 'old text' }] }],
     });
     expect(await request('')).toMatchObject({
       lastSyncError: 'git:failed',

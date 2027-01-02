@@ -82,9 +82,17 @@ const handleTwoWayGitHubWebhook = async (ctx: Context<HonoEnv>, connection: GitC
           data: { status: 'PROCESSED', processedAt: new Date() },
         });
         if (count === 0) return;
-        await tx.gitPullRequest.updateMany({ where: pullRequest, data: { state: 'closed', draft: false, lastSyncedAt: new Date() } });
-        const closed = await tx.gitPullRequest.findUnique({ where: { connectionId_number: pullRequest }, select: { headBranch: true } });
-        if (closed) await clearClosedBranch(tx, connection.id, closed.headBranch);
+        const [closed] = await tx.gitPullRequest.updateManyAndReturn({
+          where: pullRequest,
+          data: {
+            state: 'closed',
+            draft: false,
+            lastSyncedAt: new Date(),
+            headRepository: payload.pull_request?.head?.repo?.full_name,
+          },
+          select: { headBranch: true, headRepository: true },
+        });
+        if (closed) await clearClosedBranch(tx, connection, closed);
         await tx.gitPreview.updateMany({ where: { pullRequest, status: 'READY' }, data: { status: 'SUPERSEDED' } });
       });
       return ctx.json({ data: { ok: true, pullRequest: pullRequestNumber, state: 'closed' } }, 200);
