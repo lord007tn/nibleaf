@@ -353,7 +353,7 @@ class PageCreator {
     }
   }
 
-  async releaseEmptyFolders(changes: readonly GitContentChange[]) {
+  async releaseEmptyFolders(changes: readonly GitContentChange[] = []) {
     // A folder with an incoming child still owns its visibility, label and position.
     const needed = new Set<string>();
     for (const change of changes) {
@@ -369,12 +369,12 @@ class PageCreator {
     // Detach created these deepest first, so an emptied parent can go next.
     for (const id of this.placeholders) {
       if (needed.has(id)) continue;
+      this.placeholders.delete(id);
       const folder = this.groups.find((group) => group.id === id);
       if (!folder) continue;
       const removed = await this.tx.page.deleteMany({ where: { ...this.scope, id, kind: 'GROUP', children: { none: {} } } });
       if (removed.count) this.forget([folder]);
     }
-    this.placeholders.clear();
   }
 
   async move(page: ObservedPage, change: Extract<GitContentChange, { type: 'move' }>, history: ImportHistory) {
@@ -503,8 +503,8 @@ export const applyGitContentChanges = async (
   // Deletions and folder conversions first, so files created below see the
   // tree as it will be (a converted page is their folder, a deleted slug is free).
   const ordered = [...changes.filter((change) => change.type === 'delete'), ...changes.filter((change) => change.type !== 'delete')];
-  for (const change of ordered) {
-    if (change.type !== 'delete' && deletions.length && creator.placeholders.size) await creator.releaseEmptyFolders(changes);
+  for (const [index, change] of ordered.entries()) {
+    if (deletions.length && index === deletions.length && creator.placeholders.size) await creator.releaseEmptyFolders(changes);
     const before = change.pageId ? observed.get(change.pageId) : undefined;
     const now = change.pageId ? current.get(change.pageId) : undefined;
     if (change.type === 'move') {
@@ -601,5 +601,7 @@ export const applyGitContentChanges = async (
   }
   if (conflicts.length > 0) throw new GitApplyConflictError(conflicts);
   if (tooLarge.some((file) => !file.isNew)) throw new GitContentTooLargeError(tooLarge.map((file) => file.path));
+  // A skipped file may have been the only incoming child of a folder we kept.
+  if (tooLarge.length && deletions.length && creator.placeholders.size) await creator.releaseEmptyFolders();
   return pageIds;
 };

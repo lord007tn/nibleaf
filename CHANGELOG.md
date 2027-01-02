@@ -6,6 +6,7 @@ for downloadable self-host assets.
 ## Unreleased
 
 - After you reconnect a repository with an open pull request, Git sync asks which version to keep when your draft and the base branch differ.
+- When Git sync skips an oversized file after a page rename, it now removes the temporary folder if it has no children left.
 - Git sync now saves page settings in History when a page becomes a folder and lists deletions received during a push.
 - To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. Choose a language to highlight a longer block.
 - Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save. Pages removed from main during promotion go to Trash, where you can restore them for 30 days.
