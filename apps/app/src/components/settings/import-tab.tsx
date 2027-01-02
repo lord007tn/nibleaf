@@ -77,6 +77,7 @@ function ImportResult({ summary, projectId, onAgain }: { summary: ContentImportS
         <p className="font-medium">
           {t('settings.import.result', { imported: summary.imported, updated: summary.updated, skipped: summary.skipped })}
         </p>
+        {summary.trashed ? <p>{t('settings.import.trashed', { count: summary.trashed })}</p> : null}
         {summary.assetsImported !== undefined ? (
           <p className="text-muted-foreground">
             {t('settings.import.assetsResult', { imported: summary.assetsImported, skipped: summary.assetsSkipped ?? 0 })}
@@ -222,6 +223,7 @@ export function ImportTab({ projectId }: { projectId?: string }) {
     if (!(error instanceof ApiResponseError)) return undefined;
     if (error.code === 'import:in_progress') return t('settings.import.inProgress');
     if (error.code === 'import:busy') return t('settings.import.busy');
+    if (error.code === 'page:trash_too_large') return `${t('editor.trash.tooLarge')}${error.path ? ` (/${error.path})` : ''}`;
     if (error.code === 'import:incomplete' || error.code === 'import:not_found') {
       return `${t('settings.import.incomplete')}${error.path ? ` (${error.sourceFile ? `${error.sourceFile}: ` : ''}${error.path})` : ''}`;
     }

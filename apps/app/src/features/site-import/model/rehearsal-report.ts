@@ -82,9 +82,8 @@ export const rehearsalCounts = (report: ImportRehearsal, { t, number, language }
   });
 };
 
-/** Whether pages the site has now are deleted and created again, with everything attached to them. */
-export const recreatesPages = ({ target, pages, removed }: ImportRehearsal): boolean =>
-  target.replaceExisting && (removed.length > 0 || pages.some((page) => page.status !== 'new'));
+/** Only pages at matching addresses are recreated. Removed pages go to Trash. */
+export const recreatesPages = ({ target, pages }: ImportRehearsal): boolean => target.replaceExisting && pages.some((page) => page.status !== 'new');
 
 /** The report's sections in reading order, without the empty ones. */
 export const rehearsalSections = (report: ImportRehearsal, { t, number, dateTime, language }: RehearsalWording): RehearsalSection[] => {
@@ -122,7 +121,7 @@ export const rehearsalSections = (report: ImportRehearsal, { t, number, dateTime
     },
     {
       id: 'removed',
-      title: t('settings.import.rehearsal.removed'),
+      title: t(report.target.replaceExisting ? 'settings.import.rehearsal.trash' : 'settings.import.rehearsal.removed'),
       urgent: true,
       rows: report.removed.map((page) => ({
         title: page.title,

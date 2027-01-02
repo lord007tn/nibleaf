@@ -635,6 +635,54 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     expect(await revisionsOf(page.id)).toMatchObject([{ content: 'Earlier text' }]);
   });
 
+  it('keeps the old language and lets Trash suffix a restored address the next import took', async () => {
+    const { org, project, main, language } = await fixture();
+    const scope = { organizationId: org.id, projectId: project.id };
+    const arabic = await db.prisma.language.create({ data: { projectId: project.id, code: 'ar', label: 'Arabic' } });
+    const draft = { projectId: project.id, branchId: main.id, title: 'Old', translationKey: 'old' };
+    const original = await db.prisma.page.create({ data: { ...draft, languageId: language.id, slug: 'home', path: 'home' } });
+    const translation = await db.prisma.page.create({ data: { ...draft, languageId: arabic.id, slug: 'intro', path: 'intro' } });
+    await db.prisma.pageGitImportSource.create({
+      data: { projectId: project.id, branchId: main.id, languageId: arabic.id, pageId: translation.id, path: 'ar/intro.md' },
+    });
+    await importInto('Mintlify', scope, true);
+    await importInto('GitBook', scope, true);
+    const restore = async (rootPageId: string) => {
+      const item = await db.prisma.pageTrash.findFirstOrThrow({ where: { projectId: project.id, rootPageId } });
+      return trash.restorePageTrashItem(project.id, item.id);
+    };
+    expect(await restore(original.id)).toMatchObject({ slugChanged: true, page: { id: original.id, path: 'home-2' } });
+    expect(await db.prisma.pageGitImportSource.count({ where: { projectId: project.id } })).toBe(0);
+    expect(await restore(translation.id)).toMatchObject({ page: { languageId: arabic.id, translationKey: 'old' } });
+    expect(await db.prisma.pageGitImportSource.findFirst({ where: { projectId: project.id } })).toMatchObject({
+      pageId: translation.id,
+      path: 'ar/intro.md',
+    });
+    expect(await db.prisma.page.findFirst({ where: { projectId: project.id, path: 'home' } })).toMatchObject({ title: 'Home' });
+  });
+
+  it('rolls back earlier Trash batches and names a section too large for Trash', { timeout: 30_000 }, async () => {
+    const { org, project, main, language } = await fixture();
+    const draft = { projectId: project.id, branchId: main.id, languageId: language.id };
+    // The first batch sorts before the oversized subtree.
+    await db.prisma.page.createMany({
+      data: Array.from({ length: 20 }, (_, i) => ({ ...draft, id: `a-${randomUUID()}`, title: 'Small', path: `old-${i}`, slug: `old-${i}` })),
+    });
+    const root = await db.prisma.page.create({ data: { ...draft, title: 'Manual', kind: 'GROUP', path: 'manual', slug: 'manual' } });
+    await db.prisma.page.createMany({
+      data: Array.from({ length: 14 }, (_, i) => ({ ...draft, parentId: root.id, title: 'Chapter', path: `manual/p${i}`, slug: `p${i}` })),
+    });
+    await db.prisma.$executeRaw`UPDATE "page" SET content = repeat('x', 1900000) WHERE "projectId" = ${project.id} AND "parentId" = ${root.id}`;
+    const { importFailure } = await import('./import-failure');
+    const error = await importInto('GitBook', { organizationId: org.id, projectId: project.id }, true).catch((cause) =>
+      importFailure(cause, { projectId: project.id, importer: 'gitbook', progress: { stage: 'promote', mayHaveChanged: false } }),
+    );
+    expect(error).toMatchObject({ code: 'page:trash_too_large', details: { path: 'manual' } });
+    expect(await db.prisma.pageTrash.count({ where: { projectId: project.id } })).toBe(0);
+    expect(await db.prisma.page.count({ where: draft })).toBe(35);
+    expect(await db.prisma.branch.count({ where: { projectId: project.id } })).toBe(1);
+  });
+
   it.each(IMPORTERS)('%s removes an untouched starter page with nothing on it', async (importer) => {
     const { org, project } = await fixture();
     const starter = await seedStarter(project.id);
@@ -869,6 +917,10 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     await run(report);
     const imported = seen(await db.prisma.page.findMany({ where: { projectId: project.id, branchId: main.id } }));
     expect(imported).toContainEqual({ path: 'guides', kind: kind[becomes], hidden: true });
+    expect(await db.prisma.pageTrash.findFirst({ where: { projectId: project.id, rootPageId: guides.id } })).toMatchObject({
+      kind: kind[was],
+      pageCount: 1,
+    });
     expect(expected).toEqual(imported);
   });
 

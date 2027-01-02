@@ -186,6 +186,10 @@ describe('import preview sections', () => {
 
   it('warns that pages are created again only when the site has pages to lose', () => {
     expect(recreatesPages(FULL)).toBe(true);
+    const removedOnly = report({ target: FULL.target, removed: FULL.removed });
+    expect(recreatesPages(removedOnly)).toBe(false);
+    expect(rehearsalMarkdown(removedOnly, wording())).toContain('Pages moving to Trash');
+    expect(rehearsalMarkdown(report({ removed: FULL.removed }), wording())).toContain('Pages that will be removed');
     expect(recreatesPages(report({ target: { language: 'en', replaceExisting: true }, pages: [page()] }))).toBe(false);
     expect(recreatesPages(report({ pages: [page({ status: 'changed' })] }))).toBe(false);
   });
@@ -201,7 +205,7 @@ describe('import preview as Markdown', () => {
 
       New: 2. Changed: 2. Unchanged: 1. Language: EN.
 
-      This import creates every page again. Comments, page history and page access on your current pages will be deleted.
+      Pages with matching addresses will lose their comments, previous history and access settings.
 
       ## Fix these in the repository first (2)
 
@@ -212,7 +216,7 @@ describe('import preview as Markdown', () => {
 
       - Intro \`/intro\` (Edited 2026-12-18)
 
-      ## Pages that will be removed (1)
+      ## Pages moving to Trash (1)
 
       - Old \`/old\` (AR, Comments: 3)
 
