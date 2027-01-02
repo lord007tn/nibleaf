@@ -41,10 +41,9 @@ these:
 - Keep your Docusaurus site running, and make a list of its page addresses.
 
 > [!WARNING]
-> Don't connect your Docusaurus repository itself while your site still runs from
-> it. The first pull request renames your `.md` files to `.mdx` and removes lines
-> that Docusaurus uses at the top of each file, such as `sidebar_position` and
-> `slug`. Use a new repository, as described below.
+> Use a new repository while your site still runs from Docusaurus. Nibleaf adds
+> site files, and editing page settings can remove fields that Docusaurus uses,
+> such as `sidebar_position` and `slug`.
 
 If you already connected your Docusaurus repository:
 
@@ -75,21 +74,13 @@ If you already connected your Docusaurus repository:
 7. In the editor, arrange the navigation and upload your images.
 8. In **Settings → Git**, open **Create or update PR** and select
    **Commit and update draft PR**.
-9. Check the import before you merge. If one of these is not true, stop and don't
-   merge:
-   - The editor has one page for each `.md` and `.mdx` file you copied, apart from
-     pages you added or deleted yourself.
-   - In the pull request on GitHub, each removed file has its own `.mdx`
-     replacement, or is a page you deleted on purpose.
-   - In each `.mdx` file that was already there, only the lines at the top changed.
-     The page text changed only if you edited it in Nibleaf.
-10. Merge the pull request on GitHub.
+9. Check that each file you copied has a page in the editor. Review the changes
+   on GitHub, including the site files Nibleaf adds outside the docs folder.
+10. Merge only when the changes match what you intended.
 
-The first push renames `.md` files to `.mdx` and moves a folder's index file.
-For example, GitHub shows `reference/index.md` as removed and `reference.mdx` as added.
-When it rewrites a file, Nibleaf keeps
-the title, description and icon, writes `hidden: true` or `noindex: true` when set,
-and adds the files of a Nibleaf site that can run on its own.
+Imported files keep their names and extensions, including `reference/index.md`.
+An unedited page's file stays unchanged. Moving a page or changing its web address
+moves its file too.
 
 When Nibleaf rewrites a file, it replaces `draft: true` or `unlisted: true` with `hidden: true`, which Docusaurus ignores, so keep these files outside the shared content path or stop building Docusaurus from this repository to avoid publishing them.
 

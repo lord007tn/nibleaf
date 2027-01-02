@@ -121,19 +121,18 @@ Nibleaf commits to the dedicated branch and creates or updates one draft pull
 request. It never force-pushes. If the branch changed on GitHub in the meantime,
 Nibleaf stops so you can sync first.
 
-**Check the first pull request before you merge it.** Nibleaf rewrites the top of
-each file it saves (the front matter). It writes the title, description and icon,
+**Review the changes before merging.** Imported files keep their names and extensions.
+Nibleaf leaves an unedited page's file unchanged, including a folder's `index.md`.
+Moving a page or changing its web address moves its file too. New pages use `.mdx`.
+If you add a component to a page imported from `.md`, Nibleaf writes it to that same
+`.md` file. Check that your site can render it.
+
+When Nibleaf rewrites the front matter, it keeps the title, description and icon,
 plus `hidden: true` for a hidden page and `noindex: true` for one kept out of search.
 Anyone can read a hidden page's file in a public repository.
-Other fields, such as `sidebar_position` and `slug`, are removed, even if
-nobody edited the page. If another tool needs those fields, don't merge.
-
-Nibleaf saves pages as `.mdx`. For a page imported from `.md`, the pull request
-removes the original only when it writes the replacement. If it cannot write the
-replacement, Nibleaf reports a conflict and keeps the original. Otherwise, a pull
-request deletes a file only when someone deleted, renamed, or moved its page in
-Nibleaf. A file that
-was never imported is never deleted.
+Other fields, such as `sidebar_position` and `slug`, can be lost. If another tool
+needs those fields, check them before merging. Nibleaf never deletes a file it
+didn't import.
 
 If a pull request opened by an earlier Nibleaf version deletes docs that were
 never imported, don't merge it. Select **Sync latest changes**, then commit again:

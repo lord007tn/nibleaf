@@ -246,22 +246,15 @@ const repositoryAppearance = (snapshot: SiteSnapshot): 'light' | 'dark' | 'syste
 
 type DocsNavEntry = string | { group: string; icon?: string; pages: DocsNavEntry[] };
 
-/** Page entries are content-root-relative paths without `.mdx`, exactly what
- * `src/lib/site.ts` keys its page map by. */
-const contentKey = (page: SnapshotPage, snapshot: SiteSnapshot, contentPath: string): string => {
-  const path = themeContentPath(page, snapshot, contentPath);
-  const root = normalizedContentPath(contentPath);
-  return (root ? path.slice(root.length + 1) : path).replace(/\.mdx$/, '');
-};
-
-const docsNavigationPages = (nodes: NavNode[], pageById: Map<string, SnapshotPage>, snapshot: SiteSnapshot, contentPath: string): DocsNavEntry[] =>
+/** Page keys are relative to the content root and omit the extension. */
+const docsNavigationPages = (nodes: NavNode[], files: Record<string, string>, root: string): DocsNavEntry[] =>
   nodes.flatMap((node): DocsNavEntry[] => {
     if (node.kind === 'GROUP') {
-      const pages = docsNavigationPages(node.children, pageById, snapshot, contentPath);
+      const pages = docsNavigationPages(node.children, files, root);
       return [{ group: node.title, ...(node.icon ? { icon: node.icon } : {}), pages }];
     }
-    const page = pageById.get(node.id);
-    return page ? [contentKey(page, snapshot, contentPath)] : [];
+    const path = files[node.id];
+    return path ? [(root ? path.slice(root.length + 1) : path).replace(/\.mdx?$/i, '')] : [];
   });
 
 /** Mintlify-compatible `docs.json` plus an `x-nibleaf` block with everything
@@ -270,13 +263,14 @@ export const themeRepositoryDocsConfig = (
   snapshot: SiteSnapshot,
   contentPath = 'content',
   templateId = themeRepositoryTemplateId(snapshot),
+  files = themeContentMap(snapshot, contentPath),
 ): Record<string, unknown> => {
   const theme = resolvedRepositoryTheme(snapshot, templateId);
   const languages = repositoryLanguages(snapshot);
   const versions = repositoryVersions(snapshot);
   const defaultLanguage = defaultLanguageOf(snapshot);
   const defaultVersion = defaultVersionOf(snapshot);
-  const pageById = new Map(snapshot.pages.map((page) => [page.id, page]));
+
   const languageNavigation = (version: SnapshotVersion) =>
     languages.map((language) => ({
       language: language.code,
@@ -286,9 +280,8 @@ export const themeRepositoryDocsConfig = (
           snapshot.pages.filter((page) => page.versionId === version.id),
           language.code,
         ),
-        pageById,
-        snapshot,
-        contentPath,
+        files,
+        normalizedContentPath(contentPath),
       ),
     }));
   const navigation =
@@ -360,11 +353,12 @@ export const themeRepositoryManifest = (
 
 export const buildThemeRepository = (
   snapshot: SiteSnapshot,
-  options: { contentPath?: string; template?: ThemePresetId } = {},
+  options: { contentPath?: string; template?: ThemePresetId; files?: Record<string, string> } = {},
 ): ThemeRepositoryFile[] => {
   const templateId = themeRepositoryTemplateId(snapshot, options.template);
-  const contentMapContent = json(themeContentMap(snapshot, options.contentPath));
-  const docsContent = json(themeRepositoryDocsConfig(snapshot, options.contentPath, templateId));
+  const files = options.files ?? themeContentMap(snapshot, options.contentPath);
+  const contentMapContent = json(files);
+  const docsContent = json(themeRepositoryDocsConfig(snapshot, options.contentPath, templateId, files));
   const manifest = themeRepositoryManifest(snapshot, { docsContent, contentMapContent, contentPath: options.contentPath, templateId });
   const defaultLanguage = defaultLanguageOf(snapshot);
   const templateOptions: ThemeRepositoryTemplateOptions = {
@@ -419,12 +413,13 @@ export const validateThemeRepositoryImport = (
   expected: SiteSnapshot,
   contentPath = 'content',
   template = themeRepositoryTemplateId(expected),
+  contentMap?: Record<string, string>,
 ): ThemeRepositoryImportIssue[] => {
   const manifestText = files.get(THEME_REPOSITORY_MANIFEST_PATH) ?? files.get(THEME_REPOSITORY_LEGACY_MANIFEST_PATH);
   const issues = validateThemeRepositoryManifest(manifestText, expected.project.id, template);
   if (issues.some((issue) => issue.code === 'MANIFEST_INVALID')) return issues;
   const expectedFiles = new Map(
-    buildThemeRepository(expected, { contentPath, template })
+    buildThemeRepository(expected, { contentPath, template, files: contentMap })
       .filter((file) => file.ownership === 'PLATFORM')
       .map((file) => [file.path, file.content]),
   );

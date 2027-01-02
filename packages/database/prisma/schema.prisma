@@ -1070,6 +1070,8 @@ model GitFileState {
   /// CUSTOMER is repository-owned code preserved after the initial scaffold.
   ownership     String        @default("SHARED")
   pageId        String?
+  /// Local page address when linked. Null until the first sync of an older link.
+  pagePathAtAgreement String?
   branchId      String?
   languageId    String?
   baseContent   String?       @db.Text

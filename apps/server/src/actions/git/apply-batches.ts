@@ -38,7 +38,10 @@ export async function saveGitHistory(tx: Prisma.TransactionClient, history: Impo
   await prunePageHistory(tx, projectId, data);
 }
 
-export type FileStateUpdate = Pick<GitFileState, 'path' | 'ownership' | 'pageId' | 'baseContent' | 'baseExists' | 'baseBlobSha' | 'remoteBlobSha'>;
+export type FileStateUpdate = Pick<
+  GitFileState,
+  'path' | 'ownership' | 'pageId' | 'pagePathAtAgreement' | 'baseContent' | 'baseExists' | 'baseBlobSha' | 'remoteBlobSha'
+>;
 
 const FILE_STATE_BATCH_SIZE = 500;
 
@@ -52,14 +55,14 @@ export async function updateFileStates(tx: Prisma.TransactionClient, connectionI
       continue;
     }
     const rows = batch.map(
-      ({ path, ownership, pageId, baseContent, baseExists, baseBlobSha, remoteBlobSha }) =>
-        Prisma.sql`(${path}, ${ownership}, ${pageId}, ${baseContent}, ${baseExists}::boolean, ${baseBlobSha}, ${remoteBlobSha})`,
+      ({ path, ownership, pageId, pagePathAtAgreement, baseContent, baseExists, baseBlobSha, remoteBlobSha }) =>
+        Prisma.sql`(${path}, ${ownership}, ${pageId}, ${pagePathAtAgreement}, ${baseContent}, ${baseExists}::boolean, ${baseBlobSha}, ${remoteBlobSha})`,
     );
     const count = await tx.$executeRaw`
       UPDATE git_file_state AS f
-      SET ownership = v.ownership, "pageId" = v.page_id, "baseContent" = v.content, "baseExists" = v.present,
+      SET ownership = v.ownership, "pageId" = v.page_id, "pagePathAtAgreement" = v.page_path, "baseContent" = v.content, "baseExists" = v.present,
           "baseBlobSha" = v.base_blob, "remoteBlobSha" = v.remote_blob, "updatedAt" = ${new Date()}
-      FROM (VALUES ${Prisma.join(rows)}) AS v(path, ownership, page_id, content, present, base_blob, remote_blob)
+      FROM (VALUES ${Prisma.join(rows)}) AS v(path, ownership, page_id, page_path, content, present, base_blob, remote_blob)
       WHERE f."connectionId" = ${connectionId} AND f.path = v.path`;
     if (count !== batch.length) throw new Error('A Git file state changed during apply.');
   }

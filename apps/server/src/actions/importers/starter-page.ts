@@ -45,7 +45,8 @@ export const referencedStarters = async (tx: Prisma.TransactionClient, projectId
     SELECT "pageId" FROM change_proposal
     WHERE "projectId" = ${projectId} AND status IN ('OPEN', 'RETURNED') AND "pageId" IN (${Prisma.join(ids)})
     UNION
-    SELECT target->>'pageId' FROM reader_check, jsonb_array_elements(targets) target
+    SELECT target->>'pageId' FROM reader_check,
+      jsonb_array_elements(CASE WHEN jsonb_typeof(targets) = 'array' THEN targets END) target
     WHERE "projectId" = ${projectId} AND target->>'pageId' IN (${Prisma.join(ids)})`;
   return new Set(rows.map((row) => row.pageId));
 };

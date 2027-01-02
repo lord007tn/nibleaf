@@ -80,6 +80,7 @@ const asPullRequest = (value: GitHubPull): RemotePullRequest => ({
 export class GitHubProvider implements GitProviderClient {
   readonly provider = 'github' as const;
   private readonly client: Octokit;
+  private readonly trees = new Map<string, Map<string, string | undefined>>();
 
   constructor(token: string, request: GitHubFetch = fetch) {
     this.client = new Octokit({ auth: token, request: { fetch: request }, userAgent: 'nibleaf-git-sync' });
@@ -209,6 +210,7 @@ export class GitHubProvider implements GitProviderClient {
     if (response.data.truncated) {
       throw new GitHubProviderError(new GitSyncError('git:tree'));
     }
+    this.trees.set(`${repository}@${ref}`, new Map(response.data.tree.flatMap((entry) => (entry.path ? [[entry.path, entry.mode] as const] : []))));
     const listed = response.data.tree
       .flatMap((entry) =>
         entry.type === 'blob' && entry.path && entry.sha
@@ -251,6 +253,15 @@ export class GitHubProvider implements GitProviderClient {
   }
 
   async createCommit(input: GitCommitInput) {
+    const modes = this.trees.get(`${input.repository}@${input.baseSha}`);
+    if (!modes) throw new GitSyncError('git:retry');
+    for (const { path } of input.files) {
+      if (modes.has(path) && modes.get(path) !== '100644') throw new GitSyncError('git:retry');
+      for (let slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
+        const parent = path.slice(0, slash);
+        if (modes.has(parent) && modes.get(parent) !== '040000') throw new GitSyncError('git:retry');
+      }
+    }
     const [owner, repo] = repoParts(input.repository);
     const base = await this.request(
       () => this.client.rest.git.getCommit({ owner, repo, commit_sha: input.baseSha }),
