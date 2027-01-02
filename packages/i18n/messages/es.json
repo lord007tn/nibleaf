@@ -518,7 +518,7 @@
   "editor_trash_deleteforever": "Eliminar para siempre",
   "editor_trash_deleteforevertitle": "¿Eliminar «{title}» para siempre?",
   "editor_trash_deleteforeverbody": "Esto elimina para siempre {pages} y sus comentarios. No se puede deshacer.",
-  "editor_trash_restored": "«{title}» restaurada",
+  "editor_trash_restored": "Se restauró «{title}»",
   "editor_trash_restoredat": "«{title}» restaurada en /{path}.",
   "editor_trash_restorefailed": "No se pudo restaurar la página. Inténtalo de nuevo.",
   "editor_trash_unrestorable": "Esta versión de Nibleaf no puede restaurar este elemento.",

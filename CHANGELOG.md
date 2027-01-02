@@ -9,6 +9,7 @@ for downloadable self-host assets.
 - When Git sync skips an oversized file after a page rename, it now removes the temporary folder if it has no children left.
 - When a pull request changes during a Git sync, the next sync now picks up the later edit and refreshes the preview.
 - When a GitBook or Mintlify import replaces your draft, you can now restore a group's previous title and settings from History if the new group has the same address and language.
+- History now shows a loading indicator as soon as it opens. Group revisions no longer say “Autosave”. Restore messages in French, Spanish and Brazilian Portuguese now work for both pages and groups.
 - Git sync now saves page settings in History when a page becomes a folder and lists deletions received during a push.
 - To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. Choose a language to highlight a longer block.
 - When you promote a version, its Trash entries keep their original expiry dates on main. The newest revisions that fit move into each main page’s History. The promotion result tells you how many pages had revisions left behind.
