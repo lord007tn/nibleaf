@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createJob, QUEUE_CONFIGS, QueueNames } from '@nibleaf/bullmq';
-import { type GitConnection, type GitFileState, type GitPullRequest, type Prisma, prisma } from '@nibleaf/database';
+import { type GitConflict, type GitConnection, type GitFileState, type GitPullRequest, type Prisma, prisma } from '@nibleaf/database';
 import { createLogger } from '@nibleaf/logger';
 import { scanDocusaurus } from '@nibleaf/shared/docusaurus';
 import type { SiteSnapshot } from '@nibleaf/shared/site';
@@ -702,6 +702,8 @@ const settleEntries = (
   const matched = new Map<string, AuthoringPage>();
   for (const exact of [true, false]) {
     for (const { path, ownership, base, theirs: content } of entries) {
+      // Base-only Markdown needs the PR comparison even for identical text.
+      if (firstBaseRead && kind === 'PULL' && /\.md$/i.test(path)) continue;
       if (matched.has(path) || ownership !== 'SHARED' || base !== null || content === null || local.files.get(path)?.page) continue;
       const location = local.locate(path);
       if (!location) continue;
@@ -760,6 +762,92 @@ const settleEntries = (
     }
     return [entry];
   });
+};
+
+/** A first read of main has no ledger for files absent from the PR at connect.
+ * Only compare paths already read from main, never follow a provider path. */
+const settleBaseOnlyFiles = async (
+  provider: GitProviderClient,
+  connection: GitConnection,
+  baseSha: string,
+  unmatched: MergeEntry[],
+  theirs: ReadonlyMap<string, RemoteFile>,
+  local: LocalRepository,
+  states: ReadonlyMap<string, GitFileState>,
+  operationId: string,
+  conflicts: ReadonlyMap<string, GitConflict>,
+) => {
+  const uncertain = new Set<string>();
+  if (!unmatched.length) return uncertain;
+  // An empty first import has nothing to restore. After a disconnect the
+  // settings revision increases even when the writer deleted the last page.
+  if (
+    connection.settingsRevision === 1 &&
+    !local.observed.size &&
+    !(await prisma.gitSyncOperation.findFirst({ where: { connectionId: connection.id, status: 'SUCCEEDED' }, select: { id: true } }))
+  )
+    return uncertain;
+
+  const head = connection.remoteHeadSha;
+  const removed =
+    head && head !== baseSha
+      ? await provider.listRemovedFiles?.(connection.repository, baseSha, head).catch(() => {
+          log.warn({ operationId, reason: 'compare_failed' }, 'Git comparison unavailable');
+          return null;
+        })
+      : null;
+  const occupied = new Map(Array.from(local.observed.values(), (page) => [page.path, page]));
+  const candidates = new Map<string, AuthoringPage[]>();
+  const generated = pageFiles(local);
+  for (const [path, { page }] of local.files) {
+    if (!page || theirs.has(path) || !/\.mdx$/i.test(path)) continue;
+    const key = addressKey(page.path);
+    candidates.set(key, [...(candidates.get(key) ?? []), page]);
+  }
+  const byPage = new Map<AuthoringPage, MergeEntry | null>();
+  let versions: ReadonlyMap<string, string> | null | undefined;
+  for (const entry of unmatched) {
+    const removal = removed?.get(entry.path);
+    if (removed && !removal) {
+      // Import an upstream addition independently unless the writer already
+      // chose between it and a draft. Rebuild that match from current text.
+      const conflict = conflicts.get(entry.path);
+      if (conflict?.status !== 'RESOLVED' || conflict.oursContent === null) continue;
+    } else if (removal?.oldSha && removal.oldSha === theirs.get(entry.path)?.sha) entry.base = entry.theirs;
+    else uncertain.add(entry.path);
+    if (!/\.md$/i.test(entry.path)) continue;
+    const location = local.locate(entry.path);
+    if (!location) continue;
+    const address = importAddress(location.relative);
+    const matches = (candidates.get(addressKey(address)) ?? []).filter((page) =>
+      isNumberedAddress(page.path, address, { occupied, relative: location.relative }),
+    );
+    const page = matches.length === 1 ? matches[0] : undefined;
+    const file = page && generated.get(page.id);
+    if (!page || !file || (removal?.renamedTo && removal.renamedTo.path !== file)) continue;
+    const state = states.get(file);
+    if (!state?.baseExists || state.pageId !== page.id) {
+      // A draft edited before reconnect has no agreement. Verify the rename
+      // against the pinned PR tree, looking up only the locally generated path.
+      if (!head || !removal?.renamedTo) continue;
+      if (versions === undefined) versions = (await provider.listFileVersions?.(connection.repository, head).catch(() => null)) ?? null;
+      if (versions?.get(file) !== removal.renamedTo.sha) continue;
+    }
+    byPage.set(page, byPage.has(page) ? null : entry);
+  }
+  for (const [page, entry] of byPage) {
+    if (entry?.theirs == null) continue;
+    const location = local.locate(entry.path);
+    if (!location) continue;
+    uncertain.delete(entry.path);
+    entry.pageId = page.id;
+    if (readsAsText(entry.theirs, location.relative, page)) entry.base = entry.theirs;
+    else {
+      entry.base = null;
+      entry.ours = serializeGitPage(page);
+    }
+  }
+  return uncertain;
 };
 
 /** A rename has two entries for one page. Carry restrictions from its old file to the replacement. */
@@ -1403,6 +1491,37 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       prior?.verified ?? new Map(),
       firstBaseRead,
     ).filter((entry) => !unreadable.has(entry.path));
+    const existingConflicts = new Map(operation.conflicts.map((conflict) => [conflict.path, conflict]));
+    const unmatched =
+      firstBaseRead && operation.kind === 'PULL'
+        ? settled.filter((entry) => {
+            if (
+              entry.ownership !== 'SHARED' ||
+              entry.theirs === null ||
+              entry.base !== null ||
+              entry.ours !== null ||
+              entry.pageId ||
+              trackedPaths.has(entry.path) ||
+              !local.locate(entry.path)
+            )
+              return false;
+            // If GitHub recovered since asking, still honor the writer's explicit
+            // choice for identical contents rather than inventing a new baseline.
+            const conflict = existingConflicts.get(entry.path);
+            return conflict?.status !== 'RESOLVED' || !conflictSnapshotMatches(conflict, entry);
+          })
+        : [];
+    const uncertain = await settleBaseOnlyFiles(
+      provider,
+      connection,
+      remoteSha,
+      unmatched,
+      theirs,
+      local,
+      stateByPath,
+      operation.id,
+      existingConflicts,
+    );
     const moves = upstreamMoves(settled, stateByPath, lastRead, theirs, local, connection.contentPath);
     prepareVisibility(settled, stateByPath, local, operation.kind, lastRead);
     const { entries: compared, blocked } =
@@ -1410,6 +1529,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         ? askAboutUnwrittenReplacements(settled, local, unreadable)
         : { entries: settled, blocked: new Map<string, Rename>() };
     const unverifiable = (entry: MergeEntry) => {
+      if (uncertain.has(entry.path)) return true;
       if (!trackedPaths.has(entry.path) || entry.theirs === entry.ours) return false;
       if (!stateByPath.has(entry.path)) {
         if (entry.theirs === null) return false;
@@ -1424,7 +1544,6 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       return firstBaseRead && entry.base !== null && entry.ours !== null && entry.theirs !== null && entry.pageId !== null;
     };
     const conflicting = (entry: MergeEntry) => (unverifiable(entry) ? entry.ownership === 'SHARED' : blocked.has(entry.path) || hasConflict(entry));
-    const existingConflicts = new Map(operation.conflicts.map((conflict) => [conflict.path, conflict]));
     const staleResolutions = compared.flatMap((entry) => {
       const conflict = existingConflicts.get(entry.path);
       return conflict?.status === 'RESOLVED' && !conflictSnapshotMatches(conflict, entry) ? [{ entry, conflict }] : [];

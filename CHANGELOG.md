@@ -7,6 +7,7 @@ for downloadable self-host assets.
 
 - After Shift+Enter, the editor keeps literal text inside inline components, lists and quotes, and avoids turning escaped pipes or callout markers into blocks.
 - After you reconnect a repository with an open pull request, Git sync asks which version to keep when your draft and the base branch differ.
+- After you reconnect a repository with an open pull request, Git sync keeps pages you deleted or renamed out of the old location when the base file is unchanged. If the deletion is uncertain or your draft differs from the base file, you can choose which version to keep.
 - When Git sync skips an oversized file after a page rename, it now removes the temporary folder if it has no children left.
 - When a pull request changes during a Git sync, the next sync now picks up the later edit and refreshes the preview.
 - When a GitBook or Mintlify import replaces your draft, you can now restore a group's previous title and settings from History if the new group has the same address and language.
