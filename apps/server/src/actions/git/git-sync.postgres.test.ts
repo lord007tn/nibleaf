@@ -1269,16 +1269,41 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       ).toEqual([`../reference/index.${extension}`, './errors.md']);
     });
 
+    it('preserves landing file links across a rename until Git catches up', async () => {
+      const content = '[Errors](./errors.md)';
+      const setup = await connected({ 'docs/reference/index.md': content, 'docs/reference/errors.md': 'Errors' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const landing = await pageAt(setup, 'reference');
+      await pages.updatePage(setup.project.id, landing.id, { slug: 'api' });
+      expect((await pageAt(setup, 'api')).content).toBe(content);
+      const draft = await deployments.getCurrentSnapshot(setup.project.id);
+      expect(draft.pages.find((page) => page.id === landing.id)?.folderLinks).toBeUndefined();
+      expect(findBrokenInternalLinks(draft)).toMatchObject([{ href: './errors.md' }]);
+      await db.prisma.gitFileState.updateMany({ where: { pageId: landing.id }, data: { path: 'docs/api/index.md' } });
+      const synced = await deployments.getCurrentSnapshot(setup.project.id);
+      expect(synced.pages.find((page) => page.id === landing.id)?.folderLinks).toBe(true);
+      expect(findBrokenInternalLinks(synced)).toEqual([]);
+    });
+
+    it('warns before deleting a page linked from its folder landing', async () => {
+      const setup = await connected({ 'docs/reference/index.md': '[Errors](./errors.md)', 'docs/reference/errors.md': 'Errors' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const { getPageInboundLinks } = await import('../page-inbound-links');
+      const child = await pageAt(setup, 'reference/errors');
+      expect(await getPageInboundLinks(setup.project.id, child.id)).toMatchObject({ total: 1, pages: [{ path: 'reference' }] });
+    });
+
     it('requires one live sync binding for a folder index', async () => {
       const setup = await connected({ 'docs/reference/index.md': 'Landing' });
       expect((await importDocs(setup)).status).toBe('SUCCEEDED');
       const landing = await pageAt(setup, 'reference');
       const { connectionId } = await db.prisma.gitFileState.findFirstOrThrow({ where: { pageId: landing.id } });
       const flag = async () => (await deployments.getCurrentSnapshot(setup.project.id)).pages.find((page) => page.id === landing.id)?.folderLinks;
-      const old = await db.prisma.gitFileState.create({ data: { connectionId, path: 'docs/old/index.md', pageId: landing.id, baseExists: false } });
+      const old = await db.prisma.gitFileState.create({ data: { connectionId, path: 'docs/old.md', pageId: landing.id, baseExists: false } });
       expect(await flag()).toBe(true);
       await db.prisma.gitFileState.update({ where: { id: old.id }, data: { baseExists: true } });
       expect(await flag()).toBeUndefined();
+      expect((await pages.editorFolderLinks(setup.project.id, landing.branchId))(landing)).toEqual({});
       await db.prisma.gitFileState.update({ where: { id: old.id }, data: { pageId: null } });
       expect(await flag()).toBe(true);
       await db.prisma.gitFileState.updateMany({ where: { pageId: landing.id }, data: { baseExists: false } });

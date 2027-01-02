@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { folderLinkFlags } from './git-folder-links';
 
-const page = { id: 'p', kind: 'PAGE', branchId: 'main', languageId: 'en', gitImportSource: { path: 'old/docs/index.md' } };
+const page = { id: 'p', kind: 'PAGE', path: 'guide', branchId: 'main', languageId: 'en', gitImportSource: { path: 'old/guide/index.md' } };
 const file = { pageId: 'p', branchId: 'main', languageId: 'en', path: 'src/guide/INDEX.MDX' };
 const flags = (files: (typeof file)[]) =>
   folderLinkFlags(
@@ -16,6 +16,15 @@ const flags = (files: (typeof file)[]) =>
     },
     [page],
   );
+
+it.each([
+  ['reference-2', 'reference/index.md'],
+  ['reference/index', 'reference/index.md'],
+  ['index', 'docs/index.md'],
+])('ignores an index whose folder does not match %s', (path, source) => {
+  const candidate = { ...page, path, gitImportSource: { path: source } };
+  expect(folderLinkFlags({ branches: [], languages: [] }, [candidate])(candidate)).toEqual({});
+});
 
 it('prefers the sync row and only flags peers in the same language and version', () => {
   const read = flags([file]);

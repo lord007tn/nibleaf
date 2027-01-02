@@ -150,6 +150,27 @@ const renderedLinks = (snapshot: SiteSnapshot, linking: SnapshotPage): URL[] => 
 };
 
 describe('pre-publish link check vs the reader', () => {
+  it.each(['/v2/index.md', '/ar/index.md', '/v2/reference/index.md', './index.md?lang=ar'])('keeps explicit scope links unchanged for %s', (href) => {
+    const linking = page({ path: 'reference/child', folderLinks: false, content: '[Home](' + href + ')' });
+    const snapshot = snapshotWith(linking);
+    snapshot.pages.push(page({ path: 'index', versionId: 'v2' }), page({ path: 'index', languageCode: 'ar' }));
+    const plain = { ...linking, folderLinks: undefined };
+    expect(findBrokenInternalLinks(snapshot).map((link) => link.href)).toEqual(findBrokenInternalLinks({ ...snapshot, pages: [plain, ...snapshot.pages.slice(1)] }).map((link) => link.href));
+    expect(renderedLinks(snapshot, linking).map(String)).toEqual(renderedLinks(snapshot, plain).map(String));
+  });
+
+  it('resolves file links from Arabic landing pages in cards and buttons', () => {
+    const landing = page({ path: 'مرجع', languageCode: 'ar', folderLinks: true, content: [
+      '<Card title="Guide" href="./دليل.md">Guide</Card>',
+      '<Button href="./دليل.md">Guide</Button>',
+      '<RelatedContent>\n<RelatedCard title="Guide" href="./دليل.md" />\n</RelatedContent>',
+    ].join('\n\n') });
+    const snapshot = snapshotWith(landing);
+    snapshot.pages.push(page({ path: 'مرجع/دليل', languageCode: 'ar', folderLinks: false }));
+    expect(renderedLinks(snapshot, landing).map((url) => decodeURIComponent(url.pathname))).toEqual(Array(3).fill('/~lang/ar/مرجع/دليل'));
+    expect(findBrokenInternalLinks(snapshot)).toEqual([]);
+  });
+
   it.each(['md', 'mdx'])('renders folder .%s links as reader pages in both directions', (extension) => {
     const landing = page({ path: 'reference', folderLinks: true, content: `[Limits](./limits.${extension}?tab=1#retry)` });
     const child = page({ path: 'reference/child', folderLinks: false, content: `[Home](./index.${extension}#start)` });

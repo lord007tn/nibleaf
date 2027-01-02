@@ -319,7 +319,7 @@ it('applies Git folder links inside language and version prefixes without changi
   expect(resolveDocHref('./index.mdx', peer)).toBe('/sites/p1/ar/v2/api/reference');
   expect(resolveDocHref('./other.md', peer)).toBe('/sites/p1/ar/v2/api/reference/other.md');
   expect(resolveDocHref('./index.md', { ...peer, folderLinks: undefined })).toBe('/sites/p1/ar/v2/api/reference/index.md');
-  for (const href of ['#top', '?query=1', '/guide.md', './manual.pdf', 'https://elsewhere.test/docs/index.md', '/api/public/assets/p/index.md']) {
+  for (const href of ['./guide', './reference/errors', './image.png', './release-1.10', '#top', '?query=1', '/guide.md', './manual.pdf', 'https://elsewhere.test/docs/index.md', '/api/public/assets/p/index.md']) {
     expect(resolveDocHref(href, site)).toBe(resolveDocHref(href, { ...site, folderLinks: undefined }));
   }
 });
