@@ -114,11 +114,19 @@ export async function snapshotPage(
 
 /** One cutoff per locked page that actually received a new revision. */
 export async function prunePageHistory(tx: Prisma.TransactionClient, projectId: string, entries: { pageId: string; createdAt: Date }[]) {
-  const cutoffs = entries.map(
-    ({ pageId, createdAt }) => Prisma.sql`(${pageId}, ${new Date(createdAt.getTime() - PAGE_HISTORY_RETENTION_MS)}::timestamp)`,
+  if (!entries.length) return;
+  // Joining a page twice would count each revision twice against the retention limits.
+  const latest = new Map<string, Date>();
+  for (const { pageId, createdAt } of entries) {
+    const previous = latest.get(pageId);
+    if (!previous || createdAt > previous) latest.set(pageId, createdAt);
+  }
+  const cutoffs = Array.from(
+    latest,
+    ([pageId, createdAt]) => Prisma.sql`(${pageId}, ${new Date(createdAt.getTime() - PAGE_HISTORY_RETENTION_MS)}::timestamp)`,
   );
   // Scope both index scans to these pages, including the outer DELETE.
-  const pages = Prisma.join(entries.map(({ pageId }) => pageId));
+  const pages = Prisma.join([...latest.keys()]);
   // Retain the newest 50 OR everything less than 30 days old. The hard byte
   // budget and 200-row cap override both. Window sums retain a contiguous newest-first prefix,
   // so even many tiny/empty revisions never cause a JS content scan.

@@ -1055,10 +1055,23 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     expect(await db.prisma.page.count({ where: { projectId: setup.project.id, kind: 'PAGE' } })).toBe(1000);
     expect(await db.prisma.gitFileState.count({ where: { connectionId: connection.id, pageId: { not: null } } })).toBe(1000);
 
-    commitTo('main', files('v2'));
+    const updated = files('v2');
+    commitTo('main', updated);
     const updateMs = await pull(`update-${randomUUID()}`);
     remote.repository = null;
     expect(await db.prisma.page.count({ where: { projectId: setup.project.id, content: { contains: 'v2 body of page-' } } })).toBe(1000);
+
+    // The last and first files around the 32-page History and 500-file ledger boundaries.
+    for (const slug of ['page-0031', 'page-0032', 'page-0499', 'page-0500']) {
+      const page = await db.prisma.page.findFirstOrThrow({
+        where: { projectId: setup.project.id, slug },
+        select: { id: true, revisions: { select: { content: true } } },
+      });
+      const path = `docs/${slug}.mdx`;
+      const file = await db.prisma.gitFileState.findUniqueOrThrow({ where: { connectionId_path: { connectionId: connection.id, path } } });
+      expect(page.revisions).toEqual([{ content: `\nv1 body of ${slug}` }]);
+      expect(file).toMatchObject({ pageId: page.id, baseContent: updated[path] });
+    }
 
     const sample = await db.prisma.page.findFirstOrThrow({ where: { projectId: setup.project.id, slug: 'page-0000' } });
     expect(content.serializeGitPage(sample)).toContain('v2 body of page-0000');
