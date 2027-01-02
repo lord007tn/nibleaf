@@ -17,6 +17,7 @@ import {
 import { z } from 'zod';
 import { env } from '@/env';
 import { AppError, badRequest, conflict, notFound } from '@/errors';
+import { isDatabaseTimeout, isWriteConflict } from '@/lib/sql-state';
 import { getDefaultBranch } from '../branches';
 import { getCurrentSnapshot } from '../deployments';
 import { createImportHistory } from '../import-overwrite';
@@ -1341,8 +1342,6 @@ class GitOperationBusyError extends Error {
   }
 }
 
-const isSerializationFailure = (error: unknown) => z.object({ code: z.literal('P2034') }).safeParse(error).success;
-
 /**
  * Claim one operation while holding a serializable transaction on its
  * connection. The RUNNING row is the durable mutex: PostgreSQL aborts one side
@@ -1360,17 +1359,18 @@ const claimGitOperation = async (operationId: string) => {
         if (!operation) throw notFound('git operation', { id: operationId });
         if (operation.status === 'SUCCEEDED') return null;
 
-        await lockGitConnection(tx, operation.connectionId);
         const now = new Date();
         const staleBefore = new Date(now.getTime() - GIT_OPERATION_CLAIM_TIMEOUT);
         const active = await tx.gitSyncOperation.findFirst({
           where: { connectionId: operation.connectionId, status: 'RUNNING', id: { not: operation.id } },
           select: { id: true, startedAt: true },
         });
+        if (active?.startedAt && active.startedAt > staleBefore) throw new GitOperationBusyError(operation.connectionId);
+        if (operation.status === 'RUNNING' && operation.startedAt && operation.startedAt > staleBefore) {
+          throw new GitOperationBusyError(operation.connectionId);
+        }
+        await lockGitConnection(tx, operation.connectionId);
         if (active) {
-          if (active.startedAt && active.startedAt > staleBefore) {
-            throw new GitOperationBusyError(operation.connectionId);
-          }
           const released = await tx.gitSyncOperation.updateMany({
             where: {
               id: active.id,
@@ -1386,9 +1386,6 @@ const claimGitOperation = async (operationId: string) => {
           if (released.count !== 1) throw new GitOperationBusyError(operation.connectionId);
         }
 
-        if (operation.status === 'RUNNING' && operation.startedAt && operation.startedAt > staleBefore) {
-          throw new GitOperationBusyError(operation.connectionId);
-        }
         const claimed = await tx.gitSyncOperation.updateMany({
           where: {
             id: operation.id,
@@ -1407,7 +1404,7 @@ const claimGitOperation = async (operationId: string) => {
       { isolationLevel: 'Serializable' },
     );
   } catch (error) {
-    if (isSerializationFailure(error)) throw new GitOperationBusyError(operationId);
+    if (isWriteConflict(error) || isDatabaseTimeout(error)) throw new GitOperationBusyError(operationId);
     if (error instanceof GitOperationBusyError || (error instanceof AppError && error.code === 'database:not_found')) throw error;
     throw reportFailure(error, operationId);
   }
@@ -1890,8 +1887,16 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       outcome.branchFiles.size
     ) {
       await prisma.$transaction(async (tx) => {
-        // Serialize with closure so a late sync cannot put a retired copy back.
-        await lockGitConnection(tx, connection.id);
+        // A reconnect may have cleared the agreements while the provider was answering.
+        const settings = await lockGitConnection(tx, connection.id);
+        if (
+          !settings ||
+          settings.repository !== connection.repository ||
+          settings.baseBranch !== connection.baseBranch ||
+          settings.headBranch !== connection.headBranch ||
+          settings.contentPath !== connection.contentPath
+        )
+          return;
         const [open] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "git_pull_request"
           WHERE "connectionId"=${connection.id} AND "headBranch"=${sourceBranch} AND state='open'
           AND ("headRepository" IS NULL OR lower("headRepository") = lower(${connection.repository}))

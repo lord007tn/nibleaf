@@ -534,14 +534,17 @@ describe('processGitOperation', () => {
     expect(mocks.prisma.gitConnection.update).not.toHaveBeenCalled();
   });
 
-  it('turns a serializable claim race into a retryable busy result', async () => {
-    mocks.prisma.$transaction.mockRejectedValueOnce({ code: 'P2034' });
+  it.each([{ code: 'P2034' }, { code: 'P2028', message: 'Transaction already closed: expired transaction' }])(
+    'returns busy on claim contention ($code)',
+    async (error) => {
+      mocks.prisma.$transaction.mockRejectedValueOnce(error);
 
-    await expect(processGitOperation('operation-1')).rejects.toThrow(/already running/);
+      await expect(processGitOperation('operation-1')).rejects.toThrow(/already running/);
 
-    expect(mocks.provider.getBranchSha).not.toHaveBeenCalled();
-    expect(mocks.prisma.gitSyncOperation.update).not.toHaveBeenCalled();
-  });
+      expect(mocks.provider.getBranchSha).not.toHaveBeenCalled();
+      expect(mocks.prisma.gitSyncOperation.update).not.toHaveBeenCalled();
+    },
+  );
 
   it('recovers an abandoned connection claim before processing the queued operation', async () => {
     mocks.prisma.gitSyncOperation.findFirst.mockResolvedValue({

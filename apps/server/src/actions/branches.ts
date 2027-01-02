@@ -181,6 +181,7 @@ export const promoteImportReplacementBranch = async (
     .$transaction(async (tx) => {
       // Replacing main's pages is a structural page write: project lock first.
       await lockProject(tx, projectId);
+      if (!changes?.skipMain) await tx.$queryRaw`SELECT id FROM git_connection WHERE "projectId" = ${projectId} FOR NO KEY UPDATE`;
       await assertImportStaging(tx, projectId, [branch.id, ...versions.values(), ...(changes?.temporaryIds ?? [])]);
       if (expectedDraft !== undefined && !isSameDraft(expectedDraft, await draftFingerprint(tx, projectId, main.id), true)) throw draftChanged();
       await changes?.apply(tx);

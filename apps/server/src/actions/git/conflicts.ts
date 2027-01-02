@@ -10,6 +10,7 @@ import { isDatabaseBusy, isDatabaseTimeout, isWriteConflict } from '@/lib/sql-st
 import { renamePaths } from './failure';
 
 const changed = () => conflict('The conflicts changed. Review the new list.');
+const running = () => conflict('Git sync is running. Try again shortly.', { retryable: true });
 
 /** Status and confirmation both read in database path order (unique per operation).
  * Neither table has updatedAt. Reopening identical text poses the same question,
@@ -126,16 +127,17 @@ export const resolveGitConflict = async (
   const result = await answerTransaction(async (tx) => {
     const match = await tx.gitConflict.findFirst({
       where: { id: conflictId, operation: { connection: { projectId } } },
-      select: { operationId: true },
+      select: { operationId: true, operation: { select: { status: true } } },
     });
     if (!match) throw notFound('git conflict', { id: conflictId });
+    if (match.operation.status === 'RUNNING') throw running();
     await lockOperation(tx, projectId, match.operationId);
     const { operation, ...file } = await tx.gitConflict.findUniqueOrThrow({
       where: { id: conflictId },
       include: { operation: { select: { status: true, connectionId: true } } },
     });
     if (file.status !== 'OPEN') return { file, queued: false };
-    if (operation.status === 'RUNNING') throw conflict('Git sync is running. Try again shortly.', { retryable: true });
+    if (operation.status === 'RUNNING') throw running();
     if (resolution === 'CUSTOM' && customContent === undefined)
       throw badRequest('Custom resolution content is required. Use null to delete the file.');
     const resolvedContent = resolution === 'OURS' ? file.oursContent : resolution === 'THEIRS' ? file.theirsContent : (customContent ?? null);
