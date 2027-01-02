@@ -187,6 +187,23 @@ describe('TiptapEditor', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('does not emit an edit on opening saved hard breaks or authored blocks (#1330)', async () => {
+    const onChange = vi.fn();
+    const value = [
+      '<Tooltip tip="x">a\\\n\\# b</Tooltip>',
+      '> a\\\n&#9;- b',
+      'a\\\n:::',
+      '| A |\n| --- |\n| b |',
+      ':::tip Hello\nBody\n:::',
+      '$$\nx\n$$',
+    ].join('\n\n');
+    const { prose } = await mount(<TiptapEditor value={value} onChange={onChange} />);
+    await settle();
+    expect(prose()?.textContent).toContain('\t- b');
+    expect(prose()?.querySelector('table')).toBeTruthy();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('re-seeds to a different page body without emitting onChange', async () => {
     const onChange = vi.fn();
     const { root, prose } = await mount(<TiptapEditor value="Page A" onChange={onChange} />);

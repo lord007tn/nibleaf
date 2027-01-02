@@ -1,6 +1,6 @@
 import { MemberRole } from '@nibleaf/shared/constants';
 import { roleAtLeast } from '@nibleaf/shared/rbac';
-import { gitAuthorizationBody, gitConflictResolutionBody, gitConnectionBody, gitOperationBody } from '@nibleaf/validators';
+import { gitAuthorizationBody, gitConflictBatchBody, gitConflictResolutionBody, gitConnectionBody, gitOperationBody } from '@nibleaf/validators';
 import { Hono } from 'hono';
 import {
   authorizeGitHub,
@@ -9,6 +9,7 @@ import {
   getGitWorkspaceStatus,
   queueGitOperation,
   resolveGitConflict,
+  resolveGitConflicts,
   rotateConnectionWebhookSecret,
 } from '@/actions/git/workflow';
 import { getContextMembership, getContextUserOrThrow, type HonoEnv } from '@/lib/hono/context';
@@ -42,6 +43,10 @@ const app = new Hono<HonoEnv>()
   .post('/operations', ...routes.operation, validator('json', gitOperationBody), async (ctx) => {
     const operation = await queueGitOperation(ctx.req.param('projectId') ?? '', getContextUserOrThrow().id, ctx.req.valid('json'));
     return ctx.json({ data: operation }, 202);
+  })
+  .post('/conflicts/resolve', ...routes.resolveBatch, validator('json', gitConflictBatchBody), async (ctx) => {
+    const result = await resolveGitConflicts(ctx.req.param('projectId') ?? '', getContextUserOrThrow().id, ctx.req.valid('json'));
+    return ctx.json({ data: result }, 200);
   })
   .post('/conflicts/:conflictId/resolve', ...routes.resolve, validator('json', gitConflictResolutionBody), async (ctx) => {
     const body = ctx.req.valid('json');

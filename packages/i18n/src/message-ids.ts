@@ -864,6 +864,7 @@ export const MESSAGE_IDS = {
   'editor.branch.merge': 'editor_branch_merge',
   'editor.branch.mergeConfirm': 'editor_branch_mergeconfirm',
   'editor.branch.merged': 'editor_branch_merged',
+  'editor.branch.trimmedHistory': 'editor_branch_trimmedhistory',
   'editor.branch.mergeError': 'editor_branch_mergeerror',
   'editor.branch.trigger': 'editor_branch_trigger',
   'editor.branch.switchToMain': 'editor_branch_switchtomain',

@@ -140,7 +140,24 @@ describe('page history panel', () => {
   it('shows no notice when the history came back whole', async () => {
     await render();
     expect(host.textContent).toContain('Fictional editor');
+    expect(host.textContent).toContain('editor.history.autosave');
     expect(host.querySelector('[data-testid="history-trimmed-from-trash"]')).toBeNull();
+  });
+
+  it('announces loading while the first list is pending without showing an empty history', async () => {
+    let finish!: () => void;
+    mocks.history.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ entries: [], next: null });
+      }),
+    );
+    await render();
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('common.loading');
+    expect(host.textContent).not.toContain('editor.history.empty');
+    finish();
+    await wait();
+    expect(host.textContent).toContain('editor.history.empty');
+    expect(host.textContent).not.toContain('common.loading');
   });
 
   it('shows author, size and a server diff, then restores with the compared revision and hands the response to the editor', async () => {
@@ -307,12 +324,24 @@ describe('page history panel', () => {
     expect(mocks.toast).not.toHaveBeenCalled();
   });
 
+  it('keeps the before-restore and published labels on groups', async () => {
+    const entry = { title: 'Saved', createdAt: page.updatedAt, contentBytes: 12 };
+    mocks.history
+      .mockResolvedValueOnce({ entries: [{ ...entry, id: 'undo', source: 'revision', reason: 'before-restore' }], next: null })
+      .mockResolvedValueOnce({ entries: [{ ...entry, id: 'live', source: 'published', version: 1 }], next: null });
+    await render(true, vi.fn(), { ...page, kind: 'GROUP' });
+    expect(host.textContent).toContain('editor.history.beforeRestore');
+    await click('editor.history.published');
+    expect(host.textContent).toContain('editor.history.version');
+  });
+
   it('restores a group by its own id and confirms the restored title', async () => {
     const group = { ...page, id: 'group', kind: 'GROUP' as const };
     const restored = { ...group, title: 'Saved' };
     const onRestored = vi.fn();
     mocks.restore.mockResolvedValue(restored);
     await render(true, onRestored, group);
+    expect(host.textContent).not.toContain('editor.history.autosave');
     await click('editor.history.compare');
     await click('editor.history.restore');
     await click('confirm');

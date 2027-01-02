@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createJob, QUEUE_CONFIGS, QueueNames } from '@nibleaf/bullmq';
-import { type GitConnection, type GitFileState, type GitPullRequest, type Prisma, prisma } from '@nibleaf/database';
+import { type GitConflict, type GitConnection, type GitFileState, type GitPullRequest, type Prisma, prisma } from '@nibleaf/database';
 import { createLogger } from '@nibleaf/logger';
 import { scanDocusaurus } from '@nibleaf/shared/docusaurus';
 import type { SiteSnapshot } from '@nibleaf/shared/site';
@@ -36,6 +36,7 @@ import {
   readsAsText,
 } from './apply';
 import { type BranchSnapshot, previousContents, recordBranch } from './branch-agreements';
+import { conflictBatch } from './conflicts';
 import { decryptGitSecret, encryptGitSecret, gitCredentialFingerprint } from './crypto';
 import { GitSyncError, gitFailure, githubStatus, MAX_EDIT_REQUEUES, publicGitFailure, type Rename, renameConflict, themeFailure } from './failure';
 import { GitHubProvider } from './github';
@@ -702,6 +703,8 @@ const settleEntries = (
   const matched = new Map<string, AuthoringPage>();
   for (const exact of [true, false]) {
     for (const { path, ownership, base, theirs: content } of entries) {
+      // Base-only Markdown needs the PR comparison even for identical text.
+      if (firstBaseRead && kind === 'PULL' && /\.md$/i.test(path)) continue;
       if (matched.has(path) || ownership !== 'SHARED' || base !== null || content === null || local.files.get(path)?.page) continue;
       const location = local.locate(path);
       if (!location) continue;
@@ -760,6 +763,92 @@ const settleEntries = (
     }
     return [entry];
   });
+};
+
+/** A first read of main has no ledger for files absent from the PR at connect.
+ * Only compare paths already read from main, never follow a provider path. */
+const settleBaseOnlyFiles = async (
+  provider: GitProviderClient,
+  connection: GitConnection,
+  baseSha: string,
+  unmatched: MergeEntry[],
+  theirs: ReadonlyMap<string, RemoteFile>,
+  local: LocalRepository,
+  states: ReadonlyMap<string, GitFileState>,
+  operationId: string,
+  conflicts: ReadonlyMap<string, GitConflict>,
+) => {
+  const uncertain = new Set<string>();
+  if (!unmatched.length) return uncertain;
+  // An empty first import has nothing to restore. After a disconnect the
+  // settings revision increases even when the writer deleted the last page.
+  if (
+    connection.settingsRevision === 1 &&
+    !local.observed.size &&
+    !(await prisma.gitSyncOperation.findFirst({ where: { connectionId: connection.id, status: 'SUCCEEDED' }, select: { id: true } }))
+  )
+    return uncertain;
+
+  const head = connection.remoteHeadSha;
+  const removed =
+    head && head !== baseSha
+      ? await provider.listRemovedFiles?.(connection.repository, baseSha, head).catch(() => {
+          log.warn({ operationId, reason: 'compare_failed' }, 'Git comparison unavailable');
+          return null;
+        })
+      : null;
+  const occupied = new Map(Array.from(local.observed.values(), (page) => [page.path, page]));
+  const candidates = new Map<string, AuthoringPage[]>();
+  const generated = pageFiles(local);
+  for (const [path, { page }] of local.files) {
+    if (!page || theirs.has(path) || !/\.mdx$/i.test(path)) continue;
+    const key = addressKey(page.path);
+    candidates.set(key, [...(candidates.get(key) ?? []), page]);
+  }
+  const byPage = new Map<AuthoringPage, MergeEntry | null>();
+  let versions: ReadonlyMap<string, string> | null | undefined;
+  for (const entry of unmatched) {
+    const removal = removed?.get(entry.path);
+    if (removed && !removal) {
+      // Import an upstream addition independently unless the writer already
+      // chose between it and a draft. Rebuild that match from current text.
+      const conflict = conflicts.get(entry.path);
+      if (conflict?.status !== 'RESOLVED' || conflict.oursContent === null) continue;
+    } else if (removal?.oldSha && removal.oldSha === theirs.get(entry.path)?.sha) entry.base = entry.theirs;
+    else uncertain.add(entry.path);
+    if (!/\.md$/i.test(entry.path)) continue;
+    const location = local.locate(entry.path);
+    if (!location) continue;
+    const address = importAddress(location.relative);
+    const matches = (candidates.get(addressKey(address)) ?? []).filter((page) =>
+      isNumberedAddress(page.path, address, { occupied, relative: location.relative }),
+    );
+    const page = matches.length === 1 ? matches[0] : undefined;
+    const file = page && generated.get(page.id);
+    if (!page || !file || (removal?.renamedTo && removal.renamedTo.path !== file)) continue;
+    const state = states.get(file);
+    if (!state?.baseExists || state.pageId !== page.id) {
+      // A draft edited before reconnect has no agreement. Verify the rename
+      // against the pinned PR tree, looking up only the locally generated path.
+      if (!head || !removal?.renamedTo) continue;
+      if (versions === undefined) versions = (await provider.listFileVersions?.(connection.repository, head).catch(() => null)) ?? null;
+      if (versions?.get(file) !== removal.renamedTo.sha) continue;
+    }
+    byPage.set(page, byPage.has(page) ? null : entry);
+  }
+  for (const [page, entry] of byPage) {
+    if (entry?.theirs == null) continue;
+    const location = local.locate(entry.path);
+    if (!location) continue;
+    uncertain.delete(entry.path);
+    entry.pageId = page.id;
+    if (readsAsText(entry.theirs, location.relative, page)) entry.base = entry.theirs;
+    else {
+      entry.base = null;
+      entry.ours = serializeGitPage(page);
+    }
+  }
+  return uncertain;
 };
 
 /** A rename has two entries for one page. Carry restrictions from its old file to the replacement. */
@@ -1187,6 +1276,7 @@ const surfaceConcurrentEdits = async (
   entries: MergeEntry[],
   paths: string[],
   remoteBranchUpdated: boolean,
+  conflictError: (open: ReadonlySet<string>, fresh: LocalRepository) => string,
 ): Promise<void> => {
   const fresh = await localFiles(connection);
   const entryByPath = new Map(entries.map((entry) => [entry.path, entry]));
@@ -1221,9 +1311,14 @@ const surfaceConcurrentEdits = async (
     return;
   }
   const snapshot = (entry: MergeEntry) => ({ baseContent: entry.base, oursContent: entry.ours, theirsContent: entry.theirs });
+  const error = conflictError(new Set(conflicted.map((entry) => entry.path)), fresh);
   await prisma.$transaction([
-    prisma.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'CONFLICT', lastSyncError: null } }),
-    prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'CONFLICT', completedAt: null, ...forgetCommit } }),
+    prisma.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'CONFLICT', lastSyncError: error } }),
+    // Take the operation lock before changing any conflict snapshot.
+    prisma.gitSyncOperation.update({
+      where: { id: operation.id, status: 'RUNNING' },
+      data: { status: 'CONFLICT', error, completedAt: null, ...forgetCommit },
+    }),
     ...conflicted.map((entry) =>
       prisma.gitConflict.upsert({
         where: { operationId_path: { operationId: operation.id, path: entry.path } },
@@ -1403,6 +1498,37 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       prior?.verified ?? new Map(),
       firstBaseRead,
     ).filter((entry) => !unreadable.has(entry.path));
+    const existingConflicts = new Map(operation.conflicts.map((conflict) => [conflict.path, conflict]));
+    const unmatched =
+      firstBaseRead && operation.kind === 'PULL'
+        ? settled.filter((entry) => {
+            if (
+              entry.ownership !== 'SHARED' ||
+              entry.theirs === null ||
+              entry.base !== null ||
+              entry.ours !== null ||
+              entry.pageId ||
+              trackedPaths.has(entry.path) ||
+              !local.locate(entry.path)
+            )
+              return false;
+            // If GitHub recovered since asking, still honor the writer's explicit
+            // choice for identical contents rather than inventing a new baseline.
+            const conflict = existingConflicts.get(entry.path);
+            return conflict?.status !== 'RESOLVED' || !conflictSnapshotMatches(conflict, entry);
+          })
+        : [];
+    const uncertain = await settleBaseOnlyFiles(
+      provider,
+      connection,
+      remoteSha,
+      unmatched,
+      theirs,
+      local,
+      stateByPath,
+      operation.id,
+      existingConflicts,
+    );
     const moves = upstreamMoves(settled, stateByPath, lastRead, theirs, local, connection.contentPath);
     prepareVisibility(settled, stateByPath, local, operation.kind, lastRead);
     const { entries: compared, blocked } =
@@ -1410,6 +1536,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         ? askAboutUnwrittenReplacements(settled, local, unreadable)
         : { entries: settled, blocked: new Map<string, Rename>() };
     const unverifiable = (entry: MergeEntry) => {
+      if (uncertain.has(entry.path)) return true;
       if (!trackedPaths.has(entry.path) || entry.theirs === entry.ours) return false;
       if (!stateByPath.has(entry.path)) {
         if (entry.theirs === null) return false;
@@ -1424,62 +1551,76 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       return firstBaseRead && entry.base !== null && entry.ours !== null && entry.theirs !== null && entry.pageId !== null;
     };
     const conflicting = (entry: MergeEntry) => (unverifiable(entry) ? entry.ownership === 'SHARED' : blocked.has(entry.path) || hasConflict(entry));
-    const existingConflicts = new Map(operation.conflicts.map((conflict) => [conflict.path, conflict]));
     const staleResolutions = compared.flatMap((entry) => {
       const conflict = existingConflicts.get(entry.path);
       return conflict?.status === 'RESOLVED' && !conflictSnapshotMatches(conflict, entry) ? [{ entry, conflict }] : [];
     });
-    if (staleResolutions.length > 0) {
-      await prisma.$transaction(
-        staleResolutions.map(({ entry, conflict }) =>
-          prisma.gitConflict.update({
-            where: { id: conflict.id },
-            data: {
-              baseContent: entry.base,
-              oursContent: entry.ours,
-              theirsContent: entry.theirs,
-              status: conflicting(entry) ? 'OPEN' : 'SUPERSEDED',
-              resolution: null,
-              resolvedContent: null,
-              resolvedById: null,
-              resolvedAt: null,
-            },
-          }),
-        ),
-      );
-    }
     const newConflicts = compared.filter(conflicting).filter((entry) => !existingConflicts.has(entry.path));
-    if (newConflicts.length > 0) {
-      await prisma.gitConflict.createMany({
-        data: newConflicts.map((entry) => ({
-          operationId: operation.id,
-          path: entry.path,
-          baseContent: entry.base,
-          oursContent: entry.ours,
-          theirsContent: entry.theirs,
-        })),
-        skipDuplicates: true,
-      });
-    }
-    const conflicts = await prisma.gitConflict.findMany({ where: { operationId: operation.id } });
-    const open = new Set(conflicts.filter((conflict) => conflict.status === 'OPEN').map((conflict) => conflict.path));
-    if (open.size > 0) {
+    // Use page identity before keepUnreplacedFiles detaches the old file.
+    // Visibility can fill in its text on a pull, so ours === null is not a
+    // reliable rename test. An edit during apply can also move the page.
+    const conflictError = (open: ReadonlySet<string>, fresh?: LocalRepository) => {
       const files = pageFiles(local);
-      // The conflict list names one file. When another one depends on the answer, say which.
-      const reasons = compared.flatMap((entry): Rename[] => {
+      const latest = fresh && pageFiles(fresh);
+      const reasons: Rename[] = [];
+      for (const entry of compared) {
         const reason = blocked.get(entry.path);
-        if (open.has(entry.path) && reason) return [reason];
-        const replacement = replacementOf(entry, files);
-        return replacement && open.has(replacement) ? [['occupied', entry.path, replacement]] : [];
-      });
-      const error = renameConflict(reasons);
-      await prisma.$transaction([
-        prisma.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'CONFLICT', lastSyncError: error } }),
-        prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'CONFLICT', error, completedAt: null } }),
-      ]);
-      await audit(connection, operation.requestedById, 'operation.conflict_detected', { operationId, files: conflicts.length });
-      return;
-    }
+        if (open.has(entry.path) && reason) {
+          reasons.push(reason);
+          continue;
+        }
+        if (entry.ownership !== 'SHARED' || !entry.pageId || entry.theirs === null) continue;
+        for (const replacement of new Set([files.get(entry.pageId), latest?.get(entry.pageId)])) {
+          if (!replacement || replacement === entry.path) continue;
+          if (open.has(replacement) && entry.ours === null) reasons.push(['occupied', entry.path, replacement]);
+          else if (open.has(replacement) || (open.has(entry.path) && entry.ours !== null)) reasons.push(['linked', entry.path, replacement]);
+        }
+      }
+      return renameConflict(reasons);
+    };
+    const conflicts = await prisma.$transaction(async (tx) => {
+      // Reopens and new rows become visible together with their operation state.
+      await lockGitConnection(tx, connection.id);
+      await tx.$queryRaw`SELECT id FROM git_sync_operation WHERE id = ${operationId} FOR UPDATE`;
+      for (const { entry, conflict } of staleResolutions) {
+        await tx.gitConflict.update({
+          where: { id: conflict.id },
+          data: {
+            baseContent: entry.base,
+            oursContent: entry.ours,
+            theirsContent: entry.theirs,
+            status: conflicting(entry) ? 'OPEN' : 'SUPERSEDED',
+            resolution: null,
+            resolvedContent: null,
+            resolvedById: null,
+            resolvedAt: null,
+          },
+        });
+      }
+      if (newConflicts.length > 0) {
+        await tx.gitConflict.createMany({
+          data: newConflicts.map((entry) => ({
+            operationId: operation.id,
+            path: entry.path,
+            baseContent: entry.base,
+            oursContent: entry.ours,
+            theirsContent: entry.theirs,
+          })),
+          skipDuplicates: true,
+        });
+      }
+      const conflicts = await tx.gitConflict.findMany({ where: { operationId: operation.id } });
+      const open = new Set(conflicts.filter((conflict) => conflict.status === 'OPEN').map((conflict) => conflict.path));
+      if (open.size > 0) {
+        const error = conflictError(open);
+        await tx.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'CONFLICT', error, completedAt: null } });
+        await tx.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'CONFLICT', lastSyncError: error } });
+        await audit(connection, operation.requestedById, 'operation.conflict_detected', { operationId, files: conflicts.length }, tx);
+        return null;
+      }
+      return conflicts;
+    }, GIT_APPLY_TRANSACTION);
+    if (!conflicts) return;
     if (lastRead.kind === 'failed') {
       const unknown = compared.find((entry) => entry.ownership !== 'SHARED' && unverifiable(entry));
       if (unknown) throw new GitSyncError('git:last-read', [lastRead.branch, unknown.path]);
@@ -1671,7 +1812,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       outcome = await prisma.$transaction(applyAndRecordBaseline, GIT_APPLY_TRANSACTION);
     } catch (error) {
       if (error instanceof GitApplyConflictError) {
-        await surfaceConcurrentEdits(operation, connection, entries, error.paths, operation.kind === 'PUSH' && changes.length > 0);
+        await surfaceConcurrentEdits(operation, connection, entries, error.paths, operation.kind === 'PUSH' && changes.length > 0, conflictError);
         return;
       }
       const failure = reportFailure(error, operation.id, connection.projectId);
@@ -1839,44 +1980,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
   }
 };
 
-export const resolveGitConflict = async (
-  projectId: string,
-  conflictId: string,
-  actorUserId: string,
-  resolution: 'OURS' | 'THEIRS' | 'CUSTOM',
-  customContent?: string | null,
-) => {
-  const conflict = await prisma.gitConflict.findFirst({
-    where: { id: conflictId, operation: { connection: { projectId } } },
-    include: { operation: { include: { connection: true } } },
-  });
-  if (!conflict) throw notFound('git conflict', { id: conflictId });
-  if (conflict.status !== 'OPEN') {
-    const { operation: _operation, ...fields } = conflict;
-    return fields;
-  }
-  if (resolution === 'CUSTOM' && customContent === undefined) throw badRequest('Custom resolution content is required. Use null to delete the file.');
-  const resolvedContent = resolution === 'OURS' ? conflict.oursContent : resolution === 'THEIRS' ? conflict.theirsContent : (customContent ?? null);
-  const updated = await prisma.gitConflict.update({
-    where: { id: conflict.id },
-    data: { status: 'RESOLVED', resolution, resolvedContent, resolvedById: actorUserId, resolvedAt: new Date() },
-  });
-  await audit(conflict.operation.connection, actorUserId, 'conflict.resolved', {
-    operationId: conflict.operationId,
-    path: conflict.path,
-    resolution,
-  });
-  const remaining = await prisma.gitConflict.count({ where: { operationId: conflict.operationId, status: 'OPEN' } });
-  if (remaining === 0) {
-    await prisma.gitSyncOperation.update({ where: { id: conflict.operationId }, data: { status: 'QUEUED', error: null } });
-    await createJob(
-      QueueNames.GIT,
-      { name: 'process-git-operation', data: { operationId: conflict.operationId } },
-      { jobId: `${conflict.operationId}-resolved` },
-    );
-  }
-  return updated;
-};
+export { resolveGitConflict, resolveGitConflicts } from './conflicts';
 
 export const getGitWorkspaceStatus = async (projectId: string) => {
   // Group before limiting: even a long run of closed numbers on one branch
@@ -1911,7 +2015,11 @@ export const getGitWorkspaceStatus = async (projectId: string) => {
     ...pull,
     previews: pull.previews.map((preview) => ({ ...listedPreview(preview, pull, newest), error: publicGitFailure(preview.error, preview.status) })),
   }));
-  const operations = connection.operations.map((operation) => ({ ...operation, error: publicGitFailure(operation.error, operation.status) }));
+  const operations = connection.operations.map((operation) => ({
+    ...operation,
+    conflictBatch: conflictBatch(connection, operation),
+    error: publicGitFailure(operation.error, operation.status),
+  }));
   return redactConnection({ ...connection, operations, pullRequests });
 };
 

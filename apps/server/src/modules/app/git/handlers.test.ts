@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   role: 'member' as string,
   authorizeGitHub: vi.fn(async () => ({ login: 'octocat', name: 'The Octocat' })),
   connectGitHub: vi.fn(),
+  resolveGitConflicts: vi.fn(),
 }));
 
 vi.mock('@/actions/projects', () => ({
@@ -32,6 +33,7 @@ vi.mock('@/actions/git/workflow', () => ({
   getGitWorkspaceStatus: vi.fn(),
   queueGitOperation: vi.fn(),
   resolveGitConflict: vi.fn(),
+  resolveGitConflicts: mocks.resolveGitConflicts,
   rotateConnectionWebhookSecret: vi.fn(),
 }));
 
@@ -89,6 +91,45 @@ describe('Git provider authorization permissions', () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ data: { login: 'octocat', name: 'The Octocat' } });
     expect(mocks.authorizeGitHub).toHaveBeenCalledWith('github_pat_12345678901234567890');
+  });
+});
+
+describe('Git conflict batches', () => {
+  const input = { operationId: 'op', conflictIds: ['file'], revision: 'a'.repeat(64), resolution: 'OURS' };
+  const submit = (body: object) =>
+    appFor(true).request('/projects/project/git/conflicts/resolve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  beforeEach(() => {
+    mocks.role = 'member';
+    vi.clearAllMocks();
+  });
+
+  it('requires the same member role as a single answer', async () => {
+    mocks.role = 'viewer';
+    expect((await submit(input)).status).toBe(403);
+    expect(mocks.resolveGitConflicts).not.toHaveBeenCalled();
+    mocks.role = 'member';
+    mocks.resolveGitConflicts.mockRejectedValueOnce(conflict('The conflicts changed. Review the new list.'));
+    expect((await submit(input)).status).toBe(409);
+    expect(mocks.resolveGitConflicts).toHaveBeenCalledWith('project', 'user', input);
+  });
+
+  it('rejects custom and implicit answers, duplicate IDs, oversized lists and absent revisions', async () => {
+    for (const invalid of [
+      { resolution: 'CUSTOM' },
+      { content: null },
+      { content: 'draft' },
+      { conflictIds: [] },
+      { conflictIds: ['x', 'x'] },
+      { conflictIds: Array.from({ length: 201 }, (_, i) => String(i)) },
+      { revision: undefined },
+    ]) {
+      expect((await submit({ ...input, ...invalid })).status).toBe(422);
+    }
+    expect(mocks.resolveGitConflicts).not.toHaveBeenCalled();
   });
 });
 
