@@ -656,6 +656,29 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     );
   };
 
+  // A second waiter on a row can queue behind the first one.
+  const waitForBlock = async (tx: Prisma.TransactionClient, count = 1) => {
+    await vi.waitFor(
+      async () => {
+        const [row] = await tx.$queryRaw<{ waiting: number }[]>`
+          WITH RECURSIVE waiting(pid) AS (
+            SELECT pid FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            UNION
+            SELECT l.pid FROM pg_locks l JOIN waiting w ON w.pid = ANY(pg_blocking_pids(l.pid)) WHERE NOT l.granted
+          )
+          SELECT count(*)::int AS waiting FROM waiting`;
+        expect(row?.waiting).toBe(count);
+      },
+      { timeout: 10_000, interval: 20 },
+    );
+  };
+
+  // Reconnect and disconnect must wait before taking a child lock of their own.
+  const expectConnectionLocked = async (tx: Prisma.TransactionClient, connectionId: string) => {
+    await waitForBlock(tx);
+    expect(await tx.$queryRaw`SELECT id FROM git_connection WHERE id = ${connectionId} FOR UPDATE SKIP LOCKED`).toEqual([]);
+  };
+
   describe('confirmed conflict batches (#1349)', () => {
     const start = async (size = 3) => {
       const { project } = await fixture();
@@ -827,6 +850,54 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         data: { status: 'CONFLICT', conflicts: { updateMany: { where: { id }, data: { status: 'SUPERSEDED' } } } },
       });
       expect((await read()).conflictBatch).toBeNull();
+    });
+
+    it('reports a running sync before waiting for its connection', async () => {
+      const { operation, projectId, actor, body, auditCount } = await start(1);
+      const id = (await body()).conflictIds[0] ?? '';
+      await db.prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'RUNNING' } });
+      await db.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM git_connection WHERE id = ${operation.connectionId} FOR NO KEY UPDATE`;
+        const shorten = beforeAnswer(async (answer) => {
+          await answer.$executeRaw`SET LOCAL lock_timeout = '100ms'`;
+        });
+        try {
+          await expect(workflow.resolveGitConflict(projectId, id, actor.id, 'OURS')).rejects.toMatchObject({
+            status: 409,
+            message: expect.stringMatching(/running/i),
+            details: { retryable: true },
+          });
+        } finally {
+          shorten.mockRestore();
+        }
+      });
+      expect(await auditCount()).toBe(0);
+    });
+
+    it.each(['batch', 'individual', 'retry'])('locks the connection before the operation (%s)', async (mode) => {
+      const { operation, projectId, actor, body, answer, auditCount, read, retry } = await start(1);
+      const request = await body();
+      if (mode === 'retry') await answer(request);
+      let submitted: Promise<unknown> | undefined;
+      try {
+        await db.prisma.$transaction(
+          async (tx) => {
+            await tx.$queryRaw`SELECT id FROM git_sync_operation WHERE id = ${operation.id} FOR UPDATE`;
+            submitted =
+              mode === 'retry'
+                ? retry()
+                : mode === 'batch'
+                  ? answer(request)
+                  : workflow.resolveGitConflict(projectId, request.conflictIds[0] ?? '', actor.id, 'THEIRS');
+            await expectConnectionLocked(tx, operation.connectionId);
+          },
+          { timeout: 15_000 },
+        );
+      } finally {
+        await submitted;
+      }
+      expect((await read()).status).toBe('QUEUED');
+      expect(await auditCount()).toBe(1);
     });
 
     it.each(['batch', 'individual', 'retry'])('reports a real operation lock timeout for %s without saving', async (mode) => {
@@ -1872,6 +1943,65 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect(await tokenOf(setup, 1)).toBe(token);
         const status = await workflow.getGitWorkspaceStatus(setup.project.id);
         expect(status?.pullRequests.map((pull) => pull.number)).toEqual([1, 25, 12, 11, 10, 9, 8, 7, 6, 5]);
+      });
+
+      it('applies a pull request close received during a large sync', async () => {
+        const { setup, token } = await withPreview();
+        expect(await agreementsOnHead(setup)).not.toEqual([]);
+        let closed: Promise<void> | undefined;
+        try {
+          await db.prisma.$transaction(
+            async (tx) => {
+              await tx.$queryRaw`SELECT id FROM git_connection WHERE "projectId" = ${setup.project.id} FOR NO KEY UPDATE`;
+              closed = github(setup, 'closed');
+              await waitForBlock(tx);
+              await new Promise((resolve) => setTimeout(resolve, 5500));
+            },
+            { timeout: 25_000 },
+          );
+        } finally {
+          await closed;
+        }
+        expect(await states(setup)).toMatchObject([{ state: 'closed' }]);
+        expect(await ready(setup)).toBe(0);
+        expect(await opens(token)).toBe(false);
+        expect(await agreementsOnHead(setup)).toEqual([]);
+      }, 60_000);
+
+      it.each(['docs', 'other'])('checks the content path when settings change before recording (%s)', async (contentPath) => {
+        const setup = await connected({ [path]: INTRO });
+        await importDocs(setup);
+        remote.repository?.heads.set('nibleaf/docs', 'main-0');
+        remote.onceAnswered = async () => {
+          await workflow.connectGitHub(setup.project.id, 'synthetic', {
+            repository: 'acme/docs',
+            baseBranch: 'main',
+            headBranch: 'nibleaf/docs',
+            contentPath,
+            token: 'replacement',
+          });
+        };
+        expect(await sync(setup, 1)).toMatchObject({ status: 'SUCCEEDED' });
+        expect(await db.prisma.gitConnection.findUnique({ where: { projectId: setup.project.id } })).toMatchObject({
+          contentPath,
+          settingsRevision: 2,
+        });
+        const saved = await agreementsOnHead(setup);
+        if (contentPath === 'docs') expect(saved.find((row) => row.path === path)?.content).toBe(INTRO);
+        else expect(saved).toEqual([]);
+      });
+
+      it('records unchanged files when the previous pull closes during a push on the same branch', async () => {
+        const { setup } = await withPreview();
+        const original = await agreementsOnHead(setup);
+        expect(original.length).toBeGreaterThan(0);
+        remote.pullNumber = 3;
+        remote.onceAnswered = async () => {
+          await github(setup, 'closed');
+          expect(await agreementsOnHead(setup)).toEqual([]);
+        };
+        expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED', pullRequestNo: 3 });
+        expect(await agreementsOnHead(setup)).toEqual(original);
       });
 
       it('keeps the last close when a record and a close race', async () => {
@@ -3020,6 +3150,119 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(await pagesOf(setup)).toEqual(['intro', 'new']);
     }, 60_000);
 
+    it('returns busy when two workers claim the same queued operation', async () => {
+      const setup = await connected({ [path]: INTRO });
+      const operation = await workflow.queueGitOperation(setup.project.id, 'synthetic', {
+        kind: 'PULL',
+        sourceRef: 'main',
+        idempotencyKey: randomUUID(),
+      });
+      let claims: Promise<PromiseSettledResult<void>[]> | undefined;
+      await db.prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM git_connection WHERE id = ${operation.connectionId} FOR NO KEY UPDATE`;
+          claims = Promise.allSettled([workflow.processGitOperation(operation.id), workflow.processGitOperation(operation.id)]);
+          await waitForBlock(tx, 2);
+        },
+        { timeout: 15_000 },
+      );
+      expect(await claims).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ status: 'fulfilled' }),
+          expect.objectContaining({ status: 'rejected', reason: expect.objectContaining({ name: 'GitOperationBusyError' }) }),
+        ]),
+      );
+      expect(await pagesOf(setup)).toEqual(['intro']);
+    });
+
+    it('an import replacement locks the connection before clearing file states', async () => {
+      const setup = await connected({ [path]: INTRO });
+      const { connectionId } = await importDocs(setup);
+      const replacement = await branches.createImportReplacementBranch(setup.project.id, 'gitbook', true);
+      let promotion: Promise<unknown> | undefined;
+      try {
+        await db.prisma.$transaction(
+          async (tx) => {
+            await tx.$queryRaw`SELECT id FROM git_file_state WHERE "connectionId" = ${connectionId} AND path = ${path} FOR UPDATE`;
+            promotion = branches.promoteImportReplacementBranch(setup.project.id, replacement.id);
+            await expectConnectionLocked(tx, connectionId);
+            expect(await tx.$queryRaw`SELECT id FROM project WHERE id = ${setup.project.id} FOR NO KEY UPDATE SKIP LOCKED`).toEqual([]);
+          },
+          { timeout: 15_000 },
+        );
+      } finally {
+        await promotion;
+      }
+      expect(await db.prisma.gitFileState.count({ where: { connectionId, path } })).toBe(0);
+    });
+
+    it.each(['claim', 'apply', 'completion'])('locks the connection before waiting on a child row during %s', async (phase) => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      await commit(setup);
+      commitTo('nibleaf/docs', { [path]: mdx('Intro', 'Updated') });
+      const operation = await workflow.queueGitOperation(setup.project.id, 'synthetic', {
+        kind: 'PULL',
+        sourceRef: 'nibleaf/docs',
+        pullRequestNumber: 1,
+        idempotencyKey: randomUUID(),
+      });
+      let sync: Promise<void> | undefined;
+      try {
+        await db.prisma.$transaction(
+          async (tx) => {
+            const holdOperation = async () => {
+              await tx.$queryRaw`SELECT id FROM git_sync_operation WHERE id = ${operation.id} FOR UPDATE`;
+            };
+            if (phase === 'claim') await holdOperation();
+            else if (phase === 'completion') remote.onceAnswered = holdOperation;
+            else await tx.$queryRaw`SELECT id FROM git_file_state WHERE "connectionId" = ${operation.connectionId} AND path = ${path} FOR UPDATE`;
+            sync = workflow.processGitOperation(operation.id);
+            await expectConnectionLocked(tx, operation.connectionId);
+          },
+          { timeout: 15_000 },
+        );
+      } finally {
+        remote.onceAnswered = null;
+        await sync;
+      }
+      expect((await pageAt(setup, 'intro')).content).toBe('\nUpdated');
+    });
+
+    it('records a thousand changed agreements in batches and skips unchanged files', async () => {
+      const { recordBranch } = await import('./branch-agreements');
+      const setup = await connected({});
+      const { id } = await db.prisma.gitConnection.findUniqueOrThrow({ where: { projectId: setup.project.id } });
+      const previous = new Map<string, string | null>();
+      const files = new Map<string, string | null>();
+      for (let i = 0; i < 1000; i++) {
+        const file = `docs/item-${i}.md`;
+        previous.set(file, i % 2 ? null : 'before');
+        files.set(file, i % 2 ? `updated ${i}` : null);
+      }
+      files.set("docs/writer's guide.md", '');
+      await db.prisma.gitBranchAgreement.createMany({
+        data: Array.from(previous, ([path, content]) => ({ connectionId: id, branch: 'main', path, content, deleted: content === null })),
+      });
+      let statements = 0;
+      const counted = db.prisma.$extends({
+        query: {
+          $allOperations({ args, query }) {
+            statements++;
+            return query(args);
+          },
+        },
+      });
+      await counted.$transaction((tx) => recordBranch(tx, id, 'main', previous, files), { timeout: 60_000 });
+      expect(statements).toBe(3);
+      const saved = await db.prisma.gitBranchAgreement.findMany({ where: { connectionId: id, branch: 'main' } });
+      expect(new Map(saved.map((row) => [row.path, row.content]))).toEqual(files);
+      expect(saved.every((row) => row.deleted === (row.content === null))).toBe(true);
+      statements = 0;
+      await counted.$transaction((tx) => recordBranch(tx, id, 'main', files, files));
+      expect(statements).toBe(0);
+    });
+
     describe('agreements on separate Git branches (#1122)', () => {
       const start = async (waiting?: string) => {
         const setup = await connected({ [path]: INTRO });
@@ -3066,6 +3309,32 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
             expect(filesOn(head).get(renamed)).toBe(INTRO);
           }
           expect(remote.compare).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`/compare/main-0...${sha}?`));
+        });
+
+        it('locks the connection before recording a conflict after comparison', async () => {
+          const { setup } = await reconnect();
+          const operation = await workflow.queueGitOperation(setup.project.id, 'synthetic', {
+            kind: 'PULL',
+            sourceRef: 'main',
+            idempotencyKey: randomUUID(),
+          });
+          let sync: Promise<void> | undefined;
+          try {
+            await db.prisma.$transaction(
+              async (tx) => {
+                remote.compare.mockImplementationOnce(async () => {
+                  await tx.$queryRaw`SELECT id FROM git_sync_operation WHERE id = ${operation.id} FOR UPDATE`;
+                  return Response.json({}, { status: 404 });
+                });
+                sync = workflow.processGitOperation(operation.id);
+                await expectConnectionLocked(tx, operation.connectionId);
+              },
+              { timeout: 15_000 },
+            );
+          } finally {
+            await sync;
+          }
+          expect(await db.prisma.gitSyncOperation.findUnique({ where: { id: operation.id } })).toMatchObject({ status: 'CONFLICT' });
         });
 
         it('imports an upstream addition alongside a clean removal in one comparison', async () => {

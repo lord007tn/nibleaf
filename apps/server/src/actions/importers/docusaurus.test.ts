@@ -120,8 +120,14 @@ const fake = vi.hoisted(() => {
       if (sql.includes('gitSettingsRevisionFloor')) return [{ gitSettingsRevisionFloor: 0 }];
       return sql.includes('xmin') ? tables.gitConnection.all().map((row) => ({ ...row, saveVersion: '1' })) : [];
     },
-    // The page history's pruning.
-    $executeRaw: async () => 0,
+    $executeRaw: async (query: TemplateStringsArray, rows: unknown[][]) => {
+      if (!query.join('').includes('INSERT INTO git_branch_agreement')) return 0; // History pruning.
+      for (const [connectionId, branch, path, content, deleted] of rows) {
+        const where = { connectionId, branch, path };
+        await tables.gitBranchAgreement.upsert({ where, create: { ...where, content, deleted }, update: { content, deleted } });
+      }
+      return rows.length;
+    },
     $transaction: async (work: ((tx: unknown) => Promise<unknown>) | Array<Promise<unknown>>) =>
       typeof work === 'function' ? work(prisma) : Promise.all(work),
   };
@@ -133,7 +139,10 @@ vi.mock('@nibleaf/bullmq', () => ({
   QueueNames: { GIT: 'git' },
   QUEUE_CONFIGS: { git: { operationClaimTimeout: 12 * 60 * 1000 } },
 }));
-vi.mock('@nibleaf/database', () => ({ prisma: fake.prisma, Prisma: { join: (values: unknown[]) => values, DbNull: null } }));
+vi.mock('@nibleaf/database', () => ({
+  prisma: fake.prisma,
+  Prisma: { sql: (_query: TemplateStringsArray, ...values: unknown[]) => values, join: (values: unknown[]) => values, DbNull: null },
+}));
 // The real client without its one-second pauses between writes.
 vi.mock('octokit', async (importOriginal) => {
   const actual = await importOriginal<typeof import('octokit')>();

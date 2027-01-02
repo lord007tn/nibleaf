@@ -11,7 +11,10 @@ vi.mock('@nibleaf/database', () => ({
 describe('retryGitOperation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.query.mockResolvedValueOnce([{ id: 'sync' }]).mockResolvedValueOnce([{ version: '42' }]);
+    mocks.query
+      .mockResolvedValueOnce([{ id: 'connection' }])
+      .mockResolvedValueOnce([{ id: 'sync' }])
+      .mockResolvedValueOnce([{ version: '42' }]);
   });
 
   it.each(['missing', 'expired'])('adds a %s job for the saved round', async (state) => {
