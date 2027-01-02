@@ -334,6 +334,15 @@ describe('the connected readouts render exactly as main rendered them inline', (
     expect([...section.querySelectorAll('a')].map((link) => link.textContent)).not.toContain(t('settings.git.workflow.openPreview'));
   });
 
+  it.each(LOCALES)('translates a sync failure without showing the code (%s)', async (locale) => {
+    mocks.locale = locale;
+    const shown = await host({ ...FAILURE, lastSyncError: 'git:access' }, 'overview');
+    const header = headerOf(shown);
+    expect(header.textContent).toContain(t('failures.access'));
+    expect(header.textContent).not.toContain('git:access');
+    expect(header.querySelector('details')).toBeNull();
+  });
+
   it.each(LOCALES)('lists the operations in the order given, dated with the locale tag, with their files and failures (%s)', async (locale) => {
     mocks.locale = locale;
     const shown = await host(MIXED, 'sync');

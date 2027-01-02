@@ -1,10 +1,11 @@
 import type { MessageKey } from '@nibleaf/i18n';
 import { useT } from '@nibleaf/i18n/react';
+import { gitFailureKeys, isGitFailureCode } from '@nibleaf/shared/git-failure';
 import type { SiteAdminState } from '@/lib/project-settings-access';
 
-/** Stored job errors have no stable codes yet. Match known reasons and keep
- * unknown provider wording out of the main message. */
+/** Older jobs and other queues still use text. */
 export function failureMessageKey(error: string, context: 'publish' | 'export' | 'git', role: SiteAdminState = 'pending'): MessageKey {
+  if (context === 'git' && isGitFailureCode(error)) return gitFailureKeys[error];
   if (context === 'export' && /no published revision/i.test(error)) return 'failures.unpublished';
   if (context === 'export' && /exceed.*(?:limit|bytes)|too large/i.test(error)) return 'failures.tooLarge';
   if (context === 'publish' && /redirect|route collision/i.test(error)) {
@@ -37,7 +38,7 @@ export function FailureMessage({ error, context }: { error: string; context: 'pu
     <div className="mt-2 min-w-0 text-xs">
       {/* Export and Git failures intentionally use the neutral default role; they do not need a member lookup. */}
       <p className="text-destructive">{t(failureMessageKey(error, context))}</p>
-      <FailureDetails detail={error} />
+      {context === 'git' && isGitFailureCode(error) ? null : <FailureDetails detail={error} />}
     </div>
   );
 }

@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- Git sync now shows a short reason for failures and names the files involved in rename conflicts.
 - Making a site private now requires sign-in immediately on every Nibleaf server. The confirmation explains how long browsers and CDNs may still show previously cached pages and files.
 - The site banner settings now use the word for closing in Bengali, Chinese, French, German, Hindi, Portuguese, Russian, Spanish and Urdu. So does the banner's close button in French, Hindi, Portuguese, Spanish and Urdu.
 - Import warnings, GitBook previews and one-way Git errors now hide credentials and query strings from source links.

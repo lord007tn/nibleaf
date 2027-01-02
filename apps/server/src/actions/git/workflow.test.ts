@@ -44,6 +44,7 @@ const mocks = vi.hoisted(() => {
     verifyWriteAccess: vi.fn(),
   };
   return {
+    log: vi.fn(),
     createJob: vi.fn(),
     getDefaultBranch: vi.fn(),
     getDefaultLanguage: vi.fn(),
@@ -54,6 +55,10 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+vi.mock('@nibleaf/logger', async (original) => ({
+  ...(await original<typeof import('@nibleaf/logger')>()),
+  createLogger: () => ({ error: mocks.log }),
+}));
 vi.mock('@nibleaf/bullmq', () => ({
   createJob: mocks.createJob,
   QueueNames: { GIT: 'git' },
@@ -562,18 +567,49 @@ describe('processGitOperation', () => {
     expect(mocks.provider.getBranchSha).not.toHaveBeenCalled();
   });
 
-  it('records provider failures after a successful claim so BullMQ can retry safely', async () => {
-    const providerError = new Error('GitHub API 503: unavailable');
-    mocks.provider.getBranchSha.mockRejectedValueOnce(providerError);
+  it('reports a claim failure before an operation is available', async () => {
+    mocks.prisma.$transaction.mockRejectedValueOnce(new Error('synthetic claim failure'));
+    await expect(processGitOperation('operation-1')).rejects.toMatchObject({ code: 'git:failed', message: 'Git sync failed.' });
+    expect(mocks.prisma.gitSyncOperation.update).not.toHaveBeenCalled();
+  });
 
-    await expect(processGitOperation('operation-1')).rejects.toBe(providerError);
+  it('reports a failure to record the result', async () => {
+    mocks.prisma.gitSyncOperation.findUnique.mockResolvedValue({ ...operation(), idempotencyKey: 'webhook-delivery' });
+    mocks.provider.getBranchSha.mockRejectedValueOnce(new Error('synthetic failure'));
+    mocks.prisma.gitWebhookDelivery.updateMany.mockRejectedValueOnce(Object.assign(new Error('synthetic write failure'), { code: '57014' }));
+    await expect(processGitOperation('operation-1')).rejects.toMatchObject({ code: 'git:timeout', message: 'Git sync timed out. Try again.' });
+  });
 
+  it.each([
+    [new Error('synthetic failure'), 'git:failed'],
+    [Object.assign(new Error('connection unavailable'), { code: 'P2024' }), 'git:busy'],
+    [Object.assign(new Error('cancelled synthetic query'), { code: '57014' }), 'git:timeout'],
+  ])('records %s consistently for a webhook operation', async (error, code) => {
+    mocks.prisma.gitSyncOperation.findUnique.mockResolvedValue({ ...operation(), idempotencyKey: 'webhook-delivery' });
+    mocks.provider.getBranchSha.mockRejectedValueOnce(error);
+    const failure = await processGitOperation('operation-1').catch((caught: unknown) => caught);
     expect(mocks.prisma.gitSyncOperation.update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'operation-1' }, data: expect.objectContaining({ status: 'FAILED', error: providerError.message }) }),
+      expect.objectContaining({ where: { id: 'operation-1' }, data: expect.objectContaining({ status: 'FAILED', error: code }) }),
     );
     expect(mocks.prisma.gitConnection.update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: connection.id }, data: expect.objectContaining({ lastSyncStatus: 'FAILED' }) }),
+      expect.objectContaining({ where: { id: connection.id }, data: expect.objectContaining({ lastSyncStatus: 'FAILED', lastSyncError: code }) }),
     );
+    expect(mocks.prisma.gitWebhookDelivery.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ error: code }) }),
+    );
+    expect(failure).toBeInstanceOf(Error);
+    expect(String(failure)).not.toContain(error.message);
+    expect(failure).not.toHaveProperty('cause');
+    expect(mocks.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operationId: 'operation-1',
+        projectId: connection.projectId,
+        code,
+        cause: expect.objectContaining({ name: 'Error' }),
+      }),
+      'Git sync failed',
+    );
+    expect(JSON.stringify(mocks.log.mock.calls)).not.toContain(error.message);
   });
 });
 
@@ -680,7 +716,7 @@ describe('processGitOperation applying Git changes to pages', () => {
     expect(ledgerWrites()).toEqual([]);
     expect(String(failure)).toMatch(/nothing was changed in Nibleaf.*ar\/البدء\.mdx is outside/);
     expect(mocks.prisma.gitSyncOperation.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ status: 'FAILED', error: expect.stringContaining('nothing was changed') }) }),
+      expect.objectContaining({ data: expect.objectContaining({ status: 'FAILED', error: 'git:folder' }) }),
     );
   });
 
@@ -701,6 +737,7 @@ describe('processGitOperation applying Git changes to pages', () => {
 
     expect(pageStore.rows.map((page) => [page.id, page.content])).toEqual([['page-about', 'Original']]);
     expect(String(failure)).toMatch(/nothing was changed in Nibleaf/);
+    expect(String(failure)).not.toContain('Connection terminated');
   });
 
   it('creates distinct pages with Arabic slugs for new Arabic files', async () => {
