@@ -1239,6 +1239,46 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect((await pageAt(setup, 'reference/extra')).parentId).toBe(landing.id);
     });
 
+    it.each(['reference', 'a/b'])('keeps later children under %s after merging the generated files (#1111)', async (folder) => {
+      const setup = await connected({ [`docs/${folder}/index.md`]: 'Landing', [`docs/${folder}/errors.md`]: 'Errors' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const landing = await pageAt(setup, folder);
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(filesOn('nibleaf/docs').has(`docs/${folder}/index.md`)).toBe(false);
+      expect(filesOn('nibleaf/docs').has(`docs/${folder}.mdx`)).toBe(true);
+      const head = remote.repository?.heads.get('nibleaf/docs');
+      if (!head) throw new Error('Missing commit');
+      remote.repository?.heads.set('main', head);
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      commitTo('main', { [`docs/${folder}/extra.md`]: 'Another file' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pagesOf(setup)).toEqual([folder, `${folder}/errors`, `${folder}/extra`]);
+      expect((await pageAt(setup, `${folder}/extra`)).parentId).toBe(landing.id);
+    });
+
+    it('keeps guide.md separate from a guide folder without an index (#1111)', async () => {
+      const setup = await connected({ 'docs/guide.md': 'Guide', 'docs/guide/first.md': 'First' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const group = await pageAt(setup, 'guide-2');
+      expect(group.kind).toBe('GROUP');
+      expect((await pageAt(setup, 'guide')).kind).toBe('PAGE');
+      expect((await pageAt(setup, 'guide-2/first')).parentId).toBe(group.id);
+      commitTo('main', { 'docs/guide/extra.md': 'Extra' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, 'guide-2/extra')).parentId).toBe(group.id);
+    });
+
+    it.each(['index.md', 'INDEX.MD'])('prefers the exact landing address when %s and index.mdx coexist (#1111)', async (file) => {
+      const setup = await connected({ [`docs/a/${file}`]: 'First', 'docs/a/index.mdx': 'Second', 'docs/a/b.md': 'Child' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const landing = await pageAt(setup, 'a');
+      expect((await pageAt(setup, 'a/b')).parentId).toBe(landing.id);
+      commitTo('main', { 'docs/a/c.md': 'Later' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pagesOf(setup)).toEqual(['a', 'a-2', 'a/b', 'a/c']);
+      expect((await pageAt(setup, 'a/c')).parentId).toBe(landing.id);
+    });
+
     const addStarter = (setup: Fixture) =>
       db.prisma.page.create({
         data: {
@@ -1264,6 +1304,64 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(folder.kind).toBe('GROUP');
       expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
       expect(await pageAt(setup, 'getting-started')).toEqual(folder);
+    });
+
+    it.each(['OPEN', 'RETURNED', 'reader check'])(
+      'keeps a starter referenced by a proposal or reader check (%s) in both imports (#1113)',
+      async (reason) => {
+        const setup = await fixture();
+        const starter = await addStarter(setup);
+        const { id: pageId, projectId, title, content } = starter;
+        if (reason === 'reader check') {
+          await db.prisma.readerCheck.create({
+            data: { projectId, languageCode: 'en', question: 'Where do I begin?', targets: [{ pageId, sectionId: 'start' }] },
+          });
+        } else {
+          await db.prisma.changeProposal.create({
+            data: {
+              projectId,
+              pageId,
+              pagePath: starter.path,
+              languageCode: 'en',
+              baseVersion: 1,
+              baseTitle: title,
+              baseContent: content,
+              title,
+              content: 'Proposed edit',
+              status: reason,
+            },
+          });
+        }
+        const target = { projectId, branchId: starter.branchId, languageId: starter.languageId };
+        expect(await persistence.removeImportPlaceholders(target)).toBe(0);
+        repository({ 'docs/getting-started/installation.md': SETUP });
+        await connect(setup);
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await pagesOf(setup)).toEqual(['getting-started', 'getting-started-2/installation']);
+        expect(await pageAt(setup, 'getting-started')).toEqual(starter);
+      },
+    );
+
+    it('keeps the starter when the only incoming child is too large after decoding (#1113)', async () => {
+      const setup = await fixture();
+      const starter = await addStarter(setup);
+      remote.rawFile = Buffer.alloc(700_000, 0xff);
+      const file = 'docs/getting-started/large.md';
+      repository({ [file]: remote.rawFile.toString('utf8') });
+      await connect(setup);
+      expect((await importDocs(setup)).changedFiles).toContainEqual(expect.objectContaining({ path: file, reason: 'too-large' }));
+      expect(await pageAt(setup, 'getting-started')).toEqual(starter);
+    });
+
+    it('rolls back starter removal when a later file cannot be applied (#1113)', async () => {
+      const setup = await fixture();
+      const starter = await addStarter(setup);
+      await db.prisma.language.create({ data: { projectId: setup.project.id, code: 'zh', label: 'Chinese' } });
+      repository({ 'docs/getting-started/installation.md': SETUP, 'docs/zh/intro.md': INTRO });
+      await connect(setup);
+      await expect(importDocs(setup)).rejects.toThrow('outside the');
+      expect(await pageAt(setup, 'getting-started')).toEqual(starter);
+      expect(await pagesOf(setup)).toEqual(['getting-started']);
     });
 
     it.each([false, true])('keeps an indexed folder together when the starter is edited: %s (#1111, #1113)', async (edited) => {

@@ -693,6 +693,37 @@ const lastReadBefore = async (connection: GitConnection, branch: string, isHead:
 
 type LocalRepository = Awaited<ReturnType<typeof localFiles>>;
 
+/** A push can replace folder/index.md with folder.mdx. Only treat the
+ * latter as a landing page if a tracked child already belongs to it. */
+const trackedLandingPages = (states: GitFileState[], local: LocalRepository, changes: GitContentChange[]) => {
+  const detached = new Set(changes.flatMap((change) => (change.type === 'write' ? [] : [change.pageId])));
+  const parents = new Set<string>();
+  const flat = new Map<string, string>();
+  const indexes = new Map<string, string>();
+  const numbered = new Map<string, { file: string; id: string }>();
+  for (const state of states) {
+    if (state.ownership !== 'SHARED' || !state.baseExists || !state.pageId || detached.has(state.pageId)) continue;
+    const page = local.observed.get(state.pageId);
+    const relative = local.locate(state.path)?.relative;
+    if (page?.kind !== 'PAGE' || !relative) continue;
+    const parent = page.parentId && local.observed.get(page.parentId);
+    if (parent && relative.startsWith(`${parent.path}/`)) parents.add(parent.id);
+    if (relative === page.path) flat.set(relative, page.id);
+    if (!/\/index$/i.test(relative)) continue;
+    const folder = relative.slice(0, -'/index'.length);
+    const address = importAddress(relative);
+    if (page.path === address) indexes.set(folder, page.id);
+    else if (isNumberedAddress(page.path, address)) {
+      // Match the file order used for new indexes if every address was taken.
+      const prior = numbered.get(folder);
+      if (!prior || state.path < prior.file) numbered.set(folder, { file: state.path, id: page.id });
+    }
+  }
+  for (const [folder, id] of flat) if (parents.has(id)) indexes.set(folder, id);
+  for (const [folder, page] of numbered) if (!indexes.has(folder)) indexes.set(folder, page.id);
+  return indexes;
+};
+
 /** Settles what the recorded agreement alone gets wrong, before anything is compared. */
 const settleEntries = (
   entries: MergeEntry[],
@@ -1708,18 +1739,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     const readsBaseBranch = !foreign && (readBranch === operation.baseBranch || remoteSha === baseSha);
     // The Nibleaf branch as this sync leaves it, when it read it or wrote to it.
     const headBranchSha = !foreign && sourceBranch === operation.headBranch && (headSha || finalSha !== remoteSha) ? finalSha : null;
-    // The merge target can omit an unchanged Markdown index because a push
-    // would write its page as <folder>.mdx. Its recorded parent still applies.
-    const detached = new Set(contentChanges.flatMap((change) => (change.type === 'write' ? [] : [change.pageId])));
-    const indexPages = new Map<string, string>();
-    for (const state of states) {
-      if (!state.pageId || !state.baseExists || !/\/index\.mdx?$/i.test(state.path) || detached.has(state.pageId)) continue;
-      const relative = local.locate(state.path)?.relative;
-      const page = local.observed.get(state.pageId);
-      if (relative?.includes('/') && page && isNumberedAddress(page.path, importAddress(relative))) {
-        indexPages.set(relative.slice(0, -'/index'.length), page.id);
-      }
-    }
+    const indexPages = trackedLandingPages(states, local, contentChanges);
     const applyAndRecordBaseline = async (tx: Prisma.TransactionClient) => {
       const history = createImportHistory(author?.id);
       const applied =

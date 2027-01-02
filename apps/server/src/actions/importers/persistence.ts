@@ -9,7 +9,7 @@ import { getDefaultLanguage } from '../languages';
 import { assertPageContentFits, createPage } from '../pages';
 import { CLEANUP_TRANSACTION, isCleanupLockTimeout, limitCleanupLockWait } from './cleanup-locks';
 import { createdPageFields, type ImportedPage, overwrittenPageFields } from './page-fields';
-import { introductionSlugs, isPristineStarterPage } from './starter-page';
+import { introductionSlugs, isPristineStarterPage, referencedStarters } from './starter-page';
 
 export { isPristineStarterPage };
 
@@ -70,8 +70,8 @@ const originalsOf = async (tx: Prisma.TransactionClient, target: ImportTarget, i
  * — and only rows that still qualify go.
  *
  * On an import branch the pages are copies, which never carry comments or
- * grants, so the original on main is checked as well. What lands on the original
- * after this is caught when the branch is merged (`mergeBranch`).
+ * grants, so the original on main is checked as well. Proposals and reader
+ * checks have no page foreign key. Only committed references are visible here.
  */
 export const removeImportPlaceholders = async (target: ImportTarget): Promise<number> => {
   const scope = { projectId: target.projectId, branchId: target.branchId, languageId: target.languageId, parentId: null, kind: 'PAGE' as const };
@@ -85,11 +85,10 @@ export const removeImportPlaceholders = async (target: ImportTarget): Promise<nu
       await tx.$queryRaw`SELECT 1 FROM "project" WHERE "id" = ${target.projectId} FOR NO KEY UPDATE`;
       await tx.$queryRaw`SELECT "id" FROM "page" WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR UPDATE`;
       const originals = await originalsOf(tx, target, ids);
-      const attached = new Set(
-        (await tx.page.findMany({ where: { id: { in: [...ids, ...originals.values()] }, ...HAS_ATTACHMENTS }, select: { id: true } })).map(
-          (page) => page.id,
-        ),
-      );
+      const checked = [...ids, ...originals.values()];
+      const attached = await referencedStarters(tx, target.projectId, checked);
+      const attachments = await tx.page.findMany({ where: { id: { in: checked }, ...HAS_ATTACHMENTS }, select: { id: true } });
+      for (const page of attachments) attached.add(page.id);
       const pristine = (await tx.page.findMany({ where: { ...where, id: { in: ids } }, select: starterFields }))
         .filter((page) => isPristineStarterPage(page) && !attached.has(page.id) && !attached.has(originals.get(page.id) ?? ''))
         .map((page) => page.id);

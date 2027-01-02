@@ -6,7 +6,7 @@ import { joinPath, slugifyUnicode } from '@nibleaf/shared/utils';
 import { HAS_ATTACHMENTS } from '../import-draft';
 import { createImportHistory, type ImportHistory, saveOverwrittenPage } from '../import-overwrite';
 import { deriveTitle, humanize, serializeGitPage } from '../importers/content';
-import { isExactStarterPage } from '../importers/starter-page';
+import { isExactStarterPage, referencedStarters } from '../importers/starter-page';
 import { deletePage, lockProjectTree } from '../page-trash';
 import { type GitOverwrite, saveGitHistory } from './apply-batches';
 import { GitSyncError } from './failure';
@@ -249,10 +249,13 @@ const releaseStarterAddresses = async (tx: Prisma.TransactionClient, context: Gi
   const starters = await tx.page.findMany({
     where: { projectId, id: { in: ids }, children: { none: {} }, gitImportSource: null, NOT: HAS_ATTACHMENTS },
   });
+  const referenced = await referencedStarters(tx, projectId, ids);
   const remove = starters
     .filter((row) => {
       const before = observed.get(row.id);
-      return before && sameRevision(before, row) && isExactStarterPage(row) && !tracked.some((file) => file.pageId === row.id);
+      return (
+        before && sameRevision(before, row) && isExactStarterPage(row) && !referenced.has(row.id) && !tracked.some((file) => file.pageId === row.id)
+      );
     })
     .map((row) => row.id);
   if (!remove.length) return tree;

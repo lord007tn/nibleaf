@@ -1,5 +1,6 @@
 import { STARTER_GETTING_STARTED_CONTENT, STARTER_GETTING_STARTED_ICON, STARTER_GETTING_STARTED_TITLE } from '@nibleaf/auth/starter-content';
 import { starterWelcome } from '@nibleaf/auth/starter-site';
+import { Prisma } from '@nibleaf/database';
 import { INTERFACE_LOCALES } from '@nibleaf/i18n/locales';
 
 const normalizeWhitespace = (value: string) => value.replace(/\s+/g, ' ').trim();
@@ -36,3 +37,15 @@ const matchesStarter = (page: StarterCandidate, normalize: (text: string) => str
 
 export const isPristineStarterPage = (page: StarterCandidate) => matchesStarter(page, normalizeWhitespace);
 export const isExactStarterPage = (page: StarterCandidate) => matchesStarter(page, (text) => text);
+
+/** These references have no page foreign key. Check the candidates, including
+ * any originals behind import-branch copies, while holding the cleanup locks. */
+export const referencedStarters = async (tx: Prisma.TransactionClient, projectId: string, ids: string[]) => {
+  const rows = await tx.$queryRaw<{ pageId: string }[]>`
+    SELECT "pageId" FROM change_proposal
+    WHERE "projectId" = ${projectId} AND status IN ('OPEN', 'RETURNED') AND "pageId" IN (${Prisma.join(ids)})
+    UNION
+    SELECT target->>'pageId' FROM reader_check, jsonb_array_elements(targets) target
+    WHERE "projectId" = ${projectId} AND target->>'pageId' IN (${Prisma.join(ids)})`;
+  return new Set(rows.map((row) => row.pageId));
+};
