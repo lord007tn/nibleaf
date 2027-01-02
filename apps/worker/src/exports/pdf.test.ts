@@ -115,9 +115,8 @@ describe('bounded PDF rendering', () => {
     const actions = annotations.map((annotation) => annotation.lookupMaybe(PDFName.of('A'), PDFDict));
     expect(actions[0]?.lookup(PDFName.of('S'), PDFName).toString()).toBe('/GoTo');
     expect(actions[0]?.lookup(PDFName.of('D'), PDFArray).get(0)).toEqual(second.ref);
-    // Not in the export: left as the author wrote it.
-    expect(actions[1]?.lookup(PDFName.of('URI'), PDFString).decodeText()).toBe('/hidden');
-    expect(actions[2]?.lookup(PDFName.of('URI'), PDFString).decodeText()).toBe('https://example.com');
+    expect(actions).toHaveLength(2);
+    expect(actions[1]?.lookup(PDFName.of('URI'), PDFString).decodeText()).toBe('https://example.com');
     expect(fixture.pageCloses.every((close) => close.mock.calls.length === 1)).toBe(true);
     expect(fixture.browser.close).toHaveBeenCalledOnce();
   });

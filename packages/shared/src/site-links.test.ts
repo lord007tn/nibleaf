@@ -134,6 +134,21 @@ describe('Git folder links', () => {
   });
 });
 
+it('returns the normalized address of a site route without an exported page', () => {
+  const resolve = createLinkTargetResolver({
+    ...snapshot,
+    project: {
+      ...snapshot.project,
+      languages: [...snapshot.project.languages, { code: 'fr', label: 'French', direction: 'LTR', isDefault: false, config: null }],
+    },
+    openapi: { path: 'api', title: 'API', updatedAt: snapshot.generatedAt, document: {}, contentHash: 'api' },
+  });
+  expect(resolve('./old/../api?lang=fr#list', from)).toEqual({ destination: true, publicPath: '/fr/api', fragment: 'list' });
+  expect(resolve('/api?lang=fr#detail', from)).toEqual({ destination: true, publicPath: '/fr/api', fragment: 'detail' });
+  expect(resolve('/api', from)?.publicPath).toBe('/api');
+  expect(resolve('/missing', from)?.publicPath).toBeUndefined();
+});
+
 it('never resolves uploaded Markdown files as documentation pages', () => {
   expect(createLinkResolver(snapshot)('/api/public/assets/projects/p/assets/manual.md', page('start', 'start'))).toBeNull();
 });

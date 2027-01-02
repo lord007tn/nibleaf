@@ -49,11 +49,13 @@ const streamBytes = async (key: string, maxBytes: number): Promise<Uint8Array> =
 interface ExportSource {
   snapshot: SiteSnapshot;
   served: SiteSnapshot;
+  appUrl?: string;
 }
 
 const exportSource = (captured: ExportedSiteSnapshot): ExportSource => {
   const { served, ...snapshot } = captured;
-  return { snapshot, served: { ...snapshot, project: served ?? snapshot.project } };
+  // Older captures have no record of the site's access mode at export time.
+  return { snapshot, served: { ...snapshot, project: served ?? snapshot.project }, appUrl: served ? env.APP_URL : undefined };
 };
 
 /** Only package objects referenced by the immutable published snapshot. Draft-
@@ -85,13 +87,13 @@ const loadReferencedAssets = async (
 
 const rendererFor = async (
   format: ExportFormat,
-  { snapshot, served }: ExportSource,
+  { snapshot, served, appUrl }: ExportSource,
   assets: ExportAsset[],
   exportJobId: string,
 ): Promise<RenderedArtifact> => {
   if (format === 'MARKDOWN') return renderMarkdownZip(snapshot, assets);
-  if (format === 'STATIC_HTML') return renderStaticHtml(served, assets);
-  return renderPdf(served, assets, { executablePath: env.EXPORT_CHROMIUM_PATH, checkCancelled: () => checkCancelled(exportJobId) });
+  if (format === 'STATIC_HTML') return renderStaticHtml(served, assets, appUrl);
+  return renderPdf(served, assets, { appUrl, executablePath: env.EXPORT_CHROMIUM_PATH, checkCancelled: () => checkCancelled(exportJobId) });
 };
 
 const fileLabel = (format: ExportFormat): string => (format === 'MARKDOWN' ? 'markdown' : format === 'STATIC_HTML' ? 'static-html' : 'pdf');

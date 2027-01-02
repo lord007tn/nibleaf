@@ -5,6 +5,8 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- Links in HTML and PDF exports now open the included page, even when written with a file name. Other site links open the public address when available or appear as plain text.
+
 - Relative links to `.md`, `.mdx` and `.html` files now open the page and jump to any linked heading, while an address that starts with `/` and ends in `.md` still opens the Markdown copy.
 
 - After you publish, links written with a file name such as `./errors.md` on a Git folder’s landing page now open pages in that folder. Links back to `./index.md` or `./index.mdx` open the landing page.

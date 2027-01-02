@@ -12,7 +12,7 @@ import { PUBLIC_FILES } from './asset-path';
 import { documentLink } from './folder-links';
 import { MAX_REDIRECT_CHAIN_LENGTH } from './redirects';
 import { publicLanguages, type SiteSnapshot, type SnapshotPage } from './site';
-import type { PathLanguage } from './site-language';
+import { type PathLanguage, publishedSitePath } from './site-language';
 import { sitePathLanguages } from './site-language-policy';
 import { parseSiteLanguagePath } from './site-language-prefix';
 import { resolveSiteRoute } from './site-route';
@@ -90,6 +90,8 @@ const resolveSegments = (pathname: string, base: readonly string[]): string[] =>
 interface Reached {
   destination: boolean | SnapshotPage;
   fragment?: string;
+  /** Normalized site address for a route that has no page in the snapshot. */
+  publicPath?: string;
 }
 
 /** Follow what the reader serves for a site path, through configured and
@@ -152,7 +154,7 @@ export const createLinkTargetResolver = (snapshot: SiteSnapshot) => {
     const hashAt = trimmed.indexOf('#');
     const linkFragment = hashAt >= 0 && hashAt < trimmed.length - 1 ? trimmed.slice(hashAt + 1) : undefined;
     const withFragment = (reached: Reached): Reached =>
-      reached.destination === false ? reached : { destination: reached.destination, fragment: reached.fragment ?? linkFragment };
+      reached.destination === false ? reached : { ...reached, fragment: reached.fragment ?? linkFragment };
     if (
       !trimmed ||
       trimmed.startsWith(PUBLIC_FILES) ||
@@ -200,6 +202,11 @@ export const createLinkTargetResolver = (snapshot: SiteSnapshot) => {
       ) {
         reached = { destination: false };
       }
+    }
+    if (reached.destination === true) {
+      const language = languages.find((item) => item.code === lang && !item.isDefault);
+      // Use the entry path, so a configured redirect still runs on the site.
+      reached.publicPath = publishedSitePath(path, language?.pathPrefix);
     }
     destinations.set(key, reached);
     return withFragment(reached);
