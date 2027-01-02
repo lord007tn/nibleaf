@@ -1643,6 +1643,8 @@
   "settings_git_import_lastimported": "Последний импортированный {when}",
   "settings_git_import_never": "Еще не импортирован.",
   "settings_git_import_result": "Импортирован новый {imported}, обновлен {updated}.",
+  "settings_git_import_leftout": "Nibleaf импортирует до {limit} файлов Markdown. В этот раз пропущено {count}.",
+  "settings_git_import_incomplete": "Список файлов репозитория неполный. Из перечисленных файлов Markdown пропущено {count}. Лимит импорта — {limit}.",
   "settings_git_import_error": "Не удалось импортировать из Git",
   "settings_git_twowaysync_title": "Автоматическая синхронизация",
   "settings_git_disconnect": "Отключить",

@@ -19,13 +19,14 @@ import { GitPipeline } from '@/features/site-git/components/git-pipeline';
 import { useGitImportCommand } from '@/features/site-git/components/use-git-import';
 import { useGitSettingsWebhookRotateCommand } from '@/features/site-git/components/use-git-settings-webhook-rotate-command';
 import { type GitInstantChange, gitInstantPayload } from '@/features/site-git/model/git-instant-write';
+import { gitImportWarning, type PipelineGitMetadata } from '@/features/site-git/model/git-pipeline';
 import { useGitWorkflow, useWorkspaceSettings } from '@/hooks/api';
 import { githubRepositoryPath } from '@/lib/git-repository';
 import { GitWorkflow, type GitWorkflowPrefill } from './git-workflow';
 import { importReasonMessage } from './import-errors';
 import { SettingsSection } from './section';
 
-interface GitConfig {
+interface GitConfig extends PipelineGitMetadata {
   provider?: 'github' | 'gitlab' | 'git';
   connected?: boolean;
   repo?: string;
@@ -35,20 +36,14 @@ interface GitConfig {
   path?: string;
   importBranchId?: string;
   importLanguageId?: string;
-  lastImportedAt?: string;
   /** Publish automatically after each push-webhook sync. */
   autoPublish?: boolean;
   // Server-managed (read-only here): the PATCH schema strips them, and the
   // server carries them over on every save.
   webhookConfigured?: boolean;
-  lastSyncAt?: string;
-  lastSyncStatus?: 'ok' | 'failed';
-  lastSyncError?: string;
 }
 
-const DEFAULTS: Required<
-  Omit<GitConfig, 'lastImportedAt' | 'connected' | 'autoPublish' | 'webhookConfigured' | 'lastSyncAt' | 'lastSyncStatus' | 'lastSyncError'>
-> = {
+const DEFAULTS: Required<Omit<GitConfig, keyof PipelineGitMetadata | 'connected' | 'autoPublish' | 'webhookConfigured'>> = {
   provider: 'github',
   repo: '',
   cloneUrl: '',
@@ -284,7 +279,12 @@ export function GitTab({ projectId }: { projectId?: string }) {
 
   const runImport = () =>
     gitImport.start({
-      succeeded: (summary) => toast.success(t('settings.git.import.result', { imported: summary.imported, updated: summary.updated })),
+      succeeded: (summary) => {
+        const result = t('settings.git.import.result', { imported: summary.imported, updated: summary.updated });
+        const warning = gitImportWarning(t, summary);
+        if (warning) toast.warning(result, { description: warning });
+        else toast.success(result);
+      },
       failed: (error) => toast.error(importReasonMessage(t, error) ?? t('settings.git.import.error')),
     });
 

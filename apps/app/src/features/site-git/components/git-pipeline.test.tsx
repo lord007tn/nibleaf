@@ -162,6 +162,19 @@ describe('GitPipeline over the deployments queries', () => {
     expect(detail(0)).toBe(t('settings.git.pipeline.lastSync', { when: when(EARLY) }));
   });
 
+  it('shows the latest manual or push limit warning, including an incomplete list with no known omissions', async () => {
+    const git = { lastSyncAt: EARLY, lastSyncStatus: 'ok' as const, lastImportWarning: { overLimit: 3, listingIncomplete: false } };
+    await render({ git });
+    expect(host.textContent).toContain(t('settings.git.import.leftOut', { count: 3, limit: 500 }));
+    await render({ git: { ...git, lastImportWarning: { overLimit: 0, listingIncomplete: true } } });
+    expect(host.textContent).toContain(t('settings.git.import.incomplete', { count: 0, limit: 500 }));
+    await render({ git: { ...git, lastImportedAt: LATE, lastImportWarning: { overLimit: 5, listingIncomplete: false } } });
+    expect(host.textContent).toContain(t('settings.git.import.leftOut', { count: 5, limit: 500 }));
+    expect(host.textContent).not.toContain(t('settings.git.import.leftOut', { count: 3, limit: 500 }));
+    await render({ git: { ...git, lastSyncStatus: 'failed' } });
+    expect(host.textContent).not.toContain(t('settings.git.import.leftOut', { count: 3, limit: 500 }));
+  });
+
   it('translates a known sync reason and hides old error text, then the later success', async () => {
     const error = '<img src=x onerror=alert(1)> fatal: not found';
     await render({ git: { lastImportedAt: EARLY, lastSyncAt: LATE, lastSyncStatus: 'failed', lastSyncError: error } });

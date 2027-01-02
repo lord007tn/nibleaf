@@ -1574,6 +1574,8 @@
   "settings_git_import_lastimported": "最后导入 {when}",
   "settings_git_import_never": "尚未导入。",
   "settings_git_import_result": "已导入 {imported} 个新页面，更新了 {updated} 个页面。",
+  "settings_git_import_leftout": "Nibleaf 最多可导入 {limit} 个 Markdown 文件。本次跳过了 {count} 个。",
+  "settings_git_import_incomplete": "仓库文件列表不完整。Nibleaf 跳过了列表中的 {count} 个 Markdown 文件。导入上限为 {limit} 个。",
   "settings_git_import_error": "无法从 Git 导入",
   "settings_git_twowaysync_title": "自动同步",
   "settings_git_disconnect": "断开连接",
