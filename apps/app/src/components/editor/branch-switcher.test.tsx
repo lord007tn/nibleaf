@@ -131,6 +131,21 @@ describe('BranchSwitcher promote review', () => {
     );
   });
 
+  it.each(['en', 'ar'] as const)('shows the number of pages missing older revisions alongside the snapshot warning in %s', async (locale) => {
+    mocks.locale = locale;
+    mocks.merge.mockImplementationOnce((_input, options) => options.onSuccess({ withoutHistory: ['/guide'], trimmedHistoryPages: 3 }));
+    await promote(preview([]));
+    expect(toast.success).toHaveBeenCalledWith(
+      translate('editor.branch.merged', { name: 'v2' }),
+      expect.objectContaining({
+        description: [
+          translate('settings.git.workflow.result.noHistory', { pages: '\u2068/guide\u2069' }),
+          locale === 'en' ? 'Pages where some older revisions didn’t fit in History: 3' : 'صفحات لم يتّسع سجلها لبعض المراجعات الأقدم: 3',
+        ].join('\n'),
+      }),
+    );
+  });
+
   it.each<[string, PromoteChange[], string[]]>([
     [
       'lost',

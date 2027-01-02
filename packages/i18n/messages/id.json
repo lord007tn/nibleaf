@@ -235,6 +235,7 @@
   "editor_branch_merge": "Promosikan ke utama",
   "editor_branch_mergeconfirm": "Promosikan “{name}” menjadi utama? Ini menggantikan halaman utama dengan halaman versi ini dan menghapus versi tersebut.",
   "editor_branch_merged": "Mempromosikan “{name}” menjadi utama",
+  "editor_branch_trimmedhistory": "Halaman yang riwayatnya tidak cukup untuk menampung semua revisi lama: {count}",
   "editor_branch_mergeerror": "Tidak dapat mempromosikan versi tersebut",
   "editor_branch_trigger": "Versi: {name}",
   "editor_branch_switchtomain": "Beralih ke main",

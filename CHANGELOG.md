@@ -9,10 +9,14 @@ for downloadable self-host assets.
 - After you reconnect a repository with an open pull request, Git sync asks which version to keep when your draft and the base branch differ.
 - When Git sync skips an oversized file after a page rename, it now removes the temporary folder if it has no children left.
 - When a pull request changes during a Git sync, the next sync now picks up the later edit and refreshes the preview.
+- When a GitBook or Mintlify import replaces your draft, you can now restore a group's previous title and settings from History if the new group has the same address and language.
+- History now shows a loading indicator as soon as it opens. Group revisions no longer say “Autosave”. Restore messages in French, Spanish and Brazilian Portuguese now work for both pages and groups.
 - Git sync now saves page settings in History when a page becomes a folder and lists deletions received during a push.
 - To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. Choose a language to highlight a longer block.
+- When you promote a version, its Trash entries keep their original expiry dates on main. The newest revisions that fit move into each main page’s History. The promotion result tells you how many pages had revisions left behind.
 - Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save. Pages removed from main during promotion go to Trash, where you can restore them for 30 days.
 - The banner settings now explain that a closed banner stays hidden in the reader’s browser until its message changes.
+- You can now open a new Git pull request on a branch you used before. Pull requests from forks and other base branches keep their own preview links.
 - Git sync now distinguishes GitHub rate limits from permission errors and gives steps for fixing file and repository problems.
 - The first edit after you promote a version now saves the promoted text in History even if you edited the same page on main moments earlier.
 - Git sync now keeps a page's comments, History and reader access when you rename its file without changing its contents. The page's text and address must be unchanged in Nibleaf, and the file must be nonempty and unique in the repository's content folder.

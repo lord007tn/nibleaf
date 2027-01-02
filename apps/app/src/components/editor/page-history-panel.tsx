@@ -110,7 +110,7 @@ export default function PageHistoryPanel({
               </Callout>
             ) : null}
             {history.isPending ? (
-              <DataListSkeleton loadingLabel={t('common.loading')} rows={3} bordered />
+              <DataListSkeleton loadingLabel={t('common.loading')} withLeading={false} bordered />
             ) : history.isError ? (
               <EmptyState title={errorMessage} action={<Button onClick={() => void history.refetch()}>{t('common.retry')}</Button>} />
             ) : entries.length === 0 ? (
@@ -123,11 +123,13 @@ export default function PageHistoryPanel({
                     className={selected?.id === entry.id ? 'bg-muted/50' : undefined}
                     title={<span dir="auto">{entry.title}</span>}
                     badges={
-                      <StatusBadge tone={entry.source === 'published' ? 'success' : 'neutral'}>
-                        {entry.source === 'published'
-                          ? t('editor.history.version', { version: entry.version ?? 0 })
-                          : t(entry.reason === 'before-restore' ? 'editor.history.beforeRestore' : 'editor.history.autosave')}
-                      </StatusBadge>
+                      entry.source === 'published' ? (
+                        <StatusBadge tone="success">{t('editor.history.version', { version: entry.version ?? 0 })}</StatusBadge>
+                      ) : entry.reason === 'before-restore' ? (
+                        <StatusBadge tone="neutral">{t('editor.history.beforeRestore')}</StatusBadge>
+                      ) : group ? null : (
+                        <StatusBadge tone="neutral">{t('editor.history.autosave')}</StatusBadge>
+                      )
                     }
                     description={<span>{entry.author ?? t('editor.history.unknownAuthor')}</span>}
                     meta={
@@ -228,9 +230,9 @@ export default function PageHistoryPanel({
                   </>
                 ) : null}
               </section>
-            ) : (
+            ) : entries.length > 0 ? (
               <p className="py-6 text-center text-muted-foreground text-sm">{t('editor.history.pick')}</p>
-            )}
+            ) : null}
           </div>
           <div className="border-t p-4">
             <TooltipButton className="min-h-11 w-full" disabledReason={disabledReason} onClick={() => setConfirming(true)}>
