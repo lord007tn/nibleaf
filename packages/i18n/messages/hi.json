@@ -844,7 +844,7 @@
   "settings_banner_linkurl_hint": "जहां बैनर लिंक इंगित करता है। लिंक केवल तभी दिखता है जब कोई URL सेट किया जाता है।",
   "settings_banner_linkurl_placeholder": "https://…/changelog",
   "settings_banner_dismissible_title": "बंद किया जा सकता है",
-  "settings_banner_dismissible_hint": "पाठकों को बैनर बंद करने दें और अपनी पसंद याद रखने दें।",
+  "settings_banner_dismissible_hint": "पाठकों को बैनर बंद करने दें। संदेश बदलने तक बैनर उनके ब्राउज़र में बंद रहता है।",
   "settings_seo_title": "SEO",
   "settings_seo_scope_hint": "चुनें कि ये SEO डिफ़ॉल्ट किस भाषा पर लागू होते हैं।",
   "settings_seo_upload": "अपलोड करें",

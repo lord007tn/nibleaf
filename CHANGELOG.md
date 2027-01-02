@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- The banner settings now explain that a closed banner stays hidden in the reader’s browser until its message changes.
 - Git sync now distinguishes GitHub rate limits from permission errors and gives steps for fixing file and repository problems.
 - The admin panel now offers Reload after an update or a failed page load, so an open form stays in place until you choose to reload.
 - Replacing a draft from GitBook or Mintlify now moves removed pages and groups to Trash, where you can restore them for 30 days.

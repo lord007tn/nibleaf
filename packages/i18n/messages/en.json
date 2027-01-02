@@ -930,7 +930,7 @@
   "settings_banner_linkurl_hint": "Where the banner link points. The link only shows when a URL is set.",
   "settings_banner_linkurl_placeholder": "https://…/changelog",
   "settings_banner_dismissible_title": "Dismissible",
-  "settings_banner_dismissible_hint": "Let readers close the banner and remember their choice.",
+  "settings_banner_dismissible_hint": "Let readers close the banner. Their browser keeps it closed until the message changes.",
   "settings_seo_title": "SEO",
   "settings_seo_scope_hint": "Choose which language these SEO defaults apply to.",
   "settings_seo_upload": "Upload",

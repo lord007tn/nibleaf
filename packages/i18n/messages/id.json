@@ -843,7 +843,7 @@
   "settings_banner_linkurl_hint": "Dimana link banner menunjuk. Tautan hanya muncul ketika URL disetel.",
   "settings_banner_linkurl_placeholder": "https://…/changelog",
   "settings_banner_dismissible_title": "Dapat ditutup",
-  "settings_banner_dismissible_hint": "Biarkan pembaca menutup spanduk dan mengingat pilihan mereka.",
+  "settings_banner_dismissible_hint": "Pembaca dapat menutup spanduk. Spanduk tetap tertutup di browser mereka sampai pesannya berubah.",
   "settings_seo_title": "SEO",
   "settings_seo_scope_hint": "Pilih bahasa apa yang digunakan oleh default SEO ini.",
   "settings_seo_upload": "Unggah",

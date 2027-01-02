@@ -880,7 +880,7 @@
   "settings_banner_linkurl_hint": "Où pointe le lien de la bannière. Le lien s'affiche uniquement lorsqu'une URL est définie.",
   "settings_banner_linkurl_placeholder": "https://…/changelog",
   "settings_banner_dismissible_title": "Peut être fermée",
-  "settings_banner_dismissible_hint": "Laissez les lecteurs fermer la bannière et se souvenir de leur choix.",
+  "settings_banner_dismissible_hint": "Les lecteurs peuvent fermer la bannière. Elle reste fermée dans leur navigateur jusqu’à ce que le message change.",
   "settings_seo_title": "SEO",
   "settings_seo_scope_hint": "Choisissez la langue à laquelle ces valeurs par défaut SEO s'appliquent.",
   "settings_seo_upload": "Télécharger",
