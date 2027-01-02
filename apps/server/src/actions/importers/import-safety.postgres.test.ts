@@ -46,6 +46,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
   let rehearsal: typeof import('./gitbook-rehearsal');
   let pageActions: typeof import('../pages');
   let pageHistory: typeof import('../page-history');
+  let trash: typeof import('../page-trash');
   let persistence: typeof import('./persistence');
   const ownedOrgs: string[] = [];
 
@@ -59,6 +60,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     rehearsal = await import('./gitbook-rehearsal');
     pageActions = await import('../pages');
     pageHistory = await import('../page-history');
+    trash = await import('../page-trash');
     persistence = await import('./persistence');
   }, 60_000);
   afterAll(async () => {
@@ -326,7 +328,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
   });
 
   it('still replaces every page when a GitBook import is asked to replace the draft', async () => {
-    const { before, user, run, pages, attached, versionKnowsItsSource } = await importedGitBook();
+    const { project, install, before, user, run, pages, attached, versionKnowsItsSource } = await importedGitBook();
     try {
       source.files.set('SUMMARY.md', '* [Home](README.md)\n');
       expect(await run(true)).toMatchObject({ imported: 1, updated: 0 });
@@ -335,6 +337,9 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
       expect(before.map((page) => page.id)).not.toContain(after[0]?.id);
       expect(await attached()).toEqual({ comment: undefined, revision: undefined, grant: undefined });
       expect(await versionKnowsItsSource()).toBe(false);
+      const item = await db.prisma.pageTrash.findFirstOrThrow({ where: { projectId: project.id } });
+      await trash.restorePageTrashItem(project.id, item.id);
+      expect(await attached()).toEqual({ comment: install.id, revision: install.id, grant: install.id });
     } finally {
       await db.prisma.user.delete({ where: { id: user.id } });
     }
@@ -590,6 +595,46 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     return gitbook.gitbookImporter.run({ ...scope, input });
   };
 
+  it.each(['GitBook', 'Mintlify'] as const)('%s moves removed pages to Trash on replace and keeps them through another replace', async (importer) => {
+    const { org, project, main, language } = await fixture();
+    const scope = { organizationId: org.id, projectId: project.id };
+    const draft = { projectId: project.id, branchId: main.id, languageId: language.id };
+    const group = await db.prisma.page.create({ data: { ...draft, kind: 'GROUP', slug: 'old', path: 'old', title: 'Old' } });
+    const page = await db.prisma.page.create({
+      data: {
+        ...draft,
+        parentId: group.id,
+        title: 'Notes',
+        slug: 'notes',
+        path: 'old/notes',
+        content: 'Our notes.',
+        hidden: true,
+        translationKey: 'notes',
+      },
+    });
+    await db.prisma.pageRevision.create({
+      data: { projectId: project.id, pageId: page.id, title: 'Earlier', content: 'Earlier text', contentBytes: 12, reason: 'autosave' },
+    });
+    const first = await importInto(importer, scope, true);
+    expect(await pageExists(page.id)).toBe(false);
+    const items = () => db.prisma.pageTrash.findMany({ where: { projectId: project.id }, select: { id: true, rootPageId: true, pageCount: true } });
+    const removed = await items();
+    expect(removed).toMatchObject([{ rootPageId: group.id, pageCount: 2 }]);
+    expect(first).toMatchObject({ trashed: 2 });
+    await importInto(importer, scope, true);
+    expect(await items()).toEqual(removed);
+    await trash.restorePageTrashItem(project.id, removed[0]?.id ?? '');
+    expect(await db.prisma.page.findUnique({ where: { id: page.id } })).toMatchObject({
+      ...draft,
+      parentId: group.id,
+      content: page.content,
+      hidden: true,
+      translationKey: page.translationKey,
+      path: page.path,
+    });
+    expect(await revisionsOf(page.id)).toMatchObject([{ content: 'Earlier text' }]);
+  });
+
   it.each(IMPORTERS)('%s removes an untouched starter page with nothing on it', async (importer) => {
     const { org, project } = await fixture();
     const starter = await seedStarter(project.id);
@@ -685,6 +730,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
         status: 409,
       });
       expect(await on?.()).toBe(page.id);
+      expect(await db.prisma.pageTrash.count({ where: { projectId: project.id } })).toBe(0);
       expect(await db.prisma.branch.count({ where: { projectId: project.id } })).toBe(1);
     });
   });
