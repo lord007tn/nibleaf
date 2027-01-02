@@ -180,8 +180,13 @@ export const promoteImportReplacementBranch = async (
         await carryOverToReplacement(tx, projectId, main.id, branch.id, history);
         // Nobody deleted these pages from the repository: Git sync forgets what it agreed about them, and compares their files afresh.
         await tx.$executeRaw`
-        DELETE FROM "git_file_state" s USING "git_connection" c, "page" p
-        WHERE s."connectionId" = c."id" AND c."projectId" = ${projectId} AND p."id" = s."pageId" AND p."branchId" = ${main.id}`;
+        WITH forgotten AS (
+          DELETE FROM "git_file_state" s USING "git_connection" c, "page" p
+          WHERE s."connectionId" = c."id" AND c."projectId" = ${projectId} AND p."id" = s."pageId" AND p."branchId" = ${main.id}
+          RETURNING s."connectionId", s.path
+        )
+        DELETE FROM "git_branch_agreement" a USING forgotten f
+        WHERE a."connectionId" = f."connectionId" AND a.path = f.path`;
         await tx.page.deleteMany({ where: { projectId, branchId: main.id } });
         await tx.page.updateMany({ where: { projectId, branchId: branch.id }, data: { branchId: main.id } });
         await forgetOtherForkPoints(tx, projectId, branch.id);
