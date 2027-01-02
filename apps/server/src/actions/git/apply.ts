@@ -82,16 +82,21 @@ const fileAddress = (relative: string): { folders: string[]; name: string } => {
 };
 
 /** The page a new repository file becomes. */
-export const newPage = (raw: string, relative: string, existingIcon?: string | null, inherited?: Visibility) => {
-  const { meta, body, flags } = readGitFile(raw);
-  return {
-    ...visibilityFields({ hidden: flags.hidden || inherited?.hidden, noindex: flags.noindex || inherited?.noindex }),
-    title: deriveTitle(meta, body, fileAddress(relative).name),
-    content: body,
-    description: meta.description?.slice(0, 500) ?? null,
-    icon: importedPageIcon(meta.icon?.slice(0, 64), existingIcon) ?? null,
-  };
-};
+const projectFile = (
+  { meta, body, flags }: ReturnType<typeof readGitFile>,
+  relative: string,
+  existingIcon?: string | null,
+  inherited?: Visibility,
+) => ({
+  ...visibilityFields({ hidden: flags.hidden || inherited?.hidden, noindex: flags.noindex || inherited?.noindex }),
+  title: deriveTitle(meta, body, fileAddress(relative).name),
+  content: body,
+  description: meta.description?.slice(0, 500) ?? null,
+  icon: importedPageIcon(meta.icon?.slice(0, 64), existingIcon) ?? null,
+});
+
+export const newPage = (raw: string, relative: string, existingIcon?: string | null, inherited?: Visibility) =>
+  projectFile(readGitFile(raw), relative, existingIcon, inherited);
 
 /** Older connections only agreed on the text. Visibility was never compared. */
 export const readsAsText = (raw: string, relative: string, page: Pick<ObservedPage, 'title' | 'content' | 'description' | 'icon'>): boolean =>
@@ -193,15 +198,11 @@ const sameRevision = (a: Revision, b: Revision) =>
 
 /** A pulled file's page fields. Only icons the reader draws are written, or the
  *  icon the page already had (an older value round-trips unchanged). */
-const pageData = (raw: string, existingIcon?: string | null) => {
+const pageData = (raw: string, relative: string, existingIcon?: string | null) => {
   const parsed = readGitFile(raw);
   if (parsed.flags.unreadable) return { content: parsed.body };
-  return {
-    content: parsed.body,
-    ...(parsed.meta.title ? { title: parsed.meta.title.slice(0, 200) } : {}),
-    description: parsed.meta.description?.slice(0, 500) ?? null,
-    icon: importedPageIcon(parsed.meta.icon?.slice(0, 64), existingIcon),
-  };
+  const { title, content, description, icon } = projectFile(parsed, relative, existingIcon);
+  return { title, content, description, icon };
 };
 
 type TreeRow = { id: string; parentId: string | null; kind: 'PAGE' | 'GROUP'; slug: string; path: string; title: string; position: number };
@@ -692,7 +693,8 @@ export const applyGitContentChanges = async (
     }
     if (change.pageId && seen) {
       const data = {
-        ...(!change.settingsOnly && pageData(change.content, seen.icon)),
+        ...(!change.settingsOnly &&
+          pageData(change.content, themeContentLocation(change.path, context.snapshot, context.contentPath)?.relative ?? change.path, seen.icon)),
         ...visibilityFields({ ...(change.flags ?? readGitFile(change.content).flags), ...(seen.hidden && { hidden: true }) }, seen.config),
       };
       const overwritten = await tx.page.findFirst({ where: { id: change.pageId, projectId } });

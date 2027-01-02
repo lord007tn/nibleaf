@@ -2,7 +2,7 @@
 interface FinishedSync {
   kind: string;
   status: string;
-  changedFiles: Array<{ status: string; page?: boolean }> | null;
+  changedFiles: Array<{ status: string; page?: boolean; reason?: string }> | null;
 }
 
 /**
@@ -13,6 +13,6 @@ interface FinishedSync {
 export const gitSyncResult = ({ kind, status, changedFiles }: FinishedSync): { imported: number; skipped: number; unchanged: boolean } | null => {
   if (kind !== 'PULL' || status !== 'SUCCEEDED' || !changedFiles || changedFiles.some((file) => file.page === undefined)) return null;
   const pages = changedFiles.filter((file) => file.page);
-  const withStatus = (wanted: string) => pages.filter((file) => file.status === wanted).length;
+  const withStatus = (wanted: string) => pages.filter((file) => file.status === wanted && file.reason !== 'path').length;
   return { imported: withStatus('added'), skipped: withStatus('skipped'), unchanged: pages.length === 0 };
 };

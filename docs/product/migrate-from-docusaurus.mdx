@@ -41,10 +41,9 @@ these:
 - Keep your Docusaurus site running, and make a list of its page addresses.
 
 > [!WARNING]
-> Don't connect your Docusaurus repository itself while your site still runs from
-> it. The first pull request renames your `.md` files to `.mdx` and removes lines
-> that Docusaurus uses at the top of each file, such as `sidebar_position` and
-> `slug`. Use a new repository, as described below.
+> Use a new repository while your site still runs from Docusaurus. Nibleaf adds
+> site files, and editing page settings can remove fields that Docusaurus uses,
+> such as `sidebar_position` and `slug`.
 
 If you already connected your Docusaurus repository:
 
@@ -75,21 +74,13 @@ If you already connected your Docusaurus repository:
 7. In the editor, arrange the navigation and upload your images.
 8. In **Settings → Git**, open **Create or update PR** and select
    **Commit and update draft PR**.
-9. Check the import before you merge. If one of these is not true, stop and don't
-   merge:
-   - The editor has one page for each `.md` and `.mdx` file you copied, apart from
-     pages you added or deleted yourself.
-   - In the pull request on GitHub, each removed file has its own `.mdx`
-     replacement, or is a page you deleted on purpose.
-   - In each `.mdx` file that was already there, only the lines at the top changed.
-     The page text changed only if you edited it in Nibleaf.
-10. Merge the pull request on GitHub.
+9. Check that each file you copied has a page in the editor. Review the changes
+   on GitHub, including the site files Nibleaf adds outside the docs folder.
+10. Merge only when the changes match what you intended.
 
-The first push renames `.md` files to `.mdx` and moves a folder's index file.
-For example, GitHub shows `reference/index.md` as removed and `reference.mdx` as added.
-When it rewrites a file, Nibleaf keeps
-the title, description and icon, writes `hidden: true` or `noindex: true` when set,
-and adds the files of a Nibleaf site that can run on its own.
+Imported files keep their names and extensions, including `reference/index.md`.
+An unedited page's file stays unchanged. Moving a page or changing its web address
+moves its file too.
 
 When Nibleaf rewrites a file, it replaces `draft: true` or `unlisted: true` with `hidden: true`, which Docusaurus ignores, so keep these files outside the shared content path or stop building Docusaurus from this repository to avoid publishing them.
 
@@ -120,7 +111,7 @@ steps 4 and 6.
 | `import` and `export` declarations | The reader hides complete imports (including `import type`), simple variable exports and simple `export function` or `export default function` declarations. Functions with nested blocks can remain visible. | Keep declarations together. Leave a blank line between the group and any text before or after it. Preview complex statements. |
 | Custom React components | Unsupported components are omitted. | Review the warnings and replace missing content with text or a [Nibleaf component](/product/markdown-mdx). |
 | Shared parts, such as `_support.mdx` | Each file becomes a page. Its content does not appear where you used it. | Check who can read the separate page before publishing. |
-| Links to a file, such as `./setup.md` | Nibleaf keeps the link text. A relative link written with a file name such as `./errors.md` starts in the folder of the file that contains it. For example, `./errors.md` in `reference/index.md` opens `/reference/errors`, and `./index.md` in `reference/errors.md` opens `/reference`. If you imported your site before this change, these links work after the next publish. | After moving a file, check links to it before publishing. If you rename a folder’s landing page in Nibleaf, its file links work again once the index file’s path in Git matches the new address. Until [#1374](https://github.com/lord007tn/nibleaf/issues/1374) is fixed, pushing to Git moves the folder’s index file and the publish check reports links to and from it as broken. |
+| Links to a file, such as `./setup.md` | Nibleaf keeps the link text. A relative link written with a file name such as `./errors.md` starts in the folder of the file that contains it. For example, `./errors.md` in `reference/index.md` opens `/reference/errors`, and `./index.md` in `reference/errors.md` opens `/reference`. If you imported your site before this change, these links work after the next publish. | After moving a file, check links to it before publishing. If you rename a folder’s landing page in Nibleaf, its file links work again once the index file’s path in Git matches the new address. |
 | Links without `.md`, or starting with `/docs/` | Break if the page's address changed. | Link to the file or the new address. |
 | Heading IDs such as `{#install}` | The first heading with this ID gets the link. Later duplicates get a number suffix. | Use unique IDs. The Svelte markers `{#each}`, `{#if}`, `{#await}`, `{#key}` and `{#snippet}` stay visible. |
 | Images in `static` or next to pages | Lost. Pages still point to the old place. | Upload each image in the editor. |

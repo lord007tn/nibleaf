@@ -4,8 +4,8 @@ import type { GitConnection, Prisma } from '@nibleaf/database';
 // NO KEY UPDATE permits KEY SHARE from an older worker inserting an
 // agreement while holding a PR row.
 export const lockGitConnection = async (tx: Prisma.TransactionClient, connectionId: string) => {
-  const [settings] = await tx.$queryRaw<Pick<GitConnection, 'repository' | 'baseBranch' | 'headBranch' | 'contentPath'>[]>`
-    SELECT repository, "baseBranch", "headBranch", "contentPath" FROM git_connection WHERE id = ${connectionId} FOR NO KEY UPDATE`;
+  const [settings] = await tx.$queryRaw<Pick<GitConnection, 'repository' | 'baseBranch' | 'headBranch' | 'contentPath' | 'settingsRevision'>[]>`
+    SELECT repository, "baseBranch", "headBranch", "contentPath", "settingsRevision" FROM git_connection WHERE id = ${connectionId} FOR NO KEY UPDATE`;
   return settings;
 };
 

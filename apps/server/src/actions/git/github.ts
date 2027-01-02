@@ -80,6 +80,7 @@ const asPullRequest = (value: GitHubPull): RemotePullRequest => ({
 export class GitHubProvider implements GitProviderClient {
   readonly provider = 'github' as const;
   private readonly client: Octokit;
+  private readonly trees = new Map<string, Map<string, string | undefined>>();
 
   constructor(token: string, request: GitHubFetch = fetch) {
     this.client = new Octokit({ auth: token, request: { fetch: request }, userAgent: 'nibleaf-git-sync' });
@@ -209,6 +210,7 @@ export class GitHubProvider implements GitProviderClient {
     if (response.data.truncated) {
       throw new GitHubProviderError(new GitSyncError('git:tree'));
     }
+    this.trees.set(`${repository}@${ref}`, new Map(response.data.tree.flatMap((entry) => (entry.path ? [[entry.path, entry.mode] as const] : []))));
     const listed = response.data.tree
       .flatMap((entry) =>
         entry.type === 'blob' && entry.path && entry.sha
@@ -250,7 +252,20 @@ export class GitHubProvider implements GitProviderClient {
     return response.data.sha;
   }
 
+  canWritePath(repository: string, ref: string, path: string) {
+    const modes = this.trees.get(`${repository}@${ref}`);
+    if (!modes) return false;
+    if (modes.has(path) && modes.get(path) !== '100644' && modes.get(path) !== '100755') return false;
+    for (let slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
+      const parent = path.slice(0, slash);
+      if (modes.has(parent) && modes.get(parent) !== '040000') return false;
+    }
+    return true;
+  }
+
   async createCommit(input: GitCommitInput) {
+    const modes = this.trees.get(`${input.repository}@${input.baseSha}`);
+    if (!modes || input.files.some(({ path }) => !this.canWritePath(input.repository, input.baseSha, path))) throw new GitSyncError('git:retry');
     const [owner, repo] = repoParts(input.repository);
     const base = await this.request(
       () => this.client.rest.git.getCommit({ owner, repo, commit_sha: input.baseSha }),
@@ -259,7 +274,7 @@ export class GitHubProvider implements GitProviderClient {
     // The first commit after an import can hold hundreds of files.
     const entries = await mapWithConcurrency(input.files, BLOB_FETCH_CONCURRENCY, async (file) => ({
       path: file.path,
-      mode: '100644' as const,
+      mode: modes.get(file.movedFrom ?? file.path) === '100755' ? ('100755' as const) : ('100644' as const),
       type: 'blob' as const,
       sha: file.content === null ? null : await this.createBlob(input.repository, file.content),
     }));

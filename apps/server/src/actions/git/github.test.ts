@@ -5,6 +5,25 @@ import { GitHubProvider } from './github';
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 
 describe('GitHub provider adapter', () => {
+  it.each(['120000', '160000'])('preserves tree entry mode %s on a content update', async (mode) => {
+    const request = vi.fn(async () =>
+      json({ truncated: false, tree: [{ type: mode === '160000' ? 'commit' : 'blob', path: 'docs/page.md', mode, size: 3, sha: 'abc' }] }),
+    );
+    const provider = new GitHubProvider('token', request);
+    await provider.listMarkdownFiles('acme/docs', 'base', 'unrelated');
+    const input = {
+      repository: 'acme/docs',
+      baseSha: 'base',
+      branch: 'docs',
+      message: 'Update',
+      author: { name: 'Author', email: 'author@example.com' },
+    };
+    for (const content of [null, 'Changed']) {
+      await expect(provider.createCommit({ ...input, files: [{ path: 'docs/page.md', content }] })).rejects.toThrow(/remote branch changed/);
+    }
+    expect(request).toHaveBeenCalledOnce();
+  });
+
   it('verifies the provider identity without a repository request', async () => {
     const request = vi.fn(async () => json({ login: 'octocat', name: 'The Octocat' }));
     const provider = new GitHubProvider('never-log-this-token', request);

@@ -13,6 +13,7 @@ export interface RemovedFile {
 
 interface CommitFile {
   path: string;
+  movedFrom?: string;
   content: string | null;
 }
 
@@ -54,6 +55,7 @@ export interface GitProviderClient {
   listFileVersions?(repository: string, ref: string): Promise<ReadonlyMap<string, string> | null>;
   /** A null old blob is unproven. A null list is incomplete. */
   listRemovedFiles?(repository: string, baseSha: string, headSha: string): Promise<ReadonlyMap<string, RemovedFile> | null>;
+  canWritePath?(repository: string, ref: string, path: string): boolean;
   createCommit(input: GitCommitInput): Promise<string>;
   createBranch(repository: string, branch: string, sha: string): Promise<void>;
   updateBranch(repository: string, branch: string, sha: string, expectedOldSha: string): Promise<void>;

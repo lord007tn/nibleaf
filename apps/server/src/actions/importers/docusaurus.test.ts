@@ -126,10 +126,10 @@ const fake = vi.hoisted(() => {
       if (query.join('').includes('UPDATE git_file_state')) {
         const [, updates, connectionId] = args;
         let count = 0;
-        for (const [path, ownership, pageId, baseContent, baseExists, baseBlobSha, remoteBlobSha] of updates as unknown[][]) {
+        for (const [path, ownership, pageId, pagePathAtAgreement, baseContent, baseExists, baseBlobSha, remoteBlobSha] of updates as unknown[][]) {
           const result = await tables.gitFileState.updateMany({
             where: { connectionId, path },
-            data: { ownership, pageId, baseContent, baseExists, baseBlobSha, remoteBlobSha },
+            data: { ownership, pageId, pagePathAtAgreement, baseContent, baseExists, baseBlobSha, remoteBlobSha },
           });
           count += result.count;
         }
@@ -260,7 +260,7 @@ const github = async (input: string | URL | Request, init?: RequestInit) => {
       const size = Buffer.byteLength(content);
       const sha = shaOf(`blob ${size}\0${content}`);
       blobs.set(sha, content);
-      return { path: file, sha, type: 'blob', size };
+      return { path: file, sha, type: 'blob', mode: '100644', size };
     });
     return json({ tree, truncated: false });
   }
@@ -344,7 +344,7 @@ beforeEach(() => {
 });
 
 describe('connecting a Docusaurus repository', () => {
-  it('imports the same pages when the docs are in the repository before it is connected, and removes only files it renames', async () => {
+  it('imports the same pages when the docs are in the repository before it is connected, and leaves the docs intact', async () => {
     await importSite();
     const afterwards = outline();
     for (const table of Object.values(fake.tables)) table.clear();
@@ -356,14 +356,7 @@ describe('connecting a Docusaurus repository', () => {
     expect(await sync()).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
 
     await push();
-    // guides/webhooks.mdx and getting-started/configuration.mdx keep their names.
-    expect(deleted()).toEqual([
-      'docs/getting-started/01-installation.md',
-      'docs/guides/_support.mdx',
-      'docs/intro.md',
-      'docs/reference/errors.md',
-      'docs/reference/index.md',
-    ]);
+    expect(commits.filter(({ path }) => path.startsWith('docs/'))).toEqual([]);
   });
 
   it('imports the docs when they arrive after connecting, and nothing outside the docs path', async () => {
@@ -469,7 +462,7 @@ describe('connecting a Docusaurus repository', () => {
     expect(at('long')).toMatchObject({ title: 't'.repeat(200), description: 'd'.repeat(500) });
   });
 
-  it('turns an edit made in Git before the first pull request into a conflict, unless the file is written as Nibleaf writes it', async () => {
+  it('accepts edits made in Git before the first push for both extensions and unquoted titles', async () => {
     const asNibleaf = '---\ntitle: "Same"\n---\n\nText';
     await importFiles([
       ['docs/markdown.md', asNibleaf],
@@ -482,52 +475,36 @@ describe('connecting a Docusaurus repository', () => {
     };
     expect(await edit('docs/same.mdx')).toMatchObject({ status: 'SUCCEEDED' });
     expect(at('same').content).toBe('\nText edited');
-    expect(await edit('docs/unquoted.mdx')).toMatchObject({ status: 'CONFLICT' });
-    expect(await edit('docs/markdown.md')).toMatchObject({ status: 'CONFLICT' });
-    expect([...new Set(fake.tables.gitConflict.all().map((row) => row.path))].sort()).toEqual(['docs/markdown.md', 'docs/unquoted.mdx']);
+    expect(await edit('docs/unquoted.mdx')).toMatchObject({ status: 'SUCCEEDED' });
+    expect(await edit('docs/markdown.md')).toMatchObject({ status: 'SUCCEEDED' });
+    expect(at('unquoted').content).toBe('\nText edited');
+    expect(at('markdown').content).toBe('\nText edited');
   });
 
-  it('renames .md files to .mdx in the first pull request, keeps only front matter Nibleaf uses, and then syncs edits', async () => {
+  it('keeps the original files on the first push and then syncs edits', async () => {
     await importSite();
     await push();
-
-    expect(deleted()).toEqual([
-      'docs/getting-started/01-installation.md',
-      'docs/guides/_support.mdx',
-      'docs/intro.md',
-      'docs/reference/errors.md',
-      'docs/reference/index.md',
-    ]);
-    // Each removed file has a replacement, which is how the guide tells readers to check the pull request.
-    expect(commits.map((file) => file.path)).toEqual(
-      expect.arrayContaining([
-        'docs/getting-started/01-installation.mdx',
-        'docs/guides/support.mdx',
-        'docs/intro.mdx',
-        'docs/reference/errors.mdx',
-        'docs/reference.mdx',
-      ]),
-    );
-    const intro = commits.find((file) => file.path === 'docs/intro.mdx')?.content;
-    expect(intro).toMatch(/^---\ntitle: "Acme Relay"\ndescription: "Send events from your app to any service."\n---\n\n# Welcome/);
+    expect(deleted()).toEqual([]);
+    expect(commits.filter(({ path }) => path.startsWith('docs/'))).toEqual([]);
     // The files of a runnable Nibleaf site come with it; the repository's own files stay.
     expect(commits.map((file) => file.path)).toEqual(expect.arrayContaining(['docs.json', 'vite.config.ts', 'src/router.tsx']));
     expect(commits.map((file) => file.path)).not.toContain('package.json');
 
     mergePullRequest();
     expect(await sync()).toMatchObject({ status: 'SUCCEEDED' });
-    repository.set('docs/intro.mdx', '---\ntitle: "Edited in Git"\n---\n\nEdited');
+    repository.set('docs/intro.md', '---\ntitle: "Edited in Git"\n---\n\nEdited');
     expect(await sync()).toMatchObject({ status: 'SUCCEEDED' });
     expect(at('intro').title).toBe('Edited in Git');
   });
 
-  it('asks before replacing a converted file if the merge was never observed', async () => {
+  it('asks when both the draft and the original Markdown file changed', async () => {
     await importSite();
     await push();
     mergePullRequest();
-    repository.set('docs/intro.mdx', '---\ntitle: "Edited in Git"\n---\n\nEdited');
+    at('intro').content = 'Dashboard';
+    repository.set('docs/intro.md', '---\ntitle: "Edited in Git"\n---\n\nEdited');
     expect(await sync()).toMatchObject({ status: 'CONFLICT' });
-    expect(fake.tables.gitConflict.all()).toMatchObject([{ path: 'docs/intro.mdx', status: 'OPEN' }]);
+    expect(fake.tables.gitConflict.all()).toMatchObject([{ path: 'docs/intro.md', status: 'OPEN' }]);
     expect(at('intro').title).toBe('Acme Relay');
   });
 });
@@ -618,6 +595,8 @@ it('keeps hidden ReadMe pages hidden, nests subpages under their page, and leave
   expect(at('getting-started/webhooks/retries').parentId).toBe(at('getting-started/webhooks').id);
   expect(at('guides/internal-notes').hidden).toBe(true);
   expect(at('getting-started/install').content).toContain('https://files.readme.io/1a2b3c-dashboard.png');
+  expect(await push()).toMatchObject({ status: 'SUCCEEDED' });
+  expect(commits.filter(({ path }) => path.startsWith('docs/'))).toEqual([]);
 });
 
 it('lists omitted components in the sync result beside the original file and lines', async () => {
