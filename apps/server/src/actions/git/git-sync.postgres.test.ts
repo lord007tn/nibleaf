@@ -25,8 +25,9 @@ const answered = async <T>(answer: T): Promise<T> => {
   return answer;
 };
 /** A repository with real branches and commits, for the tests that follow a whole connection. */
+const blobBytes = (content: string) => (remote.rawFile?.toString('utf8') === content ? remote.rawFile : Buffer.from(content));
 const blobSha = (content: string) => {
-  const bytes = remote.rawFile?.toString('utf8') === content ? remote.rawFile : Buffer.from(content);
+  const bytes = blobBytes(content);
   return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 };
 type Repository = { commits: Map<string, Map<string, string>>; heads: Map<string, string> };
@@ -54,7 +55,7 @@ vi.mock('./github', () => ({
         ? [...(remote.repository.commits.get(ref) ?? [])]
             .filter(([path]) => themeRepositoryOwnershipForPath(path, contentPath) !== null)
             .map(([path, content]) =>
-              Buffer.byteLength(content) > 2_000_000
+              blobBytes(content).length > 2_000_000
                 ? { path, sha: blobSha(content), content: '', tooLarge: true as const }
                 : { path, sha: blobSha(content), content },
             )
@@ -1774,6 +1775,34 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect((await pageAt(setup, 'guide/new')).parentId).toBe(group.id);
         expect((await pageAt(setup, 'overview')).id).toBe(parent.id);
         expect(await trash.listPageTrash(setup.project.id)).toMatchObject([{ rootPageId: child.id }]);
+      });
+
+      it.each([false, true])('cleans up after skipping a new child (another child arrives: %s)', async (anotherChild) => {
+        const { setup, parent, child } = await tree();
+        const settings = { hidden: true, config: { sidebarTitle: 'Private' }, position: 7 };
+        await db.prisma.page.update({ where: { id: parent.id }, data: settings });
+        // The blob fits the source limit, but each invalid byte decodes to a three-byte replacement character.
+        remote.rawFile = Buffer.alloc(700_000, 0xff);
+        const large = 'docs/guide/large.mdx';
+        commitTo('main', {
+          'docs/guide.mdx': null,
+          'docs/overview.mdx': mdx('Guide', 'Guide'),
+          'docs/guide/setup.mdx': null,
+          [large]: remote.rawFile.toString('utf8'),
+          ...(anotherChild && { 'docs/guide/new.mdx': INTRO }),
+        });
+        const result = await importDocs(setup);
+        expect(result.status).toBe('SUCCEEDED');
+        expect(result.changedFiles).toContainEqual(expect.objectContaining({ path: large, status: 'skipped', reason: 'too-large' }));
+        expect((await pageAt(setup, 'overview')).id).toBe(parent.id);
+        expect(await trash.listPageTrash(setup.project.id)).toMatchObject([{ rootPageId: child.id }]);
+        if (anotherChild) {
+          const folder = await pageAt(setup, 'guide');
+          expect(folder).toMatchObject({ kind: 'GROUP', ...settings });
+          expect((await pageAt(setup, 'guide/new')).parentId).toBe(folder.id);
+        } else {
+          expect(await db.prisma.page.findMany({ where: { projectId: setup.project.id }, select: { path: true } })).toEqual([{ path: 'overview' }]);
+        }
       });
 
       it('releases nested placeholders before reusing the top address', async () => {
