@@ -318,14 +318,20 @@ function tableDelimiterAfterBreak(previous: string, prefixLength: number, line: 
   if (!cells.every((cell) => /^:?-+:?$/.test(cell.trim()))) return false;
   const header = previous.slice(prefixLength).trimStart();
   let columns = 1;
+  let editorColumns = 1;
   for (let i = header.startsWith('|') ? 1 : 0; i < header.length; i++) {
     if (header[i] === '\\') i++;
-    else if (header[i] === '|') columns++;
+    else if (header[i] === '|') {
+      columns++;
+      // markdown-it treats any backslash just before a pipe as escaping
+      // it. The reader counts the pipe after an even run of backslashes.
+      if (header[i - 1] !== '\\') editorColumns++;
+    }
   }
-  if (cells.length === columns) return true;
+  if (cells.length === columns || cells.length === editorColumns) return true;
   // markdown-it tries tables before lists, so in "- | a | b" it can count
   // the bullet as a third cell. The reader counts only the two inside it.
-  return cells.length === columns + 1 && header.startsWith('|') && /[-+*.)] +$/.test(previous.slice(0, prefixLength));
+  return cells.length === editorColumns + 1 && header.startsWith('|') && /[-+*.)] +$/.test(previous.slice(0, prefixLength));
 }
 
 /** Closing strike after this space leaves a delimiter inside the next mark. */
@@ -602,6 +608,7 @@ class LinearMarkdownSerializerState extends SerializerState {
   // Only a nonempty list item (numbered from 1 if ordered) can interrupt
   // a paragraph. A setext or table delimiter needs the entire line.
   private escapeContinuation(text: string, previous: string): string {
+    if (/^[ \t]*\t/.test(text)) return text.replace(/^[ \t]+/, (indent) => indent.replaceAll('\t', '&#9;').replaceAll(' ', '&#32;'));
     const line = text.replace(/^ {1,3}/, '');
     const indent = text.length - line.length;
     const marker = /^(?:#{1,6}(?=[ \t]|$)|(?:[-+]|0{0,8}1[.)])(?=[ \t]+\S))/.exec(line)?.[0];
@@ -611,7 +618,7 @@ class LinearMarkdownSerializerState extends SerializerState {
     }
     if (!/^[-=:|]/.test(line)) return text;
     const trimmed = line.trimEnd();
-    if (/^(?:=+|-+|(?:-[ \t]*){3,})$/.test(trimmed) || tableDelimiterAfterBreak(previous, this.delim.length, trimmed)) {
+    if (/^(?:=+|-+|:{3,}|(?:-[ \t]*){3,})$/.test(trimmed) || tableDelimiterAfterBreak(previous, this.delim.length, trimmed)) {
       return `${text.slice(0, indent)}\\${line}`;
     }
     return text;
@@ -646,7 +653,7 @@ class LinearMarkdownSerializerState extends SerializerState {
     const mixable = (mark: Mark) => this.marks[mark.type.name]?.mixable || (mixStrike && mark.type.name === 'strike');
     const active: Mark[] = [];
     let trailing = '';
-    const paragraph = parent.type.name === 'paragraph' && !this.inTable ? this.path.at(-1) : undefined;
+    const paragraph = (parent.type.name === 'paragraph' || parent.isInline) && !this.inTable ? this.path.at(-1) : undefined;
     this.atInlineStart = fromBlockStart;
     for (let index = 0; index <= parent.childCount; index++) {
       let node = parent.maybeChild(index);
