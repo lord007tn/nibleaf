@@ -2028,6 +2028,27 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect(await trash.listPageTrash(projectId)).toEqual([]);
       });
 
+      it('keeps the same page when Git moves it back to a path with stale PR text', async () => {
+        const { setup, id, projectId, connectionId } = await start();
+        const moved = 'docs/start.mdx';
+        commitTo('main', { [path]: null, [moved]: INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'start')).id).toBe(id);
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(filesOn(head).has(path)).toBe(false);
+        expect(filesOn(head).get(moved)).toBe(INTRO);
+        expect(await db.prisma.gitFileState.findUnique({ where: { connectionId_path: { connectionId, path } } })).toBeNull();
+        await stale(connectionId, INTRO, head);
+        commitTo('main', { [path]: INTRO, [moved]: null });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'intro')).id).toBe(id);
+        await pushed(setup, id);
+        expect(filesOn(head).has(moved)).toBe(false);
+        expect(await pagesOf(setup)).toEqual(['intro']);
+        expect(await trash.listPageTrash(projectId)).toEqual([]);
+        expect(await db.prisma.gitFileState.findMany({ where: { connectionId, pageId: id } })).toMatchObject([{ path }]);
+      });
+
       it('refreshes vanished paths when rebuilding a deleted PR branch', async () => {
         const { setup, projectId, connectionId } = await start();
         remote.repository?.heads.delete(head);

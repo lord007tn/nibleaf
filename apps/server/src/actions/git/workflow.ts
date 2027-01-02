@@ -1560,10 +1560,10 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         const gone = entry.ownership === 'SHARED' && (target.get(entry.path) ?? null) === null;
         let content = baseline.get(entry.path) ?? null;
         if (operation.kind === 'PULL' && entry.untouched && state) content = state.baseExists ? state.baseContent : null;
-        // The page is deleted, but the base branch still has its file until the pull request is merged: keep the row,
-        // or the next import would bring the page back.
-        else if (gone && content === null && !(readsBaseBranch && entry.theirs === null)) {
-          content = entry.theirs ?? (state?.baseExists ? state.baseContent : null);
+        // Keep the link for a deletion waiting to merge. Do not recreate a link
+        // already removed on main from the old file still on the PR branch.
+        else if (state && gone && content === null && !(readsBaseBranch && entry.theirs === null)) {
+          content = entry.theirs ?? (state.baseExists ? state.baseContent : null);
         }
         if (operation.kind === 'PULL' && entry.ownership === 'CUSTOMER' && !state && entry.theirs === null) {
           // A pull before the initial scaffold push must not turn a missing

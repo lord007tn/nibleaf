@@ -95,6 +95,7 @@ const fake = vi.hoisted(() => {
   const tables = {
     page: table(),
     gitConnection: table(),
+    gitBranchAgreement: table(),
     gitFileState: table(),
     gitSyncOperation: table(),
     gitConflict: table({ status: 'OPEN' }),
@@ -218,8 +219,10 @@ const github = async (input: string | URL | Request, init?: RequestInit) => {
     const files = history.get(path.slice('/git/trees/'.length));
     if (!files) return json({ message: 'Not Found' }, 404);
     const tree = [...files].map(([file, content]) => {
-      blobs.set(shaOf(content), content);
-      return { path: file, sha: shaOf(content), type: 'blob', size: Buffer.byteLength(content) };
+      const size = Buffer.byteLength(content);
+      const sha = shaOf(`blob ${size}\0${content}`);
+      blobs.set(sha, content);
+      return { path: file, sha, type: 'blob', size };
     });
     return json({ tree, truncated: false });
   }
@@ -284,6 +287,12 @@ const brokenLinks = () =>
     .sort();
 /** What "Commit and update draft PR" sends, without the pull request. */
 const push = () => run({ kind: 'PUSH', sourceRef: undefined, commitMessage: 'Update docs', authorName: 'Author', authorEmail: 'author@example.com' });
+const mergePullRequest = () => {
+  for (const { path, content } of commits) {
+    if (content === null) repository.delete(path);
+    else repository.set(path, content);
+  }
+};
 const deleted = () =>
   commits
     .filter((file) => file.content === null)
@@ -450,13 +459,21 @@ describe('connecting a Docusaurus repository', () => {
     expect(commits.map((file) => file.path)).toEqual(expect.arrayContaining(['docs.json', 'vite.config.ts', 'src/router.tsx']));
     expect(commits.map((file) => file.path)).not.toContain('package.json');
 
-    for (const { path, content } of commits) {
-      if (content === null) repository.delete(path);
-      else repository.set(path, content);
-    }
+    mergePullRequest();
+    expect(await sync()).toMatchObject({ status: 'SUCCEEDED' });
     repository.set('docs/intro.mdx', '---\ntitle: "Edited in Git"\n---\n\nEdited');
     expect(await sync()).toMatchObject({ status: 'SUCCEEDED' });
     expect(at('intro').title).toBe('Edited in Git');
+  });
+
+  it('asks before replacing a converted file if the merge was never observed', async () => {
+    await importSite();
+    await push();
+    mergePullRequest();
+    repository.set('docs/intro.mdx', '---\ntitle: "Edited in Git"\n---\n\nEdited');
+    expect(await sync()).toMatchObject({ status: 'CONFLICT' });
+    expect(fake.tables.gitConflict.all()).toMatchObject([{ path: 'docs/intro.mdx', status: 'OPEN' }]);
+    expect(at('intro').title).toBe('Acme Relay');
   });
 });
 
