@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createJob, QueueNames } from '@nibleaf/bullmq';
+import { createJob, getJob, QueueNames } from '@nibleaf/bullmq';
 import { type GitConflict, type GitConnection, type GitSyncOperation, Prisma, prisma } from '@nibleaf/database';
 import { MemberRole } from '@nibleaf/shared/constants';
 import { roleAtLeast } from '@nibleaf/shared/rbac';
@@ -97,7 +97,12 @@ export const retryGitOperation = async (projectId: string, actorUserId: string, 
     await lockMemberOperation(tx, projectId, actorUserId, operationId);
     return resumeJobId(tx, operationId);
   });
-  await resume(operationId, jobId);
+  // BullMQ keeps failed jobs and ignores an add with the same ID.
+  const job = await getJob(QueueNames.GIT, jobId);
+  if (!job) return resume(operationId, jobId);
+  const state = await job.getState();
+  if (state === 'unknown') return resume(operationId, jobId);
+  if (state === 'failed') await job.retry('failed', { resetAttemptsMade: true });
 };
 
 export const resolveGitConflicts = async (projectId: string, actorUserId: string, input: GitConflictBatchBody) => {

@@ -37,6 +37,12 @@ export default {
     description: 'Queue an idempotent Git push/PR or upstream pull operation.',
     responses: accepted,
   }),
+  retry: createRouteConfig({
+    guard: [isAuthenticated, requireProjectRole(MemberRole.MEMBER)],
+    tags: ['git'],
+    description: 'Retry a queued Git sync after all conflicts have been resolved.',
+    responses: accepted,
+  }),
   resolve: createRouteConfig({
     guard: [isAuthenticated, requireProjectRole(MemberRole.MEMBER)],
     tags: ['git'],

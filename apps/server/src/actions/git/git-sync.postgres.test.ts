@@ -41,6 +41,7 @@ const blobSha = (content: string) => {
 type Repository = { commits: Map<string, Map<string, string>>; heads: Map<string, string> };
 vi.mock('@nibleaf/bullmq', () => ({
   createJob: vi.fn(),
+  getJob: vi.fn(),
   QueueNames: { GIT: 'git' },
   QUEUE_CONFIGS: { git: { operationClaimTimeout: 12 * 60 * 1000 } },
 }));

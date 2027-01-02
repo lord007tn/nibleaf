@@ -58,12 +58,22 @@ export function GitConflictChecklist({
   const { t } = useLocale();
   const { number, dateTime } = useFormatters();
   const { id: operationId, conflictBatch: batch } = operation;
-  const { pending, send, error, reset } = useConflictOperation(projectId, operationId);
+  const { pending, failed, send, error, reset } = useConflictOperation(projectId, operationId);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState<string[]>([]);
   const [limit, setLimit] = useState(pageSize);
   const open = operation.conflicts.filter((file) => file.status === 'OPEN');
+  const waiting = !open.length && operation.status === 'QUEUED';
+  const [delayed, setDelayed] = useState(false);
+  useEffect(() => {
+    if (!waiting) {
+      setDelayed(false);
+      return;
+    }
+    const timer = setTimeout(() => setDelayed(true), 15_000);
+    return () => clearTimeout(timer);
+  }, [waiting]);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -87,6 +97,7 @@ export function GitConflictChecklist({
   const stale = changed && !busy;
   const replaced = selection && selection.revision !== batch?.revision;
   if (selection && (replaced || stale)) setSelection(null);
+  if (!open.length && !(waiting && (failed || delayed))) return null;
   const selected = eligible.filter((file) => selection?.ids.includes(file.id));
   const side = selection?.side;
   const reviewing = selection?.reviewing && side && selected.length > 0 && !replaced && !stale;

@@ -45,7 +45,7 @@ const app = new Hono<HonoEnv>()
     const operation = await queueGitOperation(ctx.req.param('projectId') ?? '', getContextUserOrThrow().id, ctx.req.valid('json'));
     return ctx.json({ data: operation }, 202);
   })
-  .post('/operations/:operationId/retry', ...routes.operation, async (ctx) => {
+  .post('/operations/:operationId/retry', ...routes.retry, async (ctx) => {
     const operationId = ctx.req.param('operationId');
     await retryGitOperation(ctx.req.param('projectId') ?? '', getContextUserOrThrow().id, operationId);
     return ctx.json({ data: { operationId } }, 202);

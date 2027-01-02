@@ -43,13 +43,15 @@ export function GitConflictCard({
     command.resolve(choice, custom, (error) => toast.error(friendlyErrorMessage(t, error, 'settings.git.workflow.conflict.error')));
   const choose = checklist ? setChoice : resolveConflict;
   return (
-    <section className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <code className="break-all text-sm" dir="ltr">
-          {conflict.path}
-        </code>
-        <Badge variant="destructive">{t('settings.git.workflow.conflict.badge')}</Badge>
-      </div>
+    <section className={checklist ? undefined : 'rounded-lg border border-amber-500/40 bg-amber-500/5 p-4'}>
+      {!checklist ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <code className="break-all text-sm" dir="ltr">
+            {conflict.path}
+          </code>
+          <Badge variant="destructive">{t('settings.git.workflow.conflict.badge')}</Badge>
+        </div>
+      ) : null}
       <div className="grid gap-3 xl:grid-cols-3">
         {(
           [
@@ -81,9 +83,6 @@ export function GitConflictCard({
       />
       {choice ? (
         <div className="mt-3 space-y-2">
-          <code className="block break-all text-sm" dir="ltr">
-            {conflict.path}
-          </code>
           <pre className="max-h-52 overflow-auto whitespace-pre-wrap rounded-md border bg-background p-3 text-xs" dir="auto">
             {outcome[choice] ?? t('settings.git.workflow.conflict.deleted')}
           </pre>

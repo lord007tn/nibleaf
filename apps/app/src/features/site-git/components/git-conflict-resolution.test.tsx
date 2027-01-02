@@ -115,7 +115,12 @@ const resolved = (request: ResolveRequest) => {
 
 /** Lets mutations and queries settle: TanStack tells React on a timer, so each tick gets its own act. */
 const settle = async () => {
-  for (let tick = 0; tick < 4; tick += 1) await act(async () => new Promise((done) => setTimeout(done, 0)));
+  for (let tick = 0; tick < 4; tick += 1) {
+    await act(async () => {
+      if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+      else await new Promise((done) => setTimeout(done, 0));
+    });
+  }
 };
 function held<T = Response>() {
   let resolve: (value: T) => void = () => undefined;
@@ -156,7 +161,10 @@ function page() {
     );
     await settle();
   };
-  const card = (path: string) => [...host.querySelectorAll('section')].find((section) => section.querySelector('code')?.textContent === path);
+  const card = (path: string) =>
+    [...host.querySelectorAll('section')].find(
+      (section) => (section.closest('li')?.querySelector('bdi') ?? section.querySelector('code'))?.textContent === path,
+    );
   const button = (path: string, label: Parameters<typeof translateFn>[0]) =>
     [...(card(path)?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((item) => item.textContent?.includes(t(label)));
   const textarea = (path: string) => card(path)?.querySelector('textarea') ?? null;
@@ -214,6 +222,7 @@ afterEach(async () => {
     await act(async () => root.unmount());
     host.remove();
   }
+  vi.useRealTimers();
 });
 
 describe('a conflict resolution sends exactly what the person chose', () => {
@@ -686,6 +695,8 @@ describe('conflict checklist', () => {
     const gone = [...tab.host.querySelectorAll('li')].find((row) => row.textContent?.includes('docs/gone.md'));
     await click(gone?.querySelector('button'));
     await tab.press('docs/gone.md', OURS);
+    expect(gone?.querySelectorAll('code')).toHaveLength(0);
+    expect(gone?.querySelectorAll('pre')).toHaveLength(4);
     expect(posts()).toHaveLength(0);
     expect(mocks.batch).not.toHaveBeenCalled();
     await tab.press('docs/gone.md', DELETE);
@@ -756,7 +767,46 @@ describe('conflict checklist', () => {
     await request.answer(json(409, { error: { details: { retryable: true } } }));
   });
 
+  const queued = (items: Conflict[]) => ({ ...group(items.map((file) => ({ ...file, status: 'RESOLVED' }))), status: 'QUEUED' });
+  it.each([200, 409])('hides retry after a %i until the empty queue has lasted 15 seconds across polls', async (statusCode) => {
+    vi.useFakeTimers();
+    const items = files(1);
+    show(group(items));
+    const tab = page();
+    await tab.open('site-a');
+    const { button, review } = controls(tab.host);
+    await review(1);
+    mocks.batch.mockResolvedValue(json(statusCode, statusCode === 409 ? { error: {} } : { data: { resolved: 1, remaining: 0 } }));
+    show(queued(items));
+    await click(button('Use Git (1)'));
+    expect(button('Retry sync')).toBeUndefined();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(14_999);
+    });
+    expect(button('Retry sync')).toBeUndefined();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(button('Retry sync')).toBeDefined();
+  });
+
+  it('offers retry immediately when the last individual answer was saved before the request failed', async () => {
+    vi.useFakeTimers();
+    const items = files(1);
+    show(group(items));
+    const tab = page();
+    await tab.open('site-a');
+    const { button } = controls(tab.host);
+    await click(button('Compare'));
+    await tab.press('docs/page-0.md', OURS);
+    mocks.resolvePost.mockResolvedValue(json(500, { error: {} }));
+    show(queued(items));
+    await tab.press('docs/page-0.md', OURS);
+    expect(button('Retry sync')).toBeDefined();
+  });
+
   it('reads back a queue outage and retries only the saved operation', async () => {
+    vi.useFakeTimers();
     const items = files(2);
     show(group(items));
     const tab = page();
@@ -764,10 +814,11 @@ describe('conflict checklist', () => {
     const { button, review } = controls(tab.host);
     await review(2);
     mocks.batch.mockResolvedValue(json(500, { error: {} }));
-    show({ ...group(items.map((file) => ({ ...file, status: 'RESOLVED' }))), status: 'QUEUED' });
+    show(queued(items));
     await click(button('Use Git (2)'));
     mocks.retry.mockResolvedValue(json(202, { data: { operationId: 'sync' } }));
     await click(button('Retry sync'));
+    expect(button('Retry sync')).toBeUndefined();
     expect(mocks.retry.mock.calls).toEqual([[{ param: { projectId: 'site-a', operationId: 'sync' } }]]);
     expect(mocks.batch).toHaveBeenCalledTimes(1);
     expect(posts()).toHaveLength(0);

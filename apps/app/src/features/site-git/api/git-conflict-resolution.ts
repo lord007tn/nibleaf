@@ -1,6 +1,6 @@
 import type { GitConflictBatchBody } from '@nibleaf/validators';
-import { type MutationKey, useIsMutating } from '@tanstack/react-query';
-import { mutateData } from '@/hooks/api/client-helpers';
+import { type MutationKey, useIsMutating, useMutationState } from '@tanstack/react-query';
+import { ApiResponseError, mutateData } from '@/hooks/api/client-helpers';
 import { queryKeys } from '@/hooks/api/query-keys';
 import { useSessionMutation as useMutation, useSessionQueryClient as useQueryClient } from '@/integrations/tanstack-query/session-cache';
 import { api } from '@/services/api';
@@ -67,7 +67,11 @@ export function useConflictOperation(projectId: string, operationId: string) {
     mutationKey: GIT_CONFLICT_RESOLUTION_KEY,
     predicate: ({ state }: { state: { variables: unknown } }) => sameOperation(state.variables, projectId, operationId),
   };
-  const pending = useIsMutating(filters) > 0;
+  // The final answer can also come from a single card that disappears on readback.
+  const last = useMutationState({
+    filters,
+    select: ({ state }) => (state.error instanceof ApiResponseError && state.error.status === 409 ? 'conflict' : state.status),
+  }).at(-1);
   const { mutate, error, reset } = useMutation({
     mutationKey: GIT_CONFLICT_RESOLUTION_KEY,
     mutationFn: sendOperation,
@@ -75,7 +79,8 @@ export function useConflictOperation(projectId: string, operationId: string) {
     onSettled: (_data, _error, request) => client.invalidateQueries({ queryKey: queryKeys.gitWorkflow.detail(request.projectId) }),
   });
   return {
-    pending,
+    pending: last === 'pending',
+    failed: last === 'error',
     error,
     reset,
     send: (answer?: OperationRequest['answer']) => {
