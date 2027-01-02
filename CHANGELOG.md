@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- After Shift+Enter, the editor keeps literal text inside inline components, lists and quotes, and avoids turning escaped pipes or callout markers into blocks.
 - After you reconnect a repository with an open pull request, Git sync asks which version to keep when your draft and the base branch differ.
 - When Git sync skips an oversized file after a page rename, it now removes the temporary folder if it has no children left.
 - When a pull request changes during a Git sync, the next sync now picks up the later edit and refreshes the preview.

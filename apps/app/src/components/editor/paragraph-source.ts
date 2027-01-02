@@ -343,6 +343,18 @@ export const SourceParagraph = Paragraph.extend({
             // Reads markdown-it's tight lists before a hidden paragraph is shown (tight-lists.ts).
             markdownit.core.ruler.before('nibleaf_paragraph_source', 'nibleaf_tight_lists', (state) => markTightLists(state));
             markdownit.core.ruler.after('inline', 'nibleaf_soft_breaks', (state) => softBreaksAsSpaces(state));
+            // Numeric entities keep a tab out of Markdown's list indentation.
+            // Preserve just that decoded indent through ProseMirror's HTML
+            // whitespace folding. The span is only part of the parser input.
+            const renderText = markdownit.renderer.rules.text;
+            if (renderText) {
+              markdownit.renderer.rules.text = (...args) => {
+                const [tokens, index] = args;
+                const html = renderText(...args);
+                if (tokens[index - 1]?.type !== 'hardbreak') return html;
+                return html.replace(/^[ \t]*\t[ \t]*/, '<span style="white-space: pre">$&</span>');
+              };
+            }
             paragraphParsers.add(markdownit);
           },
         },
