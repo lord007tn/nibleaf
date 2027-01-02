@@ -530,6 +530,60 @@ describe.skipIf(process.env.PAGE_TRASH_POSTGRES !== '1')('page Trash on PostgreS
       expect((await db.prisma.page.findUniqueOrThrow({ where: { id: f.setup.id } })).historyTrimmedFromTrash).toBeNull();
     });
 
+    it('reads bodies only for retained revisions even when a subtree has far more history than fits', async () => {
+      const f = await fixture();
+      const authors = Array.from({ length: 65 }, () => f.author.id);
+      await addRevisions(f, f.setup.id, authors, 8192);
+      const latest = await addRevisions(f, f.deep.id, authors, 8192, 20);
+      await db.prisma.$transaction(async (tx) => {
+        const reads = vi.spyOn(tx.pageRevision, 'findMany');
+        const { trashId } = await trash.deletePage(f.project.id, f.setup.id, f.author.id, { within: tx, maxPayloadBytes: 20_000 });
+        const item = await tx.pageTrash.findUniqueOrThrow({ where: { id: trashId } });
+        const payload = trash.parsePageTrashPayload(trashId, f.setup.id, item.payload);
+        const expected = latest.slice(-2).map(({ id }) => id);
+        expect(payload.revisions.map(({ id }) => id)).toEqual(expected);
+        expect(payload.revisionCounts).toEqual({ [f.setup.id]: { total: 65, kept: 0 }, [f.deep.id]: { total: 65, kept: 2 } });
+        const bodies = (await Promise.all(reads.mock.results.map(({ value }) => value))).flat();
+        expect(bodies.map(({ id }) => id).sort()).toEqual(expected.sort());
+      });
+    });
+
+    it.each([0, -1])('matches full-body selection across pages and tied dates at the JSON byte boundary (%i)', async (delta) => {
+      const f = await fixture();
+      const createdAt = new Date('2026-09-10T10:00:00Z');
+      const prefix = randomUUID();
+      const revisions = ['older', 'line\n\t"quoted"\\', 'العربية 🌿', 'last\b\f\r\u0001'].map((content, i) => ({
+        id: prefix + i,
+        pageId: i % 2 ? f.deep.id : f.setup.id,
+        userId: i === 2 ? null : f.author.id,
+        createdAt: createdAt.toISOString(),
+        title: 'Title "字"',
+        content,
+        description: i ? 'Details\n' : null,
+        icon: null,
+        hidden: i === 1,
+        config: { seo: ['a,b', 'أ', 1.25] },
+        contentBytes: Buffer.byteLength(content) + 80,
+        reason: 'autosave' as const,
+      }));
+      await db.prisma.pageRevision.createMany({ data: revisions.map((row) => ({ ...row, projectId: f.project.id })) });
+      const probe = await trash.deletePage(f.project.id, f.setup.id, f.author.id);
+      const { revisions: _revisions, revisionCounts: _counts, ...base } = await payloadOf(probe.trashId);
+      await trash.restorePageTrashItem(f.project.id, probe.trashId);
+      // The old selector measured JSON.stringify on complete rows, including escaping and commas.
+      const counts = { [f.setup.id]: { total: 2, kept: 1 }, [f.deep.id]: { total: 2, kept: 2 } };
+      const limit = Buffer.byteLength(JSON.stringify({ ...base, revisions: revisions.slice(1), revisionCounts: counts }));
+      await db.prisma.$transaction(async (tx) => {
+        const writes = vi.spyOn(tx.pageTrash, 'create');
+        await trash.deletePage(f.project.id, f.setup.id, f.author.id, { within: tx, maxPayloadBytes: limit + delta });
+        const written = writes.mock.calls[0]?.[0].data.payload as unknown as Awaited<ReturnType<typeof payloadOf>>;
+        const { revisions: _kept, revisionCounts: _actual, ...fixed } = written;
+        const expected = trash.fitRevisions(fixed, revisions, limit + delta);
+        expect(expected?.revisions).toEqual(revisions.slice(1 - delta));
+        expect(JSON.stringify(written)).toBe(JSON.stringify({ ...fixed, revisions: expected?.revisions, revisionCounts: expected?.counts }));
+      });
+    });
+
     it('drops the oldest revisions to fit the cap, keeps the newest, and records the notice', async () => {
       const f = await fixture();
       await addRevisions(f, f.setup.id, [f.author.id, f.author.id, f.author.id], 4000, 1);

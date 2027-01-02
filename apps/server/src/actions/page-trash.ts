@@ -1,4 +1,4 @@
-import { type Page, Prisma, prisma } from '@nibleaf/database';
+import { type Page, type PageRevision, Prisma, prisma } from '@nibleaf/database';
 import { resolvePageMove } from '@nibleaf/shared/page-moves';
 import type { RestorePageTrashBody } from '@nibleaf/validators';
 import { z } from 'zod';
@@ -229,15 +229,15 @@ type RevisionCounts = Record<string, { total: number; kept: number }>;
 /**
  * Keep the newest revisions that fit: everything else in the payload is fixed,
  * so drop the oldest revisions (across the subtree, by createdAt then id) until
- * the total fits. Each revision is serialized once; the rest of the payload is
- * measured once, with every count at its upper bound. Returns null when the
- * payload does not fit even with no history.
+ * the total fits. The byte estimate includes each count at its upper bound.
+ * Returns null when the payload does not fit even with no history.
  */
-export const fitRevisions = (
+export const fitRevisions = <T extends Pick<TrashedRevision, 'id' | 'pageId' | 'createdAt'>>(
   basePayload: Record<string, unknown>,
-  revisions: readonly TrashedRevision[],
+  revisions: readonly T[],
   limit: number,
-): { revisions: TrashedRevision[]; counts: RevisionCounts } | null => {
+  measure: (revision: T) => number = (revision) => Buffer.byteLength(JSON.stringify(revision)),
+) => {
   const counts: RevisionCounts = {};
   for (const revision of revisions) {
     const count = counts[revision.pageId] ?? { total: 0, kept: 0 };
@@ -249,11 +249,11 @@ export const fitRevisions = (
   const baseBytes = Buffer.byteLength(JSON.stringify({ ...basePayload, revisions: [], revisionCounts: upperCounts }), 'utf8');
   if (baseBytes > limit) return null;
   const newestFirst = [...revisions].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
-  const kept: TrashedRevision[] = [];
+  const kept: T[] = [];
   let bytes = baseBytes;
   for (const revision of newestFirst) {
     // A comma separates every revision after the first.
-    const size = Buffer.byteLength(JSON.stringify(revision), 'utf8') + (kept.length > 0 ? 1 : 0);
+    const size = measure(revision) + (kept.length > 0 ? 1 : 0);
     if (bytes + size > limit) break;
     bytes += size;
     kept.push(revision);
@@ -261,7 +261,7 @@ export const fitRevisions = (
     if (count) count.kept += 1;
   }
   kept.reverse();
-  return { revisions: kept, counts };
+  return { revisions: kept, counts, bytes };
 };
 
 /** The comment and revision authors that still exist, locked FOR SHARE until the trash write
@@ -282,6 +282,49 @@ const inTransaction = <T>(tx: Tx | undefined, run: (tx: Tx) => Promise<T>, optio
   tx ? run(tx) : prisma.$transaction(run, options);
 
 const TRASH_BATCH_PAGES = 20;
+const REVISION_METADATA_BATCH = 128;
+const REVISION_READ_BYTES = 4 * 1024 * 1024;
+
+const trashedRevision = (row: Omit<PageRevision, 'projectId'>, userId: string | null): TrashedRevision => ({
+  id: row.id,
+  pageId: row.pageId,
+  userId,
+  createdAt: iso(row.createdAt),
+  title: row.title,
+  content: row.content,
+  description: row.description,
+  icon: row.icon,
+  hidden: row.hidden,
+  config: row.config,
+  contentBytes: row.contentBytes,
+  reason: row.reason === 'before-restore' ? 'before-restore' : 'autosave',
+});
+
+// contentBytes measures the original text and settings, not JSON escapes. PostgreSQL
+// measures the quoted body, minus the two quotes already in the empty placeholder.
+// Only keep the size and identity once we have measured the other fields.
+const revisionMetadata = async (tx: Tx, projectId: string, ids: string[]) => {
+  type Metadata = Omit<PageRevision, 'projectId' | 'content'> & { bodyBytes: number };
+  const revisions: Array<{ id: string; pageId: string; userId: string | null; createdAt: string; bytes: number }> = [];
+  // Page settings can themselves be large. Measure them in batches and keep
+  // the original query order for the per-page counts.
+  let cursor = Prisma.empty;
+  while (true) {
+    const rows = await tx.$queryRaw<Metadata[]>`
+      SELECT id, "pageId", "userId", "createdAt", title, description, icon, hidden, config, "contentBytes", reason,
+             octet_length(to_json(content)::text) - 2 AS "bodyBytes"
+      FROM "page_revision" WHERE "projectId" = ${projectId} AND "pageId" IN (${Prisma.join(ids)}) ${cursor}
+      ORDER BY "createdAt", id LIMIT ${REVISION_METADATA_BATCH}`;
+    for (const row of rows) {
+      const empty = trashedRevision({ ...row, content: '' }, null);
+      const bytes = Buffer.byteLength(JSON.stringify(empty)) + row.bodyBytes;
+      revisions.push({ id: row.id, pageId: row.pageId, userId: row.userId, createdAt: empty.createdAt, bytes });
+    }
+    const last = rows.at(-1);
+    if (!last || rows.length < REVISION_METADATA_BATCH) return revisions;
+    cursor = Prisma.sql`AND ("createdAt", id) > (${iso(last.createdAt)}::timestamp, ${last.id})`;
+  }
+};
 
 /** One payload per removed subtree. Read attachments and fence their authors once per batch. */
 const trashRows = async (tx: Tx, projectId: string, trees: string[][], deletedById?: string | null, options: DeletePageOptions = {}) => {
@@ -305,17 +348,17 @@ const trashRows = async (tx: Tx, projectId: string, trees: string[][], deletedBy
     Promise.all(chunks(ids).map((chunk) => tx.pageGitImportSource.findMany({ where: { projectId, pageId: { in: chunk } } }))).then((rows) =>
       rows.flat(),
     ),
-    Promise.all(
-      chunks(ids).map((chunk) =>
-        tx.pageRevision.findMany({ where: { projectId, pageId: { in: chunk } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
-      ),
-    ).then((rows) => rows.flat()),
+    Promise.all(chunks(ids).map((chunk) => revisionMetadata(tx, projectId, chunk))).then((rows) => rows.flat()),
   ]);
   await options.afterCommentsRead?.();
   const authors = new Set(comments.map((comment) => comment.userId));
   for (const revision of revisions) if (revision.userId) authors.add(revision.userId);
   const liveAuthors = await lockLiveAuthors(tx, [...authors]);
   await options.afterAuthorsLocked?.();
+  for (const revision of revisions) {
+    if (!revision.userId || !liveAuthors.has(revision.userId)) revision.userId = null;
+    else revision.bytes += Buffer.byteLength(JSON.stringify(revision.userId)) - 4; // replace JSON null
+  }
   return trees.map((tree) => {
     const pages = tree.map((id) => {
       const page = byId.get(id);
@@ -372,33 +415,13 @@ const trashRows = async (tx: Tx, projectId: string, trees: string[][], deletedBy
         updatedAt: iso(source.updatedAt),
       })),
     };
-    const history = fitRevisions(
-      basePayload,
-      revisions.filter(belongs).map((revision) => ({
-        id: revision.id,
-        pageId: revision.pageId,
-        // An author deleted before the fence is not carried.
-        userId: revision.userId && liveAuthors.has(revision.userId) ? revision.userId : null,
-        createdAt: iso(revision.createdAt),
-        title: revision.title,
-        content: revision.content,
-        description: revision.description,
-        icon: revision.icon,
-        hidden: revision.hidden,
-        config: revision.config,
-        contentBytes: revision.contentBytes,
-        // The database CHECK allows only these two values.
-        reason: revision.reason === 'before-restore' ? ('before-restore' as const) : ('autosave' as const),
-      })),
-      limit,
-    );
+    const history = fitRevisions(basePayload, revisions.filter(belongs), limit, (revision) => revision.bytes);
     if (!history) throw trashTooLarge(root, Buffer.byteLength(JSON.stringify(basePayload), 'utf8'), limit);
-    const payload = { ...basePayload, revisions: history.revisions, revisionCounts: history.counts } satisfies z.input<typeof pageTrashPayloadSchema>;
-    const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
-    if (bytes > limit) throw trashTooLarge(root, bytes, limit);
     const deletedAt = new Date();
     return {
-      bytes,
+      history,
+      basePayload,
+      limit,
       data: {
         projectId,
         branchId: root.branchId,
@@ -412,9 +435,43 @@ const trashRows = async (tx: Tx, projectId: string, trees: string[][], deletedBy
         deletedById: deletedById ?? null,
         deletedAt,
         expiresAt: new Date(deletedAt.getTime() + RETENTION_MS),
-        payload: payload as unknown as Prisma.InputJsonObject,
       },
     };
+  });
+};
+
+type TrashRow = Awaited<ReturnType<typeof trashRows>>[number];
+
+// Materialize only the selected revisions of one write batch. Limit both
+// parameters and bytes per query, even when one subtree fills the whole batch.
+const loadTrashBatch = async (tx: Tx, projectId: string, rows: TrashRow[]) => {
+  const bodies = new Map<string, PageRevision>();
+  let ids: string[] = [];
+  let bytes = 0;
+  const read = async () => {
+    for (const row of await tx.pageRevision.findMany({ where: { projectId, id: { in: ids } } })) bodies.set(row.id, row);
+    ids = [];
+    bytes = 0;
+  };
+  for (const { history } of rows) {
+    for (const revision of history.revisions) {
+      if (ids.length && (ids.length === IN_CHUNK || bytes + revision.bytes > REVISION_READ_BYTES)) await read();
+      ids.push(revision.id);
+      bytes += revision.bytes;
+    }
+  }
+  if (ids.length) await read();
+  return rows.map(({ basePayload, history, data, limit }) => {
+    const revisions = history.revisions.map(({ id, pageId, userId }) => {
+      const row = bodies.get(id);
+      if (!row || row.pageId !== pageId) throw conflict('Page history changed while moving pages to Trash.');
+      return trashedRevision(row, userId);
+    });
+    const payload = { ...basePayload, revisions, revisionCounts: history.counts } satisfies z.input<typeof pageTrashPayloadSchema>;
+    const size = Buffer.byteLength(JSON.stringify(payload));
+    const root = basePayload.pages[0];
+    if (root && size > limit) throw trashTooLarge(root, size, limit);
+    return { ...data, payload: payload as unknown as Prisma.InputJsonObject };
   });
 };
 
@@ -433,18 +490,18 @@ export const trashRemovedPages = async (tx: Tx, projectId: string, removed: Tree
   // Many small pages can each have a large history. Bound the serialized payloads
   // in each write independently of the number of pages in the read.
   const write = async (batch: string[][]) => {
-    let data: Prisma.PageTrashCreateManyInput[] = [];
+    let pending: TrashRow[] = [];
     let bytes = 0;
     for (const row of await trashRows(tx, projectId, batch, deletedById)) {
-      if (bytes + row.bytes > PAGE_TRASH_MAX_PAYLOAD_BYTES) {
-        await tx.pageTrash.createMany({ data });
-        data = [];
+      if (bytes + row.history.bytes > PAGE_TRASH_MAX_PAYLOAD_BYTES) {
+        await tx.pageTrash.createMany({ data: await loadTrashBatch(tx, projectId, pending) });
+        pending = [];
         bytes = 0;
       }
-      data.push(row.data);
-      bytes += row.bytes;
+      pending.push(row);
+      bytes += row.history.bytes;
     }
-    await tx.pageTrash.createMany({ data });
+    await tx.pageTrash.createMany({ data: await loadTrashBatch(tx, projectId, pending) });
   };
   // Keep an entire subtree together, even if it needs a batch of its own.
   let batch: string[][] = [];
@@ -471,10 +528,11 @@ export const deletePage = async (projectId: string, id: string, deletedById?: st
       if (!root) throw notFound('page', { id });
       if (root.branch?.importStagingAt) throw versionImporting();
       const tree = await tx.page.findMany({ where: { projectId, branchId: root.branchId }, select: { id: true, parentId: true } });
-      const [row] = await trashRows(tx, projectId, subtrees(tree, [id]), deletedById, options);
-      if (!row) throw notFound('page', { id });
+      const rows = await trashRows(tx, projectId, subtrees(tree, [id]), deletedById, options);
+      const [data] = await loadTrashBatch(tx, projectId, rows);
+      if (!data) throw notFound('page', { id });
       const trash = await tx.pageTrash.create({
-        data: row.data,
+        data,
         select: { id: true, expiresAt: true, pageCount: true },
       });
       // The FK cascade removes the descendants, comments, grants, sources and

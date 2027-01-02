@@ -1883,7 +1883,7 @@
   "settings_import_rehearsal_edits": "Modifications qui seront remplacées",
   "settings_import_rehearsal_editedon": "Modifiée le {date}",
   "settings_import_rehearsal_removed": "Pages qui seront supprimées",
-  "settings_import_rehearsal_trash": "Pages déplacées dans la corbeille",
+  "settings_import_rehearsal_trash": "Pages qui seront déplacées dans la corbeille",
   "settings_import_rehearsal_comments": "Commentaires : {count}",
   "settings_import_rehearsal_replaces": "Les pages ayant la même adresse perdront leurs commentaires, les relectures des traductions, leur historique et leurs paramètres d’accès.",
   "settings_import_rehearsal_newpages": "Nouvelles pages",

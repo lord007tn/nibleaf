@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => {
   const prisma = {
     $executeRaw: vi.fn(),
-    $queryRaw: vi.fn(),
+    $queryRaw: vi.fn().mockResolvedValue([]),
     $transaction: vi.fn(),
     branch: { findFirst: vi.fn() },
     gitAuditEvent: { findFirst: vi.fn(), count: vi.fn(), create: vi.fn() },
