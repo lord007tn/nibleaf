@@ -85,6 +85,7 @@ describe('website settings partition', () => {
     mocks.git.mockResolvedValue({ settings: { lastSyncStatus: 'failed', lastSyncError: urlInSource } });
     mocks.importGit.mockRejectedValue(new AppError({ code: 'page:too_large', message: urlInSource, details: { path: urlInSource } }));
     const response = await app.request(`${url}/git/import`, { method: 'POST' });
+    expect(mocks.importGit).toHaveBeenCalledWith('site-org', 'project-1', 'user');
     const body = await response.json();
     expect(body).toMatchObject({ error: { code: 'page:too_large' } });
     expect(JSON.stringify(body)).not.toMatch(/example\.invalid|fixture|private/);

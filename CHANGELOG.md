@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- When a one-way Git import replaces a page, History now keeps the previous text and settings within the usual size limit.
 - Git sync saves History and file records in batches to reduce timeouts when many files change together.
 - When the search or embedding provider cannot be reached for a few minutes after you publish, indexing now keeps trying for about eight minutes, so search and Ask AI catch up without another publish.
 - When you change the repository, branches or content folder during a Git sync, the earlier sync can no longer overwrite the new connection's commits or status.
