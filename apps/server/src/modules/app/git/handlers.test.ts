@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   authorizeGitHub: vi.fn(async () => ({ login: 'octocat', name: 'The Octocat' })),
   connectGitHub: vi.fn(),
   resolveGitConflicts: vi.fn(),
+  retryGitOperation: vi.fn(),
 }));
 
 vi.mock('@/actions/projects', () => ({
@@ -34,6 +35,7 @@ vi.mock('@/actions/git/workflow', () => ({
   queueGitOperation: vi.fn(),
   resolveGitConflict: vi.fn(),
   resolveGitConflicts: mocks.resolveGitConflicts,
+  retryGitOperation: mocks.retryGitOperation,
   rotateConnectionWebhookSecret: vi.fn(),
 }));
 
@@ -105,6 +107,16 @@ describe('Git conflict batches', () => {
   beforeEach(() => {
     mocks.role = 'member';
     vi.clearAllMocks();
+  });
+
+  it('only lets members retry an operation by ID', async () => {
+    const retry = () => appFor(true).request('/projects/project/git/operations/op/retry', { method: 'POST' });
+    mocks.role = 'viewer';
+    expect((await retry()).status).toBe(403);
+    expect(mocks.retryGitOperation).not.toHaveBeenCalled();
+    mocks.role = 'member';
+    expect((await retry()).status).toBe(202);
+    expect(mocks.retryGitOperation).toHaveBeenCalledWith('project', 'user', 'op');
   });
 
   it('requires the same member role as a single answer', async () => {

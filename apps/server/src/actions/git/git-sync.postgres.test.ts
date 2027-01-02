@@ -696,7 +696,8 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       const auditCount = () => db.prisma.gitAuditEvent.count({ where: { projectId, action: 'conflict.resolved' } });
       const jobs = vi.mocked((await import('@nibleaf/bullmq')).createJob);
       jobs.mockClear();
-      return { projectId, actor, grant, operation, read, body, answer, auditCount, jobs, queue };
+      const retry = () => workflow.retryGitOperation(projectId, actor.id, operation.id);
+      return { projectId, actor, grant, operation, read, body, answer, auditCount, jobs, retry };
     };
 
     it('saves all 30 explicit answers and audit entries, including empty text, and queues once', async () => {
@@ -827,8 +828,8 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect((await read()).conflictBatch).toBeNull();
     });
 
-    it.each(['batch', 'individual'])('reports a real operation lock timeout to a %s answer without saving', async (mode) => {
-      const { operation, projectId, actor, body, answer, auditCount } = await start(1);
+    it.each(['batch', 'individual', 'retry'])('reports a real operation lock timeout for %s without saving', async (mode) => {
+      const { operation, projectId, actor, body, answer, auditCount, retry } = await start(1);
       const request = await body();
       await db.prisma.$transaction(async (holder) => {
         await holder.$queryRaw`SELECT id FROM git_sync_operation WHERE id=${operation.id} FOR UPDATE`;
@@ -837,7 +838,11 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         });
         try {
           const submit =
-            mode === 'batch' ? answer(request) : workflow.resolveGitConflict(projectId, request.conflictIds[0] ?? '', actor.id, 'THEIRS');
+            mode === 'retry'
+              ? retry()
+              : mode === 'batch'
+                ? answer(request)
+                : workflow.resolveGitConflict(projectId, request.conflictIds[0] ?? '', actor.id, 'THEIRS');
           await expect(submit).rejects.toMatchObject({
             status: 409,
             message: expect.stringMatching(/try again shortly/i),
@@ -919,7 +924,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     });
 
     it('can retry the original operation after a queue outage without replaying answers', async () => {
-      const { read, body, answer, jobs, auditCount, queue } = await start();
+      const { read, body, answer, jobs, auditCount, retry } = await start();
       const request = await body();
       const offline = new Error('offline');
       jobs.mockRejectedValueOnce(offline).mockRejectedValueOnce(offline);
@@ -927,10 +932,55 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect((await read()).status).toBe('QUEUED');
       await expect(answer(request)).rejects.toMatchObject({ status: 409 });
       expect(jobs).toHaveBeenCalledTimes(2);
-      await queue();
-      expect(jobs).toHaveBeenCalledTimes(3);
+      const saved = await read();
+      await retry();
+      await retry();
+      expect(await read()).toEqual(saved);
+      expect(jobs).toHaveBeenCalledTimes(4);
+      expect(jobs.mock.calls[2]).toEqual(jobs.mock.calls[0]);
+      expect(jobs.mock.calls[3]).toEqual(jobs.mock.calls[0]);
       expect(jobs.mock.calls[2]?.[1].data).toEqual({ operationId: request.operationId });
       expect(await auditCount()).toBe(3);
+    });
+
+    it('only retries queued operations for this site with no open files and current write access', async () => {
+      const { actor, grant, retry, operation, answer, body, jobs } = await start();
+      const other = await start();
+      await expect(retry()).rejects.toMatchObject({ status: 409 });
+      const where = { id: operation.id };
+      await db.prisma.gitSyncOperation.update({ where, data: { status: 'QUEUED' } });
+      await expect(retry()).rejects.toMatchObject({ status: 409 });
+      await db.prisma.gitSyncOperation.update({ where, data: { status: 'CONFLICT' } });
+      await answer(await body());
+      await expect(workflow.retryGitOperation(other.projectId, actor.id, operation.id)).rejects.toMatchObject({ status: 409 });
+      await db.prisma.gitSyncOperation.update({ where, data: { status: 'RUNNING' } });
+      await expect(retry()).rejects.toMatchObject({ status: 409 });
+      await db.prisma.gitSyncOperation.update({ where, data: { status: 'QUEUED' } });
+      await db.prisma.projectMember.update({ where: { id: grant.id }, data: { role: 'viewer' } });
+      await expect(retry()).rejects.toMatchObject({ status: 403 });
+      expect(jobs).toHaveBeenCalledTimes(1);
+    });
+
+    it('assigns a fresh job to a reopened subset even when another file has a later timestamp', async () => {
+      const { body, answer, jobs, operation } = await start(2);
+      const request = await body();
+      const [first, second] = request.conflictIds;
+      if (!first || !second) throw new Error('Expected two conflicts');
+      await db.prisma.gitConflict.update({
+        where: { id: first },
+        data: { status: 'RESOLVED', resolution: 'OURS', resolvedAt: new Date('2099-01-01') },
+      });
+      await answer(await body());
+      await db.prisma.gitSyncOperation.update({
+        where: { id: operation.id },
+        data: {
+          status: 'CONFLICT',
+          error: renameConflict([]),
+          conflicts: { update: { where: { id: second }, data: { status: 'OPEN', resolvedAt: null, resolution: null } } },
+        },
+      });
+      await answer(await body());
+      expect(jobs.mock.calls[0]?.[2]?.jobId).not.toBe(jobs.mock.calls[1]?.[2]?.jobId);
     });
 
     it('treats an identical reopen as the same question and starts a fresh queue job for the new round', async () => {

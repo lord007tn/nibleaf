@@ -230,7 +230,7 @@ describe('Git route responses', () => {
   it('clears the operation error when the last answer queues a sync', async () => {
     const conflict = { id: 'conflict', operationId: 'op', path: 'intro.md', status: 'OPEN' };
     mocks.prisma.gitConflict.findFirst.mockResolvedValue({ operationId: 'op' });
-    mocks.prisma.$queryRaw.mockResolvedValueOnce([{ id: 'op' }]);
+    mocks.prisma.$queryRaw.mockResolvedValueOnce([{ id: 'op' }]).mockResolvedValueOnce([{ version: '1' }]);
     mocks.prisma.gitConflict.findUniqueOrThrow.mockResolvedValue({
       ...conflict,
       operation: { status: 'CONFLICT', connectionId: storedConnection().id },

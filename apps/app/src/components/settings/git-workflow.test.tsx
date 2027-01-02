@@ -11,6 +11,7 @@ vi.mock('@nibleaf/i18n/react', () => ({ useT: () => (key: string) => key, useLoc
 vi.mock('@/env', () => ({ env: { VITE_APP_URL: 'https://app.example.com' } }));
 // Conflict resolution is covered with the real cache in features/site-git/components/git-conflict-resolution.test.tsx.
 vi.mock('@/features/site-git/components/git-conflict-card', () => ({ GitConflictCard: () => null }));
+vi.mock('@/features/site-git/components/git-conflict-checklist', () => ({ GitConflictChecklist: () => null }));
 vi.mock('@/hooks/api', () => ({
   friendlyErrorMessage: (_t: unknown, _error: unknown, key: string) => key,
   useGitWorkflow: query.use,

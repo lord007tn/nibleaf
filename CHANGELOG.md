@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- In Git settings, you can select up to 200 conflicting files in one sync, review each change, and keep the Git or Nibleaf version for all selected files. Review deletions and custom edits separately. If the sync fails to start after you save, choose Retry sync.
 - After Shift+Enter, the editor keeps literal text inside inline components, lists and quotes, and avoids turning escaped pipes or callout markers into blocks.
 - After you reconnect a repository with an open pull request, Git sync asks which version to keep when your draft and the base branch differ.
 - After you reconnect a repository with an open pull request, Git sync keeps pages you deleted or renamed out of the old location when the base file is unchanged. If the deletion is uncertain or your draft differs from the base file, you can choose which version to keep.

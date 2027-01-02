@@ -20,6 +20,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'ar',
   resolvePost: vi.fn(),
+  batch: vi.fn(),
+  retry: vi.fn(),
   statusGet: vi.fn(),
   error: vi.fn(),
   success: vi.fn(),
@@ -34,6 +36,8 @@ vi.mock('@/env', () => ({ env: { VITE_APP_URL: 'https://app.fixture.test' } }));
 // Every API call: the status read goes to `mocks.statusGet`, a resolution to `mocks.resolvePost`.
 vi.mock('@/services/api', () => {
   const answer = (path: string, request: { param?: { projectId?: string } } | undefined) => {
+    if (path === 'git.conflicts.resolve.$post') return mocks.batch(request);
+    if (path === 'git.operations.:operationId.retry.$post') return mocks.retry(request);
     if (path === 'git.$get') return mocks.statusGet(request?.param?.projectId);
     if (path === 'git.conflicts.:conflictId.resolve.$post') return mocks.resolvePost(request);
     throw new Error(`unexpected API call ${path}`);
@@ -556,5 +560,216 @@ describe('programmatic: one card instance shown another conflict (the panel keys
       [C1, { resolution: 'OURS' }],
       [C1, { resolution: 'THEIRS' }],
     ]);
+  });
+});
+
+describe('conflict checklist', () => {
+  const files = (count: number) => Array.from({ length: count }, (_, i) => conflict(String(i), `docs/page-${i}.md`));
+  const group = (items: Conflict[], revision = 'a'.repeat(64), id = 'sync') => {
+    const eligible = items.filter((file) => file.oursContent !== null && file.theirsContent !== null && file.status === 'OPEN');
+    return {
+      ...status('site-a').operations[0],
+      id,
+      conflicts: items,
+      conflictBatch: { revision, eligibleIds: eligible.slice(0, 200).map((file) => file.id), eligibleCount: eligible.length },
+    };
+  };
+  const show = (...operations: ReturnType<typeof group>[]) =>
+    mocks.statusGet.mockImplementation(async () => json(200, { data: { ...status('site-a'), operations } }));
+  const click = async (element?: HTMLElement | null) => {
+    if (!element) throw new Error('Missing checklist control');
+    await act(async () => element.click());
+    await settle();
+  };
+  const controls = (host: HTMLElement) => {
+    const button = (label: string) => [...host.querySelectorAll('button')].find((item) => item.textContent === label);
+    const box = (index: number) => host.querySelectorAll<HTMLElement>('[role=checkbox]')[index];
+    const review = async (count: number) => {
+      await click(box(0));
+      await click(button('Use Git'));
+      await click(button(`Review changes (${count})`));
+    };
+    return { button, box, review };
+  };
+  beforeEach(() => {
+    mocks.batch.mockReset();
+    mocks.retry.mockReset();
+  });
+
+  it('toggles a file from the row except Compare, keeping the controls in place', async () => {
+    show(group(files(2)));
+    const tab = page();
+    await tab.open('site-a');
+    const { button, box } = controls(tab.host);
+    expect(button('Use Git')?.disabled).toBe(true);
+    expect(button('Review changes (0)')?.disabled).toBe(true);
+    const row = box(1)?.closest('li');
+    await click(row?.querySelector('bdi'));
+    expect(box(1)?.getAttribute('aria-checked')).toBe('true');
+    expect(button('Use Git')?.disabled).toBe(false);
+    expect(button('Review changes (1)')?.disabled).toBe(true);
+    await click(button('Use Git'));
+    expect(button('Review changes (1)')?.disabled).toBe(false);
+    await click(row?.querySelector('button'));
+    expect(box(1)?.getAttribute('aria-checked')).toBe('true');
+    await click(row?.querySelectorAll('bdi')[1]);
+    expect(box(1)?.getAttribute('aria-checked')).toBe('false');
+    expect(button('Review changes (0)')?.disabled).toBe(true);
+    expect(mocks.batch).not.toHaveBeenCalled();
+  });
+
+  it('includes hidden files from just one sync, excludes one exception, and submits only the confirmed list once', async () => {
+    const items = files(30);
+    const first = group(items);
+    const second = group([conflict('other', 'docs/other.md')], 'b'.repeat(64), 'other');
+    show(first, second);
+    const tab = page();
+    await tab.open('site-a');
+    const { button, box } = controls(tab.host);
+    expect(box(0)?.getAttribute('aria-checked')).toBe('false');
+    expect(tab.host.textContent).not.toContain('docs/page-29.md');
+    await click(box(0));
+    await click(box(2));
+    await click(button('Use Git'));
+    await click(button('Review changes (29)'));
+    expect(tab.host.textContent).toContain('docs/page-29.md');
+    expect(tab.host.textContent).not.toContain('docs/page-1.md');
+    expect(tab.host.textContent).toContain('Use Git instead of Nibleaf');
+    await click(button('Back'));
+    expect(box(2)?.getAttribute('aria-checked')).toBe('false');
+    await click(button('Review changes (29)'));
+    expect(mocks.batch).not.toHaveBeenCalled();
+    const post = held();
+    mocks.batch.mockReturnValue(post.promise);
+    const confirm = button('Use Git (29)');
+    await act(async () => {
+      confirm?.click();
+      confirm?.click();
+    });
+    await settle();
+    expect(mocks.batch.mock.calls).toEqual([
+      [
+        {
+          param: { projectId: 'site-a' },
+          json: {
+            operationId: 'sync',
+            resolution: 'THEIRS',
+            revision: first.conflictBatch.revision,
+            conflictIds: items.filter((item) => item.id !== '1').map((item) => item.id),
+          },
+        },
+      ],
+    ]);
+    show(group(items.slice(1, 2), 'c'.repeat(64)), second);
+    await post.answer(json(200, { data: { resolved: 29, remaining: 1 } }));
+    expect(tab.host.textContent).toContain('docs/page-1.md');
+    expect(tab.host.textContent).not.toContain('docs/page-29.md');
+    expect(button('Use Git (29)')).toBeUndefined();
+  });
+
+  it('keeps custom text through review and back, and confirms a deletion separately', async () => {
+    show(group([...files(2), conflict('gone', 'docs/gone.md', null), { ...conflict('remote', 'docs/remote.md'), theirsContent: null }]));
+    const tab = page();
+    await tab.open('site-a');
+    const { button, box } = controls(tab.host);
+    expect(tab.host.textContent).toContain('Deleted in Git');
+    expect(tab.host.textContent).toContain('Deleted in Nibleaf');
+    await click(box(0));
+    await click(button('Compare'));
+    await tab.type('docs/page-0.md', 'custom draft');
+    expect(box(1)?.getAttribute('aria-checked')).toBe('false');
+    await click(button('Use Git'));
+    await click(button('Review changes (1)'));
+    expect(tab.host.textContent).not.toContain('docs/page-0.md');
+    await click(button('Back'));
+    expect(tab.textarea('docs/page-0.md')?.value).toBe('custom draft');
+    const gone = [...tab.host.querySelectorAll('li')].find((row) => row.textContent?.includes('docs/gone.md'));
+    await click(gone?.querySelector('button'));
+    await tab.press('docs/gone.md', OURS);
+    expect(posts()).toHaveLength(0);
+    expect(mocks.batch).not.toHaveBeenCalled();
+    await tab.press('docs/gone.md', DELETE);
+    expect(posts()).toEqual([{ param: { projectId: 'site-a', conflictId: 'gone' }, json: { resolution: 'OURS' } }]);
+  });
+
+  it('limits a review to the server window and discards it on a same-count revision change', async () => {
+    const items = files(201);
+    show(group(items));
+    const tab = page();
+    await tab.open('site-a');
+    const { button, review, box } = controls(tab.host);
+    expect(tab.host.textContent).toContain('Showing the first 200 files');
+    await review(200);
+    expect(tab.host.textContent).toContain('docs/page-199.md');
+    expect(tab.host.textContent).not.toContain('docs/page-200.md');
+    show(group(items, 'b'.repeat(64)));
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: detail('site-a') });
+    });
+    await settle();
+    expect(button('Use Git (200)')).toBeUndefined();
+    expect(box(0)?.getAttribute('aria-checked')).toBe('false');
+    expect(mocks.batch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the review for a busy lock and requires a new review for a stale list', async () => {
+    show(group(files(2)));
+    mocks.batch.mockResolvedValueOnce(json(409, { error: { details: { retryable: true } } })).mockResolvedValueOnce(json(409, { error: {} }));
+    const tab = page();
+    await tab.open('site-a');
+    const { button, review, box } = controls(tab.host);
+    await review(2);
+    await click(button('Use Git (2)'));
+    expect(tab.host.textContent).toContain('Git sync is busy');
+    expect(mocks.batch).toHaveBeenCalledTimes(1);
+    await click(button('Use Git (2)'));
+    expect(tab.host.textContent).toContain('The conflicts changed');
+    expect(button('Use Git (2)')).toBeUndefined();
+    expect(box(0)?.getAttribute('aria-checked')).toBe('false');
+    await click(box(0));
+    expect(button('Review changes (2)')).toBeDefined();
+    expect(mocks.batch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['batch', 'individual'])('blocks intersecting presses from another panel when %s starts first', async (first) => {
+    show(group(files(2)));
+    const batch = page();
+    const single = page();
+    await batch.open('site-a');
+    await single.open('site-a');
+    const { button, review } = controls(batch.host);
+    await review(2);
+    await click(controls(single.host).button('Compare'));
+    await single.press('docs/page-0.md', OURS);
+    const request = held();
+    mocks.batch.mockReturnValue(request.promise);
+    mocks.resolvePost.mockReturnValue(request.promise);
+    const saveAll = button('Use Git (2)');
+    const saveOne = single.button('docs/page-0.md', OURS);
+    await act(async () => {
+      const buttons = first === 'batch' ? [saveAll, saveOne] : [saveOne, saveAll];
+      for (const item of buttons) item?.click();
+    });
+    await settle();
+    expect(mocks.batch).toHaveBeenCalledTimes(first === 'batch' ? 1 : 0);
+    expect(posts()).toHaveLength(first === 'individual' ? 1 : 0);
+    await request.answer(json(409, { error: { details: { retryable: true } } }));
+  });
+
+  it('reads back a queue outage and retries only the saved operation', async () => {
+    const items = files(2);
+    show(group(items));
+    const tab = page();
+    await tab.open('site-a');
+    const { button, review } = controls(tab.host);
+    await review(2);
+    mocks.batch.mockResolvedValue(json(500, { error: {} }));
+    show({ ...group(items.map((file) => ({ ...file, status: 'RESOLVED' }))), status: 'QUEUED' });
+    await click(button('Use Git (2)'));
+    mocks.retry.mockResolvedValue(json(202, { data: { operationId: 'sync' } }));
+    await click(button('Retry sync'));
+    expect(mocks.retry.mock.calls).toEqual([[{ param: { projectId: 'site-a', operationId: 'sync' } }]]);
+    expect(mocks.batch).toHaveBeenCalledTimes(1);
+    expect(posts()).toHaveLength(0);
   });
 });

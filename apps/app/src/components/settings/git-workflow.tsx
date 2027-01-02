@@ -8,11 +8,12 @@ import { Skeleton } from '@nibleaf/design-system/components/ui/skeleton';
 import { StatusBadge } from '@nibleaf/design-system/components/ui/status-badge';
 import { useLocale } from '@nibleaf/i18n/react';
 import { AlertTriangle, Check, ExternalLink, GitCommit, GitPullRequest, RefreshCw, ShieldCheck } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { SecretInput } from '@/components/secret-input';
 import { env } from '@/env';
 import { GitConflictCard } from '@/features/site-git/components/git-conflict-card';
+import { GitConflictChecklist } from '@/features/site-git/components/git-conflict-checklist';
 import { GitWorkflowConnectionForm } from '@/features/site-git/components/git-workflow-connection-form';
 import { GitPullRequestPreviews, GitRecentOperations, GitWorkflowStatusHeader } from '@/features/site-git/components/git-workflow-readouts';
 import { useGitAuthorizationCommand } from '@/features/site-git/components/use-git-authorization-command';
@@ -132,10 +133,7 @@ export function GitWorkflow({
     failed: (error) => toast.error(friendlyErrorMessage(t, error, 'settings.git.workflow.rotateError')),
   });
   const operationFailed = (error: unknown) => toast.error(friendlyErrorMessage(t, error, 'settings.git.workflow.operationError'));
-  const activeConflicts = useMemo(
-    () => connection?.operations.flatMap((item) => item.conflicts.filter((conflict) => conflict.status === 'OPEN')) ?? [],
-    [connection],
-  );
+  const hasConflicts = connection?.operations.some((item) => item.conflicts.some((file) => file.status === 'OPEN'));
   const webhookUrl = new URL(`/api/public/git/webhook/${projectId}`, env.VITE_APP_URL).toString();
 
   // A switch from legacy settings: the same repository, branch and folder, ready to authorize.
@@ -375,17 +373,22 @@ export function GitWorkflow({
         ))}
       </nav>
 
-      {activeConflicts.length > 0 ? (
-        <section className="space-y-3">
-          <div>
-            <h3 className="font-semibold">{t('settings.git.workflow.conflict.title')}</h3>
-            <p className="text-muted-foreground text-sm">{t('settings.git.workflow.conflict.description')}</p>
-          </div>
-          {activeConflicts.map((conflict) => (
-            <GitConflictCard conflict={conflict} key={conflict.id} projectId={projectId} />
-          ))}
-        </section>
+      {hasConflicts ? (
+        <div>
+          <h3 className="font-semibold">{t('settings.git.workflow.conflict.title')}</h3>
+          <p className="text-muted-foreground text-sm">{t('settings.git.workflow.conflict.description')}</p>
+        </div>
       ) : null}
+      {connection.operations.map((item) => {
+        const open = item.conflicts.filter((file) => file.status === 'OPEN');
+        // A server without checklist support still accepts individual answers.
+        if (item.conflictBatch === undefined) return open.map((file) => <GitConflictCard conflict={file} key={file.id} projectId={projectId} />);
+        const retry = item.status === 'QUEUED' && item.conflicts.some((file) => file.status === 'RESOLVED');
+        if (!open.length && !retry) return null;
+        return (
+          <GitConflictChecklist connection={connection} key={`${projectId}:${connection.id}:${item.id}`} operation={item} projectId={projectId} />
+        );
+      })}
 
       {intent === 'sync' ? (
         <section className="rounded-xl border p-5">
@@ -398,16 +401,14 @@ export function GitWorkflow({
           </p>
           <Button
             className="mt-4"
-            disabled={activeConflicts.length > 0}
+            disabled={hasConflicts}
             loading={operation.busy}
             onClick={() => operation.sync(connection.baseBranch, operationFailed)}
           >
             <RefreshCw className="size-4" />{' '}
             {connection.lastSyncedAt ? t('settings.git.workflow.syncLatest') : t('settings.git.workflow.importExisting')}
           </Button>
-          {activeConflicts.length > 0 ? (
-            <p className="mt-2 text-amber-700 text-xs dark:text-amber-300">{t('settings.git.workflow.resolveFirst')}</p>
-          ) : null}
+          {hasConflicts ? <p className="mt-2 text-amber-700 text-xs dark:text-amber-300">{t('settings.git.workflow.resolveFirst')}</p> : null}
         </section>
       ) : null}
 
