@@ -1,7 +1,7 @@
 import type { ReindexProjectJobData } from '@nibleaf/bullmq/jobs/search';
 import type { QdrantFilter, QdrantIndexedPoint, QdrantPoint } from '@nibleaf/qdrant';
 import { usageEventBatchSchema } from '@nibleaf/usage';
-import type { Job } from 'bullmq';
+import { type Job, UnrecoverableError } from 'bullmq';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -105,6 +105,7 @@ const mocks = vi.hoisted(() => ({
   deleteByFilterAllVersions: vi.fn(async (_filter: QdrantFilter) => 1),
   embed: vi.fn(async (inputs: string[]) => ({ vectors: inputs.map(() => [0.1, 0.2]), model: 'test' })),
   enqueueUsageEvents: vi.fn(async (_events: unknown[]) => 'usage-job-a'),
+  logError: vi.fn(),
 }));
 
 const deploymentIdFrom = (filter: QdrantFilter) => {
@@ -133,6 +134,7 @@ vi.mock('../env', () => ({
   },
 }));
 
+vi.mock('@nibleaf/logger', () => ({ createLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: mocks.logError }) }));
 vi.mock('@nibleaf/clickhouse', () => ({ keys: () => ({ ANALYTICS_MODE: 'clickhouse' }), clickHouseWritesEnabled: () => true }));
 
 vi.mock('@nibleaf/database', () => ({
@@ -208,6 +210,7 @@ vi.mock('../lib/usage-ingest', () => ({
 
 vi.mock('@nibleaf/qdrant', () => ({
   getQdrantClient: () => ({
+    host: 'qdrant.test',
     vectorSize: 2,
     ensureHybridCollection: mocks.ensureHybridCollection,
     upsert: mocks.upsert,
@@ -220,8 +223,10 @@ vi.mock('@nibleaf/qdrant', () => ({
 
 vi.mock('@nibleaf/search', async () => {
   const hybrid = await import('../../../../packages/search/src/hybrid');
+  const { requestFailure } = await import('../../../../packages/search/src/request-failure');
   return {
     ...hybrid,
+    requestFailure,
   };
 });
 vi.mock('@nibleaf/search/workspace', () => ({
@@ -229,12 +234,18 @@ vi.mock('@nibleaf/search/workspace', () => ({
   workspaceEmbeddingProvider: () => ({ dimensions: 2, model: 'test-embedding', embed: mocks.embed }),
 }));
 
+import { Prisma, prisma } from '@nibleaf/database';
 import { env } from '../env';
 import { handleSearchJobs } from './search';
 
 let jobSequence = 0;
-const job = (name: string, data: ReindexProjectJobData = { projectId: 'tenant-a', deploymentId: 'deployment-a' }, id = `${name}-${++jobSequence}`) =>
-  ({ id, name, data, updateProgress: vi.fn(async () => undefined) }) as unknown as Job<ReindexProjectJobData>;
+const job = (
+  name: string,
+  data: ReindexProjectJobData = { projectId: 'tenant-a', deploymentId: 'deployment-a' },
+  id = `${name}-${++jobSequence}`,
+  attemptsMade = 0,
+) =>
+  ({ id, name, data, attemptsMade, opts: { attempts: 10 }, updateProgress: vi.fn(async () => undefined) }) as unknown as Job<ReindexProjectJobData>;
 
 const firstUpsertedPoint = () => {
   const call = mocks.upsert.mock.calls[0];
@@ -548,5 +559,85 @@ describe('hybrid search differential indexing jobs', () => {
     await expect(handleSearchJobs(job('index-deployment', undefined, 'search-deployment-a'))).resolves.toMatchObject({ embedded: 1 });
     expect(mocks.runs).toHaveLength(1);
     expect(mocks.runs[0]).toMatchObject({ id: 'run-stale', status: 'READY', attempt: 2 });
+  });
+
+  describe('retries', () => {
+    const attempt = (attemptsMade: number) => handleSearchJobs(job('index-deployment', undefined, 'search-deployment-a', attemptsMade));
+    const fetchFailed = () => new TypeError('fetch failed', { cause: Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }) });
+    const activeRun = () => ({
+      ...(mocks.runs[0] as SearchRunState),
+      id: 'run-newer',
+      deploymentId: 'deployment-b',
+      jobId: 'search-deployment-b',
+      status: 'RUNNING' as const,
+      claimToken: 'newer-worker',
+      claimExpiresAt: new Date(Date.now() + 60_000),
+    });
+
+    it('ends READY on the same run when the provider returns after many failed attempts', async () => {
+      mocks.ensureHybridCollection.mockRejectedValueOnce(fetchFailed());
+      await expect(attempt(0)).rejects.toThrow('fetch failed');
+      // Nothing is claimed while the job waits, so another run for the site can start.
+      expect(mocks.runs[0]).toMatchObject({ status: 'FAILED', claimToken: null, claimExpiresAt: null });
+      mocks.ensureHybridCollection.mockRejectedValueOnce(fetchFailed());
+      await expect(attempt(7)).rejects.not.toBeInstanceOf(UnrecoverableError);
+      expect(mocks.logError).not.toHaveBeenCalled();
+
+      await expect(attempt(8)).resolves.toMatchObject({ embedded: 1 });
+      expect(mocks.runs).toHaveLength(1);
+      expect(mocks.runs[0]).toMatchObject({ status: 'READY', errorCode: null, attempt: 3 });
+    });
+
+    it('logs why the run failed once the attempts run out', async () => {
+      mocks.ensureHybridCollection.mockRejectedValueOnce(fetchFailed());
+      await expect(attempt(9)).rejects.toThrow('fetch failed');
+      expect(mocks.logError).toHaveBeenCalledExactlyOnceWith(
+        {
+          projectId: 'tenant-a',
+          deploymentId: 'deployment-a',
+          runId: 'run-1',
+          attempts: 10,
+          errorCode: 'index_provider_failed',
+          reason: { error: 'TypeError', code: 'ECONNREFUSED', host: 'qdrant.test', temporary: true },
+        },
+        'search indexing failed and will not be retried',
+      );
+    });
+
+    it('stops a failure that is not temporary at the third attempt', async () => {
+      const rejected = () => Object.assign(new Error('Unauthorized'), { status: 401 });
+      mocks.embed.mockRejectedValueOnce(rejected());
+      await expect(attempt(1)).rejects.not.toBeInstanceOf(UnrecoverableError);
+      expect(mocks.logError).not.toHaveBeenCalled();
+      mocks.embed.mockRejectedValueOnce(rejected());
+      await expect(attempt(2)).rejects.toBeInstanceOf(UnrecoverableError);
+      expect(mocks.runs[0]).toMatchObject({ status: 'FAILED', errorCode: 'embedding_failed' });
+      expect(mocks.logError).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ errorCode: 'embedding_failed', reason: expect.objectContaining({ status: 401, temporary: false }) }),
+        expect.any(String),
+      );
+    });
+
+    it('keeps waiting while another run for the site is active', async () => {
+      await attempt(0);
+      mocks.runs = [activeRun()];
+      const error = await attempt(5).catch((value: unknown) => value);
+      expect(error).toMatchObject({ message: 'Search indexing is already active for this project.' });
+      expect(error).not.toBeInstanceOf(UnrecoverableError);
+      expect(mocks.runs).toHaveLength(1);
+    });
+
+    it("keeps waiting when a newer version's run holds the site's one active slot", async () => {
+      mocks.ensureHybridCollection.mockRejectedValueOnce(fetchFailed());
+      await expect(attempt(0)).rejects.toThrow('fetch failed');
+      // search_index_run_one_active_per_project refuses the claim on every try.
+      const conflict = Object.assign(Object.create(Prisma.PrismaClientKnownRequestError.prototype), { code: 'P2002' });
+      const claim = vi.mocked(prisma.searchIndexRun.updateMany);
+      claim.mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict);
+      const error = await attempt(5).catch((value: unknown) => value);
+      expect(error).toMatchObject({ message: 'Search index run could not be claimed.' });
+      expect(error).not.toBeInstanceOf(UnrecoverableError);
+      expect(mocks.runs[0]).toMatchObject({ status: 'FAILED', errorCode: 'index_provider_failed' });
+    });
   });
 });
