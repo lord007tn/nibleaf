@@ -47,6 +47,88 @@ const MARKERS = [
   '```',
 ];
 
+describe('literal text after a hard break (#1327)', () => {
+  const hardBreak = schema.node('hardBreak');
+  const roundTrip = (block: PMNode) => {
+    const markdown = saveAfterIntro(block);
+    const before = editor.state.doc;
+    seedMarkdown(editor, markdown);
+    expect(editor.state.doc.eq(before), markdown).toBe(true);
+    expect(getMarkdown(editor)).toBe(markdown);
+    return markdown;
+  };
+
+  it.each([
+    ['a', '# b'],
+    ['a', '#'],
+    ['a', '- b'],
+    ['a', '+ b'],
+    ['a', '* b'],
+    ['a', '1. b'],
+    ['a', '1) b'],
+    ['a', '> b'],
+    ['a', '```js'],
+    ['a', '~~~js'],
+    ['a', '- - -'],
+    ['a', '==='],
+    ['a', '---'],
+    ['a', '| a | b |'],
+    ['a', '| --- |'],
+    ['a', '---:'],
+    ['a', ':---'],
+    ['a | b', '| --- | --- |'],
+    ['a | b', ':--- | ---:'],
+  ])('keeps %j and %j in one paragraph in the editor and reader', (first, text) => {
+    const markdown = roundTrip(paragraph(schema.text(first), hardBreak, schema.text(text)));
+    expect(readerTree(markdown).children.slice(1)).toMatchObject([
+      { type: 'paragraph', children: [{ type: 'text', value: first }, { type: 'break' }, { type: 'text', value: text }] },
+    ]);
+  });
+
+  it.each(['#tag', '-word', '+', '1.', '1)', '2. b', '===x', '--- | ---'])('preserves %j when it cannot interrupt a paragraph', (text) => {
+    expect(roundTrip(paragraph(schema.text('a'), hardBreak, schema.text(text)))).toBe(`Intro\n\na\\\n${text}`);
+  });
+
+  it('keeps a space and a hard break inside continuing bold text', () => {
+    const bold = [schema.mark('bold')];
+    const markdown = roundTrip(paragraph(schema.text('a ', bold), hardBreak.mark(bold), schema.text('# b', bold)));
+    expect(shown(markdown)).toEqual({ types: ['paragraph', 'strong', 'text', 'break', 'text'], text: 'a # b' });
+  });
+
+  it('closes bold before the space when it resumes only after unmarked text', () => {
+    const bold = [schema.mark('bold')];
+    const markdown = saveAfterIntro(paragraph(schema.text('a ', bold), hardBreak, schema.text('b '), schema.text('c', bold)));
+    expect(markdown).toBe('Intro\n\n**a** \\\nb **c**');
+    seedMarkdown(editor, markdown);
+    expect(getMarkdown(editor)).toBe(markdown);
+    expect(shown(markdown)).toEqual({ types: ['paragraph', 'strong', 'text', 'text', 'break', 'text', 'strong', 'text'], text: 'a b c' });
+  });
+
+  it('escapes each new marker without treating a following hard break as the end of a setext line', () => {
+    const markdown = roundTrip(
+      paragraph(schema.text('a'), hardBreak, schema.text('# b'), hardBreak, schema.text('==='), hardBreak, schema.text('- c')),
+    );
+    expect(markdown).toBe('Intro\n\na\\\n\\# b\\\n===\\\n\\- c');
+  });
+
+  it('escapes after a quote prefix when only the list marker is unmarked', () => {
+    const block = paragraph(schema.text('a'), hardBreak, schema.text('1) '), schema.text('b', [schema.mark('bold')]));
+    const markdown = roundTrip(schema.node('blockquote', null, block));
+    expect(shown(markdown)).toEqual({ types: ['blockquote', 'paragraph', 'text', 'break', 'text', 'strong', 'text'], text: 'a1) b' });
+  });
+
+  it('leaves a marker next to a code delimiter alone', () => {
+    const block = paragraph(schema.text('a'), hardBreak, schema.text('#'), schema.text(' b', [schema.mark('code')]));
+    expect(roundTrip(block)).toBe('Intro\n\na\\\n#` b`');
+  });
+
+  it('keeps a list bullet out of a table header', () => {
+    const block = paragraph(schema.text('| a | b'), hardBreak, schema.text('| --- | --- | --- |'));
+    const markdown = roundTrip(schema.node('bulletList', null, schema.node('listItem', null, block)));
+    expect(shown(markdown)).toEqual({ types: ['list', 'listItem', 'paragraph', 'text', 'break', 'text'], text: '| a | b| --- | --- | --- |' });
+  });
+});
+
 describe.each(MARKERS)('a paragraph that says %j', (text) => {
   it.each<[string, (block: PMNode) => PMNode, string[]]>([
     ['on the page', (block) => block, []],

@@ -311,6 +311,23 @@ type NodeWriters = Record<string, (state: MarkdownSerializerState, node: PMNode,
 type MarkWriters = Record<string, { open: unknown; close: unknown; escape?: boolean; expelEnclosingWhitespace?: boolean; mixable?: boolean }>;
 type SerializerOptions = { tightLists?: boolean; hardBreakNodeName?: string; strict?: boolean };
 
+/** A GFM delimiter can interrupt even a single-column paragraph without a pipe.
+ * The header ends in the hard break's backslash, so its last cell is never empty. */
+function tableDelimiterAfterBreak(previous: string, prefixLength: number, line: string): boolean {
+  const cells = line.replace(/^\||\|$/g, '').split('|');
+  if (!cells.every((cell) => /^:?-+:?$/.test(cell.trim()))) return false;
+  const header = previous.slice(prefixLength).trimStart();
+  let columns = 1;
+  for (let i = header.startsWith('|') ? 1 : 0; i < header.length; i++) {
+    if (header[i] === '\\') i++;
+    else if (header[i] === '|') columns++;
+  }
+  if (cells.length === columns) return true;
+  // markdown-it tries tables before lists, so in "- | a | b" it can count
+  // the bullet as a third cell. The reader counts only the two inside it.
+  return cells.length === columns + 1 && header.startsWith('|') && /[-+*.)] +$/.test(previous.slice(0, prefixLength));
+}
+
 /** Closing strike after this space leaves a delimiter inside the next mark. */
 function canMixStrikeAcrossMarkBoundary(parent: PMNode, scanDelims: ScanDelims): boolean {
   const { strike, bold } = parent.type.schema.marks;
@@ -535,8 +552,11 @@ class LinearMarkdownSerializerState extends SerializerState {
     }
     const lines = content.split('\n');
     for (let i = 0; i < lines.length; i++) {
-      this.write();
+      const continuation = shouldEscape && !this.atInlineStart && i === 0 && !this.inTable && this.atBlank();
       const line = lines[i] ?? '';
+      let escaped = shouldEscape ? this.esc(line, this.atInlineStart) : line;
+      if (continuation) escaped = this.escapeContinuation(escaped);
+      this.write();
       // Escape exclamation marks in front of links: prosemirror-markdown's `/(^|[^\\])\!$/`.
       if (!shouldEscape && line[0] === '[') {
         const end = this.output.sliceFrom(Math.max(0, this.output.length - 2));
@@ -545,10 +565,46 @@ class LinearMarkdownSerializerState extends SerializerState {
           this.output.append('\\!');
         }
       }
-      const escaped = shouldEscape ? this.esc(line, this.atInlineStart) : line;
       this.output.append(shouldEscape && this.atInlineStart && i === 0 ? this.escapeListMarker(escaped, lines.length === 1) : escaped);
       if (i !== lines.length - 1) this.output.append('\n');
     }
+  }
+
+  /** A hard break continues a paragraph. Only a nonempty list item (numbered
+   * from 1 for an ordered list) interrupts it. A setext or table delimiter
+   * needs the whole line, with no following mark delimiter or hard break. */
+  private escapeContinuation(text: string): string {
+    const entry = this.path.at(-1);
+    if (!entry?.node.isText || !entry.index || !('type' in entry.parent) || entry.parent.type.name !== 'paragraph') return text;
+    const { parent, index, node } = entry;
+    if (parent.child(index - 1).type.name !== this.options.hardBreakNodeName) return text;
+    const next = parent.maybeChild(index + 1);
+    const endsLine = !next && !node.marks.length;
+    const line = text.replace(/^ {1,3}/, '');
+    const indent = text.length - line.length;
+    const marker = /^(?:#{1,6}|[-+]|0{0,8}1[.)])/.exec(line)?.[0];
+    if (marker) {
+      const rest = line.slice(marker.length);
+      // Emphasis moves leading whitespace before its opening delimiter.
+      // A link or code span keeps that whitespace inside the delimiter.
+      const spaced =
+        /^[ \t]/.test(rest) ||
+        (!rest &&
+          !node.marks.length &&
+          /^[ \t]/.test(next?.text ?? '') &&
+          next?.marks.some((mark) => this.marks[mark.type.name]?.expelEnclosingWhitespace));
+      const heading = marker.startsWith('#');
+      if (heading ? spaced || (!rest && endsLine) : spaced && (!endsLine || /\S/.test(rest))) {
+        const at = indent + (heading ? 0 : marker.length - 1);
+        return `${text.slice(0, at)}\\${text.slice(at)}`;
+      }
+    }
+    if (!endsLine || !/^[-=:|]/.test(line)) return text;
+    const trimmed = line.trimEnd();
+    if (/^(?:=+|-+|(?:-[ \t]*){3,})$/.test(trimmed) || tableDelimiterAfterBreak(this.output.lastLine(), this.delim.length, trimmed)) {
+      return `${text.slice(0, indent)}\\${line}`;
+    }
+    return text;
   }
 
   /**
@@ -573,8 +629,7 @@ class LinearMarkdownSerializerState extends SerializerState {
   /**
    * Keep the streaming order of prosemirror-markdown 1.13.5. Since 1.14.1
    * renderInline buffers delimiters separately, while our node writers and
-   * markString need them in the output as they go. Only the first unmarked
-   * text can open a list, even inside a quote or after a list prefix.
+   * markString need them in the output as they go.
    */
   override renderInline(parent: PMNode, fromBlockStart = true): void {
     const mixStrike = this.marks.strike !== undefined && canMixStrikeAcrossMarkBoundary(parent, this.scanDelims);
@@ -584,11 +639,7 @@ class LinearMarkdownSerializerState extends SerializerState {
     this.atInlineStart = fromBlockStart;
     for (let index = 0; index <= parent.childCount; index++) {
       let node = parent.maybeChild(index);
-      let marks = node?.marks ?? [];
-      if (node?.type.name === this.options.hardBreakNodeName) {
-        const next = parent.maybeChild(index + 1);
-        marks = next && (!next.isText || /\S/.test(next.text ?? '')) ? marks.filter((mark) => mark.isInSet(next.marks)) : [];
-      }
+      let marks = this.inlineMarks(parent, index);
 
       // Move whitespace outside emphasis only at the edges of the run.
       let leading = trailing;
@@ -601,7 +652,7 @@ class LinearMarkdownSerializerState extends SerializerState {
           leading += text.slice(0, text.length - trimmed.length);
           text = trimmed;
         }
-        if (text && emphasis.some((mark) => !this.continuesMark(parent, index, mark))) {
+        if (text && emphasis.some((mark) => !mark.isInSet(this.inlineMarks(parent, index + 1)))) {
           const trimmed = text.trimEnd();
           trailing = text.slice(trimmed.length);
           text = trimmed;
@@ -637,14 +688,13 @@ class LinearMarkdownSerializerState extends SerializerState {
     this.atInlineStart = false;
   }
 
-  private continuesMark(parent: PMNode, index: number, mark: Mark): boolean {
-    // Keep 1.13.5's isMarkAhead lookahead. At a hard break it advanced
-    // twice, which affects which side of a closing mark gets a space.
-    for (let i = index + 1; i < parent.childCount; i += 2) {
-      const next = parent.child(i);
-      if (next.type.name !== this.options.hardBreakNodeName) return !!mark.isInSet(next.marks);
-    }
-    return false;
+  // Whitespace lookahead must use the same marks the break will actually
+  // carry. A mark on a later sibling cannot keep this one open.
+  private inlineMarks(parent: PMNode, index: number): readonly Mark[] {
+    const node = parent.maybeChild(index);
+    if (!node || node.type.name !== this.options.hardBreakNodeName) return node?.marks ?? [];
+    const next = parent.maybeChild(index + 1);
+    return next && (!next.isText || /\S/.test(next.text ?? '')) ? node.marks.filter((mark) => mark.isInSet(next.marks)) : [];
   }
 
   // tiptap-markdown's MarkdownSerializerState (src/serialize/state.js) from here on.
