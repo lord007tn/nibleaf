@@ -104,6 +104,21 @@ describe('a link whose label holds inline code (#660)', () => {
     }
   }
 
+  it('keeps the link on code after a bold and italic link to the same URL', () => {
+    const editor = editors.en;
+    const source = '***a [b](/u)***[`c`](/u)';
+    load(editor, source);
+    const saved = getMarkdown(editor);
+    expect(saved).toBe(source);
+    load(editor, saved);
+    expect(
+      textNodes(editor)
+        .filter(isCode)
+        .map((node) => [node.text, hrefOf(node)]),
+    ).toEqual([['c', '/u']]);
+    expect(getMarkdown(editor)).toBe(saved);
+  });
+
   it('editing the link from inside its code changes the whole label', () => {
     const editor = editors.en;
     load(editor, 'See [run `npm i` now](/old) for setup.');
