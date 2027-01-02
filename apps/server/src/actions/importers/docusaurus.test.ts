@@ -118,6 +118,7 @@ const fake = vi.hoisted(() => {
     $queryRaw: async (query: TemplateStringsArray) => {
       const sql = query.join('');
       if (sql.includes('gitSettingsRevisionFloor')) return [{ gitSettingsRevisionFloor: 0 }];
+      if (sql.includes('FROM git_connection')) return tables.gitConnection.all();
       return sql.includes('xmin') ? tables.gitConnection.all().map((row) => ({ ...row, saveVersion: '1' })) : [];
     },
     $executeRaw: async (query: TemplateStringsArray, rows: unknown[][]) => {

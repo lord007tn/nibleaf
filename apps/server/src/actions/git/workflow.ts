@@ -308,6 +308,14 @@ export const disconnectGitHub = async (projectId: string, actorUserId: string) =
   });
 };
 
+type SyncSettings = Pick<GitConnection, 'repository' | 'baseBranch' | 'headBranch' | 'contentPath'>;
+
+const sameSyncSettings = (current: SyncSettings | undefined, original: SyncSettings) =>
+  current?.repository === original.repository &&
+  current.baseBranch === original.baseBranch &&
+  current.headBranch === original.headBranch &&
+  current.contentPath === original.contentPath;
+
 export const connectGitHub = async (projectId: string, actorUserId: string, input: ConnectGitInput) => {
   const repository = normalizeRepository(input.repository);
   const baseBranch = normalizeGitBranch(input.baseBranch, 'Base branch');
@@ -356,15 +364,10 @@ export const connectGitHub = async (projectId: string, actorUserId: string, inpu
     ...(input.token ? { credentialEncrypted: encryptGitSecret(input.token), credentialFingerprint: gitCredentialFingerprint(input.token) } : {}),
     ...(generatedSecret ? { webhookSecretEncrypted: encryptGitSecret(generatedSecret) } : {}),
   };
-  const topologyChanged = Boolean(
-    existing &&
-      (existing.repository !== repository ||
-        existing.baseBranch !== baseBranch ||
-        existing.headBranch !== headBranch ||
-        existing.contentPath !== contentPath ||
-        existing.importBranchId !== (input.importBranchId || null) ||
-        existing.importLanguageId !== (input.importLanguageId || null)),
-  );
+  const settingsChanged = existing !== null && !sameSyncSettings(existing, update);
+  const topologyChanged =
+    settingsChanged ||
+    (existing !== null && (existing.importBranchId !== update.importBranchId || existing.importLanguageId !== update.importLanguageId));
   // What was agreed is kept when only the token changes, so the commits it was read from are too.
   const readFrom = existing && !topologyChanged ? {} : { remoteBaseSha: baseSha, remoteHeadSha: headSha };
   // Provider reads finish before opening this transaction. Hold the row lock
@@ -382,7 +385,12 @@ export const connectGitHub = async (projectId: string, actorUserId: string, inpu
         if (locked.length === 0) throw changed();
         saved = await tx.gitConnection.update({
           where: { id: existing.id, projectId },
-          data: { ...update, ...readFrom, settingsRevision: { increment: 1 } },
+          data: {
+            ...update,
+            ...readFrom,
+            ...(settingsChanged && existing.lastSyncStatus === 'RUNNING' ? { lastSyncStatus: 'IDLE' } : {}),
+            settingsRevision: { increment: 1 },
+          },
         });
       } else {
         // A reconnect carries the revision on past the last disconnected connection's (#915), so a form left open
@@ -1414,6 +1422,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
   const operation = await claimGitOperation(operationId);
   if (!operation) return;
   const connection = operation.connection;
+  const lockCurrentSettings = async (tx: Prisma.TransactionClient) => sameSyncSettings(await lockGitConnection(tx, connection.id), connection);
   try {
     const provider = providerFor(connection);
     const request = (operation.request ?? {}) as unknown as QueueGitInput;
@@ -1888,15 +1897,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     ) {
       await prisma.$transaction(async (tx) => {
         // A reconnect may have cleared the agreements while the provider was answering.
-        const settings = await lockGitConnection(tx, connection.id);
-        if (
-          !settings ||
-          settings.repository !== connection.repository ||
-          settings.baseBranch !== connection.baseBranch ||
-          settings.headBranch !== connection.headBranch ||
-          settings.contentPath !== connection.contentPath
-        )
-          return;
+        if (!(await lockCurrentSettings(tx))) return;
         const [open] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "git_pull_request"
           WHERE "connectionId"=${connection.id} AND "headBranch"=${sourceBranch} AND state='open'
           AND ("headRepository" IS NULL OR lower("headRepository") = lower(${connection.repository}))
@@ -1922,19 +1923,22 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         body: pullRequestBody(operation, requestBody, changes, previewUrl),
       });
     }
-    await prisma.$transaction([
-      prisma.gitConnection.update({
-        where: { id: connection.id },
-        data: {
-          // Only when this sync read it: a commit to the Nibleaf branch has not seen what is new on the base branch.
-          ...(readsBaseBranch ? { remoteBaseSha: baseSha } : {}),
-          ...(headBranchSha ? { remoteHeadSha: headBranchSha } : {}),
-          lastSyncStatus: 'SUCCEEDED',
-          lastSyncError: null,
-          lastSyncedAt: new Date(),
-        },
-      }),
-      prisma.gitSyncOperation.update({
+    await prisma.$transaction(async (tx) => {
+      const current = await lockCurrentSettings(tx);
+      if (current) {
+        await tx.gitConnection.update({
+          where: { id: connection.id },
+          data: {
+            // Only when this sync read it: a commit to the Nibleaf branch has not seen what is new on the base branch.
+            ...(readsBaseBranch ? { remoteBaseSha: baseSha } : {}),
+            ...(headBranchSha ? { remoteHeadSha: headBranchSha } : {}),
+            lastSyncStatus: 'SUCCEEDED',
+            lastSyncError: null,
+            lastSyncedAt: new Date(),
+          },
+        });
+      }
+      await tx.gitSyncOperation.update({
         where: { id: operation.id },
         data: {
           status: 'SUCCEEDED',
@@ -1945,19 +1949,26 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           error: null,
           completedAt: new Date(),
         },
-      }),
-    ]);
-    await audit(connection, operation.requestedById, `operation.${operation.kind.toLowerCase()}.succeeded`, {
-      operationId,
-      changedFiles: changes.length + deletions.size,
-      ...(skipped.size > 0 ? { skippedFiles: skipped.size } : {}),
-      ...(withoutHistory.length > 0 ? { pagesOverHistoryLimit: withoutHistory.slice(0, 20) } : {}),
-      ...(readsBaseBranch ? { baseBranch: operation.baseBranch, baseBranchSha: remoteSha } : {}),
-      ...(headBranchSha ? { headBranch: operation.headBranch, headBranchSha } : {}),
-      commitSha: operation.kind === 'PULL' ? (pull?.headSha ?? finalSha) : finalSha,
-      pullRequest: pull?.number,
-      previewId: preview?.id,
-    });
+      });
+      // The next sync reads branch positions from the audit log. Save them under the same lock.
+      await audit(
+        connection,
+        operation.requestedById,
+        `operation.${operation.kind.toLowerCase()}.succeeded`,
+        {
+          operationId,
+          changedFiles: changes.length + deletions.size,
+          ...(skipped.size > 0 ? { skippedFiles: skipped.size } : {}),
+          ...(withoutHistory.length > 0 ? { pagesOverHistoryLimit: withoutHistory.slice(0, 20) } : {}),
+          ...(current && readsBaseBranch ? { baseBranch: operation.baseBranch, baseBranchSha: remoteSha } : {}),
+          ...(current && headBranchSha ? { headBranch: operation.headBranch, headBranchSha } : {}),
+          commitSha: operation.kind === 'PULL' ? (pull?.headSha ?? finalSha) : finalSha,
+          pullRequest: pull?.number,
+          previewId: preview?.id,
+        },
+        tx,
+      );
+    }, GIT_APPLY_TRANSACTION);
     if (operation.idempotencyKey.startsWith('webhook-')) {
       await prisma.gitWebhookDelivery.updateMany({
         where: { connectionId: connection.id, providerDeliveryId: operation.idempotencyKey.slice('webhook-'.length) },
@@ -1973,10 +1984,12 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           data: { status: 'FAILED', error: failure.stored, processedAt: new Date() },
         });
       }
-      await prisma.$transaction([
-        prisma.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'FAILED', lastSyncError: failure.stored } }),
-        prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'FAILED', error: failure.stored, completedAt: new Date() } }),
-      ]);
+      await prisma.$transaction(async (tx) => {
+        if (await lockCurrentSettings(tx)) {
+          await tx.gitConnection.update({ where: { id: connection.id }, data: { lastSyncStatus: 'FAILED', lastSyncError: failure.stored } });
+        }
+        await tx.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'FAILED', error: failure.stored, completedAt: new Date() } });
+      }, GIT_APPLY_TRANSACTION);
     } catch (writeError) {
       throw reportFailure(writeError, operation.id, connection.projectId);
     }
