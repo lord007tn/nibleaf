@@ -6,8 +6,8 @@ import { logger } from '@nibleaf/logger';
 import type { GitConfigStored } from '@nibleaf/validators';
 import { z } from 'zod';
 import { AppError, badRequest } from '@/errors';
-import { nextDeploymentVersion, withPublishLock } from './deployments';
-import { importFromGitProvider } from './git-import';
+import { nextDeploymentVersion, restoredSince, withPublishLock } from './deployments';
+import { type GitImportSummary, importFromGitProvider } from './git-import';
 import { isWebhookFailure } from './git-webhook-error';
 import { describeError } from './importers/describe-error';
 import { logPlatformEvent } from './platform-events';
@@ -87,7 +87,7 @@ const patchStoredGitConfig = async (projectId: string, patch: Partial<GitConfigS
 export const webhookPublishAuthor = (organizationId: string): Promise<{ userId: string } | null> =>
   prisma.member.findFirst({ where: { organizationId, orgRole: 'owner' }, select: { userId: true } });
 
-const enqueueWebhookPublish = async (organizationId: string, projectId: string, branch: string): Promise<void> => {
+const enqueueWebhookPublish = async (organizationId: string, projectId: string, branch: string, firstVersion: number) => {
   const project = await prisma.project.findUnique({ where: { id: projectId }, select: { takedownAt: true } });
   if (project?.takedownAt) {
     throw badRequest('This site has been taken down by the platform moderators and cannot be published.', { projectId });
@@ -99,17 +99,20 @@ const enqueueWebhookPublish = async (organizationId: string, projectId: string, 
   // same bounds, version-conflict retries), so a first-title address adoption
   // in progress commits first, and a later one sees this PENDING row and keeps
   // the address being published.
-  const deployment = await withPublishLock(projectId, async (tx) =>
-    tx.deployment.create({
+  const deployment = await withPublishLock(projectId, async (tx) => {
+    const version = await nextDeploymentVersion(tx, projectId);
+    if (version > firstVersion && (await restoredSince(tx, projectId, firstVersion))) return null;
+    return tx.deployment.create({
       data: {
         projectId,
-        version: await nextDeploymentVersion(tx, projectId),
+        version,
         status: 'PENDING',
         createdById: owner?.userId ?? null,
         commitMessage: `Sync from git push (${branch})`,
       },
-    }),
-  );
+    });
+  });
+  if (!deployment) return 'publish:restored';
   const jobData: PublishDeploymentJobData = { deploymentId: deployment.id, projectId, auto: true };
   await createJob(QueueNames.PUBLISH, { name: 'publish-deployment', data: jobData });
   logPlatformEvent('publish_clicked', {
@@ -126,19 +129,13 @@ const enqueueWebhookPublish = async (organizationId: string, projectId: string, 
  * and in `lastSyncStatus`/`lastSyncError`, never in the webhook response.
  */
 export const runGitWebhookSync = async (organizationId: string, projectId: string, branch: string): Promise<void> => {
+  let firstVersion: number;
+  let summary: GitImportSummary;
   try {
-    const summary = await importFromGitProvider(organizationId, projectId);
-    const { imported, updated, skipped, files, listingIncomplete } = summary;
-    // Re-read AFTER the import: importFromGitProvider updates the website Git settings
-    // (connected/lastImportedAt), so patching before it finishes would be lost.
-    await patchStoredGitConfig(projectId, {
-      lastSyncAt: new Date().toISOString(),
-      lastSyncStatus: 'ok',
-      lastSyncError: undefined,
-    });
-    logger.info({ projectId, imported, updated, skipped, files }, 'git webhook sync imported');
-    // An incomplete list may not even reach the content folder. Do not publish unrelated drafts.
-    if ((listingIncomplete || skipped) && !imported && !updated) return;
+    // Even two restores of the same target get distinct deployment versions.
+    // Do not hold the publish lock across network requests.
+    firstVersion = await nextDeploymentVersion(prisma, projectId);
+    summary = await importFromGitProvider(organizationId, projectId);
   } catch (error) {
     const reason = error instanceof AppError ? error.details?.reason : undefined;
     await patchStoredGitConfig(projectId, {
@@ -150,14 +147,21 @@ export const runGitWebhookSync = async (organizationId: string, projectId: strin
     return;
   }
 
-  const git = await getStoredGitConfig(projectId);
-  if (git.autoPublish === true) {
-    try {
-      await enqueueWebhookPublish(organizationId, projectId, branch);
-    } catch (error) {
-      // Content synced fine — a publish enqueue failure (redis down, takedown)
-      // must not flip the sync status; the user can still publish manually.
-      logger.warn({ cause: describeError(error), projectId }, 'git webhook auto-publish failed; content was imported');
+  const { imported, updated, skipped, files, listingIncomplete } = summary;
+  logger.info({ projectId, imported, updated, skipped, files }, 'git webhook sync imported');
+  let reason: string | undefined;
+  try {
+    // An incomplete list may not even reach the content folder. Do not publish unrelated drafts.
+    const nothingImported = (listingIncomplete || skipped) && !imported && !updated;
+    if (!nothingImported && (await getStoredGitConfig(projectId)).autoPublish === true) {
+      reason = await enqueueWebhookPublish(organizationId, projectId, branch, firstVersion);
     }
+  } catch (error) {
+    logger.warn({ cause: describeError(error), projectId }, 'git webhook auto-publish failed; content was imported');
   }
+  await patchStoredGitConfig(projectId, {
+    lastSyncAt: new Date().toISOString(),
+    lastSyncStatus: 'ok',
+    lastSyncError: reason,
+  }).catch((error) => logger.warn({ cause: describeError(error), projectId }, 'git webhook sync result could not be saved'));
 };

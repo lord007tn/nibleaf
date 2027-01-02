@@ -89,6 +89,8 @@ export function GitPipeline({
   const live = pipelineLive(newestLiveDeployment(deployments, liveDeployments));
 
   const reason = sync.kind === 'syncFailed' && sync.error ? importReasonKey(sync.error) : undefined;
+  const importWarning = sync.kind === 'synced' || sync.kind === 'imported' ? gitImportWarning(t, git.lastImportWarning) : undefined;
+  const publishWarning = sync.kind === 'synced' && git.lastSyncError === 'publish:restored' ? t('settings.git.pipeline.restored') : undefined;
   const importDetail =
     sync.kind === 'syncFailed'
       ? `${t('settings.git.pipeline.syncFailed', { when: dateTime(sync.at) })}${reason ? ` — ${t(reason)}` : ''}`
@@ -114,7 +116,7 @@ export function GitPipeline({
           tone={sync.tone}
           label={t('settings.git.pipeline.import')}
           detail={importDetail}
-          warning={sync.kind === 'synced' || sync.kind === 'imported' ? gitImportWarning(t, git.lastImportWarning) : undefined}
+          warning={[importWarning, publishWarning].filter(Boolean).join(' ')}
           action={
             // Busy stays in the tab order (aria-disabled, not :disabled), so a press keeps keyboard focus.
             <Button

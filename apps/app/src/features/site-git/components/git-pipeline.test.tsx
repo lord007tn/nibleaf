@@ -117,6 +117,18 @@ describe('GitPipeline over the deployments queries', () => {
     ).toEqual([queryKeys.deployments.all('site-1'), liveDeploymentsKey('site-1')]);
   });
 
+  it.each(['en', 'ar'] as const)('explains a skipped publish alongside the import warning in %s', async (locale) => {
+    await setLanguage(locale);
+    const git = { lastSyncAt: EARLY, lastSyncStatus: 'ok', lastSyncError: 'publish:restored' } as const;
+    await render({ git: { ...git, lastImportWarning: { overLimit: 2, listingIncomplete: false } } });
+    const warning = t('settings.git.pipeline.restored', {}, locale);
+    expect(host.textContent).toContain(warning);
+    expect(host.textContent).toContain(t('settings.git.import.leftOut', { count: 2, limit: 500 }, locale));
+    expect(host.textContent).not.toContain('publish:restored');
+    await render({ git: { ...git, lastImportedAt: LATE } });
+    expect(host.textContent).not.toContain(warning);
+  });
+
   it('shows no attempts as no builds and not live', async () => {
     await render();
     expect(steps()).toEqual([

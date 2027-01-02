@@ -5,6 +5,7 @@ const reasons = new Set([
   'github_unavailable',
   'no_pages',
   'import:failed',
+  'publish:restored',
 ]);
 
 export const isWebhookFailure = (value: unknown): value is string => typeof value === 'string' && reasons.has(value);

@@ -1675,6 +1675,7 @@
   "settings_git_saveerror": "Could not save Git settings",
   "settings_git_save": "Save",
   "settings_git_pipeline_lastsync": "Last push sync {when}",
+  "settings_git_pipeline_restored": "A version was restored during import. Automatic publishing was skipped. Review the drafts before publishing.",
   "settings_git_pipeline_syncfailed": "Push sync failed {when}",
   "settings_git_webhook_title": "Deploy on push",
   "settings_git_webhook_description": "Update your docs automatically on every push to the deployment branch.",

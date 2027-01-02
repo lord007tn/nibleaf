@@ -96,6 +96,13 @@ async function saveConnection(values: GitConnectionValues) {
 describe('a repository save through the real validator and merge', () => {
   const draft = (overrides: Partial<GitConnectionValues>) => ({ ...gitConnectionValues(STORED), ...overrides });
 
+  it('returns only a known reason when the push imported successfully', async () => {
+    db.git = { ...db.git, lastSyncStatus: 'ok', lastSyncError: 'publish:restored' };
+    expect((await saveConnection(draft({}))).git.lastSyncError).toBe('publish:restored');
+    db.git = { ...db.git, lastSyncError: 'publish:restored private text' };
+    expect((await saveConnection(draft({}))).git.lastSyncError).toBeUndefined();
+  });
+
   it('preserves the last import warning across an unchanged repository settings save', async () => {
     const lastImportWarning = { overLimit: 4, listingIncomplete: false };
     db.git = { ...db.git, lastSyncStatus: 'ok', lastImportWarning };

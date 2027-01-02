@@ -1703,6 +1703,7 @@
   "settings_git_saveerror": "تعذّر حفظ إعدادات Git",
   "settings_git_save": "حفظ",
   "settings_git_pipeline_lastsync": "آخر مزامنة عبر الدفع {when}",
+  "settings_git_pipeline_restored": "استُعيد إصدار أثناء الاستيراد، فتخطّى النظام النشر التلقائي. راجع المسودات قبل النشر.",
   "settings_git_pipeline_syncfailed": "فشلت مزامنة الدفع {when}",
   "settings_git_webhook_title": "النشر عند الدفع",
   "settings_git_webhook_description": "حدّث مستنداتك تلقائيًا مع كل دفع إلى فرع النشر.",

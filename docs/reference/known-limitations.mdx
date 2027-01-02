@@ -122,7 +122,7 @@ Switching a public site to **Team only** does not clear copies already held by a
 
 Someone who opened a pull request preview can still load its files for up to 15 seconds after the preview ends. Wait at least that long before checking that access has ended. [#1194](https://github.com/lord007tn/nibleaf/issues/1194)
 
-A Git push still importing when you restore can publish over the restored site. Pause pushes and wait for imports and automatic publishes to finish before restoring. Check the live page afterward. [#1088](https://github.com/lord007tn/nibleaf/issues/1088)
+If you restore a version while a Git push is importing, Nibleaf skips automatic publishing for that push. The imported changes stay in drafts. Check **Settings → Git** and review the drafts before publishing manually. [#1088](https://github.com/lord007tn/nibleaf/issues/1088)
 
 The older one-way Git import and **Promote into main** can overwrite pages without saving the previous text in page history. First choose **Settings → Exports → One-time export → Download the original Markdown ZIP** to save drafts. [Portable exports](#operations-and-recovery) omit them. [#1083](https://github.com/lord007tn/nibleaf/issues/1083)
 

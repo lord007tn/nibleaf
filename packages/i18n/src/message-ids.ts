@@ -2163,6 +2163,7 @@ export const MESSAGE_IDS = {
   'settings.git.saveError': 'settings_git_saveerror',
   'settings.git.save': 'settings_git_save',
   'settings.git.pipeline.lastSync': 'settings_git_pipeline_lastsync',
+  'settings.git.pipeline.restored': 'settings_git_pipeline_restored',
   'settings.git.pipeline.syncFailed': 'settings_git_pipeline_syncfailed',
   'settings.git.webhook.title': 'settings_git_webhook_title',
   'settings.git.webhook.description': 'settings_git_webhook_description',

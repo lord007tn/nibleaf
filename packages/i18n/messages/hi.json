@@ -1600,6 +1600,7 @@
   "settings_git_saveerror": "Git सेटिंग्स सहेजी नहीं जा सकीं",
   "settings_git_save": "सहेजें",
   "settings_git_pipeline_lastsync": "अंतिम पुश सिंक {when}",
+  "settings_git_pipeline_restored": "इम्पोर्ट के दौरान एक वर्शन बहाल किया गया, इसलिए अपने आप पब्लिश नहीं किया गया। पब्लिश करने से पहले ड्राफ़्ट की समीक्षा करें।",
   "settings_git_pipeline_syncfailed": "पुश सिंक विफल {when}",
   "settings_git_webhook_title": "पुश पर तैनात करें",
   "settings_git_webhook_description": "डिप्लॉयमेंट ब्रांच पर हर पुश के साथ अपने दस्तावेज़ अपने आप अपडेट करें।",

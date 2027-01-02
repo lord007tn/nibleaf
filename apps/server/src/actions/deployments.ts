@@ -830,6 +830,20 @@ export const createDeployment = async (
   return result;
 };
 
+/** A restore copies the target snapshot when it reserves its own version.
+ * Check the copy too: a manual publish can have the same message. Only
+ * compare snapshots for the named source on this site, inside PostgreSQL. */
+export const restoredSince = async (tx: Prisma.TransactionClient, projectId: string, firstVersion: number) => {
+  const restores = await tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM deployment r JOIN deployment source
+      ON source."projectId" = r."projectId"
+      AND source.version = substring(r."commitMessage" from '^Rollback to v([0-9]{1,10})$')::bigint
+    WHERE r."projectId" = ${projectId} AND r.version >= ${firstVersion}
+      AND source.version < r.version AND r.snapshot = source.snapshot
+    LIMIT 1`;
+  return restores.length > 0;
+};
+
 /** Re-publish a previous READY deployment's snapshot as a new deployment. */
 export const rollbackDeployment = async (organizationId: string, projectId: string, deploymentId: string, userId: string, locale?: string) => {
   const project = await assertProjectInOrg(organizationId, projectId);
