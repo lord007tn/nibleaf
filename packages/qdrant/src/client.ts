@@ -115,6 +115,7 @@ const ensureNotAborted = (signal?: AbortSignal): void => signal?.throwIfAborted(
 export class QdrantClient {
   readonly alias: string;
   readonly collection: string;
+  readonly host: string;
   readonly vectorSize: number;
   private readonly sdk: QdrantSdkClient;
 
@@ -122,6 +123,7 @@ export class QdrantClient {
     this.alias = options.alias ?? 'nibleaf_search_active';
     this.vectorSize = options.vectorSize ?? 1536;
     this.collection = `${this.alias}_${options.schemaVersion ?? 'v1'}_${this.vectorSize}`;
+    this.host = new URL(options.url).hostname;
     this.sdk =
       options.client ??
       new QdrantSdkClient({

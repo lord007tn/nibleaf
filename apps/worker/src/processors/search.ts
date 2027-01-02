@@ -4,13 +4,20 @@ import { keys as clickHouseKeys, clickHouseWritesEnabled } from '@nibleaf/clickh
 import { Prisma, prisma } from '@nibleaf/database';
 import { createLogger } from '@nibleaf/logger';
 import { getQdrantClient, type QdrantFilter, type QdrantIndexedPoint, type QdrantPoint } from '@nibleaf/qdrant';
-import { chunkSearchDocument, type SearchChunk, type SearchChunkSource, searchEmbeddingText, sparseVectorForChunk } from '@nibleaf/search';
+import {
+  chunkSearchDocument,
+  requestFailure,
+  type SearchChunk,
+  type SearchChunkSource,
+  searchEmbeddingText,
+  sparseVectorForChunk,
+} from '@nibleaf/search';
 import { resolveWorkspaceAi, workspaceEmbeddingProvider } from '@nibleaf/search/workspace';
 import { displayTitle } from '@nibleaf/shared/page-title';
 import { readerSections } from '@nibleaf/shared/reader-headings';
 import { extractHeadings, type SiteSnapshot } from '@nibleaf/shared/site';
 import { buildUsageEvent, deterministicUsageEventId } from '@nibleaf/usage';
-import type { Job } from 'bullmq';
+import { type Job, UnrecoverableError } from 'bullmq';
 import { z } from 'zod';
 import { env } from '../env';
 import { DurableUsageEnqueueError, enqueueUsageEvents } from '../lib/usage-ingest';
@@ -23,6 +30,8 @@ const LOGICAL_INDEX_ID = 'nibleaf-hybrid-search';
 // those calls so a slow-but-live worker cannot be reclaimed concurrently.
 const RUN_CLAIM_TTL_MS = Math.max(env.SEARCH_EMBEDDING_TIMEOUT_MS, env.QDRANT_TIMEOUT_MS) + 60_000;
 const RUN_CLAIM_ATTEMPTS = 3;
+// The queue's longer retry window is for temporary failures only.
+const OTHER_FAILURE_ATTEMPTS = 3;
 
 const projectFilter = (projectId: string): QdrantFilter => ({ must: [{ key: 'project_id', match: { value: projectId } }] });
 const deploymentFilter = (projectId: string, deploymentId: string): QdrantFilter => ({
@@ -164,6 +173,13 @@ class SearchIndexFailure extends Error {
 
 class SearchRunBusy extends Error {}
 
+/** Another run for the site finishes on its own, so waiting for it is temporary too. */
+const isLastAttempt = (job: Job, error: unknown) => {
+  const queued = job.opts.attempts ?? 1;
+  const temporary = error instanceof SearchRunBusy || requestFailure(error).temporary;
+  return job.attemptsMade + 1 >= (temporary ? queued : Math.min(queued, OTHER_FAILURE_ATTEMPTS));
+};
+
 const claimRun = async (data: ReindexProjectJobData, deployment: { id: string }, jobId: string) => {
   for (let attempt = 0; attempt < RUN_CLAIM_ATTEMPTS; attempt += 1) {
     try {
@@ -247,7 +263,7 @@ const claimRun = async (data: ReindexProjectJobData, deployment: { id: string },
           });
         }
 
-        if (run.jobId && run.jobId !== jobId) throw new SearchRunBusy('Search index run belongs to a different durable job.');
+        if (run.jobId && run.jobId !== jobId) throw new Error('Search index run belongs to a different durable job.');
         if (run.status === 'READY' || run.status === 'DISABLED') return { kind: 'terminal' as const, run };
         const expired = run.claimExpiresAt ? run.claimExpiresAt <= now : run.updatedAt <= staleBefore;
         if (run.status === 'RUNNING' && run.claimToken && !expired) throw new SearchRunBusy('Search index run is actively claimed.');
@@ -291,7 +307,7 @@ const claimRun = async (data: ReindexProjectJobData, deployment: { id: string },
       });
     } catch (error) {
       const raced = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
-      if (raced && attempt < RUN_CLAIM_ATTEMPTS - 1) continue;
+      if (raced) continue;
       throw error;
     }
   }
@@ -313,7 +329,7 @@ const renewRunClaim = async (run: { id: string; claimToken: string }) => {
  * embedding input hash matches. Only genuinely new/changed chunks are sent to
  * the embedding provider, and stale points are deleted after successful writes.
  */
-export async function handleSearchJobs(job: Job<ReindexProjectJobData>) {
+async function runSearchJob(job: Job<ReindexProjectJobData>) {
   const client = getQdrantClient();
   if (job.name === 'delete-project') {
     if (!client) return { disabled: true };
@@ -383,7 +399,7 @@ export async function handleSearchJobs(job: Job<ReindexProjectJobData>) {
     ]);
     if (!project) throw new SearchIndexFailure('project_not_found', 0, []);
     const snapshot = deployment.snapshot as unknown as SiteSnapshot;
-    const provider = workspaceEmbeddingProvider(ai);
+    const provider = workspaceEmbeddingProvider(ai, { sdkRetries: false });
     if (provider.dimensions !== client.vectorSize) throw new SearchIndexFailure('vector_size_mismatch', 0, []);
 
     const visibility = project.accessMode === 'PUBLIC' ? 'public' : 'private';
@@ -590,6 +606,30 @@ export async function handleSearchJobs(job: Job<ReindexProjectJobData>) {
         completedAt: new Date(),
       },
     });
+    if (isLastAttempt(job, error)) {
+      log.error(
+        {
+          projectId: job.data.projectId,
+          deploymentId: deployment.id,
+          runId: run.id,
+          attempts: job.attemptsMade + 1,
+          errorCode: failure.errorCode,
+          reason: requestFailure(failure.cause ?? failure, client.host),
+        },
+        'search indexing failed and will not be retried',
+      );
+    }
+    throw error;
+  }
+}
+
+export async function handleSearchJobs(job: Job<ReindexProjectJobData>) {
+  try {
+    return await runSearchJob(job);
+  } catch (error) {
+    if (isLastAttempt(job, error) && job.attemptsMade + 1 < (job.opts.attempts ?? 1)) {
+      throw new UnrecoverableError(error instanceof Error ? error.message : String(error));
+    }
     throw error;
   }
 }

@@ -39,7 +39,10 @@ export const QUEUE_CONFIGS: Record<QueueNames, QueueConfigEntry> = {
   },
   [QueueNames.SEARCH]: {
     concurrency: env.SEARCH_CONCURRENCY,
-    defaultJobOptions: { ...DEFAULT_JOB_OPTIONS, attempts: 3 },
+    // Ten exponential attempts span 8.5 minutes, so an outage of five minutes ends
+    // with the version indexed. The processor stops failures that are not temporary
+    // at three (`OTHER_FAILURE_ATTEMPTS`).
+    defaultJobOptions: { ...DEFAULT_JOB_OPTIONS, attempts: 10 },
     lockDuration: 5 * MINUTE_MS,
     stalledInterval: 30_000,
     maxStalledCount: 2,
