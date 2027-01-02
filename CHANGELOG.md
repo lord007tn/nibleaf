@@ -7,6 +7,7 @@ for downloadable self-host assets.
 
 - The banner settings now explain that a closed banner stays hidden in the reader’s browser until its message changes.
 - Git sync now distinguishes GitHub rate limits from permission errors and gives steps for fixing file and repository problems.
+- The admin panel now offers Reload after an update or a failed page load, so an open form stays in place until you choose to reload.
 - Making a site private now requires sign-in immediately on every Nibleaf server. The confirmation explains how long browsers and CDNs may still show previously cached pages and files.
 - The site banner settings now use the word for closing in Bengali, Chinese, French, German, Hindi, Portuguese, Russian, Spanish and Urdu. So does the banner's close button in French, Hindi, Portuguese, Spanish and Urdu.
 - Import warnings, GitBook previews and one-way Git errors now hide credentials and query strings from source links.
