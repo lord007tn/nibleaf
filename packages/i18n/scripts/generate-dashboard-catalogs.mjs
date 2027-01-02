@@ -69,7 +69,18 @@ export function generateDashboardCatalogs() {
         identifier,
       ]),
     );
-    await compilerFs.promises.writeFile(join(outdir, 'message-aliases.json'), `${JSON.stringify(aliases)}\n`);
+    // Select by canonical ID, including marketing IDs behind site.arabic*
+    // keys. Re-export under that ID so the browser needs no alias table.
+    const english = JSON.parse(await fs.promises.readFile(new URL('../messages/en.json', import.meta.url), 'utf8'));
+    const { locales } = JSON.parse(await fs.promises.readFile(new URL('../project.inlang/settings.json', import.meta.url), 'utf8'));
+    const names = Object.keys(english)
+      .filter((id) => id !== '$schema' && !/^(admin|marketing|blog|email)[_.]/.test(id))
+      .map((id) => (Object.hasOwn(aliases, id) ? `${aliases[id]} as ${JSON.stringify(id)}` : id));
+    await compilerFs.promises.mkdir(join(outdir, 'browser'), { recursive: true });
+    for (const locale of locales) {
+      const entry = `export { ${names.join(', ')} } from "../messages/${locale}.js";\n`;
+      await compilerFs.promises.writeFile(join(outdir, 'browser', `${locale}.ts`), entry);
+    }
   });
   publication = next.catch(() => undefined);
   return next;

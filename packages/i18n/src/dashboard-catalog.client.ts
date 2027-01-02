@@ -1,29 +1,33 @@
-import generatedAliases from './generated/dashboard/message-aliases.json';
-import * as english from './generated/dashboard/messages/en.js';
+import * as english from './generated/dashboard/browser/en';
 import type { Locale } from './locales';
+import type { MESSAGE_IDS } from './message-ids';
 import type { MessageFn } from './message-types';
 import { registerLanguagePreparation } from './runtime';
+
+// The app typechecks against this same conditional export. Literal keys,
+// computed unions and keys passed through helpers must all resolve here.
+type Keys = typeof MESSAGE_IDS;
+export type MessageKey = { [K in keyof Keys]: Keys[K] extends keyof typeof english ? K : never }[keyof Keys];
 
 type Catalog = Readonly<Record<string, MessageFn>>;
 
 // Literal import paths keep each locale an independent dynamic entry point.
 // English is always available for a missing key or an unavailable download.
 const imports = {
-  ar: () => import('./generated/dashboard/messages/ar.js'),
-  'zh-CN': () => import('./generated/dashboard/messages/zh-CN.js'),
-  hi: () => import('./generated/dashboard/messages/hi.js'),
-  es: () => import('./generated/dashboard/messages/es.js'),
-  fr: () => import('./generated/dashboard/messages/fr.js'),
-  bn: () => import('./generated/dashboard/messages/bn.js'),
-  'pt-BR': () => import('./generated/dashboard/messages/pt-BR.js'),
-  ru: () => import('./generated/dashboard/messages/ru.js'),
-  ur: () => import('./generated/dashboard/messages/ur.js'),
-  id: () => import('./generated/dashboard/messages/id.js'),
-  de: () => import('./generated/dashboard/messages/de.js'),
+  ar: () => import('./generated/dashboard/browser/ar'),
+  'zh-CN': () => import('./generated/dashboard/browser/zh-CN'),
+  hi: () => import('./generated/dashboard/browser/hi'),
+  es: () => import('./generated/dashboard/browser/es'),
+  fr: () => import('./generated/dashboard/browser/fr'),
+  bn: () => import('./generated/dashboard/browser/bn'),
+  'pt-BR': () => import('./generated/dashboard/browser/pt-BR'),
+  ru: () => import('./generated/dashboard/browser/ru'),
+  ur: () => import('./generated/dashboard/browser/ur'),
+  id: () => import('./generated/dashboard/browser/id'),
+  de: () => import('./generated/dashboard/browser/de'),
 };
 
 const englishCatalog = english as unknown as Catalog;
-const aliases = generatedAliases as Readonly<Record<string, string>>;
 const catalogs = new Map<Locale, Catalog>([['en', englishCatalog]]);
 const pending = new Map<Locale, Promise<boolean>>();
 const failures = new Map<Locale, unknown>();
@@ -31,10 +35,7 @@ const failures = new Map<Locale, unknown>();
 /** Why the latest download of `locale` failed, for the app's recovery. */
 export const dashboardLocaleFailure = (locale: Locale): unknown => failures.get(locale);
 
-export const dashboardMessage = (id: string, locale: Locale): MessageFn | undefined => {
-  const identifier = aliases[id] ?? id;
-  return catalogs.get(locale)?.[identifier] ?? englishCatalog[identifier];
-};
+export const dashboardMessage = (id: string, locale: Locale): MessageFn | undefined => catalogs.get(locale)?.[id] ?? englishCatalog[id];
 
 // The app supplies its optional-load wrapper: a failed catalog is reported to
 // the caller and never triggers the stale-route document reload.

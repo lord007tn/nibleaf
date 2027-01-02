@@ -1,6 +1,6 @@
+import type { MessageKey } from '@nibleaf/i18n/dashboard-catalog';
 import { useCallback, useSyncExternalStore } from 'react';
 import type { Locale } from './locales';
-import type { MessageKey } from './message-ids';
 import { getLocale, type MessageVariables, renderedLocale, setLanguage, subscribeLanguage } from './runtime';
 import { translateFn } from './translate';
 
