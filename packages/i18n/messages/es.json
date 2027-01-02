@@ -1654,6 +1654,7 @@
   "settings_git_saveerror": "No se pudo guardar la configuración de Git",
   "settings_git_save": "Guardar",
   "settings_git_pipeline_lastsync": "Última sincronización push {when}",
+  "settings_git_pipeline_restored": "Se restauró una versión durante la importación y se omitió la publicación automática. Revisa los borradores antes de publicar.",
   "settings_git_pipeline_syncfailed": "Error en la sincronización push {when}",
   "settings_git_webhook_title": "Implementar al presionar",
   "settings_git_webhook_description": "Actualiza tus documentos automáticamente con cada envío a la rama de despliegue.",

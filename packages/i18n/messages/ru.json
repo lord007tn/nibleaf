@@ -1668,6 +1668,7 @@
   "settings_git_saveerror": "Не удалось сохранить настройки Git.",
   "settings_git_save": "Сохранить",
   "settings_git_pipeline_lastsync": "Последняя синхронизация {when}",
+  "settings_git_pipeline_restored": "Во время импорта восстановили версию, поэтому автоматическую публикацию пропустили. Проверьте черновики перед публикацией.",
   "settings_git_pipeline_syncfailed": "Не удалось выполнить push-синхронизацию {when}",
   "settings_git_webhook_title": "Развертывание при нажатии",
   "settings_git_webhook_description": "Обновляйте документацию автоматически при каждом пуше в ветку развёртывания.",

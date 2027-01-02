@@ -1654,6 +1654,7 @@
   "settings_git_saveerror": "Git-Einstellungen konnten nicht gespeichert werden",
   "settings_git_save": "Speichern",
   "settings_git_pipeline_lastsync": "Letzte Push-Synchronisierung {when}",
+  "settings_git_pipeline_restored": "Während des Imports wurde eine Version wiederhergestellt. Die automatische Veröffentlichung wurde übersprungen. Prüfen Sie die Entwürfe vor der Veröffentlichung.",
   "settings_git_pipeline_syncfailed": "Push-Synchronisierung fehlgeschlagen {when}",
   "settings_git_webhook_title": "Bereitstellung per Push",
   "settings_git_webhook_description": "Aktualisieren Sie Ihre Dokumentation automatisch bei jedem Push auf den Bereitstellungsbranch.",

@@ -1599,6 +1599,7 @@
   "settings_git_saveerror": "无法保存 Git 设置",
   "settings_git_save": "保存",
   "settings_git_pipeline_lastsync": "最后推送同步 {when}",
+  "settings_git_pipeline_restored": "导入期间恢复了一个版本，因此已跳过自动发布。请在发布前检查草稿。",
   "settings_git_pipeline_syncfailed": "推送同步失败 {when}",
   "settings_git_webhook_title": "推送部署",
   "settings_git_webhook_description": "每次向部署分支推送时自动更新文档。",

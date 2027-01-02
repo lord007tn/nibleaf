@@ -1654,6 +1654,7 @@
   "settings_git_saveerror": "Impossible d'enregistrer les paramètres Git",
   "settings_git_save": "Enregistrer",
   "settings_git_pipeline_lastsync": "Dernière synchronisation push {when}",
+  "settings_git_pipeline_restored": "Une version a été restaurée pendant l’importation. La publication automatique a été ignorée. Vérifiez les brouillons avant de publier.",
   "settings_git_pipeline_syncfailed": "Échec de la synchronisation push {when}",
   "settings_git_webhook_title": "Déployer en push",
   "settings_git_webhook_description": "Mettez à jour votre documentation automatiquement à chaque push sur la branche de déploiement.",

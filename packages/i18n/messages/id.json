@@ -1599,6 +1599,7 @@
   "settings_git_saveerror": "Tidak dapat menyimpan pengaturan Git",
   "settings_git_save": "Simpan",
   "settings_git_pipeline_lastsync": "Sinkronisasi push terakhir {when}",
+  "settings_git_pipeline_restored": "Sebuah versi dipulihkan saat impor, sehingga penerbitan otomatis dilewati. Tinjau draf sebelum menerbitkan.",
   "settings_git_pipeline_syncfailed": "Sinkronisasi push gagal {when}",
   "settings_git_webhook_title": "Terapkan saat push",
   "settings_git_webhook_description": "Perbarui dokumentasi Anda secara otomatis setiap kali ada push ke cabang deployment.",
