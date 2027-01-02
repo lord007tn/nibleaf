@@ -1,4 +1,4 @@
-import type { GitConnection, GitFileState, Prisma } from '@nibleaf/database';
+import { type GitConnection, type GitFileState, Prisma } from '@nibleaf/database';
 import { githubStatus } from './failure';
 import { gitBlobSha } from './older-agreements';
 import type { GitProviderClient, RemoteFile } from './types';
@@ -61,23 +61,28 @@ export const previousContents = async (
   return { verified, missing };
 };
 
+// Five bound parameters per file, at most 2,500 per statement.
+const AGREEMENT_BATCH_SIZE = 500;
+
 /** Persist the branch that was read, and on a push the branch that was
  * written. The first push can read main and create the PR branch at once. */
 export const recordBranch = async (
-  tx: Prisma.TransactionClient,
+  tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
   connectionId: string,
   branch: string,
   previous: BranchSnapshot,
   files: ReadonlyMap<string, string | null>,
 ) => {
-  const added: Prisma.GitBranchAgreementCreateManyInput[] = [];
+  const rows: Prisma.Sql[] = [];
   for (const [path, content] of files) {
-    const before = previous.get(path);
-    if (before === content) continue;
-    const key = { connectionId, branch, path };
-    const data = { content, deleted: content === null };
-    if (before === undefined) added.push({ ...key, ...data });
-    else await tx.gitBranchAgreement.upsert({ where: { connectionId_branch_path: key }, create: { ...key, ...data }, update: data });
+    if (previous.get(path) === content) continue;
+    rows.push(Prisma.sql`(${connectionId}, ${branch}, ${path}, ${content}, ${content === null})`);
   }
-  if (added.length) await tx.gitBranchAgreement.createMany({ data: added });
+  for (let i = 0; i < rows.length; i += AGREEMENT_BATCH_SIZE) {
+    await tx.$executeRaw`
+      INSERT INTO git_branch_agreement ("connectionId", branch, path, content, deleted)
+      VALUES ${Prisma.join(rows.slice(i, i + AGREEMENT_BATCH_SIZE))}
+      ON CONFLICT ("connectionId", branch, path) DO UPDATE
+      SET content = EXCLUDED.content, deleted = EXCLUDED.deleted`;
+  }
 };

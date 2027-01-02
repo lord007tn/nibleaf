@@ -3049,6 +3049,40 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect((await pageAt(setup, 'intro')).content).toBe('\nUpdated');
     });
 
+    it('records a thousand changed agreements in batches and skips unchanged files', async () => {
+      const { recordBranch } = await import('./branch-agreements');
+      const setup = await connected({});
+      const { id } = await db.prisma.gitConnection.findUniqueOrThrow({ where: { projectId: setup.project.id } });
+      const previous = new Map<string, string | null>();
+      const files = new Map<string, string | null>();
+      for (let i = 0; i < 1000; i++) {
+        const file = `docs/item-${i}.md`;
+        previous.set(file, i % 2 ? null : 'before');
+        files.set(file, i % 2 ? `updated ${i}` : null);
+      }
+      files.set("docs/writer's guide.md", '');
+      await db.prisma.gitBranchAgreement.createMany({
+        data: Array.from(previous, ([path, content]) => ({ connectionId: id, branch: 'main', path, content, deleted: content === null })),
+      });
+      let statements = 0;
+      const counted = db.prisma.$extends({
+        query: {
+          $allOperations({ args, query }) {
+            statements++;
+            return query(args);
+          },
+        },
+      });
+      await counted.$transaction((tx) => recordBranch(tx, id, 'main', previous, files), { timeout: 60_000 });
+      expect(statements).toBe(3);
+      const saved = await db.prisma.gitBranchAgreement.findMany({ where: { connectionId: id, branch: 'main' } });
+      expect(new Map(saved.map((row) => [row.path, row.content]))).toEqual(files);
+      expect(saved.every((row) => row.deleted === (row.content === null))).toBe(true);
+      statements = 0;
+      await counted.$transaction((tx) => recordBranch(tx, id, 'main', files, files));
+      expect(statements).toBe(0);
+    });
+
     describe('agreements on separate Git branches (#1122)', () => {
       const start = async (waiting?: string) => {
         const setup = await connected({ [path]: INTRO });

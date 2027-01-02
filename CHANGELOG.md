@@ -14,6 +14,7 @@ for downloadable self-host assets.
 - History now shows a loading indicator as soon as it opens. Group revisions no longer say “Autosave”. Restore messages in French, Spanish and Brazilian Portuguese now work for both pages and groups.
 - Git sync now saves page settings in History when a page becomes a folder and lists deletions received during a push.
 - Fixed a Git sync failure when reconnecting or disconnecting a repository during a sync. A new pull request on the same branch remembers unchanged files even if the previous pull request closes during the push.
+- Git sync now saves branch changes in batches of up to 500 files.
 - To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. Choose a language to highlight a longer block.
 - When you promote a version, its Trash entries keep their original expiry dates on main. The newest revisions that fit move into each main page’s History. The promotion result tells you how many pages had revisions left behind.
 - To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. For longer blocks, choose the language yourself.
