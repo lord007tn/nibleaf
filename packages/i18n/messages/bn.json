@@ -843,7 +843,7 @@
   "settings_banner_linkurl_hint": "যেখানে ব্যানার লিঙ্ক পয়েন্ট. একটি URL সেট করা হলেই লিঙ্কটি দেখায়।",
   "settings_banner_linkurl_placeholder": "https://…/changelog",
   "settings_banner_dismissible_title": "বন্ধ করা যায়",
-  "settings_banner_dismissible_hint": "পাঠকদের ব্যানার বন্ধ করতে দিন এবং তাদের পছন্দ মনে রাখুন।",
+  "settings_banner_dismissible_hint": "পাঠকদের ব্যানার বন্ধ করতে দিন। বার্তা না বদলানো পর্যন্ত তাঁদের ব্রাউজারে ব্যানারটি বন্ধ থাকে।",
   "settings_seo_title": "SEO",
   "settings_seo_scope_hint": "এই SEO ডিফল্টগুলি কোন ভাষাতে প্রযোজ্য তা চয়ন করুন৷",
   "settings_seo_upload": "আপলোড করুন",

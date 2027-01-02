@@ -880,7 +880,7 @@
   "settings_banner_linkurl_hint": "Wohin der Banner-Link zeigt. Der Link wird nur angezeigt, wenn eine URL festgelegt ist.",
   "settings_banner_linkurl_placeholder": "https://…/changelog",
   "settings_banner_dismissible_title": "Schließbar",
-  "settings_banner_dismissible_hint": "Lassen Sie die Leser das Banner schließen und sich an ihre Wahl erinnern.",
+  "settings_banner_dismissible_hint": "Leser können das Banner schließen. Es bleibt in ihrem Browser geschlossen, bis sich die Nachricht ändert.",
   "settings_seo_title": "SEO",
   "settings_seo_scope_hint": "Wählen Sie aus, für welche Sprache diese SEO-Standardeinstellungen gelten.",
   "settings_seo_upload": "Hochladen",

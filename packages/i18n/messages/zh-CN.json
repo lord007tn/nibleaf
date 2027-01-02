@@ -843,7 +843,7 @@
   "settings_banner_linkurl_hint": "横幅链接指向的位置。该链接仅在设置 URL 时显示。",
   "settings_banner_linkurl_placeholder": "https://…/changelog",
   "settings_banner_dismissible_title": "可关闭",
-  "settings_banner_dismissible_hint": "让读者关闭横幅并记住他们的选择。",
+  "settings_banner_dismissible_hint": "允许读者关闭横幅。只要消息内容不变，横幅就不会在他们的浏览器中再次显示。",
   "settings_seo_title": "SEO",
   "settings_seo_scope_hint": "选择这些 SEO 默认值适用的语言。",
   "settings_seo_upload": "上传",
