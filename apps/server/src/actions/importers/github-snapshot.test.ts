@@ -12,7 +12,14 @@ vi.mock('octokit', async (importOriginal) => {
   };
 });
 
-import { getGitHubSnapshot } from './github';
+import { getGitHubSnapshot, listGitHubFiles } from './github';
+
+it('lets the one-way import keep the available tree only with a truncation warning', async () => {
+  const warn = vi.fn();
+  api.getTree.mockResolvedValue({ data: { truncated: true, tree: [{ path: 'README.md', type: 'blob' }] } });
+  await expect(listGitHubFiles('public', 'docs', 'main', warn)).resolves.toEqual([{ path: 'README.md', type: 'blob' }]);
+  expect(warn).toHaveBeenCalledOnce();
+});
 
 it('pins the tree walk to the resolved commit instead of the mutable branch or tree ID', async () => {
   api.getCommit.mockResolvedValue({ data: { sha: 'immutable-commit' } });

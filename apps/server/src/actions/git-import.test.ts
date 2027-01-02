@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
     pageGitImportSource: { create: vi.fn(), delete: vi.fn(), findMany: vi.fn(), update: vi.fn() },
   },
   files: new Map<string, string>(),
+  prepareClone: undefined as ((root: string) => Promise<void>) | undefined,
   failingPath: null as string | null,
   git: {} as Record<string, unknown>,
   gitLab: vi.fn(),
@@ -30,6 +31,19 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@nibleaf/database', () => ({ prisma: mocks.prisma }));
+vi.mock('node:child_process', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:child_process')>();
+  const { writeFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  return {
+    ...original,
+    execFile: (_cmd: string, args: string[], _options: unknown, done: (err: Error | null) => void) => {
+      const root = args.at(-1) as string;
+      const prepared = mocks.prepareClone?.(root) ?? Promise.all([...mocks.files].map(([name, text]) => writeFile(join(root, name), text)));
+      prepared.then(() => done(null), done);
+    },
+  };
+});
 vi.mock('got', () => ({ default: mocks.gitLab }));
 vi.mock('node:dns/promises', () => {
   const lookup = async () => [{ address: '93.184.216.34', family: 4 }];
@@ -37,7 +51,11 @@ vi.mock('node:dns/promises', () => {
 });
 vi.mock('./project-settings-storage', () => ({
   readProjectGitSettings: async () => mocks.git,
-  writeProjectSettings: vi.fn(async () => undefined),
+  writeProjectSettings: vi.fn(
+    async (_projectId: string, change: (current: { git: typeof mocks.git; legacy: object }) => { git: typeof mocks.git }) => {
+      mocks.git = change({ git: mocks.git, legacy: {} }).git;
+    },
+  ),
 }));
 vi.mock('./projects', () => ({ assertProjectInOrg: vi.fn() }));
 vi.mock('./branches', () => ({ assertBranchInProject: vi.fn(), getDefaultBranch: vi.fn(async () => ({ id: 'branch-1' })) }));
@@ -99,6 +117,7 @@ const runImport = () => importFromGitProvider('org-1', 'project-1');
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.files.clear();
+  mocks.prepareClone = undefined;
   mocks.failingPath = null;
   mocks.git = { provider: 'github', repo: 'acme/docs', branch: 'main', path: 'docs' };
   mocks.rows = [];
@@ -500,6 +519,197 @@ describe('importFromGitProvider', () => {
     await expect(runImport()).rejects.toThrow('GitHub API 502');
     expect(createPage).not.toHaveBeenCalled();
     expect(mocks.prisma.page.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('one-way Git file limit', () => {
+  const gitLabTree = (entries: { path: string; type: string }[]) => {
+    mocks.git = { provider: 'gitlab', repo: 'acme/docs' };
+    mocks.gitLab.mockImplementation((url: string | URL) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/tree')) {
+        const start = (Number(parsed.searchParams.get('page')) - 1) * 100;
+        return Promise.resolve({ ok: true, statusCode: 200, body: JSON.stringify(entries.slice(start, start + 100)) });
+      }
+      return Object.assign(Promise.resolve({ ok: true, statusCode: 200, body: Buffer.from('Document') }), { on: vi.fn() });
+    });
+  };
+
+  it.each(['github', 'gitlab', 'git'])('reports the two omitted Markdown files on %s', async (provider) => {
+    mocks.git = { provider, repo: 'acme/docs', cloneUrl: 'https://example.org/acme/docs.git' };
+    for (let i = 501; i >= 0; i--) mocks.files.set(`${String(i).padStart(3, '0')}.md`, 'Document');
+    if (provider === 'gitlab') gitLabTree([...mocks.files.keys()].map((path) => ({ path, type: 'blob' })));
+    const result = await runImport();
+    expect(mocks.rows).toHaveLength(500);
+    expect(result).toMatchObject({ files: 502, imported: 500, overLimit: 2, skipped: 2, listingIncomplete: false });
+    expect(pageOf('000.md')?.content).toBe('Document');
+    expect(pageOf('500.md')).toBeUndefined();
+  });
+
+  it('does not warn at exactly 500 or count unrelated files', async () => {
+    for (let i = 0; i < 500; i++) mocks.files.set(`docs/${i}.mdx`, 'Document');
+    mocks.files.set('docs/asset.png', '');
+    mocks.files.set('other/readme.md', 'Other');
+    await expect(runImport()).resolves.toMatchObject({ imported: 500, skipped: 0, overLimit: 0, listingIncomplete: false });
+  });
+
+  it('imports Markdown after 10,000 images in a complete GitHub tree', async () => {
+    for (let i = 0; i < 10_000; i++) mocks.files.set(`docs/${i}.png`, '');
+    mocks.files.set('docs/topic.md', 'Topic');
+    await expect(runImport()).resolves.toMatchObject({ listingIncomplete: false, files: 1, imported: 1 });
+    expect(pageOf('docs/topic.md')?.content).toBe('Topic');
+  });
+
+  it('retains a listed GitHub source even when more than 10,000 Markdown files precede it', async () => {
+    mocks.files.set('docs/topic.md', 'Original');
+    await runImport();
+    for (let i = 0; i < 10_001; i++) mocks.files.set(`docs/${i}.md`, 'New');
+    mocks.files.set('docs/topic.md', 'Updated');
+    await expect(runImport()).resolves.toMatchObject({ files: 10_000, overLimit: 9500, listingIncomplete: true, updated: 1 });
+    expect(pageOf('docs/topic.md')?.content).toBe('Updated');
+  });
+
+  it('updates a linked file after 10,000 other entries and keeps it ahead of new files on repeated imports', async () => {
+    mocks.files.set('docs/topic.md', 'Original');
+    await runImport();
+    const id = pageOf('docs/topic.md')?.id;
+    for (let i = 0; i < 10_000; i++) mocks.files.set(`docs/${i}.png`, '');
+    for (let i = 0; i < 501; i++) mocks.files.set(`docs/${String(i).padStart(3, '0')}.md`, 'New');
+    for (const content of ['Second', 'Third']) {
+      mocks.files.set('docs/topic.md', content);
+      await expect(runImport()).resolves.toMatchObject({ overLimit: 2, listingIncomplete: false });
+      expect(pageOf('docs/topic.md')).toMatchObject({ id, content });
+      expect(pageOf('docs/499.md')).toBeUndefined();
+      expect(mocks.git.lastImportWarning).toEqual({ overLimit: 2, listingIncomplete: false });
+    }
+    mocks.files.clear();
+    mocks.files.set('docs/topic.md', 'Last');
+    await runImport();
+    expect(mocks.git.lastImportWarning).toBeUndefined();
+  });
+
+  it('reads only files inside the cloned repository', async () => {
+    const { mkdtemp, rm, symlink, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const fixture = await mkdtemp(join(tmpdir(), 'git-fixture-'));
+    onTestFinished(() => rm(fixture, { recursive: true, force: true }));
+    await writeFile(join(fixture, 'topic.md'), 'Fixture');
+    mocks.prepareClone = (root) => symlink(fixture, join(root, 'docs'), 'junction');
+    mocks.git = { provider: 'git', cloneUrl: 'https://example.org/docs.git', path: 'docs' };
+    const result = await runImport();
+    expect(result).toMatchObject({ imported: 0, skipped: 1, overLimit: 0 });
+    expect(mocks.rows).toHaveLength(0);
+  });
+
+  it('claims only the matching Arabic source without writing the shared page when a contender was not read', async () => {
+    mocks.rows.push({ id: 'legacy', parentId: null, kind: 'PAGE', slug: 'page', title: 'Old', content: 'Same', config: null });
+    for (let i = 0; i < 498; i++) mocks.files.set(`docs/${i}.md`, 'Document');
+    mocks.files.set('docs/البدء.md', 'Same');
+    mocks.files.set('docs/التثبيت.md', 'Different');
+    mocks.files.set('docs/النشر.md', 'Unread');
+    await expect(runImport()).resolves.toMatchObject({ imported: 499, skipped: 1, overLimit: 1 });
+    expect(pageOf('docs/البدء.md')).toMatchObject({ id: 'legacy', title: 'Old', content: 'Same' });
+    expect(pageOf('docs/التثبيت.md')?.content).toBe('Different');
+    expect(mocks.prisma.page.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps a nested legacy page unclaimed when a README beyond the cutoff maps to it', async () => {
+    mocks.rows.push(
+      { id: 'group', parentId: null, kind: 'GROUP', slug: 'guides', title: 'Guides', content: '', config: null },
+      { id: 'legacy', parentId: 'group', kind: 'PAGE', slug: 'topic', title: 'Topic', content: 'Original', config: null },
+    );
+    for (let i = 0; i < 499; i++) mocks.files.set(`docs/${i}.md`, 'Document');
+    mocks.files.set('docs/guides/topic.md', 'Other');
+    mocks.files.set('docs/guides/topic/README.mdx', 'Original');
+    await expect(runImport()).resolves.toMatchObject({ updated: 0, imported: 500, skipped: 1 });
+    expect(page('topic', 'group')?.content).toBe('Original');
+    expect(mocks.sources.some((source) => source.pageId === 'legacy')).toBe(false);
+    expect(mocks.rows.filter((row) => row.kind === 'GROUP')).toHaveLength(1);
+  });
+
+  it('reads GitLab Markdown after five pages of folders and images', async () => {
+    gitLabTree([
+      ...Array.from({ length: 500 }, (_, i) => ({ path: `asset-${i}.png`, type: i % 2 ? 'blob' : 'tree' })),
+      { path: 'guide.mdx', type: 'blob' },
+    ]);
+    await expect(runImport()).resolves.toMatchObject({ imported: 1 });
+  });
+
+  it.each([429, 500, 599, 'timeout'])('retries a GitLab listing once after %s', async (reason) => {
+    gitLabTree([{ path: 'guide.md', type: 'blob' }]);
+    if (reason === 'timeout') mocks.gitLab.mockRejectedValueOnce(Object.assign(new Error('Listing timed out'), { code: 'ETIMEDOUT' }));
+    else mocks.gitLab.mockResolvedValueOnce({ ok: false, statusCode: reason, headers: { 'retry-after': '0' } });
+    await expect(runImport()).resolves.toMatchObject({ imported: 1 });
+    expect(mocks.gitLab).toHaveBeenCalledTimes(3);
+  });
+
+  it('caps Retry-After at five seconds and never makes a third listing attempt', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    mocks.git = { provider: 'gitlab', repo: 'acme/docs' };
+    mocks.gitLab.mockResolvedValue({ ok: false, statusCode: 429, headers: { 'retry-after': '60' } });
+    const outcome = expect(runImport()).rejects.toThrow('GitLab API error (429)');
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(mocks.gitLab).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await outcome;
+    expect(mocks.gitLab).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops after 100 GitLab pages and leaves the legacy page untouched while creating a separate page', async () => {
+    mocks.rows.push(
+      { id: 'legacy', parentId: null, kind: 'PAGE', slug: 'intro', title: 'Intro', content: 'Original', config: null },
+      { id: 'linked', parentId: null, kind: 'PAGE', slug: 'guide', title: 'Guide', content: 'Old', config: null },
+    );
+    mocks.sources.push({ pageId: 'linked', projectId: 'project-1', branchId: 'branch-1', languageId: 'language-1', path: 'guide.md' });
+    gitLabTree([
+      { path: 'intro.md', type: 'blob' },
+      { path: 'guide.md', type: 'blob' },
+      ...Array.from({ length: 9998 }, (_, i) => ({ path: `asset-${i}.png`, type: 'blob' })),
+      { path: 'intro.mdx', type: 'blob' },
+    ]);
+    const result = await runImport();
+    expect(page('intro')?.content).toBe('Original');
+    expect(pageOf('intro.md')).toMatchObject({ slug: 'intro-2', content: 'Document' });
+    expect(pageOf('guide.md')?.content).toBe('Document');
+    expect(result).toMatchObject({ listingIncomplete: true, skipped: 0, updated: 1, imported: 1 });
+    expect(mocks.gitLab.mock.calls.filter(([url]) => new URL(url).pathname.endsWith('/tree'))).toHaveLength(100);
+  });
+
+  it('sorts before reading and accounts for an omitted index file without creating its folder', async () => {
+    const { getGitHubTextFile } = await import('./importers/github');
+    mocks.rows.push({ id: 'legacy', parentId: null, kind: 'PAGE', slug: 'topic', title: 'Topic', content: 'Index', config: null });
+    mocks.files.set('docs/topic/index.md', 'Index');
+    mocks.files.set('docs/topic.md', 'Different');
+    for (let i = 0; i < 499; i++) mocks.files.set(`docs/${i}.md`, 'Document');
+    const result = await runImport();
+    expect(getGitHubTextFile).toHaveBeenCalledTimes(500);
+    expect(vi.mocked(getGitHubTextFile).mock.calls.at(-1)?.[3]).toBe('docs/topic.md');
+    expect(page('topic')?.content).toBe('Index');
+    expect(mocks.sources.some((source) => source.pageId === 'legacy')).toBe(false);
+    expect(result).toMatchObject({ imported: 500, skipped: 1, overLimit: 1 });
+  });
+
+  it('keeps the previous last-writer fallback when every competing file was read', async () => {
+    mocks.rows.push({ id: 'legacy', parentId: null, kind: 'PAGE', slug: 'intro', title: 'Intro', content: 'Local edits', config: null });
+    mocks.files.set('docs/intro.md', 'First');
+    mocks.files.set('docs/intro.mdx', 'Second');
+    await expect(runImport()).resolves.toMatchObject({ skipped: 0, updated: 1, imported: 1 });
+    expect(pageOf('docs/intro.mdx')).toMatchObject({ id: 'legacy', content: 'Second' });
+    expect(pageOf('docs/intro.md')?.content).toBe('First');
+  });
+
+  it.each([0, 499])('preserves a legacy page for the second of two look-alike files after %i earlier files', async (count) => {
+    mocks.rows.push({ id: 'legacy', parentId: null, kind: 'PAGE', slug: 'intro', title: 'Intro', content: 'Original MDX', config: null });
+    for (let i = 0; i < count; i++) mocks.files.set(`docs/${String(i).padStart(3, '0')}.md`, 'Document');
+    mocks.files.set('docs/intro.md', 'Different Markdown');
+    mocks.files.set('docs/intro.mdx', 'Original MDX');
+    await runImport();
+    expect(page('intro')).toMatchObject({ id: 'legacy', content: 'Original MDX' });
+    expect(pageOf('docs/intro.md')?.id).not.toBe('legacy');
   });
 });
 

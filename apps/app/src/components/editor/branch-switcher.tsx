@@ -26,6 +26,7 @@ import { toast } from 'sonner';
 import type { Branch, BranchMergePreview } from '@/hooks/api';
 import { branchMergePreviewQueryOptions, friendlyErrorMessage, useCreateBranch, useMergeBranch } from '@/hooks/api';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
+import { isolate } from '@/lib/bidi';
 import { asPromotePreview, promoteNeedsReview } from './promote-review';
 import { PromoteReviewDialog } from './promote-review-dialog';
 
@@ -89,9 +90,19 @@ export function BranchSwitcher({
 
   const promote = (version: Branch, confirmPreview?: string) => {
     merge.mutate(confirmPreview ? { id: version.id, confirmPreview } : version.id, {
-      onSuccess: () => {
+      onSuccess: ({ withoutHistory }) => {
         setReview(null);
-        toast.success(t('editor.branch.merged', { name: version.name }));
+        const message = t('editor.branch.merged', { name: version.name });
+        if (withoutHistory?.length) {
+          const pages = withoutHistory.map(isolate).join(', ');
+          toast.success(message, {
+            description: t('settings.git.workflow.result.noHistory', { pages }),
+            classNames: { description: 'max-h-[40vh] overflow-y-auto [overflow-wrap:anywhere]' },
+            duration: 20_000,
+          });
+        } else {
+          toast.success(message);
+        }
         if (main) {
           onSwitch(main.id);
         }

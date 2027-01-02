@@ -28,6 +28,7 @@ const API_ERROR_MESSAGE_KEYS = new Map<string, MessageKey>([
   ['branch:baseline_missing', 'error.branchBaselineMissing'],
   ['branch:importing', 'error.branchImporting'],
   ['promote_raced', 'error.promoteRaced'],
+  ['branch:promote_timed_out', 'error.promoteTimedOut'],
   ['branch:promote_blocked', 'error.promoteBlocked'],
   ['proposal:page_not_live', 'proposals.notPublished'],
   ['proposal:page_deleted', 'proposals.pageDeleted'],

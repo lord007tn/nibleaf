@@ -158,7 +158,13 @@ such as `v1` and `v2`.
   use a version as a private draft for a rewrite.
 
 **Promote into main** brings the version's changes into main, then removes the
-version. You can't undo this, so download your drafts first: open
+version. For pages it updates, you can recover the previous text on main
+from the page’s **History**. If the earlier revision exceeds 512 KB, it
+won’t fit in History. The promotion result lists affected pages whose text changed.
+
+Promotion permanently deletes pages it removes from main. The version’s
+own History for pages merged into main and its Trash also disappear.
+To keep a copy of your draft text, download it before promoting. Open
 **Settings → Exports → One-time export** and select
 **Download the original Markdown ZIP**. A regular export contains only your
 latest published version, not unpublished edits.
