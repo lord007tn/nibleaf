@@ -1,5 +1,6 @@
 import { publishedVersionSlugs } from './site';
 import { themeContentLocation } from './theme-repository';
+import { slugifyUnicode } from './utils';
 
 /** Private publish inputs. Only the derived boolean may travel with a page. */
 export const folderLinkSources = {
@@ -33,6 +34,7 @@ interface Project {
 interface Page {
   id: string;
   kind: string;
+  path: string;
   branchId: string;
   languageId: string;
   gitImportSource?: { path: string } | null;
@@ -72,6 +74,9 @@ export function folderLinkFlags(project: Project, pages: Page[]): (page: Page) =
       const source = page.gitImportSource?.path;
       if (!source?.startsWith(prefix) || !/\/index\.mdx?$/i.test(source.slice(prefix.length))) continue;
     }
+    // A numbered sibling or a literal /folder/index page is not the folder.
+    const folder = (path ?? page.gitImportSource?.path)?.split('/').at(-2);
+    if (!folder || page.path.split('/').at(-1) !== slugifyUnicode(folder)) continue;
     landings.add(page.id);
     participating.add(scope(page));
   }

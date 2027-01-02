@@ -27,6 +27,7 @@ it.each([
 });
 
 it('prefers the sync row and only flags peers in the same language and version', () => {
+  expect(flags([{ ...file, path: 'src/reference/index.md' }])(page)).toEqual({});
   const read = flags([file]);
   expect(read(page)).toEqual({ folderLinks: true });
   expect(read({ ...page, id: 'sibling' })).toEqual({ folderLinks: false });

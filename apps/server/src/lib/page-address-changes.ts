@@ -1,4 +1,6 @@
 import { Prisma, prisma } from '@nibleaf/database';
+import { folderDocumentLink } from '@nibleaf/shared/folder-links';
+import { folderLinkFlags, folderLinkSource, folderLinkSources } from '@nibleaf/shared/git-folder-links';
 import { PAGE_REVISION_MAX_BYTES } from '@nibleaf/shared/page-history';
 import { oversizedPageContent } from '@nibleaf/shared/page-limits';
 import {
@@ -61,10 +63,11 @@ export interface PagePathChange {
   path: string;
 }
 
-const loadAddressContext = async (projectId: string, db: Prisma.TransactionClient) => {
+const loadAddressContext = async (projectId: string, db: Prisma.TransactionClient, changes: PagePathChange[] = []) => {
   const project = await db.project.findUnique({
     where: { id: projectId },
     include: {
+      ...folderLinkSources,
       languages: { orderBy: { position: 'asc' } },
       branches: { where: { importStagingAt: null }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] },
     },
@@ -72,12 +75,20 @@ const loadAddressContext = async (projectId: string, db: Prisma.TransactionClien
   if (!project) throw notFound('project', { id: projectId });
   const pages = await db.page.findMany({
     where: { projectId, branch: { importStagingAt: null } },
-    include: { language: { select: { code: true } } },
+    include: { ...folderLinkSource, language: { select: { code: true } } },
   });
+  // Paths have already been updated in the transaction. Interpret the stored
+  // Markdown against the addresses that matched the Git files before the move.
+  const previous = new Map(changes.map((change) => [change.id, change.old]));
+  const flags = folderLinkFlags(
+    project,
+    pages.map((page) => ({ ...page, path: previous.get(page.id) ?? page.path })),
+  );
   const snapshot = buildSnapshot(
     project,
     pages.map(({ language, createdAt, updatedAt, ...page }) => ({
       ...page,
+      ...flags(page),
       languageCode: language.code,
       createdAt: createdAt.toISOString(),
       updatedAt: updatedAt.toISOString(),
@@ -152,7 +163,8 @@ const addressMappings = (snapshot: SiteSnapshot, languagesInput: { id: string; c
     return `/${destination}${query}${split[3] ?? ''}`;
   };
 
-  return { mappings, options, occupied, defaultCode, rewriteHref, languages };
+  const folderLinks = new Map(snapshot.pages.map((page) => [page.id, page.folderLinks]));
+  return { mappings, options, occupied, defaultCode, rewriteHref, languages, folderLinks, project: snapshot.project };
 };
 
 const rewriteAddressDocument = (
@@ -169,6 +181,12 @@ const rewriteAddressDocument = (
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#|\?)/i.test(href)) return href;
     if (href.startsWith('/')) return rewriteHref(href, sourceLanguage, page.branchId);
     if (href.includes('\\')) return href;
+    const flag = context.folderLinks.get(page.id);
+    const file = folderDocumentLink(href, oldPath, flag, context.project);
+    if (file) {
+      const destination = rewriteHref(file.href, sourceLanguage, page.branchId);
+      return folderDocumentLink(href, page.path, flag, context.project)?.href === destination ? href : destination;
+    }
     const absolute = new URL(href, `https://nibleaf.invalid/${oldPath}`);
     if (absolute.origin !== 'https://nibleaf.invalid') return href;
     const resolved = `${absolute.pathname}${absolute.search}${absolute.hash}`;
@@ -238,7 +256,7 @@ export const preservePageAddresses = async (
 ) => {
   const counts = { redirectsAdded: 0, linksUpdated: 0, documentsSkipped: 0 };
   if (changes.length === 0) return counts;
-  const { project, pages, snapshot } = await loadAddressContext(projectId, tx);
+  const { project, pages, snapshot } = await loadAddressContext(projectId, tx, changes);
   const latest = await tx.deployment.findFirst({ where: { projectId, status: 'READY' }, orderBy: { version: 'desc' } });
   const live = latest?.snapshot as unknown as SiteSnapshot | null;
   const context = addressMappings(snapshot, project.languages, changes);

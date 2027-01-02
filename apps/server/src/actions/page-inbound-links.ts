@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { prisma } from '@nibleaf/database';
+import { folderLinkFlags, folderLinkSource, folderLinkSources } from '@nibleaf/shared/git-folder-links';
 import { buildInboundPageLinkMapAsync, type InboundPageLinks } from '@nibleaf/shared/publish-checks';
 import { buildSnapshot } from '@nibleaf/shared/site';
 import { notFound } from '@/errors';
@@ -34,6 +35,7 @@ export const getPageInboundLinks = async (projectId: string, id: string, signal?
     prisma.project.findUnique({
       where: { id: projectId },
       include: {
+        ...folderLinkSources,
         languages: { orderBy: { position: 'asc' } },
         branches: {
           where: { importStagingAt: null },
@@ -49,7 +51,7 @@ export const getPageInboundLinks = async (projectId: string, id: string, signal?
     // count delete/restore. xmin also catches writes retaining an old timestamp.
     prisma.$queryRaw<{ revision: string; count: number }[]>`
       SELECT md5(COALESCE(string_agg(json_build_array(id, xmin::text, "updatedAt", "parentId", slug, path,
-        "languageId", position, hidden)::text, ',' ORDER BY id), '')) AS revision,
+        "languageId", position, hidden, (SELECT source.path FROM page_git_import_source source WHERE source."pageId" = "page".id))::text, ',' ORDER BY id), '')) AS revision,
         COUNT(*)::int AS count FROM "page" WHERE "projectId" = ${projectId} AND "branchId" = ${branchId}
     `,
   ]);
@@ -57,7 +59,19 @@ export const getPageInboundLinks = async (projectId: string, id: string, signal?
   signal?.throwIfAborted();
   const origins = trustedSiteOrigins(project);
   const fingerprint = createHash('sha256')
-    .update(JSON.stringify([revisions, project.updatedAt, project.config, project.languages, project.branches, project.openApiDocument, origins]))
+    .update(
+      JSON.stringify([
+        revisions,
+        project.updatedAt,
+        project.config,
+        project.languages,
+        project.branches,
+        project.openApiDocument,
+        project.gitConnection,
+        project.gitSettings,
+        origins,
+      ]),
+    )
     .digest('base64');
   const key = JSON.stringify([projectId, branchId]);
   let cached = branches.get(key);
@@ -70,13 +84,15 @@ export const getPageInboundLinks = async (projectId: string, id: string, signal?
       const pages = await prisma.page.findMany({
         where: { projectId, branchId },
         orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
-        include: { language: { select: { code: true } } },
+        include: { ...folderLinkSource, language: { select: { code: true } } },
       });
       controller.signal.throwIfAborted();
+      const flags = folderLinkFlags(project, pages);
       const snapshot = buildSnapshot(
         { ...project, openApiDocument: project.openApiDocument ? { ...project.openApiDocument, document: {} } : null },
         pages.map(({ language, createdAt, updatedAt, ...page }) => ({
           ...page,
+          ...flags(page),
           languageCode: language.code,
           createdAt: createdAt.toISOString(),
           updatedAt: updatedAt.toISOString(),

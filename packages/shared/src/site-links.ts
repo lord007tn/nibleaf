@@ -162,7 +162,9 @@ export const createLinkTargetResolver = (snapshot: SiteSnapshot) => {
       SCHEME.test(trimmed)
     )
       return null;
-    const folder = siteAbsolute ? undefined : folderDocumentLink(trimmed, page.path, page.folderLinks);
+    const folder = siteAbsolute
+      ? undefined
+      : folderDocumentLink(trimmed, page.path, page.folderLinks, { languages, versions: snapshot.project.versions });
     const { pathname, query } = splitHref(folder?.href ?? trimmed);
     if (!pathname || pathname.startsWith(PUBLIC_FILES)) return null;
     const absolute = pathname.startsWith('/');

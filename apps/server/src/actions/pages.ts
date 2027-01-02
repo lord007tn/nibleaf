@@ -31,10 +31,13 @@ import { logFirstContentEdit } from './platform-events';
 /** Only editor responses need Git link context. A single-page read needs to
  * know whether another page in the same version and language is an index. */
 export async function editorFolderLinks(projectId: string, branchId: string, languageId?: string): Promise<ReturnType<typeof folderLinkFlags>> {
+  const indexPaths = ['/index.md', '/index.mdx'].map((endsWith) => ({ path: { endsWith, mode: 'insensitive' as const } }));
+  const { files, ...connection } = folderLinkSources.gitConnection.select;
   const project = await prisma.project.findUniqueOrThrow({
     where: { id: projectId },
     select: {
-      ...folderLinkSources,
+      gitSettings: folderLinkSources.gitSettings,
+      gitConnection: { select: { ...connection, id: true, files: { ...files, where: { ...files.where, OR: indexPaths } } } },
       languages: { select: { id: true, code: true, isDefault: true } },
       branches: {
         where: { importStagingAt: null },
@@ -44,21 +47,26 @@ export async function editorFolderLinks(projectId: string, branchId: string, lan
     },
   });
   // Reading a single editor page must not load the entire page tree.
-  const indexes = project.gitConnection?.files.flatMap((file) => (file.pageId && /\/index\.mdx?$/i.test(file.path) ? [file.pageId] : [])) ?? [];
+  const sync = project.gitConnection;
+  const indexes = sync?.files.flatMap((file) => (file.pageId ? [file.pageId] : [])) ?? [];
   const candidates = await prisma.page.findMany({
     where: {
       projectId,
       branchId,
       languageId,
       kind: 'PAGE',
-      OR: [
-        { id: { in: indexes } },
-        { gitImportSource: { path: { endsWith: '/index.md', mode: 'insensitive' } } },
-        { gitImportSource: { path: { endsWith: '/index.mdx', mode: 'insensitive' } } },
-      ],
+      OR: [{ id: { in: indexes } }, { gitImportSource: { OR: indexPaths } }],
     },
-    select: { id: true, branchId: true, languageId: true, kind: true, ...folderLinkSource },
+    select: { id: true, branchId: true, languageId: true, kind: true, path: true, ...folderLinkSource },
   });
+  // A flat file can supersede a one-way import or make an index binding ambiguous.
+  if (sync && candidates.length) {
+    const others = await prisma.gitFileState.findMany({
+      where: { ...files.where, connectionId: sync.id, pageId: { in: candidates.map((page) => page.id) }, NOT: { OR: indexPaths } },
+      select: files.select,
+    });
+    sync.files.push(...others);
+  }
   return folderLinkFlags(project, candidates);
 }
 

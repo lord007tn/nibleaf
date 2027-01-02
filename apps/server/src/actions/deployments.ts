@@ -245,7 +245,7 @@ function pageChanged(
     (draft.icon ?? null) !== (prev.icon ?? null) ||
     (draft.description ?? null) !== (prev.description ?? null) ||
     draft.hidden !== prev.hidden ||
-    draft.folderLinks !== prev.folderLinks ||
+    (draft.folderLinks === true) !== (prev.folderLinks === true) ||
     draft.position !== prev.position ||
     (draft.parentId ?? null) !== (prev.parentId ?? null) ||
     (draft.translationKey ?? null) !== (prev.translationKey ?? null) ||
@@ -329,7 +329,7 @@ const changedFields = (current: SnapshotPage, previous: SnapshotPage): string[] 
       fields.push(label);
     }
   }
-  if (current.folderLinks !== previous.folderLinks || !stableEqual(current.config ?? null, previous.config ?? null)) {
+  if ((current.folderLinks === true) !== (previous.folderLinks === true) || !stableEqual(current.config ?? null, previous.config ?? null)) {
     fields.push('page settings');
   }
   if (current.content !== previous.content) {

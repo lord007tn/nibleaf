@@ -326,6 +326,7 @@ function GitPreviewPage({ snapshot, filesUrl }: { snapshot: SiteSnapshot; filesU
                   languages,
                   path: page.path,
                   folderLinks: page.folderLinks,
+                  folderScope: { versions: scope.versions, languages },
                   rehypePlugins,
                 }}
               />
