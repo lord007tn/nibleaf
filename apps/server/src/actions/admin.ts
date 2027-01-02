@@ -6,6 +6,7 @@ import { isProjectHostnameAllowed, projectSystemHosts } from '@nibleaf/shared/pr
 import { env } from '@/env';
 import { AppError, notFound } from '@/errors';
 import { type AdminListInput, adminSitePage } from '@/lib/admin-lists';
+import { publicGitFailure } from './git/failure';
 import { inviteMember } from './members';
 import { invalidateOrganizationPublishedConfig, invalidatePublishedSiteAccess } from './sites';
 import { getProjectUsage } from './usage';
@@ -660,7 +661,7 @@ export async function getAdminSite(projectId: string) {
       ? {
           provider: project.gitConnection.provider,
           status: project.gitConnection.lastSyncStatus,
-          hasError: Boolean(project.gitConnection.lastSyncError),
+          hasError: Boolean(publicGitFailure(project.gitConnection.lastSyncError, project.gitConnection.lastSyncStatus)),
           lastSyncedAt: project.gitConnection.lastSyncedAt?.toISOString() ?? null,
           connectedAt: project.gitConnection.createdAt.toISOString(),
           operations: project.gitConnection.operations.map((operation) => ({
@@ -830,7 +831,7 @@ export async function getAdminOperations(input: { search?: string; onlyIssues?: 
       projectName: operation.connection.project.name,
       kind: operation.kind,
       status: operation.status,
-      hasError: Boolean(operation.error),
+      hasError: Boolean(publicGitFailure(operation.error, operation.status)),
       createdAt: operation.createdAt.toISOString(),
       completedAt: operation.completedAt?.toISOString() ?? null,
     })),

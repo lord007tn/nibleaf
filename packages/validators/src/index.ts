@@ -1571,6 +1571,19 @@ export const gitConflictResolutionBody = z
   });
 export type GitConflictResolutionBody = z.infer<typeof gitConflictResolutionBody>;
 
+export const GIT_CONFLICT_BATCH_LIMIT = 200;
+export const gitConflictBatchBody = z.strictObject({
+  operationId: z.string().min(1).max(200),
+  revision: z.string().regex(/^[a-f0-9]{64}$/),
+  resolution: z.enum(['OURS', 'THEIRS']),
+  conflictIds: z
+    .array(z.string().min(1).max(200))
+    .min(1)
+    .max(GIT_CONFLICT_BATCH_LIMIT)
+    .refine((ids) => new Set(ids).size === ids.length),
+});
+export type GitConflictBatchBody = z.infer<typeof gitConflictBatchBody>;
+
 export * from './ai';
 export * from './ai-chat';
 export * from './change-proposals';
