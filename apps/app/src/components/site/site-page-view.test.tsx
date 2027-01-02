@@ -317,8 +317,10 @@ it('applies Git folder links inside language and version prefixes without changi
   expect(resolveDocHref('/index.md', site)).toBe('/sites/p1/ar/v2/index.md');
   const peer = { ...site, path: 'api/reference/errors', folderLinks: false };
   expect(resolveDocHref('./index.mdx', peer)).toBe('/sites/p1/ar/v2/api/reference');
-  expect(resolveDocHref('./other.md', peer)).toBe('/sites/p1/ar/v2/api/reference/other.md');
-  expect(resolveDocHref('./index.md', { ...peer, folderLinks: undefined })).toBe('/sites/p1/ar/v2/api/reference/index.md');
+  expect(resolveDocHref('./other.md', peer)).toBe('/sites/p1/ar/v2/api/reference/other');
+  expect(resolveDocHref('./index.md', { ...peer, folderLinks: undefined })).toBe('/sites/p1/ar/v2/api/reference/index');
+  expect(resolveDocHref('/api/reference/index.md', peer)).toBe('/sites/p1/ar/v2/api/reference');
+  expect(resolveDocHref('/api/reference.md', peer)).toBe('/sites/p1/ar/v2/api/reference.md');
   for (const href of [
     './guide',
     './reference/errors',

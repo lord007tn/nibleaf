@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { canonicalPathFromMarkdownAlias } from '@nibleaf/shared/markdown-discovery';
 import { findBrokenInternalLinks } from '@nibleaf/shared/publish-checks';
 import type { SiteSnapshot, SnapshotPage } from '@nibleaf/shared/site';
 import { sitePathLanguages } from '@nibleaf/shared/site-language-policy';
@@ -7,7 +8,7 @@ import { resolveSitePage } from '@nibleaf/shared/site-route';
 import { normalizeRedirectPath, resolveRedirectTarget } from '@nibleaf/validators/redirects';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import RichMarkdown from '@/components/markdown-rich';
 import { buildSiteRedirectHref } from '@/lib/site-redirect-href';
 
@@ -151,6 +152,39 @@ const renderedLinks = (snapshot: SiteSnapshot, linking: SnapshotPage): URL[] => 
 };
 
 describe('pre-publish link check vs the reader', () => {
+  it.each([
+    ['./limits.md', '/reference/limits'],
+    ['limits.mdx', '/reference/limits'],
+    ['./limits.html', '/reference/limits'],
+    ['/reference/limits.md', '/reference/limits.md'],
+    ['/reference/limits.mdx', '/reference/limits'],
+    ['/reference/limits.html', '/reference/limits'],
+    ['../guide.MDX', '/guide'],
+    ['./missing.md', '/reference/missing'],
+    ['/missing.html', '/missing'],
+  ])('opens %s at %s and checks the same page with or without a heading', (file, expected) => {
+    for (const suffix of ['', '?tab=events#retry']) {
+      const href = file + suffix;
+      const linking = page({ path: 'reference/intro', content: `[Limits](${href})` });
+      const snapshot = snapshotWith(linking);
+      const [destination] = renderedLinks(snapshot, linking);
+      assert(destination);
+      expect(destination.href).toBe(ORIGIN + expected + suffix);
+      destination.pathname = canonicalPathFromMarkdownAlias(destination.pathname) ?? destination.pathname;
+      const missing = readerServes(snapshot, destination) === 'not-found';
+      expect(missing).toBe(file.includes('missing'));
+      expect(findBrokenInternalLinks(snapshot).map((link) => link.href)).toEqual(missing ? [href] : []);
+    }
+  });
+
+  it('resolves file names before adding the language and version, even above the content root', () => {
+    const linking = page({ path: 'intro', versionId: 'v2', languageCode: 'ar', content: '[Guide](../start.md?mode=api#retry)' });
+    const snapshot = snapshotWith(linking);
+    snapshot.pages.push(page({ path: 'start', versionId: 'v2', languageCode: 'ar' }));
+    expect(renderedLinks(snapshot, linking).map(String)).toEqual([`${ORIGIN}/~lang/ar/v2/start?mode=api#retry`]);
+    expect(findBrokenInternalLinks(snapshot)).toEqual([]);
+  });
+
   it.each(['/v2/index.md', '/ar/index.md', '/v2/reference/index.md', './index.md?lang=ar'])('keeps explicit scope links unchanged for %s', (href) => {
     const linking = page({ path: 'reference/child', folderLinks: false, content: `[Home](${href})` });
     const snapshot = snapshotWith(linking);
