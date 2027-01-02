@@ -35,3 +35,15 @@ export function folderDocumentLink(href: string, path: string, folderLinks?: boo
   }
   return { href: url.pathname + url.search + url.hash, index };
 }
+
+/** Resolve filenames before the reader adds language and version prefixes.
+ * Only a root-relative .md requests the Markdown representation. */
+export function documentLink(href: string, path: string, folderLinks?: boolean, scope?: FolderLinkScope) {
+  const folder = folderDocumentLink(href, path, folderLinks, scope);
+  if (folder) return folder;
+  const pathname = href.split(/[?#]/, 1)[0] ?? '';
+  if (!/\.(?:mdx?|html)$/i.test(pathname) || pathname.includes('\\') || (pathname.startsWith('/') && /\.md$/i.test(pathname))) return;
+  const url = new URL(href, `https://site.invalid/${path}`);
+  url.pathname = url.pathname.slice(0, url.pathname.lastIndexOf('.'));
+  return { href: url.pathname + url.search + url.hash, index: false };
+}

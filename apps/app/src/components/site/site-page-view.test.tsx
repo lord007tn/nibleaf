@@ -317,8 +317,10 @@ it('applies Git folder links inside language and version prefixes without changi
   expect(resolveDocHref('/index.md', site)).toBe('/sites/p1/ar/v2/index.md');
   const peer = { ...site, path: 'api/reference/errors', folderLinks: false };
   expect(resolveDocHref('./index.mdx', peer)).toBe('/sites/p1/ar/v2/api/reference');
-  expect(resolveDocHref('./other.md', peer)).toBe('/sites/p1/ar/v2/api/reference/other.md');
-  expect(resolveDocHref('./index.md', { ...peer, folderLinks: undefined })).toBe('/sites/p1/ar/v2/api/reference/index.md');
+  expect(resolveDocHref('./other.md', peer)).toBe('/sites/p1/ar/v2/api/reference/other');
+  expect(resolveDocHref('./index.md', { ...peer, folderLinks: undefined })).toBe('/sites/p1/ar/v2/api/reference/index');
+  expect(resolveDocHref('/api/reference/index.md', peer)).toBe('/sites/p1/ar/v2/api/reference');
+  expect(resolveDocHref('/api/reference.md', peer)).toBe('/sites/p1/ar/v2/api/reference.md');
   for (const href of [
     './guide',
     './reference/errors',
@@ -333,6 +335,14 @@ it('applies Git folder links inside language and version prefixes without changi
   ]) {
     expect(resolveDocHref(href, site)).toBe(resolveDocHref(href, { ...site, folderLinks: undefined }));
   }
+});
+
+it('keeps file suffixes outside the document path intact', () => {
+  const site = { projectId: 'p1', path: 'reference/intro' };
+  expect(resolveDocHref('https://other.test/guide.mdx', site)).toBe('https://other.test/guide.mdx');
+  expect(resolveDocHref('//other.test/guide.html', site)).toBe('//other.test/guide.html');
+  expect(resolveDocHref('/api/public/assets/p/guide.mdx', site)).toBe('/api/public/assets/p/guide.mdx');
+  expect(resolveDocHref('./guide?file=raw.md#example.html', site)).toBe('/sites/p1/reference/guide?file=raw.md#example.html');
 });
 
 it('keeps uploaded files outside the page, version and language prefixes', () => {
