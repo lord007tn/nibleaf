@@ -15,6 +15,7 @@ const instructions: Partial<Record<GitFailureCode, string>> = {
   'git:files': `Git sync is limited to ${listingLimits['git:files'].toLocaleString('en-US')} theme repository files per connection. Narrow the content path.`,
   'git:markdown': `Git sync is limited to ${listingLimits['git:markdown'].toLocaleString('en-US')} Markdown files per connection. Narrow the content path.`,
   'git:retry': 'The remote branch changed during the push. Check the branch and run the sync again.',
+  'git:settings-changed': 'The Git connection changed during this sync. Start the sync again.',
   'git:editing': `Git sync stopped after ${MAX_EDIT_REQUEUES} tries because pages kept changing while it ran. Nothing was changed in Nibleaf. Run the sync again.`,
   'git:drafts': 'Draft pull requests are not supported in this repository. Use a repository that supports drafts.',
   'git:empty': 'The Git repository is empty. Make a first commit in the repository, then run the sync again.',
