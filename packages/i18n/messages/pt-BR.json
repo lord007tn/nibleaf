@@ -5128,6 +5128,7 @@
   "editor_history_confirm": "Substituir o rascunho por esta entrada? Uma cópia do rascunho atual será salva para que você possa desfazer a restauração.",
   "editor_history_snapshottoolarge": "O rascunho atual ou a entrada selecionada é grande demais para restaurar com segurança.",
   "editor_history_grouprestorecontent": "Esta entrada foi salva quando este grupo era uma página. Não é possível restaurar o texto dela em um grupo.",
+  "editor_history_restoreconflict": "O rascunho mudou. Nada foi restaurado. Confira as alterações antes de tentar novamente.",
   "editor_history_restored": "Página restaurada",
   "editor_history_added": "Adicionado",
   "editor_history_removed": "Removido",

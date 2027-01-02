@@ -5013,6 +5013,7 @@
   "editor_history_confirm": "将草稿替换为此记录吗？我们会保存当前草稿的副本，以便你撤销恢复。",
   "editor_history_snapshottoolarge": "当前草稿或所选记录过大，无法安全恢复。",
   "editor_history_grouprestorecontent": "保存这条记录时，这个组还是一个页面。无法将记录中的文本恢复到组中。",
+  "editor_history_restoreconflict": "草稿已更改。未恢复任何内容。请先查看更改，再重试。",
   "editor_history_restored": "页面已恢复",
   "editor_history_added": "已添加",
   "editor_history_removed": "已删除",
