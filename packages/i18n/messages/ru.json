@@ -890,7 +890,7 @@
   "settings_banner_linkurl_hint": "Куда указывает ссылка на баннер. Ссылка отображается только в том случае, если задан URL-адрес.",
   "settings_banner_linkurl_placeholder": "https://…/changelog",
   "settings_banner_dismissible_title": "Можно закрыть",
-  "settings_banner_dismissible_hint": "Пусть читатели закроют баннер и запомнят свой выбор.",
+  "settings_banner_dismissible_hint": "Читатели могут закрыть баннер. Он останется закрытым в их браузере, пока текст не изменится.",
   "settings_seo_title": "SEO",
   "settings_seo_scope_hint": "Выберите, к какому языку применяются эти значения по умолчанию SEO.",
   "settings_seo_upload": "Загрузить",

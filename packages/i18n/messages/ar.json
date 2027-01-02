@@ -950,7 +950,7 @@
   "settings_banner_linkurl_hint": "وجهة رابط الشريط. لا يظهر الرابط إلا عند تعيين عنوان URL.",
   "settings_banner_linkurl_placeholder": "https://…/changelog",
   "settings_banner_dismissible_title": "قابل للإغلاق",
-  "settings_banner_dismissible_hint": "السماح للقرّاء بإغلاق الشريط الإعلاني وتذكّر اختيارهم.",
+  "settings_banner_dismissible_hint": "اسمح للقرّاء بإغلاق الشريط الإعلاني. يبقى مغلقًا في متصفّحهم حتى تتغيّر الرسالة.",
   "settings_seo_title": "تحسين محركات البحث",
   "settings_seo_scope_hint": "اختر اللغة التي تنطبق عليها إعدادات تحسين محركات البحث هذه.",
   "settings_seo_upload": "رفع",
