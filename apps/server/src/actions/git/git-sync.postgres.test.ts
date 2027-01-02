@@ -1657,11 +1657,11 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       await commit(setup);
       expect(pullRequest().changed).toContain('docs/intro.mdx');
 
-      // A later change on main is imported, and the text it replaces is in the page's history.
+      // The third edit is still waiting in the PR when main changes independently.
       commitTo('main', { 'docs/intro.mdx': '---\ntitle: "Intro"\n---\n\nFrom Git' });
-      expect(await importDocs(setup)).toMatchObject({ changedFiles: [{ path: 'docs/intro.mdx', status: 'modified', page: true }] });
-      expect((await pageAt(setup, 'intro')).content).toBe('\nFrom Git');
-      expect(await db.prisma.pageRevision.count({ where: { pageId: id, content: 'Third' } })).toBe(1);
+      expect(await importDocs(setup)).toMatchObject({ status: 'CONFLICT', conflicts: [{ path, status: 'OPEN' }] });
+      expect((await pageAt(setup, 'intro')).content).toBe('Third');
+      expect(await db.prisma.pageRevision.count({ where: { pageId: id, content: 'Third' } })).toBe(0);
     }, 60_000);
 
     const mdx = (title: string, body: string) => `---\ntitle: "${title}"\n---\n\n${body}`;
@@ -1942,17 +1942,162 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
 
       // The Nibleaf branch never had new.mdx. Without the lookup, that reads as deleted there.
       remote.versionsUnavailable = true;
-      await expect(commit(setup)).rejects.toThrow(/docs\/new\.mdx/);
-      expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.lastSyncError).toMatch(
-        /docs\/new\.mdx.*disconnect the repository and connect it again/,
-      );
+      const asked = await commit(setup);
+      expect(asked.status).toBe('CONFLICT');
+      expect(asked.conflicts).toMatchObject([{ path: 'docs/new.mdx', status: 'OPEN' }]);
       expect(await pagesOf(setup)).toEqual(['intro', 'new']);
       expect(remote.repository?.heads.get('nibleaf/docs')).toBe(before);
 
       remote.versionsUnavailable = false;
-      expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED' });
+      await workflow.resolveGitConflict(setup.project.id, asked.conflicts[0]?.id ?? '', 'synthetic', 'OURS');
+      await workflow.processGitOperation(asked.id);
+      expect(await db.prisma.gitSyncOperation.findUnique({ where: { id: asked.id } })).toMatchObject({ status: 'SUCCEEDED' });
       expect(await pagesOf(setup)).toEqual(['intro', 'new']);
     }, 60_000);
+
+    describe('agreements on separate Git branches (#1122)', () => {
+      const start = async (waiting?: string) => {
+        const setup = await connected({ [path]: INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        const { id, projectId } = await pageAt(setup, 'intro');
+        if (waiting) await pages.updatePage(projectId, id, { content: waiting });
+        const push = await commit(setup);
+        expect(push.status).toBe('SUCCEEDED');
+        return { setup, id, projectId, connectionId: push.connectionId };
+      };
+      const agreement = (connectionId: string, branch: string) =>
+        db.prisma.gitBranchAgreement.findUnique({ where: { connectionId_branch_path: { connectionId, branch, path } } });
+      const answer = async (setup: Fixture, asked: Awaited<ReturnType<typeof importDocs>>, choice: 'OURS' | 'THEIRS') => {
+        await workflow.resolveGitConflict(setup.project.id, asked.conflicts[0]?.id ?? '', 'synthetic', choice);
+        await workflow.processGitOperation(asked.id);
+        expect(await db.prisma.gitSyncOperation.findUnique({ where: { id: asked.id } })).toMatchObject({ status: 'SUCCEEDED' });
+      };
+      const changed = mdx('Intro', 'Changed upstream');
+      const pending = 'Waiting for review';
+
+      it.each(['modified', 'deleted', 'oversized'])('asks before replacing a pending edit (%s)', async (kind) => {
+        const waiting = kind === 'oversized' ? 'x'.repeat(600_000) : pending;
+        const { setup, id, projectId, connectionId } = await start(waiting);
+        const theirs = kind === 'deleted' ? null : changed;
+        const head = filesOn('nibleaf/docs').get(path);
+        commitTo('main', { [path]: theirs });
+        const result = await importDocs(setup);
+        expect(result.status).toBe('CONFLICT');
+        expect(result.conflicts).toMatchObject([{ path, status: 'OPEN', baseContent: INTRO, oursContent: head, theirsContent: theirs }]);
+        expect((await pageAt(setup, 'intro')).id).toBe(id);
+        expect((await pageAt(setup, 'intro')).content === waiting).toBe(true);
+        expect(filesOn('nibleaf/docs').get(path) === head).toBe(true);
+        expect(await trash.listPageTrash(projectId)).toEqual([]);
+        expect(await agreement(connectionId, 'main')).toMatchObject({ content: INTRO });
+      });
+
+      it('retains the deletion when pushing after accepting a conflicting deletion', async () => {
+        const { setup, id, projectId } = await start(pending);
+        commitTo('main', { [path]: null });
+        const asked = await importDocs(setup);
+        expect(asked.status).toBe('CONFLICT');
+        await answer(setup, asked, 'THEIRS');
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(await pagesOf(setup)).toEqual([]);
+        expect(filesOn('nibleaf/docs').has(path)).toBe(false);
+        expect(await trash.listPageTrash(projectId)).toMatchObject([{ rootPageId: id }]);
+      });
+
+      it('does not recreate a deleted page from the unchanged PR branch', async () => {
+        const { setup, id, projectId, connectionId } = await start();
+        commitTo('main', { [path]: null });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await pagesOf(setup)).toEqual([]);
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(await pagesOf(setup)).toEqual([]);
+        expect(await trash.listPageTrash(projectId)).toMatchObject([{ rootPageId: id }]);
+        for (const branch of ['main', 'nibleaf/docs']) expect(await agreement(connectionId, branch)).toMatchObject({ deleted: true, content: null });
+      });
+
+      it('advances the base only after an answer and leaves that answer in the draft on retry', async () => {
+        const { setup, connectionId } = await start(pending);
+        commitTo('main', { [path]: changed });
+        const asked = await importDocs(setup);
+        expect(asked.status).toBe('CONFLICT');
+        await answer(setup, asked, 'OURS');
+        expect(await agreement(connectionId, 'main')).toMatchObject({ content: changed });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'intro')).content).toBe(pending);
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(filesOn('nibleaf/docs').get(path)).toContain(pending);
+      });
+
+      it('records a merged PR without replacing a newer draft', async () => {
+        const { setup, id, projectId, connectionId } = await start(pending);
+        commitTo('main', Object.fromEntries(filesOn('nibleaf/docs')));
+        await pages.updatePage(projectId, id, { content: 'Next edit' });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'intro')).content).toBe('Next edit');
+        expect(await agreement(connectionId, 'main')).toMatchObject({ content: filesOn('main').get(path) });
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        commitTo('main', { [path]: changed });
+        expect((await importDocs(setup)).status).toBe('CONFLICT');
+      });
+
+      it.each([true, false])('checks an older connection against its previous commit (available: %s)', async (available) => {
+        const { setup, connectionId } = await start(pending);
+        await db.prisma.gitBranchAgreement.deleteMany({ where: { connectionId } });
+        remote.versionsUnavailable = !available;
+        commitTo('main', { [path]: changed });
+        const result = await importDocs(setup);
+        expect(result.status).toBe('CONFLICT');
+        expect(result.conflicts).toMatchObject([{ path, status: 'OPEN', theirsContent: changed }]);
+        if (available) expect(result.conflicts[0]?.baseContent).toBe(INTRO);
+        expect((await pageAt(setup, 'intro')).content).toBe(pending);
+      });
+
+      it('asks when a legacy connection has no record of which revision it read', async () => {
+        const { setup, connectionId } = await start(pending);
+        await db.prisma.gitBranchAgreement.deleteMany({ where: { connectionId } });
+        await db.prisma.gitAuditEvent.deleteMany({ where: { connectionId } });
+        await db.prisma.gitSyncOperation.deleteMany({ where: { connectionId } });
+        commitTo('main', { [path]: changed });
+        const result = await importDocs(setup);
+        expect(result.status).toBe('CONFLICT');
+        expect(result.conflicts).toContainEqual(expect.objectContaining({ path, status: 'OPEN' }));
+        expect((await pageAt(setup, 'intro')).content).toBe(pending);
+      });
+
+      it('keeps the main agreement when switching the configured PR branch', async () => {
+        const { setup } = await start(pending);
+        remote.repository?.heads.set('feature', 'main-0');
+        await connect(setup, 'feature');
+        commitTo('main', { [path]: changed });
+        const result = await importDocs(setup);
+        expect(result.status).toBe('CONFLICT');
+        expect(result.conflicts[0]?.baseContent).toBe(INTRO);
+        expect((await pageAt(setup, 'intro')).content).toBe(pending);
+      });
+
+      it('asks before taking a divergent edit on the first sync of a second pull request', async () => {
+        const { setup } = await start(pending);
+        remote.repository?.heads.set('feature', 'main-0');
+        commitTo('feature', { [path]: changed });
+        const result = await run(setup, { sourceRef: 'feature', pullRequestNumber: 2 });
+        expect(result.status).toBe('CONFLICT');
+        expect((await pageAt(setup, 'intro')).content).toBe(pending);
+      });
+
+      it('compares two open pull requests against their own versions of the file', async () => {
+        const { setup, id, projectId, connectionId } = await start();
+        remote.repository?.heads.set('feature', 'main-0');
+        const second = () => run(setup, { sourceRef: 'feature', pullRequestNumber: 2 });
+        expect((await second()).status).toBe('SUCCEEDED');
+        await pages.updatePage(projectId, id, { content: pending });
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        commitTo('feature', { [path]: changed });
+        const result = await second();
+        expect(result.status).toBe('CONFLICT');
+        expect(result.conflicts[0]?.baseContent).toBe(INTRO);
+        expect(await agreement(connectionId, 'feature')).toMatchObject({ content: INTRO });
+        expect((await agreement(connectionId, 'nibleaf/docs'))?.content).toContain(pending);
+      });
+    });
 
     it('keeps a page that only waits in the pull request when the repository is connected again', async () => {
       const setup = await connected({ 'docs/intro.mdx': INTRO });
@@ -2012,6 +2157,8 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       await pages.updatePage(setup.project.id, id, { content: 'Waiting for review' });
       await commit(setup);
       commitTo('main', Object.fromEntries(filesOn('nibleaf/docs')));
+      // Observe the merge before the independent deletion.
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
       commitTo('main', { 'docs/usage.mdx': null });
       commitTo('nibleaf/docs', { 'docs/usage.mdx': null });
 
