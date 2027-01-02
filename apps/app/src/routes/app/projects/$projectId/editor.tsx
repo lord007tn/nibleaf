@@ -366,6 +366,7 @@ function EditorPage() {
 
   const pageQuery = usePage(projectId, activeId ?? undefined);
   const page = pageQuery.data;
+  const historyTarget = selectedGroup ?? page;
   // The switch is over once its target is selected and on screen.
   if (pendingSwitch && isSwitchSettled(pendingSwitch, { selectedId, groupId: selectedGroup?.id ?? null, pageId: page?.id ?? null })) {
     setPendingSwitch(null);
@@ -2323,15 +2324,17 @@ function EditorPage() {
             </div>
           )}
           <EditorShortcutsDialog onOpenChange={setShortcutsOpen} open={shortcutsOpen} />
-          {historyForId && page?.id === historyForId ? (
+          {historyForId && historyTarget?.id === historyForId ? (
             <Suspense fallback={null}>
               <PageHistoryPanel
                 key={historyForId}
                 projectId={projectId}
-                page={page}
+                page={historyTarget}
                 canRestore={canEditContent}
                 onClose={() => setHistoryForId(null)}
                 onRestored={(saved) => {
+                  setHistoryForId(null);
+                  if (selectedGroup) return;
                   saveDraft.cancel();
                   saveQueue.resolveConflict(saved.id, saved.updatedAt);
                   forgetRestored(saved.id);
@@ -2341,7 +2344,6 @@ function EditorPage() {
                   setSynced({ id: saved.id, title: saved.title, content: saved.content, updatedAt: saved.updatedAt });
                   setConflictedPageId(null);
                   setStatus('saved');
-                  setHistoryForId(null);
                 }}
               />
             </Suspense>
@@ -2458,6 +2460,7 @@ function EditorPage() {
               onAddPage={() => selectedGroup.languageId && addPage(selectedGroup.id, selectedGroup.languageId)}
               onDelete={() => deleteNode(selectedGroup.id)}
               onOpenSettings={() => void runAfterSavingDraft({ action: () => setSettingsForId(selectedGroup.id) })}
+              onOpenHistory={() => void runAfterSavingDraft({ action: () => setHistoryForId(selectedGroup.id) })}
               onRename={() => void renameGroup(selectedGroup)}
               readOnly={!canEditContent}
             />
