@@ -42,6 +42,7 @@ export default function PageHistoryPanel({
   const [source, setSource] = useState<'revision' | 'published'>('revision');
   const [selected, setSelected] = useState<PageHistoryEntry | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [restoreConflict, setRestoreConflict] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const history = useInfiniteQuery(pageHistoryQueryOptions(projectId, page.id, source));
   const comparison = useQuery(
@@ -50,11 +51,12 @@ export default function PageHistoryPanel({
   const entries = history.data?.pages.flatMap((batch) => batch.entries) ?? [];
   // Set when a Trash restore could not bring back all of this page's history.
   const trimmed = source === 'revision' ? history.data?.pages[0]?.trimmedFromTrash : undefined;
-  const compared = comparison.data;
+  // A failed refetch can leave the previous draft's timestamp in the query cache.
+  const compared = comparison.isSuccess && comparison.fetchStatus === 'idle' ? comparison.data : undefined;
   const unchanged = compared?.diff.status === 'equal' && compared.title.before === compared.title.after;
   const disabledReason = !canRestore
     ? t(group ? 'access.viewOnly.title' : 'editor.history.viewOnly')
-    : !selected || !compared || comparison.isFetching
+    : !selected || !compared
       ? t('editor.history.pick')
       : unchanged
         ? t('editor.history.noChanges')
@@ -86,6 +88,7 @@ export default function PageHistoryPanel({
               onValueChange={(value) => {
                 setSource(value as typeof source);
                 setSelected(null);
+                setRestoreConflict(false);
               }}
             >
               <TabsList className="mb-4 h-auto w-full flex-wrap">
@@ -138,7 +141,10 @@ export default function PageHistoryPanel({
                         variant={selected?.id === entry.id ? 'secondary' : 'outline'}
                         className="min-h-11"
                         aria-pressed={selected?.id === entry.id}
-                        onClick={() => setSelected(entry)}
+                        onClick={() => {
+                          setSelected(entry);
+                          setRestoreConflict(false);
+                        }}
                       >
                         {t('editor.history.compare')}
                       </TooltipButton>
@@ -160,6 +166,11 @@ export default function PageHistoryPanel({
             {selected ? (
               <section className="mt-6 min-w-0" aria-label={t('editor.history.diff')} aria-live="polite">
                 <h3 className="font-medium text-sm">{t('editor.history.diff')}</h3>
+                {restoreConflict ? (
+                  <Callout className="my-3" tone="warning" urgent>
+                    {t('editor.history.restoreConflict')}
+                  </Callout>
+                ) : null}
                 <p className="mt-1 text-muted-foreground text-xs">{t('editor.history.diffDirection')}</p>
                 {comparison.isPending || comparison.isFetching ? (
                   <Skeleton className="mt-3 h-48 w-full" />
@@ -233,13 +244,13 @@ export default function PageHistoryPanel({
         cancelLabel={t('common.cancel')}
         fallbackErrorMessage={errorMessage}
         errorMessage={(error) => {
-          if (isEditorRevisionConflict(error)) return t('editor.conflict.body');
           if (!(error instanceof ApiResponseError)) return;
           if (error.code === 'page:group_restore_content') return t('editor.history.groupRestoreContent');
           if (error.reason === 'history_snapshot_too_large') return t('editor.history.snapshotTooLarge');
         }}
         onConfirm={async () => {
-          if (!selected || !compared || !canRestore) return;
+          if (!selected || !compared || !canRestore || unchanged) return;
+          setRestoreConflict(false);
           setRestoring(true);
           try {
             const saved = await restorePageHistory(projectId, page.id, { source: selected.source, entryId: selected.id }, compared.expectedUpdatedAt);
@@ -249,6 +260,11 @@ export default function PageHistoryPanel({
             void qc.invalidateQueries({ queryKey: queryKeys.pages.allForProject(projectId) });
             void qc.invalidateQueries({ queryKey: queryKeys.deployments.changes(projectId) });
             toast.success(group ? t('editor.trash.restored', { title: saved.title }) : t('editor.history.restored'));
+          } catch (error) {
+            if (!(error instanceof ApiResponseError) || error.status !== 409 || !isEditorRevisionConflict(error)) throw error;
+            setConfirming(false);
+            setRestoreConflict(true);
+            void comparison.refetch();
           } finally {
             setRestoring(false);
           }

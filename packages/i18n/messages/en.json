@@ -5127,6 +5127,7 @@
   "editor_history_confirm": "Replace the draft with this entry? A copy of the current draft will be saved so you can undo the restore.",
   "editor_history_snapshottoolarge": "The current draft or selected entry is too large to restore safely.",
   "editor_history_grouprestorecontent": "This entry was saved when this group was a page. Its text can't be restored to a group.",
+  "editor_history_restoreconflict": "The draft changed. Nothing was restored. Review the changes before trying again.",
   "editor_history_restored": "Page restored",
   "editor_history_added": "Added",
   "editor_history_removed": "Removed",

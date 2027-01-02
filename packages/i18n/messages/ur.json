@@ -5118,6 +5118,7 @@
   "editor_history_confirm": "مسودے کو اس اندراج سے بدل دیں؟ موجودہ مسودے کی ایک نقل محفوظ ہوگی تاکہ آپ بحالی کو واپس لے سکیں۔",
   "editor_history_snapshottoolarge": "موجودہ مسودہ یا منتخب اندراج محفوظ بحالی کے لیے بہت بڑا ہے۔",
   "editor_history_grouprestorecontent": "یہ اندراج اس وقت محفوظ کیا گیا تھا جب یہ گروپ ایک صفحہ تھا۔ اس کا متن کسی گروپ میں بحال نہیں کیا جا سکتا۔",
+  "editor_history_restoreconflict": "مسودہ بدل گیا ہے۔ کچھ بھی بحال نہیں کیا گیا۔ دوبارہ کوشش کرنے سے پہلے تبدیلیوں کا جائزہ لیں۔",
   "editor_history_restored": "صفحہ بحال ہو گیا",
   "editor_history_added": "شامل کیا گیا",
   "editor_history_removed": "حذف کیا گیا",
