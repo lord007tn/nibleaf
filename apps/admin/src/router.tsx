@@ -1,6 +1,9 @@
+import { Button } from '@nibleaf/design-system/components/ui/button';
+import { isChunkFailure, markChunkFailure, RouteErrorTarget } from '@nibleaf/design-system/lib/chunk-reload';
 import { useT } from '@nibleaf/i18n/react';
-import { createRouter as createTanStackRouter } from '@tanstack/react-router';
+import { createRouter as createTanStackRouter, type ErrorComponentProps } from '@tanstack/react-router';
 import { createIsomorphicFn } from '@tanstack/react-start';
+import { useContext } from 'react';
 import { getQueryContext, QueryProvider } from '@/integrations/tanstack-query/root-provider';
 import { ssrNonce } from '@/lib/ssr-nonce.server';
 import { routeTree } from './routeTree.gen';
@@ -14,12 +17,26 @@ function NotFound() {
   return <div className="grid min-h-screen place-items-center bg-background text-muted-foreground text-sm">{t('admin.error.notFound')}</div>;
 }
 
-function ErrorComponent() {
+function ErrorComponent({ error }: ErrorComponentProps) {
   const t = useT();
+  const target = useContext(RouteErrorTarget);
+  if (isChunkFailure(error)) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-background" data-main-content="" role="status" tabIndex={-1} ref={target}>
+        {!target && (
+          <Button onClick={() => window.location.reload()} type="button">
+            {t('dashboard.reload')}
+          </Button>
+        )}
+      </div>
+    );
+  }
   return <div className="grid min-h-screen place-items-center bg-background text-destructive text-sm">{t('error.unexpected')}</div>;
 }
 
 export function getRouter() {
+  // Install before the first route import, including during hydration.
+  if (typeof window !== 'undefined') window.addEventListener('vite:preloadError', markChunkFailure);
   const queryContext = getQueryContext();
   const router = createTanStackRouter({
     routeTree,

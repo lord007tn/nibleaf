@@ -1,3 +1,4 @@
+import { AppUpdate } from '@nibleaf/design-system/components/ui/app-update';
 import { ConfirmProvider } from '@nibleaf/design-system/components/ui/confirm';
 import { Toaster } from '@nibleaf/design-system/components/ui/sonner';
 import { ThemeProvider } from '@nibleaf/design-system/theme';
@@ -5,7 +6,7 @@ import { isRtl, translateFn } from '@nibleaf/i18n';
 import { useLocale } from '@nibleaf/i18n/react';
 import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import appCss from '@/styles.css?url';
 
 export interface RouterContext {
@@ -43,15 +44,20 @@ function RootComponent() {
 }
 
 function RootDocument({ children }: { children: ReactNode }) {
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
+  const [revision] = useState(() => (import.meta.env.SSR ? process.env.NIBLEAF_REVISION : document.documentElement.dataset.revision));
   return (
-    <html lang={locale} dir={isRtl(locale) ? 'rtl' : 'ltr'} suppressHydrationWarning>
+    <html lang={locale} dir={isRtl(locale) ? 'rtl' : 'ltr'} data-revision={revision} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
       <body>
         <ThemeProvider>
-          <ConfirmProvider>{children}</ConfirmProvider>
+          <ConfirmProvider>
+            <AppUpdate t={t} onReload={() => window.location.reload()}>
+              {children}
+            </AppUpdate>
+          </ConfirmProvider>
           <Toaster position="bottom-right" richColors />
         </ThemeProvider>
         <Scripts />

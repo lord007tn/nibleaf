@@ -8,6 +8,7 @@
  * automatically. Dashboard tabs may have unsaved work.
  */
 
+import { markChunkFailure } from '@nibleaf/design-system/lib/chunk-reload';
 import {
   assetInMessage,
   claimDocumentRecovery,
@@ -16,8 +17,6 @@ import {
   registerPendingPreloadDecision,
   reloadDocument,
 } from '@/lib/document-recovery';
-
-export const DASHBOARD_CHUNK = 'Dashboard chunk: ';
 
 // The URL can already be /app while a sign-in tab is fetching the shell itself.
 let dashboardMounted = false;
@@ -38,9 +37,7 @@ function failedAsset(event: Event): string {
 function reloadOnChunkLoadFailure(event: Event): void {
   const payload = (event as Event & { payload?: unknown }).payload;
   if (dashboardMounted) {
-    // Vite rethrows this same object. Keep the asset URL and stack, but avoid
-    // lazyRouteComponent's independent reload on a browser import-error prefix.
-    if (payload instanceof Error && !payload.message.startsWith(DASHBOARD_CHUNK)) payload.message = DASHBOARD_CHUNK + payload.message;
+    markChunkFailure(event);
     return;
   }
   // A prefetch (a page the reader hasn't asked for) failed to load a chunk:

@@ -57,7 +57,7 @@ afterEach(async () => {
 
 async function open(path: string) {
   const router = getRouter();
-  router.update({ history: createMemoryHistory({ initialEntries: [path] }) });
+  router.update({ ...router.options, history: createMemoryHistory({ initialEntries: [path] }) });
   await router.load();
   await act(async () => root.render(<RouterProvider router={router} />));
   return router;
