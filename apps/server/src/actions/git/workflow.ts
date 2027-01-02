@@ -678,6 +678,7 @@ const settleEntries = (
   lastRead: LastRead,
   kind: string,
   branch: BranchSnapshot,
+  firstBaseRead: boolean,
 ): MergeEntry[] => {
   // Pages a file could stand for although no row links them: the repository was disconnected and connected again.
   const generated = pageFiles(local);
@@ -739,10 +740,11 @@ const settleEntries = (
         if (known && entry.theirs === entry.base) return [entry];
         return [{ ...entry, base: prior }];
       }
-      if (entry.base === null && entry.theirs !== null) {
+      if (entry.theirs !== null && (entry.base === null || (firstBaseRead && entry.theirs !== entry.ours && entry.theirs !== entry.base))) {
         const { theirs: content } = entry;
         const page = local.files.get(entry.path)?.page;
         if (page && readsAsText(content, location.relative, page)) return [{ ...entry, base: content }];
+        if (entry.base !== null) return [entry];
         if (page && !known) return [entry];
         if (!page) {
           const match = matched.get(entry.path);
@@ -1361,6 +1363,9 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     for (const path of untrusted) trackedPaths.delete(path);
     const prior =
       lastRead.kind === 'read' ? await previousContents(provider, connection, lastRead, stateByPath, previous, trackedPaths, theirs) : null;
+    // When the PR branch existed at connect, the shared text came from it.
+    // A first read of the base can't distinguish an upstream edit from older text awaiting the PR.
+    const firstBaseRead = readBranch === operation.baseBranch && lastRead.kind === 'unread' && !lastRead.missingHistory && !otherPull;
     const settled = settleEntries(
       mergeEntries(
         states,
@@ -1376,6 +1381,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       lastRead,
       operation.kind,
       prior?.verified ?? new Map(),
+      firstBaseRead,
     ).filter((entry) => !unreadable.has(entry.path));
     const moves = upstreamMoves(settled, stateByPath, lastRead, theirs, local, connection.contentPath);
     prepareVisibility(settled, stateByPath, local, operation.kind, lastRead);
@@ -1393,7 +1399,9 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       if (prior?.missing.has(entry.path)) return true;
       if (entry.theirs === entry.base && stateByPath.has(entry.path)) return false;
       if (lastRead.kind === 'failed') return true;
-      return entry.ownership === 'SHARED' && lastRead.kind === 'unread' && (lastRead.missingHistory || otherPull);
+      if (entry.ownership !== 'SHARED' || lastRead.kind !== 'unread') return false;
+      if (lastRead.missingHistory || otherPull) return true;
+      return firstBaseRead && entry.base !== null && entry.ours !== null && entry.theirs !== null && Boolean(stateByPath.get(entry.path)?.pageId);
     };
     const conflicting = (entry: MergeEntry) => (unverifiable(entry) ? entry.ownership === 'SHARED' : blocked.has(entry.path) || hasConflict(entry));
     const existingConflicts = new Map(operation.conflicts.map((conflict) => [conflict.path, conflict]));
