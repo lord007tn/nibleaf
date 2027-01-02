@@ -1,6 +1,14 @@
 import { isDeepStrictEqual } from 'node:util';
 import { type Page, Prisma } from '@nibleaf/database';
-import { PAGE_HISTORY_IDLE_MS, PAGE_HISTORY_INTERVAL_MS, PAGE_HISTORY_MAX_BYTES, PAGE_REVISION_MAX_BYTES } from '@nibleaf/shared/page-history';
+import {
+  PAGE_HISTORY_IDLE_MS,
+  PAGE_HISTORY_INTERVAL_MS,
+  PAGE_HISTORY_MAX_BYTES,
+  PAGE_HISTORY_MAX_ENTRIES,
+  PAGE_HISTORY_PROTECTED_ENTRIES,
+  PAGE_HISTORY_RETENTION_MS,
+  PAGE_REVISION_MAX_BYTES,
+} from '@nibleaf/shared/page-history';
 import { exceedsUtf8Bytes } from '@nibleaf/shared/page-limits';
 import { badRequest } from '@/errors';
 
@@ -111,8 +119,8 @@ export async function snapshotPage(
       FROM page_revision WHERE "projectId" = ${page.projectId} AND "pageId" = ${page.id}
     )
     DELETE FROM page_revision WHERE "projectId" = ${page.projectId} AND "pageId" = ${page.id}
-      AND id IN (SELECT id FROM ranked WHERE position > 200 OR bytes > ${PAGE_HISTORY_MAX_BYTES}
-        OR (position > 50 AND "createdAt" < ${new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)}))
+      AND id IN (SELECT id FROM ranked WHERE position > ${PAGE_HISTORY_MAX_ENTRIES} OR bytes > ${PAGE_HISTORY_MAX_BYTES}
+        OR (position > ${PAGE_HISTORY_PROTECTED_ENTRIES} AND "createdAt" < ${new Date(now.getTime() - PAGE_HISTORY_RETENTION_MS)}))
   `;
   return 'stored';
 }

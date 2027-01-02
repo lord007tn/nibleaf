@@ -244,6 +244,7 @@
   "editor_branch_merge": "مین میں فروغ دیں",
   "editor_branch_mergeconfirm": "\"{name}\" کو مین میں فروغ دیں؟ یہ مین کے صفحات کو اس ورژن کے صفحات سے بدل دیتا ہے اور ورژن کو ہٹا دیتا ہے۔",
   "editor_branch_merged": "\"{name}\" کو مین میں ترقی دی گئی",
+  "editor_branch_trimmedhistory": "وہ صفحات جن کی تاریخ میں کچھ پرانی ترامیم کی جگہ نہیں تھی: {count}",
   "editor_branch_mergeerror": "ورژن کو فروغ نہیں دیا جا سکا",
   "editor_branch_trigger": "ورژن: {name}",
   "editor_branch_switchtomain": "main پر جائیں",

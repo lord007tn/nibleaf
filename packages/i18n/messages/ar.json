@@ -281,6 +281,7 @@
   "editor_branch_merge": "ترقية إلى main",
   "editor_branch_mergeconfirm": "ترقية «{name}» إلى main؟ ستنتقل تغييرات هذا الإصدار إلى main ثم يُحذف الإصدار. تُفحص أولًا الصفحات التي تغيّرت في main منذ إنشاء الإصدار.",
   "editor_branch_merged": "تمت ترقية «{name}» إلى main",
+  "editor_branch_trimmedhistory": "صفحات لم يتّسع سجلها لبعض المراجعات الأقدم: {count}",
   "editor_branch_mergeerror": "تعذّرت ترقية الإصدار",
   "editor_branch_trigger": "الإصدار: {name}",
   "editor_branch_switchtomain": "انتقل إلى main",

@@ -235,6 +235,7 @@
   "editor_branch_merge": "প্রধান মধ্যে উন্নীত",
   "editor_branch_mergeconfirm": "\"{name}\" কে প্রধানে উন্নীত করবেন? এটি প্রধান পৃষ্ঠাগুলিকে এই সংস্করণের পৃষ্ঠাগুলির সাথে প্রতিস্থাপন করে এবং সংস্করণটিকে সরিয়ে দেয়৷",
   "editor_branch_merged": "\"{name}\"কে প্রধানে উন্নীত করা হয়েছে৷",
+  "editor_branch_trimmedhistory": "যেসব পৃষ্ঠার ইতিহাসে কিছু পুরোনো সংশোধন রাখার জায়গা ছিল না: {count}",
   "editor_branch_mergeerror": "সংস্করণ প্রচার করা যায়নি",
   "editor_branch_trigger": "সংস্করণ: {name}",
   "editor_branch_switchtomain": "main-এ যান",

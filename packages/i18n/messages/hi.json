@@ -235,6 +235,7 @@
   "editor_branch_merge": "मुख्य में पदोन्नत करें",
   "editor_branch_mergeconfirm": "\"{name}\" को मुख्य में प्रचारित करें? यह मुख्य पेजों को इस संस्करण के पेजों से बदल देता है और संस्करण को हटा देता है।",
   "editor_branch_merged": "\"{name}\" को मुख्य रूप से प्रचारित किया गया",
+  "editor_branch_trimmedhistory": "वे पेज जिनके इतिहास में कुछ पुराने संशोधनों की जगह नहीं थी: {count}",
   "editor_branch_mergeerror": "संस्करण का प्रचार नहीं किया जा सका",
   "editor_branch_trigger": "संस्करण: {name}",
   "editor_branch_switchtomain": "मुख्य पर जाएँ",
