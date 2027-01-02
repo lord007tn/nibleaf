@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import type { Locale, MessageKey, MessageVariables } from '@nibleaf/i18n';
+import type { Locale, MessageFn, MessageVariables } from '@nibleaf/i18n';
+import { MESSAGE_IDS, type MessageKey } from '@nibleaf/i18n/message-ids';
 import type { ProjectConfig } from '@nibleaf/validators';
 import { Editor } from '@tiptap/core';
 import { act, type ReactElement } from 'react';
@@ -22,7 +23,7 @@ vi.mock('@/lib/first-publish-activation', () => ({
   trackFirstPublishLanding: vi.fn(),
 }));
 
-import { translateFn } from '@nibleaf/i18n';
+import * as original from '@nibleaf/i18n/messages';
 import { createSlashItems, rankSlashItems } from '@/components/editor/extensions/slash-command';
 import { scaffoldText } from '@/components/editor/extensions/slash-items/types';
 import { messageInLanguage } from '@/components/editor/page-tree-utils';
@@ -34,14 +35,9 @@ import type { BlogEntry } from '@/lib/blog';
 import { formatExportFileSize } from '@/lib/export-file-size';
 
 /** What main returns: Paraglide's own message, in the requested locale. */
-const mainText = (key: MessageKey, variables: MessageVariables | undefined, locale: Locale): string => {
-  boundary.server = true;
-  try {
-    return translateFn(key, variables, locale);
-  } finally {
-    boundary.server = false;
-  }
-};
+const mainText = (key: MessageKey, variables: MessageVariables | undefined, locale: Locale): string =>
+  // biome-ignore lint/performance/noDynamicNamespaceImportAccess: compare against the unmocked Paraglide namespace, including public-only messages.
+  (original[MESSAGE_IDS[key]] as MessageFn)(variables ?? {}, { locale });
 
 const containers: HTMLElement[] = [];
 afterEach(() => {

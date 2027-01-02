@@ -15,7 +15,7 @@
     "start": "node .output/server/index.mjs",
     "preview": "vite preview",
     "clean": "git clean -xdf .cache .turbo .output dist node_modules",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit --customConditions nibleaf-dashboard",
     "test": "vitest run --fsModuleCachePath node_modules/.vitest-cache",
     "test:reader-search-viewport-exit:browser": "node ../../tests/integration/reader-search-viewport-exit/run.mjs",
     "test:growth": "vitest run --mode growth --no-file-parallelism --maxWorkers=1 --testTimeout=120000 growth"

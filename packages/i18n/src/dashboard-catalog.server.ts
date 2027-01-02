@@ -2,6 +2,8 @@ import type { Locale } from './locales';
 import type { MessageFn } from './message-types';
 import * as messages from './paraglide/messages.js';
 
+export type { MessageKey } from './message-ids';
+
 // The server keeps Paraglide's synchronous, request-local resolution. This
 // module is replaced by the browser export before client bundling.
 export const dashboardMessage = (id: string, _locale: Locale): MessageFn | undefined =>

@@ -20,7 +20,15 @@ export function bundleAnalysisPlugin(): Plugin {
           imports: chunk.imports,
           dynamicImports: chunk.dynamicImports,
           modules: Object.entries(chunk.modules)
-            .map(([id, details]) => ({ id, renderedLength: details.renderedLength }))
+            .map(([id, details]) => {
+              // Inspect what Rolldown actually kept, including the underlying
+              // locale module in case another import bypassed the browser entry.
+              if (/\/generated\/dashboard\/(messages|browser)\//.test(id.replaceAll('\\', '/'))) {
+                const leaked = details.renderedExports.find((name) => /^(admin|marketing|blog|email)[_.]/.test(name));
+                if (leaked || !details.renderedExports.length) this.error(`Unexpected dashboard exports in ${id}: ${leaked ?? 'none'}`);
+              }
+              return { id, renderedLength: details.renderedLength };
+            })
             .sort((a, b) => b.renderedLength - a.renderedLength),
         }));
 

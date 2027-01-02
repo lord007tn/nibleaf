@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { MESSAGE_IDS } from '@nibleaf/i18n/message-ids';
 import { describe, expect, it } from 'vitest';
+import * as english from '../../../../packages/i18n/src/generated/dashboard/browser/en';
 import { isDashboardLocaleRouteId } from './dashboard-locale-routes';
 
 /*
@@ -112,6 +114,63 @@ function translateFnCalls(source: string): Array<{ argumentCount: number; text: 
 }
 
 describe('dashboard catalog boundary', () => {
+  it('keeps literal keys and every computed family inside the browser exports', () => {
+    // app typecheck restricts translateFn/useT and their helper arguments to
+    // the generated keys. Also catch assertions, lookup tables and aliases
+    // here, including site.arabic* keys whose canonical IDs are marketing_*.
+    const keys = Object.keys(MESSAGE_IDS);
+    const missing = new Set(
+      Object.entries(MESSAGE_IDS)
+        .filter(([, id]) => !Object.hasOwn(english, id))
+        .map(([key]) => key),
+    );
+    const violations: string[] = [];
+    const families = new Set<string>();
+    for (const file of allFiles.filter(isSource)) {
+      const source = sourceOf(file);
+      if (/\bdashboardMessage\b/.test(source)) violations.push(`${display(file)}: use the typed translator`);
+      // These scoped modules have their own named imports. The route check
+      // below independently keeps the dashboard translator out of them.
+      if (display(file).startsWith('components/marketing/')) continue;
+      for (const [, key] of source.matchAll(/['"`]([\w.]+)['"`]/g)) {
+        if (key && missing.has(key)) violations.push(`${display(file)}: ${key}`);
+      }
+      // Include keys returned by helpers, not just inline translation calls.
+      for (const [, prefix] of source.matchAll(/`([\w.]+\.)\$\{/g)) {
+        if (prefix && keys.some((key) => key.startsWith(prefix))) families.add(prefix);
+      }
+    }
+    expect(violations).toEqual([]);
+    expect([...families].sort()).toEqual([
+      'analytics.drafting.',
+      'analytics.range.',
+      'dashboard.ai.',
+      'editor.slash.',
+      'failures.',
+      'notifications.importReady.',
+      'proposals.event.',
+      'proposals.field.',
+      'settings.',
+      'settings.aiAssistants.prompt.',
+      'settings.aiAssistants.step.',
+      'settings.apiKeys.',
+      'settings.footer.',
+      'settings.import.',
+      'settings.navbar.',
+      'settings.openapi.source.',
+      'settings.theme.color.',
+      'settings.theme.preset.',
+      'settings.typography.preset.',
+      'sites.sort.',
+      'sites.status.',
+    ]);
+    for (const prefix of families)
+      expect(
+        [...missing].filter((key) => key.startsWith(prefix)),
+        prefix,
+      ).toEqual([]);
+  });
+
   it('counts translateFn arguments correctly', () => {
     expect(translateFnCalls("translateFn('a', { b: [1, 2] }, 'ar'); translateFn(x ? 'a,' : 'b')").map((call) => call.argumentCount)).toEqual([3, 1]);
   });

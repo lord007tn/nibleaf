@@ -3,7 +3,7 @@
  * Markdown file holds come from the same list. Pure; tested in
  * `rehearsal-report.test.ts`.
  */
-import type { MessageKey } from '@nibleaf/i18n/message-ids';
+import type { MessageKey } from '@nibleaf/i18n';
 import type { ImportRehearsal, ImportRehearsalBlock, ImportRehearsalList, ImportRehearsalSkipped } from '@nibleaf/shared/import-rehearsal';
 import { MAX_REDIRECT_RULES } from '@nibleaf/shared/redirects';
 
