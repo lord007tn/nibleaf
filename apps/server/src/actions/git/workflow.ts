@@ -280,8 +280,11 @@ const localFiles = async (
   const rank = (state: GitFileState) =>
     (retired.has(state.path) ? 0 : 4) + ((preferred ?? present).has(state.path) ? 2 : 0) + Number(contentMap[state.pageId ?? ''] === state.path);
   const spellings = new Map<string, string>();
-  const check = (path: string) => {
+  const validate = (path: string) => {
     if (!validContentPath(path, connection.contentPath) || !writable(path)) skipped.add(path);
+  };
+  const check = (path: string) => {
+    validate(path);
     const key = fileKey(path);
     const other = spellings.get(key);
     if (other && other !== path) {
@@ -292,9 +295,11 @@ const localFiles = async (
   };
   for (const file of remote) if (themeRepositoryOwnershipForPath(file.path, connection.contentPath) === 'SHARED') check(file.path);
   for (const state of states) {
-    if (state.ownership !== 'SHARED') continue;
-    check(state.path);
-    if (!state.baseExists || !state.pageId || !locate(state.path)) continue;
+    if (state.ownership !== 'SHARED' || !state.baseExists || !state.pageId) continue;
+    // Validate the recorded path even when it lies outside this connection.
+    // Only files in the tree and proposed writes participate in spelling checks.
+    if (!present.has(state.path)) validate(state.path);
+    if (!locate(state.path)) continue;
     const prior = bindings.get(state.pageId);
     if (!prior || rank(state) > rank(prior) || (rank(state) === rank(prior) && state.path < prior.path)) bindings.set(state.pageId, state);
   }
@@ -313,7 +318,9 @@ const localFiles = async (
     const state = bindings.get(pageId);
     const old = former.get(pageId);
     const path = state && page ? boundPath(state, page.path, generated, old) : (reconnect?.[pageId] ?? generated);
-    check(path);
+    // An unchanged binding missing from Git is an incoming deletion or rename.
+    // Its old spelling must not collide with the file that replaced it.
+    if (state?.path !== path) check(path);
     if (pageIdByPath.has(path)) skipped.add(path);
     pageIdByPath.set(path, pageId);
     contentMap[pageId] = path;
@@ -327,23 +334,33 @@ const localFiles = async (
       files.set(path, { page, content, ownership: 'SHARED' });
     }
   }
-  // A move is indivisible. Exclude both names and keep the old navigation
-  // for a bound page. Never advertise a new page that could not be written.
-  for (const state of states) {
-    const path = state.pageId && contentMap[state.pageId];
-    if (!path || state.ownership !== 'SHARED') continue;
-    const other = pageIdByPath.get(state.path);
-    if ((state.baseExists && other && other !== state.pageId) || skipped.has(state.path) || skipped.has(path)) {
-      skipped.add(state.path);
-      skipped.add(path);
+  if (skipped.size) {
+    // A skipped destination holds back every move that depends on it, in either direction.
+    const related = new Map<string, string[]>();
+    const link = (from: string, to: string) => {
+      const paths = related.get(from);
+      if (paths) paths.push(to);
+      else related.set(from, [to]);
+    };
+    const byAddress = new Map<string, string>();
+    for (const state of states) {
+      const id = state.pageId;
+      if (!id || state.ownership !== 'SHARED' || !state.baseExists) continue;
+      const page = pageById.get(id);
+      if (page) byAddress.set(page.path, state.path);
+      const path = contentMap[id];
+      if (!path || path === state.path) continue;
+      link(state.path, path);
+      link(path, state.path);
     }
-  }
-  const skippedAddresses = new Set(states.flatMap((state) => (state.pageId && skipped.has(state.path) ? [pageById.get(state.pageId)?.path] : [])));
-  if (skippedAddresses.size)
     for (const file of remote) {
       const location = locate(file.path);
-      if (location && skippedAddresses.has(importAddress(location.relative))) skipped.add(file.path);
+      const source = location && byAddress.get(importAddress(location.relative));
+      if (source && source !== file.path) link(source, file.path);
     }
+    // Set iteration visits newly added paths too, including cycles only once.
+    for (const path of skipped) for (const next of related.get(path) ?? []) skipped.add(next);
+  }
   for (const [id, path] of Object.entries(contentMap)) {
     if (!skipped.has(path)) continue;
     const original = bindings.get(id)?.path;
@@ -360,6 +377,9 @@ const localFiles = async (
     contentMap,
     states,
     bindings,
+    vacated: new Set(
+      [...bindings].flatMap(([id, state]) => (state.pagePathAtAgreement && contentMap[id] && contentMap[id] !== state.path ? [state.path] : [])),
+    ),
     skipped,
     untrusted,
     snapshot,
@@ -1224,7 +1244,7 @@ const askAboutUnwrittenReplacements = (
     if (binding?.path === entry.path && entry.theirs !== binding.baseContent) blocked.set(entry.path, ['linked', entry.path, replacement]);
     const destination = written.get(replacement);
     if (destination) {
-      if (destination.theirs !== null) blocked.set(replacement, ['occupied', entry.path, replacement]);
+      if (destination.theirs !== null && !local.vacated.has(replacement)) blocked.set(replacement, ['occupied', entry.path, replacement]);
       return entry;
     }
     const page = local.files.get(replacement)?.page;
@@ -1696,7 +1716,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       provider.listThemeRepositoryFiles
         ? provider.listThemeRepositoryFiles(connection.repository, remoteSha, connection.contentPath)
         : provider.listMarkdownFiles(connection.repository, remoteSha, connection.contentPath),
-      prisma.gitFileState.findMany({ where: { connectionId: connection.id } }),
+      prisma.gitFileState.findMany({ where: { connectionId: connection.id }, orderBy: { path: 'asc' } }),
       // Without the Nibleaf branch, this reads the base branch.
       lastReadVersions(provider, connection, operation, readBranch, otherPull ? request.pullRequestNumber : undefined),
       prisma.gitBranchAgreement.findMany({
@@ -1929,19 +1949,41 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           local.contentMap[id] = state.path;
         }
       }
-      if (deferred.size) {
-        for (const file of buildThemeRepository(local.snapshot, { contentPath: connection.contentPath, files: local.contentMap })) {
-          if (file.ownership === 'PLATFORM' && !resolved.has(file.path)) target.set(file.path, file.content);
-        }
-      }
     }
-    const entries = keepUnreplacedFiles(
+    let entries = keepUnreplacedFiles(
       compared.filter((entry) => !deferred.has(entry.path)),
       target,
       resolutions,
       local,
     );
     applyVisibility(entries, target, local, operation.kind);
+    if (operation.kind === 'PUSH') {
+      // Check the final commit independently of move planning. A live page
+      // must have its text at its new path before its source can be deleted.
+      const written = new Map(entries.map((entry) => [entry.path, entry]));
+      for (const [id, { path }] of local.bindings) {
+        const page = local.observed.get(id);
+        if (!page || !written.has(path) || !theirs.has(path) || target.get(path) !== null) continue;
+        const destination = written.get(local.contentMap[id] ?? '');
+        const content = destination && target.get(destination.path);
+        if (
+          destination?.pageId === id &&
+          content != null &&
+          (content === destination.ours || (destination.relative && readsAsText(content, destination.relative, page)))
+        )
+          continue;
+        local.skipped.add(path);
+        local.contentMap[id] = path;
+        deferred.add(path);
+        target.set(path, theirs.get(path)?.content ?? null);
+      }
+      if (deferred.size) {
+        entries = entries.filter((entry) => !deferred.has(entry.path));
+        for (const file of buildThemeRepository(local.snapshot, { contentPath: connection.contentPath, files: local.contentMap })) {
+          if (file.ownership === 'PLATFORM' && !resolved.has(file.path)) target.set(file.path, file.content);
+        }
+      }
+    }
     const changes = changedFileSummary(entries, target, operation.kind === 'PUSH' ? 'theirs' : 'ours');
     let finalSha = remoteSha;
 
@@ -2095,7 +2137,14 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         const retained = operation.kind === 'PULL' && entry.untouched && content !== entry.theirs ? state : undefined;
         // A local move is only agreed when its destination exists in Git.
         if (operation.kind === 'PULL' && !state && content === null && pageId && local.bindings.has(pageId)) continue;
-        const replaced = bound && bound.path !== entry.path && destination === bound.path;
+        // When Git renames a file, the old entry has been detached or moved.
+        // The new name is the live link, even if the page address stayed the same.
+        const replaced =
+          bound &&
+          bound.path !== entry.path &&
+          destination === bound.path &&
+          entriesByPath.get(bound.path)?.pageId !== null &&
+          !moves.has(entry.path);
         const formerName = firstBaseRead && replaced && entriesByPath.get(bound.path)?.theirs === null;
         // Keep an inactive link while main still has the original file. A
         // later edit there belongs to this same page, never a second page.
@@ -2324,8 +2373,15 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           operationId,
           changedFiles: changes.length + deletions.size,
           ...(skipped.size > 0 ? { skippedFiles: skipped.size } : {}),
-          ...(local.skipped.size && lastRead.kind === 'read'
-            ? { skippedVersions: [...local.skipped].map((path) => [path, lastRead.versions.get(path) ?? null]) }
+          ...(local.skipped.size
+            ? {
+                skippedVersions: [...local.skipped].map((path) => {
+                  if (lastRead.kind === 'read') return [path, lastRead.versions.get(path) ?? null];
+                  // No prior tree: only the agreed bytes can be treated as seen.
+                  const base = stateByPath.get(path)?.baseContent;
+                  return [path, base == null ? null : gitBlobSha(base)];
+                }),
+              }
             : {}),
           ...(withoutHistory.length > 0 ? { pagesOverHistoryLimit: withoutHistory.slice(0, 20) } : {}),
           ...(current && readsBaseBranch ? { baseBranch: operation.baseBranch, baseBranchSha: remoteSha } : {}),
