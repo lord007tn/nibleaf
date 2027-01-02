@@ -15,7 +15,7 @@ import type { GitConflictResolutionBody } from '@nibleaf/validators';
 export type GitConflictChoice = 'OURS' | 'THEIRS' | 'CUSTOM' | 'DELETE';
 
 /** One resolution: the site and the conflict it is for, and its body. */
-export type GitConflictResolutionRequest = { projectId: string; conflictId: string; body: GitConflictResolutionBody };
+export type GitConflictResolutionRequest = { projectId: string; conflictId: string; operationId?: string; body: GitConflictResolutionBody };
 
 /** The body a choice sends. `custom` is the custom text as typed; only Use custom reads it. */
 export const conflictResolutionBody = (choice: GitConflictChoice, custom: string): GitConflictResolutionBody => {

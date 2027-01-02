@@ -40,6 +40,9 @@ export interface GitOperation {
   error: string | null;
   createdAt: string;
   conflicts: GitConflict[];
+  conflictBatch?: { revision: string; eligibleIds: string[]; eligibleCount: number } | null;
+  headBranch?: string;
+  request?: { sourceRef?: string } | null;
 }
 
 export interface GitWorkflowStatus {

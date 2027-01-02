@@ -2011,7 +2011,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
   }
 };
 
-export { resolveGitConflict, resolveGitConflicts } from './conflicts';
+export { resolveGitConflict, resolveGitConflicts, retryGitOperation } from './conflicts';
 
 export const getGitWorkspaceStatus = async (projectId: string) => {
   // Group before limiting: even a long run of closed numbers on one branch
