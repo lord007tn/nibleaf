@@ -96,6 +96,13 @@ async function saveConnection(values: GitConnectionValues) {
 describe('a repository save through the real validator and merge', () => {
   const draft = (overrides: Partial<GitConnectionValues>) => ({ ...gitConnectionValues(STORED), ...overrides });
 
+  it('preserves the last push warning across a repository settings save', async () => {
+    const lastSyncWarning = { skipped: 4, listingIncomplete: false };
+    db.git = { ...db.git, lastSyncStatus: 'ok', lastSyncWarning };
+    const read = await saveConnection(draft({}));
+    expect(read.git.lastSyncWarning).toEqual(lastSyncWarning);
+  });
+
   it.each([
     [
       'github',

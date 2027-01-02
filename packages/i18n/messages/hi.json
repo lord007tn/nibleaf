@@ -1575,6 +1575,8 @@
   "settings_git_import_lastimported": "अंतिम आयात {when}",
   "settings_git_import_never": "अभी तक आयात नहीं किया गया।",
   "settings_git_import_result": "{imported} नए आयात हुए, {updated} अपडेट हुए।",
+  "settings_git_import_leftout": "Nibleaf अधिकतम {limit} Markdown फ़ाइलें इंपोर्ट करता है। छूटी हुई फ़ाइलों की संख्या {count} है।",
+  "settings_git_import_incomplete": "रिपॉज़िटरी की फ़ाइलों की सूची अधूरी थी। सूची में मौजूद Markdown फ़ाइलों में से Nibleaf ने {count} को छोड़ दिया। इंपोर्ट की सीमा {limit} है।",
   "settings_git_import_error": "Git से आयात नहीं किया जा सका",
   "settings_git_twowaysync_title": "स्वचालित समन्वयन",
   "settings_git_disconnect": "डिस्कनेक्ट करें",

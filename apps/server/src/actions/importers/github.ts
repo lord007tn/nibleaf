@@ -54,14 +54,18 @@ const githubFailure = (error: unknown) => {
 };
 
 /** Recursive tree listing of a public GitHub repository at a branch. */
-export const listGitHubFiles = async (owner: string, repo: string, branch: string) => {
+export const listGitHubFiles = async (owner: string, repo: string, branch: string, onTruncated?: () => void) => {
   try {
     const response = await github.rest.git.getTree({ owner, repo, tree_sha: branch, recursive: 'true' });
-    if (response.data.truncated)
-      throw new ImportError({
-        code: 'import:limit',
-        message: 'The repository file listing is incomplete. Move the documentation to a smaller repository and try again.',
-      });
+    if (response.data.truncated) {
+      // Only the one-way importer can handle a partial tree. Snapshots still require every path.
+      if (onTruncated) onTruncated();
+      else
+        throw new ImportError({
+          code: 'import:limit',
+          message: 'The repository file listing is incomplete. Move the documentation to a smaller repository and try again.',
+        });
+    }
     return response.data.tree.flatMap((entry) =>
       entry.path && (entry.type === 'blob' || entry.type === 'tree') ? [{ path: entry.path, type: entry.type }] : [],
     );

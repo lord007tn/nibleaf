@@ -20,9 +20,10 @@ const mocks = vi.hoisted(() => ({
   importPost: vi.fn(),
   calls: [] as string[],
   success: vi.fn(),
+  warning: vi.fn(),
   error: vi.fn(),
 }));
-vi.mock('sonner', () => ({ toast: { error: mocks.error, success: mocks.success } }));
+vi.mock('sonner', () => ({ toast: { error: mocks.error, success: mocks.success, warning: mocks.warning } }));
 vi.mock('@nibleaf/i18n/react', async () => {
   const { translateFn: translate } = await vi.importActual<typeof import('@nibleaf/i18n')>('@nibleaf/i18n');
   return {
@@ -179,6 +180,19 @@ describe('the legacy Git import owns its request', () => {
     expect(mocks.success.mock.calls).toEqual([[RESULT()]]);
     expect(refreshed()).toEqual(siteRefresh('site-a'));
     expect(tab.isBusy()).toBe(false);
+  });
+
+  it.each([
+    [false, 'settings.git.import.leftOut'],
+    [true, 'settings.git.import.incomplete'],
+  ] as const)('reports omissions with the manual result (incomplete listing: %s)', async (listingIncomplete, key) => {
+    const tab = page();
+    await tab.open('site-a');
+    mocks.importPost.mockImplementationOnce(async () => json(200, { data: { ...SUMMARY, skipped: 7, listingIncomplete } }));
+    await tab.press();
+    expect(mocks.warning.mock.calls).toEqual([[RESULT(), { description: t(key, { count: 7, limit: 500 }) }]]);
+    expect(mocks.success).not.toHaveBeenCalled();
+    expect(refreshed()).toEqual(siteRefresh('site-a'));
   });
 
   it('refreshes nothing after a refusal, shows the existing error once, and sends the same request on retry', async () => {

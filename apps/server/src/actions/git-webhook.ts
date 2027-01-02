@@ -128,20 +128,24 @@ const enqueueWebhookPublish = async (organizationId: string, projectId: string, 
 export const runGitWebhookSync = async (organizationId: string, projectId: string, branch: string): Promise<void> => {
   try {
     const summary = await importFromGitProvider(organizationId, projectId);
+    const { imported, updated, skipped, files, listingIncomplete } = summary;
     // Re-read AFTER the import: importFromGitProvider updates the website Git settings
     // (connected/lastImportedAt), so patching before it finishes would be lost.
     await patchStoredGitConfig(projectId, {
       lastSyncAt: new Date().toISOString(),
       lastSyncStatus: 'ok',
       lastSyncError: undefined,
+      lastSyncWarning: skipped || listingIncomplete ? { skipped, listingIncomplete } : undefined,
     });
-    const { imported, updated, skipped, files } = summary;
     logger.info({ projectId, imported, updated, skipped, files }, 'git webhook sync imported');
+    // An incomplete list may not even reach the content folder. Do not publish unrelated drafts.
+    if (listingIncomplete && !imported && !updated) return;
   } catch (error) {
     const reason = error instanceof AppError ? error.details?.reason : undefined;
     await patchStoredGitConfig(projectId, {
       lastSyncAt: new Date().toISOString(),
       lastSyncStatus: 'failed',
+      lastSyncWarning: undefined,
       lastSyncError: isWebhookFailure(reason) ? reason : 'import:failed',
     }).catch(() => undefined);
     logger.warn({ cause: describeError(error), projectId }, 'git webhook sync failed');

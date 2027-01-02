@@ -1629,6 +1629,8 @@
   "settings_git_import_lastimported": "Zuletzt importiert {when}",
   "settings_git_import_never": "Noch nicht importiert.",
   "settings_git_import_result": "{imported} neu importiert, {updated} aktualisiert.",
+  "settings_git_import_leftout": "Nibleaf importiert bis zu {limit} Markdown-Dateien. Diesmal hat Nibleaf {count} ausgelassen.",
+  "settings_git_import_incomplete": "Die Dateiliste des Repositorys war unvollständig. Nibleaf hat {count} der aufgeführten Markdown-Dateien ausgelassen. Das Importlimit liegt bei {limit}.",
   "settings_git_import_error": "Der Import aus Git war nicht möglich",
   "settings_git_twowaysync_title": "Automatische Synchronisierung",
   "settings_git_disconnect": "Trennen",

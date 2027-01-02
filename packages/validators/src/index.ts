@@ -1464,6 +1464,8 @@ export interface GitConfigStored extends GitConfig {
   /** Last push-webhook sync attempt (set on success AND failure). */
   lastSyncAt?: string;
   lastSyncStatus?: GitSyncStatus;
+  /** Known omissions from a successful one-way sync. Never includes repository paths. */
+  lastSyncWarning?: { skipped: number; listingIncomplete: boolean };
   /** Present only when the last push sync failed. */
   lastSyncError?: string;
 }

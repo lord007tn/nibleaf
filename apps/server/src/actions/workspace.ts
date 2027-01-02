@@ -105,7 +105,7 @@ export const getScopedWorkspaceSettings = async (organizationId: string, role: s
  *  which cannot contain these (gitConfigSchema strips them) — so carry them
  *  over instead of silently wiping them on every save. The webhook secret is
  *  not a metadata field (see ./git-webhook-secret). */
-const SERVER_MANAGED_GIT_FIELDS = ['lastImportedAt', 'lastSyncAt', 'lastSyncStatus', 'lastSyncError'] as const;
+const SERVER_MANAGED_GIT_FIELDS = ['lastImportedAt', 'lastSyncAt', 'lastSyncStatus', 'lastSyncError', 'lastSyncWarning'] as const;
 
 /** Settings that belong to the organization, not the website (§3, §4.1). */
 const ORGANIZATION_FIELDS = ['plan', 'notifications'] as const;

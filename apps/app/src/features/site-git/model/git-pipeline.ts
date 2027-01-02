@@ -8,6 +8,10 @@
  * say too) and formats dates and copy.
  */
 
+import type { useT } from '@nibleaf/i18n/react';
+import { MAX_IMPORT_FILES } from '@nibleaf/shared/import-rehearsal';
+import type { GitConfigStored } from '@nibleaf/validators';
+
 /** How a step's marker looks. */
 export type PipelineStepTone = 'done' | 'active' | 'failed' | 'idle';
 
@@ -17,6 +21,15 @@ export interface PipelineGitMetadata {
   lastSyncAt?: string;
   lastSyncStatus?: 'ok' | 'failed';
   lastSyncError?: string;
+  lastSyncWarning?: GitConfigStored['lastSyncWarning'];
+}
+
+export function gitImportWarning(t: ReturnType<typeof useT>, warning: GitConfigStored['lastSyncWarning']) {
+  if (!warning || (!warning.skipped && !warning.listingIncomplete)) return;
+  return t(warning.listingIncomplete ? 'settings.git.import.incomplete' : 'settings.git.import.leftOut', {
+    count: warning.skipped,
+    limit: MAX_IMPORT_FILES,
+  });
 }
 
 /** The parts of a deployment the card reads. */

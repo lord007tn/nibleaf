@@ -1620,6 +1620,8 @@
   "settings_git_import_lastimported": "آخری بار درآمد کیا گیا {when}",
   "settings_git_import_never": "ابھی تک درآمد نہیں ہوا۔",
   "settings_git_import_result": "درآمد شدہ {imported} نیا، اپ ڈیٹ کردہ {updated}۔",
+  "settings_git_import_leftout": "Nibleaf زیادہ سے زیادہ {limit} Markdown فائلیں درآمد کرتا ہے۔ چھوڑی گئی فائلوں کی تعداد {count} ہے۔",
+  "settings_git_import_incomplete": "ریپوزٹری کی فائلوں کی فہرست نامکمل تھی۔ Nibleaf نے فہرست میں شامل Markdown فائلوں میں سے {count} چھوڑ دیں۔ درآمد کی حد {limit} ہے۔",
   "settings_git_import_error": "Git سے درآمد نہیں ہو سکا",
   "settings_git_twowaysync_title": "خودکار مطابقت پذیری",
   "settings_git_disconnect": "منقطع کرنا",

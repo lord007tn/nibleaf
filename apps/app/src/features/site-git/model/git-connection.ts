@@ -6,7 +6,7 @@
  * The settings PATCH replaces the stored `git` wholesale with what it was sent
  * (after `gitConfigSchema`), and carries over only the import and push-sync
  * bookkeeping (`lastImportedAt`, `lastSyncAt`, `lastSyncStatus`,
- * `lastSyncError`); the webhook secret is kept apart and never sent. So a save
+ * `lastSyncError`, `lastSyncWarning`); the webhook secret is kept apart and never sent. So a save
  * must send every client field it means to keep: the connection itself, and
  * `connected` and `autoPublish`, which other controls own.
  */

@@ -2138,6 +2138,8 @@ export const MESSAGE_IDS = {
   'settings.git.import.lastImported': 'settings_git_import_lastimported',
   'settings.git.import.never': 'settings_git_import_never',
   'settings.git.import.result': 'settings_git_import_result',
+  'settings.git.import.leftOut': 'settings_git_import_leftout',
+  'settings.git.import.incomplete': 'settings_git_import_incomplete',
   'settings.git.import.error': 'settings_git_import_error',
   'settings.git.twoWaySync.title': 'settings_git_twowaysync_title',
   'settings.git.disconnect': 'settings_git_disconnect',

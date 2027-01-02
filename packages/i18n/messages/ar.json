@@ -1678,6 +1678,8 @@
   "settings_git_import_lastimported": "آخر استيراد {when}",
   "settings_git_import_never": "لم يتم الاستيراد بعد.",
   "settings_git_import_result": "تم استيراد {imported} جديدة وتحديث {updated}.",
+  "settings_git_import_leftout": "يستورد Nibleaf ما يصل إلى {limit} ملف Markdown. عدد الملفات التي لم يستوردها هو {count}.",
+  "settings_git_import_incomplete": "كانت قائمة ملفات المستودع غير مكتملة. بلغ عدد ملفات Markdown المدرجة التي لم يستوردها Nibleaf {count}. الحد الأقصى للاستيراد هو {limit}.",
   "settings_git_import_error": "تعذّر الاستيراد من Git",
   "settings_git_twowaysync_title": "المزامنة التلقائية",
   "settings_git_disconnect": "قطع الاتصال",
