@@ -20,6 +20,7 @@ export interface RemotePullRequest {
   draft: boolean;
   baseBranch: string;
   headBranch: string;
+  headRepository: string;
   headSha: string;
 }
 

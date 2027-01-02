@@ -66,6 +66,51 @@ describe('literal text after a hard break (#1327)', () => {
     return markdown;
   };
 
+  describe('literal continuations (#1330)', () => {
+    it.each([
+      ['<Tooltip tip="x">', '</Tooltip>', 'mdxTooltip'],
+      ['<Badge>', '</Badge>', 'mdxBadge'],
+      ['<Button href="/go">', '</Button>', 'mdxButton'],
+    ])('keeps a heading marker inside %s', (open, close, name) => {
+      seedMarkdown(editor, `${open}a${close}`);
+      const component = editor.state.doc.firstChild?.firstChild;
+      if (component?.type.name !== name) throw new Error(`Missing ${name}`);
+      const block = paragraph(schema.node(component.type, component.attrs, [schema.text('a'), hardBreak, schema.text('# b')]));
+      const markdown = roundTrip(block);
+      expect(shown(markdown)).toEqual({ types: ['paragraph', 'html', 'text', 'break', 'text', 'html'], text: `${open}a# b${close}` });
+    });
+
+    it('still allows a math fence after a break', () => {
+      const block = paragraph(schema.text('a'), hardBreak, schema.text('$$'));
+      expect(saveAfterIntro(block)).toBe('Intro\n\na\\\n$$');
+    });
+
+    it.each(['list', 'quote'])('keeps a literal tab and bullet in a %s', (kind) => {
+      const block = paragraph(schema.text('a'), hardBreak, schema.text('\t- b'));
+      const list = kind === 'list';
+      const markdown = roundTrip(
+        list ? schema.node('bulletList', null, schema.node('listItem', null, block)) : schema.node('blockquote', null, block),
+      );
+      expect(shown(markdown)).toEqual({
+        types: [...(list ? ['list', 'listItem'] : ['blockquote']), 'paragraph', 'text', 'break', 'text'],
+        text: 'a\t- b',
+      });
+    });
+
+    it.each([
+      ['a\\|b', '| --- |'],
+      ['a\\|b', '| --- | --- |'],
+      ['a\\|b | c', '| --- | --- |'],
+      ['a', ' \t1. b'],
+      [':::tip Hello', ':::'],
+    ])('keeps %j and %j as text on separate lines', (first, second) => {
+      const markdown = roundTrip(paragraph(schema.text(first), hardBreak, schema.text(second)));
+      expect(readerTree(markdown).children.slice(1)).toMatchObject([
+        { type: 'paragraph', children: [{ type: 'text', value: first }, { type: 'break' }, { type: 'text', value: second }] },
+      ]);
+    });
+  });
+
   it.each([
     ['a', '# b'],
     ['a', '#'],
