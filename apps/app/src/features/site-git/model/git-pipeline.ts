@@ -21,13 +21,13 @@ export interface PipelineGitMetadata {
   lastSyncAt?: string;
   lastSyncStatus?: 'ok' | 'failed';
   lastSyncError?: string;
-  lastSyncWarning?: GitConfigStored['lastSyncWarning'];
+  lastImportWarning?: GitConfigStored['lastImportWarning'];
 }
 
-export function gitImportWarning(t: ReturnType<typeof useT>, warning: GitConfigStored['lastSyncWarning']) {
-  if (!warning || (!warning.skipped && !warning.listingIncomplete)) return;
+export function gitImportWarning(t: ReturnType<typeof useT>, warning: GitConfigStored['lastImportWarning']) {
+  if (!warning || (!warning.overLimit && !warning.listingIncomplete)) return;
   return t(warning.listingIncomplete ? 'settings.git.import.incomplete' : 'settings.git.import.leftOut', {
-    count: warning.skipped,
+    count: warning.overLimit,
     limit: MAX_IMPORT_FILES,
   });
 }

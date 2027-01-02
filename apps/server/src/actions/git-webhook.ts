@@ -135,17 +135,15 @@ export const runGitWebhookSync = async (organizationId: string, projectId: strin
       lastSyncAt: new Date().toISOString(),
       lastSyncStatus: 'ok',
       lastSyncError: undefined,
-      lastSyncWarning: skipped || listingIncomplete ? { skipped, listingIncomplete } : undefined,
     });
     logger.info({ projectId, imported, updated, skipped, files }, 'git webhook sync imported');
     // An incomplete list may not even reach the content folder. Do not publish unrelated drafts.
-    if (listingIncomplete && !imported && !updated) return;
+    if ((listingIncomplete || skipped) && !imported && !updated) return;
   } catch (error) {
     const reason = error instanceof AppError ? error.details?.reason : undefined;
     await patchStoredGitConfig(projectId, {
       lastSyncAt: new Date().toISOString(),
       lastSyncStatus: 'failed',
-      lastSyncWarning: undefined,
       lastSyncError: isWebhookFailure(reason) ? reason : 'import:failed',
     }).catch(() => undefined);
     logger.warn({ cause: describeError(error), projectId }, 'git webhook sync failed');

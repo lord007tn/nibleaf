@@ -136,6 +136,7 @@ beforeEach(() => {
   refreshed = () => invalidate.mock.calls.map(([filters]) => filters?.queryKey);
   mocks.importPost.mockReset().mockImplementation(async () => ok());
   mocks.success.mockReset();
+  mocks.warning.mockReset();
   mocks.error.mockReset();
 });
 afterEach(async () => {
@@ -188,11 +189,22 @@ describe('the legacy Git import owns its request', () => {
   ] as const)('reports omissions with the manual result (incomplete listing: %s)', async (listingIncomplete, key) => {
     const tab = page();
     await tab.open('site-a');
-    mocks.importPost.mockImplementationOnce(async () => json(200, { data: { ...SUMMARY, skipped: 7, listingIncomplete } }));
+    mocks.importPost.mockImplementationOnce(async () => json(200, { data: { ...SUMMARY, skipped: 9, overLimit: 7, listingIncomplete } }));
     await tab.press();
     expect(mocks.warning.mock.calls).toEqual([[RESULT(), { description: t(key, { count: 7, limit: 500 }) }]]);
     expect(mocks.success).not.toHaveBeenCalled();
     expect(refreshed()).toEqual(siteRefresh('site-a'));
+  });
+
+  it('does not show a limit warning for an oversized file in a 12-file import', async () => {
+    const tab = page();
+    await tab.open('site-a');
+    mocks.importPost.mockImplementationOnce(async () =>
+      json(200, { data: { files: 12, imported: 11, updated: 0, skipped: 1, tooLarge: ['guide.md'], overLimit: 0, listingIncomplete: false } }),
+    );
+    await tab.press();
+    expect(mocks.warning).not.toHaveBeenCalled();
+    expect(mocks.success).toHaveBeenCalledOnce();
   });
 
   it('refreshes nothing after a refusal, shows the existing error once, and sends the same request on retry', async () => {

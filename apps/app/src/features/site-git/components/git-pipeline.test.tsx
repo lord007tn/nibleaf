@@ -162,13 +162,14 @@ describe('GitPipeline over the deployments queries', () => {
     expect(detail(0)).toBe(t('settings.git.pipeline.lastSync', { when: when(EARLY) }));
   });
 
-  it('shows known omissions only for the latest successful push, including an incomplete list with no known omissions', async () => {
-    const git = { lastSyncAt: EARLY, lastSyncStatus: 'ok' as const, lastSyncWarning: { skipped: 3, listingIncomplete: false } };
+  it('shows the latest manual or push limit warning, including an incomplete list with no known omissions', async () => {
+    const git = { lastSyncAt: EARLY, lastSyncStatus: 'ok' as const, lastImportWarning: { overLimit: 3, listingIncomplete: false } };
     await render({ git });
     expect(host.textContent).toContain(t('settings.git.import.leftOut', { count: 3, limit: 500 }));
-    await render({ git: { ...git, lastSyncWarning: { skipped: 0, listingIncomplete: true } } });
+    await render({ git: { ...git, lastImportWarning: { overLimit: 0, listingIncomplete: true } } });
     expect(host.textContent).toContain(t('settings.git.import.incomplete', { count: 0, limit: 500 }));
-    await render({ git: { ...git, lastImportedAt: LATE } });
+    await render({ git: { ...git, lastImportedAt: LATE, lastImportWarning: { overLimit: 5, listingIncomplete: false } } });
+    expect(host.textContent).toContain(t('settings.git.import.leftOut', { count: 5, limit: 500 }));
     expect(host.textContent).not.toContain(t('settings.git.import.leftOut', { count: 3, limit: 500 }));
     await render({ git: { ...git, lastSyncStatus: 'failed' } });
     expect(host.textContent).not.toContain(t('settings.git.import.leftOut', { count: 3, limit: 500 }));

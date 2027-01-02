@@ -5,6 +5,7 @@ import type { PublicGitSettings, UpdateWorkspaceSettingsBody } from '@nibleaf/va
 import { z } from 'zod';
 import { forbidden, notFound } from '@/errors';
 import { resolveOrgAccess } from '@/lib/access';
+import { sameGitImportSource } from './git-import-source';
 import { isWebhookFailure } from './git-webhook-error';
 import { getGitWebhookSecret } from './git-webhook-secret';
 import { readProjectGitSettings, withOnlySiteSettings, writeProjectSettings } from './project-settings-storage';
@@ -105,7 +106,7 @@ export const getScopedWorkspaceSettings = async (organizationId: string, role: s
  *  which cannot contain these (gitConfigSchema strips them) — so carry them
  *  over instead of silently wiping them on every save. The webhook secret is
  *  not a metadata field (see ./git-webhook-secret). */
-const SERVER_MANAGED_GIT_FIELDS = ['lastImportedAt', 'lastSyncAt', 'lastSyncStatus', 'lastSyncError', 'lastSyncWarning'] as const;
+const SERVER_MANAGED_GIT_FIELDS = ['lastImportedAt', 'lastSyncAt', 'lastSyncStatus', 'lastSyncError', 'lastImportWarning'] as const;
 
 /** Settings that belong to the organization, not the website (§3, §4.1). */
 const ORGANIZATION_FIELDS = ['plan', 'notifications'] as const;
@@ -124,6 +125,7 @@ export const updateWorkspaceSettings = async (organizationId: string, actorId: s
     for (const field of SERVER_MANAGED_GIT_FIELDS) {
       if (nextGit[field] === undefined && git[field] !== undefined) nextGit[field] = git[field];
     }
+    if (!sameGitImportSource(git, nextGit)) delete nextGit.lastImportWarning;
     return { git: nextGit, legacy: { ...legacy, ...(patch.integrations ? { integrations: patch.integrations } : {}) } };
   });
   // Genuine org settings stay on the org. Do not copy unknown/site fields back.

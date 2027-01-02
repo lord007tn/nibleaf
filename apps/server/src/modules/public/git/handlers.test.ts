@@ -73,15 +73,13 @@ describe('legacy one-way Git webhook', () => {
     mocks.organization.mockResolvedValue({ metadata: JSON.stringify({ git: { repo: 'acme/docs', webhookSecret: 'metadata-secret' } }) });
   });
 
-  it('stores only the omission count and listing state, and clears the warning on a complete sync', async () => {
-    const summary = { files: 504, imported: 500, updated: 0, skipped: 4, listingIncomplete: true, tooLarge: ['private.md'] };
-    mocks.importGit.mockResolvedValueOnce(summary).mockResolvedValueOnce({ ...summary, files: 500, skipped: 0, listingIncomplete: false });
+  it('preserves the import warning without replacing the limit count with all skipped files', async () => {
+    const lastImportWarning = { overLimit: 4, listingIncomplete: true };
+    mocks.importGit.mockResolvedValueOnce({ files: 504, imported: 499, updated: 0, skipped: 5, ...lastImportWarning, tooLarge: ['large.md'] });
     await runGitWebhookSync('org', 'site', 'main');
-    const first = mocks.store.mock.calls[0]?.[1]({ git: {}, legacy: {} }).git;
+    const first = mocks.store.mock.calls[0]?.[1]({ git: { lastImportWarning }, legacy: {} }).git;
     expect(first.lastSyncStatus).toBe('ok');
-    expect(first.lastSyncWarning).toEqual({ skipped: 4, listingIncomplete: true });
-    await runGitWebhookSync('org', 'site', 'main');
-    expect(mocks.store.mock.calls[1]?.[1]({ git: first, legacy: {} }).git.lastSyncWarning).toBeUndefined();
+    expect(first.lastImportWarning).toEqual(lastImportWarning);
   });
 
   it('keeps a known reason for a failed push sync', async () => {

@@ -114,7 +114,7 @@ export function GitPipeline({
           tone={sync.tone}
           label={t('settings.git.pipeline.import')}
           detail={importDetail}
-          warning={sync.kind === 'synced' ? gitImportWarning(t, git.lastSyncWarning) : undefined}
+          warning={sync.kind === 'synced' || sync.kind === 'imported' ? gitImportWarning(t, git.lastImportWarning) : undefined}
           action={
             // Busy stays in the tab order (aria-disabled, not :disabled), so a press keeps keyboard focus.
             <Button
