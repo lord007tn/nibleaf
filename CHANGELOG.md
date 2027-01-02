@@ -5,7 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
-- To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. Choose a language to colour a longer block.
+- To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. Choose a language to highlight a longer block.
 - Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save.
 - The banner settings now explain that a closed banner stays hidden in the reader’s browser until its message changes.
 - Git sync now distinguishes GitHub rate limits from permission errors and gives steps for fixing file and repository problems.
