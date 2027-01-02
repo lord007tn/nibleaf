@@ -7,13 +7,12 @@ for downloadable self-host assets.
 
 - Git sync now saves page settings in History when a page becomes a folder and lists deletions received during a push.
 - To keep large pastes responsive, the editor detects the language automatically only in code blocks up to about 1,000 characters. Choose a language to highlight a longer block.
-- Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save.
 - Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save. Pages removed from main during promotion go to Trash, where you can restore them for 30 days.
 - The banner settings now explain that a closed banner stays hidden in the reader’s browser until its message changes.
 - Git sync now distinguishes GitHub rate limits from permission errors and gives steps for fixing file and repository problems.
 - The first edit after you promote a version now saves the promoted text in History even if you edited the same page on main moments earlier.
 - Git sync now keeps a page's comments, History and reader access when you rename its file without changing its contents. The page's text and address must be unchanged in Nibleaf, and the file must be nonempty and unique in the repository's content folder.
-- Git sync now recognizes renames inside imported sections and reuses an address freed in the same sync.
+- Git sync now recognizes a renamed file inside a section that was imported from Git and reuses an address freed in the same sync.
 - Restoring a version during a Git push import now skips automatic publishing for that push. The imported changes stay in drafts.
 - The admin panel now offers Reload after an update or a failed page load, so an open form stays in place until you choose to reload.
 - Replacing a draft from GitBook or Mintlify now moves removed pages and groups to Trash, where you can restore them for 30 days.

@@ -103,7 +103,11 @@ export const importAddress = (relative: string): string => {
 };
 
 /** Whether `path` is `address` with the number a taken address gets, in any of its parts. */
-export const isNumberedAddress = (path: string, address: string, occupied?: ReadonlySet<string>): boolean => {
+export const isNumberedAddress = (
+  path: string,
+  address: string,
+  source?: { occupied: ReadonlyMap<string, Pick<ObservedPage, 'kind' | 'title'>>; relative: string },
+): boolean => {
   const [parts, wanted] = [path.split('/'), address.split('/')];
   return (
     parts.length === wanted.length &&
@@ -111,8 +115,14 @@ export const isNumberedAddress = (path: string, address: string, occupied?: Read
       if (part === wanted[index]) return true;
       const prefix = `${wanted[index]}-`;
       if (!part.startsWith(prefix) || !/^\d+$/.test(part.slice(prefix.length))) return false;
-      // A numbered folder only needs a sibling at the original folder address.
-      return !occupied || occupied.has([...parts.slice(0, index), wanted[index]].join('/'));
+      if (!source) return true;
+      if (!source.occupied.has([...parts.slice(0, index), wanted[index]].join('/'))) return false;
+      if (index === parts.length - 1) return true;
+      // A writer's numbered folder can also have a sibling at the original
+      // address. Imported groups keep the title of the unnumbered segment.
+      const group = source.occupied.get(parts.slice(0, index + 1).join('/'));
+      const segment = fileAddress(source.relative).folders[index];
+      return segment !== undefined && group?.kind === 'GROUP' && group.title === humanize(segment);
     })
   );
 };
@@ -259,20 +269,24 @@ class PageCreator {
     return row;
   }
 
-  /** Find-or-create a folder group: by slug, then by title (oldest first) —
-   * the rule the importers use, so earlier syncs' groups are reused. */
-  private async group(parent: { id: string | null; path: string | null }, segment: string) {
+  /** Use the same lookup for planning a destination and for creating it. */
+  private findGroup(parentId: string | null, segment: string) {
     const title = humanize(segment);
     const slug = slugifyUnicode(segment) || UNNAMED.group;
-    const siblings = this.groups.filter((row) => row.parentId === parent.id);
+    const siblings = this.groups.filter((row) => row.parentId === parentId);
     const existing = siblings.find((row) => row.slug === slug) ?? siblings.find((row) => row.title === title);
+    return { existing, slug, title };
+  }
+
+  private async group(parent: { id: string | null; path: string | null }, segment: string) {
+    const { existing, slug, title } = this.findGroup(parent.id, segment);
     if (existing) return existing;
     const created = await this.insert(parent, 'GROUP', title, this.uniqueSlug(parent.id, slug, UNNAMED.group));
     this.groups.push(created);
     return created;
   }
 
-  private async destination(path: string, moving = false) {
+  private location(path: string) {
     const { branch, language } = this.context;
     // Repository layout v2: the default language/version lives at the content
     // root, other languages under `<lang>/`, other versions under `versions/<slug>/`.
@@ -280,6 +294,11 @@ class PageCreator {
     if (!location || location.versionId !== branch.id || location.languageCode !== language.code) {
       throw new GitSyncError('git:folder', [path, branch.name, language.code]);
     }
+    return location;
+  }
+
+  private async destination(path: string, moving = false) {
+    const location = this.location(path);
     const { folders, name } = fileAddress(location.relative);
     let parent: { id: string | null; path: string | null } = { id: null, path: null };
     for (const segment of folders) {
@@ -334,9 +353,22 @@ class PageCreator {
     }
   }
 
-  async releaseEmptyFolders() {
+  async releaseEmptyFolders(changes: readonly GitContentChange[]) {
+    // A folder with an incoming child still owns its visibility, label and position.
+    const needed = new Set<string>();
+    for (const change of changes) {
+      if (change.type === 'delete' || (change.type === 'write' && change.pageId && this.context.observed.has(change.pageId))) continue;
+      let parentId: string | null = null;
+      for (const segment of fileAddress(this.location(change.path).relative).folders) {
+        const { existing } = this.findGroup(parentId, segment);
+        if (!existing) break;
+        needed.add(existing.id);
+        parentId = existing.id;
+      }
+    }
     // Detach created these deepest first, so an emptied parent can go next.
     for (const id of this.placeholders) {
+      if (needed.has(id)) continue;
       const folder = this.groups.find((group) => group.id === id);
       if (!folder) continue;
       const removed = await this.tx.page.deleteMany({ where: { ...this.scope, id, kind: 'GROUP', children: { none: {} } } });
@@ -472,7 +504,7 @@ export const applyGitContentChanges = async (
   // tree as it will be (a converted page is their folder, a deleted slug is free).
   const ordered = [...changes.filter((change) => change.type === 'delete'), ...changes.filter((change) => change.type !== 'delete')];
   for (const change of ordered) {
-    if (change.type !== 'delete' && deletions.length && creator.placeholders.size) await creator.releaseEmptyFolders();
+    if (change.type !== 'delete' && deletions.length && creator.placeholders.size) await creator.releaseEmptyFolders(changes);
     const before = change.pageId ? observed.get(change.pageId) : undefined;
     const now = change.pageId ? current.get(change.pageId) : undefined;
     if (change.type === 'move') {
