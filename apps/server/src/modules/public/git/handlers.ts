@@ -3,7 +3,7 @@ import { type GitConnection, prisma } from '@nibleaf/database';
 import type { SiteSnapshot } from '@nibleaf/shared/site';
 import { gitWebhookParams } from '@nibleaf/validators';
 import { type Context, Hono } from 'hono';
-import { clearClosedBranch, lockPullRequests } from '@/actions/git/pull-requests';
+import { clearClosedBranch, lockGitConnection } from '@/actions/git/pull-requests';
 import {
   getConnectionWebhookSecret,
   getReadyGitPreview,
@@ -75,7 +75,7 @@ const handleTwoWayGitHubWebhook = async (ctx: Context<HonoEnv>, connection: GitC
     if (action === 'closed' && pullRequestNumber) {
       const pullRequest = { connectionId: connection.id, number: pullRequestNumber };
       await prisma.$transaction(async (tx) => {
-        await lockPullRequests(tx, connection.id);
+        await lockGitConnection(tx, connection.id);
         // GitHub can deliver a close again after the pull request reopened: it is carried out once.
         const { count } = await tx.gitWebhookDelivery.updateMany({
           where: { id: delivery.id, status: { not: 'PROCESSED' } },

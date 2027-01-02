@@ -1486,6 +1486,19 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect(status?.pullRequests.map((pull) => pull.number)).toEqual([1, 25, 12, 11, 10, 9, 8, 7, 6, 5]);
       });
 
+      it('records unchanged files when the previous pull closes during a push on the same branch', async () => {
+        const { setup } = await withPreview();
+        const original = await agreementsOnHead(setup);
+        expect(original.length).toBeGreaterThan(0);
+        remote.pullNumber = 3;
+        remote.onceAnswered = async () => {
+          await github(setup, 'closed');
+          expect(await agreementsOnHead(setup)).toEqual([]);
+        };
+        expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED', pullRequestNo: 3 });
+        expect(await agreementsOnHead(setup)).toEqual(original);
+      });
+
       it('keeps the last close when a record and a close race', async () => {
         const { setup, token } = await withPreview();
         await db.prisma.gitBranchAgreement.deleteMany({ where: { connection: { projectId: setup.project.id }, branch: 'nibleaf/docs' } });
@@ -2523,6 +2536,48 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(await db.prisma.gitSyncOperation.findUnique({ where: { id: asked.id } })).toMatchObject({ status: 'SUCCEEDED' });
       expect(await pagesOf(setup)).toEqual(['intro', 'new']);
     }, 60_000);
+
+    it.each(['claim', 'apply', 'completion'])('locks the connection before waiting on a child row during %s', async (phase) => {
+      const setup = await connected({ [path]: INTRO });
+      await importDocs(setup);
+      await commit(setup);
+      commitTo('nibleaf/docs', { [path]: mdx('Intro', 'Updated') });
+      const operation = await workflow.queueGitOperation(setup.project.id, 'synthetic', {
+        kind: 'PULL',
+        sourceRef: 'nibleaf/docs',
+        pullRequestNumber: 1,
+        idempotencyKey: randomUUID(),
+      });
+      let sync: Promise<void> | undefined;
+      try {
+        await db.prisma.$transaction(
+          async (tx) => {
+            const holdOperation = async () => {
+              await tx.$queryRaw`SELECT id FROM git_sync_operation WHERE id = ${operation.id} FOR UPDATE`;
+            };
+            if (phase === 'claim') await holdOperation();
+            else if (phase === 'completion') remote.onceAnswered = holdOperation;
+            else await tx.$queryRaw`SELECT id FROM git_file_state WHERE "connectionId" = ${operation.connectionId} AND path = ${path} FOR UPDATE`;
+            sync = workflow.processGitOperation(operation.id);
+            await vi.waitFor(
+              async () => {
+                const [row] = await tx.$queryRaw<{ waiting: boolean }[]>`
+                SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS waiting`;
+                expect(row?.waiting).toBe(true);
+              },
+              { timeout: 5000 },
+            );
+            // Reconnect or disconnect must wait here, before taking a child lock of its own.
+            expect(await tx.$queryRaw`SELECT id FROM git_connection WHERE id = ${operation.connectionId} FOR UPDATE SKIP LOCKED`).toEqual([]);
+          },
+          { timeout: 15_000 },
+        );
+      } finally {
+        remote.onceAnswered = null;
+        await sync;
+      }
+      expect((await pageAt(setup, 'intro')).content).toBe('\nUpdated');
+    });
 
     describe('agreements on separate Git branches (#1122)', () => {
       const start = async (waiting?: string) => {
