@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { PAGE_HISTORY_MAX_BYTES, PAGE_REVISION_MAX_BYTES } from '@nibleaf/shared/page-history';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./platform-events', () => ({ logFirstContentEdit: vi.fn() }));
 vi.mock('@nibleaf/bullmq', () => ({ createJob: vi.fn(), getJob: vi.fn(), removeJob: vi.fn(), QueueNames: { ERASURE: 'erasure', SEARCH: 'search' } }));
@@ -98,6 +98,66 @@ describe.skipIf(process.env.PAGE_HISTORY_INTEGRATION !== '1')('page history Post
       author,
     );
     expect(restored).toMatchObject({ title: 'Guide', content: 'Original' });
+  });
+
+  it('compares and restores a group without moving its children and keeps the restore undoable', async () => {
+    const { project, page } = await fixture();
+    const group = await db.prisma.page.create({
+      data: {
+        projectId: project.id,
+        branchId: page.branchId,
+        languageId: page.languageId,
+        kind: 'GROUP',
+        title: 'Setup',
+        description: 'Start here',
+        slug: 'setup',
+        path: 'setup',
+      },
+    });
+    const child = await pages.updatePage(project.id, page.id, { parentId: group.id }, author);
+    const where = { projectId: project.id, pageId: group.id };
+    const saved = await pages.updatePage(project.id, group.id, { description: 'First steps' }, author);
+    expect(saved.historySnapshot).toBe('stored');
+    expect(await db.prisma.pageRevisionState.findFirst({ where })).toMatchObject({ userId: author, lastSavedAt: expect.any(Date) });
+    const listed = await history.listPageHistory(project.id, group.id, { source: 'revision' });
+    expect(listed.entries).toMatchObject([{ title: 'Setup' }]);
+    const [entry] = listed.entries;
+    assert.isDefined(entry);
+    const selection = { source: 'revision' as const, entryId: entry.id };
+    const compared = await history.comparePageHistory(project.id, group.id, selection);
+    expect(compared.diff).toMatchObject({
+      status: 'changed',
+      lines: expect.arrayContaining([
+        { kind: 'removed', text: expect.stringContaining('Start here') },
+        { kind: 'added', text: expect.stringContaining('First steps') },
+      ]),
+    });
+    const changed = await pages.updatePage(project.id, group.id, { title: 'Welcome' }, otherAuthor);
+    const restore = (expectedUpdatedAt: string) => history.restorePageHistory(project.id, group.id, { ...selection, expectedUpdatedAt }, author);
+    await expect(restore(compared.expectedUpdatedAt)).rejects.toMatchObject({ code: 'page:revision_conflict' });
+    const restored = await restore(changed.updatedAt.toISOString());
+    expect(restored).toMatchObject({ title: 'Setup', description: 'Start here', path: group.path, kind: 'GROUP' });
+    const undo = await db.prisma.pageRevision.findFirstOrThrow({ where: { ...where, reason: 'before-restore' } });
+    expect(undo).toMatchObject({ title: 'Welcome', description: 'First steps' });
+    await expect(
+      history.restorePageHistory(
+        project.id,
+        group.id,
+        {
+          source: 'revision',
+          entryId: undo.id,
+          expectedUpdatedAt: restored.updatedAt.toISOString(),
+        },
+        author,
+      ),
+    ).resolves.toMatchObject({ title: 'Welcome', description: 'First steps' });
+    expect(await pages.getPage(project.id, page.id)).toMatchObject({
+      parentId: group.id,
+      path: child.path,
+      position: child.position,
+      content: child.content,
+      updatedAt: child.updatedAt,
+    });
   });
 
   it('skips identical consecutive snapshots even when a later changed save is due', async () => {

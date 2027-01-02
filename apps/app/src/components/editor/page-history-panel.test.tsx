@@ -97,11 +97,11 @@ describe('page history panel', () => {
     await act(async () => button.click());
     await wait();
   };
-  const render = async (canRestore = true, onRestored = vi.fn()) => {
+  const render = async (canRestore = true, onRestored = vi.fn(), target = page) => {
     await act(async () =>
       root.render(
         <QueryClientProvider client={qc}>
-          <PageHistoryPanel projectId="project" page={page} canRestore={canRestore} onClose={vi.fn()} onRestored={onRestored} />
+          <PageHistoryPanel projectId="project" page={target} canRestore={canRestore} onClose={vi.fn()} onRestored={onRestored} />
         </QueryClientProvider>,
       ),
     );
@@ -143,18 +143,40 @@ describe('page history panel', () => {
     expect(mocks.restore).toHaveBeenCalledExactlyOnceWith('project', 'page', { source: 'revision', entryId: 'revision' }, '2026-11-11T09:00:00.000Z');
     expect(onRestored).toHaveBeenCalledWith(expect.objectContaining({ content: 'Old body', title: 'Saved' }));
   });
-  it('renders the capped comparison and explains why a viewer cannot restore', async () => {
+  it('restores a group by its own id and confirms the restored title', async () => {
+    const group = { ...page, id: 'group', kind: 'GROUP' as const };
+    const restored = { ...group, title: 'Saved' };
+    const onRestored = vi.fn();
+    mocks.restore.mockResolvedValue(restored);
+    await render(true, onRestored, group);
+    await click('editor.history.compare');
+    await click('editor.history.restore');
+    await click('confirm');
+    expect(mocks.restore).toHaveBeenCalledExactlyOnceWith(
+      'project',
+      'group',
+      { source: 'revision', entryId: 'revision' },
+      '2026-11-11T09:00:00.000Z',
+    );
+    expect(onRestored).toHaveBeenCalledWith(restored);
+    expect(mocks.toast).toHaveBeenCalledWith('editor.trash.restored');
+  });
+
+  it.each([
+    ['PAGE', 'editor.history.tooLarge', 'editor.history.viewOnly'],
+    ['GROUP', 'publishes.tooLarge', 'access.viewOnly.title'],
+  ] as const)('shows the comparison limit and prevents a viewer from restoring a %s', async (kind, limit, notice) => {
     mocks.compare.mockResolvedValue({
       expectedUpdatedAt: page.updatedAt,
       title: { before: 'Saved', after: 'Current' },
       diff: { status: 'too-large', limit: 'bytes' },
     });
-    await render(false);
+    await render(false, vi.fn(), { ...page, kind });
     await click('editor.history.compare');
-    expect(host.textContent).toContain('editor.history.tooLarge');
+    expect(host.textContent).toContain(limit);
     const restore = [...host.querySelectorAll('button')].find((node) => node.textContent?.includes('editor.history.restore'));
     expect(restore?.getAttribute('aria-disabled') === 'true' || restore?.disabled).toBe(true);
-    expect(host.textContent).toContain('editor.history.viewOnly');
+    expect(host.textContent).toContain(notice);
     expect(mocks.restore).not.toHaveBeenCalled();
   });
   it('shows an empty state when history has no entries', async () => {

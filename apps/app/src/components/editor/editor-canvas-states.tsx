@@ -2,7 +2,7 @@ import { Button } from '@nibleaf/design-system/components/ui/button';
 import { Skeleton, SkeletonCard, SkeletonText } from '@nibleaf/design-system/components/ui/skeleton';
 import { cn } from '@nibleaf/design-system/lib/utils';
 import { useT } from '@nibleaf/i18n/react';
-import { FileText, FolderPlus, PanelLeftOpen, Pencil, Plus, Settings2, Trash2, TriangleAlert } from 'lucide-react';
+import { FileText, FolderPlus, History, PanelLeftOpen, Pencil, Plus, Settings2, Trash2, TriangleAlert } from 'lucide-react';
 import { ConfigSection, type ConfigSectionId } from '@/components/editor/site-config-panel';
 import { ConfigDirtyProvider } from '@/components/project-settings/shared';
 import { friendlyErrorMessage } from '@/hooks/api/errors';
@@ -96,23 +96,24 @@ export function PageCanvasSkeleton({ status }: { status: string }) {
   );
 }
 
-/** A selected group: what can be done with it (add a page inside, rename, settings, delete). */
+/** Everyone can inspect group history. Only editors can change the group. */
 export function GroupCanvas({
   group,
   addingPage,
   onAddPage,
   onRename,
   onOpenSettings,
+  onOpenHistory,
   onDelete,
   readOnly = false,
 }: {
   group: PageNode;
   addingPage: boolean;
-  /** Viewers see what the group is; adding, renaming and deleting are for Editors. */
   readOnly?: boolean;
   onAddPage: () => void;
   onRename: () => void;
   onOpenSettings: () => void;
+  onOpenHistory: () => void;
   onDelete: () => void;
 }) {
   const t = useT();
@@ -124,21 +125,30 @@ export function GroupCanvas({
           {group.title}
         </h1>
         <p className="mt-1 text-muted-foreground text-sm">{t(readOnly ? 'editor.viewOnly.groupHint' : 'editor.groupSelectedHint')}</p>
-        <div className={cn('mt-4 flex flex-wrap justify-center gap-2', readOnly && 'hidden')}>
-          {group.languageId ? (
-            <Button disabled={addingPage} onClick={onAddPage}>
-              <Plus className="size-4" /> {t('editor.addPageInside')}
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          {!readOnly ? (
+            <>
+              {group.languageId ? (
+                <Button disabled={addingPage} onClick={onAddPage}>
+                  <Plus className="size-4" /> {t('editor.addPageInside')}
+                </Button>
+              ) : null}
+              <Button variant="outline" onClick={onRename}>
+                <Pencil className="size-4" /> {t('editor.rename')}
+              </Button>
+              <Button variant="outline" onClick={onOpenSettings}>
+                <Settings2 className="size-4" /> {t('editor.groupSettings')}
+              </Button>
+            </>
+          ) : null}
+          <Button variant="outline" onClick={onOpenHistory}>
+            <History className="size-4" /> {t('editor.history.title')}
+          </Button>
+          {!readOnly ? (
+            <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={onDelete}>
+              <Trash2 className="size-4" /> {t('editor.deleteGroup')}
             </Button>
           ) : null}
-          <Button variant="outline" onClick={onRename}>
-            <Pencil className="size-4" /> {t('editor.rename')}
-          </Button>
-          <Button variant="outline" onClick={onOpenSettings}>
-            <Settings2 className="size-4" /> {t('editor.groupSettings')}
-          </Button>
-          <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={onDelete}>
-            <Trash2 className="size-4" /> {t('editor.deleteGroup')}
-          </Button>
         </div>
       </div>
     </section>

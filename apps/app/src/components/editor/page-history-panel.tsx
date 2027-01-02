@@ -18,7 +18,7 @@ import { toast } from 'sonner';
 import { ApiResponseError } from '@/hooks/api/client-helpers';
 import { pageHistoryComparisonQueryOptions, pageHistoryQueryOptions, restorePageHistory } from '@/hooks/api/page-history';
 import { queryKeys } from '@/hooks/api/query-keys';
-import type { Page } from '@/hooks/api/types';
+import type { Page, PageNode } from '@/hooks/api/types';
 import { localeTag } from '@/lib/format';
 import { isEditorRevisionConflict } from './editor-draft';
 
@@ -30,12 +30,14 @@ export default function PageHistoryPanel({
   onRestored,
 }: {
   projectId: string;
-  page: Page;
+  page: PageNode;
   canRestore: boolean;
   onClose: () => void;
   onRestored: (page: Page) => void;
 }) {
   const { t, locale } = useLocale();
+  const group = page.kind === 'GROUP';
+  const errorMessage = t(group ? 'error.title' : 'editor.history.error');
   const qc = useQueryClient();
   const [source, setSource] = useState<'revision' | 'published'>('revision');
   const [selected, setSelected] = useState<PageHistoryEntry | null>(null);
@@ -51,7 +53,7 @@ export default function PageHistoryPanel({
   const compared = comparison.data;
   const unchanged = compared?.diff.status === 'equal' && compared.title.before === compared.title.after;
   const disabledReason = !canRestore
-    ? t('editor.history.viewOnly')
+    ? t(group ? 'access.viewOnly.title' : 'editor.history.viewOnly')
     : !selected || !compared || comparison.isFetching
       ? t('editor.history.pick')
       : unchanged
@@ -106,7 +108,7 @@ export default function PageHistoryPanel({
             {history.isPending ? (
               <DataListSkeleton loadingLabel={t('common.loading')} rows={3} bordered />
             ) : history.isError ? (
-              <EmptyState title={t('editor.history.error')} action={<Button onClick={() => void history.refetch()}>{t('common.retry')}</Button>} />
+              <EmptyState title={errorMessage} action={<Button onClick={() => void history.refetch()}>{t('common.retry')}</Button>} />
             ) : entries.length === 0 ? (
               <EmptyState icon={<History />} title={t('editor.history.empty')} description={t('editor.history.emptyDescription')} />
             ) : (
@@ -162,10 +164,7 @@ export default function PageHistoryPanel({
                 {comparison.isPending || comparison.isFetching ? (
                   <Skeleton className="mt-3 h-48 w-full" />
                 ) : comparison.isError ? (
-                  <EmptyState
-                    title={t('editor.history.error')}
-                    action={<Button onClick={() => void comparison.refetch()}>{t('common.retry')}</Button>}
-                  />
+                  <EmptyState title={errorMessage} action={<Button onClick={() => void comparison.refetch()}>{t('common.retry')}</Button>} />
                 ) : compared ? (
                   <>
                     {compared.title.before !== compared.title.after ? (
@@ -179,10 +178,10 @@ export default function PageHistoryPanel({
                       </div>
                     ) : null}
                     {compared.diff.status === 'too-large' ? (
-                      <EmptyState title={t('editor.history.tooLarge')} />
+                      <EmptyState title={t(group ? 'publishes.tooLarge' : 'editor.history.tooLarge')} />
                     ) : unchanged ? (
                       <EmptyState title={t('editor.history.noChanges')} />
-                    ) : (
+                    ) : group && compared.diff.status === 'equal' ? null : (
                       <section
                         className="mt-3 max-h-[45vh] overflow-auto whitespace-pre rounded-lg border bg-muted/20 py-3 font-mono text-xs leading-6"
                         dir="ltr"
@@ -232,7 +231,7 @@ export default function PageHistoryPanel({
         description={t('editor.history.confirm')}
         confirmLabel={t('editor.history.restore')}
         cancelLabel={t('common.cancel')}
-        fallbackErrorMessage={t('editor.history.error')}
+        fallbackErrorMessage={errorMessage}
         errorMessage={(error) =>
           isEditorRevisionConflict(error)
             ? t('editor.conflict.body')
@@ -250,7 +249,7 @@ export default function PageHistoryPanel({
             onRestored(saved);
             void qc.invalidateQueries({ queryKey: queryKeys.pages.allForProject(projectId) });
             void qc.invalidateQueries({ queryKey: queryKeys.deployments.changes(projectId) });
-            toast.success(t('editor.history.restored'));
+            toast.success(group ? t('editor.trash.restored', { title: saved.title }) : t('editor.history.restored'));
           } finally {
             setRestoring(false);
           }
