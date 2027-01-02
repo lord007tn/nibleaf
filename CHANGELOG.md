@@ -10,6 +10,7 @@ for downloadable self-host assets.
 - Git sync now distinguishes GitHub rate limits from permission errors and gives steps for fixing file and repository problems.
 - Restoring a version during a Git push import now skips automatic publishing for that push. The imported changes stay in drafts.
 - The admin panel now offers Reload after an update or a failed page load, so an open form stays in place until you choose to reload.
+- Replacing a draft from GitBook or Mintlify now moves removed pages and groups to Trash, where you can restore them for 30 days.
 - Making a site private now requires sign-in immediately on every Nibleaf server. The confirmation explains how long browsers and CDNs may still show previously cached pages and files.
 - The site banner settings now use the word for closing in Bengali, Chinese, French, German, Hindi, Portuguese, Russian, Spanish and Urdu. So does the banner's close button in French, Hindi, Portuguese, Spanish and Urdu.
 - Import warnings, GitBook previews and one-way Git errors now hide credentials and query strings from source links.

@@ -932,6 +932,7 @@ export interface ContentImportSummary {
   updated: number;
   skipped: number;
   assetsImported?: number;
+  trashed?: number;
   assetsSkipped?: number;
   warnings: string[];
   fidelityIssues?: Array<{ kind: 'embed' | 'link'; page: string; reference: string }>;

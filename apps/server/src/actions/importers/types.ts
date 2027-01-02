@@ -21,6 +21,7 @@ export interface ImportSummary {
   skipped: number;
   /** Remote media copied into project storage by importers that support it. */
   assetsImported?: number;
+  trashed?: number;
   /** Remote media left at its source URL because it could not be migrated. */
   assetsSkipped?: number;
   /** Non-fatal issues (unmatched nav entries, unparseable files, config keys kept). */
