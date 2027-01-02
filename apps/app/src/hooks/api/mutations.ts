@@ -29,7 +29,15 @@ import { putAsset } from '@/lib/upload-asset-put';
 import { api } from '@/services/api';
 import { ApiResponseError, getData, mutateData } from './client-helpers';
 import { friendlyErrorMessage } from './errors';
-import { applyPageReorder, applyPageReorderToList, isNewerRevision, isPageListKey, newerRevision, rollbackPageReorder } from './page-cache';
+import {
+  applyPageReorder,
+  applyPageReorderToList,
+  invalidatePageRevisions,
+  isNewerRevision,
+  isPageListKey,
+  newerRevision,
+  rollbackPageReorder,
+} from './page-cache';
 import { acquirePageMove } from './page-move-queue';
 import { queryKeys } from './query-keys';
 import type {
@@ -312,6 +320,7 @@ export const useUpdatePage = (projectId: string) => {
         }
       >(await api.app.projects[':projectId'].pages[':id'].$patch({ param: { projectId, id: pageId }, json: body }), 'Could not save the page.'),
     onSuccess: (data, { pageId, body }) => {
+      if (data.historySnapshot === 'stored') void invalidatePageRevisions(qc, projectId, pageId, 'active');
       // Saves can resolve out of order (an autosave and a rename from the tree),
       // so a response never replaces a newer revision already in the cache.
       const previousKey = qc.getQueryData<Page>(queryKeys.pages.detail(projectId, pageId))?.translationKey;

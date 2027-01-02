@@ -1107,25 +1107,26 @@ model GitConflict {
 }
 
 model GitPullRequest {
-  id           String        @id @default(cuid())
-  connectionId String
-  connection   GitConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
-  number       Int
-  url          String
-  title        String
-  state        String        @default("open")
-  draft        Boolean       @default(true)
-  baseBranch   String
-  headBranch   String
-  headSha      String?
-  lastSyncedAt DateTime      @default(now())
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  id             String        @id @default(cuid())
+  connectionId   String
+  connection     GitConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  number         Int
+  url            String
+  title          String
+  state          String        @default("open")
+  draft          Boolean       @default(true)
+  baseBranch     String
+  headBranch     String
+  headRepository String?
+  headSha        String?
+  lastSyncedAt   DateTime      @default(now())
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   previews GitPreview[]
 
   @@unique([connectionId, number])
-  @@unique([connectionId, headBranch])
+  @@index([connectionId, headBranch])
   @@map("git_pull_request")
 }
 

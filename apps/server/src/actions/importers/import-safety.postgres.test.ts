@@ -1004,6 +1004,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     await run(report);
     const imported = seen(await db.prisma.page.findMany({ where: { projectId: project.id, branchId: main.id } }));
     expect(imported).toContainEqual({ path: 'guides', kind: kind[becomes], hidden: true });
+    expect(await db.prisma.pageRevision.count({ where: { page: { projectId: project.id, branchId: main.id, path: 'guides' } } })).toBe(0);
     expect(await db.prisma.pageTrash.findFirst({ where: { projectId: project.id, rootPageId: guides.id } })).toMatchObject({
       kind: kind[was],
       pageCount: 1,
@@ -1022,6 +1023,33 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     source.files.set('setup/README.md', '# Setup');
     await run(await preview());
     expect((await setup()).hidden).toBe(true);
+  });
+
+  it.each(['GitBook', 'Mintlify'] as const)('%s keeps a replaced group’s settings in History for restore', async (importer) => {
+    await withWriter(async (writer) => {
+      const { org, project, main, language } = await fixture();
+      if (importer === 'GitBook') source.files = new Map([['guides/start.md', '# Start']]);
+      const scope = { organizationId: org.id, projectId: project.id, userId: writer, input: { repo: 'synthetic/docs', replaceExisting: true } };
+      const replace = () => (importer === 'GitBook' ? gitbook.gitbookImporter.run(scope) : mintlify.mintlifyImporter.run(scope));
+      const group = () =>
+        db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, branchId: main.id, languageId: language.id, kind: 'GROUP' } });
+      await replace();
+      await replace();
+      const before = await group();
+      expect(await revisionsOf(before.id)).toEqual([]);
+      const settings = { title: 'Our guides', description: 'Start here', icon: 'Book', hidden: true, config: { hideToc: true } };
+      await db.prisma.page.update({ where: { id: before.id }, data: settings });
+      await replace();
+      const after = await group();
+      expect(after.id).not.toBe(before.id);
+      expect(after).toMatchObject({ path: before.path, title: before.title, hidden: true });
+      const revisions = await db.prisma.pageRevision.findMany({ where: { pageId: after.id } });
+      expect(revisions).toMatchObject([{ ...settings, userId: writer }]);
+      const selection = { source: 'revision' as const, entryId: revisions[0]?.id ?? '' };
+      const { expectedUpdatedAt } = await pageHistory.comparePageHistory(project.id, after.id, selection);
+      await pageHistory.restorePageHistory(project.id, after.id, { ...selection, expectedUpdatedAt }, writer);
+      expect(await group()).toMatchObject({ ...settings, id: after.id, path: before.path });
+    });
   });
 
   it.each(AGAIN)('%s leaves the text it overwrites in the page history, and it can be restored (replace=%s)', async (importer, replaceExisting) => {

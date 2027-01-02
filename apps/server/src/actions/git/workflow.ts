@@ -42,6 +42,7 @@ import { GitHubProvider } from './github';
 import { gitBlobSha, untrustedAgreements } from './older-agreements';
 import { isLivePreview, LISTED_PREVIEW, listedPreview, newestPreviews } from './preview-lifetime';
 import { gitPreviewSnapshot } from './preview-snapshot';
+import { clearClosedBranch, lockPullRequests } from './pull-requests';
 import { conflictSnapshotMatches, neverImported, reconcileOwnedFile, repositoryOurs } from './reconcile';
 import type { GitProviderClient, RemoteFile, RemotePullRequest } from './types';
 import { gitVisibility, readGitFile, settleVisibility, type Visibility } from './visibility';
@@ -1079,52 +1080,71 @@ const upsertPreview = async (connection: { id: string; projectId: string }, sour
 /** How many times a sync asks GitHub about a pull request that keeps changing meanwhile. */
 const MAX_PULL_REQUEST_READS = 5;
 
-/**
- * Stores what GitHub answers about a pull request, unless the stored row has
- * changed since GitHub was asked: a close recorded meanwhile is newer than the
- * answer, which is then dropped and GitHub asked again. `stored` is the row as
- * it was before `answer` was asked for. A close leaves no trace while there is no
- * row, so GitHub is asked again after making one. Saving a closed pull request
- * ends its previews, and one that reopens starts without any.
- */
+// An unseen number needs a row for a concurrent close webhook to lock.
+// Keep it out of branch decisions and the workspace until GitHub confirms it.
+const storePullAnswer = async (connection: { id: string; repository: string }, seen: GitPullRequest | null, remote: RemotePullRequest, sha = '') => {
+  const connectionId = connection.id;
+  const { number } = remote;
+  const data = {
+    url: remote.url,
+    title: remote.title,
+    state: remote.state,
+    draft: remote.draft,
+    baseBranch: remote.baseBranch,
+    headBranch: remote.headBranch,
+    headRepository: remote.headRepository,
+    headSha: remote.headSha || sha,
+  };
+  return prisma.$transaction(async (tx) => {
+    await lockPullRequests(tx, connectionId);
+    if (!seen) {
+      const existing = await tx.gitPullRequest.findUnique({ where: { connectionId_number: { connectionId, number } } });
+      return existing ?? tx.gitPullRequest.create({ data: { ...data, connectionId, number, state: 'pending' } });
+    }
+    const { id, state, lastSyncedAt } = seen;
+    const [pull] = await tx.gitPullRequest.updateManyAndReturn({
+      where: { id, number, state, lastSyncedAt },
+      data: { ...data, lastSyncedAt: new Date() },
+    });
+    if (!pull) return null;
+    if (state === 'closed' || pull.state === 'closed') await retirePreviews(tx, id);
+    if (pull.state === 'closed') await clearClosedBranch(tx, connection, pull);
+    return pull;
+  });
+};
+
+// A close recorded since GitHub was asked takes precedence. Ask again to
+// distinguish a stale answer from a pull request that has since reopened.
 const savePullRequest = async (
   connection: { id: string; repository: string },
   provider: GitProviderClient,
   stored: GitPullRequest | null,
   answer: RemotePullRequest,
   sha = '',
-): Promise<GitPullRequest> => {
+) => {
   const { number } = answer;
-  let seen = stored?.number === number ? stored : null;
+  const where = { connectionId_number: { connectionId: connection.id, number } };
+  let seen = stored;
   let remote = answer;
   for (let read = 1; ; read++) {
-    const data = {
-      url: remote.url,
-      title: remote.title,
-      state: remote.state,
-      draft: remote.draft,
-      baseBranch: remote.baseBranch,
-      headBranch: remote.headBranch,
-      headSha: remote.headSha || sha,
-    };
-    if (seen) {
-      const { id, state, lastSyncedAt } = seen;
-      const saved = await prisma.$transaction(async (tx) => {
-        const { count } = await tx.gitPullRequest.updateMany({ where: { id, state, lastSyncedAt }, data: { ...data, lastSyncedAt: new Date() } });
-        if (count === 0) return null;
-        if (state === 'closed' || data.state === 'closed') await retirePreviews(tx, id);
-        if (data.state === 'closed' && data.headBranch !== data.baseBranch)
-          await tx.gitBranchAgreement.deleteMany({ where: { connectionId: connection.id, branch: data.headBranch } });
-        return tx.gitPullRequest.findUniqueOrThrow({ where: { id } });
-      });
-      if (saved) return saved;
-    }
+    const saved = await storePullAnswer(connection, seen, remote, sha);
+    if (seen && saved) return { pull: saved, publicRepository: remote.publicRepository };
     if (read === MAX_PULL_REQUEST_READS) throw conflict('The pull request kept changing on GitHub during the sync. Run the sync again.');
-    const where = { connectionId_number: { connectionId: connection.id, number } };
-    seen =
-      (await prisma.gitPullRequest.findUnique({ where })) ??
-      (await prisma.gitPullRequest.create({ data: { ...data, connectionId: connection.id, number } }));
+    seen = saved ?? (await prisma.gitPullRequest.findUnique({ where }));
     remote = await provider.getPullRequest(connection.repository, number);
+  }
+};
+
+// Other open numbers can be forks or use a different base. Only GitHub can
+// confirm a close. Failed reads leave those rows eligible for the next sync.
+const refreshOlderPulls = async (connection: GitConnection, provider: GitProviderClient, pull: GitPullRequest) => {
+  if (pull.state !== 'open') return;
+  const older = await prisma.gitPullRequest.findMany({
+    where: { connectionId: connection.id, headBranch: pull.headBranch, state: 'open', number: { lt: pull.number } },
+  });
+  for (const prior of older) {
+    const remote = await provider.getPullRequest(connection.repository, prior.number).catch(() => null);
+    if (remote) await storePullAnswer(connection, prior, remote);
   }
 };
 
@@ -1137,8 +1157,8 @@ const upsertPullRequest = async (
 ) => {
   const request = (operation.request ?? {}) as unknown as QueueGitInput;
   if (request.createPullRequest !== true) return null;
-  const stored = await prisma.gitPullRequest.findUnique({
-    where: { connectionId_headBranch: { connectionId: connection.id, headBranch: operation.headBranch } },
+  const candidates = await prisma.gitPullRequest.findMany({
+    where: { connectionId: connection.id, headBranch: operation.headBranch, state: 'open' },
   });
   const answer = await provider.upsertDraftPullRequest({
     repository: connection.repository,
@@ -1147,8 +1167,8 @@ const upsertPullRequest = async (
     title: request.pullRequestTitle?.trim() || operation.commitMessage || 'Update documentation',
     body: pullRequestBody(operation, request, changes),
   });
-  const pull = await savePullRequest(connection, provider, stored, answer, sha);
-  return { pull, publicRepository: answer.publicRepository };
+  const stored = candidates.find((candidate) => candidate.number === answer.number);
+  return savePullRequest(connection, provider, stored ?? null, answer, sha);
 };
 
 const EDIT_REQUEUE_BASE_DELAY_MS = 5000;
@@ -1715,9 +1735,10 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     if (operation.kind === 'PULL' && request.pullRequestNumber) {
       const number = request.pullRequestNumber;
       const stored = await prisma.gitPullRequest.findUnique({ where: { connectionId_number: { connectionId: connection.id, number } } });
-      pull = await savePullRequest(connection, provider, stored, await provider.getPullRequest(connection.repository, number));
-      finalSha = pull.headSha ?? finalSha;
+      // GitHub may already report a newer head. The operation and preview describe the files we read.
+      pull = (await savePullRequest(connection, provider, stored, await provider.getPullRequest(connection.repository, number))).pull;
     }
+    if (pull) await refreshOlderPulls(connection, provider, pull);
     if (
       !foreign &&
       sourceBranch !== operation.baseBranch &&
@@ -1726,8 +1747,11 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     ) {
       await prisma.$transaction(async (tx) => {
         // Serialize with closure so a late sync cannot put a retired copy back.
+        await lockPullRequests(tx, connection.id);
         const [open] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "git_pull_request"
-          WHERE "connectionId"=${connection.id} AND "headBranch"=${sourceBranch} AND state='open' FOR UPDATE`;
+          WHERE "connectionId"=${connection.id} AND "headBranch"=${sourceBranch} AND state='open'
+          AND ("headRepository" IS NULL OR lower("headRepository") = lower(${connection.repository}))
+          AND (${pull?.id ?? null}::text IS NULL OR id=${pull?.id ?? null}) FOR UPDATE`;
         if (open) await recordBranch(tx, connection.id, sourceBranch, snapshot(sourceBranch), outcome.branchFiles);
       }, GIT_APPLY_TRANSACTION);
     }
@@ -1775,7 +1799,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       ...(withoutHistory.length > 0 ? { pagesOverHistoryLimit: withoutHistory.slice(0, 20) } : {}),
       ...(readsBaseBranch ? { baseBranch: operation.baseBranch, baseBranchSha: remoteSha } : {}),
       ...(headBranchSha ? { headBranch: operation.headBranch, headBranchSha } : {}),
-      commitSha: finalSha,
+      commitSha: operation.kind === 'PULL' ? (pull?.headSha ?? finalSha) : finalSha,
       pullRequest: pull?.number,
       previewId: preview?.id,
     });
@@ -1846,13 +1870,26 @@ export const resolveGitConflict = async (
 };
 
 export const getGitWorkspaceStatus = async (projectId: string) => {
+  // Group before limiting: even a long run of closed numbers on one branch
+  // cannot crowd out the other nine. Only load previews for the ten winners.
+  const listed = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM (
+      SELECT DISTINCT ON (lower(coalesce(p."headRepository", c.repository)), p."headBranch")
+        p.id, p.state, p."createdAt", p.number
+      FROM git_pull_request p JOIN git_connection c ON c.id = p."connectionId"
+      WHERE c."projectId" = ${projectId} AND p.state IN ('open', 'closed')
+      ORDER BY lower(coalesce(p."headRepository", c.repository)), p."headBranch", p.state DESC,
+        (p.state = 'open' AND lower(coalesce(p."headRepository", c.repository)) = lower(c.repository)
+          AND p."baseBranch" = c."baseBranch") DESC,
+        p."createdAt" DESC, p.number DESC
+    ) branches ORDER BY state DESC, "createdAt" DESC, number DESC LIMIT 10`;
   const connection = await prisma.gitConnection.findUnique({
     where: { projectId },
     include: {
       operations: { orderBy: { createdAt: 'desc' }, take: 20, include: { conflicts: { orderBy: { path: 'asc' } } } },
       pullRequests: {
-        orderBy: { updatedAt: 'desc' },
-        take: 10,
+        where: { id: { in: listed.map(({ id }) => id) } },
+        orderBy: [{ state: 'desc' }, { createdAt: 'desc' }, { number: 'desc' }],
         include: { previews: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: LISTED_PREVIEW } },
       },
       files: { orderBy: { path: 'asc' }, select: { path: true, pageId: true, updatedAt: true } },
