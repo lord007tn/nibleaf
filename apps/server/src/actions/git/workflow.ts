@@ -654,7 +654,16 @@ const settleEntries = (
   kind: string,
 ): MergeEntry[] => {
   // Pages a file could stand for although no row links them: the repository was disconnected and connected again.
-  const linked = new Set([...states].flatMap(([path, state]) => (state.baseExists && state.pageId && theirs.has(path) ? [state.pageId] : [])));
+  const generated = pageFiles(local);
+  const linked = new Set(
+    [...states].flatMap(([path, state]) =>
+      state.baseExists &&
+      state.pageId &&
+      (theirs.has(path) || (lastRead.kind === 'read' && lastRead.versions.has(path) && generated.get(state.pageId) === path))
+        ? [state.pageId]
+        : [],
+    ),
+  );
   const unlinked = new Map<string, AuthoringPage[]>();
   for (const [path, { page }] of local.files) {
     if (!page || theirs.has(path) || linked.has(page.id)) continue;
@@ -874,6 +883,62 @@ const keepUnreplacedFiles = (
     target.set(entry.path, entry.theirs);
     return { ...entry, pageId: null };
   });
+};
+
+// Count all content files, even in languages and versions this connection does not write.
+const uniqueBlobs = (versions: Iterable<[string, string]>, contentPath: string) => {
+  const paths = new Map<string, string | null>();
+  for (const [path, sha] of versions) {
+    if (themeRepositoryOwnershipForPath(path, contentPath) === 'SHARED') paths.set(sha, paths.has(sha) ? null : path);
+  }
+  return paths;
+};
+
+/** Only an unchanged, unique file removed at one address and added at another can move a page. */
+const upstreamMoves = (
+  entries: MergeEntry[],
+  states: ReadonlyMap<string, GitFileState>,
+  lastRead: LastRead,
+  remote: ReadonlyMap<string, RemoteFile>,
+  local: LocalRepository,
+  contentPath: string,
+) => {
+  const moves = new Map<string, { from: string; pageId: string; title: string }>();
+  if (lastRead.kind !== 'read') return moves;
+  const before = uniqueBlobs(lastRead.versions, contentPath);
+  const after = uniqueBlobs(
+    Array.from(remote, ([path, file]) => [path, file.sha]),
+    contentPath,
+  );
+  const byPath = new Map(entries.map((entry) => [entry.path, entry]));
+  const files = pageFiles(local);
+  const occupied = new Set(Array.from(local.observed.values(), (page) => page.path));
+  for (const [sha, from] of before) {
+    const path = after.get(sha);
+    if (!from || !path || remote.has(from) || lastRead.versions.has(path)) continue;
+    const next = local.locate(path);
+    if (!next) continue;
+    const source = byPath.get(from);
+    const destination = byPath.get(path);
+    if (!source?.pageId || source.base === null || source.theirs !== null || source.untouched || states.get(from)?.pageId !== source.pageId) continue;
+    if (!destination || destination.pageId || destination.base !== null || destination.theirs !== source.base || destination.ours !== null) continue;
+    const page = local.observed.get(source.pageId);
+    const location = local.locate(from);
+    if (!page || !location || !page.content.trim() || !readsAsText(source.base, location.relative, page)) continue;
+    // Imported Markdown may have a generated .mdx name and a normalized header.
+    // Compare the unchanged page under its original name and bytes, exactly once.
+    const generated = byPath.get(files.get(page.id) ?? '');
+    if (!generated || (generated !== source && (generated.base !== null || generated.theirs !== null))) continue;
+    if (generated !== source) {
+      const address = importAddress(location.relative);
+      if (page.path !== address && !(occupied.has(address) && isNumberedAddress(page.path, address))) continue;
+      generated.ours = null;
+      generated.pageId = null;
+    }
+    source.ours = source.base;
+    moves.set(path, { from, pageId: page.id, title: newPage(source.base, next.relative, page.icon).title });
+  }
+  return moves;
 };
 
 const changedFileSummary = (entries: MergeEntry[], target: Map<string, string | null>, compare: 'ours' | 'theirs') =>
@@ -1234,6 +1299,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       lastRead,
       operation.kind,
     ).filter((entry) => !unreadable.has(entry.path));
+    const moves = upstreamMoves(settled, stateByPath, lastRead, theirs, local, connection.contentPath);
     prepareVisibility(settled, stateByPath, local, operation.kind, lastRead);
     const { entries: compared, blocked } =
       operation.kind === 'PUSH'
@@ -1333,7 +1399,11 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     // the file ledger commit in ONE transaction: a failing file leaves every
     // page and the baseline exactly as they were, and a page saved after the
     // merge read makes the whole apply roll back instead of being overwritten.
+    const movedFrom = new Set(Array.from(moves.values(), (move) => move.from));
     const contentChanges = entries.flatMap((entry): GitContentChange[] => {
+      if (movedFrom.has(entry.path)) return [];
+      const move = moves.get(entry.path);
+      if (move) return [{ type: 'move', ...move, path: entry.path, flags: entry.flags }];
       const desired = target.get(entry.path) ?? null;
       if (entry.ownership !== 'SHARED') return [];
       const page = entry.pageId ? local.observed.get(entry.pageId) : undefined;
@@ -1447,11 +1517,11 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       }
       if (removed.length > 0) await tx.gitFileState.deleteMany({ where: { connectionId: connection.id, path: { in: removed } } });
       if (created.length > 0) await tx.gitFileState.createMany({ data: created });
-      // Pages this sync created at another address than their file's, because a page has that one.
+      // A new or moved page can get a numbered address when the requested one is taken.
       const newPages = new Map(
-        contentChanges.flatMap(({ path, pageId }) => {
+        contentChanges.flatMap(({ path, pageId, type }) => {
           const id = applied.get(path);
-          return id && id !== pageId ? [[id, path] as const] : [];
+          return id && (type === 'move' || id !== pageId) ? [[id, path] as const] : [];
         }),
       );
       const addresses = new Map<string, string>();

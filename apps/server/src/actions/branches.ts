@@ -24,6 +24,7 @@ import { draftChanged, draftFingerprint, HAS_ATTACHMENTS, importTransactionFailu
 import { carryOverToReplacement, createImportHistory, type ImportHistory, saveOverwrittenPage } from './import-overwrite';
 import { assertImportStaging, joinImportStaging, markImportStaging, settleImportStaging, startImportStaging } from './import-staging';
 import { describeError } from './importers/describe-error';
+import { trashRemovedPages } from './page-trash';
 import { recomputeProjectPaths } from './pages';
 import { copyTranslationReviews, foldTranslationReviews } from './translation-reviews';
 
@@ -711,8 +712,8 @@ export const mergeBranch = async (
           );
         }
         // Comments and reader grants on a consumed copy follow it to the main
-        // page. On a dropped copy (a page deleted on main that the version left
-        // untouched) and on main pages the version deleted they go with the page.
+        // page. A dropped copy (deleted on main and untouched in the version)
+        // still goes away with the version.
         if (consumedIds.length > 0) {
           const mainOf = new Map(plan.consumed.map((c) => [c.copyId, c.mainId]));
           for (const chunk of chunks(consumedIds)) {
@@ -748,6 +749,11 @@ export const mergeBranch = async (
           for (const chunk of chunks(written)) await tx.pageRevisionState.deleteMany({ where: { projectId, pageId: { in: chunk } } });
         } else {
           await carrySaveDates(tx, projectId, new Map(plan.consumed.filter((c) => updated.has(c.mainId)).map((c) => [c.copyId, c.mainId])));
+          // A recent writer on main may never have saved the version. Their
+          // first edit must preserve the promoted state too.
+          for (const chunk of chunks([...history.settled])) {
+            await tx.pageRevisionState.updateMany({ where: { projectId, pageId: { in: chunk } }, data: { lastSnapshotAt: null } });
+          }
         }
         // Translation reviews made in the version follow its pages too.
         await foldTranslationReviews(
@@ -755,6 +761,13 @@ export const mergeBranch = async (
           projectId,
           plan.consumed.map((c) => ({ from: c.copyId, to: c.mainId })),
         );
+        // Surviving children have moved. Only the removed main rows belong in Trash.
+        if (!importGuard && plan.deleteMainIds.length) {
+          const removed = new Set(plan.deleteMainIds);
+          const pages = rows.filter((page) => page.branchId === main.id && removed.has(page.id));
+          if (pages.length !== removed.size) throw promoteRaced();
+          await trashRemovedPages(tx, projectId, pages, history.userId);
+        }
         await deleteLocked(tx, projectId, toDelete);
         await rescopeImportIdentities(
           tx,

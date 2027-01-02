@@ -86,6 +86,8 @@ The first push from Nibleaf can rewrite untouched Docusaurus files, rename `.md`
 
 The reader displays standalone Docusaurus notes, labelled tabs and explicit heading IDs without conversion. Git sync and publish checks flag omitted components and shared content, replaced labels and duplicate heading IDs, but nested notes can show as text and some missing components go unreported. Preview the page and replace missing content before publishing. [#1221](https://github.com/lord007tn/nibleaf/issues/1221)
 
+When Git sync moves a page, it creates no redirect from the old address, and analytics and feedback stay at that address.
+
 Git sync leaves repository images behind. Upload them separately and update the links before publishing. [#1109](https://github.com/lord007tn/nibleaf/issues/1109)
 
 One-way Git imports list up to 10,000 Markdown files and read up to 500. Files linked to pages come first, then other files, each in path order. GitLab lists up to 100 pages of 100 entries. Other Git servers besides GitHub and GitLab scan up to 200,000 entries. Git settings show how many listed files exceeded the import limit and warn if the list was incomplete.
@@ -124,7 +126,7 @@ Someone who opened a pull request preview can still load its files for up to 15 
 
 If you restore a version while a Git push is importing, Nibleaf skips automatic publishing for that push. The imported changes stay in drafts. The next push publishes automatically, so pause pushes to keep the restored version live. Check **Settings → Git** and review the drafts before publishing manually. [#1088](https://github.com/lord007tn/nibleaf/issues/1088)
 
-The older one-way Git import can overwrite pages without saving the previous text in History. **Promote into main** saves the previous text unless the revision exceeds 512 KB. Pages removed from main during promotion bypass Trash. Before either operation, choose **Settings → Exports → One-time export → Download the original Markdown ZIP** to save drafts. [Portable exports](#operations-and-recovery) omit them. [#1083](https://github.com/lord007tn/nibleaf/issues/1083)
+The older one-way Git import can overwrite pages without saving the previous text in History. **Promote into main** saves the previous text unless the revision exceeds 512 KB. Pages removed from main during promotion go to Trash, where you can restore them for 30 days. Before either operation, choose **Settings → Exports → One-time export → Download the original Markdown ZIP** to save drafts. [Portable exports](#operations-and-recovery) omit them. [#1083](https://github.com/lord007tn/nibleaf/issues/1083)
 
 Changing a source page’s address can silently stop translation reviews for pages paired by address. Give both pages the same translation key before moving either and check coverage afterward. [#1055](https://github.com/lord007tn/nibleaf/issues/1055)
 
