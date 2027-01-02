@@ -119,6 +119,18 @@ const toastAction = (call = 0) =>
   (vi.mocked(toast.error).mock.calls[call]?.[1] as { action?: { label: string; onClick: () => void } } | undefined)?.action;
 
 describe('BranchSwitcher promote review', () => {
+  it('names the pages whose earlier text did not fit in History in the promotion result', async () => {
+    mocks.merge.mockImplementationOnce((_input, options) => options.onSuccess({ withoutHistory: ['/guide', '/billing'] }));
+    const onSwitch = await promote(preview([]));
+    expect(onSwitch).toHaveBeenCalledWith('main-id');
+    expect(toast.success).toHaveBeenCalledWith(
+      translate('editor.branch.merged', { name: 'v2' }),
+      expect.objectContaining({
+        description: 'The earlier text of these pages was over 512 KB, so their History does not have it: \u2068/guide\u2069, \u2068/billing\u2069',
+      }),
+    );
+  });
+
   it.each<[string, PromoteChange[], string[]]>([
     [
       'lost',
@@ -162,7 +174,7 @@ describe('BranchSwitcher promote review', () => {
     // Only this group is shown.
     expect(document.querySelectorAll('[data-promote-group]')).toHaveLength(1);
     expect(mocks.merge).not.toHaveBeenCalled();
-    mocks.merge.mockImplementation((_input: unknown, options: { onSuccess: () => void }) => options.onSuccess());
+    mocks.merge.mockImplementation((_input, options) => options.onSuccess({ id: 'main-id' }));
     await act(async () => dialogButton('editor.branch.merge')?.click());
     expect(mocks.merge).toHaveBeenCalledWith({ id: 'v2-id', confirmPreview: FINGERPRINT }, expect.anything());
     expect(onSwitch).toHaveBeenCalledWith('main-id');

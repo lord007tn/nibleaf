@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const actions = vi.hoisted(() => ({ mergeBranch: vi.fn(), getMergePreview: vi.fn() }));
 vi.mock('@/actions/branches', () => ({ ...actions, createBranch: vi.fn(), deleteBranch: vi.fn(), listBranches: vi.fn() }));
 vi.mock('@/actions/projects', () => ({ assertProjectInOrg: vi.fn() }));
-vi.mock('@/lib/hono/context', () => ({ getContextOrganizationIdOrThrow: () => 'org' }));
+vi.mock('@/lib/hono/context', () => ({ getContextOrganizationIdOrThrow: () => 'org', getContextUserOrThrow: () => ({ id: 'writer' }) }));
 vi.mock('@/middlewares/guard', () => {
   const pass = async (_ctx: unknown, next: () => Promise<void>) => next();
   return {
@@ -49,13 +49,13 @@ describe('branch promote routes', () => {
     ['an empty JSON body', json('')],
   ])('promotes with %s', async (_label, init) => {
     expect((await merge(init)).status).toBe(200);
-    expect(actions.mergeBranch).toHaveBeenCalledWith('p1', 'v2', {});
+    expect(actions.mergeBranch).toHaveBeenCalledWith('p1', 'v2', {}, { userId: 'writer' });
   });
 
   it('passes the confirmation flag through', async () => {
     const confirmPreview = 'f'.repeat(64);
     expect((await merge(json(JSON.stringify({ confirmPreview })))).status).toBe(200);
-    expect(actions.mergeBranch).toHaveBeenCalledWith('p1', 'v2', { confirmPreview });
+    expect(actions.mergeBranch).toHaveBeenCalledWith('p1', 'v2', { confirmPreview }, { userId: 'writer' });
   });
 
   it('rejects a non-boolean confirmation flag', async () => {

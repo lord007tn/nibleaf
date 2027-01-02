@@ -2785,6 +2785,7 @@ export const MESSAGE_IDS = {
   'error.branchBaselineMissing': 'error_branchbaselinemissing',
   'error.branchImporting': 'error_branchimporting',
   'error.promoteRaced': 'error_promoteraced',
+  'error.promoteTimedOut': 'error_promotetimedout',
   'error.promoteBlocked': 'error_promoteblocked',
   'error.tooLarge': 'error_toolarge',
   'error.rateLimited': 'error_ratelimited',
