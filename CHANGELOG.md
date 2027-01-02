@@ -5,6 +5,8 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- Relative links to `.md`, `.mdx` and `.html` files now open the page and jump to any linked heading, while an address that starts with `/` and ends in `.md` still opens the Markdown copy.
+
 - After you publish, links written with a file name such as `./errors.md` on a Git folder’s landing page now open pages in that folder. Links back to `./index.md` or `./index.mdx` open the landing page.
 - When a one-way Git import replaces a page, History now keeps the previous text and settings within the usual size limit.
 - Git sync now puts a folder's pages under its `index.md` or `index.mdx` landing page. On the first pull, an imported folder can take the address of an untouched starter introduction. Existing page addresses stay the same.

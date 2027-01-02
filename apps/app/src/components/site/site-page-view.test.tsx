@@ -337,6 +337,14 @@ it('applies Git folder links inside language and version prefixes without changi
   }
 });
 
+it('keeps file suffixes outside the document path intact', () => {
+  const site = { projectId: 'p1', path: 'reference/intro' };
+  expect(resolveDocHref('https://other.test/guide.mdx', site)).toBe('https://other.test/guide.mdx');
+  expect(resolveDocHref('//other.test/guide.html', site)).toBe('//other.test/guide.html');
+  expect(resolveDocHref('/api/public/assets/p/guide.mdx', site)).toBe('/api/public/assets/p/guide.mdx');
+  expect(resolveDocHref('./guide?file=raw.md#example.html', site)).toBe('/sites/p1/reference/guide?file=raw.md#example.html');
+});
+
 it('keeps uploaded files outside the page, version and language prefixes', () => {
   const file = '/api/public/assets/projects/p1/assets/manual.pdf?download=1#page=2';
   const site = { projectId: 'p1', lang: 'ar', defaultLanguage: 'en', version: 'v2' };

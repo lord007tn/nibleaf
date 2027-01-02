@@ -9,7 +9,7 @@
  * opens a linked page in place, use this one implementation.
  */
 import { PUBLIC_FILES } from './asset-path';
-import { folderDocumentLink } from './folder-links';
+import { documentLink } from './folder-links';
 import { MAX_REDIRECT_CHAIN_LENGTH } from './redirects';
 import { publicLanguages, type SiteSnapshot, type SnapshotPage } from './site';
 import type { PathLanguage } from './site-language';
@@ -162,10 +162,8 @@ export const createLinkTargetResolver = (snapshot: SiteSnapshot) => {
       SCHEME.test(trimmed)
     )
       return null;
-    const folder = siteAbsolute
-      ? undefined
-      : folderDocumentLink(trimmed, page.path, page.folderLinks, { languages, versions: snapshot.project.versions });
-    const { pathname, query } = splitHref(folder?.href ?? trimmed);
+    const file = siteAbsolute ? undefined : documentLink(trimmed, page.path, page.folderLinks, { languages, versions: snapshot.project.versions });
+    const { pathname, query } = splitHref(file?.href ?? trimmed);
     if (!pathname || pathname.startsWith(PUBLIC_FILES)) return null;
     const absolute = pathname.startsWith('/');
     const version = versionById.get(page.versionId);
@@ -178,18 +176,20 @@ export const createLinkTargetResolver = (snapshot: SiteSnapshot) => {
     const base = absolute ? versionPrefix : [...versionPrefix, ...page.path.split('/').filter(Boolean).slice(0, -1)];
     const segments = resolveSegments(documentPath, base);
     const last = segments.at(-1) ?? '';
-    if (PAGE_EXTENSION.test(last)) segments[segments.length - 1] = last.replace(PAGE_EXTENSION, '');
-    else if (FILE_EXTENSION.test(last)) return null;
+    if (!file) {
+      if (PAGE_EXTENSION.test(last)) segments[segments.length - 1] = last.replace(PAGE_EXTENSION, '');
+      else if (FILE_EXTENSION.test(last)) return null;
+    }
 
     const lang =
       parsed.language?.code ??
       (params.has('lang') ? searchLanguage(params) : !siteAbsolute && page.languageCode !== defaultCode ? page.languageCode : undefined);
     const path = segments.join('/');
-    const key = JSON.stringify([path, lang, folder?.index ? page.versionId : undefined]);
+    const key = JSON.stringify([path, lang, file?.index ? page.versionId : undefined]);
     const cached = destinations.get(key);
     if (cached !== undefined) return withFragment(cached);
     let reached = reaches(snapshot, path, lang, languages);
-    if (folder?.index) {
+    if (file?.index) {
       const target = reached.destination;
       // A group may serve its first child. Only a real landing at this exact address counts.
       if (
