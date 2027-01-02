@@ -86,6 +86,8 @@ The first push from Nibleaf can rewrite untouched Docusaurus files, rename `.md`
 
 The reader displays standalone Docusaurus notes, labelled tabs and explicit heading IDs without conversion. Git sync and publish checks flag omitted components and shared content, replaced labels and duplicate heading IDs, but nested notes can show as text and some missing components go unreported. Preview the page and replace missing content before publishing. [#1221](https://github.com/lord007tn/nibleaf/issues/1221)
 
+When Git sync moves a page, it creates no redirect from the old address, and analytics and feedback stay at that address.
+
 Git sync leaves repository images behind. Upload them separately and update the links before publishing. [#1109](https://github.com/lord007tn/nibleaf/issues/1109)
 
 One-way Git imports list up to 10,000 Markdown files and read up to 500. Files linked to pages come first, then other files, each in path order. GitLab lists up to 100 pages of 100 entries. Other Git servers besides GitHub and GitLab scan up to 200,000 entries. Git settings show how many listed files exceeded the import limit and warn if the list was incomplete.

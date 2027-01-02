@@ -51,6 +51,7 @@ export type ObservedPage = {
 /** One page change computed by reconciliation. */
 export type GitContentChange =
   | { type: 'delete'; path: string; pageId: string }
+  | { type: 'move'; path: string; from: string; pageId: string; title: string; flags?: Visibility }
   | { type: 'write'; path: string; pageId: string | null; content: string; flags?: Visibility; settingsOnly?: boolean };
 
 export interface GitApplyContext {
@@ -265,7 +266,7 @@ class PageCreator {
     return created;
   }
 
-  async create(path: string, raw: string, flags?: Visibility): Promise<string> {
+  private async destination(path: string) {
     const { branch, language } = this.context;
     // Repository layout v2: the default language/version lives at the content
     // root, other languages under `<lang>/`, other versions under `versions/<slug>/`.
@@ -276,9 +277,67 @@ class PageCreator {
     const { folders, name } = fileAddress(location.relative);
     let parent: { id: string | null; path: string | null } = { id: null, path: null };
     for (const segment of folders) parent = await this.group(parent, segment);
+    return { parent, slug: this.uniqueSlug(parent.id, name, UNNAMED.page), location };
+  }
+
+  async create(path: string, raw: string, flags?: Visibility): Promise<string> {
+    const { parent, slug, location } = await this.destination(path);
     const { title, ...fields } = newPage(raw, location.relative, undefined, flags);
-    const created = await this.insert(parent, 'PAGE', title, this.uniqueSlug(parent.id, name, UNNAMED.page), fields);
+    const created = await this.insert(parent, 'PAGE', title, slug, fields);
     return created.id;
+  }
+
+  async detach(row: TreeRow, page: ObservedPage) {
+    // A file move does not move the files below it. Leave their folder at the old address.
+    this.forget([row]);
+    const { projectId, branchId, languageId } = this.scope;
+    if (row.parentId) {
+      await this.tx
+        .$executeRaw`UPDATE "page" SET "parentId" = NULL WHERE id = ${row.id} AND "projectId" = ${projectId} AND "branchId" = ${branchId} AND "languageId" = ${languageId}`;
+    }
+    const child = await this.tx.page.findFirst({ where: { ...this.scope, parentId: row.id }, select: { id: true } });
+    if (child) {
+      const sidebarTitle = configSidebarTitle(page.config);
+      const group = await this.insert(
+        { id: row.parentId, path: row.parentId ? row.path.slice(0, -row.slug.length - 1) : null },
+        'GROUP',
+        row.title,
+        row.slug,
+        {
+          hidden: page.hidden,
+          position: row.position,
+          ...(sidebarTitle && { config: { sidebarTitle } }),
+        },
+      );
+      this.adoptGroup(group);
+      // These rows are locked. Keep their revisions intact for edits in this same apply.
+      await this.tx
+        .$executeRaw`UPDATE "page" SET "parentId" = ${group.id} WHERE "parentId" = ${row.id} AND "projectId" = ${projectId} AND "branchId" = ${branchId} AND "languageId" = ${languageId}`;
+    }
+  }
+
+  async move(page: ObservedPage, change: Extract<GitContentChange, { type: 'move' }>, history: ImportHistory) {
+    const { path, title, flags } = change;
+    const { parent, slug } = await this.destination(path);
+    const position = (this.maxPosition.get(this.key(parent.id)) ?? -1) + 1;
+    const where = { ...this.scope, id: page.id };
+    if (title !== page.title) await saveOverwrittenPage(this.tx, history, await this.tx.page.findUniqueOrThrow({ where }), { title });
+    await this.tx.page.update({
+      where,
+      data: {
+        title,
+        parentId: parent.id,
+        slug,
+        path: joinPath(parent.path, slug),
+        position,
+        ...visibilityFields({ ...flags, hidden: page.hidden || flags?.hidden }, page.config),
+      },
+    });
+    this.remember(parent.id, slug, position);
+    const source = { ...this.scope, pageId: page.id };
+    const occupied = await this.tx.pageGitImportSource.findFirst({ where: { ...this.scope, path }, select: { pageId: true } });
+    if (occupied && occupied.pageId !== page.id) await this.tx.pageGitImportSource.deleteMany({ where: source });
+    else await this.tx.pageGitImportSource.updateMany({ where: source, data: { path } });
   }
 }
 
@@ -300,10 +359,30 @@ export const applyGitContentChanges = async (
 
   // Rules 2 and 6: any applied change takes the project lock first.
   await lockProject(tx, projectId);
-  const tree = await tx.page.findMany({
-    where: { projectId, branchId: context.branch.id, languageId: context.language.id },
-    select: { id: true, parentId: true, kind: true, slug: true, path: true, title: true, position: true },
-  });
+  const moves = changes.filter((change) => change.type === 'move');
+  const deletions = changes.flatMap((change) => (change.type === 'delete' ? [change.pageId] : []));
+  if (deletions.length || moves.length) await lockProjectTree(tx, projectId);
+  const readTree = () =>
+    tx.page.findMany({
+      where: { projectId, branchId: context.branch.id, languageId: context.language.id },
+      select: { id: true, parentId: true, kind: true, slug: true, path: true, title: true, position: true },
+    });
+  let tree = await readTree();
+  const creator = new PageCreator(tx, context, tree);
+  if (moves.length) {
+    // Detach from the leaves up before calculating Trash subtrees. A moving child
+    // neither travels to Trash with its parent nor keeps an empty folder alive.
+    const rows = new Map(tree.map((row) => [row.id, row]));
+    const depth = (id: string) => rows.get(id)?.path.length ?? 0;
+    moves.sort((a, b) => depth(b.pageId) - depth(a.pageId));
+    for (const move of moves) {
+      const row = rows.get(move.pageId);
+      const page = observed.get(move.pageId);
+      if (!page || row?.kind !== 'PAGE') throw new GitApplyConflictError([move.from]);
+      await creator.detach(row, page);
+    }
+    if (deletions.length) tree = await readTree();
+  }
   const children = new Map<string, string[]>();
   for (const row of tree) {
     if (!row.parentId) continue;
@@ -320,14 +399,11 @@ export const applyGitContentChanges = async (
     return found;
   };
 
-  const deletions = changes.flatMap((change) => (change.type === 'delete' ? [change.pageId] : []));
   const subtrees = new Map(deletions.map((id) => [id, descendantsOf(id)]));
   const touched = [...changes.flatMap((change) => (change.pageId ? [change.pageId] : [])), ...[...subtrees.values()].flat()];
   // Rule 3: page rows after the project row, in id order. Once held, a write
   // that started earlier has committed and the reads below see it.
-  // Moving a page to Trash locks the project's whole tree, so that comes first.
-  if (deletions.length > 0) await lockProjectTree(tx, projectId);
-  await lockPages(tx, touched);
+  if (!deletions.length && !moves.length) await lockPages(tx, touched);
   const current = new Map(
     (
       await tx.page.findMany({
@@ -337,7 +413,6 @@ export const applyGitContentChanges = async (
     ).map((row) => [row.id, row]),
   );
   const deleting = new Set(deletions);
-  const creator = new PageCreator(tx, context, tree);
   const treeById = new Map(tree.map((row) => [row.id, row]));
   const conflicts: string[] = [];
   const tooLarge: Array<{ path: string; isNew: boolean }> = [];
@@ -364,10 +439,20 @@ export const applyGitContentChanges = async (
 
   // Deletions and folder conversions first, so files created below see the
   // tree as it will be (a converted page is their folder, a deleted slug is free).
-  const ordered = [...changes.filter((change) => change.type === 'delete'), ...changes.filter((change) => change.type === 'write')];
+  const ordered = [...changes.filter((change) => change.type === 'delete'), ...moves, ...changes.filter((change) => change.type === 'write')];
   for (const change of ordered) {
     const before = change.pageId ? observed.get(change.pageId) : undefined;
     const now = change.pageId ? current.get(change.pageId) : undefined;
+    if (change.type === 'move') {
+      if (!before || !now || !sameRevision(before, now)) {
+        conflicts.push(change.from);
+        continue;
+      }
+      await creator.move(before, change, history);
+      pageIds.set(change.from, null);
+      pageIds.set(change.path, change.pageId);
+      continue;
+    }
     if (before && now && !sameRevision(before, now)) {
       conflicts.push(change.path);
       continue;
