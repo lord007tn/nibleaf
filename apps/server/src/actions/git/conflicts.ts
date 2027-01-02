@@ -6,6 +6,7 @@ import { roleAtLeast } from '@nibleaf/shared/rbac';
 import { GIT_CONFLICT_BATCH_LIMIT, type GitConflictBatchBody } from '@nibleaf/validators';
 import { AppError, badRequest, conflict, notFound } from '@/errors';
 import { activeSiteRole } from '@/lib/access';
+import { isDatabaseBusy, isDatabaseTimeout, isWriteConflict } from '@/lib/sql-state';
 import { renamePaths } from './failure';
 
 const changed = () => conflict('The conflicts changed. Review the new list.');
@@ -19,6 +20,7 @@ export const conflictBatch = (
 ) => {
   if (operation.status !== 'CONFLICT') return null;
   const open = operation.conflicts.filter((file) => file.status === 'OPEN');
+  if (!open.length) return null;
   const moves = renamePaths(operation.error);
   const eligible = open.filter((file) => moves && !moves.has(file.path) && file.oursContent !== null && file.theirsContent !== null);
   const hash = createHash('sha256');
@@ -43,6 +45,19 @@ const lockOperation = async (tx: Prisma.TransactionClient, projectId: string, op
   if (!rows.length) throw changed();
 };
 
+// A worker or reconnect can hold the lock for 60 s. Allow time after that
+// wait to read and verify the complete open set. Queue errors occur outside.
+const answerTransaction = async <T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> => {
+  try {
+    return await prisma.$transaction(work, { timeout: 90_000, maxWait: 10_000 });
+  } catch (error) {
+    if (isDatabaseBusy(error) || isDatabaseTimeout(error) || isWriteConflict(error)) {
+      throw conflict('Git sync is busy. Try again shortly.', { retryable: true });
+    }
+    throw error;
+  }
+};
+
 const finish = async (tx: Prisma.TransactionClient, operationId: string, remaining: number) => {
   if (remaining) return;
   await tx.gitSyncOperation.update({ where: { id: operationId }, data: { status: 'QUEUED', error: null } });
@@ -62,7 +77,7 @@ const resume = async (operationId: string) => {
 
 export const resolveGitConflicts = async (projectId: string, actorUserId: string, input: GitConflictBatchBody) => {
   const { operationId, conflictIds, resolution, revision } = input;
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await answerTransaction(async (tx) => {
     await lockOperation(tx, projectId, operationId);
     const role = await activeSiteRole(projectId, actorUserId, tx);
     if (!roleAtLeast(role ?? '', MemberRole.MEMBER)) throw new AppError({ code: 'auth:insufficient_role' });
@@ -107,7 +122,7 @@ export const resolveGitConflict = async (
   resolution: 'OURS' | 'THEIRS' | 'CUSTOM',
   customContent?: string | null,
 ) => {
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await answerTransaction(async (tx) => {
     const match = await tx.gitConflict.findFirst({
       where: { id: conflictId, operation: { connection: { projectId } } },
       select: { operationId: true },
@@ -119,7 +134,7 @@ export const resolveGitConflict = async (
       include: { operation: { select: { status: true, connectionId: true } } },
     });
     if (file.status !== 'OPEN') return { file, queued: false };
-    if (operation.status !== 'CONFLICT') throw changed();
+    if (operation.status === 'RUNNING') throw conflict('Git sync is running. Try again shortly.', { retryable: true });
     if (resolution === 'CUSTOM' && customContent === undefined)
       throw badRequest('Custom resolution content is required. Use null to delete the file.');
     const resolvedContent = resolution === 'OURS' ? file.oursContent : resolution === 'THEIRS' ? file.theirsContent : (customContent ?? null);

@@ -1,6 +1,8 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
+import type { Prisma } from '@nibleaf/database';
 import { themeRepositoryOwnershipForPath } from '@nibleaf/shared/theme-repository';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { renameConflict } from './failure';
 
 // The provider, credential crypto and queue are the only fakes: pages, the
 // file ledger, locks, cascades and transactions are real PostgreSQL.
@@ -612,15 +614,34 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     remote.repository?.heads.set(branch, sha);
   };
 
+  const writer = async (project: Fixture['project']) => {
+    const actor = await db.prisma.user.create({ data: { name: 'Writer', email: `${randomUUID()}@example.com` } });
+    userIds.push(actor.id);
+    const projectId = project.id;
+    const { organizationId } = project;
+    await db.prisma.member.create({ data: { userId: actor.id, organizationId, orgRole: 'member' } });
+    const grant = await db.prisma.projectMember.create({ data: { userId: actor.id, organizationId, projectId, role: 'member' } });
+    return { actor, grant };
+  };
+
+  // Interleave a write or inject a failure just before the first statement,
+  // keeping the production transaction options and the real PostgreSQL client.
+  const beforeAnswer = (run: (tx: Prisma.TransactionClient) => void | Promise<void>) => {
+    const transaction = db.prisma.$transaction.bind(db.prisma);
+    return vi.spyOn(db.prisma, '$transaction').mockImplementationOnce((work, options) =>
+      transaction(async (tx) => {
+        if (typeof work !== 'function') throw new Error('Expected interactive transaction');
+        await run(tx);
+        return work(tx);
+      }, options),
+    );
+  };
+
   describe('confirmed conflict batches (#1349)', () => {
     const start = async (size = 3) => {
       const { project } = await fixture();
-      const actor = await db.prisma.user.create({ data: { name: 'Writer', email: `${randomUUID()}@example.com` } });
-      userIds.push(actor.id);
+      const { actor, grant } = await writer(project);
       const projectId = project.id;
-      const { organizationId } = project;
-      await db.prisma.member.create({ data: { userId: actor.id, organizationId, orgRole: 'member' } });
-      const grant = await db.prisma.projectMember.create({ data: { userId: actor.id, organizationId, projectId, role: 'member' } });
       await db.prisma.gitConnection.create({
         data: { projectId, repository: 'acme/docs', headBranch: 'docs', createdById: actor.id },
       });
@@ -629,6 +650,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         where: { id: (await queue()).id },
         data: {
           status: 'CONFLICT',
+          error: renameConflict([]),
           conflicts: {
             createMany: {
               data: Array.from({ length: size }, (_, i) => ({
@@ -725,17 +747,91 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(jobs).not.toHaveBeenCalled();
     });
 
-    it('keeps rename dependencies out and refuses incomplete rename details', async () => {
+    it('keeps rename dependencies out and refuses missing or incomplete rename details', async () => {
       const { operation, read, body, answer } = await start();
       const [from, to, other] = (await read()).conflicts;
       if (!from || !to || !other) throw new Error('Missing files');
-      const mark = (error: string) => db.prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { error } });
-      await mark(`git:conflict:${JSON.stringify([['occupied', from.path, to.path]])}`);
+      const mark = (error: string | null) => db.prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { error } });
+      await mark(renameConflict([['occupied', from.path, to.path]]));
       const request = await body();
       expect(request.conflictIds).toEqual([other.id]);
       await expect(answer({ ...request, conflictIds: [to.id] })).rejects.toMatchObject({ status: 409 });
-      await mark('git:conflict');
-      expect((await read()).conflictBatch?.eligibleIds).toEqual([]);
+      for (const value of [
+        null,
+        'git:conflict',
+        'git:conflict:v2:broken',
+        'git:conflict:[["occupied","a","b"]]',
+        'git:conflict:v2:[["occupied","a","b"],"more"]',
+      ]) {
+        await mark(value);
+        const review = await body();
+        expect(review.conflictIds).toEqual([]);
+        await expect(answer({ ...review, conflictIds: [other.id] })).rejects.toMatchObject({ status: 409 });
+      }
+    });
+
+    it('rejects a file from another operation in the same site', async () => {
+      const { operation, body, answer, auditCount } = await start();
+      const request = await body();
+      const other = await db.prisma.gitSyncOperation.create({
+        data: {
+          connectionId: operation.connectionId,
+          idempotencyKey: 'other-op',
+          kind: 'PULL',
+          requestHash: 'other',
+          status: 'CONFLICT',
+          baseBranch: 'main',
+          headBranch: 'docs',
+          conflicts: { create: { path: 'docs/000.md', oursContent: 'mine', theirsContent: 'git' } },
+        },
+        include: { conflicts: true },
+      });
+      await expect(answer({ ...request, conflictIds: [...request.conflictIds, other.conflicts[0]?.id ?? ''] })).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(await auditCount()).toBe(0);
+      expect(await body()).toEqual(request);
+    });
+
+    it('gives a retryable refusal while running and skips the review when nothing is open', async () => {
+      const { projectId, actor, operation, body, read } = await start(1);
+      const id = (await body()).conflictIds[0] ?? '';
+      await db.prisma.gitSyncOperation.update({ where: { id: operation.id }, data: { status: 'RUNNING' } });
+      await expect(workflow.resolveGitConflict(projectId, id, actor.id, 'THEIRS')).rejects.toMatchObject({
+        status: 409,
+        message: expect.stringMatching(/running.*try again shortly/i),
+        details: { retryable: true },
+      });
+      await db.prisma.gitSyncOperation.update({
+        where: { id: operation.id },
+        data: { status: 'CONFLICT', conflicts: { updateMany: { where: { id }, data: { status: 'SUPERSEDED' } } } },
+      });
+      expect((await read()).conflictBatch).toBeNull();
+    });
+
+    it.each(['batch', 'individual'])('reports a real operation lock timeout to a %s answer without saving', async (mode) => {
+      const { operation, projectId, actor, body, answer, auditCount } = await start(1);
+      const request = await body();
+      await db.prisma.$transaction(async (holder) => {
+        await holder.$queryRaw`SELECT id FROM git_sync_operation WHERE id=${operation.id} FOR UPDATE`;
+        const shorten = beforeAnswer(async (tx) => {
+          await tx.$executeRaw`SET LOCAL lock_timeout = '50ms'`;
+        });
+        try {
+          const submit =
+            mode === 'batch' ? answer(request) : workflow.resolveGitConflict(projectId, request.conflictIds[0] ?? '', actor.id, 'THEIRS');
+          await expect(submit).rejects.toMatchObject({
+            status: 409,
+            message: expect.stringMatching(/try again shortly/i),
+            details: { retryable: true },
+          });
+          expect(shorten.mock.calls[0]?.[1]?.timeout).toBeGreaterThan(60_000);
+        } finally {
+          shorten.mockRestore();
+        }
+      });
+      expect(await auditCount()).toBe(0);
+      expect(await body()).toEqual(request);
     });
 
     it('rechecks site access, operation ownership and explicit membership', async () => {
@@ -780,14 +876,9 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     it('rolls back the whole batch on a database error writing the audit', async () => {
       const { read, body, answer, jobs, auditCount } = await start();
       const request = await body();
-      const transaction = db.prisma.$transaction.bind(db.prisma);
-      const failure = vi.spyOn(db.prisma, '$transaction').mockImplementationOnce((work) =>
-        transaction(async (tx) => {
-          if (typeof work !== 'function') throw new Error('Expected interactive transaction');
-          vi.spyOn(tx.gitAuditEvent, 'createMany').mockRejectedValueOnce(new Error('audit unavailable'));
-          return work(tx);
-        }),
-      );
+      const failure = beforeAnswer((tx) => {
+        vi.spyOn(tx.gitAuditEvent, 'createMany').mockRejectedValueOnce(new Error('audit unavailable'));
+      });
       try {
         await expect(answer(request)).rejects.toThrow('audit unavailable');
       } finally {
@@ -832,6 +923,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         where: { id: operation.id },
         data: {
           status: 'CONFLICT',
+          error: renameConflict([]),
           conflicts: {
             updateMany: {
               where: { status: 'RESOLVED' },
@@ -1775,6 +1867,112 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect(await db.prisma.page.findUniqueOrThrow({ where: { id: page.id } })).toMatchObject({ languageId: french.id, content: page.content });
         expect(await db.prisma.page.count({ where: { projectId: setup.project.id, languageId: setup.language.id, hidden: true } })).toBe(1);
       }, 60_000);
+
+      const review = async (setup: Fixture, operationId: string) => {
+        const status = await workflow.getGitWorkspaceStatus(setup.project.id);
+        const result = status?.operations.find((operation) => operation.id === operationId);
+        if (!result?.conflictBatch) throw new Error('Expected a conflict review');
+        return { ...result, conflictBatch: result.conflictBatch };
+      };
+
+      it('keeps an occupied replacement out of a batch when a concurrent save reopens it (#1349)', async () => {
+        const setup = await connected({ 'docs/guide.md': GUIDE });
+        const { actor } = await writer(setup.project);
+        await importDocs(setup);
+        const { id, projectId } = await pageAt(setup, 'guide');
+        commitTo('main', { 'docs/guide.mdx': '---\ntitle: "Other"\n---\n\nSomething else' });
+        const asked = await commit(setup);
+        const before = await review(setup, asked.id);
+        expect(before.conflictBatch.eligibleIds).toEqual([]);
+        const conflictId = before.conflicts[0]?.id ?? '';
+        const submit = (revision: string) =>
+          workflow.resolveGitConflicts(projectId, actor.id, { operationId: asked.id, conflictIds: [conflictId], resolution: 'OURS', revision });
+
+        // Another tab answers singly. Apply tries to write Git's version over
+        // a newer dashboard save, which reopens the same row.
+        const applyChanges = apply.applyGitContentChanges;
+        const save = vi.spyOn(apply, 'applyGitContentChanges').mockImplementationOnce(async (tx, context, changes) => {
+          await db.prisma.page.update({ where: { id }, data: { content: 'Saved during apply' } });
+          return applyChanges(tx, context, changes);
+        });
+        try {
+          await resolve(setup, asked, 'docs/guide.mdx', 'THEIRS');
+          expect(save).toHaveBeenCalledOnce();
+        } finally {
+          save.mockRestore();
+        }
+        const reopened = await review(setup, asked.id);
+        expect(reopened.conflicts).toMatchObject([{ id: conflictId, status: 'OPEN', oursContent: expect.stringContaining('Saved during apply') }]);
+        expect(reopened.conflictBatch.eligibleIds).toEqual([]);
+        expect(reopened.error).toMatch(/guide\.md becomes docs\/guide\.mdx/);
+        await expect(submit(reopened.conflictBatch.revision)).rejects.toMatchObject({ status: 409 });
+        expect((await review(setup, asked.id)).conflicts[0]?.status).toBe('OPEN');
+      });
+
+      it.each(['hidden', 'noindex'])('excludes occupied replacements on a %s page during pull (#1349)', async (restriction) => {
+        const setup = await connected({ 'docs/guide.md': GUIDE });
+        await importDocs(setup);
+        const { id } = await pageAt(setup, 'guide');
+        await db.prisma.page.update({ where: { id }, data: restriction === 'hidden' ? { hidden: true } : { config: { seo: { noindex: true } } } });
+        commitTo('main', { 'docs/guide.mdx': '---\ntitle: "Other"\n---\n\nSomething else' });
+        const asked = await importDocs(setup);
+        expect(asked.conflicts).toContainEqual(expect.objectContaining({ path: 'docs/guide.mdx', status: 'OPEN' }));
+        const status = await review(setup, asked.id);
+        expect(status.conflictBatch.eligibleIds).toEqual([]);
+        expect(status.error).toContain('docs/guide.md and docs/guide.mdx refer to the same page');
+      });
+
+      const overlap = async () => {
+        const setup = await connected({ 'docs/intro.mdx': INTRO });
+        await importDocs(setup);
+        const { id, projectId } = await pageAt(setup, 'intro');
+        await db.prisma.page.update({ where: { id }, data: { content: 'Dashboard' } });
+        commitTo('main', { 'docs/intro.mdx': `${INTRO} Git` });
+        const asked = await importDocs(setup);
+        const { conflictBatch } = await review(setup, asked.id);
+        expect(conflictBatch.eligibleIds).toHaveLength(1);
+        return { setup, id, projectId, asked, conflictBatch };
+      };
+
+      it('refuses a pending batch when a worker claims and reopens a changed file before the answer lock (#1349)', async () => {
+        const { setup, id, projectId, asked, conflictBatch } = await overlap();
+        const { actor } = await writer(setup.project);
+        // Pause the answer before its first lock. A different tab answers
+        // individually and the real worker claims the operation in the gap.
+        const pause = beforeAnswer(async () => {
+          await workflow.resolveGitConflict(projectId, conflictBatch.eligibleIds[0] ?? '', actor.id, 'THEIRS');
+          await db.prisma.page.update({ where: { id }, data: { content: 'New save' } });
+          await workflow.processGitOperation(asked.id);
+        });
+        try {
+          await expect(
+            workflow.resolveGitConflicts(projectId, actor.id, {
+              operationId: asked.id,
+              revision: conflictBatch.revision,
+              conflictIds: conflictBatch.eligibleIds,
+              resolution: 'OURS',
+            }),
+          ).rejects.toMatchObject({ status: 409 });
+        } finally {
+          pause.mockRestore();
+        }
+        const after = await review(setup, asked.id);
+        expect(after.conflicts).toMatchObject([
+          { id: conflictBatch.eligibleIds[0], status: 'OPEN', oursContent: expect.stringContaining('New save') },
+        ]);
+        expect(after.conflictBatch.revision).not.toBe(conflictBatch.revision);
+        expect(await db.prisma.gitAuditEvent.count({ where: { projectId, action: 'conflict.resolved' } })).toBe(1);
+      });
+
+      it('allows the last individual answer after a claimed operation fails at the provider (#1349)', async () => {
+        const { projectId, asked, conflictBatch } = await overlap();
+        remote.timeoutRef = remote.repository?.heads.get('main') ?? '';
+        await expect(workflow.processGitOperation(asked.id)).rejects.toThrow();
+        const read = () => db.prisma.gitSyncOperation.findUniqueOrThrow({ where: { id: asked.id } });
+        expect((await read()).status).toBe('FAILED');
+        await workflow.resolveGitConflict(projectId, conflictBatch.eligibleIds[0] ?? '', 'synthetic', 'THEIRS');
+        expect(await read()).toMatchObject({ status: 'QUEUED', error: null });
+      });
 
       it.each([false, true])(
         "keeps guide.md when the person keeps Git's unrelated guide.mdx (hidden %s)",

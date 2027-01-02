@@ -46,13 +46,17 @@ const name = z
   );
 const maxReasons = 20;
 const values = z.array(name).min(1).max(maxReasons);
-const rename = z.tuple([z.enum(['moved', 'large', 'unwritten', 'occupied']), name, name]);
+const rename = z.tuple([z.enum(['moved', 'large', 'unwritten', 'occupied', 'linked']), name, name]);
 export type Rename = z.infer<typeof rename>;
 const renames = z.array(rename).min(1).max(maxReasons);
 const moreRenames = 'more';
+// Older workers could omit an occupied path even when they recorded other
+// renames. Keep displaying their guidance, but only trust complete new lists.
+const checkedRenames = 'git:conflict:v2:';
+const noRenames = `${checkedRenames}[]`;
 
-export const renameConflict = (reasons: Rename[]): string | null => {
-  if (!reasons.length) return null;
+export const renameConflict = (reasons: Rename[]): string => {
+  if (!reasons.length) return noRenames;
   const kept: Rename[] = [];
   for (const reason of reasons) {
     const checked = rename.safeParse(reason);
@@ -61,16 +65,16 @@ export const renameConflict = (reasons: Rename[]): string | null => {
   }
   if (!kept.length) return 'git:conflict';
   const stored = kept.length < reasons.length ? [...kept, moreRenames] : kept;
-  return `git:conflict:${JSON.stringify(stored)}`;
+  return `${checkedRenames}${JSON.stringify(stored)}`;
 };
 
 /** Both ends can affect a deletion. If details were omitted or truncated,
  * we cannot tell which paths are independent, so require individual review. */
 export const renamePaths = (error: string | null): Set<string> | null => {
-  if (!error) return new Set();
-  if (!error.startsWith('git:conflict:')) return null;
+  if (error === noRenames) return new Set();
+  if (!error?.startsWith(checkedRenames)) return null;
   try {
-    const result = renames.safeParse(JSON.parse(error.slice('git:conflict:'.length)));
+    const result = renames.safeParse(JSON.parse(error.slice(checkedRenames.length)));
     return result.success ? new Set(result.data.flatMap(([, from, to]) => [from, to])) : null;
   } catch {
     return null;
@@ -78,6 +82,7 @@ export const renamePaths = (error: string | null): Set<string> | null => {
 };
 
 const guidance = ([kind, path, replacement]: Rename) => {
+  if (kind === 'linked') return `${path} and ${replacement} refer to the same page. Review them separately.`;
   if (kind === 'moved')
     return `The page of ${path} belongs in ${replacement} now, which this connection does not write. Use the Git version to keep ${path} as a page of its own, or the Nibleaf version to delete it.`;
   if (kind === 'occupied')
@@ -170,14 +175,14 @@ export const gitFailure = (error: unknown): GitSyncError => {
 };
 
 export const publicGitFailure = (value: string | null, status: string): string | null => {
-  if (!value) return null;
+  if (!value || (status === 'CONFLICT' && value === noRenames)) return null;
   if (isGitFailureCode(value)) return status === 'FAILED' ? (instructions[value] ?? value) : value;
   const split = value.indexOf(':', 'git:'.length);
   const code = value.slice(0, split);
   if (split < 0 || !isGitFailureCode(code) || (code === 'git:conflict' ? status !== 'CONFLICT' : status !== 'FAILED'))
     return status === 'CONFLICT' ? 'git:conflict' : 'git:failed';
   try {
-    const input: unknown = JSON.parse(value.slice(split + 1));
+    const input: unknown = JSON.parse(value.slice(value.startsWith(checkedRenames) ? checkedRenames.length : split + 1));
     if (code !== 'git:conflict') return detail(code, input) ?? code;
     if (!Array.isArray(input)) return code;
     const partial = input.at(-1) === moreRenames;

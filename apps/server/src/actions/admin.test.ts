@@ -22,6 +22,7 @@ vi.mock('./usage', () => ({ getProjectUsage: vi.fn() }));
 vi.mock('./workspace', () => ({ parseWorkspaceMetadata: () => ({ plan: 'free' }) }));
 
 import { getAdminOperations, getAdminSite, getAdminUser, uniqueAdminProjectSlug } from './admin';
+import { renameConflict } from './git/failure';
 
 describe('admin operations privacy boundary', () => {
   beforeEach(() => {
@@ -68,6 +69,20 @@ describe('admin operations privacy boundary', () => {
     const select = mocks.prisma.domain.findMany.mock.calls[0]?.[0].select;
     expect(select).not.toHaveProperty('providerData');
     expect(select).not.toHaveProperty('verificationToken');
+  });
+
+  it('does not present an empty rename check as a Git error', async () => {
+    mocks.prisma.gitSyncOperation.findMany.mockResolvedValue([
+      {
+        id: 'op',
+        kind: 'PULL',
+        status: 'CONFLICT',
+        error: renameConflict([]),
+        createdAt: new Date(),
+        connection: { project: { id: 'project', name: 'Docs' } },
+      },
+    ]);
+    expect((await getAdminOperations()).git[0]).toMatchObject({ status: 'CONFLICT', hasError: false });
   });
 });
 

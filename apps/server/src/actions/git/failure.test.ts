@@ -59,6 +59,11 @@ describe('Git failure codes', () => {
     expect(publicGitFailure(value, 'FAILED')).toBe('git:failed');
   });
 
+  it('keeps legacy guidance readable and hides a completed check with no renames', () => {
+    expect(publicGitFailure('git:conflict:[["occupied","guide.md","guide.mdx"]]', 'CONFLICT')).toContain('guide.md becomes guide.mdx');
+    expect(publicGitFailure(renameConflict([]), 'CONFLICT')).toBeNull();
+  });
+
   it('keeps the first 20 rename reasons and flags only a partial list', () => {
     const reasons = Array.from({ length: 21 }, (_, i): Rename => ['occupied', `docs/${i}.md`, `docs/${i}.mdx`]);
     const complete = publicGitFailure(renameConflict(reasons.slice(0, 20)), 'CONFLICT');
