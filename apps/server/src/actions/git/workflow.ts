@@ -440,7 +440,7 @@ export const connectGitHub = async (projectId: string, actorUserId: string, inpu
           headBranch,
           credentialRotated: Boolean(input.token && existing),
           // Selecting a different PR branch does not apply edits on either branch.
-          ...(sameBase ? {} : { headBranchSha: headSha ?? '', baseBranchSha: headSha ? '' : baseSha }),
+          ...(sameBase ? {} : { headBranchSha: headSha ?? '', baseBranchSha: baselineRef === baseSha ? baseSha : '' }),
         },
         tx,
       );
@@ -1401,7 +1401,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       if (lastRead.kind === 'failed') return true;
       if (entry.ownership !== 'SHARED' || lastRead.kind !== 'unread') return false;
       if (lastRead.missingHistory || otherPull) return true;
-      return firstBaseRead && entry.base !== null && entry.ours !== null && entry.theirs !== null && Boolean(stateByPath.get(entry.path)?.pageId);
+      return firstBaseRead && entry.base !== null && entry.ours !== null && entry.theirs !== null && entry.pageId !== null;
     };
     const conflicting = (entry: MergeEntry) => (unverifiable(entry) ? entry.ownership === 'SHARED' : blocked.has(entry.path) || hasConflict(entry));
     const existingConflicts = new Map(operation.conflicts.map((conflict) => [conflict.path, conflict]));

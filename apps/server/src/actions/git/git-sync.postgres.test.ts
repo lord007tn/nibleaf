@@ -2266,22 +2266,78 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       const pending = 'Waiting for review';
 
       const head = 'nibleaf/docs';
-      it.each(['OURS', 'THEIRS'] as const)('asks about an edit awaiting review after reconnect and pushes the choice (%s)', async (choice) => {
+      const reconnectPending = async () => {
         const { setup, projectId, id } = await start(pending);
-        const draft = mdx('Intro', pending);
-        expect(filesOn(head).get(path)).toBe(draft);
         await workflow.disconnectGitHub(projectId, 'synthetic');
         await connect(setup);
+        return { setup, projectId, id };
+      };
+
+      it.each(['OURS', 'THEIRS'] as const)('asks about an edit awaiting review after reconnect and pushes the choice (%s)', async (choice) => {
+        const { setup, id } = await reconnectPending();
+        const draft = mdx('Intro', pending);
+        expect(filesOn(head).get(path)).toBe(draft);
         const asked = await importDocs(setup);
         expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path, oursContent: draft, theirsContent: INTRO }] });
         expect(await pageAt(setup, 'intro')).toMatchObject({ id, content: pending });
         await answer(setup, asked, choice);
+        expect(await agreement(asked.connectionId, 'main')).toMatchObject({ content: INTRO, deleted: false });
         const expected = choice === 'OURS' ? draft : INTRO;
         expect(content.serializeGitPage(await pageAt(setup, 'intro'))).toBe(expected);
         expect((await commit(setup)).status).toBe('SUCCEEDED');
         expect(filesOn(head).get(path)).toBe(expected);
         expect((await importDocs(setup)).status).toBe('SUCCEEDED');
         expect(content.serializeGitPage(await pageAt(setup, 'intro'))).toBe(expected);
+      });
+
+      it('asks about a restored draft after reconnect and a push that deleted the PR file', async () => {
+        const { setup, projectId, id } = await reconnectPending();
+        const { trashId } = await trash.deletePage(projectId, id);
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(filesOn(head).has(path)).toBe(false);
+        await trash.restorePageTrashItem(projectId, trashId);
+        expect(await importDocs(setup)).toMatchObject({ status: 'CONFLICT', conflicts: [{ path, theirsContent: INTRO }] });
+        expect(await pageAt(setup, 'intro')).toMatchObject({ id, content: pending });
+      });
+
+      it('asks on the first base sync after reconnect even if a push ran first', async () => {
+        const { setup } = await reconnectPending();
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(await importDocs(setup)).toMatchObject({ status: 'CONFLICT', conflicts: [{ path, theirsContent: INTRO }] });
+        expect((await pageAt(setup, 'intro')).content).toBe(pending);
+      });
+
+      it('offers the draft edited after reconnect on the first base sync', async () => {
+        const { setup, projectId, id } = await reconnectPending();
+        await pages.updatePage(projectId, id, { content: 'Still editing' });
+        const asked = await importDocs(setup);
+        expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path, oursContent: mdx('Intro', 'Still editing'), theirsContent: INTRO }] });
+        await answer(setup, asked, 'OURS');
+        expect((await pageAt(setup, 'intro')).content).toBe('Still editing');
+      });
+
+      it('honors Delete file after reconnect through a push and another base sync', async () => {
+        const { setup, projectId, id } = await reconnectPending();
+        const asked = await importDocs(setup);
+        expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path }] });
+        await workflow.resolveGitConflict(projectId, asked.conflicts[0]?.id ?? '', 'synthetic', 'CUSTOM', null);
+        await workflow.processGitOperation(asked.id);
+        expect(await pagesOf(setup)).toEqual([]);
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(filesOn(head).has(path)).toBe(false);
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await pagesOf(setup)).toEqual([]);
+        expect(await trash.listPageTrash(projectId)).toMatchObject([{ rootPageId: id }]);
+      });
+
+      it('imports a later base edit when both branches shared a commit at reconnect', async () => {
+        const { setup, projectId, id } = await start();
+        await workflow.disconnectGitHub(projectId, 'synthetic');
+        remote.repository?.heads.set(head, 'main-0');
+        await connect(setup);
+        commitTo('main', { [path]: changed });
+        expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', conflicts: [] });
+        expect(await pageAt(setup, 'intro')).toMatchObject({ id, content: '\nChanged upstream' });
       });
 
       it('keeps the pending edit after reconnect when the file disappeared from main', async () => {
