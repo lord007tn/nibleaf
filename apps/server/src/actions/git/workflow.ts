@@ -1707,8 +1707,8 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     if (operation.kind === 'PULL' && request.pullRequestNumber) {
       const number = request.pullRequestNumber;
       const stored = await prisma.gitPullRequest.findUnique({ where: { connectionId_number: { connectionId: connection.id, number } } });
+      // GitHub may already report a newer head. The operation and preview describe the files we read.
       pull = await savePullRequest(connection, provider, stored, await provider.getPullRequest(connection.repository, number));
-      finalSha = pull.headSha ?? finalSha;
     }
     if (
       !foreign &&
@@ -1767,7 +1767,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       ...(withoutHistory.length > 0 ? { pagesOverHistoryLimit: withoutHistory.slice(0, 20) } : {}),
       ...(readsBaseBranch ? { baseBranch: operation.baseBranch, baseBranchSha: remoteSha } : {}),
       ...(headBranchSha ? { headBranch: operation.headBranch, headBranchSha } : {}),
-      commitSha: finalSha,
+      commitSha: operation.kind === 'PULL' ? (pull?.headSha ?? finalSha) : finalSha,
       pullRequest: pull?.number,
       previewId: preview?.id,
     });

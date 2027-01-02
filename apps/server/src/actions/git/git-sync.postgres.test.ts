@@ -1088,6 +1088,39 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         if (data.operationId) await workflow.processGitOperation(data.operationId);
       };
 
+      it.each([false, true])('keeps the commit read by a pull when the PR advances during sync (commit supplied: %s)', async (pinned) => {
+        const setup = await connected({ [path]: INTRO });
+        await importDocs(setup);
+        remote.repository?.heads.set('feature', 'main-0');
+        remote.onceAnswered = async () => {
+          commitTo('feature', { [path]: INTRO.replace('Hello', 'Later edit') });
+        };
+        const first = await run(setup, {
+          sourceRef: 'feature',
+          pullRequestNumber: 2,
+          ...(pinned && { sourceSha: 'main-0', sourceRepository: 'acme/docs' }),
+        });
+        const latest = remote.repository?.heads.get('feature');
+        expect(latest).not.toBe('main-0');
+        expect(first.status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'intro')).content).toBe('\nHello');
+        const token = await tokenOf(setup, 2);
+        expect(await opens(token)).toBe(true);
+        expect(await db.prisma.gitPullRequest.findFirstOrThrow({ where: { connectionId: first.connectionId, number: 2 } })).toMatchObject({
+          headSha: latest,
+        });
+        const event = await db.prisma.gitAuditEvent.findFirstOrThrow({
+          where: { projectId: setup.project.id, action: 'operation.pull.succeeded', metadata: { path: ['operationId'], equals: first.id } },
+        });
+        expect(event.metadata).toMatchObject({ commitSha: latest });
+        expect(first.remoteSha).toBe('main-0');
+        expect(await sync(setup, 2)).toMatchObject({ status: 'SUCCEEDED', remoteSha: latest });
+        expect((await pageAt(setup, 'intro')).content).toBe('\nLater edit');
+        const current = await tokenOf(setup, 2);
+        expect(await opens(token)).toBe(false);
+        expect(JSON.stringify((await workflow.getReadyGitPreview(current, new Headers())).snapshot)).toContain('Later edit');
+      });
+
       it('ends 30 days after the preview was made, and the next sync makes a new link', async () => {
         const { setup, token } = await withPreview();
         const madeAgo = (ms: number) => db.prisma.gitPreview.update({ where: { token }, data: { completedAt: new Date(Date.now() - ms) } });
