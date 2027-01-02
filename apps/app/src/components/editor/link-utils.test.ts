@@ -15,6 +15,13 @@ describe('normalizeLinkUrl', () => {
     expect(normalizeLinkUrl('/guides/intro')).toBe('/guides/intro');
   });
 
+  it('keeps bare folder links local without changing domain entry on other pages', () => {
+    expect(normalizeLinkUrl('errors.md#retry', true)).toBe('errors.md#retry');
+    expect(normalizeLinkUrl('index.mdx', false)).toBe('index.mdx');
+    expect(normalizeLinkUrl('example.md', false)).toBe('https://example.md');
+    expect(normalizeLinkUrl('example.md')).toBe('https://example.md');
+  });
+
   it('upgrades bare domains to https', () => {
     expect(normalizeLinkUrl('example.com')).toBe('https://example.com');
     expect(normalizeLinkUrl('www.example.com/docs?x=1')).toBe('https://www.example.com/docs?x=1');

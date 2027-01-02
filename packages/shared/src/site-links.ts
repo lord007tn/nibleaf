@@ -9,6 +9,7 @@
  * opens a linked page in place, use this one implementation.
  */
 import { PUBLIC_FILES } from './asset-path';
+import { folderDocumentLink } from './folder-links';
 import { MAX_REDIRECT_CHAIN_LENGTH } from './redirects';
 import { publicLanguages, type SiteSnapshot, type SnapshotPage } from './site';
 import type { PathLanguage } from './site-language';
@@ -152,8 +153,17 @@ export const createLinkTargetResolver = (snapshot: SiteSnapshot) => {
     const linkFragment = hashAt >= 0 && hashAt < trimmed.length - 1 ? trimmed.slice(hashAt + 1) : undefined;
     const withFragment = (reached: Reached): Reached =>
       reached.destination === false ? reached : { destination: reached.destination, fragment: reached.fragment ?? linkFragment };
-    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('{') || trimmed.startsWith('//') || SCHEME.test(trimmed)) return null;
-    const { pathname, query } = splitHref(trimmed);
+    if (
+      !trimmed ||
+      trimmed.startsWith(PUBLIC_FILES) ||
+      trimmed.startsWith('#') ||
+      trimmed.startsWith('{') ||
+      trimmed.startsWith('//') ||
+      SCHEME.test(trimmed)
+    )
+      return null;
+    const folder = siteAbsolute ? undefined : folderDocumentLink(trimmed, page.path, page.folderLinks);
+    const { pathname, query } = splitHref(folder?.href ?? trimmed);
     if (!pathname || pathname.startsWith(PUBLIC_FILES)) return null;
     const absolute = pathname.startsWith('/');
     const version = versionById.get(page.versionId);
@@ -173,10 +183,22 @@ export const createLinkTargetResolver = (snapshot: SiteSnapshot) => {
       parsed.language?.code ??
       (params.has('lang') ? searchLanguage(params) : !siteAbsolute && page.languageCode !== defaultCode ? page.languageCode : undefined);
     const path = segments.join('/');
-    const key = JSON.stringify([path, lang]);
+    const key = JSON.stringify([path, lang, folder?.index ? page.versionId : undefined]);
     const cached = destinations.get(key);
     if (cached !== undefined) return withFragment(cached);
-    const reached = reaches(snapshot, path, lang, languages);
+    let reached = reaches(snapshot, path, lang, languages);
+    if (folder?.index) {
+      const target = reached.destination;
+      // A group may serve its first child. Only a real landing at this exact address counts.
+      if (
+        typeof target === 'boolean' ||
+        !target.folderLinks ||
+        target.path !== segments.slice(versionPrefix.length).join('/') ||
+        target.versionId !== page.versionId
+      ) {
+        reached = { destination: false };
+      }
+    }
     destinations.set(key, reached);
     return withFragment(reached);
   };

@@ -136,6 +136,7 @@ const renderedLinks = (snapshot: SiteSnapshot, linking: SnapshotPage): URL[] => 
         defaultLanguage: 'en',
         version: versionPrefix,
         path: linking.path,
+        folderLinks: linking.folderLinks,
         languages: sitePathLanguages(snapshot),
       },
     }),
@@ -149,6 +150,16 @@ const renderedLinks = (snapshot: SiteSnapshot, linking: SnapshotPage): URL[] => 
 };
 
 describe('pre-publish link check vs the reader', () => {
+  it.each(['md', 'mdx'])('renders folder .%s links as reader pages in both directions', (extension) => {
+    const landing = page({ path: 'reference', folderLinks: true, content: `[Limits](./limits.${extension}?tab=1#retry)` });
+    const child = page({ path: 'reference/child', folderLinks: false, content: `[Home](./index.${extension}#start)` });
+    const snapshot = snapshotWith(landing);
+    snapshot.pages.push(child);
+    expect(renderedLinks(snapshot, landing).map(String)).toEqual([`${ORIGIN}/reference/limits?tab=1#retry`]);
+    expect(renderedLinks(snapshot, child).map(String)).toEqual([`${ORIGIN}/reference#start`]);
+    expect(findBrokenInternalLinks(snapshot)).toEqual([]);
+  });
+
   it.each<[string, Partial<SnapshotPage>, string, 'reached' | 'broken']>([
     // Versions and languages combined (the reader only reads a language prefix in the first segment).
     ['a language prefix after a version prefix', {}, '/v2/ar/guide', 'broken'],

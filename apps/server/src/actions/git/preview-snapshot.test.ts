@@ -41,6 +41,19 @@ const snapshot = (pages: SnapshotPage[]): SiteSnapshot => ({
 });
 
 describe('gitPreviewSnapshot', () => {
+  it('only carries folder link flags on the pages a reviewer can see', () => {
+    const draft = snapshot([
+      page('landing', { folderLinks: true }),
+      page('child', { folderLinks: false }),
+      page('secret', { folderLinks: true, hidden: true }),
+    ]);
+    const stored = gitPreviewSnapshot(draft);
+    expect(stored.pages.map((row) => row.folderLinks)).toEqual([true, false]);
+    const live = gitPreviewSnapshot(stored, { pageIds: new Set(['child']), languageCodes: new Set(['en']), defaultLanguage: 'en' });
+    expect(JSON.stringify(live)).not.toMatch(/landing|secret|"folderLinks":true/);
+    expect(live.pages).toEqual([page('child', { folderLinks: false })]);
+  });
+
   it('drops hidden pages, links and redirects to them, and keeps the pages under them', () => {
     const result = gitPreviewSnapshot(
       snapshot([page('intro'), page('secret', { hidden: true }), page('child', { parentId: 'secret' }), page('later')]),

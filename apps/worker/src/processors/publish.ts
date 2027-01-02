@@ -10,6 +10,7 @@ import {
 import { type Deployment, deliveryPlanSelect, loadDefaultDeliveryPlan, Prisma, type Project, prisma } from '@nibleaf/database';
 import { createLogger } from '@nibleaf/logger';
 import { projectAddonRowsForDelivery } from '@nibleaf/shared/addons';
+import { folderLinkFlags, folderLinkSource, folderLinkSources } from '@nibleaf/shared/git-folder-links';
 import { replaceElements } from '@nibleaf/shared/markup-scan';
 import { brokenLinkCheckEnabledForSnapshot, findBrokenInternalLinks } from '@nibleaf/shared/publish-checks';
 import { summarizeRedirectIssues, validateSnapshotRedirects } from '@nibleaf/shared/redirects';
@@ -382,9 +383,13 @@ export async function handlePublishJobs(job: Job<PublishDeploymentJobData>): Pro
       : await prisma.page.findMany({
           where: { projectId, branchId: { in: branchIds } },
           orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
-          include: { language: { select: { code: true } } },
+          include: { ...folderLinkSource, language: { select: { code: true } } },
         });
+    // A reviewed deployment already has its frozen link bases.
+    const sources = approved ? null : await prisma.project.findUnique({ where: { id: projectId }, select: folderLinkSources });
+    const flags = folderLinkFlags({ ...project, ...sources }, pages);
     const pageRows = pages.map(({ language, createdAt, updatedAt, ...page }) => ({
+      ...flags(page),
       ...page,
       languageCode: language.code,
       createdAt: createdAt.toISOString(),

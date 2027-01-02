@@ -494,6 +494,28 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     expect((await db.prisma.page.findUniqueOrThrow({ where: { id: page.id } })).content).toContain('Our product.');
   }, 60_000);
 
+  it('uses a one-way folder index for links and keeps its source path private', async () => {
+    const { project } = await fixture();
+    await db.prisma.organization.update({
+      where: { id: project.organizationId },
+      data: { metadata: JSON.stringify({ git: { provider: 'github', repo: 'acme/docs', branch: 'main', path: 'private-root' } }) },
+    });
+    publicRepo.files = new Map([
+      ['private-root/index.md', 'Root'],
+      ['private-root/reference/index.mdx', 'Landing'],
+      ['private-root/flat.md', '[Landing](./reference/index.mdx)'],
+    ]);
+    expect(await gitImport.importFromGitProvider(project.organizationId, project.id)).toMatchObject({ imported: 3 });
+    const snapshot = await deployments.getCurrentSnapshot(project.id);
+    expect(snapshot.pages.filter((page) => page.folderLinks).map((page) => page.path)).toEqual(['reference']);
+    expect(snapshot.pages.find((page) => page.path === 'flat')?.folderLinks).toBe(false);
+    expect(findBrokenInternalLinks(snapshot)).toEqual([]);
+    expect(JSON.stringify(snapshot)).not.toMatch(/private-root|gitImportSource|gitFileState/);
+    const landing = await db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, path: 'reference' } });
+    const flags = await pages.editorFolderLinks(project.id, landing.branchId, landing.languageId);
+    expect(flags(landing)).toEqual({ folderLinks: true });
+  });
+
   it('names and hides restricted and unreadable files in the one-way import', async () => {
     const setup = await fixture();
     await db.prisma.organization.update({
@@ -1226,17 +1248,41 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(landing.kind).toBe('PAGE');
       expect((await pageAt(setup, 'reference/errors')).parentId).toBe(landing.id);
       const snapshot = await deployments.getCurrentSnapshot(setup.project.id);
-      expect(
-        findBrokenInternalLinks(snapshot)
-          .map(({ href }) => href)
-          .sort(),
-      ).toEqual([`../reference/index.${extension}`, './errors.md']);
+      expect(snapshot.pages.find((page) => page.id === landing.id)?.folderLinks).toBe(true);
+      const flags = await pages.editorFolderLinks(setup.project.id, landing.branchId);
+      expect(flags(landing)).toEqual({ folderLinks: true });
+      expect(snapshot.pages.find((page) => page.path === 'reference/errors')?.folderLinks).toBe(false);
+      expect(findBrokenInternalLinks(snapshot)).toEqual([]);
       expect(landing.content).toBe('[Errors](./errors.md)');
       expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
       expect(await pageAt(setup, 'reference')).toEqual(landing);
       commitTo('main', { 'docs/reference/extra.md': 'Another file' });
       expect((await importDocs(setup)).status).toBe('SUCCEEDED');
       expect((await pageAt(setup, 'reference/extra')).parentId).toBe(landing.id);
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      const pushed = await deployments.getCurrentSnapshot(setup.project.id);
+      expect(pushed.pages.find((page) => page.id === landing.id)?.folderLinks).toBeUndefined();
+      expect(
+        findBrokenInternalLinks(pushed)
+          .map(({ href }) => href)
+          .sort(),
+      ).toEqual([`../reference/index.${extension}`, './errors.md']);
+    });
+
+    it('requires one live sync binding for a folder index', async () => {
+      const setup = await connected({ 'docs/reference/index.md': 'Landing' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const landing = await pageAt(setup, 'reference');
+      const { connectionId } = await db.prisma.gitFileState.findFirstOrThrow({ where: { pageId: landing.id } });
+      const flag = async () => (await deployments.getCurrentSnapshot(setup.project.id)).pages.find((page) => page.id === landing.id)?.folderLinks;
+      const old = await db.prisma.gitFileState.create({ data: { connectionId, path: 'docs/old/index.md', pageId: landing.id, baseExists: false } });
+      expect(await flag()).toBe(true);
+      await db.prisma.gitFileState.update({ where: { id: old.id }, data: { baseExists: true } });
+      expect(await flag()).toBeUndefined();
+      await db.prisma.gitFileState.update({ where: { id: old.id }, data: { pageId: null } });
+      expect(await flag()).toBe(true);
+      await db.prisma.gitFileState.updateMany({ where: { pageId: landing.id }, data: { baseExists: false } });
+      expect(await flag()).toBeUndefined();
     });
 
     it.each(['reference', 'a/b'])('keeps later children under %s after merging the generated files (#1111)', async (folder) => {

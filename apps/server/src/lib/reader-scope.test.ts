@@ -26,6 +26,16 @@ const fullPage = (over: Partial<SnapshotPage> & Pick<SnapshotPage, 'id'>): Snaps
 });
 
 describe('filterPagesForReader', () => {
+  it('drops the link base of an ungranted landing even when it stays as a navigation group', () => {
+    const landing = fullPage({ id: 'landing', folderLinks: true });
+    const child = fullPage({ id: 'child', parentId: landing.id, folderLinks: false });
+    const filtered = filterPagesForReader([landing, child], new Set([child.id]));
+    expect(filtered[0]).toMatchObject({ kind: 'GROUP' });
+    expect(filtered[0]).not.toHaveProperty('folderLinks');
+    expect(filtered[1]).toEqual(child);
+    expect(landing.folderLinks).toBe(true);
+  });
+
   it('returns the original snapshot for a site-wide grant', () => {
     expect(filterPagesForReader(pages, null)).toBe(pages);
   });

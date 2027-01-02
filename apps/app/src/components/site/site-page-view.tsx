@@ -381,6 +381,7 @@ export function SitePageView({ projectId, lang, data }: { projectId: string; lan
           defaultLanguage,
           version: versionPrefix,
           path: page.path,
+          folderLinks: page.folderLinks,
           origin: new URL(
             canonicalSiteBase(projectId, { primaryDomain: data.project.primaryDomain, slug: data.project.slug, requestOrigin: customDomainOrigin() }),
           ).origin,

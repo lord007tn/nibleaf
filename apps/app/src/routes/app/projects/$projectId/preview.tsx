@@ -332,7 +332,17 @@ function ProjectPreview() {
                       </h1>
                       {page.description ? <p className="mt-2 text-muted-foreground">{page.description}</p> : null}
                     </div>
-                    <Markdown content={page.content} site={{ projectId, lang: activeLanguage?.code, version: activeBranchId }} />
+                    <Markdown
+                      content={page.content}
+                      site={{
+                        projectId,
+                        lang: activeLanguage?.code,
+                        defaultLanguage: languages?.find((item) => item.isDefault)?.code,
+                        version: publishedVersionSlugFor(branches, page.branchId ?? activeBranchId),
+                        path: page.path,
+                        folderLinks: page.folderLinks,
+                      }}
+                    />
                   </>
                 ) : failedQuery ? (
                   <QueryErrorState onRetry={() => void failedQuery.refetch()} retrying={failedQuery.isFetching} />

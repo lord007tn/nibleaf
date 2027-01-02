@@ -135,6 +135,7 @@ interface PublishedOpenApi {
 type PageKind = 'PAGE' | 'GROUP';
 
 export interface PageNode {
+  folderLinks?: boolean;
   id: string;
   parentId: string | null;
   /** The docs version (branch) the page belongs to; the API always returns it. */
@@ -451,6 +452,7 @@ interface Heading {
 export interface SitePage {
   project: SiteShell['project'];
   page: {
+    folderLinks?: boolean;
     id: string;
     createdAt: string;
     updatedAt: string;

@@ -345,6 +345,14 @@ describe('pending changes: up to date', () => {
     expect(await getPendingChanges('project-1')).toMatchObject({ upToDate: false, changes: [] });
   });
 
+  it('shows a changed folder link base even when the page text is identical', async () => {
+    mocks.projectFindUnique.mockResolvedValue(project([]));
+    const published = await getCurrentSnapshot('project-1');
+    mocks.deploymentFindFirst.mockResolvedValue({ id: 'deployment-1', version: 1, status: 'READY', snapshot: published, completedAt: new Date() });
+    mocks.pageFindMany.mockResolvedValue([{ ...page, gitImportSource: { path: 'current/index.md' } }]);
+    expect(await getPendingChanges('project-1')).toMatchObject({ upToDate: false, changes: [{ status: 'modified' }] });
+  });
+
   it('is up to date only when the draft would publish exactly what is live', async () => {
     mocks.projectFindUnique.mockResolvedValue(project([]));
     const published = await getCurrentSnapshot('project-1');

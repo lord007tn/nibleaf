@@ -5,6 +5,7 @@ import { editor_duplicatetitle } from '@nibleaf/i18n/messages/editor_duplicateti
 import { editor_newgroup } from '@nibleaf/i18n/messages/editor_newgroup';
 import { editor_pagetoolarge } from '@nibleaf/i18n/messages/editor_pagetoolarge';
 import { editor_untitled } from '@nibleaf/i18n/messages/editor_untitled';
+import { folderLinkFlags, folderLinkSource, folderLinkSources } from '@nibleaf/shared/git-folder-links';
 import { pageDescriptionText } from '@nibleaf/shared/markdown-text';
 import { isSupportedPageIcon } from '@nibleaf/shared/page-icons';
 import { MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '@nibleaf/shared/page-limits';
@@ -26,6 +27,40 @@ import { assertBranchInProject, getDefaultBranch } from './branches';
 import { versionImporting } from './import-draft';
 import { assertLanguageInProject, getDefaultLanguage } from './languages';
 import { logFirstContentEdit } from './platform-events';
+
+/** Only editor responses need Git link context. A single-page read needs to
+ * know whether another page in the same version and language is an index. */
+export async function editorFolderLinks(projectId: string, branchId: string, languageId?: string): Promise<ReturnType<typeof folderLinkFlags>> {
+  const project = await prisma.project.findUniqueOrThrow({
+    where: { id: projectId },
+    select: {
+      ...folderLinkSources,
+      languages: { select: { id: true, code: true, isDefault: true } },
+      branches: {
+        where: { importStagingAt: null },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+        select: { id: true, name: true, isDefault: true },
+      },
+    },
+  });
+  // Reading a single editor page must not load the entire page tree.
+  const indexes = project.gitConnection?.files.flatMap((file) => (file.pageId && /\/index\.mdx?$/i.test(file.path) ? [file.pageId] : [])) ?? [];
+  const candidates = await prisma.page.findMany({
+    where: {
+      projectId,
+      branchId,
+      languageId,
+      kind: 'PAGE',
+      OR: [
+        { id: { in: indexes } },
+        { gitImportSource: { path: { endsWith: '/index.md', mode: 'insensitive' } } },
+        { gitImportSource: { path: { endsWith: '/index.mdx', mode: 'insensitive' } } },
+      ],
+    },
+    select: { id: true, branchId: true, languageId: true, kind: true, ...folderLinkSource },
+  });
+  return folderLinkFlags(project, candidates);
+}
 
 /** Flat list of a project's pages on one branch (the default branch when none is
  *  given), ordered for tree assembly on the client. Scoped to a single language

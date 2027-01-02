@@ -15,6 +15,7 @@ import { deletePage } from '@/actions/page-trash';
 import {
   createPage,
   duplicatePage,
+  editorFolderLinks,
   getPage,
   getPageSearchDescription,
   listPages,
@@ -41,7 +42,10 @@ const app = new Hono<HonoEnv>()
     const { languageId, branchId } = ctx.req.valid('query');
     const pages = await listPages(projectId, languageId, branchId);
     if (!languageId) ctx.header('x-page-structure-revision', pageStructureRevision(pages));
-    return ctx.json({ data: pages }, 200);
+    const first = pages[0];
+    if (!first) return ctx.json({ data: pages }, 200);
+    const flags = await editorFolderLinks(projectId, first.branchId, languageId);
+    return ctx.json({ data: pages.map((page) => ({ ...page, ...flags(page) })) }, 200);
   })
   .post('/', ...pagesRoutes.create, validator('json', createPageBody), async (ctx) => {
     const projectId = await projectScope(ctx);
@@ -54,7 +58,9 @@ const app = new Hono<HonoEnv>()
   })
   .get('/:id', ...pagesRoutes.get, async (ctx) => {
     const projectId = await projectScope(ctx);
-    return ctx.json({ data: await getPage(projectId, ctx.req.param('id')) }, 200);
+    const page = await getPage(projectId, ctx.req.param('id'));
+    const flags = await editorFolderLinks(projectId, page.branchId, page.languageId);
+    return ctx.json({ data: { ...page, ...flags(page) } }, 200);
   })
   .get('/:id/search-description', ...pagesRoutes.searchDescription, async (ctx) => {
     const projectId = await projectScope(ctx);
