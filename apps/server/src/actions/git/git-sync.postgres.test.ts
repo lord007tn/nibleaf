@@ -1151,7 +1151,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         await github(setup, 'closed');
         expect(await db.prisma.gitBranchAgreement.count({ where })).toBe(0);
         expect(await opens(token)).toBe(false);
-        expect(await listed(setup)).toBeUndefined();
+        expect(await listed(setup)).toMatchObject({ status: 'EXPIRED', url: null });
 
         await github(setup, 'reopened');
         expect(await db.prisma.gitBranchAgreement.count({ where })).toBeGreaterThan(0);
@@ -1314,7 +1314,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect(await agreements()).toEqual([]);
         expect(await opens(current)).toBe(false);
         await github(setup, 'closed');
-        expect((await workflow.getGitWorkspaceStatus(projectId))?.pullRequests).toEqual([]);
+        expect((await workflow.getGitWorkspaceStatus(projectId))?.pullRequests).toMatchObject([{ number: 3, state: 'closed' }]);
         remote.pullNumber = 1;
         await github(setup, 'reopened');
         expect(await opens(await tokenOf(setup, 1))).toBe(true);
@@ -1359,11 +1359,17 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         ]);
         expect(await tokenOf(setup, 1)).toBe(token);
         expect(await opens(token)).toBe(true);
+        expect(await opens(await tokenOf(setup, 7))).toBe(true);
+        expect(await opens(await tokenOf(setup, 8))).toBe(true);
         await github(setup, 'closed', randomUUID(), 7);
         expect(await agreementsOnHead(setup)).toEqual(original);
         await github(setup, 'closed');
         expect(await agreementsOnHead(setup)).toEqual([]);
-        expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests).toEqual([]);
+        expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests).toMatchObject([
+          { number: 8, state: 'open' },
+          { number: 7, state: 'closed' },
+          { number: 1, state: 'closed' },
+        ]);
         await run(setup, { sourceRef: 'nibleaf/docs' });
         expect(await agreementsOnHead(setup)).toEqual([]);
         expect((await states(setup))[2]?.state).toBe('open');
@@ -1413,6 +1419,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
           remote.onceAnswered = async () => {
             expect(await opens(token)).toBe(true);
             expect(await tokenOf(setup, 1)).toBe(token);
+            expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests.map((pull) => pull.number)).toEqual([1]);
             await github(setup, 'closed', randomUUID(), 3);
           };
         };
@@ -1423,22 +1430,26 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect(await agreementsOnHead(setup)).not.toEqual([]);
       });
 
-      it('lists a legacy open branch even with more than ten newer fork branches', async () => {
+      it('groups a legacy open branch with ours before limiting and ordering the ten newest groups', async () => {
         const { setup, token } = await withPreview();
         const { connectionId } = await db.prisma.gitPullRequest.findFirstOrThrow({ where: { connection: { projectId: setup.project.id } } });
         await db.prisma.gitPullRequest.updateMany({ where: { connectionId }, data: { headRepository: null } });
         await db.prisma.gitPullRequest.createMany({
-          data: Array.from({ length: 11 }, (_, i) => ({
+          data: Array.from({ length: 25 }, (_, i) => ({
             connectionId,
             number: 2 + i,
-            headBranch: `fork-${i}`,
-            headRepository: 'fork/docs',
+            headBranch: i === 0 ? 'nibleaf/docs' : `fork-${Math.min(i, 11)}`,
+            headRepository: i === 0 ? 'ACME/docs' : 'fork/docs',
+            state: i === 24 ? 'pending' : 'closed',
+            createdAt: new Date(1),
             baseBranch: 'main',
             title: 'Fork',
             url: 'https://github.com/acme/docs',
           })),
         });
         expect(await tokenOf(setup, 1)).toBe(token);
+        const status = await workflow.getGitWorkspaceStatus(setup.project.id);
+        expect(status?.pullRequests.map((pull) => pull.number)).toEqual([1, 25, 12, 11, 10, 9, 8, 7, 6, 5]);
       });
 
       it('keeps the last close when a record and a close race', async () => {
@@ -1541,7 +1552,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         // As an earlier version left it: closed, with the preview still marked ready.
         await db.prisma.gitPullRequest.updateMany({ where: { connection: { projectId: setup.project.id } }, data: { state: 'closed' } });
         expect(await opens(token)).toBe(false);
-        expect(await listed(setup)).toBeUndefined();
+        expect(await listed(setup)).toMatchObject({ status: 'EXPIRED', url: null });
         await github(setup, 'reopened');
         expect(await opens(token)).toBe(false);
         expect(await opens(await tokenOf(setup, 1))).toBe(true);

@@ -140,6 +140,7 @@ const fileStateWrites = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.role = 'admin';
+  mocks.prisma.$queryRaw.mockResolvedValue([]);
   mocks.providerTokens.length = 0;
   mocks.prisma.$transaction.mockImplementation(async (work: unknown) =>
     typeof work === 'function' ? work(mocks.prisma) : Promise.all(work as Promise<unknown>[]),

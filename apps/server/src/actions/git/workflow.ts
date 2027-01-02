@@ -42,7 +42,7 @@ import { GitHubProvider } from './github';
 import { gitBlobSha, untrustedAgreements } from './older-agreements';
 import { isLivePreview, LISTED_PREVIEW, listedPreview, newestPreviews } from './preview-lifetime';
 import { gitPreviewSnapshot } from './preview-snapshot';
-import { clearClosedBranch, lockPullRequests, ownPull } from './pull-requests';
+import { clearClosedBranch, lockPullRequests } from './pull-requests';
 import { conflictSnapshotMatches, neverImported, reconcileOwnedFile, repositoryOurs } from './reconcile';
 import type { GitProviderClient, RemoteFile, RemotePullRequest } from './types';
 import { gitVisibility, readGitFile, settleVisibility, type Visibility } from './visibility';
@@ -1862,13 +1862,26 @@ export const resolveGitConflict = async (
 };
 
 export const getGitWorkspaceStatus = async (projectId: string) => {
+  // Group before limiting: even a long run of closed numbers on one branch
+  // cannot crowd out the other nine. Only load previews for the ten winners.
+  const listed = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM (
+      SELECT DISTINCT ON (lower(coalesce(p."headRepository", c.repository)), p."headBranch")
+        p.id, p.state, p."createdAt", p.number
+      FROM git_pull_request p JOIN git_connection c ON c.id = p."connectionId"
+      WHERE c."projectId" = ${projectId} AND p.state IN ('open', 'closed')
+      ORDER BY lower(coalesce(p."headRepository", c.repository)), p."headBranch", p.state DESC,
+        (p.state = 'open' AND lower(coalesce(p."headRepository", c.repository)) = lower(c.repository)
+          AND p."baseBranch" = c."baseBranch") DESC,
+        p."createdAt" DESC, p.number DESC
+    ) branches ORDER BY state DESC, "createdAt" DESC, number DESC LIMIT 10`;
   const connection = await prisma.gitConnection.findUnique({
     where: { projectId },
     include: {
       operations: { orderBy: { createdAt: 'desc' }, take: 20, include: { conflicts: { orderBy: { path: 'asc' } } } },
       pullRequests: {
-        where: { state: 'open' },
-        orderBy: [{ createdAt: 'desc' }, { number: 'desc' }],
+        where: { id: { in: listed.map(({ id }) => id) } },
+        orderBy: [{ state: 'desc' }, { createdAt: 'desc' }, { number: 'desc' }],
         include: { previews: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, select: LISTED_PREVIEW } },
       },
       files: { orderBy: { path: 'asc' }, select: { path: true, pageId: true, updatedAt: true } },
@@ -1876,16 +1889,8 @@ export const getGitWorkspaceStatus = async (projectId: string) => {
     },
   });
   if (!connection) return null;
-  const byBranch = new Map<string, (typeof connection.pullRequests)[number]>();
-  for (const pull of connection.pullRequests) {
-    if (!ownPull(connection.repository, pull.headRepository)) continue;
-    const previous = byBranch.get(pull.headBranch);
-    if (!previous || (previous.baseBranch !== connection.baseBranch && pull.baseBranch === connection.baseBranch))
-      byBranch.set(pull.headBranch, pull);
-  }
-  const selected = [...byBranch.values()].slice(0, 10);
-  const newest = await newestPreviews(selected.map((pull) => pull.id));
-  const pullRequests = selected.map((pull) => ({
+  const newest = await newestPreviews(connection.pullRequests.map((pull) => pull.id));
+  const pullRequests = connection.pullRequests.map((pull) => ({
     ...pull,
     previews: pull.previews.map((preview) => ({ ...listedPreview(preview, pull, newest), error: publicGitFailure(preview.error, preview.status) })),
   }));
