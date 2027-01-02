@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- Git sync saves History and file records in batches to reduce timeouts when many files change together.
 - When the search or embedding provider cannot be reached for a few minutes after you publish, indexing now keeps trying for about eight minutes, so search and Ask AI catch up without another publish.
 - After Shift+Enter, the editor keeps literal text inside inline components, lists and quotes, and avoids turning escaped pipes or callout markers into blocks.
 - After you reconnect a repository with an open pull request, Git sync asks which version to keep when your draft and the base branch differ.

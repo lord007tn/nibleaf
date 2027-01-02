@@ -120,8 +120,21 @@ const fake = vi.hoisted(() => {
       if (sql.includes('gitSettingsRevisionFloor')) return [{ gitSettingsRevisionFloor: 0 }];
       return sql.includes('xmin') ? tables.gitConnection.all().map((row) => ({ ...row, saveVersion: '1' })) : [];
     },
-    $executeRaw: async (query: TemplateStringsArray, rows: unknown[][]) => {
+    $executeRaw: async (query: TemplateStringsArray, ...args: unknown[]) => {
+      if (query.join('').includes('UPDATE git_file_state')) {
+        const [, updates, connectionId] = args;
+        let count = 0;
+        for (const [path, ownership, pageId, baseContent, baseExists, baseBlobSha, remoteBlobSha] of updates as unknown[][]) {
+          const result = await tables.gitFileState.updateMany({
+            where: { connectionId, path },
+            data: { ownership, pageId, baseContent, baseExists, baseBlobSha, remoteBlobSha },
+          });
+          count += result.count;
+        }
+        return count;
+      }
       if (!query.join('').includes('INSERT INTO git_branch_agreement')) return 0; // History pruning.
+      const rows = args[0] as unknown[][];
       for (const [connectionId, branch, path, content, deleted] of rows) {
         const where = { connectionId, branch, path };
         await tables.gitBranchAgreement.upsert({ where, create: { ...where, content, deleted }, update: { content, deleted } });

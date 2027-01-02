@@ -6,6 +6,7 @@ import { joinPath, slugifyUnicode } from '@nibleaf/shared/utils';
 import { createImportHistory, type ImportHistory, saveOverwrittenPage } from '../import-overwrite';
 import { deriveTitle, humanize, serializeGitPage } from '../importers/content';
 import { deletePage, lockProjectTree } from '../page-trash';
+import { type GitOverwrite, saveGitHistory } from './apply-batches';
 import { GitSyncError } from './failure';
 import { readGitFile, type Visibility, visibilityFields } from './visibility';
 
@@ -503,7 +504,13 @@ export const applyGitContentChanges = async (
   // Deletions and folder conversions first, so files created below see the
   // tree as it will be (a converted page is their folder, a deleted slug is free).
   const ordered = [...changes.filter((change) => change.type === 'delete'), ...changes.filter((change) => change.type !== 'delete')];
+  const overwrites: GitOverwrite[] = [];
   for (const [index, change] of ordered.entries()) {
+    // Bound retained page text, and settle earlier writes before a rename can snapshot the same page.
+    if (overwrites.length >= 32 || (overwrites.length && change.type === 'move')) {
+      await saveGitHistory(tx, history, overwrites);
+      overwrites.length = 0;
+    }
     if (deletions.length && index === deletions.length && creator.placeholders.size) await creator.releaseEmptyFolders(changes);
     const before = change.pageId ? observed.get(change.pageId) : undefined;
     const now = change.pageId ? current.get(change.pageId) : undefined;
@@ -580,7 +587,10 @@ export const applyGitContentChanges = async (
         ...visibilityFields({ ...(change.flags ?? readGitFile(change.content).flags), ...(seen.hidden && { hidden: true }) }, seen.config),
       };
       const overwritten = await tx.page.findFirst({ where: { id: change.pageId, projectId } });
-      if (overwritten) await saveOverwrittenPage(tx, history, overwritten, data);
+      if (overwritten) {
+        if (ordered.length === 1) await saveOverwrittenPage(tx, history, overwritten, data);
+        else overwrites.push({ page: overwritten, next: data, createdAt: new Date() });
+      }
       const updated = await tx.page.updateMany({ where: { id: change.pageId, projectId, ...revisionWhere(seen) }, data });
       // A miss means the page was saved or deleted after the merge read it.
       if (updated.count === 0) conflicts.push(change.path);
@@ -599,6 +609,7 @@ export const applyGitContentChanges = async (
     // untouched; the file gets its own page here instead.
     pageIds.set(change.path, await creator.create(change.path, change.content, change.flags));
   }
+  await saveGitHistory(tx, history, overwrites);
   if (conflicts.length > 0) throw new GitApplyConflictError(conflicts);
   if (tooLarge.some((file) => !file.isNew)) throw new GitContentTooLargeError(tooLarge.map((file) => file.path));
   // A skipped file may have been the only incoming child of a folder we kept.

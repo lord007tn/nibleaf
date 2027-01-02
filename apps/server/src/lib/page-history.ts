@@ -108,19 +108,31 @@ export async function snapshotPage(
       update: { lastSnapshotAt: now, lastSavedAt: now },
     });
   }
+  await prunePageHistory(tx, page.projectId, [{ pageId: page.id, createdAt: now }]);
+  return 'stored';
+}
+
+/** One cutoff per locked page that actually received a new revision. */
+export async function prunePageHistory(tx: Prisma.TransactionClient, projectId: string, entries: { pageId: string; createdAt: Date }[]) {
+  const cutoffs = entries.map(
+    ({ pageId, createdAt }) => Prisma.sql`(${pageId}, ${new Date(createdAt.getTime() - PAGE_HISTORY_RETENTION_MS)}::timestamp)`,
+  );
+  // Scope both index scans to these pages, including the outer DELETE.
+  const pages = Prisma.join(entries.map(({ pageId }) => pageId));
   // Retain the newest 50 OR everything less than 30 days old. The hard byte
   // budget and 200-row cap override both. Window sums retain a contiguous newest-first prefix,
   // so even many tiny/empty revisions never cause a JS content scan.
   await tx.$executeRaw`
     WITH ranked AS (
-      SELECT id, "createdAt",
-        row_number() OVER (ORDER BY "createdAt" DESC, id DESC) AS position,
-        sum("contentBytes") OVER (ORDER BY "createdAt" DESC, id DESC ROWS UNBOUNDED PRECEDING) AS bytes
-      FROM page_revision WHERE "projectId" = ${page.projectId} AND "pageId" = ${page.id}
+      SELECT id, "createdAt", cutoff,
+        row_number() OVER per_page AS position,
+        sum("contentBytes") OVER per_page AS bytes
+      FROM page_revision JOIN (VALUES ${Prisma.join(cutoffs)}) AS pages(page_id, cutoff) ON "pageId" = page_id
+      WHERE "projectId" = ${projectId} AND "pageId" IN (${pages})
+      WINDOW per_page AS (PARTITION BY "pageId" ORDER BY "createdAt" DESC, id DESC ROWS UNBOUNDED PRECEDING)
     )
-    DELETE FROM page_revision WHERE "projectId" = ${page.projectId} AND "pageId" = ${page.id}
+    DELETE FROM page_revision WHERE "projectId" = ${projectId} AND "pageId" IN (${pages})
       AND id IN (SELECT id FROM ranked WHERE position > ${PAGE_HISTORY_MAX_ENTRIES} OR bytes > ${PAGE_HISTORY_MAX_BYTES}
-        OR (position > ${PAGE_HISTORY_PROTECTED_ENTRIES} AND "createdAt" < ${new Date(now.getTime() - PAGE_HISTORY_RETENTION_MS)}))
+        OR (position > ${PAGE_HISTORY_PROTECTED_ENTRIES} AND "createdAt" < cutoff))
   `;
-  return 'stored';
 }
