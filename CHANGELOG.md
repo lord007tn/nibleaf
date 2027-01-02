@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- When a one-way Git import replaces a page, History now keeps the previous text and settings within the usual size limit.
 - Git sync now puts a folder's pages under its `index.md` or `index.mdx` landing page. On the first pull, an imported folder can take the address of an untouched starter introduction. Existing page addresses stay the same.
 - Git sync saves History and file records in batches to reduce timeouts when many files change together.
 - When the search or embedding provider cannot be reached for a few minutes after you publish, indexing now keeps trying for about eight minutes, so search and Ask AI catch up without another publish.

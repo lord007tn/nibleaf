@@ -1,5 +1,7 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import type { Prisma } from '@nibleaf/database';
+import { PAGE_REVISION_MAX_BYTES } from '@nibleaf/shared/page-history';
+import { MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
 import { findBrokenInternalLinks } from '@nibleaf/shared/publish-checks';
 import { themeRepositoryOwnershipForPath } from '@nibleaf/shared/theme-repository';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -47,7 +49,7 @@ vi.mock('@nibleaf/bullmq', () => ({
   QUEUE_CONFIGS: { git: { operationClaimTimeout: 12 * 60 * 1000 } },
 }));
 // One-way import source: public GitHub files served from memory.
-const publicRepo = vi.hoisted(() => ({ files: new Map<string, string>() }));
+const publicRepo = vi.hoisted(() => ({ files: new Map<string, string | null>() }));
 vi.mock('../importers/github', () => ({
   listGitHubFiles: async () => [...publicRepo.files.keys()].map((path) => ({ path, type: 'blob' as const })),
   getGitHubTextFile: async (_owner: string, _repo: string, _branch: string, path: string) => publicRepo.files.get(path) ?? null,
@@ -510,6 +512,108 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       hidden: ['docs/a.md', 'docs/b.md', 'docs/c.md'],
     });
     expect(await db.prisma.page.count({ where: { projectId: setup.project.id, hidden: true } })).toBe(3);
+  });
+
+  describe('one-way Git import History', { timeout: 30_000 }, () => {
+    const path = 'docs/intro.md';
+    const original = '# Intro\n\nOriginal text';
+    const importedPage = async () => {
+      const { project } = await fixture();
+      await db.prisma.organization.update({
+        where: { id: project.organizationId },
+        data: { metadata: JSON.stringify({ git: { provider: 'github', repo: 'acme/docs', branch: 'main', path: 'docs' } }) },
+      });
+      const run = (text: string | null, userId?: string) => {
+        publicRepo.files = new Map([[path, text]]);
+        return gitImport.importFromGitProvider(project.organizationId, project.id, userId);
+      };
+      expect(await run(original)).toMatchObject({ imported: 1 });
+      const where = { projectId: project.id };
+      const page = await db.prisma.page.findFirstOrThrow({ where });
+      const revisions = () => db.prisma.pageRevision.findMany({ where });
+      return { project, page, run, revisions };
+    };
+
+    it('saves the locked draft before a manual overwrite and adds nothing on an unchanged retry', async () => {
+      const { project, page, run, revisions } = await importedPage();
+      const { actor } = await writer(project);
+      const next = '# Intro\n\nFrom Git';
+      let pending: ReturnType<typeof run> | undefined;
+      await db.prisma.$transaction(
+        async (tx) => {
+          await tx.page.update({ where: { id: page.id }, data: { content: 'Last edit' } });
+          pending = run(next, actor.id);
+          await waitForBlock(tx);
+        },
+        { timeout: 15_000 },
+      );
+      await expect(pending).resolves.toMatchObject({ updated: 1 });
+      expect(await db.prisma.page.findUniqueOrThrow({ where: { id: page.id } })).toMatchObject({ content: next });
+      const history = await revisions();
+      expect(history).toMatchObject([{ pageId: page.id, userId: actor.id, content: 'Last edit', title: 'Intro' }]);
+      await run(next, actor.id);
+      expect(await revisions()).toEqual(history);
+    });
+
+    it('keeps the previous text and SEO settings when a webhook adds noindex', async () => {
+      const { page, run, revisions } = await importedPage();
+      await run('---\nnoindex: true\n---\nNew text');
+      expect(await revisions()).toMatchObject([{ pageId: page.id, content: original, config: null, userId: null }]);
+      expect(await db.prisma.page.findUniqueOrThrow({ where: { id: page.id } })).toMatchObject({
+        content: 'New text',
+        config: { seo: { noindex: true } },
+      });
+    });
+
+    it('skips unreadable files and oversized bodies but keeps the state before a restriction changes', async () => {
+      const { page, run, revisions } = await importedPage();
+      expect(await run(null)).toMatchObject({ skipped: 1, updated: 0 });
+      expect(await revisions()).toEqual([]);
+      const huge = 'x'.repeat(MAX_PAGE_CONTENT_BYTES + 1);
+      expect(await run(huge)).toMatchObject({ skipped: 1, tooLarge: [path] });
+      expect(await revisions()).toEqual([]);
+      const restricted = `---\nhidden: true\nnoindex: true\n---\n${huge}`;
+      expect(await run(restricted)).toMatchObject({ skipped: 1, tooLarge: [path] });
+      expect(await db.prisma.page.findUniqueOrThrow({ where: { id: page.id } })).toMatchObject({
+        content: original,
+        hidden: true,
+        config: { seo: { noindex: true } },
+      });
+      await run(restricted);
+      expect(await revisions()).toMatchObject([{ pageId: page.id, content: original, hidden: false, config: null }]);
+    });
+
+    it('still replaces a draft larger than the History limit without storing it as a revision', async () => {
+      const { page, run, revisions } = await importedPage();
+      await db.prisma.page.update({ where: { id: page.id }, data: { content: 'x'.repeat(PAGE_REVISION_MAX_BYTES + 1) } });
+      expect(await run('Short text')).toMatchObject({ updated: 1 });
+      expect(await db.prisma.page.findUniqueOrThrow({ where: { id: page.id } })).toMatchObject({ content: 'Short text' });
+      expect(await revisions()).toEqual([]);
+    });
+
+    it('rolls back the revision if PostgreSQL rejects the page write', async () => {
+      const { page, run, revisions } = await importedPage();
+      // PostgreSQL text columns cannot store a zero byte.
+      await expect(run('# Intro\n\nInvalid\0text')).rejects.toThrow(/0x00|22021/);
+      expect(await db.prisma.page.findUniqueOrThrow({ where: { id: page.id } })).toEqual(page);
+      expect(await revisions()).toEqual([]);
+    });
+
+    it('skips a page deleted after the source was read and before the write', async () => {
+      const { page, run, revisions } = await importedPage();
+      let pending: ReturnType<typeof run> | undefined;
+      await db.prisma.$transaction(
+        async (tx) => {
+          await tx.page.delete({ where: { id: page.id } });
+          pending = run('New text');
+          await waitForBlock(tx);
+        },
+        { timeout: 15_000 },
+      );
+      await expect(pending).resolves.toMatchObject({ skipped: 1, updated: 0, imported: 0 });
+      expect(await db.prisma.page.count({ where: { projectId: page.projectId } })).toBe(0);
+      expect(await revisions()).toEqual([]);
+    });
   });
 
   it('keeps a renamed imported page linked after a preserving import replaces the draft', async () => {
