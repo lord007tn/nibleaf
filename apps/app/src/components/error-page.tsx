@@ -1,20 +1,17 @@
 import { Button } from '@nibleaf/design-system/components/ui/button';
+import { isChunkFailure, RouteErrorTarget } from '@nibleaf/design-system/lib/chunk-reload';
 import { useStandaloneT } from '@nibleaf/i18n/standalone';
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { Link, useRouter } from '@tanstack/react-router';
-import { createContext, useContext, useState } from 'react';
-import { DASHBOARD_CHUNK } from '@/lib/chunk-reload';
+import { useContext, useState } from 'react';
 import { reloadDocument } from '@/lib/document-recovery';
-
-/** A surrounding shell can move its recovery action into the failed route. */
-export const RouteErrorTarget = createContext<((node: HTMLDivElement | null) => void) | null>(null);
 
 export function ErrorPage({ error, reset }: ErrorComponentProps) {
   const t = useStandaloneT();
   const router = useRouter();
   const [retrying, setRetrying] = useState(false);
   const target = useContext(RouteErrorTarget);
-  const missingChunk = error instanceof Error && error.message.startsWith(DASHBOARD_CHUNK);
+  const missingChunk = isChunkFailure(error);
   if (target && missingChunk) {
     return <div className="grid min-h-screen place-items-center" data-main-content="" tabIndex={-1} role="status" ref={target} />;
   }
