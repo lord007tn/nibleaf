@@ -1,5 +1,6 @@
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
+import { Mapping, StepMap } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import highlight from 'highlight.js/lib/core';
 
@@ -12,8 +13,12 @@ import highlight from 'highlight.js/lib/core';
  * extended extension inherits the plugin and adds it again), so each keystroke
  * walked the document four times. This plugin is installed once, re-highlights
  * only the code blocks an edit touches, and maps the other blocks' highlights.
- * A block is highlighted exactly as CodeBlockLowlight highlights it.
+ * Large blocks without a recognized language stay plain (#1259).
  */
+
+// Detection tries every grammar synchronously on each edit. A text-only
+// code block's content size is its length in UTF-16 code units.
+const MAX_AUTO_DETECT_LENGTH = 1024;
 
 /** The parts of lowlight this plugin calls (lowlight's own types are not exported here). */
 interface LowlightTree {
@@ -43,14 +48,15 @@ function parseNodes(nodes: LowlightNode[], className: string[] = []): Array<{ te
 
 const highlightNodes = (result: LowlightTree): LowlightNode[] => result.value || result.children || [];
 
-/** The highlight decorations of one code block at `pos`, as CodeBlockLowlight makes them. */
+/** The highlight decorations of one code block at `pos`. */
 function codeBlockDecorations(block: PMNode, pos: number, lowlight: LowlightLike, defaultLanguage: string | null | undefined): Decoration[] {
-  const decorations: Decoration[] = [];
-  let from = pos + 1;
   const language = block.attrs.language || defaultLanguage;
   const languages = lowlight.listLanguages();
   const known = language && (languages.includes(language) || Boolean(highlight.getLanguage(language)) || lowlight.registered?.(language));
+  if (!known && block.content.size > MAX_AUTO_DETECT_LENGTH) return [];
   const tree = known ? lowlight.highlight(language, block.textContent) : lowlight.highlightAuto(block.textContent);
+  const decorations: Decoration[] = [];
+  let from = pos + 1;
   for (const node of parseNodes(highlightNodes(tree))) {
     const to = from + node.text.length;
     if (node.classes.length) decorations.push(Decoration.inline(from, to, { class: node.classes.join(' ') }));
@@ -65,7 +71,7 @@ interface HighlightOptions {
   defaultLanguage?: string | null;
 }
 
-/** Every code block's highlights: what CodeBlockLowlight computes for a document. */
+/** Every code block's highlights on initial load. */
 function documentHighlights(doc: PMNode, { name, lowlight, defaultLanguage }: HighlightOptions): DecorationSet {
   const decorations: Decoration[] = [];
   doc.descendants((node, pos) => {
@@ -111,13 +117,17 @@ function updateHighlights(previous: DecorationSet, tr: Transaction, options: Hig
   }
   const next = previous.map(tr.mapping, doc);
   if (touched.size === 0) return next;
-  const stale: Decoration[] = [];
+  // DecorationSet.remove scans the remaining spans for each one removed.
+  // Replace whole textblocks in the decoration map only. Inline spans lie
+  // strictly inside their block, so both endpoints map across each other
+  // and the span drops out. Equal sizes keep every other position intact.
+  const replacements: number[] = [];
   const fresh: Decoration[] = [];
-  for (const [pos, node] of touched) {
-    stale.push(...next.find(pos, pos + node.nodeSize));
+  for (const [pos, node] of [...touched].sort(([a], [b]) => a - b)) {
+    replacements.push(pos, node.nodeSize, node.nodeSize);
     if (node.type.name === options.name) fresh.push(...codeBlockDecorations(node, pos, options.lowlight, options.defaultLanguage));
   }
-  return next.remove(stale).add(doc, fresh);
+  return next.map(new Mapping([new StepMap(replacements)]), doc).add(doc, fresh);
 }
 
 /** The one highlighting plugin for code blocks named `name`. */

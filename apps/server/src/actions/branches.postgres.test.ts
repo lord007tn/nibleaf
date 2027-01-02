@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { PAGE_REVISION_MAX_BYTES } from '@nibleaf/shared/page-history';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+vi.mock('./platform-events', () => ({ logFirstContentEdit: vi.fn() }));
+
 /** Importing the server actions (Prisma client, i18n catalogs) can take well
  *  over vitest's 10 s hook default on a cold machine. */
 const IMPORT_TIMEOUT_MS = 120_000;
@@ -10,12 +12,16 @@ const DB_TEST_TIMEOUT_MS = 60_000;
 // Explicit opt-in: CI supplies its disposable migrated PostgreSQL service.
 describe.skipIf(process.env.BRANCH_PROMOTE_INTEGRATION !== '1')('promoting a version in PostgreSQL', () => {
   let db: typeof import('@nibleaf/database');
+  let pages: typeof import('./pages');
   let branches: typeof import('./branches');
+  let trash: typeof import('./page-trash');
   const organizations: string[] = [];
   const users: string[] = [];
   beforeAll(async () => {
     db = await import('@nibleaf/database');
+    pages = await import('./pages');
     branches = await import('./branches');
+    trash = await import('./page-trash');
   }, IMPORT_TIMEOUT_MS);
   afterAll(async () => {
     if (organizations.length > 0) await db?.prisma.project.deleteMany({ where: { organizationId: { in: organizations } } });
@@ -267,6 +273,57 @@ describe.skipIf(process.env.BRANCH_PROMOTE_INTEGRATION !== '1')('promoting a ver
     expect(preview.changedOnMainSinceFork.filter((c) => c.change !== 'modified')).toEqual([]);
   });
 
+  it('restores the removed main subtree with its comments, reader grants and History', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
+    const { projectId, main, version, guide, billing, base } = await fixture();
+    const user = await writer();
+    const pageId = billing.id;
+    const comment = await db.prisma.comment.create({ data: { projectId, pageId, userId: user.id, body: 'Check the price' } });
+    const audience = await db.prisma.audience.create({ data: { projectId, name: 'Partners' } });
+    const grant = await db.prisma.audienceGrant.create({ data: { projectId, pageId, audienceId: audience.id, scopeKey: `PAGE:${pageId}` } });
+    const revision = await db.prisma.pageRevision.create({
+      data: { projectId, pageId, userId: user.id, title: 'Billing', content: 'Earlier', contentBytes: 14, reason: 'autosave' },
+    });
+    // A child added on main after the fork survives promotion and must not be in the restored folder.
+    const child = await db.prisma.page.create({ data: { ...base, parentId: guide.id, title: 'New', slug: 'new', path: 'guide/new' } });
+    await trash.deletePage(projectId, (await copyIn(version.id, guide.path)).id, user.id);
+    await branches.mergeBranch(projectId, version.id, await confirmed(projectId, version.id), { userId: user.id });
+    const items = await db.prisma.pageTrash.findMany({ where: { projectId } });
+    expect(items).toMatchObject([{ rootPageId: guide.id, branchId: main.id, pageCount: 2, deletedById: user.id }]);
+    expect(await db.prisma.page.findUnique({ where: { id: pageId } })).toBeNull();
+    const survivor = await db.prisma.page.findUniqueOrThrow({ where: { id: child.id } });
+    expect(survivor.parentId).toBeNull();
+    await trash.restorePageTrashItem(projectId, items[0]?.id ?? '');
+    expect(await copyIn(main.id, billing.path)).toMatchObject({ id: pageId, parentId: guide.id, content: billing.content });
+    expect(await db.prisma.comment.findUnique({ where: { id: comment.id } })).toMatchObject({ pageId, body: comment.body });
+    expect(await db.prisma.audienceGrant.findUnique({ where: { id: grant.id } })).toMatchObject({ pageId, audienceId: audience.id });
+    expect(await db.prisma.pageRevision.findUnique({ where: { id: revision.id } })).toMatchObject({ pageId, content: revision.content });
+    expect(await db.prisma.page.findUnique({ where: { id: child.id } })).toMatchObject({ parentId: null, path: survivor.path });
+  });
+
+  it('keeps separate Trash entries and restores a removed child under its surviving parent', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
+    const { projectId, main, version, guide, billing, legacy } = await fixture();
+    await db.prisma.page.deleteMany({ where: { branchId: version.id, path: { in: [billing.path, legacy.path] } } });
+    await branches.mergeBranch(projectId, version.id);
+    const items = await db.prisma.pageTrash.findMany({ where: { projectId, branchId: main.id } });
+    expect(items.map((item) => item.rootPageId).sort()).toEqual([billing.id, legacy.id].sort());
+    for (const item of items) await trash.restorePageTrashItem(projectId, item.id);
+    expect(await copyIn(main.id, billing.path)).toMatchObject({ id: billing.id, parentId: guide.id });
+    expect((await copyIn(main.id, legacy.path)).id).toBe(legacy.id);
+  });
+
+  it('restores beside a promoted replacement without taking over its address', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
+    const { projectId, main, version, base, legacy } = await fixture();
+    await db.prisma.page.delete({ where: { id: (await copyIn(version.id, legacy.path)).id } });
+    const replacement = await db.prisma.page.create({
+      data: { ...base, branchId: version.id, title: 'Replacement', path: legacy.path, slug: legacy.slug },
+    });
+    await branches.mergeBranch(projectId, version.id);
+    const item = await db.prisma.pageTrash.findFirstOrThrow({ where: { projectId, rootPageId: legacy.id } });
+    await trash.restorePageTrashItem(projectId, item.id);
+    expect((await copyIn(main.id, legacy.path)).id).toBe(replacement.id);
+    expect((await copyIn(main.id, 'legacy-2')).id).toBe(legacy.id);
+  });
+
   it('records the text replaced on main and the writer who promoted it, only for edited pages', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
     const { projectId, version, billing } = await fixture();
     const user = await writer();
@@ -280,8 +337,9 @@ describe.skipIf(process.env.BRANCH_PROMOTE_INTEGRATION !== '1')('promoting a ver
     expect((await db.prisma.page.findUniqueOrThrow({ where: { id: billing.id } })).content).toBe('Version edit');
   });
 
-  it('rolls back History, main and the version when promotion times out after writing revisions', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
+  it('rolls back Trash, History, main and the version when promotion times out', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
     const { projectId, main, version, billing } = await fixture();
+    await db.prisma.page.delete({ where: { id: (await copyIn(version.id, 'legacy')).id } });
     const copy = await copyIn(version.id, billing.path);
     await db.prisma.page.update({ where: { id: copy.id }, data: { content: 'Revised in v2' } });
     const before = await pagesOn(projectId, main.id);
@@ -291,6 +349,7 @@ describe.skipIf(process.env.BRANCH_PROMOTE_INTEGRATION !== '1')('promoting a ver
       transaction(async (tx) => {
         await write(tx);
         expect(await tx.pageRevision.count({ where: { projectId } })).toBe(1);
+        expect(await tx.pageTrash.count({ where: { projectId } })).toBe(1);
         expect(await tx.branch.findUnique({ where: { id: version.id } })).toBeNull();
         await tx.$executeRaw`SET LOCAL statement_timeout = '25ms'`;
         await tx.$executeRaw`SELECT pg_sleep(1)`;
@@ -302,6 +361,7 @@ describe.skipIf(process.env.BRANCH_PROMOTE_INTEGRATION !== '1')('promoting a ver
       timeout.mockRestore();
     }
     expect(await db.prisma.pageRevision.count({ where: { projectId } })).toBe(0);
+    expect(await db.prisma.pageTrash.count({ where: { projectId } })).toBe(0);
     expect(await pagesOn(projectId, main.id)).toEqual(before);
     expect(await pagesOn(projectId, version.id)).toEqual(draft);
   });
@@ -698,6 +758,62 @@ describe.skipIf(process.env.BRANCH_PROMOTE_INTEGRATION !== '1')('promoting a ver
     });
     expect((await db.prisma.page.findUniqueOrThrow({ where: { id: guide.id } })).parentId).toBeNull();
     expect(await db.prisma.branch.findUnique({ where: { id: version.id } })).not.toBeNull();
+  });
+
+  it.each(['promoter', 'other main writer', 'version writer', 'new writer'])(
+    'keeps the promoted text on the first save by the %s, then throttles again',
+    { timeout: DB_TEST_TIMEOUT_MS },
+    async (role) => {
+      const { projectId, version, billing } = await fixture();
+      const copy = await copyIn(version.id, billing.path);
+      const promoter = await writer();
+      const editor = await writer();
+      const next = role === 'promoter' ? promoter : role === 'version writer' ? editor : await writer();
+      const save = (content: string, userId: string) => pages.updatePage(projectId, billing.id, { content }, userId);
+      await save('Recent main edit', promoter.id);
+      if (role === 'other main writer') await save('Another main edit', next.id);
+      await pages.updatePage(projectId, copy.id, { content: 'Promoted text' }, editor.id);
+      const saveDates = () =>
+        db.prisma.pageRevisionState.findMany({
+          where: { projectId },
+          select: { userId: true, lastSavedAt: true },
+          orderBy: { userId: 'asc' },
+        });
+      const before = await saveDates();
+
+      await branches.mergeBranch(projectId, version.id, await confirmed(projectId, version.id), { userId: promoter.id });
+      const where = { projectId, pageId: billing.id };
+      expect(await saveDates()).toEqual(before);
+      expect((await save('First edit', next.id)).historySnapshot).toBe('stored');
+      expect((await save('Second edit', next.id)).historySnapshot).toBe('throttled');
+      expect(await db.prisma.pageRevision.findMany({ where: { ...where, content: 'Promoted text' } })).toMatchObject([{ userId: next.id }]);
+    },
+  );
+
+  it('leaves save dates alone on unchanged pages and position-only moves', async () => {
+    const { projectId, version, billing, legacy } = await fixture();
+    const user = await writer();
+    for (const page of [billing, legacy]) await pages.updatePage(projectId, page.id, { description: 'On main' }, user.id);
+    const copy = await copyIn(version.id, billing.path);
+    await db.prisma.page.update({ where: { id: copy.id }, data: { position: 7 } });
+    const states = () => db.prisma.pageRevisionState.findMany({ where: { projectId }, orderBy: { pageId: 'asc' } });
+    const before = await states();
+    expect(before).toHaveLength(2);
+    await branches.mergeBranch(projectId, version.id, await confirmed(projectId, version.id), { userId: user.id });
+    expect((await db.prisma.page.findUniqueOrThrow({ where: { id: billing.id } })).position).toBe(7);
+    expect(await states()).toEqual(before);
+  });
+
+  it('still clears save dates on pages overwritten by an import', async () => {
+    const { projectId, billing } = await fixture();
+    const user = await writer();
+    await pages.updatePage(projectId, billing.id, { content: 'On main' }, user.id);
+    const version = await branches.createImportReplacementBranch(projectId, 'gitbook', true);
+    const copy = await copyIn(version.id, billing.path);
+    await db.prisma.page.update({ where: { id: copy.id }, data: { content: 'Imported' } });
+    await branches.promoteImportReplacementBranch(projectId, version.id, undefined, undefined, true, [copy.id]);
+    expect((await db.prisma.page.findUniqueOrThrow({ where: { id: billing.id } })).content).toBe('Imported');
+    expect(await db.prisma.pageRevisionState.count({ where: { projectId } })).toBe(0);
   });
 
   it('promotes an untouched main without confirmation', { timeout: DB_TEST_TIMEOUT_MS }, async () => {

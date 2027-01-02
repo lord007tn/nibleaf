@@ -22,7 +22,7 @@ import { Editor } from '@tiptap/core';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, type Plugin, TextSelection, type Transaction } from '@tiptap/pm/state';
-import type { DecorationSet, EditorView } from '@tiptap/pm/view';
+import { DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { common, createLowlight } from 'lowlight';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HARD_WRAPPED_AR, HARD_WRAPPED_EN, IMPORTED_INTRODUCTION, IMPORTED_QUICKSTART } from './__fixtures__/hard-wrapped-pages';
@@ -305,6 +305,80 @@ describe('code highlighting equals CodeBlockLowlight’s', () => {
     '```\necho plain\n```',
     'Outro.',
   ].join('\n\n');
+
+  it.each(['start', 'middle', 'end'])('types, deletes and pastes at the %s of a code block', (where) => {
+    const editor = load(page);
+    editor.on('transaction', () => check(editor));
+    const from = firstCodeBlock(editor) + 1;
+    const size = editor.state.doc.resolve(from).parent.content.size;
+    const at = from + (where === 'start' ? 0 : where === 'end' ? size : Math.floor(size / 2));
+    editor.commands.setTextSelection(at);
+    editor.view.dispatch(editor.state.tr.insertText('"'));
+    editor.view.dispatch(editor.state.tr.delete(at, at + 1));
+    const pasted = editor.schema.text('const x = 1;\n// pasted\n');
+    editor.view.dispatch(editor.state.tr.replaceSelectionWith(pasted).setMeta('paste', true).setMeta('uiEvent', 'paste'));
+    expect(editor.state.doc.textContent).toContain(pasted.textContent);
+  });
+
+  it('splits, joins, converts and restores code blocks, checking each transaction', () => {
+    const editor = load(page);
+    editor.on('transaction', () => check(editor));
+    const at = firstCodeBlock(editor);
+    const middle = at + 8;
+    editor.view.dispatch(editor.state.tr.split(middle));
+    expect(editor.state.doc.nodeAt(middle + 1)?.type.name).toBe('codeBlock');
+    editor.view.dispatch(editor.state.tr.join(middle + 1));
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(at, editor.schema.nodes.paragraph));
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(at, editor.schema.nodes.codeBlock, { language: 'js' }));
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(at, 'language', 'python'));
+    expect(editor.commands.undo()).toBe(true);
+    expect(editor.commands.redo()).toBe(true);
+  });
+
+  it('updates nested blocks in reverse order and maps distant highlights', () => {
+    const editor = load('');
+    const { schema } = editor;
+    const code = (value: number) => schema.node('codeBlock', { language: 'js' }, schema.text(`const x = ${value};`));
+    const blocks = [
+      schema.node('paragraph', null, schema.text('Intro')),
+      schema.node('bulletList', null, schema.node('listItem', null, [schema.node('paragraph'), code(1)])),
+      schema.node('callout', null, code(2)),
+      schema.node('mdxTabs', null, schema.node('mdxTab', { title: 'A' }, code(3))),
+      code(4),
+    ];
+    editor.on('transaction', () => check(editor));
+    editor.view.dispatch(editor.state.tr.replaceWith(0, editor.state.doc.content.size, blocks));
+    const start = (container: string) => {
+      let at = -1;
+      editor.state.doc.descendants((node, pos, parent) => {
+        if (node.type.name === 'codeBlock' && parent?.type.name === container) at = pos + 1;
+      });
+      expect(at).toBeGreaterThan(0);
+      return at;
+    };
+    editor.view.dispatch(editor.state.tr.insertText('// ', start('mdxTab')).insertText('// ', start('listItem')));
+    editor.view.dispatch(editor.state.tr.insertText('// ', start('callout')));
+    editor.view.dispatch(editor.state.tr.insertText('More text. ', 1));
+  });
+
+  it('updates a dense block without scanning decorations one by one (#1331)', () => {
+    const editor = load('');
+    const { schema } = editor;
+    const source = 'int square(int x) { return x * x; }\n'.repeat(1820);
+    const block = schema.node('codeBlock', { language: 'cpp' }, schema.text(source));
+    const plugin = highlightPlugins(editor)[0] as Plugin<DecorationSet>;
+    const state = EditorState.create({ doc: schema.node('doc', null, block), plugins: [plugin] });
+    expect(plugin.getState(state)?.find().length).toBeGreaterThan(14_000);
+    const remove = vi.spyOn(DecorationSet.prototype, 'remove');
+    try {
+      const next = state.apply(state.tr.insertText('y', source.lastIndexOf('x') + 1));
+      expect(remove.mock.calls.length).toBe(0);
+      const full = EditorState.create({ doc: next.doc, plugins: [plugin] });
+      expect(normalize(plugin.getState(next) as DecorationSet)).toEqual(normalize(plugin.getState(full) as DecorationSet));
+    } finally {
+      remove.mockRestore();
+    }
+  }, 20_000);
 
   it.each<[string, (editor: Editor) => void]>([
     [

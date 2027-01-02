@@ -865,6 +865,7 @@ export const useMergeBranch = (projectId: string) => {
       qc.invalidateQueries({ queryKey: queryKeys.branches.all(projectId) });
       qc.invalidateQueries({ queryKey: queryKeys.pages.allForProject(projectId) });
       qc.invalidateQueries({ queryKey: queryKeys.pages.historyForProject(projectId) });
+      qc.invalidateQueries({ queryKey: queryKeys.pageTrash.all(projectId) });
     },
   });
 };
