@@ -583,15 +583,11 @@ describe('processGitOperation', () => {
     expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({ status: details?.status }), 'Git sync failed');
   });
 
-  it('warns about a previous lookup when the operation succeeds', async () => {
+  it('stops on a transient failure looking up a previous commit', async () => {
     mocks.prisma.gitAuditEvent.findFirst.mockResolvedValueOnce({ metadata: { headBranchSha: 'previous' } });
     mocks.lookup.mockRejectedValue(new AppError({ code: 'provider:unavailable', details: { status: 503 } }));
-    await expect(processGitOperation('operation-1')).resolves.toBeUndefined();
-    expect(mocks.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ operationId: 'operation-1', projectId: connection.projectId, status: 503 }),
-      'Could not list files from the previous Git sync',
-    );
-    expect(mocks.log).not.toHaveBeenCalled();
+    await expect(processGitOperation('operation-1')).rejects.toMatchObject({ message: 'GitHub 503.' });
+    expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({ status: 503 }), 'Git sync failed');
   });
 
   it('reports a claim failure before an operation is available', async () => {

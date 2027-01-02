@@ -83,6 +83,7 @@ export interface QueueGitInput {
   pullRequestNumber?: number;
   sourceRef?: string;
   sourceSha?: string;
+  sourceRepository?: string;
 }
 
 const invalidBranchCharacter = (character: string): boolean =>
@@ -407,15 +408,15 @@ export const connectGitHub = async (projectId: string, actorUserId: string, inpu
           throw error;
         }
       }
+      const sameFiles =
+        existing?.repository === repository &&
+        existing.contentPath === contentPath &&
+        existing.importBranchId === saved.importBranchId &&
+        existing.importLanguageId === saved.importLanguageId;
+      const sameBase = sameFiles && existing.baseBranch === saved.baseBranch;
       if (topologyChanged) {
-        // Only the branches changed: what was agreed about a file still holds where the new branch has the same file,
-        // so unsent edits and deletions keep their meaning.
-        const sameFiles =
-          existing?.repository === repository &&
-          existing.contentPath === contentPath &&
-          existing.importBranchId === saved.importBranchId &&
-          existing.importLanguageId === saved.importLanguageId;
-        if (!sameFiles) await tx.gitBranchAgreement.deleteMany({ where: { connectionId: saved.id } });
+        // Keep shared links when switching branches to the same files.
+        if (!sameBase) await tx.gitBranchAgreement.deleteMany({ where: { connectionId: saved.id } });
         const contents = new Map(files.map((file) => [file.path, file.content]));
         const kept = sameFiles
           ? (await tx.gitFileState.findMany({ where: { connectionId: saved.id, ownership: 'SHARED', baseExists: true } }))
@@ -435,9 +436,10 @@ export const connectGitHub = async (projectId: string, actorUserId: string, inpu
           baseBranch,
           headBranch,
           credentialRotated: Boolean(input.token && existing),
-          // The commits `lastRead` compares with. What was agreed above was read from the Nibleaf branch when there
-          // is one: then the base branch is unread.
-          ...(existing && !topologyChanged ? {} : { headBranchSha: headSha ?? '', baseBranchSha: headSha ? '' : baseSha }),
+          // Changing only the PR branch must not reset the last read of main.
+          ...(existing && !topologyChanged
+            ? {}
+            : { headBranchSha: headSha ?? '', ...(sameBase && headSha ? {} : { baseBranchSha: headSha ? '' : baseSha }) }),
         },
         tx,
       );
@@ -542,8 +544,9 @@ const mergeEntries = (
   theirs: Map<string, RemoteFile>,
   contentPath: string,
   pageIdByPath: ReadonlyMap<string, string>,
+  agreementPaths: Iterable<string>,
 ): MergeEntry[] => {
-  const paths = new Set([...states.map((state) => state.path), ...ours.keys(), ...theirs.keys()]);
+  const paths = new Set([...states.map((state) => state.path), ...ours.keys(), ...theirs.keys(), ...agreementPaths]);
   const stateByPath = new Map(states.map((state) => [state.path, state]));
   return [...paths].sort().map((path) => {
     const state = stateByPath.get(path);
@@ -569,7 +572,7 @@ const mergeEntries = (
 
 /** A branch as it was when Nibleaf last read it: its files' versions, or why there are none. */
 type LastRead =
-  | { kind: 'read'; sha: string; versions: ReadonlyMap<string, string> }
+  | { kind: 'read'; sha: string; versions: ReadonlyMap<string, string>; fromBase?: boolean }
   /** Never read, as far as anything says. */
   | { kind: 'unread'; missingHistory?: boolean }
   | { kind: 'failed'; branch: string }
@@ -588,10 +591,27 @@ type LastRead =
 const lastReadVersions = async (
   provider: GitProviderClient,
   connection: GitConnection,
-  operation: { id: string; baseBranch: string; headBranch: string },
+  operation: { baseBranch: string; headBranch: string },
   sourceBranch: string,
+  otherPull?: number,
 ): Promise<LastRead> => {
   if (!provider.listFileVersions) return { kind: 'unsupported' };
+  if (otherPull) {
+    const last = await prisma.gitSyncOperation.findFirst({
+      where: { connectionId: connection.id, kind: 'PULL', status: 'SUCCEEDED', pullRequestNo: otherPull, baseBranch: operation.baseBranch },
+      orderBy: { completedAt: 'desc' },
+      select: { remoteSha: true, request: true },
+    });
+    // A colleague's first pull can share the last base revision. Subsequent
+    // pulls compare with the exact commit delivered for this PR number.
+    if (!last) {
+      const base = await lastReadVersions(provider, connection, operation, operation.baseBranch);
+      return base.kind === 'read' ? { ...base, fromBase: true } : base;
+    }
+    const sha = (last.request as QueueGitInput | null)?.sourceSha ?? last.remoteSha;
+    if (!sha) return { kind: 'unread', missingHistory: true };
+    return readVersions(provider, connection.repository, sourceBranch, sha);
+  }
   const isHead = sourceBranch === operation.headBranch;
   if (!isHead && sourceBranch !== operation.baseBranch) return { kind: 'unread' };
   const key = isHead ? 'headBranch' : 'baseBranch';
@@ -608,16 +628,17 @@ const lastReadVersions = async (
   // An empty marker explicitly records a branch never read. Missing history
   // on an older connection cannot establish that the branch was untouched.
   if (!sha) return { kind: 'unread', missingHistory: note !== '' };
+  return readVersions(provider, connection.repository, sourceBranch, sha);
+};
+
+const readVersions = async (provider: GitProviderClient, repository: string, branch: string, sha: string): Promise<LastRead> => {
   try {
-    const versions = await provider.listFileVersions(connection.repository, sha);
-    return versions ? { kind: 'read', sha, versions } : { kind: 'failed', branch: sourceBranch };
+    const versions = await provider.listFileVersions?.(repository, sha);
+    if (versions) return { kind: 'read', sha, versions };
   } catch (error) {
-    log.warn(
-      { projectId: connection.projectId, operationId: operation.id, status: githubStatus(error), cause: describeError(error) },
-      'Could not list files from the previous Git sync',
-    );
-    return { kind: 'failed', branch: sourceBranch };
+    if (githubStatus(error) !== 404) throw error;
   }
+  return { kind: 'failed', branch };
 };
 
 /** A connection from before #1105 left no note of what it read: its last finished sync of the branch says it. */
@@ -707,6 +728,8 @@ const settleEntries = (
       const location = local.locate(entry.path);
       // Another version or language: an import refuses a new one (#1114); otherwise it is not this connection's file.
       if (!location) return known || kind === 'PUSH' ? [] : [entry];
+      // Restoring from Trash creates a new proposal, even if the branch used to contain the same bytes.
+      if (!known && entry.theirs === null && entry.ours !== null) return [entry];
       const prior = branch.get(entry.path);
       if (prior !== undefined) {
         // A file unchanged on this branch cannot undo work accepted on another.
@@ -1081,6 +1104,8 @@ const savePullRequest = async (
         const { count } = await tx.gitPullRequest.updateMany({ where: { id, state, lastSyncedAt }, data: { ...data, lastSyncedAt: new Date() } });
         if (count === 0) return null;
         if (state === 'closed' || data.state === 'closed') await retirePreviews(tx, id);
+        if (data.state === 'closed' && data.headBranch !== data.baseBranch)
+          await tx.gitBranchAgreement.deleteMany({ where: { connectionId: connection.id, branch: data.headBranch } });
         return tx.gitPullRequest.findUniqueOrThrow({ where: { id } });
       });
       if (saved) return saved;
@@ -1277,6 +1302,14 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     if (!baseSha) throw new GitSyncError('git:branch', [operation.baseBranch]);
     const remoteSha = operation.kind === 'PULL' && request.sourceSha ? request.sourceSha : (headSha ?? baseSha);
     const readBranch = headSha || request.sourceSha ? sourceBranch : operation.baseBranch;
+    // A webhook's SHA can name a fork commit. A branch we looked up
+    // ourselves without a webhook SHA belongs to the configured repository.
+    const foreign = Boolean(
+      request.pullRequestNumber &&
+        (request.sourceRepository !== undefined || request.sourceSha) &&
+        request.sourceRepository?.toLowerCase() !== connection.repository.toLowerCase(),
+    );
+    const otherPull = foreign || (readBranch !== operation.headBranch && readBranch !== operation.baseBranch);
     const [listedFiles, local, storedStates, lastRead, agreements] = await Promise.all([
       provider.listThemeRepositoryFiles
         ? provider.listThemeRepositoryFiles(connection.repository, remoteSha, connection.contentPath)
@@ -1284,9 +1317,15 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       localFiles(connection),
       prisma.gitFileState.findMany({ where: { connectionId: connection.id } }),
       // Without the Nibleaf branch, this reads the base branch.
-      lastReadVersions(provider, connection, operation, readBranch),
+      lastReadVersions(provider, connection, operation, readBranch, otherPull ? request.pullRequestNumber : undefined),
       prisma.gitBranchAgreement.findMany({
-        where: { connectionId: connection.id, branch: { in: operation.kind === 'PUSH' ? [readBranch, operation.headBranch] : [readBranch] } },
+        where: {
+          connectionId: connection.id,
+          OR: [
+            { branch: { in: foreign ? [] : operation.kind === 'PUSH' ? [readBranch, operation.headBranch] : [readBranch] } },
+            { branch: operation.baseBranch, deleted: true },
+          ],
+        },
       }),
     ]);
     const untrusted = await untrustedAgreements(connection.projectId, storedStates, local.observed, local.locate);
@@ -1304,17 +1343,33 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       throw themeFailure(fatalRepositoryIssues);
     }
     const snapshot = (branch: string) => new Map(agreements.filter((row) => row.branch === branch).map((row) => [row.path, row.content]));
-    const previous = snapshot(readBranch);
-    const legacy = lastRead.kind === 'read' ? await previousContents(provider, connection, lastRead, stateByPath, previous, theirs) : null;
-    const branch = legacy?.verified.size ? new Map([...previous, ...legacy.verified]) : previous;
+    const previous = foreign ? new Map<string, string | null>() : snapshot(readBranch);
+    const trackedPaths = new Set([...stateByPath.keys(), ...previous.keys()]);
+    // A deletion on main also removed the shared row. An older connection
+    // may have no PR cache yet, even if it already read the PR's file.
+    if (readBranch !== operation.baseBranch || foreign) {
+      for (const row of agreements) {
+        if (row.branch === operation.baseBranch && row.deleted && theirs.has(row.path) && !ours.has(row.path)) trackedPaths.add(row.path);
+      }
+    }
+    for (const path of untrusted) trackedPaths.delete(path);
+    const prior =
+      lastRead.kind === 'read' ? await previousContents(provider, connection, lastRead, stateByPath, previous, trackedPaths, theirs) : null;
     const settled = settleEntries(
-      mergeEntries(states, ours, theirs, connection.contentPath, local.pageIdByPath),
+      mergeEntries(
+        states,
+        ours,
+        theirs,
+        connection.contentPath,
+        local.pageIdByPath,
+        agreements.map((row) => row.path),
+      ),
       stateByPath,
       local,
       theirs,
       lastRead,
       operation.kind,
-      branch,
+      prior?.verified ?? new Map(),
     ).filter((entry) => !unreadable.has(entry.path));
     const moves = upstreamMoves(settled, stateByPath, lastRead, theirs, local, connection.contentPath);
     prepareVisibility(settled, stateByPath, local, operation.kind, lastRead);
@@ -1322,15 +1377,17 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       operation.kind === 'PUSH'
         ? askAboutUnwrittenReplacements(settled, local, unreadable)
         : { entries: settled, blocked: new Map<string, Rename>() };
-    // Without a verified base a divergent shared file needs an explicit choice,
-    // including the first read of a second PR. Other files keep the lookup error.
     const unverifiable = (entry: MergeEntry) => {
-      if (entry.theirs === entry.base || entry.theirs === entry.ours || previous.has(entry.path) || !stateByPath.has(entry.path)) return false;
+      if (!trackedPaths.has(entry.path) || entry.theirs === entry.ours) return false;
+      if (!stateByPath.has(entry.path)) {
+        if (entry.theirs === null) return false;
+        // A marker on main cannot tell whether another PR intentionally restored this file.
+        if (lastRead.kind === 'read' && lastRead.fromBase) return true;
+      }
+      if (prior?.missing.has(entry.path)) return true;
+      if (entry.theirs === entry.base && stateByPath.has(entry.path)) return false;
       if (lastRead.kind === 'failed') return true;
-      const otherPull = readBranch !== operation.headBranch && readBranch !== operation.baseBranch;
-      return (
-        entry.ownership === 'SHARED' && ((lastRead.kind === 'unread' && (lastRead.missingHistory || otherPull)) || legacy?.missing.has(entry.path))
-      );
+      return entry.ownership === 'SHARED' && lastRead.kind === 'unread' && (lastRead.missingHistory || otherPull);
     };
     const conflicting = (entry: MergeEntry) => (unverifiable(entry) ? entry.ownership === 'SHARED' : blocked.has(entry.path) || hasConflict(entry));
     const existingConflicts = new Map(operation.conflicts.map((conflict) => [conflict.path, conflict]));
@@ -1455,9 +1512,9 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       operation.requestedById && contentChanges.length > 0
         ? await prisma.user.findUnique({ where: { id: operation.requestedById }, select: { id: true } })
         : null;
-    const readsBaseBranch = sourceBranch === operation.baseBranch || remoteSha === baseSha;
+    const readsBaseBranch = !foreign && (readBranch === operation.baseBranch || remoteSha === baseSha);
     // The Nibleaf branch as this sync leaves it, when it read it or wrote to it.
-    const headBranchSha = sourceBranch === operation.headBranch && (headSha || finalSha !== remoteSha) ? finalSha : null;
+    const headBranchSha = !foreign && sourceBranch === operation.headBranch && (headSha || finalSha !== remoteSha) ? finalSha : null;
     const applyAndRecordBaseline = async (tx: Prisma.TransactionClient) => {
       const history = createImportHistory(author?.id);
       const applied =
@@ -1552,15 +1609,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
           await tx.gitFileState.update({ where: { connectionId_path: { connectionId: connection.id, path: entry.path } }, data: next });
         }
       }
-      if (readFiles.size) await recordBranch(tx, connection.id, readBranch, previous, readFiles);
-      if (writtenFiles.size)
-        await recordBranch(
-          tx,
-          connection.id,
-          operation.headBranch,
-          readBranch === operation.headBranch ? previous : snapshot(operation.headBranch),
-          writtenFiles,
-        );
+      if (!foreign && readBranch === operation.baseBranch && readFiles.size) await recordBranch(tx, connection.id, readBranch, previous, readFiles);
       if (removed.length > 0) await tx.gitFileState.deleteMany({ where: { connectionId: connection.id, path: { in: removed } } });
       if (created.length > 0) await tx.gitFileState.createMany({ data: created });
       // A new or moved page can get a numbered address when the requested one is taken.
@@ -1578,7 +1627,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
         const location = local.locate(path);
         if (location && page.path !== importAddress(location.relative)) addresses.set(path, `/${page.path}`);
       }
-      return { skipped, addresses, withoutHistory: history.tooLarge };
+      return { skipped, addresses, withoutHistory: history.tooLarge, branchFiles: operation.kind === 'PUSH' ? writtenFiles : readFiles };
     };
     let outcome: Awaited<ReturnType<typeof applyAndRecordBaseline>>;
     try {
@@ -1607,7 +1656,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
     const listed = new Set(changes.map((change) => change.path));
     const skipped = new Set([...outcome.skipped, ...unreadable]);
     const pagePaths = new Set(entries.flatMap((entry) => (entry.ownership === 'SHARED' ? [entry.path] : [])));
-    const pushed = operation.kind === 'PUSH' ? await upsertPullRequest(operation, connection, provider, finalSha, changes) : null;
+    const pushed = operation.kind === 'PUSH' && headBranchSha ? await upsertPullRequest(operation, connection, provider, finalSha, changes) : null;
     const notices = new Map(entries.flatMap((entry) => (entry.flags && target.get(entry.path) != null ? [[entry.path, entry.flags] as const] : [])));
     const warningFields = (path: string) => {
       const raw = target.get(path);
@@ -1654,6 +1703,19 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       const stored = await prisma.gitPullRequest.findUnique({ where: { connectionId_number: { connectionId: connection.id, number } } });
       pull = await savePullRequest(connection, provider, stored, await provider.getPullRequest(connection.repository, number));
       finalSha = pull.headSha ?? finalSha;
+    }
+    if (
+      !foreign &&
+      sourceBranch !== operation.baseBranch &&
+      (operation.kind === 'PUSH' ? headBranchSha : readBranch === sourceBranch) &&
+      outcome.branchFiles.size
+    ) {
+      await prisma.$transaction(async (tx) => {
+        // Serialize with closure so a late sync cannot put a retired copy back.
+        const [open] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "git_pull_request"
+          WHERE "connectionId"=${connection.id} AND "headBranch"=${sourceBranch} AND state='open' FOR UPDATE`;
+        if (open) await recordBranch(tx, connection.id, sourceBranch, snapshot(sourceBranch), outcome.branchFiles);
+      }, GIT_APPLY_TRANSACTION);
     }
     const preview = pull ? await upsertPreview(connection, finalSha, pull) : null;
     if (operation.kind === 'PUSH' && pull && preview?.url) {

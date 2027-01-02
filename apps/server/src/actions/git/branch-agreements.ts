@@ -1,31 +1,42 @@
 import type { GitConnection, GitFileState, Prisma } from '@nibleaf/database';
+import { githubStatus } from './failure';
 import { gitBlobSha } from './older-agreements';
 import type { GitProviderClient, RemoteFile } from './types';
 
 export type BranchSnapshot = ReadonlyMap<string, string | null>;
 
-/** Older connections only kept the last bytes across both branches. Retrieve a
- * prior commit only when the blob on this branch differs from those bytes. */
+// A rollback can leave the cache behind. Only the last successful read of
+// this branch can vouch for bytes or for a deletion.
 export const previousContents = async (
   provider: GitProviderClient,
   connection: GitConnection,
   previous: { sha: string; versions: ReadonlyMap<string, string> },
   shared: ReadonlyMap<string, GitFileState>,
   known: BranchSnapshot,
+  paths: ReadonlySet<string>,
   remote: ReadonlyMap<string, RemoteFile>,
 ) => {
   const missing = new Map<string, string>();
   const verified = new Map<string, string | null>();
-  for (const [path, state] of shared) {
-    if (known.has(path) || state.ownership !== 'SHARED') continue;
+  for (const path of paths) {
+    const state = shared.get(path);
+    if (state && state.ownership !== 'SHARED') continue;
     const sha = previous.versions.get(path);
-    if (sha === remote.get(path)?.sha) continue;
-    if (!sha) verified.set(path, null);
-    else if (state.baseContent === null || gitBlobSha(state.baseContent) !== sha) missing.set(path, sha);
+    if (!sha) {
+      verified.set(path, null);
+      continue;
+    }
+    const candidates = [known.get(path), state?.baseContent, remote.get(path)?.content];
+    const content = candidates.find((value) => value != null && gitBlobSha(value) === sha);
+    if (content == null) missing.set(path, sha);
+    else verified.set(path, content);
   }
   if (missing.size) {
     const list = provider.listThemeRepositoryFiles ?? provider.listMarkdownFiles;
-    const files = await list.call(provider, connection.repository, previous.sha, connection.contentPath).catch(() => []);
+    const files = await list.call(provider, connection.repository, previous.sha, connection.contentPath).catch((error) => {
+      if (githubStatus(error) !== 404) throw error;
+      return [];
+    });
     for (const file of files) {
       if (file.tooLarge || missing.get(file.path) !== file.sha || gitBlobSha(file.content) !== file.sha) continue;
       verified.set(file.path, file.content);

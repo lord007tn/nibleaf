@@ -5,10 +5,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 // The provider, credential crypto and queue are the only fakes: pages, the
 // file ledger, locks, cascades and transactions are real PostgreSQL.
 const remote = vi.hoisted(() => ({
-  files: [] as Array<{ path: string; sha: string; content: string }>,
   repository: null as Repository | null,
   /** GitHub answers no question about an earlier commit. */
   versionsUnavailable: false,
+  timeoutRef: '',
   /** Pull request 1: its state on GitHub and the description Nibleaf last wrote. Number 2 is open, from `feature`. */
   pullState: 'open',
   pullBody: '',
@@ -47,8 +47,9 @@ vi.mock('./github', () => ({
     getBranchSha = async (_repository: string, branch: string) =>
       remote.repository ? (remote.repository.heads.get(branch) ?? null) : branch === 'main' ? 'base-sha' : 'head-sha';
     // The same file filter as the real client.
-    listThemeRepositoryFiles = async (_repository: string, ref: string, contentPath: string) =>
-      remote.repository
+    listThemeRepositoryFiles = async (_repository: string, ref: string, contentPath: string) => {
+      if (ref === remote.timeoutRef) throw new Error('network timeout');
+      return remote.repository
         ? [...(remote.repository.commits.get(ref) ?? [])]
             .filter(([path]) => themeRepositoryOwnershipForPath(path, contentPath) !== null)
             .map(([path, content]) =>
@@ -56,13 +57,14 @@ vi.mock('./github', () => ({
                 ? { path, sha: blobSha(content), content: '', tooLarge: true as const }
                 : { path, sha: blobSha(content), content },
             )
-        : remote.files;
+        : [];
+    };
     listFileVersions = async (_repository: string, ref: string) => {
       const commit = remote.repository?.commits.get(ref);
-      if (remote.versionsUnavailable || (remote.repository && !commit)) throw new Error('GitHub 502: Bad gateway');
+      if (remote.versionsUnavailable || (remote.repository && !commit)) return null;
       return new Map([...(commit ?? [])].map(([path, content]) => [path, blobSha(content)]));
     };
-    listMarkdownFiles = async () => remote.files;
+    listMarkdownFiles = async () => [];
     createCommit = async (input: { baseSha: string; files: Array<{ path: string; content: string | null }> }) => {
       const files = new Map(remote.repository?.commits.get(input.baseSha));
       for (const { path, content } of input.files) {
@@ -589,12 +591,32 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     expect(await db.prisma.pageGitImportSource.count({ where: { projectId: setup.project.id, branchId: draft.id } })).toBe(0);
   }, 60_000);
 
+  const repository = (files: Record<string, string>) => {
+    remote.repository = { commits: new Map([['main-0', new Map(Object.entries(files))]]), heads: new Map([['main', 'main-0']]) };
+  };
+  const filesOn = (branch: string) => {
+    const files = remote.repository?.commits.get(remote.repository.heads.get(branch) ?? '');
+    if (!files) throw new Error(`There is no ${branch} branch.`);
+    return files;
+  };
+  const commitTo = (branch: string, change: Record<string, string | null>) => {
+    const files = new Map(filesOn(branch));
+    for (const [path, content] of Object.entries(change)) {
+      if (content === null) files.delete(path);
+      else files.set(path, content);
+    }
+    const sha = `commit-${remote.repository?.commits.size}`;
+    remote.repository?.commits.set(sha, files);
+    remote.repository?.heads.set(branch, sha);
+  };
+
   it('applies a 1,000-file sync well inside the transaction limit', async () => {
     const setup = await fixture();
     const connection = await db.prisma.gitConnection.create({
       data: {
         projectId: setup.project.id,
         repository: 'acme/docs',
+        contentPath: 'docs',
         headBranch: 'nibleaf/docs',
         credentialEncrypted: 'token',
         createdById: 'synthetic',
@@ -609,18 +631,21 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       return performance.now() - started;
     };
     const files = (version: string) =>
-      Array.from({ length: 1000 }, (_, index) => {
-        const name = `page-${String(index).padStart(4, '0')}`;
-        return { path: `${name}.mdx`, sha: `${name}-${version}`, content: `---\ntitle: "${name}"\n---\n\n${version} body of ${name}` };
-      });
+      Object.fromEntries(
+        Array.from({ length: 1000 }, (_, index) => {
+          const name = `page-${String(index).padStart(4, '0')}`;
+          return [`docs/${name}.mdx`, `---\ntitle: "${name}"\n---\n\n${version} body of ${name}`];
+        }),
+      );
 
-    remote.files = files('v1');
+    repository(files('v1'));
     const createMs = await pull(`create-${randomUUID()}`);
     expect(await db.prisma.page.count({ where: { projectId: setup.project.id, kind: 'PAGE' } })).toBe(1000);
     expect(await db.prisma.gitFileState.count({ where: { connectionId: connection.id, pageId: { not: null } } })).toBe(1000);
 
-    remote.files = files('v2');
+    commitTo('main', files('v2'));
     const updateMs = await pull(`update-${randomUUID()}`);
+    remote.repository = null;
     expect(await db.prisma.page.count({ where: { projectId: setup.project.id, content: { contains: 'v2 body of page-' } } })).toBe(1000);
 
     const sample = await db.prisma.page.findFirstOrThrow({ where: { projectId: setup.project.id, slug: 'page-0000' } });
@@ -648,6 +673,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
   describe('a repository that already has docs when it is connected (#1105)', () => {
     afterEach(() => {
       remote.repository = null;
+      remote.timeoutRef = '';
       remote.versionsUnavailable = false;
     });
 
@@ -661,24 +687,6 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       'docs/guides/images/setup.png': 'binary',
     };
 
-    const repository = (files: Record<string, string>) => {
-      remote.repository = { commits: new Map([['main-0', new Map(Object.entries(files))]]), heads: new Map([['main', 'main-0']]) };
-    };
-    const filesOn = (branch: string) => {
-      const files = remote.repository?.commits.get(remote.repository.heads.get(branch) ?? '');
-      if (!files) throw new Error(`There is no ${branch} branch.`);
-      return files;
-    };
-    const commitTo = (branch: string, change: Record<string, string | null>) => {
-      const files = new Map(filesOn(branch));
-      for (const [path, content] of Object.entries(change)) {
-        if (content === null) files.delete(path);
-        else files.set(path, content);
-      }
-      const sha = `commit-${remote.repository?.commits.size}`;
-      remote.repository?.commits.set(sha, files);
-      remote.repository?.heads.set(branch, sha);
-    };
     const connect = (setup: Fixture, headBranch = 'nibleaf/docs') =>
       workflow.connectGitHub(setup.project.id, 'synthetic', {
         repository: 'acme/docs',
@@ -864,7 +872,14 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         await db.prisma.gitSyncOperation.deleteMany({ where: { connection: { projectId: setup.project.id } } });
       }
       commitTo('main', { [path]: `${INTRO} fixed` });
-      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const result = await importDocs(setup);
+      if (unread) {
+        // No surviving commit can vouch for the text. Choosing Git must still keep local restrictions.
+        expect(result.status).toBe('CONFLICT');
+        expect(await pageAt(setup, 'intro')).toMatchObject({ ...protectedPage, content: '\nHello' });
+        await workflow.resolveGitConflict(setup.project.id, result.conflicts[0]?.id ?? '', 'synthetic', 'THEIRS');
+        await workflow.processGitOperation(result.id);
+      } else expect(result.status).toBe('SUCCEEDED');
       expect(await pageAt(setup, 'intro')).toMatchObject({ ...protectedPage, content: '\nHello fixed' });
     });
 
@@ -1048,7 +1063,12 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
           action,
           number: 1,
           repository: { full_name: 'acme/docs' },
-          pull_request: { number: 1, state: remote.pullState, head: { ref: 'nibleaf/docs' }, base: { ref: 'main' } },
+          pull_request: {
+            number: 1,
+            state: remote.pullState,
+            head: { ref: 'nibleaf/docs', repo: { full_name: 'acme/docs' } },
+            base: { ref: 'main' },
+          },
         });
         const { webhookSecretEncrypted } = await db.prisma.gitConnection.findUniqueOrThrow({ where: { projectId: setup.project.id } });
         expect(webhookSecretEncrypted).toBeTruthy();
@@ -1107,11 +1127,15 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
 
       it('ends for good when the pull request closes; a reopened one gets a new link', async () => {
         const { setup, token } = await withPreview();
+        const where = { connection: { projectId: setup.project.id }, branch: 'nibleaf/docs' };
+        expect(await db.prisma.gitBranchAgreement.count({ where })).toBeGreaterThan(0);
         await github(setup, 'closed');
+        expect(await db.prisma.gitBranchAgreement.count({ where })).toBe(0);
         expect(await opens(token)).toBe(false);
         expect(await listed(setup)).toMatchObject({ status: 'EXPIRED', url: null });
 
         await github(setup, 'reopened');
+        expect(await db.prisma.gitBranchAgreement.count({ where })).toBeGreaterThan(0);
         const reopened = await listed(setup);
         expect(reopened).toMatchObject({ status: 'READY' });
         const newToken = reopened?.url?.split('/').pop() ?? '';
@@ -1975,6 +1999,191 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       const changed = mdx('Intro', 'Changed upstream');
       const pending = 'Waiting for review';
 
+      const head = 'nibleaf/docs';
+      const remove = async (setup: Fixture) => {
+        commitTo('main', { [path]: null });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await pagesOf(setup)).toEqual([]);
+      };
+      const stale = (connectionId: string, content: string | null, branch = 'main') =>
+        db.prisma.gitBranchAgreement.update({
+          where: { connectionId_branch_path: { connectionId, branch, path } },
+          data: { content, deleted: content === null },
+        });
+      const pushed = async (setup: Fixture, id: string) => {
+        const result = await commit(setup);
+        expect(result).toMatchObject({ status: 'SUCCEEDED', conflicts: [] });
+        expect((await pageAt(setup, 'intro')).id).toBe(id);
+        expect(filesOn(head).get(path)).toBe(INTRO);
+        expect(await agreement(result.connectionId, head)).toMatchObject({ content: INTRO, deleted: false });
+      };
+
+      it('pushes a restored page immediately after both branches deleted the file', async () => {
+        const { setup, id, projectId } = await start();
+        commitTo(head, { [path]: null });
+        await remove(setup);
+        const [item] = await trash.listPageTrash(projectId);
+        await trash.restorePageTrashItem(projectId, item?.id ?? '');
+        await pushed(setup, id);
+        expect(await trash.listPageTrash(projectId)).toEqual([]);
+      });
+
+      it('refreshes vanished paths when rebuilding a deleted PR branch', async () => {
+        const { setup, projectId, connectionId } = await start();
+        remote.repository?.heads.delete(head);
+        await remove(setup);
+        await setup.createPage({ title: 'Another', slug: 'another' });
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(filesOn(head).has(path)).toBe(false);
+        expect(await agreement(connectionId, head)).toMatchObject({ deleted: true, content: null });
+        commitTo('main', { [path]: INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        await pushed(setup, (await pageAt(setup, 'intro')).id);
+        expect(await trash.listPageTrash(projectId)).toHaveLength(1);
+      });
+
+      it.each(['head', 'both'])('keeps a base deletion after clearing %s agreements', async (kind) => {
+        const { setup, projectId, connectionId, id } = await start();
+        await db.prisma.gitBranchAgreement.deleteMany({ where: { connectionId, ...(kind === 'head' && { branch: head }) } });
+        await remove(setup);
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(await pagesOf(setup)).toEqual([]);
+        expect(filesOn(head).has(path)).toBe(false);
+        expect(await trash.listPageTrash(projectId)).toMatchObject([{ rootPageId: id }]);
+        expect(await agreement(connectionId, head)).toMatchObject({ deleted: true });
+      });
+
+      it('keeps restored text when the older server imported a newer base and pushed the restored text', async () => {
+        const { setup, projectId, id, connectionId } = await start();
+        commitTo('main', { [path]: changed });
+        await importDocs(setup);
+        await pages.updatePage(projectId, id, { content: '\nHello' });
+        await commit(setup);
+        await stale(connectionId, INTRO);
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'intro')).content).toBe('\nHello');
+        expect(await agreement(connectionId, 'main')).toMatchObject({ content: changed });
+        await pushed(setup, id);
+      });
+
+      it('preserves a new draft with the same bytes as a stale row for a deleted file', async () => {
+        const { setup, projectId, connectionId } = await start();
+        await remove(setup);
+        await commit(setup);
+        await stale(connectionId, INTRO, head);
+        const created = await setup.createPage({ title: 'Intro', slug: 'intro', content: '\nHello' });
+        await pushed(setup, created.id);
+        expect(await trash.listPageTrash(projectId)).toHaveLength(1);
+      });
+
+      it('imports a revert even if older cached bytes equal the reverted file', async () => {
+        const { setup, connectionId } = await start();
+        commitTo('main', { [path]: changed });
+        await importDocs(setup);
+        await stale(connectionId, INTRO);
+        commitTo('main', { [path]: INTRO });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect((await pageAt(setup, 'intro')).content).toBe('\nHello');
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(filesOn(head).get(path)).toBe(INTRO);
+      });
+
+      it('honors a new Git deletion despite a stale deletion marker', async () => {
+        const { setup, projectId, connectionId, id } = await start();
+        await stale(connectionId, null);
+        await remove(setup);
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(filesOn(head).has(path)).toBe(false);
+        expect(await trash.listPageTrash(projectId)).toMatchObject([{ rootPageId: id }]);
+      });
+
+      it('asks about a local deletion and an upstream edit despite a stale marker', async () => {
+        const { setup, projectId, connectionId, id } = await start();
+        await stale(connectionId, null);
+        await trash.deletePage(projectId, id);
+        commitTo('main', { [path]: changed });
+        const result = await importDocs(setup);
+        expect(result).toMatchObject({ status: 'CONFLICT', conflicts: [{ path, baseContent: INTRO, oursContent: null, theirsContent: changed }] });
+        expect(await pagesOf(setup)).toEqual([]);
+        expect(await trash.listPageTrash(projectId)).toMatchObject([{ rootPageId: id }]);
+      });
+
+      it('asks before importing an old file from a first PR after main deleted the page', async () => {
+        const { setup, projectId, id } = await start();
+        remote.repository?.heads.set('feature', 'main-0');
+        await remove(setup);
+        const result = await run(setup, { sourceRef: 'feature', pullRequestNumber: 2 });
+        expect(result).toMatchObject({ status: 'CONFLICT', conflicts: [{ path, status: 'OPEN' }] });
+        expect(await pagesOf(setup)).toEqual([]);
+        expect(await trash.listPageTrash(projectId)).toMatchObject([{ rootPageId: id }]);
+      });
+
+      it('keeps a pending edit on the first read of another PR with unchanged text', async () => {
+        const { setup } = await start(pending);
+        remote.repository?.heads.set('feature', 'main-0');
+        const result = await run(setup, { sourceRef: 'feature', pullRequestNumber: 2 });
+        expect(result).toMatchObject({ status: 'SUCCEEDED', conflicts: [] });
+        expect((await pageAt(setup, 'intro')).content).toBe(pending);
+      });
+
+      it('keeps a deletion after closing the PR and dropping its stored text', async () => {
+        const { setup, connectionId, id, projectId } = await start();
+        remote.pullState = 'closed';
+        try {
+          expect((await run(setup, { sourceRef: head, pullRequestNumber: 1 })).status).toBe('SUCCEEDED');
+          expect(await agreement(connectionId, head)).toBeNull();
+          expect(await agreement(connectionId, 'main')).toMatchObject({ content: INTRO });
+          await remove(setup);
+          expect((await run(setup, { kind: 'PUSH', commitMessage: 'Delete', authorName: 'Author', authorEmail: 'author@example.com' })).status).toBe(
+            'SUCCEEDED',
+          );
+          expect(await agreement(connectionId, head)).toBeNull();
+          expect(filesOn(head).has(path)).toBe(false);
+          expect(await pagesOf(setup)).toEqual([]);
+          expect(await trash.listPageTrash(projectId)).toMatchObject([{ rootPageId: id }]);
+        } finally {
+          remote.pullState = 'open';
+        }
+      });
+
+      it('leaves an absent PR branch unrecorded on a no-op first push', async () => {
+        const { setup, connectionId } = await start();
+        commitTo('main', Object.fromEntries(filesOn(head)));
+        await importDocs(setup);
+        remote.repository?.heads.delete(head);
+        await db.prisma.gitBranchAgreement.deleteMany({ where: { connectionId, branch: head } });
+        const push = await run(setup, { kind: 'PUSH', commitMessage: 'No changes', authorName: 'Author', authorEmail: 'author@example.com' });
+        expect(push.status).toBe('SUCCEEDED');
+        expect(remote.repository?.heads.has(head)).toBe(false);
+        expect(await agreement(connectionId, head)).toBeNull();
+      });
+
+      it('retries a transient error fetching previous file contents without saving an answer', async () => {
+        const { setup, connectionId, projectId } = await start(pending);
+        await db.prisma.gitBranchAgreement.deleteMany({ where: { connectionId } });
+        commitTo('main', { [path]: changed });
+        remote.timeoutRef = 'main-0';
+        await expect(importDocs(setup)).rejects.toThrow();
+        const failed = await db.prisma.gitSyncOperation.findFirstOrThrow({ where: { connectionId, status: 'FAILED' }, include: { conflicts: true } });
+        expect(failed).toMatchObject({ error: 'git:timeout', conflicts: [] });
+        expect(await agreement(connectionId, 'main')).toBeNull();
+        expect((await pageAt(setup, 'intro')).content).toBe(pending);
+        expect(await trash.listPageTrash(projectId)).toEqual([]);
+        expect(filesOn(head).get(path)).toContain(pending);
+        remote.timeoutRef = '';
+        expect((await importDocs(setup)).status).toBe('CONFLICT');
+      });
+
+      it.each([undefined, 'another/docs'])('does not store a fork under a local branch of the same name (source %s)', async (sourceRepository) => {
+        const { setup, connectionId } = await start();
+        remote.repository?.heads.set('feature', 'main-0');
+        commitTo('feature', { [path]: changed });
+        const sourceSha = remote.repository?.heads.get('feature');
+        const result = await run(setup, { sourceRef: 'feature', sourceSha, sourceRepository, pullRequestNumber: 2 });
+        expect(result.status).toBe('SUCCEEDED');
+        expect(await agreement(connectionId, 'feature')).toBeNull();
+      });
+
       it.each(['modified', 'deleted', 'oversized'])('asks before replacing a pending edit (%s)', async (kind) => {
         const waiting = kind === 'oversized' ? 'x'.repeat(600_000) : pending;
         const { setup, id, projectId, connectionId } = await start(waiting);
@@ -2086,7 +2295,13 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       it('compares two open pull requests against their own versions of the file', async () => {
         const { setup, id, projectId, connectionId } = await start();
         remote.repository?.heads.set('feature', 'main-0');
-        const second = () => run(setup, { sourceRef: 'feature', pullRequestNumber: 2 });
+        const second = () =>
+          run(setup, {
+            sourceRef: 'feature',
+            sourceRepository: 'Acme/Docs',
+            sourceSha: remote.repository?.heads.get('feature'),
+            pullRequestNumber: 2,
+          });
         expect((await second()).status).toBe('SUCCEEDED');
         await pages.updatePage(projectId, id, { content: pending });
         expect((await commit(setup)).status).toBe('SUCCEEDED');
@@ -2111,35 +2326,45 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect(await pagesOf(setup)).toEqual(['draft', 'intro']);
     }, 60_000);
 
-    it('proposes no deletion after another import replaces the draft', async () => {
-      const setup = await connected({ ...DOCS, 'docs/old.mdx': mdx('Old', 'Not needed') });
-      await importDocs(setup);
-      await trash.deletePage(setup.project.id, (await pageAt(setup, 'old')).id);
+    it.each([false, true])(
+      'proposes no deletion after another import replaces the draft (open PR %s)',
+      async (open) => {
+        const setup = await connected({ ...DOCS, 'docs/old.mdx': mdx('Old', 'Not needed') });
+        await importDocs(setup);
+        const agreements = { connection: { projectId: setup.project.id }, path: 'docs/intro.mdx' };
+        if (open) {
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(await db.prisma.gitBranchAgreement.count({ where: agreements })).toBe(2);
+        }
+        await trash.deletePage(setup.project.id, (await pageAt(setup, 'old')).id);
 
-      // What a GitBook, Mintlify or Ghost import with "Replace the draft" does.
-      const replacement = await branches.createImportReplacementBranch(setup.project.id, 'gitbook', false);
-      await db.prisma.page.create({
-        data: {
-          projectId: setup.project.id,
-          branchId: replacement.id,
-          languageId: setup.language.id,
-          title: 'Welcome',
-          slug: 'welcome',
-          path: 'welcome',
-          content: 'From GitBook',
-        },
-      });
-      await branches.promoteImportReplacementBranch(setup.project.id, replacement.id);
-      expect(await pagesOf(setup)).toEqual(['welcome']);
-
-      await commit(setup);
-      // Only the page a person deleted before the import, and the .md file that is now .mdx.
-      const { deleted } = pullRequest();
-      expect(deleted).not.toContain('docs/intro.mdx');
-      expect(deleted).not.toContain('docs/guides/setup.md');
-      expect(deleted).toContain('docs/old.mdx');
-      expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro', 'welcome']);
-    }, 60_000);
+        // What a GitBook, Mintlify or Ghost import with "Replace the draft" does.
+        const replacement = await branches.createImportReplacementBranch(setup.project.id, 'gitbook', false);
+        await db.prisma.page.create({
+          data: {
+            projectId: setup.project.id,
+            branchId: replacement.id,
+            languageId: setup.language.id,
+            title: 'Welcome',
+            slug: 'welcome',
+            path: 'welcome',
+            content: 'From GitBook',
+          },
+        });
+        await branches.promoteImportReplacementBranch(setup.project.id, replacement.id);
+        expect(await pagesOf(setup)).toEqual(['welcome']);
+        expect(await db.prisma.gitBranchAgreement.count({ where: agreements })).toBe(0);
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        // Only the page a person deleted before the import, and the .md file that is now .mdx.
+        const { deleted } = pullRequest();
+        expect(deleted).not.toContain('docs/intro.mdx');
+        // An existing PR has already converted the Markdown file to MDX.
+        expect(filesOn('nibleaf/docs').get(open ? 'docs/guides/setup.mdx' : 'docs/guides/setup.md')).toContain('Install it.');
+        expect(deleted).toContain('docs/old.mdx');
+        expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro', 'welcome']);
+      },
+      60_000,
+    );
 
     it('still proposes deleting the file of a page that was deleted forever', async () => {
       const setup = await connected({ 'docs/intro.mdx': INTRO, 'docs/usage.mdx': mdx('Usage', 'Use it.') });
