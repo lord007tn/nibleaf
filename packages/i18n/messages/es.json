@@ -880,7 +880,7 @@
   "settings_banner_linkurl_hint": "Donde apunta el enlace del banner. El enlace solo se muestra cuando se establece una URL.",
   "settings_banner_linkurl_placeholder": "https://…/novedades",
   "settings_banner_dismissible_title": "Se puede cerrar",
-  "settings_banner_dismissible_hint": "Deje que los lectores cierren el banner y recuerden su elección.",
+  "settings_banner_dismissible_hint": "Los lectores pueden cerrar el banner. Su navegador lo mantiene cerrado hasta que cambie el mensaje.",
   "settings_seo_title": "SEO",
   "settings_seo_scope_hint": "Elija a qué idioma se aplican estos SEO valores predeterminados.",
   "settings_seo_upload": "Subir",

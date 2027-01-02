@@ -880,7 +880,7 @@
   "settings_banner_linkurl_hint": "جہاں بینر لنک پوائنٹس۔ لنک صرف تب ظاہر ہوتا ہے جب URL سیٹ کیا جاتا ہے۔",
   "settings_banner_linkurl_placeholder": "https://…/changelog",
   "settings_banner_dismissible_title": "بند کیا جا سکتا ہے",
-  "settings_banner_dismissible_hint": "قارئین کو بینر بند کرنے دیں اور ان کی پسند کو یاد رکھیں۔",
+  "settings_banner_dismissible_hint": "قارئین کو بینر بند کرنے دیں۔ پیغام بدلنے تک بینر ان کے براؤزر میں بند رہتا ہے۔",
   "settings_seo_title": "SEO",
   "settings_seo_scope_hint": "منتخب کریں کہ یہ SEO ڈیفالٹس کس زبان پر لاگو ہوتے ہیں۔",
   "settings_seo_upload": "اپ لوڈ کریں",
