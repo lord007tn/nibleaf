@@ -182,6 +182,7 @@ export const MESSAGE_IDS = {
   'editor.history.restore': 'editor_history_restore',
   'editor.history.confirm': 'editor_history_confirm',
   'editor.history.snapshotTooLarge': 'editor_history_snapshottoolarge',
+  'editor.history.groupRestoreContent': 'editor_history_grouprestorecontent',
   'editor.history.restored': 'editor_history_restored',
   'newSite.addressLatinHint': 'newsite_addresslatinhint',
   'newSite.address': 'newsite_address',

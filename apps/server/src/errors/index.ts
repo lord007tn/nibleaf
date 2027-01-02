@@ -43,6 +43,7 @@ export type ErrorCode =
   | 'proposal:too_many_open'
   | 'validation:failed'
   | 'page:revision_conflict'
+  | 'page:group_restore_content'
   | 'page:address_conflict'
   | 'page:redirect_invalid'
   | 'page:trash_unrestorable'
@@ -155,6 +156,7 @@ const ERROR_STATUS = {
   'proposal:too_many_open': 409,
   'validation:failed': 422,
   'page:revision_conflict': 409,
+  'page:group_restore_content': 422,
   'page:address_conflict': 409,
   'page:redirect_invalid': 422,
   'page:trash_unrestorable': 422,

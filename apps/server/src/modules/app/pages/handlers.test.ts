@@ -172,9 +172,9 @@ describe('GET /pages/:id/inbound-links through the real routes and guards', () =
 });
 
 describe('page history route authorization', () => {
-  const request = (action: 'list' | 'compare' | 'restore', user: string) =>
+  const request = (action: 'list' | 'compare' | 'restore', user: string, id = PAGE.id) =>
     app.request(
-      `/api/app/projects/site-a/pages/page-a/history${action === 'list' ? '' : action === 'compare' ? '/compare?source=revision&entryId=revision-a' : '/restore'}`,
+      `/api/app/projects/site-a/pages/${id}/history${action === 'list' ? '' : action === 'compare' ? '/compare?source=revision&entryId=revision-a' : '/restore'}`,
       {
         method: action === 'restore' ? 'POST' : 'GET',
         headers: { 'x-test-user': user, 'content-type': 'application/json' },
@@ -189,6 +189,13 @@ describe('page history route authorization', () => {
     expect(history.listPageHistory).toHaveBeenCalledOnce();
     expect(history.comparePageHistory).toHaveBeenCalledOnce();
     expect((await request('restore', 'viewer')).status).toBe(403);
+    expect(history.restorePageHistory).not.toHaveBeenCalled();
+  });
+  it('refuses a Viewer restoring group history before looking up the group or writing', async () => {
+    const group = { ...PAGE, id: 'group-a', kind: 'GROUP', content: '' };
+    database.pageFindFirst.mockResolvedValue(group);
+    expect((await request('restore', 'viewer', group.id)).status).toBe(403);
+    expect(database.pageFindFirst).not.toHaveBeenCalled();
     expect(history.restorePageHistory).not.toHaveBeenCalled();
   });
   it('returns 404 to an outsider for all three endpoints before reading history', async () => {

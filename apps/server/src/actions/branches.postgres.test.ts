@@ -580,6 +580,39 @@ describe.skipIf(process.env.BRANCH_PROMOTE_INTEGRATION !== '1')('promoting a ver
     });
   });
 
+  it.each(['title', 'description'] as const)('keeps the old group %s when only that field changes on promotion', async (field) => {
+    const { projectId, version, guide } = await fixture();
+    const { updatePage } = await import('./pages');
+    const copy = await copyIn(version.id, guide.path);
+    const user = await writer();
+    await updatePage(projectId, copy.id, { [field]: 'New value' }, user.id);
+    const saved = await db.prisma.pageRevisionState.findFirstOrThrow({ where: { pageId: copy.id } });
+    await branches.mergeBranch(projectId, version.id, {}, { userId: user.id });
+    expect((await db.prisma.page.findUniqueOrThrow({ where: { id: guide.id } }))[field]).toBe('New value');
+    expect(await db.prisma.pageRevisionState.findMany({ where: { projectId } })).toMatchObject([
+      { pageId: guide.id, userId: user.id, lastSavedAt: saved.lastSavedAt, lastSnapshotAt: null },
+    ]);
+    expect(await db.prisma.pageRevision.findMany({ where: { projectId } })).toMatchObject([
+      { pageId: guide.id, title: guide.title, description: guide.description, userId: user.id },
+    ]);
+  });
+
+  it('keeps a group revision during an in-place import and clears its previous save date', async () => {
+    const { projectId, guide } = await fixture();
+    const { updatePage } = await import('./pages');
+    const user = await writer();
+    await updatePage(projectId, guide.id, { title: 'Edited group' }, user.id);
+    const where = { projectId, pageId: guide.id };
+    expect(await db.prisma.pageRevisionState.count({ where })).toBe(1);
+    const staging = await branches.createImportReplacementBranch(projectId, 'gitbook', true);
+    const copy = await copyIn(staging.id, guide.path);
+    await db.prisma.page.update({ where: { id: copy.id }, data: { title: 'Imported group' } });
+    await branches.promoteImportReplacementBranch(projectId, staging.id, undefined, undefined, true, [copy.id]);
+    expect((await db.prisma.page.findUniqueOrThrow({ where: { id: guide.id } })).title).toBe('Imported group');
+    expect(await db.prisma.pageRevision.count({ where: { ...where, title: 'Edited group' } })).toBe(1);
+    expect(await db.prisma.pageRevisionState.count({ where })).toBe(0);
+  });
+
   it('refuses a version after an import replaced main, instead of duplicating its pages', { timeout: DB_TEST_TIMEOUT_MS }, async () => {
     const { projectId, main, version, base } = await fixture();
     // An import builds a replacement tree with the same paths and new ids, then swaps it in.

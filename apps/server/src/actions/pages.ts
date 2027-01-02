@@ -511,6 +511,10 @@ export const updatePage = async (projectId: string, id: string, body: UpdatePage
         if (lockStructure) await assertAddressLinkRevisions(projectId, prepared, tx);
         const page = await tx.page.findFirst({ where: { id, projectId } });
         if (!page) throw notFound('page', { id });
+        // Git can turn a page into a group while keeping its earlier revisions.
+        if (options?.restore && page.kind === 'GROUP' && body.content) {
+          throw new AppError({ code: 'page:group_restore_content', message: 'Page text cannot be restored to a group.' });
+        }
         if (body.title !== undefined) assertGroupTitled(page.kind, body.title);
         if (!options?.restore) {
           const storedConfig = (page.config ?? {}) as { categoryIcon?: string };

@@ -71,18 +71,23 @@ describe('editor canvas states', () => {
   });
 
   it('offers the group actions, and adding a page only for a group in a language', async () => {
-    const actions = { onAddPage: vi.fn(), onRename: vi.fn(), onOpenSettings: vi.fn(), onDelete: vi.fn() };
+    const actions = { onAddPage: vi.fn(), onRename: vi.fn(), onOpenSettings: vi.fn(), onOpenHistory: vi.fn(), onDelete: vi.fn() };
     const group = { id: 'g1', title: 'Billing', languageId: 'en' } as PageNode;
     await act(async () => root.render(<GroupCanvas addingPage={false} group={group} {...actions} />));
     expect(container.querySelector('h1')?.textContent).toBe('Billing');
     await click('editor.addPageInside');
     await click('editor.rename');
     await click('editor.groupSettings');
+    await click('editor.history.title');
     await click('editor.deleteGroup');
     for (const action of Object.values(actions)) expect(action).toHaveBeenCalledOnce();
 
     await act(async () => root.render(<GroupCanvas addingPage={false} group={{ ...group, languageId: null } as never} {...actions} />));
     expect(container.textContent).not.toContain('editor.addPageInside');
+    await act(async () => root.render(<GroupCanvas addingPage={false} group={group} readOnly {...actions} />));
+    expect(buttons().map((button) => button.textContent?.trim())).toEqual(['editor.history.title']);
+    await click('editor.history.title');
+    expect(actions.onOpenHistory).toHaveBeenCalledTimes(2);
   });
 
   it('explains a page that failed to load, with Retry and the page list', async () => {

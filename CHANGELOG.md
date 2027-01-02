@@ -15,6 +15,7 @@ for downloadable self-host assets.
 - Git sync now keeps a page's comments, History and reader access when you rename its file without changing its contents. The page's text and address must be unchanged in Nibleaf, and the file must be nonempty and unique in the repository's content folder.
 - Restoring a version during a Git push import now skips automatic publishing for that push. The imported changes stay in drafts.
 - The admin panel now offers Reload after an update or a failed page load, so an open form stays in place until you choose to reload.
+- You can now compare and restore group titles, descriptions and settings in History without moving the pages inside the group.
 - Replacing a draft from GitBook or Mintlify now moves removed pages and groups to Trash, where you can restore them for 30 days.
 - Making a site private now requires sign-in immediately on every Nibleaf server. The confirmation explains how long browsers and CDNs may still show previously cached pages and files.
 - The site banner settings now use the word for closing in Bengali, Chinese, French, German, Hindi, Portuguese, Russian, Spanish and Urdu. So does the banner's close button in French, Hindi, Portuguese, Spanish and Urdu.
