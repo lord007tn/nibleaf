@@ -188,6 +188,7 @@ describe('Git-native repository contract v2', () => {
       'content/unsafe~3a~name.mdx',
     );
     expect(themeContentPath(byId.get('page_welcome') as SnapshotPage, snapshot, '')).toBe('welcome.mdx');
+    expect(themeContentPath(byId.get('page_welcome') as SnapshotPage, snapshot, '///a//b//')).toBe('a//b/welcome.mdx');
 
     const contentMap = JSON.parse(filesOf(buildThemeRepository(snapshot)).get(THEME_REPOSITORY_CONTENT_MAP_PATH)?.content ?? '{}');
     expect(contentMap).toEqual({

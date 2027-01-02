@@ -64,7 +64,7 @@ it('AUTH-15: autosave updates detail and list rows from the response without pag
   const stops = [
     watch(queryKeys.pages.all('p'), 'lists', [page]),
     watch(queryKeys.pages.all('p', 'en'), 'lists', [page]),
-    watch(queryKeys.pages.detail('p', 'a'), 'detail', page),
+    watch(queryKeys.pages.detail('p', 'a'), 'detail', { ...page, folderLinks: true }),
     watch(queryKeys.deployments.changes('p'), 'changes', {}),
   ];
   const saved = { ...page, title: 'New', content: 'new body', updatedAt: 'revision-2', addressChanged: false };
@@ -75,7 +75,7 @@ it('AUTH-15: autosave updates detail and list rows from the response without pag
   console.log('AUTH-15 measured queryFn refetches', counts, 'PATCH', mocks.patch.mock.calls.length);
   expect(counts.lists).toBe(0);
   expect(counts.detail).toBe(0);
-  expect(probe.client.getQueryData(queryKeys.pages.detail('p', 'a'))).toEqual(saved);
+  expect(probe.client.getQueryData(queryKeys.pages.detail('p', 'a'))).toEqual({ ...saved, folderLinks: true });
   expect(probe.client.getQueryData(queryKeys.pages.all('p'))).toEqual([expect.objectContaining({ title: 'New', updatedAt: 'revision-2' })]);
   stops.forEach((stop) => {
     stop();

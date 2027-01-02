@@ -3,6 +3,7 @@ import type { PublishDeploymentJobData } from '@nibleaf/bullmq/jobs/publish';
 import { type Deployment, deliveryPlanSelect, loadDefaultDeliveryPlan, Prisma, prisma } from '@nibleaf/database';
 import { logger } from '@nibleaf/logger';
 import { projectAddonRowsForDelivery } from '@nibleaf/shared/addons';
+import { folderLinkFlags, folderLinkSource, folderLinkSources } from '@nibleaf/shared/git-folder-links';
 import { readApiChanges, type StoredApiChanges } from '@nibleaf/shared/openapi-changes';
 import { supportEmail } from '@nibleaf/shared/operator-support';
 import {
@@ -136,6 +137,7 @@ export const getCurrentDraft = async (projectId: string, db: Prisma.TransactionC
   const project = await db.project.findUnique({
     where: { id: projectId },
     include: {
+      ...folderLinkSources,
       languages: { orderBy: { position: 'asc' }, include: { projectTranslations: { take: 1 } } },
       branches: { where: { importStagingAt: null }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], omit: { forkBaseline: true } },
       openApiDocument: true,
@@ -164,9 +166,11 @@ export const getCurrentDraft = async (projectId: string, db: Prisma.TransactionC
   const pages = await db.page.findMany({
     where: { projectId, branchId: { in: branchIds } },
     orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
-    include: { language: { select: { code: true } } },
+    include: { ...folderLinkSource, language: { select: { code: true } } },
   });
+  const flags = folderLinkFlags(project, pages);
   const pageRows = pages.map(({ language, createdAt, updatedAt, ...page }) => ({
+    ...flags(page),
     ...page,
     languageCode: language.code,
     createdAt: createdAt.toISOString(),
@@ -221,6 +225,7 @@ function pageChanged(
     icon: string | null;
     description: string | null;
     hidden: boolean;
+    folderLinks?: boolean;
     position: number;
     parentId: string | null;
     translationKey: string | null;
@@ -240,6 +245,7 @@ function pageChanged(
     (draft.icon ?? null) !== (prev.icon ?? null) ||
     (draft.description ?? null) !== (prev.description ?? null) ||
     draft.hidden !== prev.hidden ||
+    (draft.folderLinks === true) !== (prev.folderLinks === true) ||
     draft.position !== prev.position ||
     (draft.parentId ?? null) !== (prev.parentId ?? null) ||
     (draft.translationKey ?? null) !== (prev.translationKey ?? null) ||
@@ -323,7 +329,7 @@ const changedFields = (current: SnapshotPage, previous: SnapshotPage): string[] 
       fields.push(label);
     }
   }
-  if (!stableEqual(current.config ?? null, previous.config ?? null)) {
+  if ((current.folderLinks === true) !== (previous.folderLinks === true) || !stableEqual(current.config ?? null, previous.config ?? null)) {
     fields.push('page settings');
   }
   if (current.content !== previous.content) {

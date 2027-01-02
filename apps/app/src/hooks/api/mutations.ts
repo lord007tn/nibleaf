@@ -324,7 +324,9 @@ export const useUpdatePage = (projectId: string) => {
       // Saves can resolve out of order (an autosave and a rename from the tree),
       // so a response never replaces a newer revision already in the cache.
       const previousKey = qc.getQueryData<Page>(queryKeys.pages.detail(projectId, pageId))?.translationKey;
-      qc.setQueryData<Page>(queryKeys.pages.detail(projectId, pageId), (cached) => newerRevision(cached, data));
+      qc.setQueryData<Page>(queryKeys.pages.detail(projectId, pageId), (cached) =>
+        newerRevision(cached, { folderLinks: cached?.folderLinks, ...data }),
+      );
       const structural = data.addressChanged || body.slug !== undefined || body.parentId !== undefined;
       // The key and the address decide which page this one translates. Not for
       // any other save: this runs on every autosave.

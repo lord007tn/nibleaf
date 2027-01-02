@@ -107,6 +107,8 @@ export function LinkEditorPanel({
     onDone();
   };
   const pick = (match: PageLinkMatch) => setHref(`/${match.path}`);
+  const links = useEditorLinks();
+  const normalized = normalizeLinkUrl(draft, links?.folderLinks);
   const save = () => {
     const highlighted = matches[activeIndex];
     if (highlighted) {
@@ -125,23 +127,20 @@ export function LinkEditorPanel({
       }
       return;
     }
-    const href = normalizeLinkUrl(draft);
-    if (!href) {
+    if (!normalized) {
       setInvalid(true);
       return;
     }
-    setHref(href);
+    setHref(normalized);
   };
   const remove = () => {
     editor.chain().focus().extendMarkRange('link').unsetLink().run();
     onDone();
   };
-  const normalized = normalizeLinkUrl(draft);
   // Web addresses (which always carry a scheme after normalization) open in a
   // new tab. A relative link ('/x', './x', 'getting-started') would resolve
   // against the dashboard's origin, so in the page editor it opens the page it
   // leads to on the site, in the editor; anything else can't be opened here.
-  const links = useEditorLinks();
   const openHref = normalized && isWebAddress(normalized) ? normalized : null;
   const target = normalized && !openHref && links ? links.resolve(normalized) : null;
   const linkedPage = target?.kind === 'page' ? target : null;

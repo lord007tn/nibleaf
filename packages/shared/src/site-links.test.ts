@@ -106,6 +106,34 @@ it('keeps the full content path of absolute legacy query links', () => {
   expect(createLinkTargetResolver(bilingual)('/ar/guide?lang=ar#install', from, true)).toEqual({ destination: target, fragment: 'install' });
 });
 
+describe('Git folder links', () => {
+  const landing = { ...page('landing', 'api/reference'), folderLinks: true };
+  const child = { ...page('child', 'api/reference/errors'), folderLinks: false };
+  const resolve = createLinkTargetResolver({ ...snapshot, pages: [landing, child, page('root', 'index')] });
+
+  it('uses the directory for the landing only and preserves anchors', () => {
+    expect(resolve('./errors.mdx?tab=1#retry', landing)).toEqual({ destination: child, fragment: 'retry' });
+    expect(resolve('./errors.md', child)?.destination).toBe(child);
+    expect(resolve('./errors.md', { ...landing, folderLinks: undefined })?.destination).toBe(false);
+    expect(resolve('./index.md', { ...child, folderLinks: undefined })?.destination).toBe(false);
+    expect(resolve('../../index.md', child)?.destination).toMatchObject({ id: 'root' });
+    expect(resolve('/index.md', child)?.destination).toMatchObject({ id: 'root' });
+  });
+
+  it.each(['./index.md', '../reference/index.mdx', '../reference/', '/api/reference/INDEX.MD'])('resolves %s to the landing', (href) => {
+    expect(resolve(href, child)?.destination).toBe(landing);
+  });
+
+  it('never mistakes a group fallback for its numbered or nested landing, even from the cache', () => {
+    const legacy = { ...landing, path: 'api/reference-2' };
+    const nested = { ...landing, path: 'api/reference/nested' };
+    const lookup = createLinkTargetResolver({ ...snapshot, pages: [legacy, nested, child] });
+    expect(lookup('/api/reference', child)?.destination).toBe(nested);
+    expect(lookup('./index.md', child)?.destination).toBe(false);
+    expect(lookup('/api/reference', child)?.destination).toBe(nested);
+  });
+});
+
 it('never resolves uploaded Markdown files as documentation pages', () => {
   expect(createLinkResolver(snapshot)('/api/public/assets/projects/p/assets/manual.md', page('start', 'start'))).toBeNull();
 });

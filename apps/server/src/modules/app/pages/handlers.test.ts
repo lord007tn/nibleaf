@@ -31,7 +31,7 @@ vi.mock('@nibleaf/database', () => ({
   Prisma: { JsonNull: null },
   prisma: {
     page: { findFirst: database.pageFindFirst, findMany: database.pageFindMany },
-    project: { findUnique: database.projectFindUnique },
+    project: { findUnique: database.projectFindUnique, findUniqueOrThrow: database.projectFindUnique },
     $queryRaw: database.revision,
     $transaction: database.transaction,
   },
@@ -140,6 +140,23 @@ beforeEach(() => {
       })),
   );
   database.revision.mockReset().mockResolvedValue([{ revision: 'fixture-revision', count: 2 }]);
+});
+
+it('returns only the folder flag with the editor page, never its repository location', async () => {
+  const page = { ...PAGE, path: 'docs', languageId: 'en', branchId: 'main', kind: 'PAGE' };
+  database.pageFindFirst.mockResolvedValueOnce({ ...page, branch: { importStagingAt: null } });
+  database.projectFindUnique.mockResolvedValueOnce({
+    branches: [{ id: 'main', name: 'main', isDefault: true }],
+    languages: [{ id: 'en', code: 'en', isDefault: true }],
+    gitSettings: { settings: { path: 'private-root' } },
+  });
+  database.pageFindMany.mockResolvedValueOnce([{ ...page, gitImportSource: { path: 'private-root/docs/index.md' } }]);
+  const response = await app.request('/api/app/projects/site-a/pages/page-a', { headers: { 'x-test-user': 'viewer' } });
+  expect(await response.json()).toEqual({ data: { ...page, updatedAt: REVISION.toISOString(), folderLinks: true } });
+  expect(database.projectFindUnique.mock.calls[0]?.[0].select.gitConnection.select.files.where.OR).toEqual([
+    { path: { endsWith: '/index.md', mode: 'insensitive' } },
+    { path: { endsWith: '/index.mdx', mode: 'insensitive' } },
+  ]);
 });
 
 describe('GET /pages/:id/inbound-links through the real routes and guards', () => {

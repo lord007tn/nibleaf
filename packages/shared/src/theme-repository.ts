@@ -58,7 +58,14 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 
-const normalizedContentPath = (value = 'content'): string => value.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+const normalizedContentPath = (value = 'content'): string => {
+  const path = value.replace(/\\/g, '/');
+  let start = 0;
+  let end = path.length;
+  while (start < end && path[start] === '/') start++;
+  while (end > start && path[end - 1] === '/') end--;
+  return path.slice(start, end);
+};
 
 /** Keeps Unicode letters and digits (Arabic slugs stay readable) and encodes
  * everything else so a page path can never escape or alias another file. */
@@ -138,10 +145,15 @@ export const validateThemeRepositoryManifest = (
   return issues;
 };
 
-const defaultLanguageOf = (snapshot: SiteSnapshot): SnapshotLanguage | undefined =>
-  snapshot.project.languages.find((item) => item.isDefault) ?? snapshot.project.languages[0];
-const defaultVersionOf = (snapshot: SiteSnapshot): SnapshotVersion | undefined =>
-  snapshot.project.versions.find((item) => item.isDefault) ?? snapshot.project.versions[0];
+type ContentScope = {
+  project: {
+    languages: Pick<SnapshotLanguage, 'code' | 'isDefault'>[];
+    versions: Pick<SnapshotVersion, 'id' | 'isDefault' | 'slug'>[];
+  };
+};
+
+const defaultLanguageOf = (snapshot: ContentScope) => snapshot.project.languages.find((item) => item.isDefault) ?? snapshot.project.languages[0];
+const defaultVersionOf = (snapshot: ContentScope) => snapshot.project.versions.find((item) => item.isDefault) ?? snapshot.project.versions[0];
 
 const languageDirectory = (snapshot: SiteSnapshot, languageCode: string): string =>
   languageCode === defaultLanguageOf(snapshot)?.code ? '' : safeThemePathSegment(languageCode);
@@ -170,7 +182,7 @@ export const themeContentPath = (page: SnapshotPage, snapshot: SiteSnapshot, con
 /** Inverse of themeContentPath: which version/language a repository file
  * belongs to. Returns null for files outside the content root or paths that
  * cannot be attributed unambiguously. */
-export const themeContentLocation = (path: string, snapshot: SiteSnapshot, contentPath = 'content'): ThemeContentLocation | null => {
+export const themeContentLocation = (path: string, snapshot: ContentScope, contentPath = 'content'): ThemeContentLocation | null => {
   const normalized = path.replace(/\\/g, '/').replace(/^\/+/, '');
   const root = normalizedContentPath(contentPath);
   if (root && !normalized.startsWith(`${root}/`)) return null;

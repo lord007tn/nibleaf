@@ -1,5 +1,6 @@
 import { cn } from '@nibleaf/design-system/lib/utils';
 import { PUBLIC_FILES } from '@nibleaf/shared/asset-path';
+import { type FolderLinkScope, folderDocumentLink } from '@nibleaf/shared/folder-links';
 import { MARKDOWN_PLAIN_LANGUAGE, markdownParseBudget } from '@nibleaf/shared/page-limits';
 import { rehypeReaderHeadingIds } from '@nibleaf/shared/reader-heading-ids';
 import { readerRenderMode } from '@nibleaf/shared/reader-render-mode';
@@ -42,6 +43,8 @@ export interface SiteLinkContext {
   defaultLanguage?: string;
   version?: string;
   path?: string;
+  folderLinks?: boolean;
+  folderScope?: FolderLinkScope;
   origin?: string;
   languages?: readonly PathLanguage[];
   /** Changes to the sanitized article, for a view that loads its files elsewhere (a pull request preview). */
@@ -103,6 +106,7 @@ export function resolveDocHref(href: string | undefined, site: SiteLinkContext |
     }
   }
   const basePath = site.path ?? '';
+  if (!authored) internal = folderDocumentLink(internal, basePath, site.folderLinks, site.folderScope ?? site)?.href ?? internal;
   const url = new URL(internal, `https://site.invalid/${basePath}`);
   return (authored ? authoredSiteHref : siteHref)(site.projectId, `${url.pathname}${url.search}${url.hash}`, {
     lang: siteLanguageParam(site.lang, site.defaultLanguage),

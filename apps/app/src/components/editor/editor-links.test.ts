@@ -35,6 +35,13 @@ const branches: Pick<Branch, 'id' | 'name' | 'isDefault' | 'createdAt'>[] = [
   { id: 'main', name: 'main', isDefault: true, createdAt: '2026-01-01T00:00:00.000Z' },
 ];
 
+it('opens a child section from a folder index and follows its return link in the editor', () => {
+  const pages = [node('landing', 'guides', { folderLinks: true }), node('child', 'guides/setup', { folderLinks: false, parentId: 'landing' })];
+  const site = editorSiteSnapshot({ project, languages, branches, pages, branchId: 'main' });
+  expect(editorLinkResolver(site, 'landing')('./setup.mdx#install')).toEqual({ kind: 'page', pageId: 'child', anchor: 'install' });
+  expect(editorLinkResolver(site, 'child')('./index.md')).toEqual({ kind: 'page', pageId: 'landing' });
+});
+
 let position = 0;
 const node = (id: string, path: string, overrides: Partial<PageNode> = {}): PageNode => ({
   id,

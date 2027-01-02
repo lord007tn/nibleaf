@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
+import { folderLinkFlags } from '@nibleaf/shared/git-folder-links';
 import { findBrokenInternalLinks } from '@nibleaf/shared/publish-checks';
 import { buildSnapshot } from '@nibleaf/shared/site';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -172,8 +173,21 @@ import { connectGitHub, processGitOperation, queueGitOperation } from '../git/wo
 const ENGLISH = { id: 'en-language', code: 'en', label: 'English', direction: 'LTR', isDefault: true, enabled: true, position: 0 };
 const FRENCH = { id: 'fr-language', code: 'fr', label: 'Français', direction: 'LTR', isDefault: false, enabled: true, position: 1 };
 
-const draft = () =>
-  buildSnapshot(
+const draft = () => {
+  const connection = fake.tables.gitConnection.all()[0];
+  const rows = fake.tables.page.all() as unknown as Parameters<typeof folderLinkFlags>[1];
+  const flags = folderLinkFlags(
+    {
+      branches: [{ id: 'main-version', name: 'Main', isDefault: true }],
+      languages: fake.languages,
+      gitConnection: connection && {
+        ...connection,
+        files: fake.tables.gitFileState.all().filter((row) => row.ownership === 'SHARED' && row.baseExists && row.pageId),
+      },
+    } as unknown as Parameters<typeof folderLinkFlags>[0],
+    rows,
+  );
+  return buildSnapshot(
     {
       id: 'project-1',
       name: 'Acme Relay',
@@ -184,18 +198,19 @@ const draft = () =>
       languages: fake.languages,
       branches: [{ id: 'main-version', name: 'Main', slug: 'main', isDefault: true }],
     } as unknown as Parameters<typeof buildSnapshot>[0],
-    fake.tables.page.all().map((page) => ({
+    rows.map((page) => ({
       config: null,
       translationKey: null,
       hidden: false,
       ...page,
+      ...flags(page),
       languageCode: 'en',
       createdAt: '2026-12-28T00:00:00.000Z',
       updatedAt: '2026-12-28T00:00:00.000Z',
     })) as unknown as Parameters<typeof buildSnapshot>[1],
     '2026-12-28T00:00:00.000Z',
   );
-
+};
 const FIXTURE = resolve(import.meta.dirname, 'fixtures/docusaurus-site');
 const fixture = new Map(
   readdirSync(FIXTURE, { recursive: true, withFileTypes: true })
@@ -557,14 +572,8 @@ describe('what an imported Docusaurus page keeps', () => {
     expect(at('guides/support').content).toBe(source('docs/guides/_support.mdx'));
   });
 
-  it('still reports links to and from a folder index as broken', () => {
-    // Defect #1375 (index.md): update the guide when this is fixed.
-    expect(brokenLinks()).toEqual([
-      'guides/webhooks -> ../reference/index.md',
-      'intro -> ./getting-started/installation',
-      'intro -> /docs/reference/errors',
-      'reference -> ./errors.md',
-    ]);
+  it('resolves links to and from a folder index without changing the source', () => {
+    expect(brokenLinks()).toEqual(['intro -> ./getting-started/installation', 'intro -> /docs/reference/errors']);
   });
 });
 
