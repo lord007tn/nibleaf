@@ -5033,6 +5033,7 @@
   "editor_history_confirm": "Ganti draf dengan entri ini? Salinan draf saat ini akan disimpan agar Anda dapat membatalkan pemulihan.",
   "editor_history_snapshottoolarge": "Draf saat ini atau entri terpilih terlalu besar untuk dipulihkan dengan aman.",
   "editor_history_grouprestorecontent": "Entri ini disimpan saat grup ini masih berupa halaman. Teksnya tidak dapat dipulihkan ke dalam grup.",
+  "editor_history_restoreconflict": "Draf telah berubah. Tidak ada yang dipulihkan. Tinjau perubahan sebelum mencoba lagi.",
   "editor_history_restored": "Halaman dipulihkan",
   "editor_history_added": "Ditambahkan",
   "editor_history_removed": "Dihapus",

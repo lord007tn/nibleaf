@@ -63,7 +63,7 @@ describe('page history panel', () => {
   const page = { id: 'page', title: 'Current', content: 'Current body', updatedAt: '2026-11-11T08:00:00.000Z' } as Page;
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
@@ -157,6 +157,86 @@ describe('page history panel', () => {
     expect(mocks.restore).toHaveBeenCalledExactlyOnceWith('project', 'page', { source: 'revision', entryId: 'revision' }, '2026-11-11T09:00:00.000Z');
     expect(onRestored).toHaveBeenCalledWith(expect.objectContaining({ content: 'Old body', title: 'Saved' }));
   });
+  const conflict = async () => {
+    mocks.restore.mockRejectedValueOnce(new ApiResponseError('Changed', 409, 'page:revision_conflict'));
+    await click('editor.history.restore');
+    await click('confirm');
+  };
+  const restoreDisabled = () => {
+    const button = [...host.querySelectorAll('button')].find((node) => node.textContent?.includes('editor.history.restore'));
+    return button?.getAttribute('aria-disabled') === 'true' || button?.disabled;
+  };
+  const newer = { expectedUpdatedAt: '2026-11-11T10:00:00.000Z', title: { before: 'Saved', after: 'Renamed' }, diff: { status: 'equal', lines: [] } };
+
+  it.each(['PAGE', 'GROUP'] as const)('requires a new confirmation against the latest %s after a restore conflict', async (kind) => {
+    const onRestored = vi.fn();
+    const target = { ...page, kind };
+    await render(true, onRestored, target);
+    await click('editor.history.compare');
+    let finishRefresh!: (result: typeof newer) => void;
+    mocks.compare.mockReturnValueOnce(
+      new Promise<typeof newer>((resolve) => {
+        finishRefresh = resolve;
+      }),
+    );
+    await conflict();
+    expect(host.textContent).not.toContain('editor.conflict.body');
+    expect(host.textContent).not.toContain('confirm');
+    const alert = host.querySelector('section [role="alert"]');
+    expect(alert?.textContent).toBe('editor.history.restoreConflict');
+    expect(isInaccessible(alert as Element)).toBe(false);
+    expect(restoreDisabled()).toBe(true);
+    expect(mocks.compare).toHaveBeenCalledTimes(2);
+    expect(mocks.history).toHaveBeenCalledTimes(1);
+    finishRefresh(newer);
+    await wait();
+    expect(host.textContent).toContain('Renamed');
+    expect(mocks.restore).toHaveBeenCalledTimes(1);
+    expect(onRestored).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
+    mocks.restore.mockResolvedValueOnce(target);
+    await click('editor.history.restore');
+    expect(mocks.restore).toHaveBeenCalledTimes(1);
+    await click('confirm');
+    expect(mocks.restore).toHaveBeenLastCalledWith('project', page.id, { source: 'revision', entryId: 'revision' }, newer.expectedUpdatedAt);
+    expect(onRestored).toHaveBeenCalledExactlyOnceWith(target);
+  });
+
+  it('blocks the stale comparison after a failed refresh until Retry loads the new draft', async () => {
+    await render();
+    await click('editor.history.compare');
+    mocks.compare.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(newer);
+    await conflict();
+    expect(restoreDisabled()).toBe(true);
+    expect(host.textContent).toContain('editor.history.error');
+    await click('common.retry');
+    expect(host.textContent).toContain('Renamed');
+    expect(restoreDisabled()).toBe(false);
+    expect(mocks.restore).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Restore disabled if the refreshed draft already matches the selected entry', async () => {
+    await render();
+    await click('editor.history.compare');
+    mocks.compare.mockResolvedValueOnce({ ...newer, title: { before: 'Saved', after: 'Saved' } });
+    await conflict();
+    expect(host.textContent).toContain('editor.history.noChanges');
+    expect(restoreDisabled()).toBe(true);
+    expect(mocks.restore).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps other conflicts in the confirmation without refreshing the comparison', async () => {
+    mocks.restore.mockRejectedValueOnce(new ApiResponseError('Address taken', 409, 'page:address_conflict'));
+    await render();
+    await click('editor.history.compare');
+    await click('editor.history.restore');
+    await click('confirm');
+    expect(host.textContent).toContain('confirm');
+    expect(host.textContent).not.toContain('editor.history.restoreConflict');
+    expect(mocks.compare).toHaveBeenCalledTimes(1);
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
   it('explains why a former page body cannot be restored to a group', async () => {
     const onRestored = vi.fn();
     mocks.restore.mockRejectedValueOnce(new ApiResponseError('Rejected', 422, 'page:group_restore_content'));
@@ -201,8 +281,7 @@ describe('page history panel', () => {
     await render(false, vi.fn(), { ...page, kind });
     await click('editor.history.compare');
     expect(host.textContent).toContain(limit);
-    const restore = [...host.querySelectorAll('button')].find((node) => node.textContent?.includes('editor.history.restore'));
-    expect(restore?.getAttribute('aria-disabled') === 'true' || restore?.disabled).toBe(true);
+    expect(restoreDisabled()).toBe(true);
     expect(host.textContent).toContain(notice);
     expect(mocks.restore).not.toHaveBeenCalled();
   });
