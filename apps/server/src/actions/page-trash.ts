@@ -479,7 +479,7 @@ const loadTrashBatch = async (tx: Tx, projectId: string, rows: TrashRow[]) => {
 
 /** The caller holds the project lock and replaces the draft in this transaction.
  * Never include a child that itself has a replacement. */
-export const trashRemovedPages = async (tx: Tx, projectId: string, removed: TreePage[], deletedById?: string) => {
+export const trashRemovedPages = async (tx: Tx, projectId: string, removed: TreePage[], deletedById?: string, { splitOversized = false } = {}) => {
   if (removed.length === 0) return;
   await purgeExpiredPageTrash(tx, projectId);
   const ids = new Set(removed.map((row) => row.id));
@@ -509,6 +509,19 @@ export const trashRemovedPages = async (tx: Tx, projectId: string, removed: Tree
   let batch: string[][] = [];
   let size = 0;
   for (const tree of trees) {
+    // Only orphaned version copies may be split. Try their connected tree
+    // alone so a size failure cannot follow a partial write of this batch.
+    if (splitOversized && tree.length > 1) {
+      try {
+        await write([tree]);
+      } catch (error) {
+        if (!(error instanceof AppError) || error.code !== 'page:trash_too_large') throw error;
+        for (let i = 0; i < tree.length; i += TRASH_BATCH_PAGES) {
+          await write(tree.slice(i, i + TRASH_BATCH_PAGES).map((id) => [id]));
+        }
+      }
+      continue;
+    }
     if (size && size + tree.length > TRASH_BATCH_PAGES) {
       await write(batch);
       batch = [];
@@ -517,7 +530,7 @@ export const trashRemovedPages = async (tx: Tx, projectId: string, removed: Tree
     batch.push(tree);
     size += tree.length;
   }
-  await write(batch);
+  if (batch.length) await write(batch);
 };
 
 export const deletePage = async (projectId: string, id: string, deletedById?: string | null, options: DeletePageOptions = {}) =>

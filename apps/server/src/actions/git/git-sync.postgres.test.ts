@@ -12,8 +12,14 @@ const remote = vi.hoisted(() => ({
   versionsUnavailable: false,
   rawFile: null as Buffer | null,
   timeoutRef: '',
+  noCompare: false,
+  compare: vi.fn(async (_url: string) => Response.json({ files: [] })),
   /** Pull request 1: its state on GitHub and the description Nibleaf last wrote. Number 2 is open, from `feature`. */
   pullState: 'open',
+  pullNumber: 1,
+  pulls: new Map<number, { headRepository?: string; baseBranch?: string; state: string }>(),
+  reads: [] as number[],
+  failRead: 0,
   pullBody: '',
   /** Runs while a preview is built; what it throws fails the build. */
   whilePreviewBuilds: null as (() => void) | null,
@@ -69,6 +75,12 @@ vi.mock('./github', () => ({
       return new Map([...(commit ?? [])].map(([path, content]) => [path, blobSha(content)]));
     };
     listMarkdownFiles = async () => [];
+    listRemovedFiles = remote.noCompare
+      ? undefined
+      : async (repository: string, base: string, head: string) => {
+          const { GitHubProvider } = await vi.importActual<typeof import('./github')>('./github');
+          return new GitHubProvider('token', (url) => remote.compare(String(url))).listRemovedFiles(repository, base, head);
+        };
     createCommit = async (input: { baseSha: string; files: Array<{ path: string; content: string | null }> }) => {
       const files = new Map(remote.repository?.commits.get(input.baseSha));
       for (const { path, content } of input.files) {
@@ -83,15 +95,20 @@ vi.mock('./github', () => ({
     createBranch = async (_repository: string, branch: string, sha: string) => remote.repository?.heads.set(branch, sha);
     updateBranch = async (_repository: string, branch: string, sha: string) => remote.repository?.heads.set(branch, sha);
     getPullRequest = async (_repository: string, number: number) => {
-      const headBranch = number === 1 ? 'nibleaf/docs' : 'feature';
+      remote.reads.push(number);
+      if (number === remote.failRead) throw new Error('GitHub is unavailable');
+      const headBranch = number === 2 ? 'feature' : 'nibleaf/docs';
       return answered({
         number,
         url: `https://github.com/acme/docs/pull/${number}`,
         title: 'Update docs',
-        state: number === 1 ? remote.pullState : 'open',
+        state: number === 2 ? 'open' : number === remote.pullNumber ? remote.pullState : 'closed',
         draft: true,
         baseBranch: 'main',
         headBranch,
+        headRepository: 'acme/docs',
+        publicRepository: true,
+        ...remote.pulls.get(number),
         headSha: remote.repository?.heads.get(headBranch) ?? '',
       });
     };
@@ -100,8 +117,9 @@ vi.mock('./github', () => ({
       return answered({
         ...input,
         publicRepository: true,
-        number: 1,
-        url: 'https://github.com/acme/docs/pull/1',
+        headRepository: 'acme/docs',
+        number: remote.pullNumber,
+        url: `https://github.com/acme/docs/pull/${remote.pullNumber}`,
         state: 'open',
         draft: true,
         headSha: remote.repository?.heads.get(input.headBranch) ?? '',
@@ -1003,6 +1021,8 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
     afterEach(() => {
       remote.repository = null;
       remote.timeoutRef = '';
+      remote.compare.mockReset();
+      remote.noCompare = false;
       remote.versionsUnavailable = false;
       remote.rawFile = null;
     });
@@ -1353,6 +1373,10 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       const DAY = 24 * 60 * 60 * 1000;
       afterEach(() => {
         remote.pullState = 'open';
+        remote.pullNumber = 1;
+        remote.pulls.clear();
+        remote.reads = [];
+        remote.failRead = 0;
         remote.whilePreviewBuilds = null;
         remote.onceAnswered = null;
       });
@@ -1386,17 +1410,20 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
           ?.previews[0]?.url?.split('/')
           .pop() ?? '';
       /** GitHub reports a change of the pull request; a sync it queues is run. */
-      const github = async (setup: Fixture, action: 'closed' | 'reopened', deliveryId: string = randomUUID()) => {
-        remote.pullState = action === 'closed' ? 'closed' : 'open';
+      const github = async (setup: Fixture, action: 'closed' | 'reopened', deliveryId: string = randomUUID(), number = 1) => {
+        const state = action === 'closed' ? 'closed' : 'open';
+        if (number === remote.pullNumber) remote.pullState = state;
+        const prior = remote.pulls.get(number);
+        if (prior) prior.state = state;
         const { default: app } = await import('@/modules/public/git/handlers');
         const body = JSON.stringify({
           action,
-          number: 1,
+          number,
           repository: { full_name: 'acme/docs' },
           pull_request: {
-            number: 1,
-            state: remote.pullState,
-            head: { ref: 'nibleaf/docs', repo: { full_name: 'acme/docs' } },
+            number,
+            state,
+            head: { ref: 'nibleaf/docs', repo: { full_name: prior?.headRepository ?? 'acme/docs' } },
             base: { ref: 'main' },
           },
         });
@@ -1623,6 +1650,201 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         expect(await stored(token)).toContain('Use it.');
         expect(await served(token)).not.toMatch(/Use it|Hello/);
       }, 60_000);
+
+      it.each([true, false])('saves a new PR on a reused branch (first close delivered: %s)', async (delivered) => {
+        const { setup, token } = await withPreview();
+        const projectId = setup.project.id;
+        const branch = 'nibleaf/docs';
+        if (delivered) await github(setup, 'closed');
+        remote.pullNumber = 3;
+        remote.pullState = 'open';
+        await edit(setup, 'Second pull request');
+        const pushed = await commit(setup);
+        expect(pushed).toMatchObject({ status: 'SUCCEEDED', pullRequestNo: 3 });
+        const current = postedToken();
+        expect(await opens(token)).toBe(false);
+        expect(await opens(current)).toBe(true);
+        const where = { connectionId: pushed.connectionId, branch };
+        const agreements = () => db.prisma.gitBranchAgreement.findMany({ where, orderBy: { path: 'asc' } });
+        const saved = await agreements();
+        expect(saved).toContainEqual(expect.objectContaining({ path, content: expect.stringContaining('Second pull request') }));
+        await github(setup, 'closed');
+        expect(await agreements()).toEqual(saved);
+        expect(await opens(current)).toBe(true);
+        const rows = await db.prisma.gitPullRequest.findMany({
+          where: { connectionId: pushed.connectionId, headBranch: branch },
+          orderBy: { number: 'asc' },
+          include: { previews: true },
+        });
+        expect(rows).toMatchObject([
+          { number: 1, state: 'closed', previews: [{ token, status: 'SUPERSEDED' }] },
+          { number: 3, state: 'open', previews: [{ token: current, status: 'READY' }] },
+        ]);
+        expect((await workflow.getGitWorkspaceStatus(projectId))?.pullRequests.map((pull) => pull.number)).toEqual([3]);
+        await github(setup, 'closed', randomUUID(), 3);
+        expect(await agreements()).toEqual([]);
+        expect(await opens(current)).toBe(false);
+        await github(setup, 'closed');
+        expect((await workflow.getGitWorkspaceStatus(projectId))?.pullRequests).toMatchObject([{ number: 3, state: 'closed' }]);
+        remote.pullNumber = 1;
+        await github(setup, 'reopened');
+        expect(await opens(await tokenOf(setup, 1))).toBe(true);
+        expect(await opens(token)).toBe(false);
+        expect(await opens(current)).toBe(false);
+      });
+
+      const sameBranch = (setup: Fixture, number: number, repository = 'acme/docs') =>
+        run(setup, {
+          sourceRef: 'nibleaf/docs',
+          sourceSha: remote.repository?.heads.get('nibleaf/docs'),
+          sourceRepository: repository,
+          pullRequestNumber: number,
+        });
+      const states = (setup: Fixture) =>
+        db.prisma.gitPullRequest.findMany({
+          where: { connection: { projectId: setup.project.id } },
+          orderBy: { number: 'asc' },
+          select: { number: true, state: true, headRepository: true },
+        });
+      const agreementsOnHead = (setup: Fixture) =>
+        db.prisma.gitBranchAgreement.findMany({
+          where: { connection: { projectId: setup.project.id }, branch: 'nibleaf/docs' },
+          orderBy: { path: 'asc' },
+        });
+
+      it('keeps our link and branch agreements through two forks using the same branch name', async () => {
+        const { setup, token } = await withPreview();
+        const original = await agreementsOnHead(setup);
+        expect(original.length).toBeGreaterThan(0);
+        for (const [number, repository] of [
+          [7, 'fork/docs'],
+          [8, 'other/docs'],
+        ] as const) {
+          remote.pulls.set(number, { headRepository: repository, state: 'open' });
+          expect(await sameBranch(setup, number, repository)).toMatchObject({ status: 'SUCCEEDED' });
+        }
+        expect(await states(setup)).toEqual([
+          { number: 1, state: 'open', headRepository: 'acme/docs' },
+          { number: 7, state: 'open', headRepository: 'fork/docs' },
+          { number: 8, state: 'open', headRepository: 'other/docs' },
+        ]);
+        expect(await tokenOf(setup, 1)).toBe(token);
+        expect(await opens(token)).toBe(true);
+        expect(await opens(await tokenOf(setup, 7))).toBe(true);
+        expect(await opens(await tokenOf(setup, 8))).toBe(true);
+        await github(setup, 'closed', randomUUID(), 7);
+        expect(await agreementsOnHead(setup)).toEqual(original);
+        await github(setup, 'closed');
+        expect(await agreementsOnHead(setup)).toEqual([]);
+        expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests).toMatchObject([
+          { number: 8, state: 'open' },
+          { number: 7, state: 'closed' },
+          { number: 1, state: 'closed' },
+        ]);
+        await run(setup, { sourceRef: 'nibleaf/docs' });
+        expect(await agreementsOnHead(setup)).toEqual([]);
+        expect((await states(setup))[2]?.state).toBe('open');
+      });
+
+      it('prefers the current base across two open PRs, then keeps the other base until its own close', async () => {
+        const { setup, token } = await withPreview();
+        remote.pulls.set(3, { state: 'open', baseBranch: 'release', headRepository: 'Acme/Docs' });
+        await sameBranch(setup, 3);
+        expect((await states(setup)).map((row) => row.state)).toEqual(['open', 'open']);
+        expect(await tokenOf(setup, 1)).toBe(token);
+        expect(await opens(token)).toBe(true);
+        await github(setup, 'closed');
+        expect(await agreementsOnHead(setup)).not.toEqual([]);
+        expect(await opens(await tokenOf(setup, 3))).toBe(true);
+        await github(setup, 'closed', randomUUID(), 3);
+        expect(await agreementsOnHead(setup)).toEqual([]);
+      });
+
+      it('keeps a legacy open row if a refresh fails, then retries without extra reads on ordinary pushes', async () => {
+        const { setup, token } = await withPreview();
+        remote.reads = [];
+        await edit(setup, 'Already open');
+        expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED' });
+        expect(remote.reads).toEqual([]);
+        await db.prisma.gitPullRequest.updateMany({ where: { connection: { projectId: setup.project.id } }, data: { headRepository: null } });
+        const last = await tokenOf(setup, 1);
+        expect(last).not.toBe(token);
+        remote.pullNumber = 3;
+        remote.failRead = 1;
+        await edit(setup, 'New pull request');
+        expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED', pullRequestNo: 3 });
+        expect(await opens(last)).toBe(true);
+        expect((await states(setup)).map((row) => row.state)).toEqual(['open', 'open']);
+        expect(await tokenOf(setup, 3)).toBe(postedToken());
+        remote.failRead = 0;
+        await sameBranch(setup, 3);
+        expect(await opens(last)).toBe(false);
+        expect((await states(setup))[0]).toMatchObject({ state: 'closed', headRepository: 'acme/docs' });
+      });
+
+      it('does not retire an older preview on an unconfirmed new number and honors a close during confirmation', async () => {
+        const { setup, token } = await withPreview();
+        remote.pullNumber = 3;
+        remote.pulls.set(1, { state: 'open' });
+        remote.onceAnswered = async () => {
+          remote.onceAnswered = async () => {
+            expect(await opens(token)).toBe(true);
+            expect(await tokenOf(setup, 1)).toBe(token);
+            expect((await workflow.getGitWorkspaceStatus(setup.project.id))?.pullRequests.map((pull) => pull.number)).toEqual([1]);
+            await github(setup, 'closed', randomUUID(), 3);
+          };
+        };
+        await edit(setup, 'New branch text');
+        await commit(setup);
+        expect((await states(setup)).map((row) => row.state)).toEqual(['open', 'closed']);
+        expect(await opens(token)).toBe(true);
+        expect(await agreementsOnHead(setup)).not.toEqual([]);
+      });
+
+      it('groups a legacy open branch with ours before limiting and ordering the ten newest groups', async () => {
+        const { setup, token } = await withPreview();
+        const { connectionId } = await db.prisma.gitPullRequest.findFirstOrThrow({ where: { connection: { projectId: setup.project.id } } });
+        await db.prisma.gitPullRequest.updateMany({ where: { connectionId }, data: { headRepository: null } });
+        await db.prisma.gitPullRequest.createMany({
+          data: Array.from({ length: 25 }, (_, i) => ({
+            connectionId,
+            number: 2 + i,
+            headBranch: i === 0 ? 'nibleaf/docs' : `fork-${Math.min(i, 11)}`,
+            headRepository: i === 0 ? 'ACME/docs' : 'fork/docs',
+            state: i === 24 ? 'pending' : 'closed',
+            createdAt: new Date(1),
+            baseBranch: 'main',
+            title: 'Fork',
+            url: 'https://github.com/acme/docs',
+          })),
+        });
+        expect(await tokenOf(setup, 1)).toBe(token);
+        const status = await workflow.getGitWorkspaceStatus(setup.project.id);
+        expect(status?.pullRequests.map((pull) => pull.number)).toEqual([1, 25, 12, 11, 10, 9, 8, 7, 6, 5]);
+      });
+
+      it('keeps the last close when a record and a close race', async () => {
+        const { setup, token } = await withPreview();
+        await db.prisma.gitBranchAgreement.deleteMany({ where: { connection: { projectId: setup.project.id }, branch: 'nibleaf/docs' } });
+        const [recorded] = await Promise.all([run(setup, { sourceRef: 'nibleaf/docs' }), github(setup, 'closed')]);
+        expect(recorded.status).toBe('SUCCEEDED');
+        expect(await agreementsOnHead(setup)).toEqual([]);
+        expect(await opens(token)).toBe(false);
+      });
+
+      it('asks when a reused branch was recreated from base while a newer draft exists', async () => {
+        const { setup } = await withPreview();
+        commitTo('main', Object.fromEntries(filesOn('nibleaf/docs')));
+        await edit(setup, 'First proposal');
+        await commit(setup);
+        remote.repository?.heads.set('nibleaf/docs', remote.repository.heads.get('main') ?? '');
+        remote.pullNumber = 3;
+        await edit(setup, 'New draft');
+        const asked = await commit(setup);
+        expect(asked.status).toBe('CONFLICT');
+        expect(asked.conflicts).toContainEqual(expect.objectContaining({ path, theirsContent: INTRO }));
+        expect((await pageAt(setup, 'intro')).content).toBe('New draft');
+      });
 
       it('keeps the link of a preview stored under its bare commit', async () => {
         const { setup, token } = await withPreview();
@@ -2402,6 +2624,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
           contentPath: 'docs',
           token: 'token',
         });
+        remote.compare.mockResolvedValueOnce(Response.json({ files: [{ status: 'removed', filename: 'docs/guide.md', sha: blobSha(INTRO) }] }));
         expect((await run(setup, { sourceRef: 'release' })).status).toBe('SUCCEEDED');
         expect(await pagesOf(setup)).toEqual(['guide']);
         expect((await pageAt(setup, 'guide')).id).toBe(page.id);
@@ -2473,6 +2696,7 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
         const page = await pageAt(setup, 'guide');
         await commit(setup);
         expect(filesOn('nibleaf/docs').has('docs/guide.mdx')).toBe(true);
+        remote.compare.mockResolvedValueOnce(Response.json({ files: [{ status: 'removed', filename: 'docs/guide.md', sha: blobSha(INTRO) }] }));
         await workflow.disconnectGitHub(setup.project.id, 'synthetic');
         await connect(setup);
         expect((await importDocs(setup)).status).toBe('SUCCEEDED');
@@ -2761,6 +2985,282 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       const pending = 'Waiting for review';
 
       const head = 'nibleaf/docs';
+      describe('base-only files after reconnect', () => {
+        const renamed = 'docs/start.mdx';
+        const removed = { status: 'removed', filename: path, sha: blobSha(INTRO) };
+        const rename = { status: 'renamed', filename: renamed, previous_filename: path, sha: blobSha(INTRO), deletions: 0, additions: 0, changes: 0 };
+        const compared = (files: unknown[]) => remote.compare.mockImplementation(async () => Response.json({ files }));
+        const reconnect = async (move = false) => {
+          const setup = await connected({ [path]: INTRO });
+          await importDocs(setup);
+          const { id, projectId } = await pageAt(setup, 'intro');
+          if (move) await db.prisma.page.update({ where: { id }, data: { slug: 'start', path: 'start' } });
+          else await trash.deletePage(projectId, id);
+          expect(await commit(setup)).toMatchObject({ status: 'SUCCEEDED' });
+          expect(filesOn(head).has(path)).toBe(false);
+          await workflow.disconnectGitHub(projectId, 'synthetic');
+          await connect(setup);
+          return { setup, id, sha: remote.repository?.heads.get(head) };
+        };
+
+        it.each([false, true])('keeps a clean removal across another sync and push (rename: %s)', async (move) => {
+          const { setup, id, sha } = await reconnect(move);
+          compared([move ? rename : removed]);
+          for (let i = 0; i < 2; i++) expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect(await pagesOf(setup)).toEqual(move ? ['start'] : []);
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn(head).has(path)).toBe(false);
+          if (move) {
+            expect((await pageAt(setup, 'start')).id).toBe(id);
+            expect(filesOn(head).get(renamed)).toBe(INTRO);
+          }
+          expect(remote.compare).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`/compare/main-0...${sha}?`));
+        });
+
+        it('imports an upstream addition alongside a clean removal in one comparison', async () => {
+          const { setup } = await reconnect();
+          commitTo('main', { 'docs/new.mdx': mdx('New', 'Upstream') });
+          compared([removed]);
+          expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect(await pagesOf(setup)).toEqual(['new']);
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn(head).has(path)).toBe(false);
+          expect(filesOn(head).get('docs/new.mdx')).toBe(mdx('New', 'Upstream'));
+          expect(remote.compare).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+          'changed base',
+          'changed rename base',
+          'absent provider method',
+          'edited rename',
+          'missing sha',
+          'limit',
+          'malformed',
+          'failure',
+          'no head',
+          'same head',
+        ])('asks before restoring an uncertain removal (%s)', async (kind) => {
+          const { setup } = await reconnect(kind.includes('rename'));
+          if (kind.startsWith('changed')) commitTo('main', { [path]: changed });
+          remote.noCompare = kind === 'absent provider method';
+          const skip = kind === 'no head' || kind === 'same head';
+          if (skip)
+            await db.prisma.gitConnection.update({
+              where: { projectId: setup.project.id },
+              data: { remoteHeadSha: kind === 'no head' ? null : 'main-0' },
+            });
+          if (kind === 'failure') remote.compare.mockImplementation(async () => Response.json({}, { status: 404 }));
+          else if (kind === 'limit') compared(Array.from({ length: 300 }, (_, index) => ({ status: 'added', filename: String(index) })));
+          else if (kind === 'malformed') compared([{}]);
+          else if (kind === 'missing sha') compared([{ ...removed, sha: undefined }]);
+          else if (kind === 'changed rename base') compared([rename]);
+          else if (kind === 'edited rename') compared([{ ...rename, changes: 1 }]);
+          else compared([removed]);
+          const asked = await importDocs(setup);
+          expect(asked).toMatchObject({
+            status: 'CONFLICT',
+            conflicts: [{ path, oursContent: null, theirsContent: kind.startsWith('changed') ? changed : INTRO }],
+          });
+          expect(remote.compare).toHaveBeenCalledTimes(skip || remote.noCompare ? 0 : 1);
+          await answer(setup, asked, 'OURS');
+          expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn(head).has(path)).toBe(false);
+          expect(await pagesOf(setup)).not.toContain('intro');
+        });
+
+        it('keeps an explicit restoration when a failed comparison recovers before the answer', async () => {
+          const { setup } = await reconnect();
+          remote.compare.mockResolvedValueOnce(Response.json({}, { status: 404 }));
+          const asked = await importDocs(setup);
+          expect(asked.status).toBe('CONFLICT');
+          compared([removed]);
+          await answer(setup, asked, 'THEIRS');
+          expect(await pagesOf(setup)).toEqual(['intro']);
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn(head).get(path)).toBe(INTRO);
+        });
+
+        it('uses the pinned branch before a later head sync restores the page', async () => {
+          const { setup, sha } = await reconnect();
+          commitTo(head, { [path]: changed });
+          compared([removed]);
+          expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect(remote.compare).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`/compare/main-0...${sha}?`));
+          expect(await pagesOf(setup)).toEqual([]);
+          expect(filesOn(head).get(path)).toBe(changed);
+          expect((await run(setup, { sourceRef: head })).status).toBe('SUCCEEDED');
+          expect(content.serializeGitPage(await pageAt(setup, 'intro'))).toBe(changed);
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn(head).get(path)).toBe(changed);
+        });
+
+        it('does not compare a fork pull against our head', async () => {
+          const { setup } = await reconnect();
+          await run(setup, { sourceRef: 'feature', pullRequestNumber: 2, sourceSha: 'main-0', sourceRepository: 'fork/docs' });
+          expect(remote.compare).not.toHaveBeenCalled();
+        });
+
+        it.each(['release-2', 'release'])('imports an unrelated upstream Markdown file beside %s without touching the draft', async (slug) => {
+          const setup = await connected({});
+          const page = await setup.createPage({ title: 'Release 2', slug, content: pending });
+          await commit(setup);
+          await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+          await connect(setup);
+          commitTo('main', { 'docs/release.md': INTRO });
+          compared([]);
+          expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect(remote.compare).toHaveBeenCalledTimes(1);
+          expect(await pageAt(setup, slug)).toMatchObject({ id: page.id, content: pending });
+          const other = slug === 'release' ? 'release-2' : 'release';
+          expect((await pageAt(setup, other)).content).toContain('Hello');
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(filesOn(head).get(`docs/${slug}.mdx`)).toContain(pending);
+          expect(filesOn(head).get(`docs/${other}.mdx`)).toContain('Hello');
+        });
+
+        it('leaves a linked draft at the old address alone when Markdown moved elsewhere', async () => {
+          const file = 'docs/guide.md';
+          const setup = await connected({ [file]: INTRO });
+          await importDocs(setup);
+          const { id, projectId } = await pageAt(setup, 'guide');
+          await db.prisma.page.update({ where: { id }, data: { slug: 'start', path: 'start' } });
+          const other = await setup.createPage({ title: 'Guide', slug: 'guide', content: pending });
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          await workflow.disconnectGitHub(projectId, 'synthetic');
+          await connect(setup);
+          compared([{ ...rename, previous_filename: file }]);
+          expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect(await pageAt(setup, 'guide')).toMatchObject({ id: other.id, content: pending });
+          expect((await pageAt(setup, 'start')).id).toBe(id);
+          expect(await pagesOf(setup)).toEqual(['guide', 'start']);
+        });
+
+        it.each([false, true])('rechecks the linked draft choice when comparison recovers (edited: %s)', async (edited) => {
+          const file = 'docs/guide.md';
+          const setup = await connected({});
+          const page = await setup.createPage({ title: 'Guide', slug: 'guide', content: pending });
+          await commit(setup);
+          await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+          await connect(setup);
+          commitTo('main', { [file]: INTRO });
+          remote.compare.mockResolvedValueOnce(Response.json({}, { status: 404 }));
+          const asked = await importDocs(setup);
+          expect(asked.conflicts).toMatchObject([{ path: file, oursContent: mdx('Guide', pending), theirsContent: INTRO }]);
+          compared([]);
+          if (edited) {
+            await pages.updatePage(setup.project.id, page.id, { content: 'Revised' });
+            await workflow.resolveGitConflict(setup.project.id, asked.conflicts[0]?.id ?? '', 'synthetic', 'OURS');
+            await workflow.processGitOperation(asked.id);
+            expect(await db.prisma.gitConflict.findMany({ where: { operationId: asked.id } })).toMatchObject([
+              { status: 'OPEN', oursContent: mdx('Guide', 'Revised'), theirsContent: INTRO },
+            ]);
+          } else await answer(setup, asked, 'OURS');
+          expect(await pagesOf(setup)).toEqual(['guide']);
+          expect(await pageAt(setup, 'guide')).toMatchObject({ id: page.id, content: edited ? 'Revised' : pending });
+        });
+
+        it('does not guess that an unoccupied address caused a numbered page when comparison fails', async () => {
+          const setup = await connected({});
+          const page = await setup.createPage({ title: 'Release 2', slug: 'release-2', content: pending });
+          await commit(setup);
+          await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+          await connect(setup);
+          commitTo('main', { 'docs/release.md': INTRO });
+          remote.noCompare = true;
+          const asked = await importDocs(setup);
+          expect(asked.conflicts).toMatchObject([{ path: 'docs/release.md', oursContent: null }]);
+          await answer(setup, asked, 'THEIRS');
+          expect(await pageAt(setup, 'release-2')).toMatchObject({ id: page.id, content: pending });
+          expect(await pagesOf(setup)).toEqual(['release', 'release-2']);
+        });
+
+        it('never links two paths to the same generated draft on comparison failure', async () => {
+          const setup = await connected({});
+          await setup.createPage({ title: 'Guide', slug: 'guide', content: pending });
+          await commit(setup);
+          await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+          await connect(setup);
+          commitTo('main', { 'docs/guide.md': INTRO, 'docs/guide/index.md': changed });
+          remote.noCompare = true;
+          const asked = await importDocs(setup);
+          expect(asked.conflicts).toMatchObject([{ oursContent: null }, { oursContent: null }]);
+        });
+
+        it.each([true, false])('handles a failed comparison on first connect (empty: %s)', async (empty) => {
+          const setup = await fixture();
+          if (!empty) await setup.createPage({ title: 'Other', slug: 'other', content: pending });
+          repository({});
+          remote.repository?.heads.set(head, 'main-0');
+          commitTo('main', { [path]: INTRO });
+          await connect(setup);
+          remote.compare.mockResolvedValueOnce(Response.json({}, { status: 404 }));
+          const operation = await importDocs(setup);
+          expect(operation.status).toBe(empty ? 'SUCCEEDED' : 'CONFLICT');
+          expect(await pagesOf(setup)).toEqual(empty ? ['intro'] : ['other']);
+        });
+
+        it('does not treat a previous head sync and last-page deletion as an empty first import', async () => {
+          const setup = await fixture();
+          repository({ [path]: INTRO });
+          remote.repository?.heads.set(head, 'main-0');
+          commitTo(head, { [path]: changed });
+          await connect(setup);
+          await run(setup, { sourceRef: head });
+          await trash.deletePage(setup.project.id, (await pageAt(setup, 'intro')).id);
+          await commit(setup);
+          remote.noCompare = true;
+          expect((await importDocs(setup)).status).toBe('CONFLICT');
+          expect(await pagesOf(setup)).toEqual([]);
+        });
+
+        it('offers the real draft of an edited rename when the MDX changed before reconnect', async () => {
+          const file = 'docs/guide.md';
+          const setup = await connected({ [file]: INTRO });
+          await importDocs(setup);
+          const { id, projectId } = await pageAt(setup, 'guide');
+          await commit(setup);
+          await pages.updatePage(projectId, id, { content: pending });
+          commitTo(head, { 'docs/guide.mdx': changed });
+          await workflow.disconnectGitHub(projectId, 'synthetic');
+          await connect(setup);
+          compared([{ ...rename, previous_filename: file, filename: 'docs/guide.mdx', sha: blobSha(changed), changes: 2 }]);
+          const asked = await importDocs(setup);
+          expect(asked.conflicts).toMatchObject([{ path: file, oursContent: mdx('Intro', pending), theirsContent: INTRO }]);
+          await answer(setup, asked, 'THEIRS');
+          expect(await pagesOf(setup)).toEqual(['guide']);
+          expect(await pageAt(setup, 'guide')).toMatchObject({ id, content: '\nHello' });
+        });
+
+        it.each(['OURS', 'THEIRS', 'CUSTOM'] as const)('shows the linked MDX draft and keeps one page after choosing %s', async (choice) => {
+          const file = 'docs/guide.md';
+          const setup = await connected({ [file]: INTRO });
+          await importDocs(setup);
+          const { id, projectId } = await pageAt(setup, 'guide');
+          await pages.updatePage(projectId, id, { content: pending });
+          await commit(setup);
+          await workflow.disconnectGitHub(projectId, 'synthetic');
+          await connect(setup);
+          compared([{ ...removed, filename: file }]);
+          const asked = await importDocs(setup);
+          expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path: file, oursContent: mdx('Intro', pending), theirsContent: INTRO }] });
+          expect(remote.compare).toHaveBeenCalledTimes(1);
+          if (choice === 'CUSTOM') {
+            await workflow.resolveGitConflict(projectId, asked.conflicts[0]?.id ?? '', 'synthetic', choice, mdx('Intro', 'Combined'));
+            await workflow.processGitOperation(asked.id);
+          } else await answer(setup, asked, choice);
+          expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+          expect((await commit(setup)).status).toBe('SUCCEEDED');
+          expect(await pagesOf(setup)).toEqual(['guide']);
+          expect((await pageAt(setup, 'guide')).id).toBe(id);
+          expect(filesOn(head).has(file)).toBe(false);
+          expect(filesOn(head).get('docs/guide.mdx')).toBe(
+            choice === 'CUSTOM' ? mdx('Intro', 'Combined') : choice === 'OURS' ? mdx('Intro', pending) : INTRO,
+          );
+        });
+      });
+
       const reconnectPending = async () => {
         const { setup, projectId, id } = await start(pending);
         await workflow.disconnectGitHub(projectId, 'synthetic');

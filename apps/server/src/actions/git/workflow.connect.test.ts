@@ -140,6 +140,7 @@ const fileStateWrites = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.role = 'admin';
+  mocks.prisma.$queryRaw.mockResolvedValue([]);
   mocks.providerTokens.length = 0;
   mocks.prisma.$transaction.mockImplementation(async (work: unknown) =>
     typeof work === 'function' ? work(mocks.prisma) : Promise.all(work as Promise<unknown>[]),
@@ -198,7 +199,7 @@ describe('Git route responses', () => {
         { status: 'CONFLICT', error: 'Git sync found a conflict. old text', conflicts: [] },
         { error: null },
       ],
-      pullRequests: [{ id: 'pr', previews: [{ status: 'FAILED', error: 'old text' }] }],
+      pullRequests: [{ id: 'pr', headRepository: null, previews: [{ status: 'FAILED', error: 'old text' }] }],
     });
     expect(await request('')).toMatchObject({
       lastSyncError: 'git:failed',

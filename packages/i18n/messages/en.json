@@ -277,6 +277,7 @@
   "editor_branch_merge": "Promote into main",
   "editor_branch_mergeconfirm": "Promote “{name}” into main? Main gets this version’s changes and the version is removed. Pages changed on main since the version was created are checked first.",
   "editor_branch_merged": "Promoted “{name}” into main",
+  "editor_branch_trimmedhistory": "Pages where some older revisions didn’t fit in History: {count}",
   "editor_branch_mergeerror": "Could not promote the version",
   "editor_branch_trigger": "Version: {name}",
   "editor_branch_switchtomain": "Switch to main",

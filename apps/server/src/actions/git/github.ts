@@ -2,7 +2,7 @@ import { themeRepositoryOwnershipForPath } from '@nibleaf/shared/theme-repositor
 import { Octokit, RequestError } from 'octokit';
 import { AppError } from '@/errors';
 import { GitSyncError, listingLimits } from './failure';
-import type { GitCommitInput, GitProviderClient, RemoteFile, RemotePullRequest } from './types';
+import type { GitCommitInput, GitProviderClient, RemoteFile, RemotePullRequest, RemovedFile } from './types';
 
 const BLOB_FETCH_CONCURRENCY = 8;
 const MAX_BLOB_SIZE = 2_000_000;
@@ -17,7 +17,7 @@ interface GitHubPull {
   state: string;
   draft?: boolean | null;
   base: { ref: string; repo?: { private: boolean } };
-  head: { ref: string; sha: string };
+  head: { ref: string; sha: string; repo?: { full_name: string } | null };
 }
 
 interface GitHubTreeFile {
@@ -72,6 +72,8 @@ const asPullRequest = (value: GitHubPull): RemotePullRequest => ({
   draft: value.draft === true,
   baseBranch: value.base.ref,
   headBranch: value.head.ref,
+  // A deleted fork can have no repo. Null in storage is reserved for pre-migration rows.
+  headRepository: value.head.repo?.full_name ?? '',
   headSha: value.head.sha,
 });
 
@@ -134,6 +136,35 @@ export class GitHubProvider implements GitProviderClient {
     );
     if (response.data.encoding !== 'base64') throw new GitHubProviderError('GitHub returned an unsupported blob encoding.');
     return Buffer.from(response.data.content.replace(/\s/g, ''), 'base64').toString('utf8');
+  }
+
+  async listRemovedFiles(repository: string, baseSha: string, headSha: string) {
+    const [owner, repo] = repoParts(repository);
+    // Pagination is for commits. Only page one has files, capped at 300.
+    const { data } = await this.request(
+      () => this.client.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `${baseSha}...${headSha}`, page: 1, per_page: 1 }),
+      'Could not compare the GitHub branches.',
+    );
+    if (!Array.isArray(data?.files) || data.files.length >= 300) return null;
+    const removed = new Map<string, RemovedFile>();
+    for (const file of data.files) {
+      if (typeof file?.filename !== 'string' || !file.filename) return null;
+      if (file.status !== 'removed' && file.status !== 'renamed') {
+        if (!['added', 'modified', 'changed', 'copied', 'unchanged'].includes(file.status)) return null;
+        continue;
+      }
+      const path = file.status === 'removed' ? file.filename : file.previous_filename;
+      if (typeof path !== 'string' || !path || removed.has(path)) return null;
+      // A rename carries the destination blob. It only identifies the old
+      // contents when the file was moved without edits.
+      const unchanged = file.status === 'removed' || (file.changes === 0 && file.additions === 0 && file.deletions === 0);
+      const sha = typeof file.sha === 'string' && /^[0-9a-f]{40}$/.test(file.sha) ? file.sha : null;
+      removed.set(path, {
+        oldSha: unchanged ? sha : null,
+        ...(file.status === 'renamed' && sha && { renamedTo: { path: file.filename, sha } }),
+      });
+    }
+    return removed;
   }
 
   async listMarkdownFiles(repository: string, ref: string, contentPath: string) {
