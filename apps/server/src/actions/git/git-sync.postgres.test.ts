@@ -1568,7 +1568,25 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect((await pageAt(setup, 'intro')).content).toBe('Hello again');
     }, 60_000);
 
-    it('imports what changed on the base branch while the repository was disconnected', async () => {
+    const answer = async (setup: Fixture, asked: Awaited<ReturnType<typeof importDocs>>, choice: 'OURS' | 'THEIRS') => {
+      await workflow.resolveGitConflict(setup.project.id, asked.conflicts[0]?.id ?? '', 'synthetic', choice);
+      await workflow.processGitOperation(asked.id);
+      const finished = await db.prisma.gitSyncOperation.findUniqueOrThrow({ where: { id: asked.id } });
+      expect(finished.status).toBe('SUCCEEDED');
+      return finished;
+    };
+
+    it('imports a changed base file on the first sync when there was no PR branch at connect', async () => {
+      const setup = await fixture();
+      await setup.createPage({ title: 'Intro', slug: 'intro', content: 'Hello' });
+      repository({ [path]: INTRO });
+      await connect(setup);
+      commitTo('main', { [path]: mdx('Intro', 'From Git') });
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', conflicts: [] });
+      expect((await pageAt(setup, 'intro')).content).toBe('\nFrom Git');
+    });
+
+    it('asks before importing what changed on the base branch while disconnected', async () => {
       const setup = await connected();
       await importDocs(setup);
       await commit(setup);
@@ -1577,7 +1595,10 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       commitTo('main', { 'docs/intro.mdx': '---\ntitle: "Intro"\n---\n\nFrom Git', 'docs/guides/setup.md': null });
 
       await connect(setup);
-      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [{ path: 'docs/intro.mdx', status: 'modified' }] });
+      const asked = await importDocs(setup);
+      expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path, status: 'OPEN' }] });
+      expect((await pageAt(setup, 'intro')).content).toBe('\nHello');
+      expect((await answer(setup, asked, 'THEIRS')).changedFiles).toMatchObject([{ path, status: 'modified' }]);
       expect((await pageAt(setup, 'intro')).content).toBe('\nFrom Git');
       expect(await pagesOf(setup)).toEqual(['guides/setup', 'intro']);
     }, 60_000);
@@ -2241,15 +2262,124 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       };
       const agreement = (connectionId: string, branch: string) =>
         db.prisma.gitBranchAgreement.findUnique({ where: { connectionId_branch_path: { connectionId, branch, path } } });
-      const answer = async (setup: Fixture, asked: Awaited<ReturnType<typeof importDocs>>, choice: 'OURS' | 'THEIRS') => {
-        await workflow.resolveGitConflict(setup.project.id, asked.conflicts[0]?.id ?? '', 'synthetic', choice);
-        await workflow.processGitOperation(asked.id);
-        expect(await db.prisma.gitSyncOperation.findUnique({ where: { id: asked.id } })).toMatchObject({ status: 'SUCCEEDED' });
-      };
       const changed = mdx('Intro', 'Changed upstream');
       const pending = 'Waiting for review';
 
       const head = 'nibleaf/docs';
+      const reconnectPending = async () => {
+        const { setup, projectId, id } = await start(pending);
+        await workflow.disconnectGitHub(projectId, 'synthetic');
+        await connect(setup);
+        return { setup, projectId, id };
+      };
+
+      it.each(['OURS', 'THEIRS'] as const)('asks about an edit awaiting review after reconnect and pushes the choice (%s)', async (choice) => {
+        const { setup, id } = await reconnectPending();
+        const draft = mdx('Intro', pending);
+        expect(filesOn(head).get(path)).toBe(draft);
+        const asked = await importDocs(setup);
+        expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path, oursContent: draft, theirsContent: INTRO }] });
+        expect(await pageAt(setup, 'intro')).toMatchObject({ id, content: pending });
+        await answer(setup, asked, choice);
+        expect(await agreement(asked.connectionId, 'main')).toMatchObject({ content: INTRO, deleted: false });
+        const expected = choice === 'OURS' ? draft : INTRO;
+        expect(content.serializeGitPage(await pageAt(setup, 'intro'))).toBe(expected);
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(filesOn(head).get(path)).toBe(expected);
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(content.serializeGitPage(await pageAt(setup, 'intro'))).toBe(expected);
+      });
+
+      it('asks about a restored draft after reconnect and a push that deleted the PR file', async () => {
+        const { setup, projectId, id } = await reconnectPending();
+        const { trashId } = await trash.deletePage(projectId, id);
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(filesOn(head).has(path)).toBe(false);
+        await trash.restorePageTrashItem(projectId, trashId);
+        expect(await importDocs(setup)).toMatchObject({ status: 'CONFLICT', conflicts: [{ path, theirsContent: INTRO }] });
+        expect(await pageAt(setup, 'intro')).toMatchObject({ id, content: pending });
+      });
+
+      it('asks on the first base sync after reconnect even if a push ran first', async () => {
+        const { setup } = await reconnectPending();
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(await importDocs(setup)).toMatchObject({ status: 'CONFLICT', conflicts: [{ path, theirsContent: INTRO }] });
+        expect((await pageAt(setup, 'intro')).content).toBe(pending);
+      });
+
+      it('offers the draft edited after reconnect on the first base sync', async () => {
+        const { setup, projectId, id } = await reconnectPending();
+        await pages.updatePage(projectId, id, { content: 'Still editing' });
+        const asked = await importDocs(setup);
+        expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path, oursContent: mdx('Intro', 'Still editing'), theirsContent: INTRO }] });
+        await answer(setup, asked, 'OURS');
+        expect((await pageAt(setup, 'intro')).content).toBe('Still editing');
+      });
+
+      it('honors Delete file after reconnect through a push and another base sync', async () => {
+        const { setup, projectId, id } = await reconnectPending();
+        const asked = await importDocs(setup);
+        expect(asked).toMatchObject({ status: 'CONFLICT', conflicts: [{ path }] });
+        await workflow.resolveGitConflict(projectId, asked.conflicts[0]?.id ?? '', 'synthetic', 'CUSTOM', null);
+        await workflow.processGitOperation(asked.id);
+        expect(await pagesOf(setup)).toEqual([]);
+        expect((await commit(setup)).status).toBe('SUCCEEDED');
+        expect(filesOn(head).has(path)).toBe(false);
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await pagesOf(setup)).toEqual([]);
+        expect(await trash.listPageTrash(projectId)).toMatchObject([{ rootPageId: id }]);
+      });
+
+      it('imports a later base edit when both branches shared a commit at reconnect', async () => {
+        const { setup, projectId, id } = await start();
+        await workflow.disconnectGitHub(projectId, 'synthetic');
+        remote.repository?.heads.set(head, 'main-0');
+        await connect(setup);
+        commitTo('main', { [path]: changed });
+        expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', conflicts: [] });
+        expect(await pageAt(setup, 'intro')).toMatchObject({ id, content: '\nChanged upstream' });
+      });
+
+      it('keeps the pending edit after reconnect when the file disappeared from main', async () => {
+        const { setup, projectId, id } = await start(pending);
+        await workflow.disconnectGitHub(projectId, 'synthetic');
+        commitTo('main', { [path]: null });
+        await connect(setup);
+        expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+        expect(await pageAt(setup, 'intro')).toMatchObject({ id, content: pending });
+      });
+
+      it('does not ask about header formatting alone after reconnect', async () => {
+        const { setup, projectId } = await start();
+        await workflow.disconnectGitHub(projectId, 'synthetic');
+        commitTo(head, { [path]: INTRO.replace('"Intro"', "'Intro'") });
+        commitTo('main', { [path]: INTRO.replace('"Intro"', 'Intro') });
+        await connect(setup);
+        expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', conflicts: [] });
+        expect(content.serializeGitPage(await pageAt(setup, 'intro'))).toBe(INTRO);
+      });
+
+      it('shows every differing file after reconnect and waits for the last choice', async () => {
+        const paths = Array.from({ length: 30 }, (_, i) => `docs/page-${i}.mdx`).sort();
+        const setup = await connected(Object.fromEntries(paths.map((file) => [file, INTRO])));
+        await importDocs(setup);
+        await commit(setup);
+        await workflow.disconnectGitHub(setup.project.id, 'synthetic');
+        commitTo('main', Object.fromEntries(paths.map((file) => [file, changed])));
+        await connect(setup);
+        const asked = await importDocs(setup);
+        expect(asked.status).toBe('CONFLICT');
+        const status = async () => (await workflow.getGitWorkspaceStatus(setup.project.id))?.operations.find((op) => op.id === asked.id);
+        expect((await status())?.conflicts.map((file) => file.path)).toEqual(paths);
+        for (const conflict of asked.conflicts.slice(1)) {
+          await workflow.resolveGitConflict(setup.project.id, conflict.id, 'synthetic', 'THEIRS');
+        }
+        expect((await status())?.status).toBe('CONFLICT');
+        expect((await pageAt(setup, 'page-0')).content).toBe('\nHello');
+        await answer(setup, asked, 'THEIRS');
+        expect(await db.prisma.page.count({ where: { projectId: setup.project.id, content: '\nChanged upstream' } })).toBe(30);
+      }, 60_000);
+
       const remove = async (setup: Fixture) => {
         commitTo('main', { [path]: null });
         expect((await importDocs(setup)).status).toBe('SUCCEEDED');
