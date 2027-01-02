@@ -10,8 +10,7 @@ const isFor = (target: Target | null, projectId: string, conflictId: string) => 
  * conflict's resolution until it settles: any other press, of any of the four
  * buttons, in the same tick or later, does nothing until then, and the
  * conflict stays busy while a resolution of it runs, from any instance
- * (leaving and coming back included). Another conflict, or another site, is
- * never made busy by it.
+ * (leaving and coming back included). A checklist shares this guard with other answers in its sync.
  *
  * The site, the conflict and the body are captured when the press happens.
  * The request is never cancelled or retried; a success refreshes its site's
@@ -19,8 +18,8 @@ const isFor = (target: Target | null, projectId: string, conflictId: string) => 
  * while the card it started in still shows that conflict (a language change
  * or a refetch keeps the card; leaving and coming back is a new one).
  */
-export function useGitConflictResolutionCommand(projectId: string, conflictId: string) {
-  const resolution = useGitConflictResolution(projectId, conflictId);
+export function useGitConflictResolutionCommand(projectId: string, conflictId: string, operationId?: string) {
+  const resolution = useGitConflictResolution(projectId, conflictId, operationId);
   const owner = useRef<Target | null>(null);
   const [owned, setOwned] = useState<Target | null>(null);
 
@@ -48,7 +47,7 @@ export function useGitConflictResolutionCommand(projectId: string, conflictId: s
     const current = { projectId, conflictId };
     owner.current = current;
     setOwned(current);
-    resolution.send({ projectId, conflictId, body: conflictResolutionBody(choice, custom) }).then(
+    resolution.send({ projectId, conflictId, operationId, body: conflictResolutionBody(choice, custom) }).then(
       () => release(current),
       (error: unknown) => {
         release(current);

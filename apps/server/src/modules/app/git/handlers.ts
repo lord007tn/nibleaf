@@ -10,6 +10,7 @@ import {
   queueGitOperation,
   resolveGitConflict,
   resolveGitConflicts,
+  retryGitOperation,
   rotateConnectionWebhookSecret,
 } from '@/actions/git/workflow';
 import { getContextMembership, getContextUserOrThrow, type HonoEnv } from '@/lib/hono/context';
@@ -43,6 +44,11 @@ const app = new Hono<HonoEnv>()
   .post('/operations', ...routes.operation, validator('json', gitOperationBody), async (ctx) => {
     const operation = await queueGitOperation(ctx.req.param('projectId') ?? '', getContextUserOrThrow().id, ctx.req.valid('json'));
     return ctx.json({ data: operation }, 202);
+  })
+  .post('/operations/:operationId/retry', ...routes.retry, async (ctx) => {
+    const operationId = ctx.req.param('operationId');
+    await retryGitOperation(ctx.req.param('projectId') ?? '', getContextUserOrThrow().id, operationId);
+    return ctx.json({ data: { operationId } }, 202);
   })
   .post('/conflicts/resolve', ...routes.resolveBatch, validator('json', gitConflictBatchBody), async (ctx) => {
     const result = await resolveGitConflicts(ctx.req.param('projectId') ?? '', getContextUserOrThrow().id, ctx.req.valid('json'));

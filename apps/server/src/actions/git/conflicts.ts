@@ -1,5 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { createJob, QueueNames } from '@nibleaf/bullmq';
+import { createHash } from 'node:crypto';
+import { createJob, getJob, QueueNames } from '@nibleaf/bullmq';
 import { type GitConflict, type GitConnection, type GitSyncOperation, Prisma, prisma } from '@nibleaf/database';
 import { MemberRole } from '@nibleaf/shared/constants';
 import { roleAtLeast } from '@nibleaf/shared/rbac';
@@ -60,15 +60,32 @@ const answerTransaction = async <T>(work: (tx: Prisma.TransactionClient) => Prom
   }
 };
 
+const lockMemberOperation = async (tx: Prisma.TransactionClient, projectId: string, actorUserId: string, operationId: string) => {
+  await lockOperation(tx, projectId, operationId);
+  const role = await activeSiteRole(projectId, actorUserId, tx);
+  if (!roleAtLeast(role ?? '', MemberRole.MEMBER)) throw new AppError({ code: 'auth:insufficient_role' });
+};
+
+// The transaction that put this row back in QUEUED identifies the round.
+// A manual retry sees the same row version, even after a lost acknowledgement.
+// A later reopen gets a new one, even with identical files or clock skew.
+const resumeJobId = async (tx: Prisma.TransactionClient, operationId: string) => {
+  const [row] = await tx.$queryRaw<{ version: string }[]>`
+    SELECT o.xmin::text AS version FROM git_sync_operation o
+    WHERE o.id = ${operationId} AND o.status = 'QUEUED'
+      AND NOT EXISTS (SELECT 1 FROM git_conflict WHERE "operationId" = o.id AND status = 'OPEN')`;
+  if (!row) throw changed();
+  return `${operationId}-resolved-${row.version}`;
+};
+
 const finish = async (tx: Prisma.TransactionClient, operationId: string, remaining: number) => {
   if (remaining) return;
   await tx.gitSyncOperation.update({ where: { id: operationId }, data: { status: 'QUEUED', error: null } });
+  return resumeJobId(tx, operationId);
 };
 
-// Enqueue only after commit. A new round of conflicts needs a new job ID,
-// but a lost acknowledgement must retry the same job, never the writes.
-const resume = async (operationId: string) => {
-  const jobId = `${operationId}-resolved-${randomUUID()}`;
+// Enqueue only after commit. Retry the job, never the writes.
+const resume = async (operationId: string, jobId: string) => {
   const enqueue = () => createJob(QueueNames.GIT, { name: 'process-git-operation', data: { operationId } }, { jobId });
   try {
     await enqueue();
@@ -77,12 +94,23 @@ const resume = async (operationId: string) => {
   }
 };
 
+export const retryGitOperation = async (projectId: string, actorUserId: string, operationId: string) => {
+  const jobId = await answerTransaction(async (tx) => {
+    await lockMemberOperation(tx, projectId, actorUserId, operationId);
+    return resumeJobId(tx, operationId);
+  });
+  // BullMQ keeps failed jobs and ignores an add with the same ID.
+  const job = await getJob(QueueNames.GIT, jobId);
+  if (!job) return resume(operationId, jobId);
+  const state = await job.getState();
+  if (state === 'unknown') return resume(operationId, jobId);
+  if (state === 'failed') await job.retry('failed', { resetAttemptsMade: true });
+};
+
 export const resolveGitConflicts = async (projectId: string, actorUserId: string, input: GitConflictBatchBody) => {
   const { operationId, conflictIds, resolution, revision } = input;
   const result = await answerTransaction(async (tx) => {
-    await lockOperation(tx, projectId, operationId);
-    const role = await activeSiteRole(projectId, actorUserId, tx);
-    if (!roleAtLeast(role ?? '', MemberRole.MEMBER)) throw new AppError({ code: 'auth:insufficient_role' });
+    await lockMemberOperation(tx, projectId, actorUserId, operationId);
     const operation = await tx.gitSyncOperation.findUniqueOrThrow({
       where: { id: operationId },
       include: { connection: { select: { id: true, settingsRevision: true } }, conflicts: { where: { status: 'OPEN' }, orderBy: { path: 'asc' } } },
@@ -110,11 +138,10 @@ export const resolveGitConflicts = async (projectId: string, actorUserId: string
         })),
     });
     const remaining = operation.conflicts.length - resolved;
-    await finish(tx, operationId, remaining);
-    return { resolved, remaining };
+    return { resolved, remaining, jobId: await finish(tx, operationId, remaining) };
   });
-  if (!result.remaining) await resume(operationId);
-  return result;
+  if (result.jobId) await resume(operationId, result.jobId);
+  return { resolved: result.resolved, remaining: result.remaining };
 };
 
 export const resolveGitConflict = async (
@@ -136,7 +163,7 @@ export const resolveGitConflict = async (
       where: { id: conflictId },
       include: { operation: { select: { status: true, connectionId: true } } },
     });
-    if (file.status !== 'OPEN') return { file, queued: false };
+    if (file.status !== 'OPEN') return { file, jobId: undefined };
     if (operation.status === 'RUNNING') throw running();
     if (resolution === 'CUSTOM' && customContent === undefined)
       throw badRequest('Custom resolution content is required. Use null to delete the file.');
@@ -156,9 +183,8 @@ export const resolveGitConflict = async (
       },
     });
     const remaining = await tx.gitConflict.count({ where: { operationId, status: 'OPEN' } });
-    await finish(tx, operationId, remaining);
-    return { file: updated, queued: remaining === 0 };
+    return { file: updated, jobId: await finish(tx, operationId, remaining) };
   });
-  if (result.queued) await resume(result.file.operationId);
+  if (result.jobId) await resume(result.file.operationId, result.jobId);
   return result.file;
 };
