@@ -34,7 +34,7 @@ const db = vi.hoisted(() => ({
   page: { findMany: vi.fn(), findFirst: vi.fn(), createMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn(), count: vi.fn() },
   comment: { groupBy: vi.fn(), updateMany: vi.fn() },
   audienceGrant: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
-  pageRevisionState: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
+  pageRevisionState: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
   pageRevision: { findFirst: vi.fn(), create: vi.fn() },
   pageGitImportSource: { findMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn() },
   language: { findMany: vi.fn() },
@@ -327,6 +327,10 @@ describe('mergeBranch', () => {
     ]);
     // Before the copies go, and their rows with them.
     expect(db.pageRevisionState.upsert.mock.invocationCallOrder[1]).toBeLessThan(db.page.deleteMany.mock.invocationCallOrder[0] ?? 0);
+    expect(db.pageRevisionState.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { projectId: 'project', pageId: { in: ['billing'] } },
+      data: { lastSnapshotAt: null },
+    });
     expect(db.pageRevisionState.deleteMany).not.toHaveBeenCalled();
   });
 
@@ -339,6 +343,7 @@ describe('mergeBranch', () => {
     await promoteImportReplacementBranch('project', 'v2', undefined, undefined, true, [copyOf('billing'), copyOf('intro')]);
     expect(db.pageRevisionState.deleteMany.mock.calls).toEqual([[{ where: { projectId: 'project', pageId: { in: ['billing', 'intro'] } } }]]);
     expect(db.pageRevisionState.upsert).not.toHaveBeenCalled();
+    expect(db.pageRevisionState.updateMany).not.toHaveBeenCalled();
   });
 
   it('puts the main page in its history before promoting a version', async () => {
