@@ -101,7 +101,9 @@ it.each(['entry', 'navigation'])('offers one manual reload for a missing route o
   expect([...document.querySelectorAll('button')].filter((button) => button.textContent === 'dashboard.reload')).toHaveLength(1);
   if (when === 'navigation') {
     expect(document.querySelector('[data-reload-notice]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain('error.unexpected');
     await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="deploy.close"]')?.click());
     expect(document.querySelector('button')?.textContent).toBe('dashboard.reload');
   }
+  expect(document.querySelector('[data-main-content]')?.textContent).toContain('error.unexpected');
 });

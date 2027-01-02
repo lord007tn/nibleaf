@@ -24,9 +24,12 @@ function ErrorComponent({ error }: ErrorComponentProps) {
     return (
       <div className="grid min-h-screen place-items-center bg-background" data-main-content="" role="status" tabIndex={-1} ref={target}>
         {!target && (
-          <Button onClick={() => window.location.reload()} type="button">
-            {t('dashboard.reload')}
-          </Button>
+          <div className="flex flex-col items-center gap-3 px-6 text-center">
+            <p className="text-muted-foreground text-sm">{t('error.unexpected')}</p>
+            <Button onClick={() => window.location.reload()} type="button">
+              {t('dashboard.reload')}
+            </Button>
+          </div>
         )}
       </div>
     );
