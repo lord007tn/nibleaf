@@ -5126,6 +5126,7 @@
   "editor_history_restore": "Restaurar",
   "editor_history_confirm": "¿Reemplazar el borrador con esta entrada? Se guardará una copia del borrador actual para poder deshacer la restauración.",
   "editor_history_snapshottoolarge": "El borrador actual o la entrada seleccionada es demasiado grande para restaurarlo de forma segura.",
+  "editor_history_grouprestorecontent": "Esta entrada se guardó cuando este grupo era una página. Su texto no se puede restaurar en un grupo.",
   "editor_history_restored": "Página restaurada",
   "editor_history_added": "Añadido",
   "editor_history_removed": "Eliminado",

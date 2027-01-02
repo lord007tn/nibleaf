@@ -100,6 +100,60 @@ describe.skipIf(process.env.PAGE_HISTORY_INTEGRATION !== '1')('page history Post
     expect(restored).toMatchObject({ title: 'Guide', content: 'Original' });
   });
 
+  it('shows the former page text in Compare but refuses to restore it onto the group without changing history', async () => {
+    const { project, page } = await fixture();
+    const { createImportHistory, saveOverwrittenPage } = await import('./import-overwrite');
+    // Git keeps a deleted page with surviving children as their group.
+    const group = await db.prisma.$transaction(async (tx) => {
+      await saveOverwrittenPage(tx, createImportHistory(author), page, { content: '' });
+      return tx.page.update({ where: { id: page.id }, data: { kind: 'GROUP', content: '' } });
+    });
+    const where = { projectId: project.id, pageId: group.id };
+    const revisions = await db.prisma.pageRevision.findMany({ where });
+    const [entry] = revisions;
+    assert.isDefined(entry);
+    const selection = { source: 'revision' as const, entryId: entry.id };
+    const compared = await history.comparePageHistory(project.id, group.id, selection);
+    expect(compared.diff).toMatchObject({
+      status: 'changed',
+      lines: expect.arrayContaining([{ kind: 'removed', text: page.content }]),
+    });
+    await expect(
+      history.restorePageHistory(project.id, group.id, { ...selection, expectedUpdatedAt: compared.expectedUpdatedAt }, author),
+    ).rejects.toMatchObject({ status: 422, code: 'page:group_restore_content' });
+    expect(await db.prisma.page.findUniqueOrThrow({ where: { id: group.id } })).toEqual(group);
+    expect(await db.prisma.pageRevision.findMany({ where })).toEqual(revisions);
+    expect(await db.prisma.pageRevisionState.count({ where })).toBe(0);
+  });
+
+  it('restores group settings at the current parent, position and address', async () => {
+    const { project, page } = await fixture();
+    const group = await db.prisma.page.create({
+      data: {
+        projectId: project.id,
+        branchId: page.branchId,
+        languageId: page.languageId,
+        kind: 'GROUP',
+        title: 'Setup',
+        slug: 'setup',
+        path: 'setup',
+      },
+    });
+    await pages.updatePage(project.id, group.id, { title: 'Welcome' }, author);
+    const entry = await db.prisma.pageRevision.findFirstOrThrow({ where: { pageId: group.id } });
+    const moved = await db.prisma.page.update({
+      where: { id: group.id },
+      data: { parentId: page.id, position: 3, path: 'guide/setup' },
+    });
+    const restored = await history.restorePageHistory(
+      project.id,
+      group.id,
+      { source: 'revision', entryId: entry.id, expectedUpdatedAt: moved.updatedAt.toISOString() },
+      author,
+    );
+    expect(restored).toMatchObject({ title: group.title, parentId: page.id, position: 3, path: moved.path, kind: 'GROUP' });
+  });
+
   it('compares and restores a group without moving its children and keeps the restore undoable', async () => {
     const { project, page } = await fixture();
     const group = await db.prisma.page.create({

@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { computeAccessibleName, getRole, isInaccessible } from 'dom-accessibility-api';
-import { act, type ReactNode } from 'react';
+import { act, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiResponseError } from '@/hooks/api/client-helpers';
 import type { Page } from '@/hooks/api/types';
 import PageHistoryPanel from './page-history-panel';
 
@@ -20,12 +21,25 @@ vi.mock('@nibleaf/design-system/components/ui/sheet', () => ({
   SheetDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,
 }));
 vi.mock('@nibleaf/design-system/components/ui/action-dialog', () => ({
-  ActionDialog: ({ open, onConfirm }: { open: boolean; onConfirm: () => Promise<void> }) =>
-    open ? (
-      <button type="button" onClick={() => void onConfirm()}>
-        confirm
-      </button>
-    ) : null,
+  ActionDialog: ({
+    open,
+    onConfirm,
+    errorMessage,
+  }: {
+    open: boolean;
+    onConfirm: () => Promise<void>;
+    errorMessage: (error: unknown) => string | undefined;
+  }) => {
+    const [error, setError] = useState<string>();
+    return open ? (
+      <>
+        <button type="button" onClick={() => void onConfirm().catch((cause) => setError(errorMessage(cause)))}>
+          confirm
+        </button>
+        {error ? <p role="alert">{error}</p> : null}
+      </>
+    ) : null;
+  },
 }));
 vi.mock('@/hooks/api/page-history', () => ({
   pageHistoryQueryOptions: (_project: string, _page: string, source: string) => ({
@@ -143,6 +157,19 @@ describe('page history panel', () => {
     expect(mocks.restore).toHaveBeenCalledExactlyOnceWith('project', 'page', { source: 'revision', entryId: 'revision' }, '2026-11-11T09:00:00.000Z');
     expect(onRestored).toHaveBeenCalledWith(expect.objectContaining({ content: 'Old body', title: 'Saved' }));
   });
+  it('explains why a former page body cannot be restored to a group', async () => {
+    const onRestored = vi.fn();
+    mocks.restore.mockRejectedValueOnce(new ApiResponseError('Rejected', 422, 'page:group_restore_content'));
+    await render(true, onRestored, { ...page, kind: 'GROUP', content: '' });
+    await click('editor.history.compare');
+    expect(host.textContent).toContain('Old body');
+    await click('editor.history.restore');
+    await click('confirm');
+    expect(host.querySelector('[role=alert]')?.textContent).toBe('editor.history.groupRestoreContent');
+    expect(onRestored).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
   it('restores a group by its own id and confirms the restored title', async () => {
     const group = { ...page, id: 'group', kind: 'GROUP' as const };
     const restored = { ...group, title: 'Saved' };

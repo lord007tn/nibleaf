@@ -232,13 +232,12 @@ export default function PageHistoryPanel({
         confirmLabel={t('editor.history.restore')}
         cancelLabel={t('common.cancel')}
         fallbackErrorMessage={errorMessage}
-        errorMessage={(error) =>
-          isEditorRevisionConflict(error)
-            ? t('editor.conflict.body')
-            : error instanceof ApiResponseError && error.reason === 'history_snapshot_too_large'
-              ? t('editor.history.snapshotTooLarge')
-              : undefined
-        }
+        errorMessage={(error) => {
+          if (isEditorRevisionConflict(error)) return t('editor.conflict.body');
+          if (!(error instanceof ApiResponseError)) return;
+          if (error.code === 'page:group_restore_content') return t('editor.history.groupRestoreContent');
+          if (error.reason === 'history_snapshot_too_large') return t('editor.history.snapshotTooLarge');
+        }}
         onConfirm={async () => {
           if (!selected || !compared || !canRestore) return;
           setRestoring(true);
