@@ -58,7 +58,14 @@ const record = (value: unknown): Record<string, unknown> | undefined =>
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 
-const normalizedContentPath = (value = 'content'): string => value.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+const normalizedContentPath = (value = 'content'): string => {
+  const path = value.replace(/\\/g, '/');
+  let start = 0;
+  let end = path.length;
+  while (start < end && path[start] === '/') start++;
+  while (end > start && path[end - 1] === '/') end--;
+  return path.slice(start, end);
+};
 
 /** Keeps Unicode letters and digits (Arabic slugs stay readable) and encodes
  * everything else so a page path can never escape or alias another file. */
