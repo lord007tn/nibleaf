@@ -54,7 +54,8 @@ function RootDocument({ children }: { children: ReactNode }) {
       <body>
         <ThemeProvider>
           <ConfirmProvider>
-            <AppUpdate t={t} onReload={() => window.location.reload()}>
+            {/* Admin API calls use the dashboard origin for cookies, so only this origin can confirm an admin update. */}
+            <AppUpdate checkOnReturn t={t} onReload={() => window.location.reload()}>
               {children}
             </AppUpdate>
           </ConfirmProvider>
