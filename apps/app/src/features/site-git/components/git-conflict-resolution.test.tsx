@@ -91,7 +91,8 @@ const status = (projectId: string) => ({
   lastSyncedAt: '2026-11-15T09:00:00.000Z',
   operations: [
     {
-      id: `operation-${projectId}`,
+      // The tests that move a mounted card between sites need the same operation key as well as the same conflict ID.
+      id: 'operation',
       kind: 'PULL',
       status: 'CONFLICT',
       commitMessage: null,
@@ -388,6 +389,19 @@ describe('once sent, a resolution is never cancelled, retried or misreported', (
     expect(mocks.error).toHaveBeenCalledTimes(1);
     expect(refreshed()).toEqual([]);
     expect(tab.textarea('docs/intro.md')?.value).toBe('');
+  });
+
+  it('keeps a custom draft when an older server prepends a new operation on refresh', async () => {
+    const tab = page();
+    await tab.open('site-a');
+    await tab.type('docs/intro.md', 'draft in progress');
+    const current = status('site-a');
+    const newer = { ...current.operations[0], id: 'newer', conflicts: [conflict(C3, 'docs/new.md')] };
+    mocks.statusGet.mockImplementationOnce(async () => json(200, { data: { ...current, operations: [newer, ...current.operations] } }));
+    await act(async () => void client.refetchQueries({ queryKey: detail('site-a') }));
+    await settle();
+    expect(tab.textarea('docs/new.md')?.value).toBe('ours of docs/new.md');
+    expect(tab.textarea('docs/intro.md')?.value).toBe('draft in progress');
   });
 
   it('keeps the custom text, the request and its busy state through a refetch and a language change', async () => {

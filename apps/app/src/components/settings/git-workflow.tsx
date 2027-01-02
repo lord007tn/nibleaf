@@ -8,7 +8,7 @@ import { Skeleton } from '@nibleaf/design-system/components/ui/skeleton';
 import { StatusBadge } from '@nibleaf/design-system/components/ui/status-badge';
 import { useLocale } from '@nibleaf/i18n/react';
 import { AlertTriangle, Check, ExternalLink, GitCommit, GitPullRequest, RefreshCw, ShieldCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { SecretInput } from '@/components/secret-input';
 import { env } from '@/env';
@@ -382,7 +382,15 @@ export function GitWorkflow({
       {connection.operations.map((item) => {
         const open = item.conflicts.filter((file) => file.status === 'OPEN');
         // A server without checklist support still accepts individual answers.
-        if (item.conflictBatch === undefined) return open.map((file) => <GitConflictCard conflict={file} key={file.id} projectId={projectId} />);
+        if (item.conflictBatch === undefined) {
+          return (
+            <Fragment key={item.id}>
+              {open.map((file) => (
+                <GitConflictCard conflict={file} key={file.id} projectId={projectId} />
+              ))}
+            </Fragment>
+          );
+        }
         const retry = item.status === 'QUEUED' && item.conflicts.some((file) => file.status === 'RESOLVED');
         if (!open.length && !retry) return null;
         return (
