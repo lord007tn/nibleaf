@@ -58,9 +58,10 @@ If you already connected your Docusaurus repository:
 
 1. On GitHub, create a new repository with only a README file, so that its `main`
    branch exists.
-2. In the Nibleaf editor, delete the starter pages. If one of them has the same
-   address as one of your folders, such as `getting-started`, your folder gets
-   another address, such as `getting-started-2`.
+2. Check the starter pages in the editor. On the first pull, a folder can take
+   the address of an untouched starter introduction. If you edited the page or
+   added a comment or a child page, Nibleaf keeps it and gives the folder an
+   address such as `getting-started-2`.
 3. Open **Settings → Import**, choose **Git repository**, and select
    **Configure in Git settings**.
 4. Create a token for the new repository and connect it, as described in
@@ -84,9 +85,9 @@ If you already connected your Docusaurus repository:
      The page text changed only if you edited it in Nibleaf.
 10. Merge the pull request on GitHub.
 
-The pull request renames your `.md` files to `.mdx`, so GitHub can show the old
-names as removed. A page whose address changed gets a new file name too, such as
-`reference-2.mdx` for `reference/index.md`. When it rewrites a file, Nibleaf keeps
+The first push renames `.md` files to `.mdx` and moves a folder's index file.
+For example, GitHub shows `reference/index.md` as removed and `reference.mdx` as added.
+When it rewrites a file, Nibleaf keeps
 the title, description and icon, writes `hidden: true` or `noindex: true` when set,
 and adds the files of a Nibleaf site that can run on its own.
 
@@ -102,12 +103,12 @@ steps 4 and 6.
 
 | In Docusaurus | In Nibleaf | What to do |
 | --- | --- | --- |
-| Pages and nested folders | Kept. Folders become groups. | Nothing. |
+| Pages and nested folders | Kept. Folders without an index file become groups. | Nothing. |
 | `draft: true`, `unlisted: true` | Hidden, even from readers with the address. | Check the file names under **Recent operations**. Show a page only when everyone with site access may read it. |
 | `noindex: true`, `robots: noindex` | Kept out of search. | Readers can still open the page. |
 | Order (`sidebars.js`, `sidebar_position`) | Lost. Pages and groups are sorted by file name. Links in `sidebars.js` are dropped. | Drag pages and groups into order in the editor. Add links to other sites again under **Settings → Appearance → Navbar**, in **Anchors**. |
 | `_category_.json` | Lost. A group is named after its folder, and generated index pages are gone. | Use **Rename** on each group. If readers need an index page, write one with links to the group's pages. |
-| `index.md` in a folder | Changed. It becomes a page beside the group. Both want the folder's address, so one of them gets a number suffix, such as `/reference-2`. A folder with only an `index.md` becomes a page, not a group. | If the folder has other pages, rename the file, for example to `overview.md`. |
+| `index.md` or `index.mdx` in a folder | The index is the folder's landing page. For example, `reference/index.md` becomes `/reference`, with `/reference/errors` beneath it. | Check the page tree. Earlier imports keep their existing addresses, including `/reference-2`. |
 | `title` and `description` | Kept if the value is on one line. A value over several lines is lost: readers see only its first line, such as `>`. Titles are cut at 200 characters and descriptions at 500. Without a `title`, the first `#` heading becomes the title. | Before you import, put each value on one line and shorten long ones. |
 | A `#` heading at the top of a page | Kept in the text, so readers see it under the page title. | Delete it if the page also has a `title`. Otherwise, move it to `title`. |
 | `sidebar_label` | Lost. | Set **Sidebar title** in **Page settings → More options**. |
@@ -119,7 +120,7 @@ steps 4 and 6.
 | `import` and `export` declarations | The reader hides complete imports (including `import type`), simple variable exports and simple `export function` or `export default function` declarations. Functions with nested blocks can remain visible. | Keep declarations together. Leave a blank line between the group and any text before or after it. Preview complex statements. |
 | Custom React components | Unsupported components are omitted. | Review the warnings and replace missing content with text or a [Nibleaf component](/product/markdown-mdx). |
 | Shared parts, such as `_support.mdx` | Each file becomes a page. Its content does not appear where you used it. | Check who can read the separate page before publishing. |
-| Links to a file, such as `./setup.md` | Kept, also with a heading such as `./setup.md#install`, if neither page moves. Links to or from a page that moves break, such as an `index.md` that becomes `/reference-2`. | Fix links to files you renamed, and the links inside every page that moved. |
+| Links to a file, such as `./setup.md` | Nibleaf keeps the link text. Publish checks still report links to and from an index file as broken, for example `../reference/index.md` and `./errors.md` inside that index. | Check both directions and fix broken links before publishing. |
 | Links without `.md`, or starting with `/docs/` | Break if the page's address changed. | Link to the file or the new address. |
 | Heading IDs such as `{#install}` | The first heading with this ID gets the link. Later duplicates get a number suffix. | Use unique IDs. The Svelte markers `{#each}`, `{#if}`, `{#await}`, `{#key}` and `{#snippet}` stay visible. |
 | Images in `static` or next to pages | Lost. Pages still point to the old place. | Upload each image in the editor. |

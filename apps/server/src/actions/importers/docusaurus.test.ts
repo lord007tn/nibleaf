@@ -352,7 +352,7 @@ describe('connecting a Docusaurus repository', () => {
   });
 
   it('imports the docs when they arrive after connecting, and nothing outside the docs path', async () => {
-    // Defect #1114 (versions and translations) and #1111 (reference-2): update the guide when this is fixed.
+    // Defect #1114 (versions and translations): update the guide when this is fixed.
     expect(await importSite()).toMatchObject({ status: 'SUCCEEDED' });
 
     // No blog post, no version 1.0, no French page.
@@ -364,16 +364,14 @@ describe('connecting a Docusaurus repository', () => {
       'PAGE guides/support',
       'PAGE guides/webhooks',
       'PAGE intro',
-      'GROUP reference',
+      'PAGE reference',
       'PAGE reference/errors',
-      'PAGE reference-2',
     ]);
     const everything = JSON.stringify(fake.tables.page.all());
     for (const text of ['Version 2.0 is out', 'documentation for version 1.0', 'Envoyez']) expect(everything).not.toContain(text);
   });
 
-  it('gives a folder another address when a starter page already has its address', async () => {
-    // Defect #1113: update the guide when this is fixed.
+  it('gives a folder another address when an edited starter page already has its address', async () => {
     await fake.prisma.page.create({
       data: {
         projectId: 'project-1',
@@ -414,16 +412,35 @@ describe('connecting a Docusaurus repository', () => {
     expect(at('guides/fr/intro').content).toBe('Bonjour');
   });
 
-  it('gives the number suffix to the page or the group, whichever comes second, and no group to a folder with only an index', async () => {
-    // Defect #1111: update the guide when this is fixed.
+  it('uses the index as the parent regardless of file order or folder depth', async () => {
     await importFiles([
       ['docs/early/index.md', 'Index'],
       ['docs/early/later.md', 'Later'],
       ['docs/late/earlier.md', 'Earlier'],
       ['docs/late/index.md', 'Index'],
+      ['docs/late/nested/first.md', 'First'],
+      ['docs/late/nested/index.mdx', 'Nested'],
       ['docs/only/index.md', 'Index'],
     ]);
-    expect(outline()).toEqual(['PAGE early', 'GROUP early-2', 'PAGE early-2/later', 'GROUP late', 'PAGE late/earlier', 'PAGE late-2', 'PAGE only']);
+    expect(outline()).toEqual([
+      'PAGE early',
+      'PAGE early/later',
+      'PAGE late',
+      'PAGE late/earlier',
+      'PAGE late/nested',
+      'PAGE late/nested/first',
+      'PAGE only',
+    ]);
+    expect(at('late/nested').parentId).toBe(at('late').id);
+    expect(at('late/nested/first').parentId).toBe(at('late/nested').id);
+  });
+
+  it('leaves a root index in file order', async () => {
+    await importFiles([
+      ['docs/first.md', 'First'],
+      ['docs/index.md', 'Index'],
+    ]);
+    expect(outline()).toEqual(['PAGE first', 'PAGE index']);
   });
 
   it('reads only the first line of a title or description, and cuts long ones', async () => {
@@ -473,7 +490,7 @@ describe('connecting a Docusaurus repository', () => {
         'docs/guides/support.mdx',
         'docs/intro.mdx',
         'docs/reference/errors.mdx',
-        'docs/reference-2.mdx',
+        'docs/reference.mdx',
       ]),
     );
     const intro = commits.find((file) => file.path === 'docs/intro.mdx')?.content;
@@ -516,7 +533,7 @@ describe('what an imported Docusaurus page keeps', () => {
 
   it('names groups after their folder and orders everything by file name', () => {
     // Defect #1110: update the guide when this is fixed.
-    expect(groups().map((row) => row.title)).toEqual(['Getting Started', 'Guides', 'Reference']);
+    expect(groups().map((row) => row.title)).toEqual(['Getting Started', 'Guides']);
     // sidebar_position says configuration comes first, sidebars.js that the introduction does.
     const inOrder = (parentId: unknown) =>
       fake.tables.page
@@ -524,7 +541,7 @@ describe('what an imported Docusaurus page keeps', () => {
         .filter((row) => row.parentId === parentId)
         .sort((a, b) => Number(a.position) - Number(b.position))
         .map((row) => row.slug);
-    expect(inOrder(null)).toEqual(['getting-started', 'guides', 'intro', 'reference', 'reference-2']);
+    expect(inOrder(null)).toEqual(['getting-started', 'guides', 'intro', 'reference']);
     expect(inOrder(groups()[0]?.id)).toEqual(['01-installation', 'configuration']);
     expect(JSON.stringify(fake.tables.page.all())).not.toMatch(/Start here|How-to guides|Status page/);
   });
@@ -540,13 +557,13 @@ describe('what an imported Docusaurus page keeps', () => {
     expect(at('guides/support').content).toBe(source('docs/guides/_support.mdx'));
   });
 
-  it('keeps links between pages that did not move, and reports the others as broken', () => {
-    // Defect #1111 (index.md): update the guide when this is fixed.
+  it('still reports links to and from a folder index as broken', () => {
+    // Defect #1375 (index.md): update the guide when this is fixed.
     expect(brokenLinks()).toEqual([
       'guides/webhooks -> ../reference/index.md',
       'intro -> ./getting-started/installation',
       'intro -> /docs/reference/errors',
-      'reference-2 -> ./errors.md',
+      'reference -> ./errors.md',
     ]);
   });
 });
@@ -566,9 +583,9 @@ it('keeps /docs/ in the addresses when the docs are in a docs folder inside the 
   expect(brokenLinks()).not.toContain('docs/intro -> /docs/reference/errors');
 });
 
-it('keeps hidden ReadMe pages hidden, splits a page from its subpages, and leaves images on ReadMe', async () => {
+it('keeps hidden ReadMe pages hidden, nests subpages under their page, and leaves images on ReadMe', async () => {
   // The route docs/product/migrate-from-readme.mdx gives for docs that can't be in a public repository.
-  // Defects #1111 (index.md) and #1109 (images): update the guide when these are fixed.
+  // Defect #1109 (images): update the guide when this is fixed.
   const root = resolve(import.meta.dirname, 'fixtures/readme-export');
   await importFiles(
     readdirSync(root, { recursive: true, withFileTypes: true })
@@ -582,14 +599,14 @@ it('keeps hidden ReadMe pages hidden, splits a page from its subpages, and leave
     'GROUP getting-started',
     'PAGE getting-started/install',
     'PAGE getting-started/webhooks',
-    'GROUP getting-started/webhooks-2',
-    'PAGE getting-started/webhooks-2/retries',
+    'PAGE getting-started/webhooks/retries',
     'GROUP guides',
     'PAGE guides/internal-notes',
     'PAGE guides/limits',
     'PAGE guides/status-page',
   ]);
   expect(at('getting-started/install')).toMatchObject({ title: 'Install the agent', description: null });
+  expect(at('getting-started/webhooks/retries').parentId).toBe(at('getting-started/webhooks').id);
   expect(at('guides/internal-notes').hidden).toBe(true);
   expect(at('getting-started/install').content).toContain('https://files.readme.io/1a2b3c-dashboard.png');
 });

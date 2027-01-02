@@ -2,6 +2,7 @@ import { createHash, createHmac, randomUUID } from 'node:crypto';
 import type { Prisma } from '@nibleaf/database';
 import { PAGE_REVISION_MAX_BYTES } from '@nibleaf/shared/page-history';
 import { MAX_PAGE_CONTENT_BYTES } from '@nibleaf/shared/page-limits';
+import { findBrokenInternalLinks } from '@nibleaf/shared/publish-checks';
 import { themeRepositoryOwnershipForPath } from '@nibleaf/shared/theme-repository';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { renameConflict } from './failure';
@@ -1316,6 +1317,262 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
 
     const path = 'docs/intro.mdx';
     const hiddenIntro = INTRO.replace('\n---\n', '\nhidden: true\n---\n');
+
+    it.each(['md', 'mdx'])('imports a folder index.%s as the parent without changing relative links (#1111)', async (extension) => {
+      const setup = await connected({
+        [`docs/reference/index.${extension}`]: '[Errors](./errors.md)',
+        'docs/reference/errors.md': 'Errors',
+        'docs/guides/setup.md': `[Reference](../reference/index.${extension})`,
+      });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const landing = await pageAt(setup, 'reference');
+      expect(await pagesOf(setup)).toEqual(['guides/setup', 'reference', 'reference/errors']);
+      expect(landing.kind).toBe('PAGE');
+      expect((await pageAt(setup, 'reference/errors')).parentId).toBe(landing.id);
+      const snapshot = await deployments.getCurrentSnapshot(setup.project.id);
+      expect(
+        findBrokenInternalLinks(snapshot)
+          .map(({ href }) => href)
+          .sort(),
+      ).toEqual([`../reference/index.${extension}`, './errors.md']);
+      expect(landing.content).toBe('[Errors](./errors.md)');
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect(await pageAt(setup, 'reference')).toEqual(landing);
+      commitTo('main', { 'docs/reference/extra.md': 'Another file' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, 'reference/extra')).parentId).toBe(landing.id);
+    });
+
+    it.each(['reference', 'a/b'])('keeps later children under %s after merging the generated files (#1111)', async (folder) => {
+      const setup = await connected({ [`docs/${folder}/index.md`]: 'Landing', [`docs/${folder}/errors.md`]: 'Errors' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const landing = await pageAt(setup, folder);
+      expect((await commit(setup)).status).toBe('SUCCEEDED');
+      expect(filesOn('nibleaf/docs').has(`docs/${folder}/index.md`)).toBe(false);
+      expect(filesOn('nibleaf/docs').has(`docs/${folder}.mdx`)).toBe(true);
+      const head = remote.repository?.heads.get('nibleaf/docs');
+      if (!head) throw new Error('Missing commit');
+      remote.repository?.heads.set('main', head);
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      commitTo('main', { [`docs/${folder}/extra.md`]: 'Another file' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pagesOf(setup)).toEqual([folder, `${folder}/errors`, `${folder}/extra`]);
+      expect((await pageAt(setup, `${folder}/extra`)).parentId).toBe(landing.id);
+    });
+
+    it('keeps guide.md separate from a guide folder without an index (#1111)', async () => {
+      const setup = await connected({ 'docs/guide.md': 'Guide', 'docs/guide/first.md': 'First' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const group = await pageAt(setup, 'guide-2');
+      expect(group.kind).toBe('GROUP');
+      expect((await pageAt(setup, 'guide')).kind).toBe('PAGE');
+      expect((await pageAt(setup, 'guide-2/first')).parentId).toBe(group.id);
+      commitTo('main', { 'docs/guide/extra.md': 'Extra' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, 'guide-2/extra')).parentId).toBe(group.id);
+    });
+
+    it.each(['index.md', 'INDEX.MD'])('prefers the exact landing address when %s and index.mdx coexist (#1111)', async (file) => {
+      const setup = await connected({ [`docs/a/${file}`]: 'First', 'docs/a/index.mdx': 'Second', 'docs/a/b.md': 'Child' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const landing = await pageAt(setup, 'a');
+      expect((await pageAt(setup, 'a/b')).parentId).toBe(landing.id);
+      commitTo('main', { 'docs/a/c.md': 'Later' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect(await pagesOf(setup)).toEqual(['a', 'a-2', 'a/b', 'a/c']);
+      expect((await pageAt(setup, 'a/c')).parentId).toBe(landing.id);
+    });
+
+    const addStarter = (setup: Fixture) =>
+      db.prisma.page.create({
+        data: {
+          projectId: setup.project.id,
+          branchId: setup.branch.id,
+          languageId: setup.language.id,
+          title: starterContent.STARTER_GETTING_STARTED_TITLE,
+          icon: starterContent.STARTER_GETTING_STARTED_ICON,
+          slug: 'getting-started',
+          path: 'getting-started',
+          content: starterContent.STARTER_GETTING_STARTED_CONTENT,
+        },
+      });
+
+    it('gives a folder the address of an untouched starter on the first sync (#1113)', async () => {
+      const setup = await fixture();
+      await addStarter(setup);
+      repository({ 'docs/getting-started/installation.md': SETUP });
+      await connect(setup);
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const folder = await pageAt(setup, 'getting-started');
+      expect(await pagesOf(setup)).toEqual(['getting-started/installation']);
+      expect(folder.kind).toBe('GROUP');
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect(await pageAt(setup, 'getting-started')).toEqual(folder);
+    });
+
+    it.each(['OPEN', 'RETURNED', 'reader check'])(
+      'keeps a starter referenced by a proposal or reader check (%s) in both imports (#1113)',
+      async (reason) => {
+        const setup = await fixture();
+        const starter = await addStarter(setup);
+        const { id: pageId, projectId, title, content } = starter;
+        if (reason === 'reader check') {
+          await db.prisma.readerCheck.create({
+            data: { projectId, languageCode: 'en', question: 'Where do I begin?', targets: [{ pageId, sectionId: 'start' }] },
+          });
+        } else {
+          await db.prisma.changeProposal.create({
+            data: {
+              projectId,
+              pageId,
+              pagePath: starter.path,
+              languageCode: 'en',
+              baseVersion: 1,
+              baseTitle: title,
+              baseContent: content,
+              title,
+              content: 'Proposed edit',
+              status: reason,
+            },
+          });
+        }
+        const target = { projectId, branchId: starter.branchId, languageId: starter.languageId };
+        expect(await persistence.removeImportPlaceholders(target)).toBe(0);
+        repository({ 'docs/getting-started/installation.md': SETUP });
+        await connect(setup);
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await pagesOf(setup)).toEqual(['getting-started', 'getting-started-2/installation']);
+        expect(await pageAt(setup, 'getting-started')).toEqual(starter);
+      },
+    );
+
+    it('keeps the starter when the only incoming child is too large after decoding (#1113)', async () => {
+      const setup = await fixture();
+      const starter = await addStarter(setup);
+      remote.rawFile = Buffer.alloc(700_000, 0xff);
+      const file = 'docs/getting-started/large.md';
+      repository({ [file]: remote.rawFile.toString('utf8') });
+      await connect(setup);
+      expect((await importDocs(setup)).changedFiles).toContainEqual(expect.objectContaining({ path: file, reason: 'too-large' }));
+      expect(await pageAt(setup, 'getting-started')).toEqual(starter);
+    });
+
+    it('rolls back starter removal when a later file cannot be applied (#1113)', async () => {
+      const setup = await fixture();
+      const starter = await addStarter(setup);
+      await db.prisma.language.create({ data: { projectId: setup.project.id, code: 'zh', label: 'Chinese' } });
+      repository({ 'docs/getting-started/installation.md': SETUP, 'docs/zh/intro.md': INTRO });
+      await connect(setup);
+      await expect(importDocs(setup)).rejects.toThrow('outside the');
+      expect(await pageAt(setup, 'getting-started')).toEqual(starter);
+      expect(await pagesOf(setup)).toEqual(['getting-started']);
+    });
+
+    it.each([false, true])('keeps an indexed folder together when the starter is edited: %s (#1111, #1113)', async (edited) => {
+      const setup = await fixture();
+      const starter = await addStarter(setup);
+      if (edited) await db.prisma.page.update({ where: { id: starter.id }, data: { content: 'Keep my changes' } });
+      repository({ 'docs/getting-started/index.md': INTRO, 'docs/getting-started/first.md': SETUP });
+      await connect(setup);
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      const folder = edited ? 'getting-started-2' : 'getting-started';
+      const landing = await pageAt(setup, folder);
+      expect(landing.kind).toBe('PAGE');
+      expect(landing.id).not.toBe(starter.id);
+      expect((await pageAt(setup, `${folder}/first`)).parentId).toBe(landing.id);
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      commitTo('main', { 'docs/getting-started/next.md': 'Next' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, `${folder}/next`)).parentId).toBe(landing.id);
+      if (edited) expect(await pageAt(setup, 'getting-started')).toMatchObject({ id: starter.id, content: 'Keep my changes' });
+    });
+
+    it.each(['edit', 'child', 'comment', 'revision', 'grant', 'review', 'source', 'Git file', 'later pull'])(
+      'keeps a starter with %s (#1113)',
+      async (reason) => {
+        const setup = await fixture();
+        const starter = await addStarter(setup);
+        const { projectId, id: pageId, branchId, languageId } = starter;
+        if (reason === 'edit') await db.prisma.page.update({ where: { id: pageId }, data: { content: 'Our product' } });
+        if (reason === 'child') await setup.createPage({ title: 'Child', slug: 'child', parentId: pageId, path: 'getting-started/child' });
+        if (reason === 'comment') {
+          const user = await db.prisma.user.create({ data: { name: 'Writer', email: `${randomUUID()}@example.com` } });
+          userIds.push(user.id);
+          await db.prisma.comment.create({ data: { projectId, pageId, userId: user.id, body: 'Keep' } });
+        }
+        if (reason === 'revision')
+          await db.prisma.pageRevision.create({ data: { projectId, pageId, title: 'Old', content: 'Old', contentBytes: 6, reason: 'autosave' } });
+        if (reason === 'grant') {
+          const audience = await db.prisma.audience.create({ data: { projectId, name: 'Readers' } });
+          await db.prisma.audienceGrant.create({ data: { projectId, pageId, scopeKey: `PAGE:${pageId}`, audienceId: audience.id } });
+        }
+        if (reason === 'review')
+          await db.prisma.pageTranslationReview.create({
+            data: {
+              projectId,
+              pageId,
+              sourcePageId: 'source',
+              sourceHash: 'hash',
+              sourceTitle: 'Source',
+              decision: 'reviewed',
+              reviewedAt: new Date(),
+            },
+          });
+        if (reason === 'source')
+          await db.prisma.pageGitImportSource.create({ data: { projectId, pageId, branchId, languageId, path: 'docs/start.md' } });
+        const before = await pageAt(setup, 'getting-started');
+        repository({});
+        await connect(setup);
+        if (reason === 'Git file') {
+          const connection = await db.prisma.gitConnection.findUniqueOrThrow({ where: { projectId } });
+          await db.prisma.gitFileState.create({
+            data: { connectionId: connection.id, branchId, languageId, pageId, path: 'docs/start.md', baseExists: false },
+          });
+        }
+        if (reason === 'later pull') expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        commitTo('main', { 'docs/getting-started/installation.md': SETUP });
+        expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+        expect(await pageAt(setup, 'getting-started')).toEqual(before);
+        expect(await pageAt(setup, 'getting-started-2/installation')).toMatchObject({ kind: 'PAGE' });
+      },
+    );
+
+    it.each([true, false])('keeps a legacy split tree (numbered index: %s) and a numbered starter folder (#1111, #1113)', async (numberedIndex) => {
+      const setup = await fixture();
+      const starter = await addStarter(setup);
+      repository({ 'docs/reference/index.md': 'Reference', 'docs/reference/errors.md': 'Errors', 'docs/getting-started/intro.md': INTRO });
+      await connect(setup);
+      // The same files and ledger as a pre-fix site. Recreate its stored tree and leave the ledger intact.
+      await db.prisma.page.update({ where: { id: starter.id }, data: { content: 'Edited' } });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      await db.prisma.page.update({ where: { id: starter.id }, data: { content: starter.content } });
+      const index = await pageAt(setup, 'reference');
+      const child = await pageAt(setup, 'reference/errors');
+      if (numberedIndex) await db.prisma.page.update({ where: { id: index.id }, data: { path: 'reference-2', slug: 'reference-2' } });
+      const slug = numberedIndex ? 'reference' : 'reference-2';
+      const group = await db.prisma.page.create({
+        data: {
+          projectId: setup.project.id,
+          branchId: setup.branch.id,
+          languageId: setup.language.id,
+          kind: 'GROUP',
+          title: 'Reference',
+          slug,
+          path: slug,
+        },
+      });
+      await db.prisma.page.update({ where: { id: child.id }, data: { parentId: group.id, path: `${slug}/errors` } });
+      const rows = () => db.prisma.page.findMany({ where: { projectId: setup.project.id }, orderBy: { id: 'asc' } });
+      const before = await rows();
+      expect(await importDocs(setup)).toMatchObject({ status: 'SUCCEEDED', changedFiles: [] });
+      expect(await rows()).toEqual(before);
+      commitTo('main', { 'docs/reference/extra.md': 'Extra', 'docs/getting-started/more.md': 'More' });
+      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
+      expect((await pageAt(setup, `${slug}/extra`)).parentId).toBe(group.id);
+      expect((await pageAt(setup, 'getting-started-2/more')).kind).toBe('PAGE');
+      expect(await rows()).toEqual(expect.arrayContaining(before));
+      expect(await rows()).toHaveLength(before.length + 2);
+    });
 
     it.each(['main', 'nibleaf/docs'])('does not mark a restriction on %s as applied by reading the other branch', async (branch) => {
       const setup = await fixture();

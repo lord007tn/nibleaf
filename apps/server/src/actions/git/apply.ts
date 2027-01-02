@@ -3,8 +3,10 @@ import { importedPageIcon } from '@nibleaf/shared/page-icons';
 import { oversizedPageContent } from '@nibleaf/shared/page-limits';
 import { themeContentLocation } from '@nibleaf/shared/theme-repository';
 import { joinPath, slugifyUnicode } from '@nibleaf/shared/utils';
+import { HAS_ATTACHMENTS } from '../import-draft';
 import { createImportHistory, type ImportHistory, saveOverwrittenPage } from '../import-overwrite';
 import { deriveTitle, humanize, serializeGitPage } from '../importers/content';
+import { isExactStarterPage, referencedStarters } from '../importers/starter-page';
 import { deletePage, lockProjectTree } from '../page-trash';
 import { type GitOverwrite, saveGitHistory } from './apply-batches';
 import { GitSyncError } from './failure';
@@ -47,6 +49,7 @@ export type ObservedPage = {
   icon: string | null;
   hidden: boolean;
   config: Prisma.JsonValue;
+  translationKey?: string | null;
 };
 
 /** One page change computed by reconciliation. */
@@ -65,6 +68,10 @@ export interface GitApplyContext {
   observed: ReadonlyMap<string, ObservedPage>;
   /** Keeps the text the sync writes over in each page's history. */
   history?: ImportHistory;
+  /** Only a pull of the site's own base branch may replace an untouched starter. */
+  pullConnectionId?: string;
+  /** Repository folder (relative to this scope) to the page of its tracked index file. */
+  indexPages?: ReadonlyMap<string, string>;
 }
 
 /** The folders and the page name a repository file stands for: an index file is its folder's page. */
@@ -199,6 +206,87 @@ const pageData = (raw: string, existingIcon?: string | null) => {
 
 type TreeRow = { id: string; parentId: string | null; kind: 'PAGE' | 'GROUP'; slug: string; path: string; title: string; position: number };
 
+// Called under the project lock. Only an initial import of new files can
+// displace a signup introduction. Never remove it for a skipped file.
+const releaseStarterAddresses = async (tx: Prisma.TransactionClient, context: GitApplyContext, tree: TreeRow[], changes: GitContentChange[]) => {
+  const { pullConnectionId: connectionId, projectId, observed } = context;
+  if (!connectionId || !tree.length || changes.some((change) => change.pageId)) return tree;
+  const candidates = tree.filter((row) => {
+    const before = observed.get(row.id);
+    return (
+      row.kind === 'PAGE' &&
+      !row.parentId &&
+      row.position === 0 &&
+      before &&
+      before.translationKey === null &&
+      isExactStarterPage({ ...before, slug: row.slug, translationKey: before.translationKey })
+    );
+  });
+  if (!candidates.length) return tree;
+
+  const folders = new Set<string>();
+  for (const change of changes) {
+    if (change.type !== 'write') continue;
+    const location = themeContentLocation(change.path, context.snapshot, context.contentPath);
+    if (!location?.relative.includes('/')) continue;
+    const segment = location.relative.split('/')[0];
+    if (!segment || context.indexPages?.has(segment)) continue;
+    const slug = slugifyUnicode(segment);
+    if (!candidates.some((row) => row.slug === slug) || folders.has(slug)) continue;
+    // A previous import may already have allocated a numbered group.
+    if (tree.some((row) => row.kind === 'GROUP' && !row.parentId && row.title === humanize(segment))) continue;
+    if (oversizedPageContent(readGitFile(change.content).body) === null) folders.add(slug);
+  }
+  const ids = candidates
+    .filter((row) => folders.has(row.slug))
+    .map((row) => row.id)
+    .sort();
+  if (!ids.length || (await tx.gitSyncOperation.findFirst({ where: { connectionId, status: 'SUCCEEDED' }, select: { id: true } }))) return tree;
+
+  // FOR UPDATE blocks new attachments. Re-read after any pending autosave.
+  await tx.$queryRaw`SELECT id FROM "page" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
+  const tracked = await tx.gitFileState.findMany({ where: { connectionId, pageId: { in: ids } }, select: { pageId: true } });
+  const starters = await tx.page.findMany({
+    where: { projectId, id: { in: ids }, children: { none: {} }, gitImportSource: null, NOT: HAS_ATTACHMENTS },
+  });
+  const referenced = await referencedStarters(tx, projectId, ids);
+  const remove = starters
+    .filter((row) => {
+      const before = observed.get(row.id);
+      return (
+        before && sameRevision(before, row) && isExactStarterPage(row) && !referenced.has(row.id) && !tracked.some((file) => file.pageId === row.id)
+      );
+    })
+    .map((row) => row.id);
+  if (!remove.length) return tree;
+  await tx.page.deleteMany({ where: { projectId, id: { in: remove } } });
+  return tree.filter((row) => !remove.includes(row.id));
+};
+
+// A folder's first file claims its position in the sidebar. If it has an
+// index, place that page first, even when a child sorts before the index.
+const parentsFirst = (changes: GitContentChange[], context: GitApplyContext) => {
+  const indexes = new Map<string, GitContentChange>();
+  for (const change of changes) {
+    if (change.type !== 'write' || change.pageId || !/\/index\.mdx?$/i.test(change.path)) continue;
+    if (!themeContentLocation(change.path, context.snapshot, context.contentPath)?.relative.includes('/')) continue;
+    const folder = change.path.slice(0, change.path.lastIndexOf('/'));
+    if (!indexes.has(folder)) indexes.set(folder, change);
+  }
+  if (!indexes.size) return changes;
+  const ordered = new Set<GitContentChange>();
+  for (const change of changes) {
+    if (change.type === 'write' && !change.pageId) {
+      for (let slash = change.path.indexOf('/'); slash >= 0; slash = change.path.indexOf('/', slash + 1)) {
+        const index = indexes.get(change.path.slice(0, slash));
+        if (index) ordered.add(index);
+      }
+    }
+    ordered.add(change);
+  }
+  return [...ordered];
+};
+
 /**
  * Creates pages for repository files Nibleaf has no page for yet. The sibling
  * index is read once under the project lock (nothing else can create pages
@@ -211,6 +299,7 @@ class PageCreator {
   private readonly bySlug = new Map<string, Set<string>>();
   private readonly maxPosition = new Map<string, number>();
   private readonly groups: TreeRow[];
+  private readonly indexes = new Map<string, { id: string; path: string }>();
   private readonly newPages = new Map<string, { id: string; path: string; moved: boolean }>();
   private readonly scope: { projectId: string; branchId: string; languageId: string };
 
@@ -222,6 +311,14 @@ class PageCreator {
     this.scope = { projectId: context.projectId, branchId: context.branch.id, languageId: context.language.id };
     this.groups = rows.filter((row) => row.kind === 'GROUP');
     for (const row of rows) this.remember(row.parentId, row.slug, row.position);
+    if (context.indexPages?.size) {
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      for (const [folder, id] of context.indexPages) {
+        const row = byId.get(id);
+        // An older sync may already have split the children into a numbered group.
+        if (row?.kind === 'PAGE' && !this.findGroup(row.parentId, folder.split('/').at(-1) ?? '').existing) this.indexes.set(folder, row);
+      }
+    }
   }
 
   private key(parentId: string | null) {
@@ -302,10 +399,12 @@ class PageCreator {
     const location = this.location(path);
     const { folders, name } = fileAddress(location.relative);
     let parent: { id: string | null; path: string | null } = { id: null, path: null };
+    let folder = '';
     for (const segment of folders) {
+      folder = joinPath(folder, segment);
       // When a section moves together, the page just placed at its root is the parent.
       const root = this.newPages.get(joinPath(parent.path, slugifyUnicode(segment) || UNNAMED.group));
-      parent = root && (moving || root.moved) ? root : await this.group(parent, segment);
+      parent = this.indexes.get(folder) ?? (root && (moving || root.moved) ? root : await this.group(parent, segment));
     }
     return { parent, slug: this.uniqueSlug(parent.id, name, UNNAMED.page), location };
   }
@@ -314,6 +413,10 @@ class PageCreator {
     const { parent, slug, location } = await this.destination(path);
     const { title, ...fields } = newPage(raw, location.relative, undefined, flags);
     const created = await this.insert(parent, 'PAGE', title, slug, fields);
+    if (/\/index$/i.test(location.relative) && !this.findGroup(parent.id, fileAddress(location.relative).name).existing) {
+      const folder = location.relative.slice(0, -'/index'.length);
+      if (!this.indexes.has(folder)) this.indexes.set(folder, created);
+    }
     this.newPages.set(created.path, { id: created.id, path: created.path, moved: false });
     return created.id;
   }
@@ -431,7 +534,7 @@ export const applyGitContentChanges = async (
       where: { projectId, branchId: context.branch.id, languageId: context.language.id },
       select: { id: true, parentId: true, kind: true, slug: true, path: true, title: true, position: true },
     });
-  let tree = await readTree();
+  let tree = await releaseStarterAddresses(tx, context, await readTree(), changes);
   const creator = new PageCreator(tx, context, tree);
   if (moves.length) {
     // Detach from the leaves up before calculating Trash subtrees. A moving child
@@ -503,7 +606,13 @@ export const applyGitContentChanges = async (
 
   // Deletions and folder conversions first, so files created below see the
   // tree as it will be (a converted page is their folder, a deleted slug is free).
-  const ordered = [...changes.filter((change) => change.type === 'delete'), ...changes.filter((change) => change.type !== 'delete')];
+  const ordered = [
+    ...changes.filter((change) => change.type === 'delete'),
+    ...parentsFirst(
+      changes.filter((change) => change.type !== 'delete'),
+      context,
+    ),
+  ];
   const overwrites: GitOverwrite[] = [];
   for (const [index, change] of ordered.entries()) {
     // Bound retained page text, and settle earlier writes before a rename can snapshot the same page.
