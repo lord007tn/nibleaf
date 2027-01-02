@@ -21,6 +21,7 @@ export const gitFailureKeys = {
   'git:drafts': 'failures.git',
   'git:empty': 'failures.git',
   'git:editing': 'failures.git',
+  'git:settings-changed': 'failures.git',
   'git:retry': 'failures.git',
   'git:interrupted': 'failures.git',
   'git:failed': 'failures.git',
