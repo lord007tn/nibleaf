@@ -413,6 +413,7 @@ class LinearMarkdownSerializerState extends SerializerState {
     lastChildEnd?: number;
     lastChildIndex?: number;
     listTight?: boolean;
+    continuations?: { header: number; starts: number[] };
   }> = [];
   /** The output's length after each top-level block: where its text ends (`serializeBlocks`). */
   readonly blockEnds: number[] = [];
@@ -552,10 +553,8 @@ class LinearMarkdownSerializerState extends SerializerState {
     }
     const lines = content.split('\n');
     for (let i = 0; i < lines.length; i++) {
-      const continuation = shouldEscape && !this.atInlineStart && i === 0 && !this.inTable && this.atBlank();
       const line = lines[i] ?? '';
-      let escaped = shouldEscape ? this.esc(line, this.atInlineStart) : line;
-      if (continuation) escaped = this.escapeContinuation(escaped);
+      const escaped = shouldEscape ? this.esc(line, this.atInlineStart) : line;
       this.write();
       // Escape exclamation marks in front of links: prosemirror-markdown's `/(^|[^\\])\!$/`.
       if (!shouldEscape && line[0] === '[') {
@@ -570,38 +569,49 @@ class LinearMarkdownSerializerState extends SerializerState {
     }
   }
 
-  /** A hard break continues a paragraph. Only a nonempty list item (numbered
-   * from 1 for an ordered list) interrupts it. A setext or table delimiter
-   * needs the whole line, with no following mark delimiter or hard break. */
-  private escapeContinuation(text: string): string {
-    const entry = this.path.at(-1);
-    if (!entry?.node.isText || !entry.index || !('type' in entry.parent) || entry.parent.type.name !== 'paragraph') return text;
-    const { parent, index, node } = entry;
-    if (parent.child(index - 1).type.name !== this.options.hardBreakNodeName) return text;
-    const next = parent.maybeChild(index + 1);
-    const endsLine = !next && !node.marks.length;
+  /** A mark may move across a break when trimmed. Check the actual lines
+   * after trimming, including whitespace pushed out of emphasis. Read the
+   * tail once and rewrite only from the first line that needs an escape. */
+  private escapeContinuations(header: number, starts: number[], owner: SerializedLineOwner | null): void {
+    const text = this.output.sliceFrom(header);
+    const parts: string[] = [];
+    let copied = 0;
+    for (const offset of starts) {
+      const at = offset - header;
+      // A delimiter that moved onto this line now protects its first word.
+      if (text[at - 1] !== '\n') continue;
+      const end = text.indexOf('\n', at);
+      const from = at + this.delim.length;
+      const line = text.slice(from, end < 0 ? undefined : end);
+      const previous = text.slice(text.lastIndexOf('\n', at - 2) + 1, at - 1);
+      const escaped = this.escapeContinuation(line, previous);
+      if (escaped === line) continue;
+      if (parts.length) parts.push(text.slice(copied, from));
+      else this.output.truncate(header + from);
+      parts.push(escaped);
+      copied = end < 0 ? text.length : end;
+    }
+    if (parts.length) {
+      const previous = this.output.owner;
+      this.output.owner = owner;
+      this.output.append(parts.join('') + text.slice(copied));
+      this.output.owner = previous;
+    }
+  }
+
+  // Only a nonempty list item (numbered from 1 if ordered) can interrupt
+  // a paragraph. A setext or table delimiter needs the entire line.
+  private escapeContinuation(text: string, previous: string): string {
     const line = text.replace(/^ {1,3}/, '');
     const indent = text.length - line.length;
-    const marker = /^(?:#{1,6}|[-+]|0{0,8}1[.)])/.exec(line)?.[0];
+    const marker = /^(?:#{1,6}(?=[ \t]|$)|(?:[-+]|0{0,8}1[.)])(?=[ \t]+\S))/.exec(line)?.[0];
     if (marker) {
-      const rest = line.slice(marker.length);
-      // Emphasis moves leading whitespace before its opening delimiter.
-      // A link or code span keeps that whitespace inside the delimiter.
-      const spaced =
-        /^[ \t]/.test(rest) ||
-        (!rest &&
-          !node.marks.length &&
-          /^[ \t]/.test(next?.text ?? '') &&
-          next?.marks.some((mark) => this.marks[mark.type.name]?.expelEnclosingWhitespace));
-      const heading = marker.startsWith('#');
-      if (heading ? spaced || (!rest && endsLine) : spaced && (!endsLine || /\S/.test(rest))) {
-        const at = indent + (heading ? 0 : marker.length - 1);
-        return `${text.slice(0, at)}\\${text.slice(at)}`;
-      }
+      const at = indent + (marker.startsWith('#') ? 0 : marker.length - 1);
+      return `${text.slice(0, at)}\\${text.slice(at)}`;
     }
-    if (!endsLine || !/^[-=:|]/.test(line)) return text;
+    if (!/^[-=:|]/.test(line)) return text;
     const trimmed = line.trimEnd();
-    if (/^(?:=+|-+|(?:-[ \t]*){3,})$/.test(trimmed) || tableDelimiterAfterBreak(this.output.lastLine(), this.delim.length, trimmed)) {
+    if (/^(?:=+|-+|(?:-[ \t]*){3,})$/.test(trimmed) || tableDelimiterAfterBreak(previous, this.delim.length, trimmed)) {
       return `${text.slice(0, indent)}\\${line}`;
     }
     return text;
@@ -636,6 +646,7 @@ class LinearMarkdownSerializerState extends SerializerState {
     const mixable = (mark: Mark) => this.marks[mark.type.name]?.mixable || (mixStrike && mark.type.name === 'strike');
     const active: Mark[] = [];
     let trailing = '';
+    const paragraph = parent.type.name === 'paragraph' && !this.inTable ? this.path.at(-1) : undefined;
     this.atInlineStart = fromBlockStart;
     for (let index = 0; index <= parent.childCount; index++) {
       let node = parent.maybeChild(index);
@@ -652,10 +663,20 @@ class LinearMarkdownSerializerState extends SerializerState {
           leading += text.slice(0, text.length - trimmed.length);
           text = trimmed;
         }
-        if (text && emphasis.some((mark) => !mark.isInSet(this.inlineMarks(parent, index + 1)))) {
-          const trimmed = text.trimEnd();
-          trailing = text.slice(trimmed.length);
-          text = trimmed;
+        const innerEmphasis = emphasis.at(-1);
+        if (innerEmphasis && /\s$/.test(text)) {
+          const next = this.inlineMarks(parent, index + 1);
+          // Closing an outer mark (e.g. a link) at a break closes the
+          // emphasis inside it too, even when that emphasis reopens.
+          const checked =
+            parent.maybeChild(index + 1)?.type.name === this.options.hardBreakNodeName
+              ? marks.slice(0, marks.lastIndexOf(innerEmphasis) + 1)
+              : emphasis;
+          if (checked.some((mark) => !mark.isInSet(next))) {
+            const trimmed = text.trimEnd();
+            trailing = text.slice(trimmed.length);
+            text = trimmed;
+          }
         }
         if (text !== node.text) {
           node = text ? parent.type.schema.text(text, marks) : null;
@@ -681,7 +702,10 @@ class LinearMarkdownSerializerState extends SerializerState {
       if (literal && node.isText) {
         this.text(this.markString(literal, true, parent, index) + node.text + this.markString(literal, false, parent, index + 1), false);
       } else {
+        const afterBreak = node.type.name === this.options.hardBreakNodeName && paragraph?.node === parent && parent.maybeChild(index + 1)?.isText;
+        if (afterBreak) paragraph.continuations ??= { header: this.output.lineStart(), starts: [] };
         this.render(node, parent, index);
+        if (afterBreak && this.atBlank()) paragraph.continuations?.starts.push(this.output.length);
       }
       this.atInlineStart = false;
     }
@@ -722,7 +746,9 @@ class LinearMarkdownSerializerState extends SerializerState {
       // empty item's line must belong to that item rather than the whole list.
       if (node.type.name === 'listItem' || node.type.name === 'taskItem') this.output.claimLastPiece();
     }
-    this.path.push({ node, parent, index, position });
+    const entry: LinearMarkdownSerializerState['path'][number] = { node, parent, index, position };
+    const owner = this.output.owner;
+    this.path.push(entry);
     try {
       if (!writeStructuredHtmlBlock(this, node, this.writtenHeadings)) super.render(node, parent, index);
     } finally {
@@ -749,6 +775,7 @@ class LinearMarkdownSerializerState extends SerializerState {
       }
       this.inlines.pop();
     }
+    if (entry.continuations) this.escapeContinuations(entry.continuations.header, entry.continuations.starts, owner);
     if (this.output.tracksLines && node.isBlock) {
       const container = this.path.findLast((entry) => entry.node === parent);
       if (container) {
