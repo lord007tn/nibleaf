@@ -27,7 +27,7 @@ type ImportedState = Partial<Pick<Page, 'title' | 'content' | 'description' | 'i
 /** Put a page in its history before the import's first change to it. The caller
  *  holds the page's row lock. A page over the size limit is still overwritten,
  *  as an editor's save would do, and named in the import's summary. */
-export const saveOverwrittenPage = async (tx: Prisma.TransactionClient, history: ImportHistory, page: Page, next: ImportedState): Promise<void> => {
+export const saveOverwrittenPage = async (tx: Prisma.TransactionClient, history: ImportHistory, page: Page, next: ImportedState) => {
   if (history.settled.has(page.id)) return;
   const outcome = await snapshotPage(
     tx,
@@ -39,6 +39,7 @@ export const saveOverwrittenPage = async (tx: Prisma.TransactionClient, history:
   if (outcome === 'unchanged') return;
   history.settled.add(page.id);
   if (outcome === 'too-large') history.tooLarge.push(`/${page.path}`);
+  return outcome;
 };
 
 export const importHistoryWarnings = ({ tooLarge }: ImportHistory): string[] =>

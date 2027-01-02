@@ -5,6 +5,7 @@ for downloadable self-host assets.
 
 ## Unreleased
 
+- Promoting a version now saves the text it replaces on main in each page’s History. The promotion result lists any pages whose earlier text was too large to save.
 - The banner settings now explain that a closed banner stays hidden in the reader’s browser until its message changes.
 - Git sync now distinguishes GitHub rate limits from permission errors and gives steps for fixing file and repository problems.
 - Restoring a version during a Git push import now skips automatic publishing for that push. The imported changes stay in drafts.

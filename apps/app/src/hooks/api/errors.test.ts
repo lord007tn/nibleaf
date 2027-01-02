@@ -103,6 +103,16 @@ describe('friendlyErrorMessage', () => {
   });
 
   it.each([
+    ['en', 'Promotion timed out. Nothing changed. Try again.'],
+    ['ar', 'انتهت مهلة الترقية. لم يتغيّر شيء. حاول مجددًا.'],
+  ] as const)('explains in %s that a timed-out promotion made no changes', async (locale, expected) => {
+    const localized = (key: MessageKey, variables?: MessageVariables) => translateFn(key, variables, locale);
+    const response = Response.json({ error: { code: 'branch:promote_timed_out', message: 'Timed out' } }, { status: 503 });
+    const error = await mutateData(response, 'Could not merge the branch.').catch((e: unknown) => e);
+    expect(friendlyErrorMessage(localized, error, 'editor.branch.mergeError')).toBe(expected);
+  });
+
+  it.each([
     ['en', 'Someone saved during the promote. Nothing changed; try again.'],
     ['ar', 'حفظ أحدهم تغييرات أثناء الترقية. لم يتغيّر شيء؛ حاول مجددًا.'],
   ] as const)('tells the writer to retry, in %s, when a save raced the promote (details.reason)', async (locale, expected) => {

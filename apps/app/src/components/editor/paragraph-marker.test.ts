@@ -61,6 +61,12 @@ describe.each(MARKERS)('a paragraph that says %j', (text) => {
   });
 });
 
+it.each(['+', '1.', '1)', '- item', '# title'])('leaves %s alone inside and after a bold run', (text) => {
+  const bold = schema.mark('bold');
+  expect(saveAfterIntro(paragraph(schema.text(text, [bold])))).toBe(`Intro\n\n**${text}**`);
+  expect(saveAfterIntro(paragraph(schema.text('word', [bold]), schema.text(text)))).toBe(`Intro\n\n**word**${text}`);
+});
+
 it('a marker with formatted text after it stays text', () => {
   const bold = schema.marks.bold?.create();
   const markdown = saveAfterIntro(paragraph(schema.text('1.'), schema.text(' a', bold ? [bold] : [])));

@@ -2244,6 +2244,7 @@
   "error_branchbaselinemissing": "Nibleaf ne peut pas déterminer ce qui a changé dans main depuis la création de cette version : elle a été créée avant cette mise à jour, importée ou copiée depuis une telle version, ou les pages de main ont été remplacées depuis. Passez à main, créez-y une nouvelle version et déplacez-y vos modifications.",
   "error_branchimporting": "Cette version appartient à une importation encore en cours. Une fois l’importation terminée, rechargez la page et réessayez.",
   "error_promoteraced": "Quelqu’un a enregistré pendant l’intégration. Rien n’a changé ; réessayez.",
+  "error_promotetimedout": "Le délai d’intégration a expiré. Rien n’a changé. Réessayez.",
   "error_promoteblocked": "L’intégration placerait des pages les unes dans les autres : rien n’a donc changé. Dans la version, sortez l’une de ces pages de l’autre, puis intégrez de nouveau.",
   "error_toolarge": "C’est trop volumineux. Essayez un fichier plus petit.",
   "error_ratelimited": "Trop de tentatives. Patientez un instant et réessayez.",

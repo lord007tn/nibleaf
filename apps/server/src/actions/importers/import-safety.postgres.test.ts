@@ -496,6 +496,7 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
     await withWriter(async (writer) => {
       const { project, main, preview, run, editAs, lost } = await previewable();
       await run(await preview());
+      const setup = await db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, branchId: main.id, path: 'setup' } });
       const version = await branches.createBranch(project.id, { name: 'v2' });
       await editAs(writer, 'setup', 'Edited in the version.', version.id);
       expect(await lost()).toEqual([]);
@@ -503,9 +504,9 @@ describe.skipIf(process.env.IMPORT_REHEARSAL !== '1')('import safety with Postgr
       expect(await lost()).toEqual(['/setup']);
 
       await editAs(writer, 'setup', 'Edited on main.');
-      const setup = await db.prisma.page.findFirstOrThrow({ where: { projectId: project.id, branchId: main.id, path: 'setup' } });
       const history = await db.prisma.pageRevision.findMany({ where: { pageId: setup.id }, select: { content: true } });
-      expect(history).toEqual([{ content: 'Edited in the version.' }]);
+      expect(history).toHaveLength(2);
+      expect(history).toEqual(expect.arrayContaining([{ content: setup.content }, { content: 'Edited in the version.' }]));
       await run(await preview());
       source.files.set('setup/README.md', '# Setup\n\nNewer text.');
       expect(await lost()).toEqual([]);

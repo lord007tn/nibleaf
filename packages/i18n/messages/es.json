@@ -2244,6 +2244,7 @@
   "error_branchbaselinemissing": "Nibleaf no puede saber qué cambió en la principal desde que se creó esta versión: se creó antes de esta actualización, se importó, se copió de una versión así o las páginas de la principal se reemplazaron después. Cambia a la principal, crea allí una versión nueva y pasa tus cambios a ella.",
   "error_branchimporting": "Esta versión pertenece a una importación que sigue en curso. Cuando termine, recarga la página y vuelve a intentarlo.",
   "error_promoteraced": "Alguien guardó durante la promoción. No cambió nada; vuelve a intentarlo.",
+  "error_promotetimedout": "Se agotó el tiempo de la promoción. No cambió nada. Vuelve a intentarlo.",
   "error_promoteblocked": "La promoción pondría unas páginas dentro de otras, así que no cambió nada. En la versión, saca una de esas páginas de la otra y vuelve a promover.",
   "error_toolarge": "Es demasiado grande. Prueba con un archivo más pequeño.",
   "error_ratelimited": "Demasiados intentos. Espera un momento e inténtalo de nuevo.",

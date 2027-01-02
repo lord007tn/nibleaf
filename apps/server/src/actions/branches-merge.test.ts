@@ -20,7 +20,7 @@ type Row = {
   contentHash: string;
   configHash: string;
   content: string;
-  config: null;
+  config: { seoTitle: string } | null;
   hash: string;
 };
 
@@ -43,6 +43,8 @@ const db = vi.hoisted(() => ({
   $transaction: vi.fn(),
 }));
 const recompute = vi.hoisted(() => vi.fn());
+const warn = vi.hoisted(() => vi.fn());
+vi.mock('@nibleaf/logger', () => ({ createLogger: () => ({ warn }) }));
 vi.mock('@nibleaf/database', () => {
   type Fragment = { text: string };
   const sql = (strings: TemplateStringsArray, ...values: unknown[]): Fragment => ({
@@ -129,8 +131,8 @@ beforeEach(() => {
 
 /** Fork main (`billing`, `intro`) through createBranch, so the baseline comes
  *  from the real fork code. Returns main id → copy id. */
-const forkMain = async () => {
-  state.rows = [row('billing', 'main'), row('intro', 'main')];
+const forkMain = async (ids = ['billing', 'intro']) => {
+  state.rows = ids.map((id) => row(id, 'main'));
   db.page.createMany.mockImplementationOnce(async ({ data }: { data: Row[] }) => {
     for (const c of data) state.rows.push(row(c.id, 'v2', { title: c.title, slug: c.slug, path: c.path, contentHash: `text:${c.title}` }));
   });
@@ -339,12 +341,76 @@ describe('mergeBranch', () => {
     expect(db.pageRevisionState.upsert).not.toHaveBeenCalled();
   });
 
-  it('puts a page in its history before an import overwrites it, and not when a version is promoted', async () => {
+  it('puts the main page in its history before promoting a version', async () => {
+    const copyOf = await forkMain();
+    edit(copyOf('billing'), { content: 'Version edit', contentHash: 'edited', updatedAt: AFTER });
+    await mergeBranch('project', 'v2');
+    expect(db.pageRevision.create).toHaveBeenCalledExactlyOnceWith({
+      data: expect.objectContaining({ pageId: 'billing', content: 'Text of billing', reason: 'autosave' }),
+    });
+    expect(db.pageRevision.create).toHaveBeenCalledBefore(db.page.updateMany);
+  });
+
+  it('records the earlier visibility when the version changes visibility alone', async () => {
+    const copyOf = await forkMain();
+    edit(copyOf('billing'), { hidden: true, updatedAt: AFTER });
+    await mergeBranch('project', 'v2');
+    expect(db.page.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { hidden: true } }));
+    expect(db.pageRevision.create).toHaveBeenCalledExactlyOnceWith({ data: expect.objectContaining({ pageId: 'billing', hidden: false }) });
+  });
+
+  it('records the earlier settings when only the page settings change', async () => {
+    const copyOf = await forkMain();
+    edit('billing', { config: { seoTitle: 'Original' } });
+    edit(copyOf('billing'), { config: { seoTitle: 'New' }, configHash: 'new', updatedAt: AFTER });
+    await mergeBranch('project', 'v2');
+    expect(db.pageRevision.create).toHaveBeenCalledExactlyOnceWith({
+      data: expect.objectContaining({ pageId: 'billing', config: { seoTitle: 'Original' } }),
+    });
+  });
+
+  it('records the earlier icon but skips a slug-only change', async () => {
+    const copyOf = await forkMain();
+    edit(copyOf('billing'), { icon: 'book', updatedAt: AFTER });
+    edit(copyOf('intro'), { slug: 'start', updatedAt: AFTER });
+    await mergeBranch('project', 'v2');
+    expect(db.pageRevision.create).toHaveBeenCalledExactlyOnceWith({ data: expect.objectContaining({ pageId: 'billing', icon: null }) });
+  });
+
+  it('does not warn about lost text when only the title of an oversized page changes', async () => {
+    const copyOf = await forkMain();
+    edit('billing', { content: 'x'.repeat(PAGE_REVISION_MAX_BYTES) });
+    edit(copyOf('billing'), { title: 'New title', updatedAt: AFTER });
+    expect(await mergeBranch('project', 'v2')).not.toHaveProperty('withoutHistory');
+    expect(db.pageRevision.create).not.toHaveBeenCalled();
+  });
+
+  it('promotes even if the earlier text is too large for History and returns the affected address', async () => {
+    const copyOf = await forkMain();
+    edit('billing', { content: 'x'.repeat(PAGE_REVISION_MAX_BYTES) });
+    edit(copyOf('billing'), { content: 'Version edit', contentHash: 'edited', updatedAt: AFTER });
+    await expect(mergeBranch('project', 'v2')).resolves.toMatchObject({ id: 'main', withoutHistory: ['/billing'] });
+    expect(db.pageRevision.create).not.toHaveBeenCalled();
+    expect(db.page.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { content: 'Version edit' } }));
+  });
+
+  it('returns every missing address but logs at most 20 after promotion', async () => {
+    const ids = Array.from({ length: 21 }, (_, i) => `page-${i}`);
+    const copyOf = await forkMain(ids);
+    const content = 'x'.repeat(PAGE_REVISION_MAX_BYTES);
+    for (const id of ids) {
+      edit(id, { content });
+      edit(copyOf(id), { content: 'Version edit', contentHash: 'edited', updatedAt: AFTER });
+    }
+    const result = await mergeBranch('project', 'v2');
+    expect(result).toMatchObject({ withoutHistory: expect.arrayContaining(ids.map((id) => `/${id}`)) });
+    const addresses = 'withoutHistory' in result ? result.withoutHistory : [];
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pagesOverHistoryLimit: addresses.slice(0, 20) }), expect.any(String));
+  });
+
+  it('puts a page in its history before an import overwrites it', async () => {
     const copyOf = await forkMain();
     edit(copyOf('billing'), { content: 'Imported.', contentHash: 'imported', updatedAt: AFTER });
-    await mergeBranch('project', 'v2');
-    expect(db.pageRevision.create).not.toHaveBeenCalled();
-    db.page.updateMany.mockClear();
     const history = createImportHistory('importer');
     await promoteImportReplacementBranch('project', 'v2', undefined, undefined, true, [], history);
     expect(db.pageRevision.create).toHaveBeenCalledExactlyOnceWith({

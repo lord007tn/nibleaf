@@ -143,12 +143,12 @@ it('maps transaction expiration on snapshot and promotion', async () => {
 });
 
 // GitBook, Mintlify and Ghost all promote an ordinary re-import this way.
-it('answers a timeout when a preserving import runs out of time, and leaves a version promote as it was', async () => {
+it('distinguishes a preserving import timeout from a promotion timeout', async () => {
   db.$transaction.mockRejectedValueOnce(expired);
   await expect(promoteImportReplacementBranch('project', 'import', undefined, 'draft', true)).rejects.toMatchObject({
     status: 503,
     code: 'import:timed_out',
   });
   db.$transaction.mockRejectedValueOnce(expired);
-  await expect(mergeBranch('project', 'version')).rejects.toBe(expired);
+  await expect(mergeBranch('project', 'version')).rejects.toMatchObject({ status: 503, code: 'branch:promote_timed_out', cause: expired });
 });
