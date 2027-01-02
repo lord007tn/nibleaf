@@ -654,7 +654,7 @@ const settleEntries = (
   kind: string,
 ): MergeEntry[] => {
   // Pages a file could stand for although no row links them: the repository was disconnected and connected again.
-  const linked = new Set([...states.values()].flatMap((state) => (state.baseExists && state.pageId ? [state.pageId] : [])));
+  const linked = new Set([...states].flatMap(([path, state]) => (state.baseExists && state.pageId && theirs.has(path) ? [state.pageId] : [])));
   const unlinked = new Map<string, AuthoringPage[]>();
   for (const [path, { page }] of local.files) {
     if (!page || theirs.has(path) || linked.has(page.id)) continue;
@@ -874,51 +874,6 @@ const keepUnreplacedFiles = (
     target.set(entry.path, entry.theirs);
     return { ...entry, pageId: null };
   });
-};
-
-/** Pair only one deletion and one addition of the very same blob on the branch we read.
- * An address or a match after parsing frontmatter cannot establish ownership of grants. */
-const upstreamMoves = (
-  entries: MergeEntry[],
-  states: ReadonlyMap<string, GitFileState>,
-  lastRead: LastRead,
-  remote: ReadonlyMap<string, RemoteFile>,
-  local: LocalRepository,
-) => {
-  const moves = new Map<string, string>();
-  if (lastRead.kind !== 'read') return moves;
-  const removed = new Map<string, string | null>();
-  const added = new Map<string, string | null>();
-  for (const [path, sha] of lastRead.versions) {
-    if (!remote.has(path) && local.locate(path)) removed.set(sha, removed.has(sha) ? null : path);
-  }
-  for (const [path, { sha }] of remote) {
-    if (!lastRead.versions.has(path) && local.locate(path)) added.set(sha, added.has(sha) ? null : path);
-  }
-  const byPath = new Map(entries.map((entry) => [entry.path, entry]));
-  const files = pageFiles(local);
-  for (const [sha, from] of removed) {
-    const path = added.get(sha);
-    if (!from || !path) continue;
-    const source = byPath.get(from);
-    const destination = byPath.get(path);
-    if (!source?.pageId || source.base === null || source.theirs !== null || source.untouched || states.get(from)?.pageId !== source.pageId) continue;
-    if (!destination || destination.pageId || destination.base !== null || destination.theirs !== source.base || destination.ours !== null) continue;
-    const page = local.observed.get(source.pageId);
-    const location = local.locate(from);
-    if (!page || !location || !readsAsText(source.base, location.relative, page)) continue;
-    // Imported Markdown may have a generated .mdx name and a normalized header.
-    // Compare the unchanged page under its original name and bytes, exactly once.
-    const generated = byPath.get(files.get(page.id) ?? '');
-    if (!generated || (generated !== source && (generated.base !== null || generated.theirs !== null))) continue;
-    if (generated !== source) {
-      generated.ours = null;
-      generated.pageId = null;
-    }
-    source.ours = source.base;
-    moves.set(path, from);
-  }
-  return moves;
 };
 
 const changedFileSummary = (entries: MergeEntry[], target: Map<string, string | null>, compare: 'ours' | 'theirs') =>
@@ -1279,7 +1234,6 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       lastRead,
       operation.kind,
     ).filter((entry) => !unreadable.has(entry.path));
-    const moves = upstreamMoves(settled, stateByPath, lastRead, theirs, local);
     prepareVisibility(settled, stateByPath, local, operation.kind, lastRead);
     const { entries: compared, blocked } =
       operation.kind === 'PUSH'
@@ -1391,13 +1345,6 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
       const settingsOnly = Boolean(restrict && page && entry.relative && readsAsText(desired, entry.relative, page));
       return [{ type: 'write', path: entry.path, pageId: entry.pageId, content: desired, flags: entry.flags, settingsOnly }];
     });
-    const paired = new Set(moves.values());
-    const pageChanges = contentChanges.flatMap((change): GitContentChange[] => {
-      if (paired.has(change.path)) return [];
-      const from = moves.get(change.path);
-      const pageId = from && stateByPath.get(from)?.pageId;
-      return from && pageId && change.type === 'write' ? [{ type: 'move', path: change.path, from, pageId, flags: change.flags }] : [change];
-    });
     const { branch: authoringBranch, language: authoringLanguage } =
       contentChanges.length > 0 ? await authoringContext(connection) : { branch: null, language: null };
 
@@ -1425,7 +1372,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
                 observed: local.observed,
                 history,
               },
-              pageChanges,
+              contentChanges,
             )
           : new Map<string, string | null>();
       // Only ledger rows whose recorded base or page link actually changes are

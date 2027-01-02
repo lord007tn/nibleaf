@@ -51,7 +51,6 @@ export type ObservedPage = {
 /** One page change computed by reconciliation. */
 export type GitContentChange =
   | { type: 'delete'; path: string; pageId: string }
-  | { type: 'move'; path: string; from: string; pageId: string; flags?: Visibility }
   | { type: 'write'; path: string; pageId: string | null; content: string; flags?: Visibility; settingsOnly?: boolean };
 
 export interface GitApplyContext {
@@ -266,7 +265,7 @@ class PageCreator {
     return created;
   }
 
-  private async destination(path: string) {
+  async create(path: string, raw: string, flags?: Visibility): Promise<string> {
     const { branch, language } = this.context;
     // Repository layout v2: the default language/version lives at the content
     // root, other languages under `<lang>/`, other versions under `versions/<slug>/`.
@@ -277,49 +276,9 @@ class PageCreator {
     const { folders, name } = fileAddress(location.relative);
     let parent: { id: string | null; path: string | null } = { id: null, path: null };
     for (const segment of folders) parent = await this.group(parent, segment);
-    return { parent, slug: this.uniqueSlug(parent.id, name, UNNAMED.page), location };
-  }
-
-  async create(path: string, raw: string, flags?: Visibility): Promise<string> {
-    const { parent, slug, location } = await this.destination(path);
     const { title, ...fields } = newPage(raw, location.relative, undefined, flags);
-    const created = await this.insert(parent, 'PAGE', title, slug, fields);
+    const created = await this.insert(parent, 'PAGE', title, this.uniqueSlug(parent.id, name, UNNAMED.page), fields);
     return created.id;
-  }
-
-  async move(row: TreeRow, path: string, page: ObservedPage, flags?: Visibility) {
-    // A file move does not move the files below it. Leave their folder at the old address.
-    this.forget([row]);
-    const child = await this.tx.page.findFirst({ where: { ...this.scope, parentId: row.id }, select: { id: true } });
-    if (child) {
-      const sidebarTitle = configSidebarTitle(page.config);
-      const group = await this.insert(
-        { id: row.parentId, path: row.parentId ? row.path.slice(0, -row.slug.length - 1) : null },
-        'GROUP',
-        row.title,
-        row.slug,
-        {
-          hidden: page.hidden,
-          position: row.position,
-          ...(sidebarTitle && { config: { sidebarTitle } }),
-        },
-      );
-      this.adoptGroup(group);
-      await this.tx.page.updateMany({ where: { ...this.scope, parentId: row.id }, data: { parentId: group.id } });
-    }
-    const { parent, slug } = await this.destination(path);
-    const position = (this.maxPosition.get(this.key(parent.id)) ?? -1) + 1;
-    await this.tx.page.update({
-      where: { ...this.scope, id: row.id },
-      data: {
-        parentId: parent.id,
-        slug,
-        path: joinPath(parent.path, slug),
-        position,
-        ...visibilityFields({ ...flags, hidden: page.hidden || flags?.hidden }, page.config),
-      },
-    });
-    this.remember(parent.id, slug, position);
   }
 }
 
@@ -367,7 +326,7 @@ export const applyGitContentChanges = async (
   // Rule 3: page rows after the project row, in id order. Once held, a write
   // that started earlier has committed and the reads below see it.
   // Moving a page to Trash locks the project's whole tree, so that comes first.
-  if (deletions.length > 0 || changes.some((change) => change.type === 'move')) await lockProjectTree(tx, projectId);
+  if (deletions.length > 0) await lockProjectTree(tx, projectId);
   await lockPages(tx, touched);
   const current = new Map(
     (
@@ -405,25 +364,10 @@ export const applyGitContentChanges = async (
 
   // Deletions and folder conversions first, so files created below see the
   // tree as it will be (a converted page is their folder, a deleted slug is free).
-  // Move children before their parents so a folder is left only where files remain.
-  const moves = changes.filter((change) => change.type === 'move');
-  const pathLength = (id: string) => treeById.get(id)?.path.length ?? 0;
-  moves.sort((a, b) => pathLength(b.pageId) - pathLength(a.pageId));
-  const ordered = [...changes.filter((change) => change.type === 'delete'), ...moves, ...changes.filter((change) => change.type === 'write')];
+  const ordered = [...changes.filter((change) => change.type === 'delete'), ...changes.filter((change) => change.type === 'write')];
   for (const change of ordered) {
     const before = change.pageId ? observed.get(change.pageId) : undefined;
     const now = change.pageId ? current.get(change.pageId) : undefined;
-    if (change.type === 'move') {
-      const row = treeById.get(change.pageId);
-      if (!before || !now || row?.kind !== 'PAGE' || !sameRevision(before, now)) {
-        conflicts.push(change.from);
-        continue;
-      }
-      await creator.move(row, change.path, before, change.flags);
-      pageIds.set(change.from, null);
-      pageIds.set(change.path, change.pageId);
-      continue;
-    }
     if (before && now && !sameRevision(before, now)) {
       conflicts.push(change.path);
       continue;

@@ -1807,6 +1807,62 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       }
     });
 
+    it.each(['sync first', 'save first', 'selection changed'])('serializes project changes (%s)', async (order) => {
+      const { updateAudience } = await import('../reader-access');
+      const setup = await fixture();
+      const projectId = setup.project.id;
+      const page = await setup.createPage({ title: 'Guide', slug: 'guide' });
+      const other = await setup.createPage({ title: 'News', slug: 'news' });
+      const audience = await db.prisma.audience.create({
+        data: { projectId, name: 'Readers', grants: { create: [{ projectId, pageId: page.id, scopeKey: `PAGE:${page.id}` }] } },
+      });
+      const context = await observe(setup);
+      const sync = () => runApply(context, [{ type: 'delete', pageId: page.id, path: 'guide.mdx' }]);
+      const save = () => updateAudience(projectId, audience.id, 'synthetic', { pageIds: [order === 'selection changed' ? page.id : other.id] });
+      const [first, second] = order === 'save first' ? ([save, sync] as const) : ([sync, save] as const);
+      const transaction = db.prisma.$transaction.bind(db.prisma);
+      let pending: Promise<unknown> | undefined;
+      const hold = vi.spyOn(db.prisma, '$transaction').mockImplementationOnce((work) =>
+        transaction(
+          async (tx) => {
+            const result = await work(tx);
+            // Hold the first transaction until PostgreSQL confirms that the other is queued.
+            let finished = false;
+            pending = second()
+              .then(
+                () => null,
+                (error: unknown) => error,
+              )
+              .finally(() => {
+                finished = true;
+              });
+            while (!finished) {
+              const [row] = await tx.$queryRaw<{ waiting: boolean }[]>`
+              SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS waiting`;
+              if (row?.waiting) return result;
+              await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+            throw new Error('Expected the second transaction to wait.');
+          },
+          { timeout: 15_000 },
+        ),
+      );
+      try {
+        await first();
+      } finally {
+        hold.mockRestore();
+      }
+      if (order === 'selection changed') {
+        expect(await pending).toMatchObject({ status: 400 });
+        return;
+      }
+      expect(await pending).toBeNull();
+      const [item] = await trash.listPageTrash(projectId);
+      await trash.restorePageTrashItem(projectId, item?.id ?? '');
+      const grants = await db.prisma.audienceGrant.findMany({ where: { projectId, audienceId: audience.id } });
+      expect(grants.map((grant) => grant.pageId).sort()).toEqual(order === 'save first' ? [other.id] : [other.id, page.id].sort());
+    });
+
     it('saves settings when converting a blank page into a folder', async () => {
       const setup = await fixture();
       const parent = await setup.createPage({ title: 'Guide', slug: 'guide', content: '' });
@@ -1816,29 +1872,6 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       await runApply(await observe(setup), [{ type: 'delete', path: 'guide.mdx', pageId: parent.id }]);
       expect((await pageAt(setup, 'guide')).config).toEqual({ sidebarTitle: 'Read' });
       expect(await db.prisma.pageRevision.findMany({ where: { pageId: parent.id } })).toMatchObject([{ config }]);
-    });
-
-    it('keeps comments, grants and the file link on a byte-identical one-to-one rename', async () => {
-      const setup = await connected({ [path]: INTRO });
-      await importDocs(setup);
-      const { id: pageId, projectId } = await pageAt(setup, 'intro');
-      await db.prisma.page.update({ where: { id: pageId }, data: { config: { sidebarTitle: 'Read first' } } });
-      const user = await db.prisma.user.create({ data: { name: 'Writer', email: `${randomUUID()}@example.com` } });
-      userIds.push(user.id);
-      const comment = await db.prisma.comment.create({ data: { projectId, pageId, userId: user.id, body: 'Keep' } });
-      const audience = await db.prisma.audience.create({ data: { projectId, name: 'Partners' } });
-      const grant = await db.prisma.audienceGrant.create({ data: { projectId, pageId, scopeKey: `PAGE:${pageId}`, audienceId: audience.id } });
-      const moved = 'docs/guide/welcome.mdx';
-      commitTo('main', { [path]: null, [moved]: INTRO });
-      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
-      expect(await pageAt(setup, 'guide/welcome')).toMatchObject({ id: pageId, config: { sidebarTitle: 'Read first' } });
-      expect(await db.prisma.comment.findUnique({ where: { id: comment.id } })).toMatchObject({ pageId });
-      expect(await db.prisma.audienceGrant.findUnique({ where: { id: grant.id } })).toMatchObject({ pageId });
-      expect(await db.prisma.gitFileState.findMany({ where: { pageId } })).toMatchObject([{ path: moved }]);
-      expect(await trash.listPageTrash(projectId)).toEqual([]);
-      await importDocs(setup);
-      await commit(setup);
-      expect(pullRequest()).toEqual({ added: [], deleted: [], changed: [] });
     });
 
     it.each(['different bytes', 'two additions', 'two deletions'])('leaves the old identity in Trash for %s', async (kind) => {
@@ -1854,21 +1887,6 @@ describe.skipIf(process.env.DATA_INTEGRITY_POSTGRES !== '1')('Git sync apply in 
       expect((await importDocs(setup)).status).toBe('SUCCEEDED');
       expect((await pageAt(setup, 'new')).id).not.toBe(id);
       expect(await trash.listPageTrash(projectId)).toContainEqual(expect.objectContaining({ rootPageId: id }));
-    });
-
-    it.each(['md', 'mdx'])('moves a noncanonical .%s file without duplicating the page or its children', async (extension) => {
-      const original = `docs/intro.${extension}`;
-      const setup = await connected({ [original]: '# Intro' });
-      await importDocs(setup);
-      const page = await pageAt(setup, 'intro');
-      const child = await setup.createPage({ title: 'Child', slug: 'child', parentId: page.id, path: 'intro/child' });
-      commitTo('main', { [original]: null, 'docs/start.mdx': '# Intro' });
-      expect((await importDocs(setup)).status).toBe('SUCCEEDED');
-      expect((await pageAt(setup, 'start')).id).toBe(page.id);
-      const folder = await pageAt(setup, 'intro');
-      expect(folder.kind).toBe('GROUP');
-      expect(await pageAt(setup, 'intro/child')).toMatchObject({ id: child.id, parentId: folder.id });
-      expect(await pagesOf(setup)).toEqual(['intro/child', 'start']);
     });
 
     it('counts an upstream deletion absorbed during a push', async () => {
