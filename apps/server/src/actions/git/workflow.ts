@@ -701,6 +701,8 @@ const settleEntries = (
   const matched = new Map<string, AuthoringPage>();
   for (const exact of [true, false]) {
     for (const { path, ownership, base, theirs: content } of entries) {
+      // Base-only Markdown needs the PR comparison even for identical text.
+      if (firstBaseRead && kind === 'PULL' && /\.md$/i.test(path)) continue;
       if (matched.has(path) || ownership !== 'SHARED' || base !== null || content === null || local.files.get(path)?.page) continue;
       const location = local.locate(path);
       if (!location) continue;
@@ -711,31 +713,6 @@ const settleEntries = (
       );
       const [match] = index === -1 ? [] : candidates.splice(index, 1);
       if (match) matched.set(path, match);
-    }
-  }
-  // The PR can hold an edited generated .mdx while the base still has
-  // the original .md. Only a unique, linked page can supply the draft.
-  if (firstBaseRead && kind === 'PULL') {
-    const byPage = new Map<AuthoringPage, MergeEntry | null>();
-    for (const entry of entries) {
-      const { path, ownership, base, theirs: content } = entry;
-      if (ownership !== 'SHARED' || base !== null || content === null || matched.has(path) || !/\.md$/i.test(path)) continue;
-      const location = local.locate(path);
-      if (!location) continue;
-      const address = importAddress(location.relative);
-      const candidates = (unlinked.get(addressKey(address)) ?? []).filter((page) => {
-        const file = generated.get(page.id);
-        if (!file || !/\.mdx$/i.test(file)) return false;
-        const state = states.get(file);
-        return state?.baseExists && state.pageId === page.id && isNumberedAddress(page.path, address);
-      });
-      const page = candidates.length === 1 ? candidates[0] : undefined;
-      if (page) byPage.set(page, byPage.has(page) ? null : entry);
-    }
-    for (const [page, entry] of byPage) {
-      if (!entry) continue;
-      entry.pageId = page.id;
-      entry.ours = serializeGitPage(page);
     }
   }
   return entries.flatMap((entry): MergeEntry[] => {
@@ -794,16 +771,76 @@ const settleBaseOnlyFiles = async (
   baseSha: string,
   unmatched: MergeEntry[],
   theirs: ReadonlyMap<string, RemoteFile>,
+  local: LocalRepository,
+  states: ReadonlyMap<string, GitFileState>,
+  operationId: string,
 ) => {
   const uncertain = new Set<string>();
   if (!unmatched.length) return uncertain;
+  // An empty first import has nothing to restore. After a disconnect the
+  // settings revision increases even when the writer deleted the last page.
+  if (
+    connection.settingsRevision === 1 &&
+    !local.observed.size &&
+    !(await prisma.gitSyncOperation.findFirst({ where: { connectionId: connection.id, status: 'SUCCEEDED' }, select: { id: true } }))
+  )
+    return uncertain;
+
   const head = connection.remoteHeadSha;
-  const removed = head && head !== baseSha ? await provider.listRemovedFiles?.(connection.repository, baseSha, head).catch(() => null) : null;
+  const removed =
+    head && head !== baseSha
+      ? await provider.listRemovedFiles?.(connection.repository, baseSha, head).catch(() => {
+          log.warn({ operationId, reason: 'compare_failed' }, 'Git comparison unavailable');
+          return null;
+        })
+      : null;
+  const occupied = new Map(Array.from(local.observed.values(), (page) => [page.path, page]));
+  const candidates = new Map<string, AuthoringPage[]>();
+  const generated = pageFiles(local);
+  for (const [path, { page }] of local.files) {
+    if (!page || theirs.has(path) || !/\.mdx$/i.test(path)) continue;
+    const key = addressKey(page.path);
+    candidates.set(key, [...(candidates.get(key) ?? []), page]);
+  }
+  const byPage = new Map<AuthoringPage, MergeEntry | null>();
+  let versions: ReadonlyMap<string, string> | null | undefined;
   for (const entry of unmatched) {
+    // A complete comparison without this path proves an upstream addition.
     if (removed && !removed.has(entry.path)) continue;
-    const sha = removed?.get(entry.path);
-    if (sha && sha === theirs.get(entry.path)?.sha) entry.base = entry.theirs;
+    const removal = removed?.get(entry.path);
+    if (removal?.oldSha && removal.oldSha === theirs.get(entry.path)?.sha) entry.base = entry.theirs;
     else uncertain.add(entry.path);
+    if (!/\.md$/i.test(entry.path)) continue;
+    const location = local.locate(entry.path);
+    if (!location) continue;
+    const address = importAddress(location.relative);
+    const matches = (candidates.get(addressKey(address)) ?? []).filter((page) =>
+      isNumberedAddress(page.path, address, { occupied, relative: location.relative }),
+    );
+    const page = matches.length === 1 ? matches[0] : undefined;
+    const file = page && generated.get(page.id);
+    if (!page || !file) continue;
+    const state = states.get(file);
+    if (!state?.baseExists || state.pageId !== page.id) {
+      // A draft edited before reconnect has no agreement. Verify the rename
+      // against the pinned PR tree, looking up only the locally generated path.
+      if (!head || removal?.renamedTo?.path !== file) continue;
+      if (versions === undefined) versions = (await provider.listFileVersions?.(connection.repository, head).catch(() => null)) ?? null;
+      if (versions?.get(file) !== removal.renamedTo.sha) continue;
+    }
+    byPage.set(page, byPage.has(page) ? null : entry);
+  }
+  for (const [page, entry] of byPage) {
+    if (entry?.theirs == null) continue;
+    const location = local.locate(entry.path);
+    if (!location) continue;
+    uncertain.delete(entry.path);
+    entry.pageId = page.id;
+    if (readsAsText(entry.theirs, location.relative, page)) entry.base = entry.theirs;
+    else {
+      entry.base = null;
+      entry.ours = serializeGitPage(page);
+    }
   }
   return uncertain;
 };
@@ -1450,7 +1487,7 @@ export const processGitOperation = async (operationId: string): Promise<void> =>
             return conflict?.status !== 'RESOLVED' || !conflictSnapshotMatches(conflict, entry);
           })
         : [];
-    const uncertain = await settleBaseOnlyFiles(provider, connection, remoteSha, unmatched, theirs);
+    const uncertain = await settleBaseOnlyFiles(provider, connection, remoteSha, unmatched, theirs, local, stateByPath, operation.id);
     const moves = upstreamMoves(settled, stateByPath, lastRead, theirs, local, connection.contentPath);
     prepareVisibility(settled, stateByPath, local, operation.kind, lastRead);
     const { entries: compared, blocked } =

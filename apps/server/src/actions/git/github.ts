@@ -2,7 +2,7 @@ import { themeRepositoryOwnershipForPath } from '@nibleaf/shared/theme-repositor
 import { Octokit, RequestError } from 'octokit';
 import { AppError } from '@/errors';
 import { GitSyncError, listingLimits } from './failure';
-import type { GitCommitInput, GitProviderClient, RemoteFile, RemotePullRequest } from './types';
+import type { GitCommitInput, GitProviderClient, RemoteFile, RemotePullRequest, RemovedFile } from './types';
 
 const BLOB_FETCH_CONCURRENCY = 8;
 const MAX_BLOB_SIZE = 2_000_000;
@@ -144,7 +144,7 @@ export class GitHubProvider implements GitProviderClient {
       'Could not compare the GitHub branches.',
     );
     if (!Array.isArray(data?.files) || data.files.length >= 300) return null;
-    const removed = new Map<string, string | null>();
+    const removed = new Map<string, RemovedFile>();
     for (const file of data.files) {
       if (typeof file?.filename !== 'string' || !file.filename) return null;
       if (file.status !== 'removed' && file.status !== 'renamed') {
@@ -156,7 +156,11 @@ export class GitHubProvider implements GitProviderClient {
       // A rename carries the destination blob. It only identifies the old
       // contents when the file was moved without edits.
       const unchanged = file.status === 'removed' || (file.changes === 0 && file.additions === 0 && file.deletions === 0);
-      removed.set(path, unchanged && typeof file.sha === 'string' && /^[0-9a-f]{40}$/.test(file.sha) ? file.sha : null);
+      const sha = typeof file.sha === 'string' && /^[0-9a-f]{40}$/.test(file.sha) ? file.sha : null;
+      removed.set(path, {
+        oldSha: unchanged ? sha : null,
+        ...(file.status === 'renamed' && sha && { renamedTo: { path: file.filename, sha } }),
+      });
     }
     return removed;
   }

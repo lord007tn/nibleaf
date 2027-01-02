@@ -6,6 +6,11 @@ export interface RemoteFile {
   tooLarge?: true;
 }
 
+export interface RemovedFile {
+  oldSha: string | null;
+  renamedTo?: { path: string; sha: string };
+}
+
 interface CommitFile {
   path: string;
   content: string | null;
@@ -46,8 +51,8 @@ export interface GitProviderClient {
   /** Every file of a commit with its blob sha, without reading any content; null when GitHub can't list them all.
    * Optional: without it, a sync can't tell a file nobody touched from one changed on the branch. */
   listFileVersions?(repository: string, ref: string): Promise<ReadonlyMap<string, string> | null>;
-  /** Removed paths and their old blob IDs. A null ID is unproven, a null list is incomplete. */
-  listRemovedFiles?(repository: string, baseSha: string, headSha: string): Promise<ReadonlyMap<string, string | null> | null>;
+  /** A null old blob is unproven. A null list is incomplete. */
+  listRemovedFiles?(repository: string, baseSha: string, headSha: string): Promise<ReadonlyMap<string, RemovedFile> | null>;
   createCommit(input: GitCommitInput): Promise<string>;
   createBranch(repository: string, branch: string, sha: string): Promise<void>;
   updateBranch(repository: string, branch: string, sha: string, expectedOldSha: string): Promise<void>;

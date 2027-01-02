@@ -33,11 +33,11 @@ describe('GitHub provider adapter', () => {
     const provider = new GitHubProvider('token', request);
     expect(await provider.listRemovedFiles('acme/docs', 'base', 'head')).toEqual(
       new Map([
-        ['removed', sha],
-        ['before', sha],
-        ['old', null],
-        ['older', null],
-        ['bad', null],
+        ['removed', { oldSha: sha }],
+        ['before', { oldSha: sha, renamedTo: { path: 'after', sha } }],
+        ['old', { oldSha: null, renamedTo: { path: 'new', sha } }],
+        ['older', { oldSha: null, renamedTo: { path: 'newer', sha } }],
+        ['bad', { oldSha: null }],
       ]),
     );
     expect(request).toHaveBeenCalledExactlyOnceWith(
