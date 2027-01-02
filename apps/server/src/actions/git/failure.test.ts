@@ -1,7 +1,7 @@
 import { validateThemeRepositoryManifest } from '@nibleaf/shared/theme-repository';
 import { describe, expect, it } from 'vitest';
 import { AppError } from '@/errors';
-import { GitSyncError, gitFailure, publicGitFailure, renameConflict, themeFailure } from './failure';
+import { GitSyncError, gitFailure, publicGitFailure, type Rename, renameConflict, themeFailure } from './failure';
 
 describe('Git failure codes', () => {
   it.each([
@@ -59,6 +59,26 @@ describe('Git failure codes', () => {
     expect(publicGitFailure(value, 'FAILED')).toBe('git:failed');
   });
 
+  it('keeps the first 20 rename reasons and flags only a partial list', () => {
+    const reasons = Array.from({ length: 21 }, (_, i): Rename => ['occupied', `docs/${i}.md`, `docs/${i}.mdx`]);
+    const complete = publicGitFailure(renameConflict(reasons.slice(0, 20)), 'CONFLICT');
+    expect(complete).toContain('docs/19.md becomes docs/19.mdx');
+    expect(complete).not.toContain('Reconcile conflicts');
+    expect(publicGitFailure(renameConflict(reasons), 'CONFLICT')).toBe(`${complete} See “Reconcile conflicts” for the other files in conflict.`);
+  });
+
+  it('omits an unsafe rename without losing the reasons on either side', () => {
+    const stored = renameConflict([
+      ['occupied', 'a.md', 'a.mdx'],
+      ['occupied', 'b.md', 'b.mdx?token=fixture'],
+      ['occupied', 'c.md', 'c.mdx'],
+    ]);
+    expect(stored).not.toContain('fixture');
+    expect(publicGitFailure(stored, 'CONFLICT')).toMatch(
+      /a\.md becomes a\.mdx.*c\.md becomes c\.mdx.*See “Reconcile conflicts” for the other files in conflict\.$/,
+    );
+  });
+
   it.each([
     'docs/https://host/file',
     '//host/file',
@@ -85,7 +105,16 @@ describe('Git failure codes', () => {
   });
 
   it('requires complete, bounded tuples', () => {
-    for (const text of ['unfinished', '[["large","a","b","c"]]', JSON.stringify(new Array(21).fill(['large', 'a', 'b']))]) {
+    const overflow = new Array(21).fill(['large', 'a', 'b']);
+    for (const text of [
+      'unfinished',
+      '[["large","a","b","c"]]',
+      '["more"]',
+      '["more",["large","a","b"]]',
+      '[["large","a","b"],"unknown"]',
+      JSON.stringify(overflow),
+      JSON.stringify([...overflow, 'more']),
+    ]) {
       expect(publicGitFailure(`git:conflict:${text}`, 'CONFLICT')).toBe('git:conflict');
     }
     expect(publicGitFailure('git:folder:["a","main","en","extra"]', 'FAILED')).toBe('git:folder');

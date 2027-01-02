@@ -222,6 +222,16 @@ describe('GitHub provider adapter', () => {
     expect(request).toHaveBeenCalledOnce();
   });
 
+  it('keeps the unknown-size guidance when a filename looks like a database error', async () => {
+    const tree = [{ path: 'docs/deadlock detected.md', type: 'blob', sha: 'unknown-size' }];
+    const provider = new GitHubProvider('token', async () => json({ truncated: false, tree }));
+    const result = await provider.listThemeRepositoryFiles('acme/docs', 'main', 'docs').catch(gitFailure);
+    expect(result).toMatchObject({
+      code: 'git:size-unknown',
+      message: 'Git sync cannot safely size docs/deadlock detected.md. Refresh the repository tree and try again.',
+    });
+  });
+
   it('does not leak credentials through provider errors', async () => {
     const request = vi.fn(async () => json({ message: 'Forbidden' }, 403));
     const provider = new GitHubProvider('super-secret-token', request);

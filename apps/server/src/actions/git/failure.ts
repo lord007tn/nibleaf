@@ -49,11 +49,19 @@ const values = z.array(name).min(1).max(maxReasons);
 const rename = z.tuple([z.enum(['moved', 'large', 'unwritten', 'occupied']), name, name]);
 export type Rename = z.infer<typeof rename>;
 const renames = z.array(rename).min(1).max(maxReasons);
+const moreRenames = 'more';
 
 export const renameConflict = (reasons: Rename[]): string | null => {
   if (!reasons.length) return null;
-  const checked = renames.safeParse(reasons);
-  return checked.success ? `git:conflict:${JSON.stringify(checked.data)}` : 'git:conflict';
+  const kept: Rename[] = [];
+  for (const reason of reasons) {
+    const checked = rename.safeParse(reason);
+    if (checked.success) kept.push(checked.data);
+    if (kept.length === maxReasons) break;
+  }
+  if (!kept.length) return 'git:conflict';
+  const stored = kept.length < reasons.length ? [...kept, moreRenames] : kept;
+  return `git:conflict:${JSON.stringify(stored)}`;
 };
 
 const guidance = ([kind, path, replacement]: Rename) => {
@@ -121,10 +129,10 @@ const exhausted = z.object({ response: z.object({ headers: z.object({ 'x-ratelim
 
 export const gitFailure = (error: unknown): GitSyncError => {
   if (error instanceof GitSyncError) return error;
+  if (error instanceof AppError && error.code === 'provider:unavailable' && error.cause instanceof GitSyncError) return error.cause;
   if (isDatabaseBusy(error) || isWriteConflict(error)) return new GitSyncError('git:busy', undefined, 'Git sync is busy. Try again shortly.');
   if (isDatabaseTimeout(error)) return new GitSyncError('git:timeout', undefined, 'Git sync timed out. Try again.');
   const message = error instanceof Error ? error.message : '';
-  if (error instanceof AppError && error.code === 'provider:unavailable' && error.cause instanceof GitSyncError) return error.cause;
   const status = githubStatus(error);
   const failure = (code: GitFailureCode) => new GitSyncError(code, undefined, status ? `GitHub ${status}.` : undefined);
   if (status === 429 || (status === 403 && (/rate[- ]?limit/i.test(message) || (error instanceof Error && exhausted.safeParse(error.cause).success))))
@@ -158,8 +166,12 @@ export const publicGitFailure = (value: string | null, status: string): string |
   try {
     const input: unknown = JSON.parse(value.slice(split + 1));
     if (code !== 'git:conflict') return detail(code, input) ?? code;
-    const reasons = renames.safeParse(input);
-    if (reasons.success) return `Git sync found a conflict. ${reasons.data.map(guidance).join(' ')}`;
+    if (!Array.isArray(input)) return code;
+    const partial = input.at(-1) === moreRenames;
+    const reasons = renames.safeParse(partial ? input.slice(0, -1) : input);
+    if (!reasons.success) return code;
+    const note = partial ? ' See “Reconcile conflicts” for the other files in conflict.' : '';
+    return `Git sync found a conflict. ${reasons.data.map(guidance).join(' ')}${note}`;
   } catch {
     // An incomplete value still has a known code.
   }
