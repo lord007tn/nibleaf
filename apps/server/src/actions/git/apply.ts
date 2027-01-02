@@ -1,11 +1,12 @@
 import { Prisma } from '@nibleaf/database';
 import { importedPageIcon } from '@nibleaf/shared/page-icons';
-import { MAX_PAGE_CONTENT_BYTES, oversizedPageContent } from '@nibleaf/shared/page-limits';
+import { oversizedPageContent } from '@nibleaf/shared/page-limits';
 import { themeContentLocation } from '@nibleaf/shared/theme-repository';
 import { joinPath, slugifyUnicode } from '@nibleaf/shared/utils';
 import { createImportHistory, type ImportHistory, saveOverwrittenPage } from '../import-overwrite';
 import { deriveTitle, humanize, serializeGitPage } from '../importers/content';
 import { deletePage, lockProjectTree } from '../page-trash';
+import { GitSyncError } from './failure';
 import { readGitFile, type Visibility, visibilityFields } from './visibility';
 
 /**
@@ -123,11 +124,9 @@ export class GitApplyConflictError extends Error {
 /** Raised when a repository file would write a page body over
  * MAX_PAGE_CONTENT_BYTES (measured after decoding and frontmatter removal),
  * creating it or growing the stored body. Nothing was written. */
-export class GitContentTooLargeError extends Error {
-  constructor(readonly paths: string[]) {
-    super(
-      `These files are larger than the ${MAX_PAGE_CONTENT_BYTES / (1024 * 1024)} MiB page limit: ${paths.join(', ')}. Split them into smaller pages. Nothing was applied.`,
-    );
+export class GitContentTooLargeError extends GitSyncError {
+  constructor(paths: string[]) {
+    super('git:page-limit', paths);
     this.name = 'GitContentTooLargeError';
   }
 }
@@ -272,9 +271,7 @@ class PageCreator {
     // root, other languages under `<lang>/`, other versions under `versions/<slug>/`.
     const location = themeContentLocation(path, this.context.snapshot, this.context.contentPath);
     if (!location || location.versionId !== branch.id || location.languageCode !== language.code) {
-      throw new Error(
-        `${path} is outside the ${branch.name}/${language.code} content folder this connection syncs. Move or remove the file, or change the connection's language and version.`,
-      );
+      throw new GitSyncError('git:folder', [path, branch.name, language.code]);
     }
     const { folders, name } = fileAddress(location.relative);
     let parent: { id: string | null; path: string | null } = { id: null, path: null };
