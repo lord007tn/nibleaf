@@ -136,6 +136,7 @@ describe('Git failure codes', () => {
     ['git:files', /2,500.*Narrow the content path/],
     ['git:theme:["project","contract"]', /different Nibleaf project.*runtime contract/],
     ['git:retry', /run the sync again/i],
+    ['git:settings-changed', /The Git connection changed during this sync\. Start the sync again\./],
     ['git:editing', /pages kept changing.*run the sync again/i],
     ['git:empty', /repository is empty/i],
     ['git:drafts', /Draft pull requests/],

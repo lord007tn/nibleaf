@@ -336,6 +336,9 @@ beforeEach(() => {
     }
     return rows.length;
   });
+  mocks.prisma.$queryRaw.mockImplementation(async (query: TemplateStringsArray) =>
+    query.join('').includes('FROM git_connection') ? [connection] : [],
+  );
   mocks.lookup.mockReset();
   installPageStore();
   mocks.parseFrontmatter.mockImplementation(actualContent.parseFrontmatter);
